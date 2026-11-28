@@ -72,24 +72,26 @@ _SQL_STALE_PAIRS = """
 # provenance; incomplete pairs go through the keyset path. SQL accepts
 # only 1-9 digit versions <= V, with the cast inside CASE to avoid int4
 # overflow; Python guards other spellings and newer versions.
-# cand AS MATERIALIZED fences the small side: underestimated coherence
-# predicates otherwise permit quadratic nested loops over records_price.
+# cand AS MATERIALIZED fences the small side and carries the resolved
+# fingerprint id and provider match, so no per-row dimension scan runs.
 # Read texts through dims.
 _SQL_CLEAN_RESTAMP = """
     WITH cand AS MATERIALIZED (
-      SELECT r.file_id, r.line_num, r.provider_id, d.p, d.f
+      SELECT r.file_id, r.line_num, df.id AS fp_id
         FROM unnest(%s::text[], %s::text[], %s::text[]) AS d(m, p, f)
         JOIN dim_model dm ON dm.value = d.m
+        JOIN dim_rate_fingerprint df ON df.value = d.f
         JOIN records r ON r.model_id = dm.id
+        LEFT JOIN dim_provider dp ON dp.id = r.provider_id
+       WHERE COALESCE(dp.value, '') = d.p
     )
     UPDATE records_price rp
        SET pricing_version_id = %s
-      FROM cand JOIN dim_rate_fingerprint df ON df.value = cand.f
-     WHERE rp.file_id = cand.file_id AND rp.line_num = cand.line_num AND rp.rate_fingerprint_id = df.id
-       AND COALESCE((SELECT value FROM dim_provider WHERE id = cand.provider_id), '') = cand.p
+      FROM cand, dim_pricing_version pv
+     WHERE rp.file_id = cand.file_id AND rp.line_num = cand.line_num AND rp.rate_fingerprint_id = cand.fp_id
+       AND pv.id = rp.pricing_version_id
        AND rp.pricing_version_id IS DISTINCT FROM %s
-       AND (SELECT CASE WHEN value ~ '^[0-9]{1,9}$' THEN value::int END
-              FROM dim_pricing_version WHERE id = rp.pricing_version_id) <= %s
+       AND (CASE WHEN pv.value ~ '^[0-9]{1,9}$' THEN pv.value::int END) <= %s
        AND COALESCE(rp.long_context, FALSE) = (rp.long_context_input_mult IS NOT NULL)
        AND COALESCE(rp.long_context, FALSE) = (rp.long_context_output_mult IS NOT NULL)
 """
