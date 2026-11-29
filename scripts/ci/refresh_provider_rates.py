@@ -360,6 +360,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
     except RefreshError as exc:
         refresh_pricelog.refresh_fetch_deadline.report_deadline("refresh_provider_rates")
         print(f"refresh_provider_rates: {exc}", file=sys.stderr)
+        refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates")
         return 1
     # The notice baseline is read ONCE, before this run
     # rewrites it: the stdout report keeps every block, while the commit
@@ -387,8 +388,8 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
         print("\n".join(f"refresh_provider_rates: {r}"
                         for r in _refusals(result, outcome)),
               file=sys.stderr)
-        return 1
-    return int(exc is not None)
+    refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates")
+    return 1 if _refusals(result, outcome) else int(exc is not None)
 
 
 if __name__ == "__main__":

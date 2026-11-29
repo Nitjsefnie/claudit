@@ -7,6 +7,7 @@ import sys
 import threading
 import time
 import urllib.error
+from dataclasses import dataclass
 from typing import Callable
 
 FETCH_DEADLINE_S = 480
@@ -17,6 +18,21 @@ _deadline_at: float | None = None
 _failed_url: str | None = None
 _last_url: str | None = None
 _now = time.monotonic
+_lock = threading.Lock()
+
+
+@dataclass
+class Budget:
+    requests: int = 0
+    attempts: int = 0
+    retries: int = 0
+    retry_sleep_s: float = 0.0
+    attempt_s: float = 0.0
+    slowest_s: float = 0.0
+    slowest_url: str | None = None
+
+
+_budget = Budget()
 
 
 class FetchDeadlineError(TimeoutError):
@@ -34,23 +50,49 @@ class _IncompleteReadWithURL(http.client.IncompleteRead):
 
 def _expired(url: str, *, already: bool = False) -> FetchDeadlineError:
     global _failed_url  # pylint: disable=global-statement
-    if _failed_url is None:
-        _failed_url = url
+    with _lock:
+        if _failed_url is None:
+            _failed_url = url
     state = "already spent" if already else "expired"
     return FetchDeadlineError(f"{url}: fetch deadline {state}")
 
 
 def deadline_error() -> FetchDeadlineError | None:
-    if _failed_url is not None:
-        return FetchDeadlineError(f"{_failed_url}: fetch deadline expired")
-    if _deadline_at is not None and _last_url is not None and _now() >= _deadline_at:
-        return FetchDeadlineError(f"fetch deadline expired after {_last_url}")
+    with _lock:
+        failed, deadline_at, last = _failed_url, _deadline_at, _last_url
+    if failed is not None:
+        return FetchDeadlineError(f"{failed}: fetch deadline expired")
+    if deadline_at is not None and last is not None and _now() >= deadline_at:
+        return FetchDeadlineError(f"fetch deadline expired after {last}")
     return None
 
 
 def report_deadline(label: str) -> None:
     if (expired := deadline_error()) is not None:
         print(f"{label}: {expired}", file=sys.stderr)
+
+
+def budget_summary() -> str:
+    with _lock:
+        b, deadline_at = _budget, _deadline_at
+        elapsed = 0.0 if deadline_at is None else _now() - deadline_at + FETCH_DEADLINE_S
+        return (f"fetch budget: requests {b.requests}, attempts {b.attempts}, retries {b.retries}, "
+                f"retry sleep {b.retry_sleep_s:.1f} s, attempt time {b.attempt_s:.1f} s, "
+                f"slowest attempt {b.slowest_s:.1f} s ({b.slowest_url}), "
+                f"elapsed {elapsed:.1f} of {FETCH_DEADLINE_S:g} s")
+
+
+def report_budget(label: str) -> None:
+    if _deadline_at is not None:
+        print(f"{label}: {budget_summary()}", file=sys.stderr)
+
+
+def _record_attempt(url: str, seconds: float) -> None:
+    with _lock:
+        _budget.attempts += 1
+        _budget.attempt_s += seconds
+        if seconds >= _budget.slowest_s:  # >= so a first 0 s attempt still names its URL
+            _budget.slowest_s, _budget.slowest_url = seconds, url
 
 
 def _remaining(url: str) -> float:
@@ -78,22 +120,25 @@ def _attempt(url: str, open_url: Callable) -> object:
     result: queue.Queue = queue.Queue(maxsize=1)
     worker = threading.Thread(target=_load, args=(url, open_url, result), daemon=True)
     worker.start()
-    while True:
-        worker.join(max(0.0, min(end, notice) - _now()))
-        if not worker.is_alive():
-            completed, value, error = result.get_nowait()
-            if completed < end:
-                if error is not None:
-                    raise error
-                return value
-        now = _now()
-        if now >= end:
-            if _deadline_at is not None and now >= _deadline_at:
-                raise _expired(url)
-            raise TimeoutError(f"{url}: fetch attempt timed out after {FETCH_ATTEMPT_S:g} seconds")
-        if now >= notice:
-            print(f"fetching {url}: {now - start:.1f} seconds elapsed", file=sys.stderr, flush=True)
-            notice += FETCH_NOTICE_S
+    try:
+        while True:
+            worker.join(max(0.0, min(end, notice) - _now()))
+            if not worker.is_alive():
+                completed, value, error = result.get_nowait()
+                if completed < end:
+                    if error is not None:
+                        raise error
+                    return value
+            now = _now()
+            if now >= end:
+                if _deadline_at is not None and now >= _deadline_at:
+                    raise _expired(url)
+                raise TimeoutError(f"{url}: fetch attempt timed out after {FETCH_ATTEMPT_S:g} seconds")
+            if now >= notice:
+                print(f"fetching {url}: {now - start:.1f} seconds elapsed", file=sys.stderr, flush=True)
+                notice += FETCH_NOTICE_S
+    finally:
+        _record_attempt(url, _now() - start)
 
 
 def _with_url(url: str, exc: Exception) -> Exception:
@@ -126,11 +171,14 @@ def _with_url(url: str, exc: Exception) -> Exception:
 def fetch_json(url: str, open_url: Callable, sleep: Callable,
                transient: Callable, attempts: int, backoff: float) -> object:
     global _deadline_at, _last_url  # pylint: disable=global-statement
-    if _deadline_at is None:
-        _deadline_at = _now() + FETCH_DEADLINE_S
+    with _lock:
+        if _deadline_at is None:
+            _deadline_at = _now() + FETCH_DEADLINE_S
     try:
         _remaining(url)
-        _last_url = url
+        with _lock:
+            _last_url = url
+            _budget.requests += 1
         for attempt in range(attempts):
             try:
                 return _attempt(url, open_url)
@@ -139,7 +187,13 @@ def fetch_json(url: str, open_url: Callable, sleep: Callable,
             except Exception as exc:
                 if not transient(exc) or attempt + 1 == attempts:
                     raise
-                sleep(min(backoff * 2 ** attempt, _remaining(url)))
+                pause = min(backoff * 2 ** attempt, _remaining(url))
+                print(f"{url}: attempt {attempt + 1} of {attempts} failed ({exc}); "
+                      f"retrying in {pause:.1f} seconds", file=sys.stderr, flush=True)
+                with _lock:
+                    _budget.retries += 1
+                    _budget.retry_sleep_s += pause
+                sleep(pause)
         raise AssertionError("unreachable: every attempt returns or raises")
     except Exception as exc:
         wrapped = _with_url(url, exc)

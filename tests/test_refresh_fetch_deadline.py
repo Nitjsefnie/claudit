@@ -206,7 +206,7 @@ def test_backoff_is_clamped_to_the_remaining_run_deadline(monkeypatch):
         pricelog._fetch_json(url)  # pylint: disable=protected-access
     assert url in str(caught.value)
     assert sleeps == [2.0, 1.0]
-    assert opened == [url, url]
+    assert opened == [url, url] and "attempts 2, retries 2, retry sleep 3.0 s," in pricelog.refresh_fetch_deadline.budget_summary()
 
 
 def test_a_backoff_error_names_the_fetch_url(monkeypatch):
@@ -224,6 +224,35 @@ def test_a_backoff_error_names_the_fetch_url(monkeypatch):
     with pytest.raises(OSError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
     assert url in str(caught.value)
+
+
+def test_a_retry_is_announced_and_the_budget_summary_counts_every_attempt(monkeypatch, capsys):
+    guard = _limits(monkeypatch, deadline=480.0, attempt=60.0, notice=30.0)
+    now = [5000.0]
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
+    assert pricelog.refresh_fetch_deadline.budget_summary().endswith("elapsed 0.0 of 480 s")
+    steps = iter([(5.0, TimeoutError("offline")), (7.0, None), (1.0, None)])
+
+    def open_url(_url):
+        seconds, error = next(steps)
+        now[0] += seconds
+        if error is not None:
+            raise error
+        return io.BytesIO(b'{}')
+
+    def sleep(seconds):
+        print("slept", file=sys.stderr)
+        now[0] += seconds
+
+    monkeypatch.setattr(pricelog, "_open", open_url)
+    monkeypatch.setattr(pricelog, "_sleep", sleep)
+    slow, fast = "https://example.invalid/slow", "https://example.invalid/fast"
+    assert pricelog._fetch_json(slow) == {} and pricelog._fetch_json(fast) == {}  # pylint: disable=protected-access
+    assert capsys.readouterr().err.splitlines() == [
+        f"{slow}: attempt 1 of 3 failed (offline); retrying in 2.0 seconds", "slept"]
+    assert pricelog.refresh_fetch_deadline.budget_summary() == (
+        "fetch budget: requests 2, attempts 3, retries 1, retry sleep 2.0 s, attempt time 13.0 s, "
+        f"slowest attempt 7.0 s ({slow}), elapsed 15.0 of 480 s")
 
 
 def test_deadline_is_shared_across_fetches_and_armed_at_the_first(monkeypatch):
@@ -250,7 +279,7 @@ def test_deadline_is_shared_across_fetches_and_armed_at_the_first(monkeypatch):
     with pytest.raises(TimeoutError) as caught:
         pricelog._fetch_json(third)  # pylint: disable=protected-access
     assert third in str(caught.value) and "already" in str(caught.value)
-    assert opened == [first, second]
+    assert opened == [first, second] and "requests 2, attempts 2," in pricelog.refresh_fetch_deadline.budget_summary()
 
 
 def test_deadline_can_expire_after_the_last_successful_fetch(monkeypatch):
