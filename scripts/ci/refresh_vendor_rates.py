@@ -34,7 +34,8 @@ The vendor's own endpoint is selected refusing rather than guessing:
 Unmodelled first-party data refuses its model, left untouched.
 Unreadable catalogs, unserved models and
 unpriced routers are notices. Stale tags report and select unpinned;
-malformed pins, ambiguous prices and broken endpoint fetches refuse:
+malformed pins, ambiguous prices and broken endpoint fetches refuse (a
+deadline-cut one is deferred to the next run):
 
 - a pricing key outside PRICED at a nonzero price, or a web_search value
   that is not a finite non-negative USD-per-search decimal string;
@@ -103,6 +104,7 @@ class VendorOutcome:
     notices: list[str] = field(default_factory=list)
     refusals: list[str] = field(default_factory=list)
     renames: dict[str, str] = field(default_factory=dict)
+    deferred: list[str] = field(default_factory=list)
 
 
 def derive_key(catalog_id: str) -> str:
@@ -276,8 +278,9 @@ def _select(model_id: str, fetch_endpoints, doc: dict, key: str,
     the pass moves on: the findings land in outcome."""
     try:
         payload = fetch_endpoints(model_id)
-    except Exception as exc:  # a broken fetch refuses, as any broken fetch does
-        outcome.refusals.append(
+    except Exception as exc:  # a deadline cut defers; any other broken fetch refuses
+        (outcome.deferred if isinstance(exc, refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError)
+         else outcome.refusals).append(
             f"{model_id}: fetching its endpoints failed: {str(exc) or type(exc).__name__}")
         return None
     try:
@@ -423,8 +426,7 @@ def _rekey(doc: dict, outcome: VendorOutcome) -> None:
 def vendor_pass(doc: dict, fetch_models, fetch_endpoints) -> VendorOutcome:
     """One vendor pass over `doc` (mutated in place: tracked entries and
     grouped long_context_meters), returning the moves and what a human must
-    read. Only entries declaring exactly text output reach
-    selection and auto-add. An Untracked first-party shape refuses the run.
+    read. An Untracked first-party shape refuses the run.
     An unreadable catalog, an unserved model and an unpriced router
     produce notices."""
     outcome = VendorOutcome()

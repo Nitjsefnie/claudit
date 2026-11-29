@@ -39,12 +39,14 @@ These refuse the host or model they concern, which appends nothing:
   overrides recorded delistings; an unreadable one uses them.
 
 Refusals keep rows untouched and exit 1; other moves publish before exiting
-1. An entry with no vendor_host has no first-party anchor, so a host it
-cannot price is a notice, its row as stored; with no row, records through
-it resolve as if no host were named. provider_rates_fetched keeps the
-later of its stored instant and detection, so it never falls below a
-retained cutover. Sampled timing collisions keep their notice. The manual
-backfill uses the same history rewrite core.
+1. A model the fetch deadline cut is deferred: rows kept, a stderr line, no
+notice; red only if no endpoints read finished. An entry with no
+vendor_host has no first-party anchor, so a host it cannot price is a
+notice, its row as stored; with no row, records through it resolve as if
+no host were named. provider_rates_fetched keeps the later of its stored
+instant and detection, so it never falls below a retained cutover. Sampled
+timing collisions keep their notice. The manual backfill uses the same
+history rewrite core.
 
 The same run tracks the first-party vendor table (refresh_vendor_rates,
 SV-VENDOR-RATES): an untracked catalog id under openrouter.vendor.prefixes
@@ -56,7 +58,7 @@ pricing_notices.json beside the pricing document holds the last committing
 run's full rendered notice set. Identical lines are omitted;
 new or changed lines appear. The baseline includes suppressed lines to
 prevent alternating reappearance. Missing, unreadable or malformed files
-suppress nothing. Quiet runs publish no commit and leave the baseline.
+suppress nothing.
 
 The vanished-host set and sampled classifications stay out of commit
 messages; stdout keeps both blocks. A committing run records those and
@@ -121,6 +123,10 @@ def _scales_alike(listing: Listing) -> bool:
     return True
 
 
+class Deferred(RefreshError):
+    pass
+
+
 def _fetch(fetch: Fetch, model: str, source: object) -> object:
     if not isinstance(source, dict) or not isinstance(source.get("id"), str):
         raise RefreshError(f"{model}: openrouter entry needs an 'id'")
@@ -128,7 +134,8 @@ def _fetch(fetch: Fetch, model: str, source: object) -> object:
         return fetch(source["id"])
     except (urllib.error.URLError, http.client.HTTPException, OSError,
             ValueError) as exc:
-        raise RefreshError(f"{model}: fetching {source['id']} failed: {exc}") from exc
+        failure = Deferred if isinstance(exc, refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError) else RefreshError
+        raise failure(f"{model}: fetching {source['id']} failed: {exc}") from exc
 
 
 @dataclass
@@ -140,6 +147,8 @@ class Result:
     notices: list[str]
     sampled: dict[str, dict[str, str]]
     delisted: set[str] = field(default_factory=set)
+    deferred: list[str] = field(default_factory=list)
+    fetched: int = 0
 
 
 @dataclass
@@ -149,6 +158,8 @@ class ModelResult:
     refusals: list[str]
     notices: list[str]
     sampled: dict[str, str]
+    deferred: list[str] = field(default_factory=list)
+    fetched: bool = True
 
 
 @dataclass(frozen=True)
@@ -175,9 +186,8 @@ def _same_rates(left: dict, right: dict) -> bool:
                for field in RATE_FIELDS)
 
 
-def _listed_model(context: RefreshContext, model: str, source: dict,
+def _listed_model(context: RefreshContext, model: str, source: dict, payload: object,
                   hosts: dict, notices: list[str]) -> ListedModel:
-    payload = _fetch(context.fetch, model, source)
     rows, refused, notices, untracked = listed_rows(
         model, payload, context.region, source.get("resolve", {}),
         {host: effective_rates(_occurrences(history, f"{model} via {host}")[-1])
@@ -199,7 +209,13 @@ def _refresh_model(context: RefreshContext, model: str, source: dict,
     hosts = context.doc["providers"].setdefault(model, {})
     notices: list[str] = []
     try:
-        listed = _listed_model(context, model, source, hosts, notices)
+        payload = _fetch(context.fetch, model, source)
+    except Deferred as exc:
+        return ModelResult([], [], [], [], {}, [str(exc)], fetched=False)
+    except RefreshError as exc:
+        return ModelResult([], [], [str(exc)], [], {}, fetched=False)
+    try:
+        listed = _listed_model(context, model, source, payload, hosts, notices)
     except Unserved:
         return ModelResult([], [], [], [
             f"{model} ({source['id']}): {UNSERVED_NOTICE}; rows kept, not refreshed"], {})
@@ -273,6 +289,8 @@ def _refresh_models(context: RefreshContext, tracked: dict,
         result.refusals += outcome.refusals
         result.notices += outcome.notices
         result.sampled[model] = outcome.sampled
+        result.deferred += outcome.deferred
+        result.fetched += outcome.fetched
     if result.moves:
         result.doc["provider_rates_fetched"] = max(
             result.doc["provider_rates_fetched"], context.stamp,
@@ -284,6 +302,10 @@ def _refusals(result: Result, outcome) -> list[str]:
     """Both passes' refusals, the provider pass's own when no vendor pass
     ran."""
     return result.refusals + (outcome.refusals if outcome is not None else [])
+
+
+def _deferred(result: Result, outcome) -> list[str]:
+    return result.deferred + (outcome.deferred if outcome is not None else [])
 
 
 def _notices_path(pricing_path: Path) -> Path:
@@ -381,15 +403,13 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
                                             standing=False),
                                outcome), encoding="utf-8",
                 newline="\n")
-    # Every other move is written; the run is still red, so a human sees it.
-    if (exc := refresh_pricelog.refresh_fetch_deadline.deadline_error()) is not None:
-        print(f"refresh_provider_rates: {exc}", file=sys.stderr)
-    if _refusals(result, outcome):
-        print("\n".join(f"refresh_provider_rates: {r}"
-                        for r in _refusals(result, outcome)),
-              file=sys.stderr)
-    refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates")
-    return 1 if _refusals(result, outcome) else int(exc is not None)
+    refresh_pricelog.refresh_fetch_deadline.report_deadline("refresh_provider_rates")
+    sys.stderr.writelines(f"refresh_provider_rates: {line}\n" for line in _refusals(result, outcome)
+                          + [f"{d}; deferred to the next run" for d in _deferred(result, outcome)])
+    refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates",
+                                                          len(_deferred(result, outcome)))
+    return int(bool(_refusals(result, outcome))
+               or (bool(_deferred(result, outcome)) and not result.fetched))
 
 
 if __name__ == "__main__":

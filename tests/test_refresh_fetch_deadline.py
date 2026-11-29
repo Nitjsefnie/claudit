@@ -317,7 +317,7 @@ def test_a_fetch_attempt_is_bounded_at_sixty_seconds(monkeypatch):
         pricelog._fetch_json("https://example.invalid/sixty")  # pylint: disable=protected-access
 
 
-def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch):
+def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch, capsys):
     guard = _limits(monkeypatch, deadline=10.0, attempt=0.05)
     release = threading.Event()
     opened = []
@@ -334,7 +334,7 @@ def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch):
     url = "https://example.invalid/attempt-retry"
     try:
         assert pricelog._fetch_json(url) == {"ok": True}  # pylint: disable=protected-access
-        assert opened == [url, url] and sleeps == [2.0]
+        assert opened == [url, url] and sleeps == [2.0] and capsys.readouterr().err.count(url) == 1
         assert guard.deadline_error() is None
     finally:
         release.set()
@@ -427,14 +427,14 @@ def test_error_annotations_keep_errno_and_filename(monkeypatch):
     assert caught.value.errno == 2 and caught.value.filename == "/missing"
 
 
-def test_url_error_keeps_the_underlying_reason_readable(monkeypatch):
+def test_url_error_keeps_the_underlying_reason_readable(monkeypatch, capsys):
     _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(urllib.error.URLError(OSError(5, "unavailable"))))
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/reason"
     with pytest.raises(urllib.error.URLError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert caught.value.reason == f"{url}: [Errno 5] unavailable"
+    assert caught.value.reason == f"{url}: [Errno 5] unavailable" and capsys.readouterr().err.count("retrying in") == 2
 
 
 def test_a_url_already_in_the_error_is_not_duplicated(monkeypatch):

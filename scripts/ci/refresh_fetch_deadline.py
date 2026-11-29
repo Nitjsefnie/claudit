@@ -72,19 +72,20 @@ def report_deadline(label: str) -> None:
         print(f"{label}: {expired}", file=sys.stderr)
 
 
-def budget_summary() -> str:
+def budget_summary(deferred: int | None = None) -> str:
     with _lock:
         b, deadline_at = _budget, _deadline_at
         elapsed = 0.0 if deadline_at is None else _now() - deadline_at + FETCH_DEADLINE_S
         return (f"fetch budget: requests {b.requests}, attempts {b.attempts}, retries {b.retries}, "
                 f"retry sleep {b.retry_sleep_s:.1f} s, attempt time {b.attempt_s:.1f} s, "
                 f"slowest attempt {b.slowest_s:.1f} s ({b.slowest_url}), "
-                f"elapsed {elapsed:.1f} of {FETCH_DEADLINE_S:g} s")
+                f"elapsed {elapsed:.1f} of {FETCH_DEADLINE_S:g} s"
+                + ("" if deferred is None else f", deferred {deferred}"))
 
 
-def report_budget(label: str) -> None:
+def report_budget(label: str, deferred: int | None = None) -> None:
     if _deadline_at is not None:
-        print(f"{label}: {budget_summary()}", file=sys.stderr)
+        print(f"{label}: {budget_summary(deferred)}", file=sys.stderr)
 
 
 def _record_attempt(url: str, seconds: float) -> None:
@@ -188,7 +189,7 @@ def fetch_json(url: str, open_url: Callable, sleep: Callable,
                 if not transient(exc) or attempt + 1 == attempts:
                     raise
                 pause = min(backoff * 2 ** attempt, _remaining(url))
-                print(f"{url}: attempt {attempt + 1} of {attempts} failed ({exc}); "
+                print(f"{url}: attempt {attempt + 1} of {attempts} failed ({str(exc).removeprefix(f'{url}: ')}); "
                       f"retrying in {pause:.1f} seconds", file=sys.stderr, flush=True)
                 with _lock:
                     _budget.retries += 1
