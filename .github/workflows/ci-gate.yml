@@ -171,7 +171,7 @@ jobs:
     needs: [classify, tests]
     if: ${{ !cancelled() && needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.data_only != 'true' && needs.classify.outputs.thresholds_only != 'true' && needs.classify.outputs.setup_only != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     environment: ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch && format('{0}-push', github.event.repository.default_branch) || '' }}
     permissions:
       contents: read
@@ -320,13 +320,10 @@ jobs:
           fi
 
       - name: Refuse a commit subject outside the Conventional Commits format or pairing a workflow scope with a non-ci type
-        # CONTRIBUTING's commit-subject rule allows a workflow's `name:` as
-        # a scope only with type `ci`, and prose no gate reads is a
-        # convention. In this job rather than a new one: a new job
-        # would be a new required status context, which means editing the
-        # ruleset. After the conflict-marker step and before the fold:
-        # both read the head, and a head failing either never folds a
-        # verdict.
+        # CONTRIBUTING's subject rule, as a gate. Here, not a new job: a
+        # new job is a new required context, a ruleset edit. Before the
+        # fold: a head failing it never folds a verdict. Not the shared
+        # commit-scopes action, which lacks the format check.
         run: python3 scripts/ci/commit_scopes.py
 
       - name: Require the head to carry every master commit touching a file a required check reads

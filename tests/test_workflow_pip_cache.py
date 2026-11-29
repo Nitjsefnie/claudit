@@ -214,8 +214,8 @@ def test_types_installs_and_caches_the_full_import_toolchain():
                  if (workflow, job) == ("types.yml", "pyright"))
     install, = [step for step in steps if step.get("name") == "Install dependencies"]
     commands = install["run"].split("&&")
-    requirements, = [c for c in commands if "-r backend/requirements.txt" in c]
-    assert "-r requirements-dev.txt" in requirements, (
+    dev, = [c for c in commands if "-r requirements-dev.txt" in c]
+    assert "--require-hashes" in dev and any("-r backend/requirements.txt" in c for c in commands), (
         "runtime deps too, so pyright resolves third-party imports")
     assert "python -m pip install --upgrade pip" in install["run"]
     caches = [step for step in steps
