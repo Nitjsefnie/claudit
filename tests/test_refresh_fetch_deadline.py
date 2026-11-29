@@ -17,14 +17,17 @@ from tests.test_refresh_pricelog import pricelog
 
 
 def _limits(monkeypatch, *, deadline=0.12, attempt=0.3, notice=1.0):
-    guard = getattr(pricelog, "refresh_fetch_deadline", None)
-    if guard is not None:
-        monkeypatch.setattr(guard, "FETCH_DEADLINE_S", deadline)
-        monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", attempt)
-        monkeypatch.setattr(guard, "FETCH_NOTICE_S", notice)
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
+    guard = pricelog.refresh_fetch_deadline
+    monkeypatch.setattr(guard, "FETCH_DEADLINE_S", deadline)
+    monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", attempt)
+    monkeypatch.setattr(guard, "FETCH_NOTICE_S", notice)
     return guard
+
+
+def _raising(error):
+    def fail(*_args):
+        raise error
+    return fail
 
 
 def test_deadline_stops_a_trickling_body_and_later_urls(monkeypatch):
@@ -56,8 +59,7 @@ def test_deadline_stops_a_trickling_body_and_later_urls(monkeypatch):
             pricelog._fetch_json(later)  # pylint: disable=protected-access
         assert later in str(spent.value) and "already" in str(spent.value)
         assert opened == [url]
-        guard = getattr(pricelog, "refresh_fetch_deadline", None)
-        assert guard is not None and url in str(guard.deadline_error())
+        assert url in str(pricelog.refresh_fetch_deadline.deadline_error())
     finally:
         release.set()
 
@@ -122,35 +124,32 @@ def test_in_flight_notices_are_flushed_each_interval(monkeypatch):
 
 
 def test_default_notice_cadence_names_each_elapsed_interval(monkeypatch, capsys):
-    guard = getattr(pricelog, "refresh_fetch_deadline", None)
+    guard = pricelog.refresh_fetch_deadline
     now = [100.0]
-    if guard is not None:
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
-        monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", 100.0)
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", 100.0)
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
 
-        class Worker:
-            def __init__(self, target, args, daemon):
-                self.target, self.args = target, args
-                self.alive = True
-                self.calls = 0
-                assert daemon
+    class Worker:
+        def __init__(self, target, args, daemon):
+            self.target, self.args = target, args
+            self.alive = True
+            self.calls = 0
+            assert daemon
 
-            def start(self):
-                pass
+        def start(self):
+            pass
 
-            def join(self, timeout):
-                self.calls += 1
-                now[0] = (175.0 if self.calls > 5 else min(175.0, now[0] + timeout))
-                if now[0] == 175.0:
-                    self.target(*self.args)
-                    self.alive = False
+        def join(self, timeout):
+            self.calls += 1
+            now[0] = (175.0 if self.calls > 5 else min(175.0, now[0] + timeout))
+            if now[0] == 175.0:
+                self.target(*self.args)
+                self.alive = False
 
-            def is_alive(self):
-                return self.alive
+        def is_alive(self):
+            return self.alive
 
-        monkeypatch.setattr(guard.threading, "Thread", Worker)
+    monkeypatch.setattr(guard.threading, "Thread", Worker)
     monkeypatch.setattr(pricelog, "_open", lambda _url: io.BytesIO(b'{}'))
     url = "https://example.invalid/cadence"
     assert pricelog._fetch_json(url) == {}  # pylint: disable=protected-access
@@ -171,11 +170,7 @@ def test_default_notice_cadence_names_each_elapsed_interval(monkeypatch, capsys)
 ])
 def test_every_final_error_names_its_url(monkeypatch, error):
     _limits(monkeypatch, deadline=1.0)
-
-    def fail(_url):
-        raise error
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(error))
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/failure"
     with pytest.raises(type(error)) as caught:
@@ -188,8 +183,7 @@ def test_backoff_is_clamped_to_the_remaining_run_deadline(monkeypatch):
     now = [100.0]
     sleeps = []
     opened = []
-    if guard is not None:
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
 
     def fail(url):
         opened.append(url)
@@ -206,20 +200,13 @@ def test_backoff_is_clamped_to_the_remaining_run_deadline(monkeypatch):
         pricelog._fetch_json(url)  # pylint: disable=protected-access
     assert url in str(caught.value)
     assert sleeps == [2.0, 1.0]
-    assert opened == [url, url] and "attempts 2, retries 2, retry sleep 3.0 s," in pricelog.refresh_fetch_deadline.budget_summary()
+    assert opened == [url, url] and "attempts 2, retries 2, retry sleep 3.0 s," in guard.budget_summary()
 
 
 def test_a_backoff_error_names_the_fetch_url(monkeypatch):
     _limits(monkeypatch, deadline=10.0)
-
-    def fail_open(_url):
-        raise TimeoutError("offline")
-
-    def fail_sleep(_seconds):
-        raise OSError("sleep failed")
-
-    monkeypatch.setattr(pricelog, "_open", fail_open)
-    monkeypatch.setattr(pricelog, "_sleep", fail_sleep)
+    monkeypatch.setattr(pricelog, "_open", _raising(TimeoutError("offline")))
+    monkeypatch.setattr(pricelog, "_sleep", _raising(OSError("sleep failed")))
     url = "https://example.invalid/backoff-error"
     with pytest.raises(OSError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
@@ -230,7 +217,7 @@ def test_a_retry_is_announced_and_the_budget_summary_counts_every_attempt(monkey
     guard = _limits(monkeypatch, deadline=480.0, attempt=60.0, notice=30.0)
     now = [5000.0]
     monkeypatch.setattr(guard, "_now", lambda: now[0])
-    assert pricelog.refresh_fetch_deadline.budget_summary().endswith("elapsed 0.0 of 480 s")
+    assert guard.budget_summary().endswith("elapsed 0.0 of 480 s")
     steps = iter([(5.0, TimeoutError("offline")), (7.0, None), (1.0, None)])
 
     def open_url(_url):
@@ -250,18 +237,15 @@ def test_a_retry_is_announced_and_the_budget_summary_counts_every_attempt(monkey
     assert pricelog._fetch_json(slow) == {} and pricelog._fetch_json(fast) == {}  # pylint: disable=protected-access
     assert capsys.readouterr().err.splitlines() == [
         f"{slow}: attempt 1 of 3 failed (offline); retrying in 2.0 seconds", "slept"]
-    assert pricelog.refresh_fetch_deadline.budget_summary() == (
+    assert guard.budget_summary() == (
         "fetch budget: requests 2, attempts 3, retries 1, retry sleep 2.0 s, attempt time 13.0 s, "
         f"slowest attempt 7.0 s ({slow}), elapsed 15.0 of 480 s")
 
 
 def test_deadline_is_shared_across_fetches_and_armed_at_the_first(monkeypatch):
-    guard = getattr(pricelog, "refresh_fetch_deadline", None)
+    guard = pricelog.refresh_fetch_deadline
     now = [10000.0]
-    if guard is not None:
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     opened = []
 
     def response(url):
@@ -279,29 +263,23 @@ def test_deadline_is_shared_across_fetches_and_armed_at_the_first(monkeypatch):
     with pytest.raises(TimeoutError) as caught:
         pricelog._fetch_json(third)  # pylint: disable=protected-access
     assert third in str(caught.value) and "already" in str(caught.value)
-    assert opened == [first, second] and "requests 2, attempts 2," in pricelog.refresh_fetch_deadline.budget_summary()
+    assert opened == [first, second] and "requests 2, attempts 2," in guard.budget_summary()
 
 
 def test_deadline_can_expire_after_the_last_successful_fetch(monkeypatch):
     guard = _limits(monkeypatch, deadline=480.0)
     now = [10000.0]
-    if guard is not None:
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     monkeypatch.setattr(pricelog, "_open", lambda _url: io.BytesIO(b'{}'))
     url = "https://example.invalid/last-fetch"
     assert pricelog._fetch_json(url) == {}  # pylint: disable=protected-access
     now[0] += 480.0
-    assert guard is not None
     assert str(guard.deadline_error()) == f"fetch deadline expired after {url}"
 
 
 def test_a_worker_base_exception_reaches_its_caller(monkeypatch):
     _limits(monkeypatch, deadline=1.0)
-
-    def stop(_url):
-        raise SystemExit(17)
-
-    monkeypatch.setattr(pricelog, "_open", stop)
+    monkeypatch.setattr(pricelog, "_open", _raising(SystemExit(17)))
     with pytest.raises(SystemExit) as caught:
         pricelog._fetch_json("https://example.invalid/interrupted")  # pylint: disable=protected-access
     assert caught.value.code == 17
@@ -310,8 +288,7 @@ def test_a_worker_base_exception_reaches_its_caller(monkeypatch):
 def test_a_completion_after_its_attempt_limit_is_refused(monkeypatch):
     guard = _limits(monkeypatch, deadline=10.0, attempt=1.0)
     now = [100.0]
-    if guard is not None:
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
 
     def too_late(_url):
@@ -326,12 +303,9 @@ def test_a_completion_after_its_attempt_limit_is_refused(monkeypatch):
 
 
 def test_a_fetch_attempt_is_bounded_at_sixty_seconds(monkeypatch):
-    guard = getattr(pricelog, "refresh_fetch_deadline", None)
+    guard = pricelog.refresh_fetch_deadline
     now = [100.0]
-    if guard is not None:
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
 
     def too_late(_url):
@@ -361,7 +335,7 @@ def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch):
     try:
         assert pricelog._fetch_json(url) == {"ok": True}  # pylint: disable=protected-access
         assert opened == [url, url] and sleeps == [2.0]
-        assert guard is not None and guard.deadline_error() is None
+        assert guard.deadline_error() is None
     finally:
         release.set()
 
@@ -382,10 +356,7 @@ def test_an_exception_with_its_own_string_still_names_the_url(monkeypatch):
         def __str__(self):
             return "opaque failure"
 
-    def fail(_url):
-        raise OpaqueError()
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(OpaqueError()))
     url = "https://example.invalid/opaque"
     with pytest.raises(Exception) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
@@ -402,10 +373,7 @@ def test_a_custom_error_with_a_multi_argument_constructor_still_names_the_url(mo
         def __str__(self):
             return "opaque failure"
 
-    def fail(_url):
-        raise OpaqueError(1, 2)
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(OpaqueError(1, 2)))
     url = "https://example.invalid/custom"
     with pytest.raises(Exception) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
@@ -424,10 +392,7 @@ def test_a_custom_error_that_refuses_reconstruction_still_names_the_url(monkeypa
         def __str__(self):
             return "opaque failure"
 
-    def fail(_url):
-        raise RefusesCopy("offline")
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(RefusesCopy("offline")))
     url = "https://example.invalid/reconstruction"
     with pytest.raises(Exception) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
@@ -445,10 +410,7 @@ def test_a_custom_error_with_stored_message_keeps_its_type(monkeypatch):
         def __str__(self):
             return self.message
 
-    def fail(_url):
-        raise StoredMessage("offline")
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(StoredMessage("offline")))
     url = "https://example.invalid/stored-message"
     with pytest.raises(StoredMessage) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
@@ -457,11 +419,7 @@ def test_a_custom_error_with_stored_message_keeps_its_type(monkeypatch):
 
 def test_error_annotations_keep_errno_and_filename(monkeypatch):
     _limits(monkeypatch, deadline=1.0)
-
-    def fail(_url):
-        raise FileNotFoundError(2, "missing", "/missing")
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(FileNotFoundError(2, "missing", "/missing")))
     url = "https://example.invalid/filesystem"
     with pytest.raises(FileNotFoundError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
@@ -471,11 +429,7 @@ def test_error_annotations_keep_errno_and_filename(monkeypatch):
 
 def test_url_error_keeps_the_underlying_reason_readable(monkeypatch):
     _limits(monkeypatch, deadline=1.0)
-
-    def fail(_url):
-        raise urllib.error.URLError(OSError(5, "unavailable"))
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(urllib.error.URLError(OSError(5, "unavailable"))))
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/reason"
     with pytest.raises(urllib.error.URLError) as caught:
@@ -486,11 +440,7 @@ def test_url_error_keeps_the_underlying_reason_readable(monkeypatch):
 def test_a_url_already_in_the_error_is_not_duplicated(monkeypatch):
     _limits(monkeypatch, deadline=1.0)
     url = "https://example.invalid/named"
-
-    def fail(_url):
-        raise ValueError(f"{url}: broken")
-
-    monkeypatch.setattr(pricelog, "_open", fail)
+    monkeypatch.setattr(pricelog, "_open", _raising(ValueError(f"{url}: broken")))
     with pytest.raises(ValueError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
     assert str(caught.value).count(url) == 1
@@ -499,8 +449,7 @@ def test_a_url_already_in_the_error_is_not_duplicated(monkeypatch):
 def test_success_near_attempt_limit_is_not_rejected(monkeypatch, capsys):
     guard = _limits(monkeypatch, deadline=10.0, attempt=1.0, notice=2.0)
     now = [100.0]
-    if guard is not None:
-        monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
 
     def slow_success(_url):
@@ -517,10 +466,8 @@ def test_abandoned_worker_does_not_delay_process_exit():
 import io, sys, threading
 sys.path.insert(0, 'scripts/ci')
 import refresh_pricelog as p
-guard = getattr(p, 'refresh_fetch_deadline', None)
-if guard is not None:
-    guard.FETCH_DEADLINE_S = 0.05
-    guard.FETCH_ATTEMPT_S = 0.05
+p.refresh_fetch_deadline.FETCH_DEADLINE_S = 0.05
+p.refresh_fetch_deadline.FETCH_ATTEMPT_S = 0.05
 def stalled(_url):
     threading.Event().wait(600)
     return io.BytesIO(b'{}')
