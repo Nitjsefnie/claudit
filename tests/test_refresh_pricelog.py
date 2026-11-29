@@ -466,12 +466,8 @@ def _fetch_with(monkeypatch, outcomes: list, sleeps: list) -> object:
 
 
 def test_a_blocked_open_is_bounded_on_every_attempt(monkeypatch):
-    guard = getattr(pricelog, "refresh_fetch_deadline", None)
-    if guard is not None:
-        monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", 0.05)
-        monkeypatch.setattr(guard, "FETCH_DEADLINE_S", 10.0)
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
+    monkeypatch.setattr(pricelog.refresh_fetch_deadline, "FETCH_ATTEMPT_S", 0.05)
+    monkeypatch.setattr(pricelog.refresh_fetch_deadline, "FETCH_DEADLINE_S", 10.0)
     release = threading.Event()
     opened = []
 
