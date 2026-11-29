@@ -259,8 +259,8 @@ it is a trap, because a brand-new module is untracked until you stage it
 and pylint will report a clean run over every file except the one you
 just wrote.
 
-`pip install -r requirements-dev.txt -r requirements-test.txt` gets the
-pinned toolchain. Run the hashed
+`pip install --require-hashes --only-binary=:all: -r requirements-dev.txt`
+then `pip install -r requirements-test.txt` get the pinned toolchain. Run the hashed
 `pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r
 requirements-pyyaml.txt` FIRST: `uvicorn[standard]` pulls PyYAML
 transitively, so a hashed command that runs after it only re-checks an
@@ -407,8 +407,8 @@ cache a later master run installs from.
 `tests/test_workflow_pip_cache.py` pins the shape.
 
 If you are changing dependencies, run `pip-audit -r backend/requirements.txt
--r requirements-dev.txt -r requirements-test.txt
--r requirements-pyyaml.txt` too.
+-r requirements-test.txt`, then `pip-audit -r requirements-dev.txt` and
+`pip-audit -r requirements-pyyaml.txt`, too.
 
 The suite creates and drops its own `claudit_test_run_*` databases, so it
 needs a Postgres your user can `createdb` on. For a private cluster, run

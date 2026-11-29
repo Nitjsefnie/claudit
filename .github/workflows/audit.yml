@@ -169,8 +169,9 @@ jobs:
 
           PIP_FIND_LINKS="$RUNNER_TEMP/pyyaml-wheel" PIP_ONLY_BINARY=pyyaml audit_set \
             --requirement backend/requirements.txt \
-            --requirement requirements-dev.txt \
             --requirement requirements-test.txt || exit 1
+
+          audit_set --requirement requirements-dev.txt || exit 1
 
           audit_set --requirement requirements-pip-audit.txt || exit 1
           audit_set --requirement requirements-zizmor.txt || exit 1
