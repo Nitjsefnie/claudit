@@ -40,12 +40,9 @@ UTC = timezone.utc
 NOW = datetime(2031, 1, 1, tzinfo=UTC)
 STAMP = "2031-01-01T00:00:00Z"
 GLM = "glm-5-3-flash"
-NEWCOMER = {"fresh": 0.2, "create_5m": 0.2, "create_1h": 0.2,
-            "read": 0.05, "output": 0.9}
+NEWCOMER = {"fresh": 0.2, "create_5m": 0.2, "create_1h": 0.2, "read": 0.05, "output": 0.9}
 
-needs_node = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available"
-)
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
 
 def _openrouter_template() -> dict:
@@ -98,8 +95,7 @@ def _payloads(doc: dict) -> dict:
             us_twin["max_completion_tokens"] = 32768
             endpoints.append(us_twin)
         model_id = doc["openrouter"]["models"][key]["id"]
-        out[model_id] = {"data": {"id": model_id, "name": model_id,
-                                  "endpoints": endpoints}}
+        out[model_id] = {"data": {"id": model_id, "name": model_id, "endpoints": endpoints}}
     return out
 
 
@@ -121,8 +117,7 @@ class Run:
         self.commit_msg = tmp_path / "commit-msg.txt"
 
     def doc(self) -> dict:
-        return expand_pricing_doc(
-            json.loads(self.pricing.read_text(encoding="utf-8")))
+        return expand_pricing_doc(json.loads(self.pricing.read_text(encoding="utf-8")))
 
     def endpoints(self, key: str) -> list[dict]:
         return self.payloads[self.doc()["openrouter"]["models"][key]["id"]]["data"]["endpoints"]
@@ -131,8 +126,7 @@ class Run:
         """Change the run's pricing.json in place, keeping its layout."""
         doc = self.doc()
         change(doc)
-        self.pricing.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n",
-                                encoding="utf-8")
+        self.pricing.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     def empty(self, key: str, echo: object = True) -> str:
         """Empty `key`'s endpoints answer; its id is the model's (True), `echo` or absent (None)."""
@@ -188,8 +182,7 @@ def test_every_provider_table_model_names_its_openrouter_id():
                 and namespace in doc["openrouter"]["vendor"]["prefixes"]):
             slug = entry["id"].partition("/")[2]
             normalised = pricing._normalise(slug)  # pylint: disable=protected-access
-            assert normalised == key or (
-                key in snapshot_keys and normalised == key[:-1]), key
+            assert normalised == key or (key in snapshot_keys and normalised == key[:-1]), key
         else:
             assert pricing._normalise(entry["id"]) == key  # pylint: disable=protected-access
 
@@ -231,8 +224,7 @@ def test_a_moved_price_appends_an_entry_from_the_detection_time(tmp_path, capsys
     assert "OpenInference" in out and f"{history[-2]['fresh']!r} → {history[-1]['fresh']!r}" in out
 
 
-def test_a_run_that_appends_bumps_pricing_version_relative_to_the_file(
-        tmp_path, capsys):
+def test_a_run_that_appends_bumps_pricing_version_relative_to_the_file(tmp_path, capsys):
     """Current + 1, whatever the file holds when the run starts, so a manual
     bump landing first is never collided with. Only the version line moves:
     the bump writes no comment line, the history being the commit that
@@ -250,8 +242,7 @@ def test_a_run_that_appends_bumps_pricing_version_relative_to_the_file(
 def _moved_run_fixture(tmp_path, capsys):
     run = Run(tmp_path)
     moved = _move_openinference(run)
-    old = {f: run.doc()["providers"][GLM]["OpenInference"][-1][f]
-           for f in RATE_FIELDS}
+    old = {f: run.doc()["providers"][GLM]["OpenInference"][-1][f] for f in RATE_FIELDS}
     assert run(capsys)[0] == 0
     return run, old, moved
 
@@ -272,8 +263,7 @@ def test_a_moved_price_prices_by_time_in_the_browser(moved_run, tmp_path):
     assert got == [old, moved]
 
 
-def test_a_new_provider_gets_a_row_that_begins_at_the_detection_time(
-        tmp_path, capsys, monkeypatch):
+def test_a_new_provider_gets_a_row_that_begins_at_the_detection_time(tmp_path, capsys, monkeypatch):
     run = Run(tmp_path)
     run.endpoints(GLM).append(_endpoint("Newcomer", NEWCOMER))
     rc, out, _ = run(capsys)
@@ -324,8 +314,7 @@ def _browser_pricing_script(run: Run, where: Path, body: str) -> str:
 def _browser_pricing(run: Run, where: Path, body: str):
     """Load the run's real browser pricing modules and evaluate one readout."""
     script = _browser_pricing_script(run, where, body)
-    proc = run_node(["node", "-e", script], capture_output=True, text=True,
-                    timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -345,8 +334,7 @@ def _node_rates(run: Run, where: Path, host: str) -> list[dict]:
 
 def test_a_vanished_provider_keeps_its_row_and_is_reported(tmp_path, capsys):
     run = Run(tmp_path)
-    run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM)
-                             if e["provider_name"] != "Cloudflare"]
+    run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e["provider_name"] != "Cloudflare"]
     before = run.snapshot()
     rc, out, _ = run(capsys)
     assert rc == 0
@@ -553,8 +541,7 @@ def _catalog_without(run: Run, *ids: str) -> dict:
                      if source["id"] not in ids]}
 
 
-def test_a_delisted_model_is_skipped_with_a_notice_and_blocks_nothing(
-        tmp_path, capsys):
+def test_a_delisted_model_is_skipped_with_a_notice_and_blocks_nothing(tmp_path, capsys):
     """A tracked model absent from OpenRouter's /api/v1/models catalog is
     delisted, not refused: the run skips it with a notice, its provider
     row keeps pricing stored records byte-identical, other models' moves
@@ -626,8 +613,7 @@ def test_the_region_a_tag_names(tag, region):
 def _two_global_novitas(run: Run) -> None:
     """Different quantizations with no structural fit or stored-price match."""
     stored = run.doc()["providers"][GLM]["Novita"][-1]
-    run.endpoint(GLM, "Novita")["pricing"]["prompt"] = _per_token(
-        stored["fresh"] * 2 or 0.01)
+    run.endpoint(GLM, "Novita")["pricing"]["prompt"] = _per_token(stored["fresh"] * 2 or 0.01)
     run.endpoint(GLM, "Novita")["tag"] = "novita/fp8"
     twin = copy.deepcopy(run.endpoint(GLM, "Novita"))
     twin["tag"] = "novita/fp4"
