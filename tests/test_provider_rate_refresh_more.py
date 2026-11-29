@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import copy
+import email.message
+import hashlib
+import io
 import json
 import re
+import threading
+import urllib.error
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from functools import partial
 
 import pytest
 
@@ -14,6 +20,7 @@ from tests.refresh_fixture_builders import _per_token
 from tests.test_provider_rate_log_refresh import _series as _log_series
 from tests.test_provider_rate_refresh import (
     GLM,
+    GLM_ID,
     NOW,
     _browser_pricing_script,
     Run,
@@ -606,3 +613,81 @@ def test_a_dry_run_reports_and_writes_nothing(tmp_path, capsys):
     assert run.snapshot() == before[0]
     assert not run.commit_msg.exists()
     assert "OpenInference" in out and f"{before[1]!r} → {moved['fresh']!r}" in out
+
+
+def _rotation(keys: list, at: datetime) -> list:
+    """The rule, restated: keys rotated by sha256 of the detection hour (YYYY-MM-DDTHH) modulo their count."""
+    offset = int(hashlib.sha256(at.strftime("%Y-%m-%dT%H").encode()).hexdigest(), 16) % len(keys)
+    return keys[offset:] + keys[:offset]
+
+
+def _in_flight(answer, then=lambda: None, count: int = 4):
+    """A read that waits (bounded) for `count` reads in flight, the last arrival running `then` first; an expired
+    wait raises SystemExit naming the arrivals, which no refresh handler absorbs."""
+    arrived, ready = [], threading.Event()
+
+    def read(argument):
+        arrived.append(argument)
+        if len(arrived) == count:
+            then()
+            ready.set()
+        if not ready.wait(5):
+            raise SystemExit(f"{len(arrived)} of {count} reads in flight: {arrived}")
+        return answer(argument)
+    return read
+
+
+@pytest.mark.parametrize("hours", [0, 1])
+def test_reads_overlap_and_the_deadline_defers_the_reads_in_flight_and_the_queued_one(tmp_path, capsys, monkeypatch, hours):
+    """Four log and four endpoints reads run at once; the fourth endpoints read moves the clock past the deadline,
+    so the four in flight expire and the queued fifth, the hour's rotation's last (two hours, two models), finds
+    it already spent."""
+    run, guard, now, at = Run(tmp_path), refresh.refresh_pricelog.refresh_fetch_deadline, [10000.0], NOW + timedelta(hours=hours)
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
+    listing = _in_flight(lambda url: io.BytesIO(json.dumps(run.payloads[url.split("/", 3)[3]]).encode()), lambda: now.__setitem__(0, now[0] + 1000))
+    models, snapshot = list(run.doc()["openrouter"]["models"]), run.snapshot()
+    rc, _, err = run(capsys, now=at, fetch_log=_in_flight(lambda _slug: {"data": {"series": []}}), fetch=lambda model_id: guard.fetch_json(
+        f"https://example.invalid/{model_id}", listing, lambda _s: None, lambda _e: False, 1, 0.0))
+    spent = sorted((line.split(": ")[1], "already spent" in line) for line in err.splitlines() if line.endswith("; deferred to the next run"))
+    assert _rotation(models, NOW)[4] != _rotation(models, NOW + timedelta(hours=1))[4]
+    assert (rc, spent, run.snapshot()) == (1, sorted((model, model == _rotation(models, at)[4]) for model in models), snapshot)
+
+
+def _opus_missing_and_stealth_cut(run: Run, model_id: str) -> object:
+    if model_id == "anthropic/claude-opus-5.5":
+        raise urllib.error.HTTPError(f"https://example.invalid/{model_id}", 404, "Not Found", email.message.Message(), None)
+    if model_id == "stealth/space-bunny-alpha":
+        raise refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError(f"{model_id}: fetch deadline expired")
+    return copy.deepcopy(run.payloads[model_id])
+
+
+def _interrupted(_model_id: str) -> object:
+    raise KeyboardInterrupt
+
+
+def _outputs(path, capsys) -> tuple:
+    """GLM moves and refuses a host, opus's read 404s, stealth's is deadline-cut: rc, stdout, stderr and files."""
+    path.mkdir()
+    run = Run(path)
+    _move_openinference(run)
+    _two_global_novitas(run)
+    rc, out, err = run(capsys, fetch=partial(_opus_missing_and_stealth_cut, run))
+    return rc, out, err, run.snapshot(), run.commit_msg.read_bytes(), run.pricing.with_name("pricing_notices.json").read_bytes()
+
+
+def test_a_pooled_run_writes_exactly_what_a_sequential_run_writes(tmp_path, capsys, monkeypatch):
+    """The pooled run (reads submitted, and finishing, rotated) equals one reading lazily in tracked order."""
+    pool = refresh.refresh_pricelog.refresh_prefetch
+    with monkeypatch.context() as patch:
+        patch.setattr(pool, "prefetch", lambda read, keys: {key: partial(read, key) for key in keys})
+        patch.setattr(pool, "rotated", lambda keys, _stamp: keys)
+        sequential = _outputs(tmp_path / "sequential", capsys)
+    ids = [source["id"] for source in Run(tmp_path).doc()["openrouter"]["models"].values()]
+    order = _rotation(ids, NOW)
+    assert order.index(ids[0]) > order.index(GLM_ID), "processing in submission order would put opus's refusal last"
+    assert _outputs(tmp_path / "pooled", capsys) == sequential and sequential[0] == 1 and "anthropic/claude-opus-5.5 failed: HTTP Error 404: Not Found" in sequential[2]
+
+
+def test_a_base_exception_a_pooled_read_raises_still_ends_the_run(tmp_path, capsys):
+    with pytest.raises(KeyboardInterrupt):
+        Run(tmp_path)(capsys, fetch=_interrupted)

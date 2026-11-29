@@ -477,6 +477,8 @@ def _clocked(run: Run, monkeypatch, read_s: dict, default_s: float, attempt_s: f
     guard, now = refresh.refresh_pricelog.refresh_fetch_deadline, [10000.0]
     for name, value in (("_now", lambda: now[0]), ("FETCH_DEADLINE_S", 4.0), ("FETCH_ATTEMPT_S", attempt_s)):
         monkeypatch.setattr(guard, name, value)
+    for name, value in (("FETCH_WORKERS", 1), ("rotated", lambda keys, _stamp: keys)):  # sequential, tracked order
+        monkeypatch.setattr(refresh.refresh_pricelog.refresh_prefetch, name, value)
     catalog = {"data": [{"id": s["id"], "canonical_slug": s["id"], "architecture": {"output_modalities": ["text"]}}
                         for s in run.doc()["openrouter"]["models"].values()]}
 

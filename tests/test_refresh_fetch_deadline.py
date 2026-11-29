@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import email.message
 import http.client
 import io
@@ -275,6 +276,40 @@ def test_deadline_can_expire_after_the_last_successful_fetch(monkeypatch):
     assert pricelog._fetch_json(url) == {}  # pylint: disable=protected-access
     now[0] += 480.0
     assert str(guard.deadline_error()) == f"fetch deadline expired after {url}"
+
+
+def test_two_concurrent_attempts_are_both_counted(monkeypatch):
+    """A read of `attempts` meets the other recorder's read (bounded) unless that one is held at the module lock,
+    which breaks the meeting: without the lock both read 0 and one attempt is lost."""
+    guard, meeting = pricelog.refresh_fetch_deadline, threading.Barrier(2, timeout=5)
+
+    class Witness:  # the module lock; a recorder made to wait for it breaks the meeting
+        lock = threading.Lock()
+
+        def __enter__(self):
+            if not self.lock.acquire(blocking=False):
+                meeting.abort()
+                self.lock.acquire()
+
+        def __exit__(self, *_exc):
+            self.lock.release()
+
+    class Racy(guard.Budget):
+        def __getattribute__(self, name):
+            value = super().__getattribute__(name)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                _ = name == "attempts" and meeting.wait()
+            return value
+
+    monkeypatch.setattr(guard, "_lock", Witness())
+    monkeypatch.setattr(guard, "_budget", Racy())
+    threads = [threading.Thread(target=guard._record_attempt, args=(f"https://example.invalid/{s}", s)) for s in (1.0, 2.0)]  # pylint: disable=protected-access
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+    budget = guard._budget  # pylint: disable=protected-access
+    assert (budget.attempts, budget.attempt_s, budget.slowest_s, budget.slowest_url) == (2, 3.0, 2.0, "https://example.invalid/2.0")
 
 
 def test_a_worker_base_exception_reaches_its_caller(monkeypatch):

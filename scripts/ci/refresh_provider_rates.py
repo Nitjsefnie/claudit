@@ -107,6 +107,7 @@ PRICING_JSON = REPO_ROOT / "src" / "pricing.json"
 CONSTANTS_PY = REPO_ROOT / "backend" / "constants.py"
 RATE_FIELDS = pricing.RATE_FIELDS
 _DEADLINE = refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError
+_POOL = refresh_pricelog.refresh_prefetch
 
 
 def _scales_alike(listing: Listing) -> bool:
@@ -204,13 +205,13 @@ def _delisted(source: dict, catalog: set[str] | None,
 
 
 def _refresh_model(context: RefreshContext, model: str, source: dict,
-                   read: refresh_pricelog.LogRead) -> ModelResult:
+                   read: refresh_pricelog.LogRead, fetched: Callable[[], object]) -> ModelResult:
     """Refresh one model, keeping refusals local to it; an entry with no
     vendor_host turns host refusals into notices (module docstring)."""
     hosts = context.doc["providers"].setdefault(model, {})
     notices: list[str] = []
     try:
-        payload = _fetch(context.fetch, model, source)
+        payload = fetched()
     except Deferred as exc:
         return ModelResult([], [], [], [], {}, [str(exc)], fetched=False)
     except RefreshError as exc:
@@ -274,6 +275,9 @@ def _refresh_models(context: RefreshContext, tracked: dict,
                     logs: dict, catalog: set[str] | None,
                     known_delisted: frozenset[str]) -> Result:
     result = Result(context.doc, [], [], [], [], {})
+    live = [model for model, source in tracked.items() if not _delisted(source, catalog, known_delisted)]
+    payloads = _POOL.prefetch(lambda model: _fetch(context.fetch, model, tracked[model]),
+                              _POOL.rotated(live, context.stamp))
     for model, source in tracked.items():
         # Fetch every non-delisted model even after one is refused.
         if _delisted(source, catalog, known_delisted):
@@ -284,7 +288,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
                 f"{model} ({source['id']}): delisted from OpenRouter's catalog; "
                 f"row kept, not fetched{reason}")
             continue
-        outcome = _refresh_model(context, model, source, logs[model])
+        outcome = _refresh_model(context, model, source, logs[model], payloads[model])
         result.moves += outcome.moves
         result.vanished += outcome.vanished
         result.refusals += outcome.refusals

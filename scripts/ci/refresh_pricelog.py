@@ -19,6 +19,7 @@ from decimal import Decimal
 from typing import Callable
 
 import refresh_fetch_deadline
+import refresh_prefetch
 from refresh_logshape import PriceLogError, PriceSeries, read_log_payload
 from refresh_prices import (RefreshError, token_rates_of)
 from refresh_selection import selected_endpoint_indices
@@ -203,15 +204,18 @@ def read_logs(tracked: dict, fetch_catalog: FetchModels | None,
                 None)
     if catalog_error:
         return _unavailable(tracked, catalog_error), None
-    logs = {}
+    logs, wanted = {}, {}
     for model, source in tracked.items():
         model_id = source.get("id") if isinstance(source, dict) else None
-        slug = slugs.get(model_id) if isinstance(model_id, str) else None
+        wanted[model] = model_id, slugs.get(model_id) if isinstance(model_id, str) else None
+    fetched = refresh_prefetch.prefetch(lambda model: fetch_log(wanted[model][1]),
+                                        [model for model, (_, slug) in wanted.items() if slug is not None])
+    for model, (model_id, slug) in wanted.items():
         if slug is None:
             logs[model] = LogRead(None, f"canonical_slug missing from /api/v1/models for {model_id!r}")
             continue
         try:
-            logs[model] = LogRead(read_log_payload(fetch_log(slug)), None)
+            logs[model] = LogRead(read_log_payload(fetched[model]()), None)
         except Exception as exc:  # HTTP, decoding and shape failures all sample
             reason = str(exc) or type(exc).__name__
             logs[model] = LogRead(None, reason)
