@@ -106,6 +106,7 @@ from backend.pricing_document import (  # noqa: E402
 PRICING_JSON = REPO_ROOT / "src" / "pricing.json"
 CONSTANTS_PY = REPO_ROOT / "backend" / "constants.py"
 RATE_FIELDS = pricing.RATE_FIELDS
+_DEADLINE = refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError
 
 
 def _scales_alike(listing: Listing) -> bool:
@@ -134,7 +135,7 @@ def _fetch(fetch: Fetch, model: str, source: object) -> object:
         return fetch(source["id"])
     except (urllib.error.URLError, http.client.HTTPException, OSError,
             ValueError) as exc:
-        failure = Deferred if isinstance(exc, refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError) else RefreshError
+        failure = Deferred if isinstance(exc, _DEADLINE) else RefreshError
         raise failure(f"{model}: fetching {source['id']} failed: {exc}") from exc
 
 
@@ -305,6 +306,7 @@ def _refusals(result: Result, outcome) -> list[str]:
 
 
 def _deferred(result: Result, outcome) -> list[str]:
+    """Both passes' deadline-cut reads, left for the next run."""
     return result.deferred + (outcome.deferred if outcome is not None else [])
 
 
@@ -384,10 +386,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
         print(f"refresh_provider_rates: {exc}", file=sys.stderr)
         refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates")
         return 1
-    # The notice baseline is read ONCE, before this run
-    # rewrites it: the stdout report keeps every block, while the commit
-    # body drops the standing vanished/sampled ones, which
-    # are recorded in the state file instead.
+    # The notice baseline is read ONCE, before this run rewrites it.
     previous = _published_values(pricing_path, "notices")
     print(_report_body(stamp, result, outcome, previous))
     if (result.moves or (outcome is not None and outcome.moves)) \
@@ -404,8 +403,9 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
                                outcome), encoding="utf-8",
                 newline="\n")
     refresh_pricelog.refresh_fetch_deadline.report_deadline("refresh_provider_rates")
-    sys.stderr.writelines(f"refresh_provider_rates: {line}\n" for line in _refusals(result, outcome)
-                          + [f"{d}; deferred to the next run" for d in _deferred(result, outcome)])
+    sys.stderr.writelines(
+        f"refresh_provider_rates: {line}\n" for line in _refusals(result, outcome)
+        + [f"{d}; deferred to the next run" for d in _deferred(result, outcome)])
     refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates",
                                                           len(_deferred(result, outcome)))
     return int(bool(_refusals(result, outcome))

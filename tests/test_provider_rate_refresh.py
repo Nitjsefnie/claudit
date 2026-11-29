@@ -156,15 +156,13 @@ class Run:
         return int(m.group(1))
 
     def __call__(self, capsys, *args: str, now: datetime = NOW,
-                 catalog: dict | None = None, vendor=None, fetch=None):
-        rc = refresh.main(["--commit-msg", str(self.commit_msg), *args],
-                          fetch=fetch or (lambda model_id: copy.deepcopy(self.payloads[model_id])),
-                          fetch_models=lambda: (
-                              catalog if catalog is not None
-                              else {"data": [
-                                  {"id": source["id"], "canonical_slug": source["id"]}
-                                  for source in self.doc()["openrouter"]["models"].values()]}),
-                          fetch_log=lambda _slug: {"data": {"series": []}},
+                 catalog: dict | None = None, vendor=None, **fetchers):
+        rc = refresh.main(["--commit-msg", str(self.commit_msg), *args], **{
+            "fetch": lambda model_id: copy.deepcopy(self.payloads[model_id]),
+            "fetch_models": lambda: (catalog if catalog is not None else {"data": [
+                {"id": source["id"], "canonical_slug": source["id"]}
+                for source in self.doc()["openrouter"]["models"].values()]}),
+            "fetch_log": lambda _slug: {"data": {"series": []}}, **fetchers},
                           now=now, pricing_path=self.pricing, constants_path=self.constants,
                           vendor=vendor)
         out, err = capsys.readouterr()
@@ -485,42 +483,67 @@ def test_a_run_that_fetched_ends_with_one_budget_summary(tmp_path, capsys, monke
     assert err.splitlines()[-1].startswith("refresh_provider_rates: fetch budget: requests 1, attempts 1, ")
 
 
-def _clocked(run: Run, monkeypatch, read_s: dict, default_s: float):
-    """Endpoints reads through the real 4 s fetch deadline on a fake clock, each taking read_s.get(id, default_s)."""
+def _clocked(run: Run, monkeypatch, read_s: dict, default_s: float, attempt_s: float) -> dict:
+    """main's three fetchers, each through the real fetch deadline (4 s) on a fake clock: an
+    endpoints read takes read_s.get(id, default_s), a catalog or log read no time."""
     guard, now = refresh.refresh_pricelog.refresh_fetch_deadline, [10000.0]
-    monkeypatch.setattr(guard, "_now", lambda: now[0])
-    monkeypatch.setattr(guard, "FETCH_DEADLINE_S", 4.0)
+    for name, value in (("_now", lambda: now[0]), ("FETCH_DEADLINE_S", 4.0), ("FETCH_ATTEMPT_S", attempt_s)):
+        monkeypatch.setattr(guard, name, value)
+    catalog = {"data": [{"id": s["id"], "canonical_slug": s["id"], "architecture": {"output_modalities": ["text"]}}
+                        for s in run.doc()["openrouter"]["models"].values()]}
 
-    def read(model_id):
+    def read(key: str, payload: object, seconds: float = 0.0) -> object:
         def open_url(_url):
-            now[0] += read_s.get(model_id, default_s)
-            return io.BytesIO(json.dumps(run.payloads[model_id]).encode())
-        return guard.fetch_json(f"https://example.invalid/{model_id}", open_url, lambda _s: None, lambda _e: False, 1, 0.0)
-    return read
+            now[0] += seconds
+            return io.BytesIO(json.dumps(payload).encode())
+        return guard.fetch_json(f"https://example.invalid/{key}", open_url, lambda _s: None, lambda _e: False, 1, 0.0)
+    return {"fetch": lambda model_id: read(model_id, run.payloads[model_id], read_s.get(model_id, default_s)),
+            "fetch_models": lambda: read("models", catalog),
+            "fetch_log": lambda slug: read(f"log/{slug}", {"data": {"series": []}})}
 
 
-@pytest.mark.parametrize("case", ["tail", "tail and a refusal", "every model"])
+def _blocks(text: str) -> dict[str, str]:
+    """Each serialized providers-table model block, by model (only those sit at indent 4)."""
+    return {chunk.split('"', 1)[0]: chunk for chunk in text.split('\n    "')[1:]}
+
+
+GLM_ID = "z-ai/glm-5.3-flash"
+DEADLINE_CASES = {  # endpoints read s by id, the others' s, attempt limit, rc, deferred models
+    "tail": ({GLM_ID: 0.9}, 1.0, 60.0, 0, slice(4, None)),
+    "tail and a refusal": ({GLM_ID: 0.9}, 1.0, 60.0, 1, slice(4, None)),
+    "hung hosts": ({GLM_ID: 0.9}, 1.0, 0.5, 1, slice(4, None)),
+    "every model": ({}, 5.0, 60.0, 1, slice(None)),
+    "unserved read first": ({"anthropic/claude-opus-5.5": 0.1}, 5.0, 60.0, 0, slice(1, None)),
+}
+
+
+@pytest.mark.parametrize("case", DEADLINE_CASES)
 def test_a_model_the_fetch_deadline_cuts_is_deferred_to_the_next_run(tmp_path, capsys, monkeypatch, case):
-    """GLM's read ends 0.1 s inside the deadline and moves; every read after it (the vendor pass's
-    too) is deferred: rows kept, one stderr line each, no notice. Red with a refusal or no read."""
-    run, every = Run(tmp_path), case == "every model"
+    """GLM's read ends 0.1 s inside the deadline and moves; the reads after it, and the vendor pass's
+    catalog walk, are deferred: rows byte-identical, one stderr line each, no notice. Red with a
+    refusal (a host timing out on its attempt included) or when no endpoints read finished."""
+    run = Run(tmp_path)
     moved = _move_openinference(run)
     if case == "tail and a refusal":
         _two_global_novitas(run)
-    before, snapshot = run.doc(), run.snapshot()
-    cut = [*(before["openrouter"]["models"] if every else ["stealth/space-bunny-alpha"]), "anthropic/claude-opus-5.5", "z-ai/glm-5.3-flash"]
-    rc, _, err = run(capsys, fetch=_clocked(run, monkeypatch, {} if every else {"z-ai/glm-5.3-flash": 0.9}, 5.0 if every else 1.0),
-                     vendor=refresh.refresh_vendor_rates.vendor_pass, catalog={"data": [{"id": s["id"], "canonical_slug": s["id"], "architecture": {
-                         "output_modalities": ["text"]}} for s in before["openrouter"]["models"].values()]})
-    deferred = [line.split(": ")[1] for line in err.splitlines() if line.endswith("; deferred to the next run")]
-    assert (rc, deferred) == (case != "tail", cut) and err.splitlines()[-1].endswith(f", deferred {len(cut)}")
-    assert {m: run.doc()["providers"][m] for m in cut[:-2]} == {m: before["providers"][m] for m in cut[:-2]}
-    if every:
-        assert run.snapshot() == snapshot and not run.commit_msg.exists()
-    else:
+    if case == "unserved read first":
+        run.empty("claude-opus-5-5")
+    run.pricing.write_text(serialize_pricing_doc(run.doc()), encoding="utf-8")
+    spec, snapshot = DEADLINE_CASES[case], run.snapshot()
+    cut = [*list(run.doc()["openrouter"]["models"])[spec[4]], "vendor catalog walk"]
+    rc, _, err = run(capsys, vendor=refresh.refresh_vendor_rates.vendor_pass, **_clocked(run, monkeypatch, *spec[:3]))
+    assert (rc, [line.split(": ")[1] for line in err.splitlines() if line.endswith("; deferred to the next run")]) == (
+        spec[3], cut) and err.splitlines()[-1].endswith(f", deferred {len(cut)}")
+    assert {m: _blocks(run.pricing.read_text(encoding="utf-8"))[m] for m in cut[:-1]} == {
+        m: _blocks(snapshot[0].decode())[m] for m in cut[:-1]}
+    if case.startswith("tail"):
         assert run.doc()["providers"][GLM]["OpenInference"][-1] == {"from": STAMP, "context_length": 131072, **moved}
-        for written in (run.commit_msg, run.pricing.with_name("pricing_notices.json")):
-            assert "deferred" not in (text := written.read_text(encoding="utf-8")) and "space-bunny" not in text
+        texts = [path.read_text(encoding="utf-8")
+                 for path in (run.commit_msg, run.pricing.with_name("pricing_notices.json"))]
+        assert not [(text, needle) for text in texts
+                    for needle in ("deferred", "fetch deadline", "space-bunny") if needle in text]
+    else:
+        assert run.snapshot() == snapshot and not run.commit_msg.exists()
 
 
 def _catalog_without(run: Run, *ids: str) -> dict:

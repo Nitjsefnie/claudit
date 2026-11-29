@@ -602,18 +602,38 @@ def test_main_vendor_disabled_keeps_the_provider_surface(tmp_path, capsys):
     assert run.constants_path.read_text() == 'PRICING_VERSION = "100"\n'
 
 
-def test_a_broken_endpoints_fetch_refuses_only_its_model():
-    """One endpoint fetch failure refuses only its model."""
+@pytest.mark.parametrize("error", [KeyError(GPT_ID), TimeoutError(f"{GPT_ID}: fetch attempt timed out"),
+                                   vendor.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError("deadline")])
+def test_a_broken_endpoints_fetch_refuses_only_its_model(error):
+    """One endpoint fetch failure refuses only its model; one the fetch deadline cut is deferred."""
     def fetch(mid):
         if mid == GPT_ID:
-            raise KeyError(mid)
+            raise error
         return _payload(_endpoint("z-ai", _price(0.2, 1.0)))
 
     doc = _doc()
     outcome = vendor.vendor_pass(doc, lambda: _catalog(GPT_ID, GLM_ID), fetch)
-    assert len(outcome.refusals) == 1 and GPT_ID in outcome.refusals[0]
-    assert "fetching its endpoints failed" in outcome.refusals[0]
+    found, other = ((outcome.deferred, outcome.refusals) if str(error) == "deadline"
+                    else (outcome.refusals, outcome.deferred))
+    assert len(found) == 1 and GPT_ID in found[0] and not other
+    assert "fetching its endpoints failed" in found[0]
     assert doc["openrouter"]["models"][GLM_KEY] == {"id": GLM_ID, "vendor_host": "Vendor", "context_length": 131072}
+
+
+@pytest.mark.parametrize("cut", [[GPT_ID], [GPT_ID, GLM_ID]], ids=["one-model", "every-model"])
+def test_the_dry_run_prints_each_deadline_cut_model_and_reds_only_with_no_read(tmp_path, capsys, monkeypatch, cut):
+    def fetch(mid):
+        if mid in cut:
+            raise vendor.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError(f"{mid}: fetch deadline expired")
+        return _payload(_endpoint("z-ai", _price(0.2, 1.0)))
+
+    monkeypatch.setattr(vendor, "PRICING_JSON", tmp_path / "pricing.json")
+    vendor.PRICING_JSON.write_text(serialize_pricing_doc(_doc()), encoding="utf-8")
+    monkeypatch.setattr(vendor.refresh_pricelog, "fetch_models", lambda: _catalog(GPT_ID, GLM_ID))
+    monkeypatch.setattr(vendor.refresh_pricelog, "fetch_endpoints", fetch)
+    assert (vendor.main([]), capsys.readouterr().err.splitlines()) == (len(cut) - 1, [
+        f"refresh_vendor_rates: {mid}: fetching its endpoints failed: {mid}: fetch deadline expired; "
+        "deferred to the next run" for mid in cut])
 
 
 def test_a_pass_added_document_loads():
