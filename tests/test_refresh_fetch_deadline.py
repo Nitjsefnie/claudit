@@ -263,7 +263,7 @@ def test_deadline_is_shared_across_fetches_and_armed_at_the_first(monkeypatch):
     with pytest.raises(TimeoutError) as caught:
         pricelog._fetch_json(third)  # pylint: disable=protected-access
     assert third in str(caught.value) and "already" in str(caught.value)
-    assert opened == [first, second] and "requests 2, attempts 2," in guard.budget_summary()
+    assert opened == [first, second] and f"requests 2, attempts 2, retries 0, retry sleep 0.0 s, attempt time 0.0 s, slowest attempt 0.0 s ({second})," in guard.budget_summary()
 
 
 def test_deadline_can_expire_after_the_last_successful_fetch(monkeypatch):
