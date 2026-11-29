@@ -453,9 +453,14 @@ def test_both_listing_validators_validate_discounts(discount, reader):
         assert str(exc.value).endswith(f"discount {discount!r} is not a fraction")
 
 
-def test_unreadable_catalog_skips_the_pass():
-    _, out = _run(_doc(), {"data": {}}, {})
-    assert out.moves == [] and not out.refusals
+def _timed_out():
+    raise TimeoutError("timed out")
+
+
+@pytest.mark.parametrize("catalog", [lambda: {"data": {}}, _timed_out], ids=["shape", "timeout-below-the-deadline"])
+def test_unreadable_catalog_skips_the_pass(catalog):
+    out = vendor.vendor_pass(_doc(), catalog, lambda mid: {})
+    assert out.moves == [] and not out.refusals and not out.deferred
     assert "catalog is unreadable" in out.notices[0]
 
 
