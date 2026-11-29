@@ -164,7 +164,7 @@ def synthetic_provider_dated_rate(monkeypatch):
 def _reset_fetch_deadline():
     module = sys.modules.get("refresh_fetch_deadline")
     if module is not None:
-        vars(module).update(_deadline_at=None, _failed_url=None, _last_url=None)
+        vars(module).update(_deadline_at=None, _failed_url=None, _last_url=None, _budget=module.Budget())
 
 
 @pytest.fixture(scope="session", autouse=True)

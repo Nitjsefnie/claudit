@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import importlib.util
+import io
 import json
 import re
 import shutil
@@ -462,6 +463,26 @@ def test_a_refused_host_blocks_only_itself(tmp_path, capsys):
     message = run.commit_msg.read_text(encoding="utf-8")
     assert message.startswith("chore(data): Refresh OpenRouter provider rates: 1 changed")
     assert f"{GLM} via Novita" in message
+
+
+def _broken_source(*_args):
+    raise refresh.RefreshError("the source file would not load")
+
+
+@pytest.mark.parametrize("ending", ["clean", "refused", "broken"])
+def test_a_run_that_fetched_ends_with_one_budget_summary(tmp_path, capsys, monkeypatch, ending):
+    guard = refresh.refresh_pricelog.refresh_fetch_deadline
+    assert guard.fetch_json("https://example.invalid/armed", lambda _url: io.BytesIO(b"{}"),
+                            lambda _seconds: None, lambda _exc: False, 1, 0.0) == {}
+    run = Run(tmp_path)
+    if ending == "refused":
+        _two_global_novitas(run)
+    if ending == "broken":
+        monkeypatch.setattr(refresh, "refresh", _broken_source)
+    rc, _, err = run(capsys)
+    assert rc == (ending != "clean") and [line for line in err.splitlines() if "fetch budget" in line] == [
+        err.splitlines()[-1]]
+    assert err.splitlines()[-1].startswith("refresh_provider_rates: fetch budget: requests 1, attempts 1, ")
 
 
 def _catalog_without(run: Run, *ids: str) -> dict:
