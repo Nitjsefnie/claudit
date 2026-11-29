@@ -14,16 +14,15 @@ name: refresh-pricing
 # hourly runs are retained at their own times. A host without an unambiguous
 # log match, or a model whose log is unavailable, is sampled at detection
 # time with alternation. Each run rewrites every log-backed provider history
-# from the listed-pricing log; the suite gates the push. Dispatch takes an
-# optional vendor namespace: with it the run tracks the vendor first, then
-# behaves like a scheduled run; without it the run is exactly a scheduled run.
+# from the listed-pricing log. Dispatch takes an optional vendor namespace:
+# with it the run tracks the vendor first, then behaves like a scheduled
+# run; without it the run is exactly a scheduled run.
 #
 # Data moves carry the fetch stamp; quiet hours leave the tree clean.
 #
 # Only new or changed notices appear. src/pricing_notices.json stores the
 # last committing run's full set, including suppressed lines; a commit-message
-# baseline would lose those and re-emit them. The baseline commits with data
-# and stays unchanged when no data moves.
+# baseline would lose those and re-emit them.
 #
 # THE SUITE GATES THE PUSH. The keyless refresh job fetches the data;
 # the keyless suite job tests it in a 4-shard matrix. Every shard must
@@ -55,7 +54,9 @@ name: refresh-pricing
 #     notice, row kept; it rejoins when relisted.
 # A refusal blocks only itself: every other move is still tested and
 # published, then the run goes red. A red run here means read the named
-# host's endpoints by hand and record the decision as data, not retry.
+# host's endpoints by hand and record the decision as data, not retry. A
+# deadline-cut model is deferred to the next run, rows kept; a run that read
+# none is red.
 
 on:
   schedule:
