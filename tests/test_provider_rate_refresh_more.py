@@ -57,10 +57,8 @@ def test_sail_research_takes_its_global_endpoint(tmp_path, capsys):
     """Its deepseek-v4-flash-0731 is listed as sail-research/fp4 and
     sail-research/us at different prices; the global one applies."""
     run = Run(tmp_path)
-    fp4 = {"fresh": 0.03, "create_5m": 0.03, "create_1h": 0.03,
-           "read": 0.016, "output": 0.55}
-    us_region = {"fresh": 0.038, "create_5m": 0.038, "create_1h": 0.038,
-                 "read": 0.0228, "output": 0.55}
+    fp4 = {"fresh": 0.03, "create_5m": 0.03, "create_1h": 0.03, "read": 0.016, "output": 0.55}
+    us_region = {"fresh": 0.038, "create_5m": 0.038, "create_1h": 0.038, "read": 0.0228, "output": 0.55}
     model = next(key for key, entry in run.doc()["openrouter"]["models"].items()
                  if entry["id"] == "deepseek/deepseek-v4-flash-0731")
     run.endpoints(model)[:] = [
@@ -124,19 +122,15 @@ def test_modal_ignores_withdrawn_fp8_when_nvfp4_survives() -> None:
 # base endpoint. The bare namespace rule takes the base endpoint: a
 # tier is a distinct offering, not a price twin. Shapes no rule fits refuse.
 
-BASE_RATES = {"fresh": 0.17, "create_5m": 0.17, "create_1h": 0.17,
-              "read": 0.169, "output": 3.0}
-FAST_RATES = {"fresh": 0.23, "create_5m": 0.23, "create_1h": 0.23,
-              "read": 0.33, "output": 2.6}
-THIRD_RATES = {"fresh": 0.4, "create_5m": 0.4, "create_1h": 0.4,
-               "read": 0.028, "output": 1.1}
+BASE_RATES = {"fresh": 0.17, "create_5m": 0.17, "create_1h": 0.17, "read": 0.169, "output": 3.0}
+FAST_RATES = {"fresh": 0.23, "create_5m": 0.23, "create_1h": 0.23, "read": 0.33, "output": 2.6}
+THIRD_RATES = {"fresh": 0.4, "create_5m": 0.4, "create_1h": 0.4, "read": 0.028, "output": 1.1}
 
 
 def _fast_payload(tags: list[str]) -> dict:
     """A Fireworks listing over the given tags, each at its own price."""
     rates = [BASE_RATES, FAST_RATES, THIRD_RATES]
-    return {"data": {"endpoints": [
-        _endpoint("Fireworks", rates[i], tag=tags[i]) for i in range(len(tags))]}}
+    return {"data": {"endpoints": [_endpoint("Fireworks", rates[i], tag=tags[i]) for i in range(len(tags))]}}
 
 
 def test_a_fast_pair_takes_the_base_endpoint_automatically() -> None:
@@ -149,8 +143,7 @@ def test_a_fast_pair_takes_the_base_endpoint_automatically() -> None:
     assert refused == {}
     assert selected["Fireworks"].tag == "fireworks"
     assert selected["Fireworks"].rates == BASE_RATES
-    assert any("rule-resolved" in notice and "Fireworks" in notice
-               for notice in notices)
+    assert any("rule-resolved" in notice and "Fireworks" in notice for notice in notices)
 
 
 def test_the_base_is_taken_even_when_the_fast_tier_is_cheaper() -> None:
@@ -161,8 +154,7 @@ def test_the_base_is_taken_even_when_the_fast_tier_is_cheaper() -> None:
         _endpoint("Fireworks", BASE_RATES, tag="fireworks"),
         _endpoint("Fireworks", cheap_fast, tag="fireworks/fast"),
     ]}}
-    selected, refused, _, _ = refresh.listed_rows(
-        GLM, payload, None, {}, {}, NOW, model_id=GLM)
+    selected, refused, _, _ = refresh.listed_rows(GLM, payload, None, {}, {}, NOW, model_id=GLM)
     assert refused == {}
     assert selected["Fireworks"].rates == BASE_RATES
 
@@ -178,8 +170,7 @@ def test_any_other_multi_price_shape_is_still_refused(tags: list[str]) -> None:
     beside a quantization, a third price beside a fast pair, two
     non-fast tags — so it keeps refusing, as does every shape whose
     endpoints are several offerings rather than variants of one."""
-    selected, refused, _, _ = refresh.listed_rows(
-        GLM, _fast_payload(tags), None, {}, {}, NOW, model_id=GLM)
+    selected, refused, _, _ = refresh.listed_rows(GLM, _fast_payload(tags), None, {}, {}, NOW, model_id=GLM)
     assert selected == {}
     assert set(refused) == {"Fireworks"}
     assert "resolve it in openrouter.models" in refused["Fireworks"]
@@ -214,10 +205,8 @@ def test_an_untagged_endpoint_is_never_a_fast_pair_base() -> None:
     shape keeps refusing instead of rule-resolving."""
     untagged = _endpoint("Fireworks", BASE_RATES)
     untagged["tag"] = ""
-    payload = {"data": {"endpoints": [
-        untagged, _endpoint("Fireworks", FAST_RATES, tag="/fast")]}}
-    selected, refused, _, _ = refresh.listed_rows(
-        GLM, payload, None, {}, {}, NOW, model_id=GLM)
+    payload = {"data": {"endpoints": [untagged, _endpoint("Fireworks", FAST_RATES, tag="/fast")]}}
+    selected, refused, _, _ = refresh.listed_rows(GLM, payload, None, {}, {}, NOW, model_id=GLM)
     assert selected == {}
     assert set(refused) == {"Fireworks"}
     assert "resolve it in openrouter.models" in refused["Fireworks"]
@@ -239,8 +228,7 @@ def test_a_fast_pair_selects_the_same_log_history_with_or_without_a_pin() -> Non
         _fast_log_series([("2030-12-31T23:00:00Z", BASE_RATES)]),
         _fast_log_series([("2030-12-31T23:00:00Z", FAST_RATES)]),
     ]}})
-    unpinned = refresh.refresh_pricelog.join_listed_pricing(
-        payload, series, None, {}, NOW)["Fireworks"]
+    unpinned = refresh.refresh_pricelog.join_listed_pricing(payload, series, None, {}, NOW)["Fireworks"]
     assert unpinned.entries is not None
     assert unpinned.reason is None
     pinned = refresh.refresh_pricelog.join_listed_pricing(
@@ -269,8 +257,7 @@ def test_a_new_fast_pair_host_gets_a_row_for_its_base(tmp_path, capsys) -> None:
     assert "rule-resolved" in out
 
 
-def test_a_moved_base_price_beside_a_fast_tier_appends_the_base(
-        tmp_path, capsys) -> None:
+def test_a_moved_base_price_beside_a_fast_tier_appends_the_base(tmp_path, capsys) -> None:
     """The rule-resolved base is the row's price: when it moves while the
     fast tier is listed beside it, the base's move is the one appended."""
     run = Run(tmp_path)
@@ -390,8 +377,7 @@ def test_identical_twins_without_an_override_resolve_to_the_cheaper(tmp_path, ca
     pytest.param(True, {"completion": "0.0000011"},
                  {"read": 0.009, "output": 1.1}, id="equal-read-and-fresh-then-output"),
 ])
-def test_cheapest_compares_read_then_fresh_then_output(
-        tmp_path, capsys, equal_reads, changes, expected):
+def test_cheapest_compares_read_then_fresh_then_output(tmp_path, capsys, equal_reads, changes, expected):
     run = Run(tmp_path)
     cheaper, dearer = _baseten_twins(run)
     if equal_reads:
@@ -438,8 +424,7 @@ def test_a_tie_between_different_prices_is_refused(tmp_path, capsys):
     pytest.param("context_length", 65536, id="context-length"),
     pytest.param("max_completion_tokens", 1024, id="max-completion"),
 ])
-def test_cheapest_applies_only_to_otherwise_identical_twins(
-        tmp_path, capsys, field, value):
+def test_cheapest_applies_only_to_otherwise_identical_twins(tmp_path, capsys, field, value):
     """The recorded ignore covers only its named fields; under a pin with no
     recorded ignore every identity field is compared."""
     run = Run(tmp_path)
@@ -472,13 +457,11 @@ def test_cheapest_applies_only_to_otherwise_identical_twins(
 ])
 def test_a_malformed_order_override_is_refused(tmp_path, capsys, model, host, pin):
     run = Run(tmp_path)
-    run.edit(lambda doc: doc["openrouter"]["models"][model].update(
-        {"resolve": {host: pin}}))
+    run.edit(lambda doc: doc["openrouter"]["models"][model].update({"resolve": {host: pin}}))
     _refused(run, capsys, f"{model} via {host}", "a resolution is keyed on 'tag'")
 
 
-def test_a_tag_with_cheapest_and_a_recorded_ignore_resolves_a_sibling_tier(
-        tmp_path, capsys):
+def test_a_tag_with_cheapest_and_a_recorded_ignore_resolves_a_sibling_tier(tmp_path, capsys):
     """ live shape: the baseten/fp8 twins differ by a 1-token
     max_completion_tokens listing artifact and baseten/fast lists a sibling
     tier under its own tag. The recorded resolution narrows by tag, takes the
@@ -486,8 +469,7 @@ def test_a_tag_with_cheapest_and_a_recorded_ignore_resolves_a_sibling_tier(
     run = Run(tmp_path)
     _pin_baseten(run)
     cheaper, _ = _baseten_twins(run)
-    fast = _endpoint("BaseTen", {"fresh": 0.6, "read": 0.001, "output": 2.4},
-                     tag="baseten/fast")
+    fast = _endpoint("BaseTen", {"fresh": 0.6, "read": 0.001, "output": 2.4}, tag="baseten/fast")
     fast["quantization"] = "fp32"
     run.endpoints(V41).append(fast)
     cheaper["pricing"]["prompt"] = _per_token(0.28)
@@ -504,8 +486,7 @@ def test_a_tag_with_cheapest_and_a_recorded_ignore_resolves_a_sibling_tier(
     pytest.param("context_length", 65536, id="context-length"),
     pytest.param("max_prompt_tokens", 4096, id="max-prompt"),
 ])
-def test_a_recorded_ignore_ignores_only_its_named_fields(
-        tmp_path, capsys, field, value):
+def test_a_recorded_ignore_ignores_only_its_named_fields(tmp_path, capsys, field, value):
     """The live resolution ignores max_completion_tokens alone: any other
     identity field differing still refuses under it."""
     run = Run(tmp_path)
@@ -577,8 +558,7 @@ def test_a_detection_time_not_after_the_row_leaves_its_host_untouched(tmp_path, 
 
 def test_the_detection_time_is_whole_seconds_utc_both_loaders_accept():
     local = timezone(timedelta(hours=2))
-    stamp = refresh.detection_stamp(
-        datetime(2031, 1, 1, 1, 2, 3, 456789, tzinfo=local))
+    stamp = refresh.detection_stamp(datetime(2031, 1, 1, 1, 2, 3, 456789, tzinfo=local))
     assert stamp == "2030-12-31T23:02:03Z"
     assert pricing._INSTANT.fullmatch(stamp)  # pylint: disable=protected-access
 
@@ -596,10 +576,8 @@ def test_a_file_written_at_any_clock_reading_loads_on_both_sides(tmp_path, capsy
     epochs = pricing.load_tables(doc)["RATE_EPOCHS"]
     want = int(datetime(2030, 12, 31, 23, 2, 3, tzinfo=UTC).timestamp() * 1000)
     assert want in [int(e.timestamp() * 1000) for e in epochs]
-    script = _browser_pricing_script(
-        run, tmp_path / "js", "console.log(JSON.stringify(window.rateEpochs));")
-    proc = run_node(["node", "-e", script], capture_output=True, text=True,
-                    timeout=60, check=False)
+    script = _browser_pricing_script(run, tmp_path / "js", "console.log(JSON.stringify(window.rateEpochs));")
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     assert want in json.loads(proc.stdout)
 

@@ -20,9 +20,7 @@ import pytest
 
 from backend import pricing
 from backend.pricing_document import expand_pricing_doc, serialize_pricing_doc
-from tests.refresh_fixture_builders import (_discount, _endpoint,
-                                            _overrides, _per_token,
-                                            RATES_A, seed_doc, provider_refresh_doc)
+from tests.refresh_fixture_builders import (_discount, _endpoint, _overrides, _per_token, RATES_A, seed_doc, provider_refresh_doc)
 from tests.node_run import run_node
 from tests.test_pricing_vendor import _install
 
@@ -75,11 +73,8 @@ def _payloads(doc: dict) -> dict:
     BaseTen's same-tag twins with their one-token completion-limit artifact."""
     out = {}
     for key, hosts in doc["providers"].items():
-        pinned = {host: pin["tag"] for host, pin in
-                  doc["openrouter"]["models"][key].get("resolve", {}).items()
-                  if pin.get("tag")}
-        endpoints = [_endpoint(host, history[-1], _discount(history[-1]))
-                     for host, history in hosts.items()]
+        pinned = {host: pin["tag"] for host, pin in doc["openrouter"]["models"][key].get("resolve", {}).items() if pin.get("tag")}
+        endpoints = [_endpoint(host, history[-1], _discount(history[-1])) for host, history in hosts.items()]
         for endpoint, history in zip(endpoints, hosts.values()):
             if history[-1].get("schedule"):
                 endpoint["pricing"]["overrides"] = _overrides(history[-1]["schedule"])
@@ -105,13 +100,10 @@ class Run:
     def __init__(self, tmp_path: Path, pricing_version: str | None = None):
         self.pricing = tmp_path / "pricing.json"
         self.constants = tmp_path / "constants.py"
-        self.pricing.write_text(json.dumps(
-            provider_refresh_doc(),
-            indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.pricing.write_text(json.dumps(provider_refresh_doc(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
         text = CONSTANTS_PY.read_text(encoding="utf-8")
         if pricing_version is not None:
-            text = re.sub(r'(?m)^PRICING_VERSION = "\d+"$',
-                          f'PRICING_VERSION = "{pricing_version}"', text)
+            text = re.sub(r'(?m)^PRICING_VERSION = "\d+"$', f'PRICING_VERSION = "{pricing_version}"', text)
         self.constants.write_text(text, encoding="utf-8")
         self.payloads = _payloads(self.doc())
         self.commit_msg = tmp_path / "commit-msg.txt"
@@ -144,13 +136,11 @@ class Run:
         return self.pricing.read_bytes(), self.constants.read_bytes()
 
     def pricing_version(self) -> int:
-        m = re.search(r'(?m)^PRICING_VERSION = "(\d+)"$',
-                      self.constants.read_text(encoding="utf-8"))
+        m = re.search(r'(?m)^PRICING_VERSION = "(\d+)"$', self.constants.read_text(encoding="utf-8"))
         assert m
         return int(m.group(1))
 
-    def __call__(self, capsys, *args: str, now: datetime = NOW,
-                 catalog: dict | None = None, vendor=None, **fetchers):
+    def __call__(self, capsys, *args: str, now: datetime = NOW, catalog: dict | None = None, vendor=None, **fetchers):
         rc = refresh.main(["--commit-msg", str(self.commit_msg), *args], **{
             "fetch": lambda model_id: copy.deepcopy(self.payloads[model_id]),
             "fetch_models": lambda: (catalog if catalog is not None else {"data": [
@@ -174,12 +164,10 @@ def test_every_provider_table_model_names_its_openrouter_id():
     assert doc["openrouter"]["data_region"] == "global"
     assert set(doc["providers"]) <= set(doc["openrouter"]["models"])
     # The five delisted claude-3-* keys stay dashed snapshot handles.
-    snapshot_keys = {"claude-3-5-haiku-", "claude-3-5-sonnet-",
-                     "claude-3-7-sonnet-", "claude-3-haiku-", "claude-3-opus-"}
+    snapshot_keys = {"claude-3-5-haiku-", "claude-3-5-sonnet-", "claude-3-7-sonnet-", "claude-3-haiku-", "claude-3-opus-"}
     for key, entry in doc["openrouter"]["models"].items():
         namespace = entry["id"].partition("/")[0]
-        if (entry.get("vendor_host") or "/" not in key
-                and namespace in doc["openrouter"]["vendor"]["prefixes"]):
+        if (entry.get("vendor_host") or "/" not in key and namespace in doc["openrouter"]["vendor"]["prefixes"]):
             slug = entry["id"].partition("/")[2]
             normalised = pricing._normalise(slug)  # pylint: disable=protected-access
             assert normalised == key or (key in snapshot_keys and normalised == key[:-1]), key
@@ -284,8 +272,7 @@ def test_a_new_provider_gets_a_row_that_begins_at_the_detection_time(tmp_path, c
 
 
 @needs_node
-def test_a_new_provider_prices_from_the_detection_time_in_the_browser(
-        tmp_path, capsys, monkeypatch):
+def test_a_new_provider_prices_from_the_detection_time_in_the_browser(tmp_path, capsys, monkeypatch):
     run = Run(tmp_path)
     run.endpoints(GLM).append(_endpoint("Newcomer", NEWCOMER))
     assert run(capsys)[0] == 0
@@ -342,8 +329,7 @@ def test_a_vanished_provider_keeps_its_row_and_is_reported(tmp_path, capsys):
     assert re.search(r"vanished\b.*Cloudflare", out)
 
 
-@pytest.mark.parametrize("discount,note", [
-    (0.5, "50% off"), (-0.2, "20% over base"), (-0.125, "12.5% over base"), (0, None)])
+@pytest.mark.parametrize("discount,note", [(0.5, "50% off"), (-0.2, "20% over base"), (-0.125, "12.5% over base"), (0, None)])
 def test_a_discount_is_recorded_with_the_rate_and_round_trips(tmp_path, capsys, discount, note):
     run = Run(tmp_path)
     moved = _move_openinference(run, discount=discount)
@@ -466,8 +452,7 @@ def test_a_run_that_fetched_ends_with_one_budget_summary(tmp_path, capsys, monke
     if ending == "broken":
         monkeypatch.setattr(refresh, "refresh", _broken_source)
     rc, _, err = run(capsys)
-    assert rc == (ending != "clean") and [line for line in err.splitlines() if "fetch budget" in line] == [
-        err.splitlines()[-1]]
+    assert rc == (ending != "clean") and [line for line in err.splitlines() if "fetch budget" in line] == [err.splitlines()[-1]]
     assert err.splitlines()[-1].startswith("refresh_provider_rates: fetch budget: requests 1, attempts 1, ")
 
 
@@ -528,10 +513,8 @@ def test_a_model_the_fetch_deadline_cuts_is_deferred_to_the_next_run(tmp_path, c
         m: _blocks(snapshot[0].decode())[m] for m in cut[:-1]}
     if case.startswith("tail"):
         assert run.doc()["providers"][GLM]["OpenInference"][-1] == {"from": STAMP, "context_length": 131072, **moved}
-        texts = [path.read_text(encoding="utf-8")
-                 for path in (run.commit_msg, run.pricing.with_name("pricing_notices.json"))]
-        assert not [(text, needle) for text in texts
-                    for needle in ("deferred", "fetch deadline", "space-bunny") if needle in text]
+        texts = [path.read_text(encoding="utf-8") for path in (run.commit_msg, run.pricing.with_name("pricing_notices.json"))]
+        assert not [(text, needle) for text in texts for needle in ("deferred", "fetch deadline", "space-bunny") if needle in text]
     else:
         assert run.snapshot() == snapshot and not run.commit_msg.exists()
 
@@ -558,8 +541,7 @@ def test_a_delisted_model_is_skipped_with_a_notice_and_blocks_nothing(tmp_path, 
     after = run.doc()
     assert after["providers"][GLM]["OpenInference"] == [
         *before["providers"][GLM]["OpenInference"], {"from": STAMP, "context_length": 131072, **moved}]
-    assert (after["providers"]["stealth/space-bunny-alpha"]
-            == before["providers"]["stealth/space-bunny-alpha"]), "row kept"
+    assert (after["providers"]["stealth/space-bunny-alpha"] == before["providers"]["stealth/space-bunny-alpha"]), "row kept"
     assert run.pricing_version() == 74
     assert "stealth/space-bunny-alpha" in out and "delisted" in out
 
@@ -569,8 +551,7 @@ def test_a_delisted_model_is_skipped_with_a_notice_and_blocks_nothing(tmp_path, 
     pytest.param({"unexpected": "shape"}, id="unrecognised-shape"),
     pytest.param({"data": []}, id="empty-listing"),
 ])
-def test_an_unreadable_catalog_leaves_an_empty_answer_to_its_echoed_id(
-        tmp_path, capsys, catalog_payload, echo):
+def test_an_unreadable_catalog_leaves_an_empty_answer_to_its_echoed_id(tmp_path, capsys, catalog_payload, echo):
     """An unreadable or empty catalog delists nothing unrecorded; the echoed id alone decides."""
     run = Run(tmp_path)
     model_id, before = run.empty(V41, echo), run.snapshot()
