@@ -33,7 +33,6 @@
   ],
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; skipped: openai/gpt-5.2-chat",
-    "alternating price: gpt-oss-120b via PrimeIntellect: the listed rates equal the entry from 2026-11-22T10:30:50Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-4-8 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -48,7 +47,7 @@
     "deepseek-v4-1-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "deepseek-v4-1-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
     "deepseek-v4-1-flash-1017 via BaseTen: rule-resolved (bare namespace): took the bare namespace endpoint 'baseten' over service tiers 'baseten/fast'",
-    "deepseek-v4-1-flash-1017 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
+    "deepseek-v4-1-flash-1017 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex'",
     "deepseek-v4-1-flash-1017 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot'",
     "deepseek-v4-1-flash-1017 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash-1017 via Morph: rule-resolved (unique quantization): took the fp8 endpoint 'morph/fp8' over service tiers",
@@ -226,7 +225,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for glm-5-3-flash via Morph; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: 2 endpoints (deepinfra/fp8, deepinfra/fp8/flex) at 2 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
     "qwen3-14b via DeepInfra: 3 endpoints (deepinfra/fp8, deepinfra/fp8/flex, deepinfra/fp8/priority) at 3 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
@@ -259,7 +257,7 @@
     "tag 'deepinfra/fp4/flex' names neither a known region nor a quantization: deepseek-r1-0528 via DeepInfra, glm-4-6 via DeepInfra, glm-4-7 via DeepInfra, glm-5-2 via DeepInfra, glm-5-3 via DeepInfra, kimi-k2-6 via DeepInfra, nemotron-3-ultra-550b-a55b via DeepInfra",
     "tag 'deepinfra/fp4/priority' names neither a known region nor a quantization: glm-5-2 via DeepInfra, kimi-k2-6 via DeepInfra, nemotron-3-ultra-550b-a55b via DeepInfra",
     "tag 'deepinfra/fp8/flex' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-1-flash-1017 via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, minimax-m3 via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-35b-a3b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra",
-    "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-1-flash-1017 via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra",
+    "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra",
     "tag 'deepinfra/turbo' names neither a known region nor a quantization: llama-3-3-70b-instruct via DeepInfra, qwen3-coder via DeepInfra",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
@@ -281,7 +279,6 @@
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-mini4 via Upstage, solar-pro4 via Upstage",
     "tag 'venice/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Venice",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gpt-oss-120b via PrimeIntellect; the host was sampled",
     "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
@@ -419,7 +416,6 @@
     },
     "glm-5-3-flash": {
       "InferenceNet": "2 endpoints at one current price",
-      "Morph": "no matching log state",
       "Sail Research": "2 endpoints at one current price"
     },
     "gpt-4-1": {
@@ -561,8 +557,7 @@
     },
     "gpt-oss-120b": {
       "Amazon Bedrock": "2 endpoints at one current price",
-      "BaseTen": "2 endpoints at one current price",
-      "PrimeIntellect": "listing lags log"
+      "BaseTen": "2 endpoints at one current price"
     },
     "gpt-oss-20b": {
       "Amazon Bedrock": "2 endpoints at one current price"
