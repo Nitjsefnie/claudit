@@ -50,10 +50,8 @@ SLUG = "synthetic/canonical-model"
 HOST = "Wafer"
 STAMP = "2031-01-01T00:30:00Z"
 NOW = datetime(2031, 1, 1, 0, 30, tzinfo=timezone.utc)
-RATE_A = {"fresh": 0.3, "create_5m": 0.3, "create_1h": 0.3,
-          "read": 0.01, "output": 0.8}
-RATE_B = {"fresh": 0.2, "create_5m": 0.2, "create_1h": 0.2,
-          "read": 0.02, "output": 0.7}
+RATE_A = {"fresh": 0.3, "create_5m": 0.3, "create_1h": 0.3, "read": 0.01, "output": 0.8}
+RATE_B = {"fresh": 0.2, "create_5m": 0.2, "create_1h": 0.2, "read": 0.02, "output": 0.7}
 
 
 def _point(at: str, value: float) -> dict:
@@ -153,15 +151,13 @@ def _run(tmp_path: Path, capsys, *, history: list[tuple[str, dict]],
     return _run_case(tmp_path, capsys, case, commit_msg)
 
 
-def _run_case(tmp_path: Path, capsys, case: RefreshCase,
-              commit_msg: Path | None = None):
+def _run_case(tmp_path: Path, capsys, case: RefreshCase, commit_msg: Path | None = None):
     doc = _doc(case.hosts)
     pricing_path = tmp_path / "pricing.json"
     constants_path = tmp_path / "constants.py"
     pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     constants_path.write_text(f'PRICING_VERSION = "{case.version}"\n', encoding="utf-8")
-    payload, log_payload = _request_payloads(
-        case.history, case.hosts, case.endpoint_rates)
+    payload, log_payload = _request_payloads(case.history, case.hosts, case.endpoint_rates)
     fetches = RefreshFetches(payload, log_payload, case.log_fetch, case.catalog)
     argv = ["--commit-msg", str(commit_msg)] if commit_msg else []
     rc = refresh.main(argv, fetch=fetches.fetch_endpoints,
@@ -172,16 +168,14 @@ def _run_case(tmp_path: Path, capsys, case: RefreshCase,
     return rc, out, err, pricing_path, constants_path
 
 
-def test_log_backed_history_rewrites_every_move_at_its_own_time_through_a_flip(
-        tmp_path, capsys):
+def test_log_backed_history_rewrites_every_move_at_its_own_time_through_a_flip(tmp_path, capsys):
     states = [
         ("2030-12-31T23:00:00Z", RATE_A),
         ("2031-01-01T00:10:00Z", RATE_B),
         ("2031-01-01T00:20:00Z", RATE_A),
     ]
 
-    rc, out, err, pricing_path, constants_path = _run(
-        tmp_path, capsys, history=states, version=71)
+    rc, out, err, pricing_path, constants_path = _run(tmp_path, capsys, history=states, version=71)
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
@@ -302,8 +296,7 @@ def test_hourly_rewrites_stored_rates_from_complete_log(
 ])
 def test_log_rewrite_corrects_offset_spelled_cutovers(
         tmp_path, capsys, row_at, row_rates, states, endpoint_rates, rewritten):
-    row = [_entry(None, RATE_A),
-           _entry(row_at, row_rates, note="offset-spelled cutover")]
+    row = [_entry(None, RATE_A), _entry(row_at, row_rates, note="offset-spelled cutover")]
     rc, _, err, pricing_path, _ = _run(
         tmp_path, capsys, history=states, hosts={HOST: row},
         endpoint_rates=endpoint_rates)
@@ -314,8 +307,7 @@ def test_log_rewrite_corrects_offset_spelled_cutovers(
 
 
 def test_invalid_generated_log_entry_samples_only_its_host(tmp_path, capsys):
-    wafer_states = [("2030-12-31T23:50:00Z", RATE_A),
-                    ("2031-01-01T00:10:00Z", RATE_B)]
+    wafer_states = [("2030-12-31T23:50:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)]
     ancient_series = {
         **_series([("0001-01-01T00:00:00Z", RATE_C)]),
         "endpointId": "synthetic-ancient-endpoint",
@@ -395,11 +387,9 @@ def test_a_new_host_imports_history_from_the_floor(tmp_path, capsys, states, imp
 
 
 def test_disagreement_samples_the_host_at_detection_time_with_a_notice(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)]
 
-    rc, out, err, pricing_path, _ = _run(
-        tmp_path, capsys, history=states, endpoint_rates=RATE_C)
+    rc, out, err, pricing_path, _ = _run(tmp_path, capsys, history=states, endpoint_rates=RATE_C)
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
@@ -410,11 +400,9 @@ def test_disagreement_samples_the_host_at_detection_time_with_a_notice(tmp_path,
 
 
 def test_a_listing_lagging_the_log_samples_with_the_lag_notice(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)]
 
-    rc, out, err, pricing_path, _ = _run(
-        tmp_path, capsys, history=states, endpoint_rates=RATE_A)
+    rc, out, err, pricing_path, _ = _run(tmp_path, capsys, history=states, endpoint_rates=RATE_A)
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
@@ -424,8 +412,7 @@ def test_a_listing_lagging_the_log_samples_with_the_lag_notice(tmp_path, capsys)
 
 
 @pytest.mark.parametrize("failure", ["timeout", "http_error"])
-def test_log_fetch_failure_samples_moved_price_without_refusing_the_run(
-        tmp_path, capsys, failure):
+def test_log_fetch_failure_samples_moved_price_without_refusing_the_run(tmp_path, capsys, failure):
     states = [("2030-12-31T23:00:00Z", RATE_A)]
     version = 71
 
@@ -444,10 +431,8 @@ def test_log_fetch_failure_samples_moved_price_without_refusing_the_run(
     assert f"listed-pricing log unavailable for {MODEL}" in out
     assert f"sampled   {HOST}" in out
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
-    assert saved["providers"][MODEL][HOST] == [
-        _entry(None, RATE_A), _entry(STAMP, RATE_C)]
-    assert f'PRICING_VERSION = "{version + 1}"' in constants_path.read_text(
-        encoding="utf-8")
+    assert saved["providers"][MODEL][HOST] == [_entry(None, RATE_A), _entry(STAMP, RATE_C)]
+    assert f'PRICING_VERSION = "{version + 1}"' in constants_path.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("endpoint_rates", [RATE_A, RATE_C], ids=["quiet", "moved"])
@@ -496,8 +481,7 @@ def test_main_names_a_swallowed_deadline_before_a_later_refresh_error(tmp_path, 
 
     monkeypatch.setattr(refresh, "refresh", fail_after_deadline)
     try:
-        rc, _, err, _, _ = _run(
-            tmp_path, capsys, history=[("2030-12-31T23:00:00Z", RATE_A)])
+        rc, _, err, _, _ = _run(tmp_path, capsys, history=[("2030-12-31T23:00:00Z", RATE_A)])
         assert rc != 0 and url in err and "later failure" in err
         assert err.index(url) < err.index("later failure")
     finally:
@@ -505,8 +489,7 @@ def test_main_names_a_swallowed_deadline_before_a_later_refresh_error(tmp_path, 
 
 
 def test_sampled_schedule_change_keeps_the_original_report_text():
-    listing = refresh.Listing(
-        "wafer/fp8", {}, RATE_A, [{"rates": RATE_A}], Decimal(0))
+    listing = refresh.Listing("wafer/fp8", {}, RATE_A, [{"rates": RATE_A}], Decimal(0))
     move = refresh.Move(MODEL, HOST, {**RATE_A, "schedule": []}, listing)
     result = refresh.Result({}, [move], [], [], [], {})
 
@@ -527,8 +510,7 @@ def test_missing_canonical_slug_samples_every_host_without_refusal(tmp_path, cap
 
 
 def test_log_append_writes_a_file_accepted_by_both_rate_loaders(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)]
     rc, _, err, pricing_path, _ = _run(tmp_path, capsys, history=states)
 
     assert rc == 0 and not err
@@ -541,16 +523,12 @@ def test_log_append_writes_a_file_accepted_by_both_rate_loaders(tmp_path, capsys
         browser_dir = tmp_path / "browser"
         browser_dir.mkdir()
         shutil.copy(pricing_path, browser_dir / "pricing.json")
-        shutil.copy(ROOT / "src" / "pricing-loader.js",
-                    browser_dir / "pricing-loader.js")
-        shutil.copy(ROOT / "src" / "hhmm-spelling.js",
-                    browser_dir / "hhmm-spelling.js")
-        shutil.copy(ROOT / "src" / "vendor-tables.js",
-                    browser_dir / "vendor-tables.js")
+        shutil.copy(ROOT / "src" / "pricing-loader.js", browser_dir / "pricing-loader.js")
+        shutil.copy(ROOT / "src" / "hhmm-spelling.js", browser_dir / "hhmm-spelling.js")
+        shutil.copy(ROOT / "src" / "vendor-tables.js", browser_dir / "vendor-tables.js")
         shutil.copy(ROOT / "src" / "pricing-rows.js", browser_dir / "pricing-rows.js")
         shutil.copy(ROOT / "src" / "rates.js", browser_dir / "rates.js")
-        shutil.copy(ROOT / "src" / "parser-usage.js",
-                    browser_dir / "parser-usage.js")
+        shutil.copy(ROOT / "src" / "parser-usage.js", browser_dir / "parser-usage.js")
         shutil.copy(parser_path, browser_dir / "parser.js")
         proc = run_node(
             ["node", "-e", "global.window = {}; "
@@ -563,23 +541,18 @@ def test_log_append_writes_a_file_accepted_by_both_rate_loaders(tmp_path, capsys
         assert json.loads(proc.stdout) == [0.3, 0.2, 0.2]
 
 
-def test_a_future_log_point_is_sampled_not_committed_as_the_newest_entry(
-        tmp_path, capsys):
-    states = [("2030-01-01T00:00:00Z", RATE_A),
-              ("2099-01-01T00:00:00Z", RATE_B)]
+def test_a_future_log_point_is_sampled_not_committed_as_the_newest_entry(tmp_path, capsys):
+    states = [("2030-01-01T00:00:00Z", RATE_A), ("2099-01-01T00:00:00Z", RATE_B)]
 
-    rc, out, err, pricing_path, _ = _run(
-        tmp_path, capsys, history=states, endpoint_rates=RATE_B)
+    rc, out, err, pricing_path, _ = _run(tmp_path, capsys, history=states, endpoint_rates=RATE_B)
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
-    assert saved["providers"][MODEL][HOST] == [
-        _entry(None, RATE_A), _entry(STAMP, RATE_B)]
+    assert saved["providers"][MODEL][HOST] == [_entry(None, RATE_A), _entry(STAMP, RATE_B)]
     assert "no in-force state of the listed-pricing log matches the listing" in out
 
 
-def test_a_row_carrying_a_future_entry_is_skipped_without_blocking_the_run(
-        tmp_path, capsys):
+def test_a_row_carrying_a_future_entry_is_skipped_without_blocking_the_run(tmp_path, capsys):
     row = [_entry(None, RATE_A), _entry("2099-01-01T00:00:00Z", RATE_B)]
 
     def fail_log():
@@ -596,8 +569,7 @@ def test_a_row_carrying_a_future_entry_is_skipped_without_blocking_the_run(
     constants_path = tmp_path / "constants.py"
     doc = _doc({HOST: row})
     doc["provider_rates_fetched"] = "2100-01-01T00:00:00Z"
-    pricing_path.write_text(
-        json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     constants_path.write_text('PRICING_VERSION = "13"\n', encoding="utf-8")
 
     rc = refresh.main([], fetch=fetches.fetch_endpoints,
@@ -613,13 +585,10 @@ def test_a_row_carrying_a_future_entry_is_skipped_without_blocking_the_run(
     assert "listed-pricing log unavailable for synthetic/model" in out
 
 
-def test_a_consistent_future_change_stays_log_backed_and_waits_for_its_instant(
-        tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2099-01-01T00:00:00Z", RATE_C)]
+def test_a_consistent_future_change_stays_log_backed_and_waits_for_its_instant(tmp_path, capsys):
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2099-01-01T00:00:00Z", RATE_C)]
 
-    rc, _, err, pricing_path, _ = _run(
-        tmp_path, capsys, history=states, endpoint_rates=RATE_A)
+    rc, _, err, pricing_path, _ = _run(tmp_path, capsys, history=states, endpoint_rates=RATE_A)
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
@@ -632,5 +601,4 @@ def test_a_consistent_future_change_stays_log_backed_and_waits_for_its_instant(
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
-    assert saved["providers"][MODEL][HOST] == [
-        _entry(None, RATE_A), _entry(states[1][0], RATE_C)]
+    assert saved["providers"][MODEL][HOST] == [_entry(None, RATE_A), _entry(states[1][0], RATE_C)]
