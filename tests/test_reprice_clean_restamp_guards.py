@@ -1,24 +1,21 @@
-"""The provider and schedule guards of the clean restamp.
+"""Guards of the clean restamp; each test fails when its guard is deleted.
 
-Each test below fails when its guard is deleted:
+- the provider match in ``_SQL_CLEAN_RESTAMP``: two provider shapes of one
+  model whose stored fingerprints coincide must not cross-match, or a row
+  whose pair's rates moved is restamped at its old cost, not repriced;
+- its two long-context guards: a row whose ``long_context`` flag disagrees
+  with a stored multiplier is recomputed, not restamped;
+- ``sorted(days)`` in ``rate_fingerprint._schedule``: a window's weekday
+  order must not reach the digest.
 
-- the provider match in ``_SQL_CLEAN_RESTAMP``
-  (``AND COALESCE(r.provider, '') = d.p``) — two rows of one model in
-  DIFFERENT provider shapes whose stored fingerprint strings coincide
-  must not cross-match each other's triples, or a row whose pair's
-  rates moved is restamped at its old cost instead of repriced;
-
-- ``sorted(days)`` in ``rate_fingerprint._schedule`` — a schedule's
-  weekday order must not reach the digest, or the same window spelled
-  in two orders prices as two different schedules.
-
-All rate data is synthetic (SV-TEST-DATA): the keys below match no
-live row and no family pattern, the rates are unlike any real price,
-and versions are derived from the committed constants at run time.
+All rate data is synthetic (SV-TEST-DATA): no live key or family pattern
+matches, rates are unlike any real price, versions come from constants.
 """
 from __future__ import annotations
 
 from datetime import datetime, timezone
+
+import pytest
 
 # The fixtures register on import; pylint only sees names nobody calls.
 from test_ingest import (  # pylint: disable=unused-import
@@ -30,26 +27,19 @@ from tests import dims_seed
 
 UTC = timezone.utc
 
-# Synthetic pair: no live model key folds onto 'zz-guard-model' (no
-# MODEL_RATES key is its prefix, no tier-fallback pattern matches it),
-# and no live provider row exists for the host.
+# No live model key or tier pattern folds onto this pair; no live provider row.
 _GUARD_MODEL = "zz-guard-model"
 _GUARD_HOST = "xh"
 _GUARD_PAIR = (_GUARD_MODEL, _GUARD_HOST)
 
-# Rates deliberately unlike any real price, so an assertion against
-# them can never be mistaken for a pricing fact (the conftest
-# synthetic-rate fixtures' rule). The provider card is exactly 4x the
-# model card, so the repriced cost is distinguishable from the seeded
-# one by construction.
+# Unlike any real price; the provider card is 4x the model card, so a
+# repriced cost differs from the seeded one by construction.
 _MODEL_RATES = {"fresh": 1.5, "create_5m": 1.875, "create_1h": 3.0,
                 "read": 0.15, "output": 7.5}
 _PROVIDER_RATES = {"fresh": 6.0, "create_5m": 7.5, "create_1h": 12.0,
                    "read": 0.6, "output": 30.0}
 
-# One seeded record's token tally: fresh, cache_creation, cache_read,
-# output, eph5, eph1h — unsplit_create = 2000 - 250 - 500, so the
-# pass's unsplit arithmetic is inside every hand cost below.
+# fresh, cache_creation, cache_read, output, eph5, eph1h: unsplit 1250.
 _SEED_TS = datetime(2026, 5, 7, 10, 0, tzinfo=UTC)
 _TOKENS = (1_000, 2_000, 3_000, 100, 250, 500)
 _FILE_KEY = "claude/reprice-guard-test/sess-g/sess-g.jsonl"
@@ -57,28 +47,21 @@ _SEED_VERSION = "0"
 
 
 def _hand_cost(rates: dict) -> float:
-    """The seeded tally's cost by transparent arithmetic over `rates` —
-    the SV-COST-SPLIT shape (unsplit creation at the 1h rate), rounded
-    into NUMERIC(12,6) exactly as the pass rounds its writes."""
+    """The tally's cost (SV-COST-SPLIT: unsplit at 1h), rounded as stored."""
     fresh, create, read, output, eph5, eph1h = _TOKENS
     unsplit = create - eph5 - eph1h
-    input_cost = (
-        fresh * rates["fresh"]
-        + eph5 * rates["create_5m"]
-        + (eph1h + unsplit) * rates["create_1h"]
-        + read * rates["read"]
-    ) / 1_000_000
+    input_cost = (fresh * rates["fresh"] + eph5 * rates["create_5m"]
+                  + (eph1h + unsplit) * rates["create_1h"]
+                  + read * rates["read"]) / 1_000_000
     return round(input_cost + output * rates["output"] / 1_000_000, 6)
 
 
 def _seed_guard_row(c, line_num: int, *, provider: str | None,
                     fingerprint: str, cost: float) -> None:
-    """One stale record row of the guard pair, version '0', under the
-    seeded project+file parents (the test_reprice.py seeder's shape)."""
+    """One stale row of the guard pair, version '0' (test_reprice's shape)."""
     c.execute(
-        "INSERT INTO projects (project_id, display_name, first_seen_at, "
-        "last_seen_at) VALUES (%s, %s, %s, %s) "
-        "ON CONFLICT (project_id) DO NOTHING",
+        "INSERT INTO projects (project_id, display_name, first_seen_at, last_seen_at) "
+        "VALUES (%s, %s, %s, %s) ON CONFLICT (project_id) DO NOTHING",
         ("reprice-guard-test", "reprice-guard-test", _SEED_TS, _SEED_TS),
     )
     c.execute(
@@ -102,9 +85,8 @@ def _seed_guard_row(c, line_num: int, *, provider: str | None,
          else dims_seed.dim_id(c, "dim_provider", provider)),
     )
     c.execute(
-        "INSERT INTO records_price (file_id, line_num, cost_usd, "
-        "pricing_version_id, rate_fingerprint_id) "
-        "VALUES (%s, %s, %s, %s, %s)",
+        "INSERT INTO records_price (file_id, line_num, cost_usd, pricing_version_id, "
+        "rate_fingerprint_id) VALUES (%s, %s, %s, %s, %s)",
         (dims_seed.file_id(c, _FILE_KEY), line_num, cost,
          dims_seed.dim_id(c, "dim_pricing_version", _SEED_VERSION),
          dims_seed.dim_id(c, "dim_rate_fingerprint", fingerprint)),
@@ -128,19 +110,12 @@ def _guard_rows(c) -> dict[int, tuple]:
 def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch):
     """The provider match in _SQL_CLEAN_RESTAMP (T1).
 
-    Row X (provider 'xh') and row Y (provider NULL) of one model carry
-    the SAME stored fingerprint string — the cross-shape collision the
-    provider term of the join exists to disambiguate (free ids really
-    produce it: their documents name no table data, so every provider
-    shape of a free id fingerprints alike; for a non-free model the
-    collision is constructed here because the test pins the predicate,
-    not the accident). A provider row is then added for (M, 'xh') ONLY,
-    moving THAT shape's current fingerprint: X is no longer provable
-    clean and must be repriced at the provider card, while Y — whose
-    pair's inputs the provider row cannot touch — restamps at its old
-    cost. Delete the provider match and X cross-matches Y's triple on
-    model+fingerprint, is restamped at the OLD cost, and never reaches
-    the recompute path: the X cost assertion below fails.
+    Rows X (provider 'xh') and Y (NULL) share one stored fingerprint, the
+    cross-shape collision free ids really produce (constructed here, since
+    the test pins the predicate). A provider row for (M, 'xh') alone moves
+    X's current fingerprint: X must be repriced at the provider card, Y
+    restamped at its old cost. Without the provider match X cross-matches
+    Y's triple and is restamped at the OLD cost: the X assertion fails.
     """
     monkeypatch.setattr(
         pricing, "MODEL_RATES",
@@ -189,18 +164,42 @@ def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch):
     assert changed == 1, "only row X's rate-derived data changed"
 
 
+@pytest.mark.parametrize("meter", [(True, None, 1.5), (True, 2.0, None)],
+                         ids=["input-mult-disagrees", "output-mult-disagrees"])
+def test_clean_restamp_skips_a_row_whose_meter_flag_disagrees(
+        fresh_db, monkeypatch, meter):
+    """The two long-context guards of _SQL_CLEAN_RESTAMP, one case each: only
+    the guard under test keeps this row out of the restamp, so the keyset path
+    clears its flag (6,000 tokens is below any threshold) and counts it."""
+    monkeypatch.setattr(
+        pricing, "MODEL_RATES",
+        {**pricing.MODEL_RATES, _GUARD_MODEL: dict(_MODEL_RATES)})
+    rate_fingerprint.clear_fingerprint_cache()
+    with db.viz_conn() as c:
+        _seed_guard_row(c, 1, provider=None, cost=_hand_cost(_MODEL_RATES),
+                        fingerprint=rate_fingerprint.pair_fingerprint(_GUARD_MODEL, None))
+        c.execute("UPDATE records_price SET long_context = %s, "
+                  "long_context_input_mult = %s, long_context_output_mult = %s", meter)
+        c.commit()
+    monkeypatch.setattr(
+        constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
+    changed = ingest_reprice.reprice_stale()
+    with db.viz_conn() as c:
+        row = c.execute(
+            "SELECT long_context, long_context_input_mult, long_context_output_mult, "
+            "(SELECT value FROM dim_pricing_version WHERE id = pricing_version_id) "
+            "FROM records_price").fetchone()
+    assert row == (False, None, None, constants.PRICING_VERSION), row
+    assert changed == 1, "the recomputed row's provenance changed"
+
+
 def test_schedule_weekday_order_is_normalised(monkeypatch):
     """sorted(days) in rate_fingerprint._schedule (T3).
 
-    A schedule window's days are a SET of weekday names; the digest
-    must see them in one canonical order, so the same window spelled
-    ['monday', 'tuesday'] and ['tuesday', 'monday'] fingerprints alike
-    — that order-insensitivity is what sorted() buys — while a
-    different day set must still fingerprint differently. The window
-    rides the TAIL index (len(windows), here 0: the pair has no dated
-    window), the entry resolve() consults once every dated window has
-    ended. Drop the sorted() and the two orders serialize
-    differently: the equality assertion below fails.
+    A window's days are a SET: both orders of one day set fingerprint
+    alike, a different set differently. The window rides the TAIL index
+    (0: the pair has no dated window). Drop sorted() and the two orders
+    serialize differently: the equality assertion fails.
     """
     monkeypatch.setattr(
         pricing, "PROVIDER_RATES",
