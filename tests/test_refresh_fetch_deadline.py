@@ -160,23 +160,52 @@ def test_default_notice_cadence_names_each_elapsed_interval(monkeypatch, capsys)
     assert url in lines[1] and "60.0 seconds" in lines[1]
 
 
-@pytest.mark.parametrize("error", [
-    TimeoutError("silent"),
-    urllib.error.URLError("resolution failed"),
-    urllib.error.HTTPError("https://example.invalid/http", 404, "missing",
-                           email.message.Message(), None),
-    http.client.IncompleteRead(b"x", 8),
-    json.JSONDecodeError("invalid", "x", 0),
-    ValueError("bad input"),
+class _OwnString(Exception):
+    def __str__(self):
+        return "opaque failure"
+
+
+class _TwoArguments(_OwnString):
+    def __init__(self, first, second):
+        super().__init__(first, second)
+
+
+class _RefusesCopy(_OwnString):
+    def __init__(self, message):
+        if message.startswith("https://"):
+            raise RuntimeError("cannot reconstruct")
+        super().__init__(message)
+
+
+class _StoredMessage(Exception):
+    def __init__(self, message):
+        super().__init__(message)
+        self.message = message
+
+    def __str__(self):
+        return self.message
+
+
+@pytest.mark.parametrize("error, raised", [
+    (TimeoutError("silent"), TimeoutError),
+    (urllib.error.URLError("resolution failed"), urllib.error.URLError),
+    (urllib.error.HTTPError("https://example.invalid/http", 404, "missing",
+                            email.message.Message(), None), urllib.error.HTTPError),
+    (http.client.IncompleteRead(b"x", 8), http.client.IncompleteRead),
+    (json.JSONDecodeError("invalid", "x", 0), json.JSONDecodeError),
+    (ValueError("bad input"), ValueError),
+    (ValueError("https://example.invalid/failure: broken"), ValueError),
+    (_OwnString(), RuntimeError), (_TwoArguments(1, 2), RuntimeError), (_RefusesCopy("offline"), RuntimeError),
+    (_StoredMessage("offline"), _StoredMessage),
 ])
-def test_every_final_error_names_its_url(monkeypatch, error):
+def test_every_final_error_names_its_url(monkeypatch, error, raised):
     _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(error))
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/failure"
-    with pytest.raises(type(error)) as caught:
+    with pytest.raises(raised) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert url in str(caught.value)
+    assert str(caught.value).count(url) == 1
 
 
 def test_backoff_is_clamped_to_the_remaining_run_deadline(monkeypatch):
@@ -384,74 +413,6 @@ def test_invalid_utf8_keeps_its_error_type_and_names_the_url(monkeypatch):
     assert url in str(caught.value)
 
 
-def test_an_exception_with_its_own_string_still_names_the_url(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
-
-    class OpaqueError(Exception):
-        def __str__(self):
-            return "opaque failure"
-
-    monkeypatch.setattr(pricelog, "_open", _raising(OpaqueError()))
-    url = "https://example.invalid/opaque"
-    with pytest.raises(Exception) as caught:
-        pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert url in str(caught.value)
-
-
-def test_a_custom_error_with_a_multi_argument_constructor_still_names_the_url(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
-
-    class OpaqueError(Exception):
-        def __init__(self, first, second):
-            super().__init__(first, second)
-
-        def __str__(self):
-            return "opaque failure"
-
-    monkeypatch.setattr(pricelog, "_open", _raising(OpaqueError(1, 2)))
-    url = "https://example.invalid/custom"
-    with pytest.raises(Exception) as caught:
-        pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert url in str(caught.value)
-
-
-def test_a_custom_error_that_refuses_reconstruction_still_names_the_url(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
-
-    class RefusesCopy(Exception):
-        def __init__(self, message):
-            if message.startswith("https://"):
-                raise RuntimeError("cannot reconstruct")
-            super().__init__(message)
-
-        def __str__(self):
-            return "opaque failure"
-
-    monkeypatch.setattr(pricelog, "_open", _raising(RefusesCopy("offline")))
-    url = "https://example.invalid/reconstruction"
-    with pytest.raises(Exception) as caught:
-        pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert url in str(caught.value)
-
-
-def test_a_custom_error_with_stored_message_keeps_its_type(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
-
-    class StoredMessage(Exception):
-        def __init__(self, message):
-            super().__init__(message)
-            self.message = message
-
-        def __str__(self):
-            return self.message
-
-    monkeypatch.setattr(pricelog, "_open", _raising(StoredMessage("offline")))
-    url = "https://example.invalid/stored-message"
-    with pytest.raises(StoredMessage) as caught:
-        pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert url in str(caught.value)
-
-
 def test_error_annotations_keep_errno_and_filename(monkeypatch):
     _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(FileNotFoundError(2, "missing", "/missing")))
@@ -470,15 +431,6 @@ def test_url_error_keeps_the_underlying_reason_readable(monkeypatch, capsys):
     with pytest.raises(urllib.error.URLError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
     assert caught.value.reason == f"{url}: [Errno 5] unavailable" and capsys.readouterr().err.count("retrying in") == 2
-
-
-def test_a_url_already_in_the_error_is_not_duplicated(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
-    url = "https://example.invalid/named"
-    monkeypatch.setattr(pricelog, "_open", _raising(ValueError(f"{url}: broken")))
-    with pytest.raises(ValueError) as caught:
-        pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert str(caught.value).count(url) == 1
 
 
 def test_success_near_attempt_limit_is_not_rejected(monkeypatch, capsys):
