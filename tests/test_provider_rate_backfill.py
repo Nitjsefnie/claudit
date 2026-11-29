@@ -54,8 +54,7 @@ def test_backfill_overlays_dated_context_and_search_without_losing_token_changes
         {**_entry('2031-01-01T00:08:00Z', RATE_B),
          'context_length': 786432, 'web_search': 0.02},
         {**_entry(AS_OF, RATE_B), 'context_length': 1048576, 'web_search': 0.03}]
-    entries = [_entry('2031-01-01T00:00:00Z', RATE_A),
-               _entry('2031-01-01T00:06:00Z', RATE_B)]
+    entries = [_entry('2031-01-01T00:00:00Z', RATE_A), _entry('2031-01-01T00:06:00Z', RATE_B)]
     rewritten = backfill._rewrite(history, entries, AS_OF)  # pylint: disable=protected-access
     assert rewritten == [history[0], history[1],
                          {**_entry('2031-01-01T00:06:00Z', RATE_B),
@@ -65,10 +64,8 @@ def test_backfill_overlays_dated_context_and_search_without_losing_token_changes
 
 # After every fixture series point, so the join reads each series whole.
 NOW = datetime(2031, 1, 1, 0, 30, tzinfo=timezone.utc)
-RATE_A = {"fresh": 0.3, "create_5m": 0.3, "create_1h": 0.3,
-          "read": 0.01, "output": 0.8}
-RATE_B = {"fresh": 0.2, "create_5m": 0.2, "create_1h": 0.2,
-          "read": 0.02, "output": 0.7}
+RATE_A = {"fresh": 0.3, "create_5m": 0.3, "create_1h": 0.3, "read": 0.01, "output": 0.8}
+RATE_B = {"fresh": 0.2, "create_5m": 0.2, "create_1h": 0.2, "read": 0.02, "output": 0.7}
 
 
 def _entry(at: str | list[str] | None, rates: dict) -> dict:
@@ -84,8 +81,7 @@ def _series(host: str, slug: str, states: list[tuple[str, dict]]) -> dict:
         write = rates["create_5m"] if rates["create_5m"] != rates["fresh"] else 0
         fields["cacheWrite"].append({"at": at, "value": write})
         fields["discount"].append({"at": at, "value": 0})
-    return {"endpointId": f"synthetic-{slug}", "providerName": host,
-            "providerSlug": slug, **fields}
+    return {"endpointId": f"synthetic-{slug}", "providerName": host, "providerSlug": slug, **fields}
 
 
 def _doc(hosts: dict[str, list[dict]]) -> dict:
@@ -132,8 +128,7 @@ def _request_payloads(hosts: dict[str, list[dict]], states: list[tuple[str, dict
     for host, history in hosts.items():
         listed = states[-1][1] if host == "Wafer" else history[-1]
         endpoints.append(fixture_endpoint(host, listed, tag=f"{host.lower()}/fp8"))
-    endpoints.extend(fixture_endpoint(host, RATE_A, tag=f"{host.lower()}/fp8")
-                     for host in new_hosts)
+    endpoints.extend(fixture_endpoint(host, RATE_A, tag=f"{host.lower()}/fp8") for host in new_hosts)
     log = {"data": {"series": [_series("Wafer", "wafer", states)]}}
     return endpoints, log
 
@@ -168,8 +163,7 @@ def test_backfill_keeps_null_start_and_drops_changes_after_as_of(tmp_path, capsy
               ("2031-01-01T00:20:00Z", RATE_C)]
     old = [_entry(None, RATE_A), _entry("2031-01-01T00:05:00Z", RATE_C)]
 
-    rc, out, err, pricing_path, constants_path, _ = _run(
-        tmp_path, capsys, {"Wafer": old}, states)
+    rc, out, err, pricing_path, constants_path, _ = _run(tmp_path, capsys, {"Wafer": old}, states)
 
     assert rc == 0 and not err
     saved = _saved_doc(pricing_path)
@@ -200,8 +194,7 @@ def test_backfill_keeps_an_earlier_non_null_start(tmp_path, capsys):
 def test_backfill_leaves_sampled_rows_unchanged_and_reports_the_reason(tmp_path, capsys):
     other = "BaseTen"
     rows = {"Wafer": [_entry(None, RATE_A)], other: [_entry(None, RATE_B)]}
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:20:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:20:00Z", RATE_C)]
 
     rc, out, err, pricing_path, _, _ = _run(tmp_path, capsys, rows, states)
 
@@ -213,8 +206,7 @@ def test_backfill_leaves_sampled_rows_unchanged_and_reports_the_reason(tmp_path,
 
 
 def test_backfill_reports_hosts_without_rows_without_creating_new_rows(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:20:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:20:00Z", RATE_C)]
 
     rc, out, err, pricing_path, _, _ = _run(
         tmp_path, capsys, {"Wafer": [_entry(None, RATE_A)]}, states,
@@ -244,12 +236,10 @@ def test_backfill_dry_run_writes_nothing_and_reports_entry_counts(tmp_path, caps
 
 
 def test_backfill_leaves_a_row_backed_only_by_a_future_point_untouched(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2099-01-01T00:00:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2099-01-01T00:00:00Z", RATE_C)]
     old = [_entry(None, RATE_A)]
 
-    rc, out, err, pricing_path, _, original = _run(
-        tmp_path, capsys, {"Wafer": old}, states)
+    rc, out, err, pricing_path, _, original = _run(tmp_path, capsys, {"Wafer": old}, states)
 
     assert rc == 0 and not err
     saved = _saved_doc(pricing_path)
@@ -283,8 +273,7 @@ def test_backfill_accepts_grouped_input_and_compares_the_chronological_newest(tm
     states = [("2030-12-31T23:00:00Z", RATE_A),
               ("2031-01-01T00:06:00Z", RATE_B),
               ("2031-01-01T00:12:00Z", RATE_A)]
-    history = [_entry([states[0][0], states[2][0]], RATE_A),
-               _entry(states[1][0], RATE_B)]
+    history = [_entry([states[0][0], states[2][0]], RATE_A), _entry(states[1][0], RATE_B)]
 
     rc, out, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": history}, states)
 
@@ -298,8 +287,7 @@ def test_backfill_null_start_stays_scalar_when_its_rate_returns(tmp_path, capsys
               ("2031-01-01T00:06:00Z", RATE_B),
               ("2031-01-01T00:12:00Z", RATE_A)]
 
-    rc, _, err, path, _, _ = _run(
-        tmp_path, capsys, {"Wafer": [_entry(None, RATE_A)]}, states)
+    rc, _, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": [_entry(None, RATE_A)]}, states)
 
     assert rc == 0 and not err
     assert _saved_doc(path)["providers"][MODEL]["Wafer"] == [
@@ -361,8 +349,7 @@ def test_backfill_full_rewrite_search_history_flattens_old_groups(tmp_path, caps
 
 
 def test_backfill_full_rewrite_search_starts_at_old_first_instant(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:06:00Z", RATE_B)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:06:00Z", RATE_B)]
     history = [{**_entry("2030-12-31T23:30:00Z", RATE_C), "web_search": 0.02}]
 
     rc, _, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": history}, states)
@@ -523,8 +510,7 @@ def test_backfill_preserves_search_rate_and_as_of(tmp_path, capsys):
     states = [("2030-12-31T23:00:00Z", RATE_A),
               ("2031-01-01T00:06:00Z", RATE_B),
               ("2031-01-01T00:20:00Z", RATE_A)]
-    history = [_entry(None, RATE_B),
-               {**_entry("2031-01-01T00:05:00Z", RATE_C), "web_search": 0.03}]
+    history = [_entry(None, RATE_B), {**_entry("2031-01-01T00:05:00Z", RATE_C), "web_search": 0.03}]
 
     rc, _, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": history}, states)
 

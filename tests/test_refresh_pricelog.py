@@ -51,11 +51,9 @@ def _payload(*series: dict) -> dict:
     return {"data": {"series": list(series)}}
 
 
-def _rates(fresh: float, output: float, read: float = 0,
-           write: float | None = None) -> dict:
+def _rates(fresh: float, output: float, read: float = 0, write: float | None = None) -> dict:
     create = fresh if write is None else write
-    return {"fresh": fresh, "create_5m": create, "create_1h": create,
-            "read": read, "output": output}
+    return {"fresh": fresh, "create_5m": create, "create_1h": create, "read": read, "output": output}
 
 
 def _endpoint(host: str, tag: str, rates: dict, *, scheduled: bool = False,
@@ -72,8 +70,7 @@ def _endpoint(host: str, tag: str, rates: dict, *, scheduled: bool = False,
         pricing["web_search"] = web_search
     if scheduled:
         pricing["overrides"] = [{"utc_days": ["monday"]}]
-    return {"provider_name": host, "tag": tag, "context_length": 131072,
-            "pricing": pricing}
+    return {"provider_name": host, "tag": tag, "context_length": 131072, "pricing": pricing}
 
 
 # After every fixture series point, so the default join reads each series whole.
@@ -85,8 +82,7 @@ def _joined(endpoints: list[dict], series: list[dict], *, region: str | None = N
             at: datetime | None = None) -> dict:
     parsed = logshape.read_log_payload(_payload(*series))
     listing = {"data": {"endpoints": endpoints}}
-    return pricelog.join_listed_pricing(
-        listing, parsed, region, resolutions or {}, at or _FETCH_AT)
+    return pricelog.join_listed_pricing(listing, parsed, region, resolutions or {}, at or _FETCH_AT)
 
 
 def _entries(item: dict) -> list[dict]:
@@ -151,8 +147,7 @@ def test_unlisted_cache_read_tracks_each_change_points_input_rate(cache_read):
     if cache_read == "absent":
         del item["cacheRead"]
     else:
-        item["cacheRead"] = ([] if cache_read == "empty" else
-                             [_point("2026-09-01T00:00:00Z", None)])
+        item["cacheRead"] = ([] if cache_read == "empty" else [_point("2026-09-01T00:00:00Z", None)])
     item["input"].append(_point("2026-09-02T00:00:00Z", 0.4))
 
     assert [entry["read"] for entry in _entries(item)] == [0.3, 0.4]
@@ -269,8 +264,7 @@ def test_a_raising_models_fetch_leaves_the_catalog_unreadable():
 
 def test_one_endpoint_with_one_matching_series_is_log_backed():
     rates = _rates(0.3, 0.8, 0.01)
-    match = _joined([_endpoint("Wafer", "wafer/fp8", rates)],
-                    [_series(rates=rates)])
+    match = _joined([_endpoint("Wafer", "wafer/fp8", rates)], [_series(rates=rates)])
 
     assert match["Wafer"].entries is not None
     assert len(match["Wafer"].entries) == 1

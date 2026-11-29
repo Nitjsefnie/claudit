@@ -180,8 +180,7 @@ def test_log_backed_history_rewrites_every_move_at_its_own_time_through_a_flip(t
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
     history = saved["providers"][MODEL][HOST]
-    assert history == [_entry(None, RATE_A), _entry(states[1][0], RATE_B),
-                       _entry(states[2][0], RATE_A)]
+    assert history == [_entry(None, RATE_A), _entry(states[1][0], RATE_B), _entry(states[2][0], RATE_A)]
     assert saved["provider_rates_fetched"] == STAMP
     assert 'PRICING_VERSION = "72"' in constants_path.read_text(encoding="utf-8")
     assert "alternating price" not in out
@@ -190,8 +189,7 @@ def test_log_backed_history_rewrites_every_move_at_its_own_time_through_a_flip(t
 
 
 @pytest.mark.parametrize("equal_price_alias", [False, True])
-def test_rule_selected_endpoint_imports_log_points_only_when_unique(
-        tmp_path, capsys, equal_price_alias):
+def test_rule_selected_endpoint_imports_log_points_only_when_unique(tmp_path, capsys, equal_price_alias):
     moved_at = "2031-01-01T00:10:00Z"
     endpoints = [fixture_endpoint(HOST, RATE_B, tag="wafer"),
                  fixture_endpoint(HOST, RATE_C, tag="wafer/fast")]
@@ -202,8 +200,7 @@ def test_rule_selected_endpoint_imports_log_points_only_when_unique(
         series.append(_series([("2030-12-31T23:00:00Z", RATE_B)]))
     for index, item in enumerate(series):
         item["endpointId"] = f"synthetic-endpoint-{index}"
-    fetches = RefreshFetches(
-        {"data": {"endpoints": endpoints}}, {"data": {"series": series}}, None, None)
+    fetches = RefreshFetches({"data": {"endpoints": endpoints}}, {"data": {"series": series}}, None, None)
     pricing_path, constants_path = tmp_path / "pricing.json", tmp_path / "constants.py"
     pricing_path.write_text(json.dumps(_doc({HOST: [_entry(None, RATE_A)]})))
     constants_path.write_text('PRICING_VERSION = "13"\n')
@@ -252,8 +249,7 @@ def test_hourly_rewrites_stored_rates_from_complete_log(
     context = {"context_length": 131072} if field is None else {}
     row = [{"from": None, **RATE_A, **({field: 0} if field is not None else {}), **context},
            {"from": "2031-01-01T00:10:00Z", **RATE_B, **context}]
-    states = [("2031-01-01T00:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B), (change_at, listed)]
+    states = [("2031-01-01T00:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B), (change_at, listed)]
     expected = [
         _entry(None, RATE_A,
                context_length=context.get("context_length")),
@@ -333,8 +329,7 @@ def test_invalid_generated_log_entry_samples_only_its_host(tmp_path, capsys):
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
-    assert saved["providers"][MODEL][HOST] == [
-        _entry(None, RATE_A), _entry(wafer_states[1][0], RATE_B)]
+    assert saved["providers"][MODEL][HOST] == [_entry(None, RATE_A), _entry(wafer_states[1][0], RATE_B)]
     assert saved["providers"][MODEL]["Ancient"] == [_entry(STAMP, RATE_C)]
     assert (f"listed-pricing entries are unusable for {MODEL} via Ancient" in out
             and "the host was sampled" in out)
@@ -596,8 +591,7 @@ def test_a_consistent_future_change_stays_log_backed_and_waits_for_its_instant(t
     assert saved["provider_rates_fetched"] == STAMP
 
     later = datetime(2099, 1, 1, 0, 30, tzinfo=timezone.utc)
-    rc, _, err, pricing_path, _ = _run(
-        tmp_path, capsys, history=states, endpoint_rates=RATE_C, now=later)
+    rc, _, err, pricing_path, _ = _run(tmp_path, capsys, history=states, endpoint_rates=RATE_C, now=later)
 
     assert rc == 0 and not err
     saved = decoded_pricing_doc(json.loads(pricing_path.read_text(encoding="utf-8")))
