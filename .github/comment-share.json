@@ -1508,8 +1508,8 @@
     14430
   ],
   "tests/test_reprice_clean_restamp_guards.py": [
-    3125,
-    8358
+    2089,
+    8388
   ],
   "tests/test_reprice_differential.py": [
     6061,
