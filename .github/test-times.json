@@ -577,7 +577,8 @@
       "tests/test_parser_js_mirror.py": [
         17.23,
         25.29,
-        6.39
+        6.39,
+        4.61
       ],
       "tests/test_parser_js_pricing_loader.py": [
         4.67,
@@ -4873,7 +4874,8 @@
       ],
       "tests/test_ingest_incremental_dst.py": [
         2.68,
-        3.91
+        3.91,
+        6.83
       ],
       "tests/test_ingest_incremental_finalize.py": [
         4.1,
@@ -5956,7 +5958,8 @@
         58.13
       ],
       "tests/test_env_prefix_scripts.py": [
-        0.67
+        0.67,
+        3.69
       ],
       "tests/test_eslint_targets_js.py": [
         0.01
