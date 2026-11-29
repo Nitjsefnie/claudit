@@ -189,8 +189,9 @@ def fetch_json(url: str, open_url: Callable, sleep: Callable,
                 if not transient(exc) or attempt + 1 == attempts:
                     raise
                 pause = min(backoff * 2 ** attempt, _remaining(url))
-                print(f"{url}: attempt {attempt + 1} of {attempts} failed ({str(exc).removeprefix(f'{url}: ')}); "
-                      f"retrying in {pause:.1f} seconds", file=sys.stderr, flush=True)
+                print(f"{url}: attempt {attempt + 1} of {attempts} failed "
+                      f"({str(exc).removeprefix(f'{url}: ')}); retrying in {pause:.1f} seconds",
+                      file=sys.stderr, flush=True)
                 with _lock:
                     _budget.retries += 1
                     _budget.retry_sleep_s += pause

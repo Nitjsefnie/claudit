@@ -32,10 +32,10 @@ The vendor's own endpoint is selected refusing rather than guessing:
   hosts, is tracked without vendor_host; a tracked entry stands untouched.
 
 Unmodelled first-party data refuses its model, left untouched.
-Unreadable catalogs, unserved models and
-unpriced routers are notices. Stale tags report and select unpinned;
-malformed pins, ambiguous prices and broken endpoint fetches refuse (a
-deadline-cut one is deferred to the next run):
+Unreadable catalogs, unserved models and unpriced routers are notices; a
+read the fetch deadline cut is deferred to the next run. Stale tags report
+and select unpinned; malformed pins, ambiguous prices and broken endpoint
+fetches refuse:
 
 - a pricing key outside PRICED at a nonzero price, or a web_search value
   that is not a finite non-negative USD-per-search decimal string;
@@ -83,6 +83,7 @@ from backend import pricing  # noqa: E402
 from backend.pricing_document import expand_pricing_doc  # noqa: E402
 
 PRICING_JSON = REPO_ROOT / "src" / "pricing.json"
+_DEADLINE = refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError
 
 
 @dataclass
@@ -105,6 +106,7 @@ class VendorOutcome:
     refusals: list[str] = field(default_factory=list)
     renames: dict[str, str] = field(default_factory=dict)
     deferred: list[str] = field(default_factory=list)
+    fetched: int = 0
 
 
 def derive_key(catalog_id: str) -> str:
@@ -279,10 +281,10 @@ def _select(model_id: str, fetch_endpoints, doc: dict, key: str,
     try:
         payload = fetch_endpoints(model_id)
     except Exception as exc:  # a deadline cut defers; any other broken fetch refuses
-        (outcome.deferred if isinstance(exc, refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError)
-         else outcome.refusals).append(
+        (outcome.deferred if isinstance(exc, _DEADLINE) else outcome.refusals).append(
             f"{model_id}: fetching its endpoints failed: {str(exc) or type(exc).__name__}")
         return None
+    outcome.fetched += 1
     try:
         endpoints = listed_endpoints(model_id, model_id, payload)
         selected = _choose(
@@ -434,9 +436,12 @@ def vendor_pass(doc: dict, fetch_models, fetch_endpoints) -> VendorOutcome:
     try:
         ids = catalog_ids(fetch_models(), doc, outcome.notices)
     except Exception as exc:  # an unreadable catalog skips the catalog walk
-        outcome.notices.append(
-            f"vendor catalog walk skipped: the catalog is unreadable "
-            f"({str(exc) or type(exc).__name__})")
+        if isinstance(exc, _DEADLINE):
+            outcome.deferred.append(f"vendor catalog walk: {exc}")
+        else:
+            outcome.notices.append(
+                f"vendor catalog walk skipped: the catalog is unreadable "
+                f"({str(exc) or type(exc).__name__})")
         ids = []
     meters: list = doc.setdefault("long_context_meters", [])
     for model_id in ids:
@@ -472,12 +477,10 @@ def main(argv: list[str] | None = None) -> int:
     except RefreshError as exc:
         print(f"refresh_vendor_rates: {exc}", file=sys.stderr)
         return 1
-    if vendor.refusals:
-        print("\n".join(f"refresh_vendor_rates: {r}" for r in vendor.refusals),
-              file=sys.stderr)
-        return 1
+    sys.stderr.writelines(f"refresh_vendor_rates: {line}\n" for line in vendor.refusals
+                          + [f"{d}; deferred to the next run" for d in vendor.deferred])
     _ = args  # the standalone entry never writes, dry-run or not
-    return 0
+    return int(bool(vendor.refusals) or (bool(vendor.deferred) and not vendor.fetched))
 
 
 if __name__ == "__main__":
