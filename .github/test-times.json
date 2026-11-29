@@ -4652,7 +4652,8 @@
         3.03
       ],
       "tests/test_ci_thresholds_removed.py": [
-        0.47
+        0.47,
+        2.44
       ],
       "tests/test_ci_thresholds_reparse.py": [
         0.56
@@ -5964,7 +5965,8 @@
         1.56
       ],
       "tests/test_export_cancel.py": [
-        11.29
+        11.29,
+        14.72
       ],
       "tests/test_export_launch.py": [
         0.0
