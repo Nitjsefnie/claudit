@@ -58,6 +58,7 @@ def _expired(url: str, *, already: bool = False) -> FetchDeadlineError:
 
 
 def deadline_error() -> FetchDeadlineError | None:
+    # Under concurrent reads _last_url is the request started last; it ran.
     with _lock:
         failed, deadline_at, last = _failed_url, _deadline_at, _last_url
     if failed is not None:
@@ -84,7 +85,7 @@ def budget_summary(deferred: int | None = None) -> str:
 
 
 def report_budget(label: str, deferred: int | None = None) -> None:
-    if _deadline_at is not None:
+    if _deadline() is not None:
         print(f"{label}: {budget_summary(deferred)}", file=sys.stderr)
 
 
@@ -96,9 +97,15 @@ def _record_attempt(url: str, seconds: float) -> None:
             _budget.slowest_s, _budget.slowest_url = seconds, url
 
 
+def _deadline() -> float | None:
+    with _lock:
+        return _deadline_at
+
+
 def _remaining(url: str) -> float:
-    assert _deadline_at is not None
-    remaining = _deadline_at - _now()
+    deadline_at = _deadline()
+    assert deadline_at is not None
+    remaining = deadline_at - _now()
     if remaining <= 0:
         raise _expired(url, already=True)
     return remaining
@@ -132,7 +139,7 @@ def _attempt(url: str, open_url: Callable) -> object:
                     return value
             now = _now()
             if now >= end:
-                if _deadline_at is not None and now >= _deadline_at:
+                if (deadline_at := _deadline()) is not None and now >= deadline_at:
                     raise _expired(url)
                 raise TimeoutError(f"{url}: fetch attempt timed out after {FETCH_ATTEMPT_S:g} seconds")
             if now >= notice:

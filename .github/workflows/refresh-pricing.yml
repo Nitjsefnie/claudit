@@ -113,8 +113,8 @@ jobs:
         env:
           CLAUDIT_VENDOR_NAMESPACE: ${{ inputs.vendor }}
         # Stdlib only: the scheduled fetch reads two catalogs, up to one log
-        # and one endpoint listing per tracked model, plus one endpoint listing
-        # per eligible vendor-catalog id, all sequential. Refusals leave the exit
+        # and one endpoint listing per tracked model, 4 at once, plus one
+        # endpoint listing per eligible vendor-catalog id. Refusals leave the exit
         # code to the verdict job so other moves can still be tested and pushed.
         run: |
           if [ -n "$CLAUDIT_VENDOR_NAMESPACE" ]; then
