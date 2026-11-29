@@ -468,7 +468,7 @@ def test_a_deadline_swallowed_by_a_log_fetch_is_named_and_the_sampled_run_stays_
             tmp_path, capsys, history=[("2030-12-31T23:00:00Z", RATE_A)], endpoint_rates=endpoint_rates,
             log_fetch=lambda: module._fetch_json(url))  # pylint: disable=protected-access
         saved = decoded_pricing_doc(json.loads(path.read_text(encoding="utf-8")))
-        assert rc == 0 and url in err
+        assert rc == 0 and f"{url}: fetch deadline expired" in err
         assert saved["providers"][MODEL][HOST] == [_entry(None, RATE_A), *[_entry(STAMP, RATE_C)] * moved]
         assert f'PRICING_VERSION = "{13 + moved}"' in constants.read_text(encoding="utf-8")
     finally:
