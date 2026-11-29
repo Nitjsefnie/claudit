@@ -417,12 +417,8 @@ def test_backfill_unavailable_log_or_unserved_model_preserves_history_and_report
 
 def test_main_refuses_a_deadline_swallowed_by_the_model_catch(tmp_path, capsys, monkeypatch):
     module = backfill.refresh_pricelog
-    guard = getattr(module, "refresh_fetch_deadline", None)
-    if guard is not None:
-        monkeypatch.setattr(guard, "FETCH_DEADLINE_S", 0.08)
-        monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", 0.2)
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
+    monkeypatch.setattr(module.refresh_fetch_deadline, "FETCH_DEADLINE_S", 0.08)
+    monkeypatch.setattr(module.refresh_fetch_deadline, "FETCH_ATTEMPT_S", 0.2)
     release = threading.Event()
 
     def slow_open(_url):
@@ -451,11 +447,7 @@ def test_main_refuses_a_deadline_swallowed_by_the_model_catch(tmp_path, capsys, 
 
 def test_a_deadline_refusal_still_writes_earlier_valid_rewrites(tmp_path, capsys, monkeypatch):
     module = backfill.refresh_pricelog
-    guard = getattr(module, "refresh_fetch_deadline", None)
-    if guard is not None:
-        monkeypatch.setattr(guard, "FETCH_DEADLINE_S", 0.08)
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
+    monkeypatch.setattr(module.refresh_fetch_deadline, "FETCH_DEADLINE_S", 0.08)
     release = threading.Event()
 
     def slow_open(_url):
@@ -498,11 +490,7 @@ def test_a_deadline_refusal_still_writes_earlier_valid_rewrites(tmp_path, capsys
 
 def test_main_names_a_swallowed_deadline_before_a_later_backfill_error(tmp_path, capsys, monkeypatch):
     module = backfill.refresh_pricelog
-    guard = getattr(module, "refresh_fetch_deadline", None)
-    if guard is not None:
-        monkeypatch.setattr(guard, "FETCH_DEADLINE_S", 0.05)
-        monkeypatch.setattr(guard, "_deadline_at", None)
-        monkeypatch.setattr(guard, "_failed_url", None)
+    monkeypatch.setattr(module.refresh_fetch_deadline, "FETCH_DEADLINE_S", 0.05)
     release = threading.Event()
 
     def slow_open(_url):
