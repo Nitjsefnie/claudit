@@ -5167,7 +5167,8 @@
       ],
       "tests/test_pricing_compact.py": [
         0.83,
-        2.02
+        2.02,
+        3.05
       ],
       "tests/test_pricing_compact_shape.py": [
         1.99,
