@@ -748,6 +748,7 @@
       "GMICloud",
       "Inceptron",
       "InferenceNet",
+      "Morph",
       "Phala"
     ],
     "glm-5-3": [
@@ -756,6 +757,7 @@
       "DekaLLM",
       "GMICloud",
       "Io Net",
+      "Morph",
       "OpenInference",
       "Phala",
       "PrimeIntellect"
@@ -766,6 +768,7 @@
       "Decart",
       "DekaLLM",
       "GMICloud",
+      "Morph",
       "NextBit",
       "Phala",
       "PrimeIntellect"
