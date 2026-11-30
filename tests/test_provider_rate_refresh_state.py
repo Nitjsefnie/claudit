@@ -21,7 +21,7 @@ import re
 import pytest
 
 from tests.refresh_fixture_builders import _endpoint
-from tests.test_provider_rate_refresh import (Run, _move_openinference, GLM, NEWCOMER, NOW, V41, refresh)
+from tests.test_provider_rate_refresh import (Run, _move_openinference, _two_global_novitas, GLM, NEWCOMER, NOW, V41, refresh)
 from tests.vendor_rate_refresh_helpers import vendor as vendor_refresh
 from tests.test_provider_rate_log_refresh import (MODEL, HOST, RATE_A, RATE_B, RATE_C, _run)
 
@@ -142,7 +142,8 @@ _KEPT = [f"{_UNSERVED}rows kept, not refreshed: claude-opus-5-5 (anthropic/claud
 
 
 _NAMED = ["listed-pricing log disagrees with the listing for deepseek-v4-1-flash via Alibaba; the host was sampled",
-          "deepseek-v4-1-flash-0731 via Sail Research: stale", "x-deepseek-v4-1-flash via Wafer: stale", "glm-5-3-flash: stale", "openai/beta via Wafer: stale"]
+          "deepseek-v4-1-flash-0731 via Sail Research: stale", "x-deepseek-v4-1-flash via Wafer: stale", "glm-5-3-flash: stale", "openai/beta via Wafer: stale",
+          "glm-5-3-flash via Novita: recorded", "glm-5-3-flash via Cloudflare: recorded"]
 _V41_SAMPLED = {"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}
 
 
@@ -154,11 +155,12 @@ def _failing(run: Run, unread, cut):
     return fetch
 
 
-@pytest.mark.parametrize("cut", [OSError("connection refused"), refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError(
-    "fetch deadline expired")], ids=["refused", "deferred"])
+@pytest.mark.parametrize("cut", [OSError("connection refused"), ConnectionRefusedError("catalog refused"),
+                                 refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError("fetch deadline expired")], ids=["refused", "catalog", "deferred"])
 def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys, cut):
-    run, refused, path, outcomes = Run(tmp_path), not isinstance(cut, TimeoutError), tmp_path / "pricing_notices.json", [{"notices": _ALPHA}, {"unread": ["openai/alpha"], "notices": _ALPHA[2:]}]
-    unread = [run.doc()["openrouter"]["models"][key]["id"] for key in (V41, "claude-opus-5-5")]
+    run, refused = Run(tmp_path), not isinstance(cut, TimeoutError)
+    unread, novita = [run.doc()["openrouter"]["models"][key]["id"] for key in (V41, "claude-opus-5-5")], json.dumps(run.endpoint(GLM, "Novita"))
+    skipped = [f"vendor catalog walk skipped: the catalog is unreadable (catalog: {cut})"] * isinstance(cut, ConnectionRefusedError)
     run.empty("stealth/space-bunny-alpha")
     run.endpoints(V41)[:] = [e for e in run.endpoints(V41) if e["provider_name"] != "Novita"]
     run.endpoint(V41, "Alibaba")["tag"] = run.endpoint("deepseek-v4-flash-0731", "Sail Research")["tag"] = "odd/zz"
@@ -167,23 +169,26 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
         _move_openinference(run)
         run.empty("claude-opus-5-5", None if refused and hour == 1 else True)
         run.endpoint(GLM, "Cloudflare")["tag"] = "" if hour else "odd/zz"
-        run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e is not wafer] + [wafer] * bool(hour)
+        run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e is not wafer and e["provider_name"] != "Novita"] + [wafer] * bool(hour) + [json.loads(novita)]
+        if refused and hour == 1:
+            _two_global_novitas(run)
 
         def vendor(doc, _models, fetch, hour=hour):
-            if hour == 1 and not refused:
+            if hour == 1 and (skipped or not refused):
                 return refresh.refresh_vendor_rates.vendor_pass(doc, _failing(run, {"catalog"}, cut), fetch)
-            return vendor_refresh.VendorOutcome(**outcomes[hour % 2])
+            return vendor_refresh.VendorOutcome(**[{"notices": _ALPHA}, {"unread": ["openai/alpha"], "notices": _ALPHA[2:]}][hour % 2])
         ran = run(capsys, now=NOW.replace(hour=hour), vendor=vendor, fetch=_failing(run, unread[:1 + (not refused)] if hour == 1 else (), cut))
         rcs.append((ran[0], ["Vendor tracked table, detected" in text for text in (ran[1], run.commit_msg.read_text(encoding="utf-8"))]))
-        states.append(json.loads(path.read_text(encoding="utf-8")))
+        states.append(json.loads((tmp_path / "pricing_notices.json").read_text(encoding="utf-8")))
         reported += [[line for block in text.split("notices:\n")[1:] for line in block.split("\n\n")[0].splitlines()]
                      for text in (ran[1], run.commit_msg.read_text(encoding="utf-8"))] * (hour == 1)
         if not hour:
-            path.write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
-    assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [False] * 2), (0, [False] * 2)], [[f"  {_TAG}"]] * 2)
-    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1]), _KEPT]
-    assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["vanished"]) for state in states] == [
-        (_V41_SAMPLED, "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [(_V41_SAMPLED, "provider tag shared", {V41: ["Novita"]})] * 2
+            (tmp_path / "pricing_notices.json").write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
+    assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [bool(skipped)] * 2), (0, [False] * 2)], [[f"  {_TAG}", *(f"  {line}" for line in skipped)]] * 2)
+    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + skipped + _NAMED[5:6] * refused), _KEPT]
+    assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["sampled"][GLM].get("Novita"), state["vanished"]) for state in states] == [
+        (_V41_SAMPLED, "log series count mismatch", "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [
+        (_V41_SAMPLED, "provider tag shared", "log series count mismatch", {V41: ["Novita"]})] * 2
     assert not [name for name in (V41, "claude-opus-5-5", "stealth", "openai/") if name in run.commit_msg.read_text(encoding="utf-8")]
 
 
