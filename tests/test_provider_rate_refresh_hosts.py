@@ -268,8 +268,7 @@ def _weekday_night_only(run: Run) -> dict:
     return stored
 
 
-def test_the_window_edge_is_end_exclusive_and_the_stamp_whole_seconds(
-        tmp_path, capsys):
+def test_the_window_edge_is_end_exclusive_and_the_stamp_whole_seconds(tmp_path, capsys):
     """The detection time is whole seconds, and a window's end excludes it:
     00:59:59 (a mid-second clock truncates to it) is inside the window, so
     even a changed top-level price moves nothing; exactly 01:00:00 is the
