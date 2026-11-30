@@ -47,10 +47,6 @@
     962,
     1607
   ],
-  ".github/workflows/gate-freshness.yml": [
-    2256,
-    3082
-  ],
   ".github/workflows/lint.yml": [
     1081,
     2352
@@ -602,14 +598,6 @@
   "scripts/ci/fuzz_test_data.py": [
     3786,
     13439
-  ],
-  "scripts/ci/gate_freshness.py": [
-    3365,
-    11129
-  ],
-  "scripts/ci/gate_trigger_set.py": [
-    3750,
-    7455
   ],
   "scripts/ci/js_comment_tokens.mjs": [
     1251,
@@ -1178,10 +1166,6 @@
   "tests/test_export_shutdown.py": [
     3096,
     12067
-  ],
-  "tests/test_gate_trigger_set.py": [
-    1156,
-    5165
   ],
   "tests/test_heatmap_layout_wiring.py": [
     1077,
