@@ -1131,7 +1131,8 @@
       "tests/test_workflow_retried_reads.py": [
         6.1,
         4.36,
-        8.23
+        8.23,
+        10.59
       ],
       "tests/test_workflow_scorecard.py": [
         0.12
@@ -3365,7 +3366,8 @@
       ],
       "tests/test_workflow_release_dispatch.py": [
         7.54,
-        10.03
+        10.03,
+        12.61
       ],
       "tests/test_workflow_release_target.py": [
         0.54
@@ -3431,7 +3433,8 @@
       ],
       "tests/test_bash_dash_c.py": [
         5.66,
-        3.54
+        3.54,
+        2.46
       ],
       "tests/test_bash_directories.py": [
         0.0
@@ -4488,7 +4491,8 @@
         9.96
       ],
       "tests/test_agent_type_names.py": [
-        0.01
+        0.01,
+        1.53
       ],
       "tests/test_api.py": [
         3.2,
@@ -7352,7 +7356,8 @@
       "tests/test_parser_js_pricing_loader.py": [
         4.52,
         2.88,
-        6.73
+        6.73,
+        8.45
       ],
       "tests/test_parser_js_user_prompt.py": [
         4.23,
