@@ -536,7 +536,8 @@ def test_main_runs_the_vendor_pass(tmp_path, capsys):
     assert GPT_KEY not in doc["models"], "the vendor pass writes no rates"
     assert run.constants_path.read_text() == 'PRICING_VERSION = "101"\n'
     assert "Vendor tracked table" in out
-    assert "vendor table: 1 added" in run.commit_msg.read_text(encoding="utf-8")
+    message = run.commit_msg.read_text(encoding="utf-8")
+    assert "vendor table: 1 added" in message and f"  added     {GPT_KEY}" in message.partition("Vendor tracked table, detected")[2]
 
 
 def test_main_an_added_move_that_also_joins_the_meter_counts_once(tmp_path, capsys):
@@ -571,12 +572,23 @@ def test_main_vendor_report_carries_custom_meter_factors(tmp_path, capsys):
                  "image_output", id="untracked-price-shape"),
 ])
 def test_main_vendor_refusal_turns_run_red(tmp_path, capsys, endpoints, needle):
-    run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID), {GPT_ID: _payload(*endpoints)})
+    run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID, "openai/gpt-test-8.8"),
+                  {GPT_ID: _payload(*endpoints), "openai/gpt-test-8.8": _payload(_endpoint("openai", _price(1.0, 5.0)))})
     rc, out, err = run(capsys)
     assert rc == 1
-    assert needle in err and needle in out.partition("Vendor tracked table, detected")[2]
+    assert needle in err and all(needle in text.partition("Vendor tracked table, detected")[2]
+                                 for text in (out, run.commit_msg.read_text(encoding="utf-8")))
     doc = json.loads(run.pricing_path.read_text(encoding="utf-8"))
     assert GPT_KEY not in doc["openrouter"]["models"]
+
+
+def test_main_shows_a_vendor_notice_line_that_lost_a_subject(tmp_path, capsys):
+    unserved, catalog = "OpenRouter lists it, but no endpoint serves it; skipped: ", _catalog(GPT_ID)
+    catalog["data"][0].update(architecture={"output_modalities": ["text"], "tokenizer": _LISTED[0]}, pricing={"prompt": _LISTED[1], "completion": _LISTED[2]})
+    run = MainRun(tmp_path, _main_doc({}, []), catalog, {GPT_ID: {"data": {"name": GPT_ID, "architecture": {}, "endpoints": [], "id": GPT_ID}}})
+    (tmp_path / "pricing_notices.json").write_text(json.dumps({"notices": [f"{unserved}openai/gpt-gone, {GPT_ID}"]}), encoding="utf-8", newline="\n")
+    rc, out, err = run(capsys)
+    assert rc == 0 and f"\n  {unserved}{GPT_ID}\n" in out.partition("Vendor tracked table, detected")[2], err + out
 
 
 def test_main_quiet_vendor_run_writes_nothing(tmp_path, capsys):
