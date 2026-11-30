@@ -15,8 +15,7 @@ def _result(*, vanished=(), sampled=None, notices=()):
 
 def test_context_and_search_move_reports_both_sampled_fields():
     from decimal import Decimal  # pylint: disable=import-outside-toplevel
-    listing = refresh.Listing('fixture', {'context_length': 786432},
-                              {**RATES_A, 'web_search': 0.02}, None, Decimal(0))
+    listing = refresh.Listing('fixture', {'context_length': 786432}, {**RATES_A, 'web_search': 0.02}, None, Decimal(0))
     move = refresh.Move('model', 'Fixture', {
         **RATES_A, 'web_search': 0.01, 'context_length': 131072},
         listing, source='context')
@@ -45,8 +44,7 @@ def test_report_groups_vanished_and_sampled_hosts_by_model_and_reason():
         }},
     )
 
-    output = refresh.report("2031-01-01T00:00:00Z", result,
-                            {"model": {"id": "openrouter/model"}})
+    output = refresh.report("2031-01-01T00:00:00Z", result, {"model": {"id": "openrouter/model"}})
 
     model_section = output.split("model (openrouter/model)", 1)[1].strip("\n")
     assert model_section.splitlines() == [
@@ -65,21 +63,16 @@ def test_report_drops_the_standing_blocks_for_the_commit_body():
         sampled={"model": {"DeepSeek": "endpoint has a pricing schedule"}},
     )
 
-    body = refresh.report("2031-01-01T00:00:00Z", result,
-                          {"model": {"id": "openrouter/model"}},
-                          standing=False)
+    body = refresh.report("2031-01-01T00:00:00Z", result, {"model": {"id": "openrouter/model"}}, standing=False)
 
-    assert not any(line.startswith(("  vanished  ", "  sampled   "))
-                   for line in body.splitlines())
+    assert not any(line.startswith(("  vanished  ", "  sampled   ")) for line in body.splitlines())
     assert "model (openrouter/model)" not in body
 
 
 def test_report_keeps_notices_when_the_standing_blocks_drop():
     result = _result(notices=[_delisted("alpha (openrouter/alpha)")])
 
-    body = refresh.report("2031-01-01T00:00:00Z", result,
-                          {"alpha": {"id": "openrouter/alpha"}},
-                          standing=False)
+    body = refresh.report("2031-01-01T00:00:00Z", result, {"alpha": {"id": "openrouter/alpha"}}, standing=False)
 
     assert "notices:" in body
     assert _DELISTED_MSG in body
@@ -180,10 +173,8 @@ def test_notice_lines_render_groups_and_pass_through_the_rest():
      frozenset({"rule-resolved: took the bare namespace endpoint"}), {},
      "took the bare namespace endpoint", "the data region leaves 'azure'"),
 ], ids=["grouped", "passthrough"])
-def test_report_omits_a_notice_line_the_baseline_carries(
-        notices, previous, models, absent, present):
-    output = refresh.report("2031-01-01T00:00:00Z", _result(notices=notices),
-                            models, previous)
+def test_report_omits_a_notice_line_the_baseline_carries(notices, previous, models, absent, present):
+    output = refresh.report("2031-01-01T00:00:00Z", _result(notices=notices), models, previous)
 
     assert absent not in output
     assert present in output
@@ -193,8 +184,7 @@ def test_report_omits_the_notices_header_when_every_line_is_unchanged():
     result = _result(notices=[_delisted("alpha (openrouter/alpha)")])
     previous = frozenset({f"{_DELISTED_MSG}: alpha (openrouter/alpha)"})
 
-    output = refresh.report("2031-01-01T00:00:00Z", result,
-                            {"alpha": {"id": "openrouter/alpha"}}, previous)
+    output = refresh.report("2031-01-01T00:00:00Z", result, {"alpha": {"id": "openrouter/alpha"}}, previous)
 
     assert "notices:" not in output
 
@@ -250,9 +240,7 @@ def test_region_suffixes_include_global_and_area_number_forms(suffix, expected):
     assert set(selected) == {"Fixture"}
     if expected is None:
         assert refresh_prices.unknown_suffixes(tag) == [suffix]
-        assert any(tag in notice and
-                   "names neither a known region nor a quantization" in notice
-                   for notice in notices)
+        assert any(tag in notice and "names neither a known region nor a quantization" in notice for notice in notices)
     else:
         assert refresh_prices.unknown_suffixes(tag) == []
         assert notices == []
