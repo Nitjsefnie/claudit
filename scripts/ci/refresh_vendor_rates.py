@@ -108,6 +108,7 @@ class VendorOutcome:
     deferred: list[str] = field(default_factory=list)
     fetched: int = 0
     unread: list[str] = field(default_factory=list)
+    walked: bool = True
 
 
 def derive_key(catalog_id: str) -> str:
@@ -440,6 +441,7 @@ def vendor_pass(doc: dict, fetch_models, fetch_endpoints) -> VendorOutcome:
     except Exception as exc:  # an unreadable catalog skips the catalog walk
         if isinstance(exc, _DEADLINE):
             outcome.deferred.append(f"vendor catalog walk: {exc}")
+            outcome.walked = False
         else:
             outcome.notices.append(
                 f"vendor catalog walk skipped: the catalog is unreadable "

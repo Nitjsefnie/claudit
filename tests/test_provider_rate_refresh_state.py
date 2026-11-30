@@ -142,30 +142,46 @@ _ALPHA = ["openai/alpha: OpenRouter lists it, but no endpoint serves it; skipped
 _KEPT = [f"{_UNSERVED}rows kept, not refreshed: claude-opus-5-5 (anthropic/claude-opus-5.5)", f"{_UNSERVED}skipped: openai/alpha", _ALPHA[1], _TAG]
 
 
+_NAMED = ["listed-pricing log disagrees with the listing for deepseek-v4-1-flash via Alibaba; the host was sampled",
+          "deepseek-v4-1-flash-0731 via Sail Research: stale", "x-deepseek-v4-1-flash via Wafer: stale"]
+_V41_SAMPLED = {"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}
+
+
 def _failing(run: Run, unread, cut):
-    def fetch(model_id):
+    def fetch(model_id="catalog"):
         if model_id in unread:
-            raise cut(f"{model_id}: fetch deadline expired")
+            raise type(cut)(f"{model_id}: {cut}")
         return json.loads(json.dumps(run.payloads[model_id]))
     return fetch
 
 
-@pytest.mark.parametrize("cut", [OSError, refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError])
+@pytest.mark.parametrize("cut", [OSError("connection refused"), refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError(
+    "fetch deadline expired")], ids=["refused", "deferred"])
 def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys, cut):
-    run, outcomes = Run(tmp_path), [{"notices": _ALPHA}, {"unread": ["openai/alpha"]}]
-    unread = {run.empty("claude-opus-5-5"), run.doc()["openrouter"]["models"][V41]["id"]}
+    run, refused, path, outcomes = Run(tmp_path), not isinstance(cut, TimeoutError), tmp_path / "pricing_notices.json", [{"notices": _ALPHA}, {"unread": ["openai/alpha"]}]
+    unread = [run.doc()["openrouter"]["models"][key]["id"] for key in (V41, "claude-opus-5-5")]
     run.endpoints(V41)[:] = [e for e in run.endpoints(V41) if e["provider_name"] != "Novita"]
     run.endpoint(V41, "Alibaba")["tag"] = run.endpoint("deepseek-v4-flash-0731", "Sail Research")["tag"] = "odd/zz"
-    rcs, states = [], []
+    wafer, rcs, states = run.endpoint(GLM, "Wafer"), [], []
     for hour in range(3):
         _move_openinference(run)
-        run.endpoint(GLM, "Cloudflare")["tag"] = "cloudflare" if hour else "odd/zz"
-        vendor = vendor_refresh.VendorOutcome(**outcomes[hour % 2])
-        rcs.append(run(capsys, now=NOW.replace(hour=hour), vendor=lambda *_, v=vendor: v, fetch=_failing(run, unread if hour == 1 else (), cut))[0])
-        states.append(json.loads((tmp_path / "pricing_notices.json").read_text(encoding="utf-8")))
-    assert rcs == [0, int(cut is OSError), 0]
-    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], _KEPT, _KEPT]
-    assert [(state["sampled"].get(V41), state["vanished"]) for state in states] == [({"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}, {V41: ["Novita"]})] * 3
+        run.empty("claude-opus-5-5", None if refused and hour == 1 else True)
+        run.endpoint(GLM, "Cloudflare")["tag"] = "" if hour else "odd/zz"
+        run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e is not wafer] + [wafer] * bool(hour)
+
+        def vendor(doc, _models, fetch, hour=hour):
+            if hour == 1 and not refused:
+                return refresh.refresh_vendor_rates.vendor_pass(doc, _failing(run, {"catalog"}, cut), fetch)
+            return vendor_refresh.VendorOutcome(**outcomes[hour % 2])
+        fetch = _failing(run, unread[:1 + (not refused)] if hour == 1 else (), cut)
+        rcs.append(run(capsys, now=NOW.replace(hour=hour), vendor=vendor, fetch=fetch)[0])
+        states.append(json.loads(path.read_text(encoding="utf-8")))
+        if not hour:
+            path.write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
+    assert rcs == [0, int(refused), 0]
+    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1]), _KEPT]
+    assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["vanished"]) for state in states] == [
+        (_V41_SAMPLED, "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [(_V41_SAMPLED, "provider tag shared", {V41: ["Novita"]})] * 2
     assert not [name for name in (V41, "claude-opus-5-5", "openai/alpha") if name in run.commit_msg.read_text(encoding="utf-8")]
 
 
@@ -175,6 +191,6 @@ def test_an_unread_models_malformed_recorded_entry_carries_nothing(tmp_path, cap
     run, path = Run(tmp_path), tmp_path / "pricing_notices.json"
     path.write_text(json.dumps(recorded), encoding="utf-8", newline="\n")
     _move_openinference(run)
-    assert run(capsys, fetch=_failing(run, {run.doc()["openrouter"]["models"][V41]["id"]}, OSError))[0] == 1
+    assert run(capsys, fetch=_failing(run, {run.doc()["openrouter"]["models"][V41]["id"]}, OSError("connection refused")))[0] == 1
     state = json.loads(path.read_text(encoding="utf-8"))
     assert (V41 in state["sampled"], state["vanished"]) == (False, {})
