@@ -22,8 +22,8 @@ name: refresh-pricing
 #
 # Only new or changed notices appear. src/pricing_notices.json stores the
 # last committing run's full set with suppressed lines and an unread model's
-# or refused host's recorded ones; a commit-message baseline would lose and
-# re-emit them.
+# or host's recorded ones; a commit-message baseline would lose and re-emit
+# them.
 #
 # THE SUITE GATES THE PUSH. The keyless refresh job fetches the data;
 # the keyless suite job tests it in a 4-shard matrix. Every shard must
