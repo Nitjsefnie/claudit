@@ -28,12 +28,8 @@
     440
   ],
   ".github/workflows/actionlint.yml": [
-    2951,
-    4848
-  ],
-  ".github/workflows/audit.yml": [
-    3718,
-    6125
+    2945,
+    4842
   ],
   ".github/workflows/ci-gate.yml": [
     6122,
