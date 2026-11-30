@@ -439,9 +439,9 @@ def vendor_pass(doc: dict, fetch_models, fetch_endpoints) -> VendorOutcome:
     try:
         ids = catalog_ids(fetch_models(), doc, outcome.notices)
     except Exception as exc:  # an unreadable catalog skips the catalog walk
+        outcome.walked = False
         if isinstance(exc, _DEADLINE):
             outcome.deferred.append(f"vendor catalog walk: {exc}")
-            outcome.walked = False
         else:
             outcome.notices.append(
                 f"vendor catalog walk skipped: the catalog is unreadable "

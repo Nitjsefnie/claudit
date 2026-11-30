@@ -56,13 +56,14 @@ it. One report, one PRICING_VERSION bump, one commit.
 
 pricing_notices.json beside the pricing document holds the last committing
 run's full rendered notice set, suppressed lines included so none alternates
-back, plus an unread model's recorded lines, which the report renders too;
-a held line is omitted, a new or changed one shows. Missing, unreadable or
-malformed files suppress nothing.
+back, plus an unread model's or refused host's recorded lines, which the
+report renders; a held line is omitted, a new or changed one shows. Missing,
+unreadable or malformed files suppress nothing.
 
 The vanished-host set and sampled classifications stay out of commit
 messages; stdout keeps both blocks. A committing run records those, an
-unread model's recorded ones and skipped delisted ids in the same file.
+unread model's recorded ones, a refused host's sampled one and skipped
+delisted ids in the same file.
 
     python3 scripts/ci/refresh_provider_rates.py [--dry-run] [--commit-msg FILE]
 """
@@ -152,6 +153,7 @@ class Result:
     deferred: list[str] = field(default_factory=list)
     fetched: int = 0
     unread: list[str] = field(default_factory=list)
+    unread_hosts: list[tuple[str, str]] = field(default_factory=list)
 
 
 @dataclass
@@ -164,6 +166,7 @@ class ModelResult:
     deferred: list[str] = field(default_factory=list)
     fetched: bool = True
     read: bool = True
+    refused_hosts: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -245,7 +248,7 @@ def _refresh_model(context: RefreshContext, model: str, source: dict,
     if "vendor_host" not in source:
         notices += [f"{message}; the host was left untouched" for message in refused]
         refused = []
-    return ModelResult(moves, vanished, refused + logged.refusals, notices, logged.sampled)
+    return ModelResult(moves, vanished, refused + logged.refusals, notices, logged.sampled, refused_hosts=list(listed.refused))
 
 
 def refresh(doc: dict, fetch: Fetch, stamp: str,
@@ -299,6 +302,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
         result.deferred += outcome.deferred
         result.fetched += outcome.fetched
         result.unread += [] if outcome.read else [model]
+        result.unread_hosts += [(model, host) for host in outcome.refused_hosts]
     if result.moves:
         result.doc["provider_rates_fetched"] = max(
             result.doc["provider_rates_fetched"], context.stamp,
@@ -307,7 +311,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
 
 
 def _refusals(result: Result, outcome) -> list[str]:
-    """Both passes' refusals; the provider pass's alone with no vendor pass."""
+    """Both passes' refusals."""
     return result.refusals + (outcome.refusals if outcome is not None else [])
 
 
@@ -345,9 +349,8 @@ def _kept(recorded: dict, key: str, kind: type, unread: list[str]) -> dict:
             and all(isinstance(v, str) for v in (entry.values() if isinstance(entry, dict) else entry))}
 
 
-def _naming(raws: list[str], names: list[str]) -> list[str]:
-    return [raw for raw in raws if any(f" {name}{tail}" in f" {raw}"
-                                       for name in names for tail in (" via ", " ("))]
+def _naming(raws: list[str], names: list[str], tails: tuple[str, ...] = (" via ", " (")) -> list[str]:
+    return [raw for raw in raws if any(f" {name}{tail}" in f" {raw}" for name in names for tail in tails)]
 
 
 def _write_state(pricing_path: Path, result: Result, outcome) -> None:
@@ -355,6 +358,10 @@ def _write_state(pricing_path: Path, result: Result, outcome) -> None:
     recorded, renames = _recorded(pricing_path), outcome.renames if outcome is not None else {}
     sampled, vanished = ({renames.get(model, model): entry for model, entry in _kept(recorded, key, kind, result.unread).items()}
                          for key, kind in (("sampled", dict), ("vanished", list)))
+    hosts = _kept(recorded, "sampled", dict, [model for model, _ in result.unread_hosts])
+    for model, host in result.unread_hosts:
+        if host in hosts.get(model, {}):
+            result.sampled.setdefault(renames.get(model, model), {})[host] = hosts[model][host]
     _notices_path(pricing_path).write_text(
         json.dumps({"delisted": sorted(result.delisted),
                     "notices": sorted(set(_carried_notices(result, outcome))),
@@ -366,7 +373,8 @@ def _write_state(pricing_path: Path, result: Result, outcome) -> None:
 
 
 def _carry(result: Result, outcome, recorded: list[str]) -> None:
-    result.notices += _naming(recorded, result.unread)
+    result.notices += _naming(recorded, result.unread) + _naming(
+        recorded, [f"{model} via {host}" for model, host in result.unread_hosts], (": ", "; ", " ("))
     if outcome is not None:
         prefixes = result.doc["openrouter"].get("vendor", {}).get("prefixes", [])
         outcome.notices += [raw for raw in recorded if (name := raw.partition(": ")[0]) in outcome.unread or not outcome.walked
