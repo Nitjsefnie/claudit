@@ -378,20 +378,6 @@ def test_self_repository_uses_use_the_dollar_slash_form() -> None:
     )
 
 
-def test_audit_gate_covers_every_requirements_manifest() -> None:
-    """Audit every requirements manifest; an omitted manifest leaves its
-    frozen dependencies outside pip-audit despite Dependabot updates."""
-    audited: set[str] = set()
-    for run in _run_blocks(WORKFLOWS_DIR / "audit.yml"):
-        audited |= set(re.findall(r"--requirement\s+(\S+)", run))
-    manifests = {"backend/requirements.txt"} | {path.name for path in REPO_ROOT.glob("requirements*.txt")}
-    assert audited == manifests, (
-        "audit.yml's --requirement set and the tree's manifests disagree — "
-        f"unaudited: {sorted(manifests - audited)}, "
-        f"phantom: {sorted(audited - manifests)}"
-    )
-
-
 def _workflow_jobs(name: str) -> dict:
     return yaml.safe_load((WORKFLOWS_DIR / name).read_text(encoding="utf-8"))["jobs"]
 

@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  # The house shape, shared by audit, codeql, eslint, lint, panel-layout,
+  # The house shape, shared by codeql, eslint, lint, panel-layout,
   # smoke, tests and types: key pull-request runs by PR number so a newer
   # run cancels its superseded run within that PR's group. A master push
   # uses its ref and cannot cancel a pull request's run.

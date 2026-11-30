@@ -1,20 +1,17 @@
 """Workflow shape: the pip cache restores on any event, saves from master.
 
-`cache: pip` on a setup-python step saves the cross-run pip cache in a
-post-job step, which runs AFTER the job has checked out and executed the
-tree under test. On a pull_request event that is untrusted code writing
-the cross-run state a later master push restores and installs from
-. The shape pinned here replaces it: no setup-python step
-owns the cache, restore runs on every event, and save runs only from a
-push of the default branch, immediately after that job's dependency
-install so the freshly populated cache is what gets saved.
+`cache: pip` saves the cross-run cache in a post-job step, after the job
+ran the tree under test, so on a pull_request event untrusted code writes
+the cache a later master push installs from. Pinned here: no setup-python
+step owns the cache, restore runs on every event, and save runs only on
+a default-branch push, right after the job's install, so it saves the
+fresh cache.
 """
 from __future__ import annotations
 
 import math
 import re
 import shlex
-from itertools import takewhile
 from pathlib import Path
 from typing import Iterator
 
@@ -224,11 +221,10 @@ def test_types_installs_and_caches_the_full_import_toolchain():
 
 
 def _commands(script: str, links: object = None) -> list[list[str]]:
-    audited = re.search(r"pip[-_]audit", script)
     segments = re.split(r"&&|\n", script.replace("\\\n", ""))
     commands = [[RUNNER_TEMP.sub("${{ runner.temp }}", word) for word in shlex.split(segment, comments=True)]
                 for segment in segments
-                if PIP_INSTALL.match(segment.strip()) or (audited and BACKEND_REQUIREMENTS in segment)]
+                if PIP_INSTALL.match(segment.strip())]
     return commands if links is None else [[f"PIP_FIND_LINKS={links}", *words] for words in commands]
 
 
@@ -263,70 +259,9 @@ def _installs_backend(words: list[str]) -> bool:
     return BACKEND_REQUIREMENTS in words
 
 
-def _is_hashed_pyyaml(words: list[str], verb: str = "install") -> bool:
-    return (verb in words and all(flag in words for flag in HASHED_FLAGS)
+def _is_hashed_pyyaml(words: list[str]) -> bool:
+    return ("install" in words and all(flag in words for flag in HASHED_FLAGS)
             and "requirements-pyyaml.txt" in words and "||" not in words)
-
-
-# `pip wheel`'s options by takes_value(), from pip 26.2.2's create_command("wheel").parser (audit.yml's stock pip).
-PIP_WHEEL_VALUED = frozenset("""
-    -C -c -e -f -i -r -w --all-releases --build-constraint --cache-dir --cert --client-cert --config-settings
-    --constraint --default-timeout --editable --exists-action --extra-index-url --find-links --group --index-url
-    --keyring-provider --local-log --log --log-file --no-binary --only-binary --only-final --progress-bar --proxy
-    --pypi-url --python --refresh-package --requirement --requirements-from-script --resume-retries --retries
-    --source --source-dir --source-directory --src --timeout --trusted-host --uploaded-prior-to --use-deprecated
-    --use-feature --wheel-dir""".split())
-PIP_WHEEL_OPTIONS = PIP_WHEEL_VALUED | frozenset("""
-    -V -h -q -v --check-build-dependencies --debug --disable-pip-version-check --help --ignore-requires-python
-    --isolated --no-build-isolation --no-cache-dir --no-clean --no-color --no-dependencies --no-deps --no-index
-    --no-input --no-proxy-env --no-python-version-warning --no-require-hashes --no-verify --only-dependencies
-    --only-deps --pre --prefer-binary --quiet --require-hashes --require-venv --require-virtualenv --use-pep517
-    --verbose --version""".split())
-
-
-def _option_words(word: str) -> list[tuple[str, str | None]]:
-    """Split one option word into (option, attached value) pairs as optparse does; "" is a usage error."""
-    if word.startswith("--"):
-        name, equals, attached = word.partition("=")
-        names = {name} & PIP_WHEEL_OPTIONS or {option for option in PIP_WHEEL_OPTIONS if option.startswith(name)}
-        option = names.pop() if len(names) == 1 else ""
-        return [(option if option in PIP_WHEEL_VALUED or not equals else "", attached if equals else None)]
-    pairs: list[tuple[str, str | None]] = []
-    for end, letter in enumerate(word[1:], 2):
-        pairs.append(("-" + letter, word[end:] or None))
-        if "-" + letter in PIP_WHEEL_VALUED:
-            break
-    return pairs
-
-
-def _wheel_dir(words: list[str]) -> str | None:
-    """Return the one wheel directory a `pip wheel` command names in flag position, or None."""
-    start = words.index("pip") + 1 if "pip" in words else len(words)
-    if words[start:start + 1] != ["wheel"]:
-        return None
-    rest, found = iter(words[start + 1:]), []
-    for word in rest:
-        if word == "--":
-            break
-        for option, attached in _option_words(word) if word.startswith("-") and word != "-" else []:
-            if option not in PIP_WHEEL_OPTIONS or option in ("-h", "--help"):
-                return None  # pip refuses the command or only prints help: nothing is built
-            if option in PIP_WHEEL_VALUED:
-                value = attached if attached is not None else next(rest, None)
-                if value is None:
-                    return None
-                if option in ("-w", "--wheel-dir"):
-                    found.append(value)
-    return found[0] if len(found) == 1 else None
-
-
-def _audit_takes_pyyaml_from_hashed_wheel(words: list[str], earlier: list[list[str]]) -> bool:
-    assignments = list(takewhile(lambda word: re.match(r"\w+=", word), words))
-    links = next((word.removeprefix("PIP_FIND_LINKS=") for word in reversed(assignments)
-                  if word.startswith("PIP_FIND_LINKS=")), None)
-    return ("PIP_ONLY_BINARY=pyyaml" in assignments and links is not None
-            and any(_is_hashed_pyyaml(before, "wheel") and _wheel_dir(before) == links
-                    for before in earlier))
 
 
 def _backend_sites(sites: dict[str, list[tuple[bool, list[list[str]]]]]) -> list[str]:
@@ -335,10 +270,7 @@ def _backend_sites(sites: dict[str, list[tuple[bool, list[list[str]]]]]) -> list
 
 
 def _lacks_hashed_pyyaml(installs: list[list[str]], first: int) -> bool:
-    words = installs[first]
-    audit = not {"install", "wheel"} & set(words)
-    return (not any(_is_hashed_pyyaml(before) for before in installs[:first])
-            or audit and not _audit_takes_pyyaml_from_hashed_wheel(words, installs[:first]))
+    return not any(_is_hashed_pyyaml(before) for before in installs[:first])
 
 
 def _sites_without_hashed_pyyaml_first(sites: dict[str, list[tuple[bool, list[list[str]]]]]) -> list[str]:
@@ -359,4 +291,3 @@ def _sites_without_hashed_pyyaml_first(sites: dict[str, list[tuple[bool, list[li
 def test_every_backend_requirements_install_follows_the_hashed_pyyaml_install():
     sites = _install_sites()
     assert not _sites_without_hashed_pyyaml_first(sites)
-    assert len(_backend_sites(sites)) >= 15

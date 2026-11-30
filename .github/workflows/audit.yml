@@ -1,178 +1,39 @@
 name: audit
-
-# WHY THE CRON IS THE IMPORTANT TRIGGER. Every other gate in this repo
-# answers "did this commit break something", so a push or pull request is
-# the natural trigger. This one answers "is a version we froze months ago
-# still safe", and that answer changes when a stranger publishes an
-# advisory, with no commit here to hang it on. An event-only audit would
-# report clean forever on an abandoned branch. The commit-side half is
-# hosted by ci-gate.yml, which runs this workflow as a leg: it
-# catches a bad pin at the moment it is introduced, while the diff is on
-# screen. The cron and workflow_dispatch stay here. That leg stands in for
-# claim's path-filtered push and pull_request triggers, the manifests are
-# audited in the sets their installs co-resolve, and the pip cache is reused.
-#
-# This gate FAILS the build rather than filing an advisory, which is the
-# same stance as lint and types: a red gate that a human must look at beats
-# a notification that accumulates unread. When a fix genuinely is not
-# available yet, add the advisory to --ignore-vuln below WITH a comment
-# saying why and what would clear it — never silence the whole gate.
-#
-# pip-audit is installed from requirements-pip-audit.txt rather than an
-# inline pin in a `run:` block: Dependabot's pip ecosystem reads manifest
-# files, never the pins inside a workflow, so an inline `pip-audit==X`
-# could only go stale unnoticed.
-#
-# There is deliberately NO `python -m pip install --upgrade pip` here. The
-# unreviewed pip upgrade is an unaudited component — the very thing this
-# gate judges — and actionlint.yml carries the same stance for the same
-# reason; the runner's stock pip installs the pinned manifest.
-
 on:
-  # ci-gate.yml owns push and pull_request triggers. Standalone scheduled
-  # and dispatched runs keep this workflow's concurrency group.
-  workflow_call:
+  push:
+  pull_request:
   schedule:
-    # Daily, not weekly. An advisory is actionable the day it lands, and
-    # this job costs about a minute of a runner. 04:12 UTC, off the hour.
     - cron: '12 4 * * *'
   workflow_dispatch:
-
-# Least privilege: every job here only reads the tree. Without an
-# explicit block the job inherits the repository default, which can be
-# read/write for the whole token.
+  workflow_call:
 permissions:
   contents: read
-
 concurrency:
-  group: audit-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
+  group: ${{ github.workflow == 'audit' && format('audit-{0}', github.event_name == 'push' && github.sha || github.ref) || format('audit-called-{0}', github.run_id) }}
+  cancel-in-progress: true
 jobs:
   pip-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Nothing in this workflow pushes. Leaving the job token in
-          # .git/config lets any later step — or anything a dependency
-          # pulls in — reuse it.
           persist-credentials: false
-
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.15"
-
-      # The pip cache restores on every event but is saved only from a push
-      # of master: `cache: pip` saves in a post-job step that runs after the
-      # pull-request checkout, so untrusted code would write the cross-run
-      # cache a trusted run later installs from. This job's manifests are
-      # requirements-pip-audit.txt and requirements-pyyaml.txt, so the key
-      # hashes both, and a pin bump starts a fresh cache entry.
-      - name: Restore the pip cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cache/pip
-            ~/Library/Caches/pip
-            ~\AppData\Local\pip\Cache
-          key: pip-${{ runner.os }}-3.15-${{ hashFiles('requirements-pip-audit.txt', 'requirements-pyyaml.txt') }}
-          restore-keys: |
-            pip-${{ runner.os }}-3.15-
-
-      - name: Install pip-audit
-        # From the manifest and with the stock pip, for the header's reasons.
-        # PyYAML first, hashed. The audit resolves backend/requirements.txt
-        # in a throwaway venv and would otherwise fetch the newest PyYAML
-        # sdist unhashed, so the wheel built from the pinned sdist goes to
-        # a find-links dir; the first audit call below takes PyYAML only from it.
-        run: |
-          scripts/ci/retry.sh python -m pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh python -m pip install -r requirements-pip-audit.txt && scripts/ci/retry.sh python -m pip wheel --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt -w "$RUNNER_TEMP/pyyaml-wheel"
-
-      # Saved here, not in a post-job step: the install above populated the
-      # cache, and the gate keeps every event but a push of master from
-      # writing cross-run state.
-      - name: Save the pip cache
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        with:
-          path: |
-            ~/.cache/pip
-            ~/Library/Caches/pip
-            ~\AppData\Local\pip\Cache
-          key: pip-${{ runner.os }}-3.15-${{ hashFiles('requirements-pip-audit.txt', 'requirements-pyyaml.txt') }}
-
       - name: Audit dependencies
-        # Each SET below is resolved and audited the way its install
-        # consumes it. The three co-installed trees (runtime + dev + test)
-        # resolve once, consistently — a package constrained by two of
-        # them is resolved the same way an install would see it. The
-        # remaining manifests are audited ALONE, each by its own
-        # invocation: pip-audit resolves all --requirement files in ONE
-        # internal pip dry-run, and a hash-pinned manifest beside an
-        # un-hashed one flips that resolution into --require-hashes mode,
-        # which fails on the hashes the other manifests do not carry.
-        #
-        # No --ignore-vuln entries at present. Each one added here must
-        # carry a comment naming the advisory, why it is not fixable, and
-        # what would let it be removed.
-        #
-        # THE RETRY IS NARROW ON PURPOSE. pip-audit resolves against PyPI
-        # and the advisory database over the network, and a reset
-        # connection produces the same exit status as a real finding. A
-        # blanket `retry 3` would therefore re-run a genuine vulnerability
-        # three times before reporting it, and — worse — a gate that goes
-        # red for reasons unrelated to its subject is one people learn to
-        # ignore. So this retries ONLY transport/service failures: connection
-        # errors, SSLError, HTTP 5xx, rate-limited 429, and a ServiceError
-        # exception. 429 is the sole retried 4xx; other 4xx responses (such
-        # as a 404 for a missing package) are checked before ServiceError.
-        # Findings and other failures are reported immediately.
-        run: |
-          audit_set() {
-            local attempt
-            for attempt in 1 2 3; do
-              if pip-audit --progress-spinner off "$@" > audit.out 2>&1; then
-                cat audit.out
-                return 0
-              fi
-
-              if grep -qiE '4[0-9][0-9] Client Error' audit.out \
-                  && ! grep -qiE '429 (Client Error|Too Many Requests)' audit.out; then
-                echo "pip-audit failed with a non-retryable 4xx client error:" >&2
-                cat audit.out >&2
-                return 1
-              fi
-
-              if grep -qiE 'connection (aborted|reset|error)|read timed out|temporary failure in name resolution' audit.out \
-                  || grep -qiE 'Could not connect to (PyPI|OSV).*vulnerability feed' audit.out \
-                  || grep -qiE '(^|[[:space:]])[[:alnum:]_.]*SSLError:' audit.out \
-                  || grep -qiE '5[0-9][0-9] Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout|429 (Client Error|Too Many Requests)' audit.out \
-                  || grep -qiE '(^|[[:space:]])(pip_audit\._service\.interface\.)?ServiceError:' audit.out; then
-                echo "attempt $attempt: transport/service failure, retrying"
-                tail -n 5 audit.out
-                sleep $(( attempt * 15 ))
-                continue
-              fi
-
-              echo "pip-audit reported findings:" >&2
-              cat audit.out >&2
-              return 1
-            done
-
-            echo "pip-audit exhausted 3 attempts after a transport/service failure:" >&2
-            cat audit.out >&2
-            return 1
-          }
-
-          PIP_FIND_LINKS="$RUNNER_TEMP/pyyaml-wheel" PIP_ONLY_BINARY=pyyaml audit_set \
-            --requirement backend/requirements.txt \
-            --requirement requirements-test.txt || exit 1
-
-          audit_set --requirement requirements-dev.txt || exit 1
-
-          audit_set --requirement requirements-pip-audit.txt || exit 1
-          audit_set --requirement requirements-zizmor.txt || exit 1
-          audit_set --requirement requirements-pyyaml.txt || exit 1
+        uses: Nitjsefnie-Actions/dependency-audit@bc852022ab477a6c4b31d5434de10c4840822047 # v1.0.0
+        with:
+          manifests: 'backend/requirements.txt requirements*.txt'
+          pip-audit-requirements: 'requirements-pip-audit.txt'
+          python-version: '3.15'
+          only-binary: 'false'
+          require-hashes: 'false'
+          install-retry: 'whole-command'
+          audit-options: ''
+          retry-on: 'transport-and-service'
+          audit-retry: 'three-attempts'
+          project: 'false'
+          pyproject-extras: 'false'
+          local-version-manifest: ''
+          sdist-wheels: 'requirements-pyyaml.txt'
+          sdist-wheels-for: 'backend/requirements.txt requirements-test.txt'
+          ignore-vulns: ''

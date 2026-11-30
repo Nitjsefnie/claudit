@@ -9,9 +9,9 @@ check still reports. The invariants pinned here:
   `workflow_call`;
 - the aggregate job runs with `if: always()` and needs every leg, so it
   reports even when legs fail, skip or never start;
-- the nine callees carry no `push`/`pull_request` trigger, and ci-gate's
-  push trigger keeps the ratchet bot's paths-ignore so its commit never
-  starts the suite;
+- the callees but audit.yml carry no `push`/`pull_request` trigger, and
+  ci-gate's push trigger keeps the ratchet bot's paths-ignore so its
+  commit never starts the suite;
 - the aggregate's expected-leg list and the workflow's needs list cannot
   drift apart;
 - no `cache:` on any setup-python step (mirrored here so this file's
@@ -528,6 +528,8 @@ def test_ci_gate_triggers():
 
 def test_gate_legs_own_no_push_or_pr_trigger_any_more():
     for name in LEG_WORKFLOWS:
+        if name == "audit.yml":  # dependency-audit's workflow also runs on push and pull_request
+            continue
         on = _load(WORKFLOWS / name).get("on") or {}
         assert "push" not in on, (name, "push")
         assert "pull_request" not in on, (name, "pull_request")
