@@ -182,7 +182,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/test-ratchet/report@caf72ff77921794d9573c8b8aabe008946dcca45 # v2.5.0
+      - uses: Nitjsefnie-Actions/test-ratchet/report@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
         with:
           github-token: ${{ github.token }}
           # Named by the canary's exact pin; ubuntu-latest-3.15 is the floating cell.
