@@ -158,9 +158,7 @@ def _run_case(tmp_path: Path, capsys, case: BackfillCase):
 
 
 def test_backfill_keeps_null_start_and_drops_changes_after_as_of(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B),
-              ("2031-01-01T00:20:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B), ("2031-01-01T00:20:00Z", RATE_C)]
     old = [_entry(None, RATE_A), _entry("2031-01-01T00:05:00Z", RATE_C)]
 
     rc, out, err, pricing_path, constants_path, _ = _run(tmp_path, capsys, {"Wafer": old}, states)
@@ -176,9 +174,7 @@ def test_backfill_keeps_null_start_and_drops_changes_after_as_of(tmp_path, capsy
 
 
 def test_backfill_keeps_an_earlier_non_null_start(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B),
-              ("2031-01-01T00:20:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B), ("2031-01-01T00:20:00Z", RATE_C)]
     old = [_entry("2030-01-01T00:00:00Z", RATE_A)]
 
     rc, _, err, pricing_path, _, _ = _run(tmp_path, capsys, {"Wafer": old}, states)
@@ -220,9 +216,7 @@ def test_backfill_reports_hosts_without_rows_without_creating_new_rows(tmp_path,
 
 
 def test_backfill_dry_run_writes_nothing_and_reports_entry_counts(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B),
-              ("2031-01-01T00:20:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B), ("2031-01-01T00:20:00Z", RATE_C)]
     old = [_entry(None, RATE_A), _entry("2031-01-01T00:05:00Z", RATE_B),
            _entry("2031-01-01T00:12:00Z", RATE_C)]
 
@@ -270,9 +264,7 @@ def test_backfill_daily_alternation_merges_losslessly(tmp_path, capsys, days):
 
 
 def test_backfill_accepts_grouped_input_and_compares_the_chronological_newest(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:06:00Z", RATE_B),
-              ("2031-01-01T00:12:00Z", RATE_A)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:06:00Z", RATE_B), ("2031-01-01T00:12:00Z", RATE_A)]
     history = [_entry([states[0][0], states[2][0]], RATE_A), _entry(states[1][0], RATE_B)]
 
     rc, out, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": history}, states)
@@ -283,9 +275,7 @@ def test_backfill_accepts_grouped_input_and_compares_the_chronological_newest(tm
 
 
 def test_backfill_null_start_stays_scalar_when_its_rate_returns(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:06:00Z", RATE_B),
-              ("2031-01-01T00:12:00Z", RATE_A)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:06:00Z", RATE_B), ("2031-01-01T00:12:00Z", RATE_A)]
 
     rc, _, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": [_entry(None, RATE_A)]}, states)
 
