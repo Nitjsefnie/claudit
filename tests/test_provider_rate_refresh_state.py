@@ -143,7 +143,8 @@ _KEPT = [f"{_UNSERVED}rows kept, not refreshed: claude-opus-5-5 (anthropic/claud
 
 _NAMED = ["listed-pricing log disagrees with the listing for deepseek-v4-1-flash via Alibaba; the host was sampled",
           "deepseek-v4-1-flash-0731 via Sail Research: stale", "x-deepseek-v4-1-flash via Wafer: stale", "glm-5-3-flash: stale", "openai/beta via Wafer: stale",
-          "glm-5-3-flash via Novita: recorded", "glm-5-3-flash via Cloudflare: recorded"]
+          "glm-5-3-flash via Novita: recorded", "glm-5-3-flash via Cloudflare: recorded", "glm-5-3-flash via Novitas: stale",
+          "listed-pricing log disagrees with the listing for glm-5-3-flash via Novita; the host was sampled", "glm-5-3-flash via Novita (endpoint 1): recorded"]
 _V41_SAMPLED = {"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}
 
 
@@ -185,7 +186,7 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
         if not hour:
             (tmp_path / "pricing_notices.json").write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
     assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [bool(skipped)] * 2), (0, [False] * 2)], [[f"  {_TAG}", *(f"  {line}" for line in skipped)]] * 2)
-    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + skipped + _NAMED[5:6] * refused), _KEPT]
+    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + skipped + [_NAMED[i] for i in (5, 8, 9)] * refused), _KEPT]
     assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["sampled"][GLM].get("Novita"), state["vanished"]) for state in states] == [
         (_V41_SAMPLED, "log series count mismatch", "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [
         (_V41_SAMPLED, "provider tag shared", "log series count mismatch", {V41: ["Novita"]})] * 2
