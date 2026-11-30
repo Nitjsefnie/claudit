@@ -87,9 +87,7 @@ def test_a_committing_run_records_the_standing_state(tmp_path, capsys):
     assert "Cloudflare" in state["vanished"][GLM]
     assert all(isinstance(hosts, list) for hosts in state["vanished"].values())
     assert all(isinstance(classifications, dict) for classifications in state["sampled"].values())
-    assert all(isinstance(reason, str)
-               for classifications in state["sampled"].values()
-               for reason in classifications.values())
+    assert all(isinstance(reason, str) for classifications in state["sampled"].values() for reason in classifications.values())
 
 
 def test_the_sampled_block_leaves_the_commit_body_and_is_recorded(tmp_path, capsys):

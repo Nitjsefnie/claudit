@@ -200,14 +200,12 @@ def test_only_exact_text_output_models_reach_vendor_selection() -> None:
     ("Router", "0.1", "-1", None, "refused"), ("Router", -1, -1, None, "refused"),
     (*_LISTED, "openai/gpt-5.2-chat", "unserved"),  # the live shape: priced, listed, unserved
     (*_LISTED, "openai/gpt-5.2", "refused"), (*_LISTED, ["openai/gpt-5.2-chat"], "refused")])
-def test_an_empty_endpoints_answer_is_a_notice_only_for_a_router_or_an_unserved_model(
-        tokenizer, prompt, completion, echo, outcome):
+def test_an_empty_endpoints_answer_is_a_notice_only_for_a_router_or_an_unserved_model(tokenizer, prompt, completion, echo, outcome):
     model_id = "openai/gpt-5.2-chat"
     catalog = _catalog(model_id)
     catalog["data"][0]["architecture"]["tokenizer"] = tokenizer
     catalog["data"][0]["pricing"] = {"prompt": prompt, "completion": completion}
-    payload = {"data": {"name": "OpenAI: GPT-5.2 Chat", "architecture": {}, "endpoints": [],
-                        **({} if echo is None else {"id": echo})}}
+    payload = {"data": {"name": "OpenAI: GPT-5.2 Chat", "architecture": {}, "endpoints": [], **({} if echo is None else {"id": echo})}}
     catalogs, calls, doc, before = [catalog], [], _doc(prefixes=["openai"]), _doc(prefixes=["openai"])
     out = vendor.vendor_pass(doc, catalogs.pop, lambda mid: calls.append(mid) or payload)
     assert not catalogs and not out.moves and doc == before and calls == ([] if outcome == "router" else [model_id])
@@ -477,8 +475,7 @@ def test_every_vendor_resolve_pin_names_a_row_and_a_why():
     doc = json.loads((ROOT / "src" / "pricing.json").read_text(encoding="utf-8"))
     pins = doc["openrouter"].get("vendor", {}).get("resolve", {})
     for key, pin in pins.items():
-        assert key in doc["models"] \
-            or key in doc["openrouter"]["models"], key
+        assert key in doc["models"] or key in doc["openrouter"]["models"], key
         assert isinstance(pin.get("tag"), str), key
         assert isinstance(pin.get("why"), str) and pin["why"], key
 
@@ -630,8 +627,7 @@ def test_a_broken_endpoints_fetch_refuses_only_its_model(error):
 
     doc = _doc()
     outcome = vendor.vendor_pass(doc, lambda: _catalog(GPT_ID, GLM_ID), fetch)
-    found, other = ((outcome.deferred, outcome.refusals) if str(error) == "deadline"
-                    else (outcome.refusals, outcome.deferred))
+    found, other = ((outcome.deferred, outcome.refusals) if str(error) == "deadline" else (outcome.refusals, outcome.deferred))
     assert len(found) == 1 and GPT_ID in found[0] and not other and outcome.unread == [GPT_ID]
     assert "fetching its endpoints failed" in found[0]
     assert doc["openrouter"]["models"][GLM_KEY] == {"id": GLM_ID, "vendor_host": "Vendor", "context_length": 131072}
