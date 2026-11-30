@@ -620,7 +620,7 @@ def test_a_broken_endpoints_fetch_refuses_only_its_model(error):
     outcome = vendor.vendor_pass(doc, lambda: _catalog(GPT_ID, GLM_ID), fetch)
     found, other = ((outcome.deferred, outcome.refusals) if str(error) == "deadline"
                     else (outcome.refusals, outcome.deferred))
-    assert len(found) == 1 and GPT_ID in found[0] and not other
+    assert len(found) == 1 and GPT_ID in found[0] and not other and outcome.unread == [GPT_ID]
     assert "fetching its endpoints failed" in found[0]
     assert doc["openrouter"]["models"][GLM_KEY] == {"id": GLM_ID, "vendor_host": "Vendor", "context_length": 131072}
 

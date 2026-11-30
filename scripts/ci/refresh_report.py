@@ -100,6 +100,16 @@ def notice_lines(notices: list[str]) -> list[str]:
     return [line for line in lines if line is not None]
 
 
+def notice_raws(lines: list[str]) -> list[str]:
+    """The notices notice_lines renders as `lines`, one per grouped subject."""
+    raws = []
+    for line in lines:
+        message, _, subjects = line.rpartition(": ")
+        split = [f"{subject}: {message}" for subject in subjects.split(", ")]
+        raws += split if notice_lines(split) == [line] else [line]
+    return raws
+
+
 def vanished_state(vanished: list[tuple[str, str]]) -> dict[str, list[str]]:
     state: dict[str, list[str]] = {}
     for model, host in vanished:
