@@ -165,8 +165,7 @@ def test_backfill_keeps_null_start_and_drops_changes_after_as_of(tmp_path, capsy
 
     assert rc == 0 and not err
     saved = _saved_doc(pricing_path)
-    assert saved["providers"][MODEL]["Wafer"] == [
-        _entry(None, RATE_A), _entry("2031-01-01T00:10:00Z", RATE_B)]
+    assert saved["providers"][MODEL]["Wafer"] == [_entry(None, RATE_A), _entry("2031-01-01T00:10:00Z", RATE_B)]
     assert saved["provider_rates_fetched"] == AS_OF
     assert 'PRICING_VERSION = "32"' in constants_path.read_text(encoding="utf-8")
     assert "Wafer: 2 → 2 entries" in out
@@ -217,8 +216,7 @@ def test_backfill_reports_hosts_without_rows_without_creating_new_rows(tmp_path,
 
 def test_backfill_dry_run_writes_nothing_and_reports_entry_counts(tmp_path, capsys):
     states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B), ("2031-01-01T00:20:00Z", RATE_C)]
-    old = [_entry(None, RATE_A), _entry("2031-01-01T00:05:00Z", RATE_B),
-           _entry("2031-01-01T00:12:00Z", RATE_C)]
+    old = [_entry(None, RATE_A), _entry("2031-01-01T00:05:00Z", RATE_B), _entry("2031-01-01T00:12:00Z", RATE_C)]
 
     rc, out, err, pricing_path, constants_path, original = _run(
         tmp_path, capsys, {"Wafer": old}, states, args=["--dry-run"])
@@ -286,9 +284,7 @@ def test_backfill_null_start_stays_scalar_when_its_rate_returns(tmp_path, capsys
 
 @pytest.mark.parametrize("start", [None, "2030-12-31T22:00:00Z"])
 def test_backfill_full_rewrite_overlays_sampled_search_history(tmp_path, capsys, start):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:06:00Z", RATE_B),
-              ("2031-01-01T00:10:00Z", RATE_C)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:06:00Z", RATE_B), ("2031-01-01T00:10:00Z", RATE_C)]
     history = [
         {**_entry(start, RATE_C), "web_search": 0.01},
         {**_entry("2031-01-01T00:04:00Z", RATE_B), "web_search": 0.01},
@@ -299,8 +295,7 @@ def test_backfill_full_rewrite_overlays_sampled_search_history(tmp_path, capsys,
         {**_entry("2031-01-01T00:12:00Z", RATE_C), "web_search": 0.05},
     ]
 
-    rc, out, err, path, _, _ = _run(
-        tmp_path, capsys, {"Wafer": history}, states, as_of="2031-01-01T00:10:00Z")
+    rc, out, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": history}, states, as_of="2031-01-01T00:10:00Z")
 
     assert rc == 0 and not err
     assert _saved_doc(path)["providers"][MODEL]["Wafer"] == [
@@ -310,14 +305,11 @@ def test_backfill_full_rewrite_overlays_sampled_search_history(tmp_path, capsys,
         _entry("2031-01-01T00:08:00Z", RATE_B),
         _entry("2031-01-01T00:10:00Z", RATE_C),
     ]
-    assert any("Wafer" in line and "overlaid" in line and "web_search" in line
-               for line in out.splitlines())
+    assert any("Wafer" in line and "overlaid" in line and "web_search" in line for line in out.splitlines())
 
 
 def test_backfill_full_rewrite_search_history_flattens_old_groups(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:06:00Z", RATE_B),
-              ("2031-01-01T00:10:00Z", RATE_A)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:06:00Z", RATE_B), ("2031-01-01T00:10:00Z", RATE_A)]
     history = [
         _entry(None, RATE_C),
         {**_entry(["2031-01-01T00:05:00Z", "2031-01-01T00:12:00Z"], RATE_C),
@@ -497,9 +489,7 @@ def test_main_names_a_swallowed_deadline_before_a_later_backfill_error(tmp_path,
 
 
 def test_backfill_preserves_search_rate_and_as_of(tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:06:00Z", RATE_B),
-              ("2031-01-01T00:20:00Z", RATE_A)]
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:06:00Z", RATE_B), ("2031-01-01T00:20:00Z", RATE_A)]
     history = [_entry(None, RATE_B), {**_entry("2031-01-01T00:05:00Z", RATE_C), "web_search": 0.03}]
 
     rc, _, err, path, _, _ = _run(tmp_path, capsys, {"Wafer": history}, states)
