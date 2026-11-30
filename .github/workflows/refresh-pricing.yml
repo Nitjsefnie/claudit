@@ -21,8 +21,9 @@ name: refresh-pricing
 # Data moves carry the fetch stamp; quiet hours leave the tree clean.
 #
 # Only new or changed notices appear. src/pricing_notices.json stores the
-# last committing run's full set, suppressed lines and an unread model's
-# recorded ones included; a commit-message baseline would lose and re-emit them.
+# last committing run's full set with suppressed lines and an unread model's
+# or refused host's recorded ones; a commit-message baseline would lose and
+# re-emit them.
 #
 # THE SUITE GATES THE PUSH. The keyless refresh job fetches the data;
 # the keyless suite job tests it in a 4-shard matrix. Every shard must
@@ -121,8 +122,8 @@ jobs:
             python3 scripts/ci/track_vendor.py --namespace="$CLAUDIT_VENDOR_NAMESPACE" \
               --commit-msg "$RUNNER_TEMP/commit-msg.txt" || exit 1
           fi
-          # The script reads src/pricing_notices.json (the notice baseline, see
-          # the header) itself and rewrites it only when the run appends.
+          # The script reads src/pricing_notices.json (the notice baseline)
+          # itself and rewrites it only when the run appends.
           # Tee stderr; PIPESTATUS keeps the fetch status.
           python3 scripts/ci/refresh_provider_rates.py \
             --commit-msg "$RUNNER_TEMP/commit-msg.txt" \
