@@ -56,13 +56,13 @@ it. One report, one PRICING_VERSION bump, one commit.
 
 pricing_notices.json beside the pricing document holds the last committing
 run's full rendered notice set, suppressed lines included so none alternates
-back, plus an unread model's or refused host's recorded lines, which the
-report renders; a held line is omitted, a new or changed one shows. Missing,
+back, plus an unread model's or host's recorded lines, which the report
+renders; a held line is omitted, a new or changed one shows. Missing,
 unreadable or malformed files suppress nothing.
 
 The vanished-host set and sampled classifications stay out of commit
 messages; stdout keeps both blocks. A committing run records those, an
-unread model's recorded ones, a refused host's sampled one and skipped
+unread model's recorded ones, an unread host's sampled one and skipped
 delisted ids in the same file.
 
     python3 scripts/ci/refresh_provider_rates.py [--dry-run] [--commit-msg FILE]
@@ -248,7 +248,7 @@ def _refresh_model(context: RefreshContext, model: str, source: dict,
     if "vendor_host" not in source:
         notices += [f"{message}; the host was left untouched" for message in refused]
         refused = []
-    return ModelResult(moves, vanished, refused + logged.refusals, notices, logged.sampled, refused_hosts=list(listed.refused))
+    return ModelResult(moves, vanished, refused + logged.refusals, notices, logged.sampled, refused_hosts=[*listed.refused, *listed.untracked])
 
 
 def refresh(doc: dict, fetch: Fetch, stamp: str,
@@ -373,8 +373,9 @@ def _write_state(pricing_path: Path, result: Result, outcome) -> None:
 
 
 def _carry(result: Result, outcome, recorded: list[str]) -> None:
-    result.notices += _naming(recorded, result.unread) + _naming(
+    result.notices += _naming(recorded, result.unread) + [raw for raw in _naming(
         recorded, [f"{model} via {host}" for model, host in result.unread_hosts], (": ", "; ", " ("))
+        if not raw.endswith("; the host was left untouched")]
     if outcome is not None:
         prefixes = result.doc["openrouter"].get("vendor", {}).get("prefixes", [])
         outcome.notices += [raw for raw in recorded if (name := raw.partition(": ")[0]) in outcome.unread or not outcome.walked
