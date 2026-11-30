@@ -276,8 +276,7 @@ def test_the_window_edge_is_end_exclusive_and_the_stamp_whole_seconds(tmp_path, 
     top-level price moves the default."""
     run = Run(tmp_path)
     stored = _weekday_night_only(run)
-    run.endpoint(GLM, "OpenInference")["pricing"]["completion"] = _per_token(
-        stored["output"] * 2)
+    run.endpoint(GLM, "OpenInference")["pricing"]["completion"] = _per_token(stored["output"] * 2)
     before = run.snapshot()
     rc, out, _ = run(capsys, now=NOW + timedelta(seconds=3599, microseconds=7e5))
     assert rc == 0 and "no rate moved" in out
@@ -382,8 +381,7 @@ def test_the_subject_drops_the_vanished_count(tmp_path, capsys):
     moves and refusals only."""
     run = Run(tmp_path)
     _move_glm(run)
-    run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM)
-                             if e["provider_name"] != "Cloudflare"]
+    run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e["provider_name"] != "Cloudflare"]
     assert run(capsys)[0] == 0
     subject = run.commit_msg.read_text(encoding="utf-8").partition("\n\n")[0]
     assert subject == "chore(data): Refresh OpenRouter provider rates: 1 changed"
