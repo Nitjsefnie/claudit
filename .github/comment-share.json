@@ -664,8 +664,8 @@
     4178
   ],
   "scripts/ci/refresh_provider_rates.py": [
-    4801,
-    14447
+    4778,
+    17721
   ],
   "scripts/ci/refresh_selection.py": [
     4224,
@@ -676,8 +676,8 @@
     15273
   ],
   "scripts/ci/refresh_vendor_rates.py": [
-    5265,
-    16746
+    5254,
+    17238
   ],
   "scripts/ci/release_gate.py": [
     4603,
@@ -1450,10 +1450,6 @@
   "tests/test_provider_rate_refresh_pins.py": [
     463,
     1501
-  ],
-  "tests/test_provider_rate_refresh_state.py": [
-    1098,
-    4693
   ],
   "tests/test_provider_split_api.py": [
     1893,
