@@ -49,8 +49,7 @@ def test_a_host_s_overrides_are_its_entry_schedule(tmp_path, capsys):
 def test_a_changed_schedule_appends_one_entry_and_keeps_the_default(tmp_path, capsys, hours):
     run = Run(tmp_path)
     stored = run.doc()["providers"][V41]["DeepSeek"][-1]
-    _deepseek(run)["pricing"]["overrides"][0]["prompt"] = _per_token(
-        stored["schedule"][0]["rates"]["fresh"] * 2)
+    _deepseek(run)["pricing"]["overrides"][0]["prompt"] = _per_token(stored["schedule"][0]["rates"]["fresh"] * 2)
     for hour in hours:
         at = NOW if hour is None else NOW + timedelta(hours=hour)
         if hour is not None:
@@ -134,8 +133,7 @@ def test_what_is_not_modelled_refuses_only_its_host(tmp_path, capsys, damage):
                  pricing.LONG_CONTEXT_OUTPUT_MULT, id="meter-shaped"),
     pytest.param(200_000, 3.0, 3.0, id="custom-factors"),
 ])
-def test_a_coherent_band_never_enters_the_provider_row(
-        tmp_path, capsys, threshold, input_mult, output_mult):
+def test_a_coherent_band_never_enters_the_provider_row(tmp_path, capsys, threshold, input_mult, output_mult):
     run = Run(tmp_path)
     before_doc = run.doc()
     stored = before_doc["providers"][V41]["DeepSeek"][-1]
@@ -231,10 +229,8 @@ def _weekend_only(run: Run) -> dict:
     """OpenInference on GLM at half price at weekends and its default the
     rest of the week."""
     stored = run.doc()["providers"][GLM]["OpenInference"][-1]
-    schedule = [{"days": ["saturday", "sunday"],
-                 "rates": {f: stored[f] / 2 for f in RATE_FIELDS}}]
-    run.edit(lambda doc: doc["providers"][GLM]["OpenInference"][-1].update(
-        schedule=schedule))
+    schedule = [{"days": ["saturday", "sunday"], "rates": {f: stored[f] / 2 for f in RATE_FIELDS}}]
+    run.edit(lambda doc: doc["providers"][GLM]["OpenInference"][-1].update(schedule=schedule))
     endpoint = run.endpoint(GLM, "OpenInference")
     endpoint["pricing"]["overrides"] = _overrides(schedule)
     endpoint["pricing"]["completion"] = _per_token(stored["output"] * 2)
@@ -267,8 +263,7 @@ def _weekday_night_only(run: Run) -> dict:
     schedule = [{"days": ["monday", "tuesday", "wednesday", "thursday", "friday"],
                  "start": 0, "end": 100,
                  "rates": {f: stored[f] / 2 for f in RATE_FIELDS}}]
-    run.edit(lambda doc: doc["providers"][GLM]["OpenInference"][-1].update(
-        schedule=schedule))
+    run.edit(lambda doc: doc["providers"][GLM]["OpenInference"][-1].update(schedule=schedule))
     run.endpoint(GLM, "OpenInference")["pricing"]["overrides"] = _overrides(schedule)
     return stored
 
