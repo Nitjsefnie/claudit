@@ -217,7 +217,7 @@ def test_vendor_report_omits_an_unchanged_notice_line():
     output = refresh.vendor_report("2031-01-01T00:00:00Z", vendor, previous)
 
     assert "no endpoint serves it" not in output
-    assert "notices:" not in output, "an all-suppressed vendor section is bare"
+    assert output.splitlines() == ["Vendor tracked table, detected 2031-01-01T00:00:00Z", "no first-party vendor moved"], output
 
 
 @pytest.mark.parametrize(("suffix", "expected"), [
