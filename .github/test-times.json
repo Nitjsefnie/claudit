@@ -321,13 +321,6 @@
       "tests/test_flags.py": [
         0.06
       ],
-      "tests/test_gate_freshness.py": [
-        0.45
-      ],
-      "tests/test_gate_trigger_set.py": [
-        2.12,
-        0.82
-      ],
       "tests/test_guest_login.py": [
         0.0
       ],
@@ -1320,7 +1313,8 @@
         7.2
       ],
       "tests/test_ci_thresholds_reparse.py": [
-        0.65
+        0.65,
+        2.36
       ],
       "tests/test_ci_workflows.py": [
         0.56
@@ -1466,13 +1460,6 @@
       "tests/test_flags.py": [
         0.04,
         2.15
-      ],
-      "tests/test_gate_freshness.py": [
-        0.11
-      ],
-      "tests/test_gate_trigger_set.py": [
-        1.15,
-        2.82
       ],
       "tests/test_guest_login.py": [
         0.0
@@ -2119,10 +2106,12 @@
         5.86,
         7.84,
         4.16,
-        2.76
+        2.76,
+        12.57
       ],
       "tests/test_suite_ratchet.py": [
-        0.57
+        0.57,
+        2.33
       ],
       "tests/test_teammate_agent_type.py": [
         0.01
@@ -2230,7 +2219,8 @@
         0.16
       ],
       "tests/test_workflow_ci_gate.py": [
-        0.66
+        0.66,
+        2.25
       ],
       "tests/test_workflow_concurrency.py": [
         0.01
@@ -2238,7 +2228,8 @@
       "tests/test_workflow_expired_attempts.py": [
         5.65,
         3.58,
-        2.4
+        2.4,
+        8.75
       ],
       "tests/test_workflow_fetch_retry.py": [
         0.12
@@ -2596,12 +2587,6 @@
       ],
       "tests/test_flags.py": [
         0.03
-      ],
-      "tests/test_gate_freshness.py": [
-        0.07
-      ],
-      "tests/test_gate_trigger_set.py": [
-        0.88
       ],
       "tests/test_guest_login.py": [
         0.02
@@ -3681,12 +3666,6 @@
       ],
       "tests/test_flags.py": [
         0.06
-      ],
-      "tests/test_gate_freshness.py": [
-        0.03
-      ],
-      "tests/test_gate_trigger_set.py": [
-        1.64
       ],
       "tests/test_guest_login.py": [
         0.02
@@ -4801,12 +4780,6 @@
       ],
       "tests/test_flags.py": [
         0.04
-      ],
-      "tests/test_gate_freshness.py": [
-        0.04
-      ],
-      "tests/test_gate_trigger_set.py": [
-        0.91
       ],
       "tests/test_guest_login.py": [
         0.04
@@ -5976,14 +5949,6 @@
       "tests/test_flags.py": [
         0.08
       ],
-      "tests/test_gate_freshness.py": [
-        0.37,
-        3.36
-      ],
-      "tests/test_gate_trigger_set.py": [
-        2.07,
-        0.97
-      ],
       "tests/test_guest_login.py": [
         0.02
       ],
@@ -7105,12 +7070,6 @@
       ],
       "tests/test_flags.py": [
         0.09
-      ],
-      "tests/test_gate_freshness.py": [
-        0.36
-      ],
-      "tests/test_gate_trigger_set.py": [
-        1.58
       ],
       "tests/test_guest_login.py": [
         0.02
