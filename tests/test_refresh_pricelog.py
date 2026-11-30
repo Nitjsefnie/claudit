@@ -55,8 +55,7 @@ def _rates(fresh: float, output: float, read: float = 0, write: float | None = N
     return {"fresh": fresh, "create_5m": create, "create_1h": create, "read": read, "output": output}
 
 
-def _endpoint(host: str, tag: str, rates: dict, *, scheduled: bool = False,
-              web_search: str | None = None) -> dict:
+def _endpoint(host: str, tag: str, rates: dict, *, scheduled: bool = False, web_search: str | None = None) -> dict:
     pricing = {
         "prompt": _per_token(rates["fresh"]),
         "completion": _per_token(rates["output"]),
@@ -287,9 +286,7 @@ def test_selection_joins_one_endpoint_history(tags, region, resolutions):
 @pytest.mark.parametrize("web_search", ["0.0137", "0"], ids=["paid-search", "free-search"])
 def test_a_host_listing_web_search_rate_remains_log_backed(web_search):
     rates = _rates(0.3, 0.8, 0.01)
-    match = _joined([_endpoint("Wafer", "wafer/fp8", rates,
-                               web_search=web_search)],
-                    [_series(rates=rates)])
+    match = _joined([_endpoint("Wafer", "wafer/fp8", rates, web_search=web_search)], [_series(rates=rates)])
 
     assert match["Wafer"].entries is not None
     assert match["Wafer"].reason is None
@@ -351,10 +348,8 @@ def test_the_sampled_reason_names_band_or_schedule():
          "completion": _per_token(1.2)},
         {"utc_days": ["monday"], "prompt": _per_token(0.15)}]
 
-    assert _joined([banded], [_series(rates=rates)])["Wafer"].reason == (
-        "endpoint lists a long-context band")
-    assert _joined([scheduled], [_series(rates=rates)])["Wafer"].reason == (
-        "endpoint has a pricing schedule")
+    assert _joined([banded], [_series(rates=rates)])["Wafer"].reason == ("endpoint lists a long-context band")
+    assert _joined([scheduled], [_series(rates=rates)])["Wafer"].reason == ("endpoint has a pricing schedule")
     # Order-independent: a utc window is the stronger blocker whichever
     # position it sits in.
     assert _joined([mixed], [_series(rates=rates)])["Wafer"].reason == (
@@ -390,8 +385,7 @@ def test_a_point_after_the_fetch_instant_is_dropped_for_that_run():
     listed, announced = _rates(0.3, 0.8), _rates(0.2, 0.7)
     item = _with_future_point(_series(rates=listed), announced)
 
-    match = _joined([_endpoint("Wafer", "wafer/fp8", listed)], [item],
-                    at=datetime(2026, 9, 16, tzinfo=timezone.utc))
+    match = _joined([_endpoint("Wafer", "wafer/fp8", listed)], [item], at=datetime(2026, 9, 16, tzinfo=timezone.utc))
 
     entries = match["Wafer"].entries
     assert entries is not None
@@ -424,8 +418,7 @@ def test_a_series_entirely_after_the_fetch_instant_has_no_state_in_force():
     for field in ("input", "output", "cacheRead", "cacheWrite"):
         item[field] = [_point("2099-01-01T00:00:00Z", item[field][0]["value"])]
 
-    match = _joined([_endpoint("Wafer", "wafer/fp8", announced)], [item],
-                    at=datetime(2026, 9, 16, tzinfo=timezone.utc))
+    match = _joined([_endpoint("Wafer", "wafer/fp8", announced)], [item], at=datetime(2026, 9, 16, tzinfo=timezone.utc))
 
     assert match["Wafer"].entries is None
     assert match["Wafer"].reason
@@ -581,10 +574,7 @@ def test_a_truncated_transfer_is_retried(monkeypatch):
     JSON twin."""
     sleeps: list[float] = []
 
-    payload = _fetch_with(
-        monkeypatch,
-        [http.client.IncompleteRead(b"x", 8), b'{"data": []}'],
-        sleeps)
+    payload = _fetch_with(monkeypatch, [http.client.IncompleteRead(b"x", 8), b'{"data": []}'], sleeps)
 
     assert payload == {"data": []}
     assert sleeps == [pricelog.FETCH_BACKOFF_S]
