@@ -38,7 +38,7 @@
   ],
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; skipped: openai/gpt-5.2-chat",
-    "alternating price: gemma-4-31b-it via PrimeIntellect: the listed rates equal the entry from 2026-11-24T01:20:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-11-30T12:35:50Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -285,7 +285,7 @@
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-mini4 via Upstage, solar-pro4 via Upstage",
     "tag 'venice/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Venice",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -408,9 +408,6 @@
       "Alibaba": "endpoint schedule",
       "DeepSeek": "endpoint schedule"
     },
-    "gemma-4-31b-it": {
-      "PrimeIntellect": "listing lags log"
-    },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
     },
@@ -424,32 +421,56 @@
       "Sail Research": "2 endpoints at one current price"
     },
     "gpt-4-1": {
-      "Azure": "log series count mismatch"
+      "Azure": "log series count mismatch",
+      "OpenAI": "log series count mismatch"
     },
     "gpt-4-1-mini": {
-      "Azure": "log series count mismatch"
+      "Azure": "log series count mismatch",
+      "OpenAI": "log series count mismatch"
     },
     "gpt-4-1-nano": {
       "Azure": "log series count mismatch"
     },
+    "gpt-4o": {
+      "OpenAI": "log series count mismatch"
+    },
+    "gpt-4o-2024-08-06": {
+      "OpenAI": "log series count mismatch"
+    },
+    "gpt-4o-2024-11-20": {
+      "OpenAI": "log series count mismatch"
+    },
     "gpt-4o-mini": {
-      "Azure": "log series count mismatch"
+      "Azure": "log series count mismatch",
+      "OpenAI": "log series count mismatch"
+    },
+    "gpt-4o-mini-2024-07-18": {
+      "OpenAI": "log series count mismatch"
     },
     "gpt-5": {
       "Azure": "log series count mismatch"
     },
     "gpt-5-1": {
-      "Azure": "log series count mismatch"
+      "Azure": "log series count mismatch",
+      "OpenAI": "log series count mismatch"
+    },
+    "gpt-5-2": {
+      "OpenAI": "log series count mismatch"
+    },
+    "gpt-5-3-codex": {
+      "OpenAI": "log series count mismatch"
     },
     "gpt-5-4": {
       "Azure": "long-context band",
       "OpenAI": "long-context band"
     },
     "gpt-5-4-mini": {
-      "Azure": "log series count mismatch"
+      "Azure": "log series count mismatch",
+      "OpenAI": "log series count mismatch"
     },
     "gpt-5-4-nano": {
-      "Azure": "log series count mismatch"
+      "Azure": "log series count mismatch",
+      "OpenAI": "log series count mismatch"
     },
     "gpt-5-4-pro": {
       "Azure": "long-context band",
@@ -565,7 +586,8 @@
       "BaseTen": "2 endpoints at one current price"
     },
     "gpt-oss-20b": {
-      "Amazon Bedrock": "2 endpoints at one current price"
+      "Amazon Bedrock": "2 endpoints at one current price",
+      "PrimeIntellect": "listing lags log"
     },
     "hy3": {
       "Tencent": "endpoint schedule"
@@ -643,6 +665,7 @@
       "Krea",
       "ModelRun",
       "Morph",
+      "Nebius",
       "NextBit",
       "Phala",
       "PrimeIntellect",
