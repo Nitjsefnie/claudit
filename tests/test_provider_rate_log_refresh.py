@@ -67,8 +67,7 @@ def _series(states: list[tuple[str, dict]]) -> dict:
         write = rates["create_5m"] if rates["create_5m"] != rates["fresh"] else 0
         fields["cacheWrite"].append(_point(at, write))
         fields["discount"].append(_point(at, 0))
-    return {"endpointId": "synthetic-endpoint-id", "providerName": HOST,
-            "providerSlug": "wafer", **fields}
+    return {"endpointId": "synthetic-endpoint-id", "providerName": HOST, "providerSlug": "wafer", **fields}
 
 
 def _doc(hosts: dict[str, list[dict]], resolve: dict | None = None) -> dict:
@@ -120,8 +119,7 @@ class RefreshFetches:
         return copy.deepcopy(self.payload)
 
     def fetch_models(self) -> object:
-        return self.catalog if self.catalog is not None else {
-            "data": [{"id": MODEL_ID, "canonical_slug": SLUG}]}
+        return self.catalog if self.catalog is not None else {"data": [{"id": MODEL_ID, "canonical_slug": SLUG}]}
 
     def fetch_log(self, slug: str) -> object:
         assert slug == SLUG
@@ -135,8 +133,7 @@ def _request_payloads(history: list[tuple[str, dict]], hosts: dict[str, list[dic
     log_payload = {"data": {"series": [_series(history)]}}
     endpoint_hosts = dict(hosts)
     endpoint_hosts.setdefault(HOST, [])
-    endpoints = [_endpoint(host, endpoint_rates if host == HOST else row[-1])
-                 for host, row in endpoint_hosts.items()]
+    endpoints = [_endpoint(host, endpoint_rates if host == HOST else row[-1]) for host, row in endpoint_hosts.items()]
     return {"data": {"endpoints": endpoints}}, log_payload
 
 
@@ -191,8 +188,7 @@ def test_log_backed_history_rewrites_every_move_at_its_own_time_through_a_flip(t
 @pytest.mark.parametrize("equal_price_alias", [False, True])
 def test_rule_selected_endpoint_imports_log_points_only_when_unique(tmp_path, capsys, equal_price_alias):
     moved_at = "2031-01-01T00:10:00Z"
-    endpoints = [fixture_endpoint(HOST, RATE_B, tag="wafer"),
-                 fixture_endpoint(HOST, RATE_C, tag="wafer/fast")]
+    endpoints = [fixture_endpoint(HOST, RATE_B, tag="wafer"), fixture_endpoint(HOST, RATE_C, tag="wafer/fast")]
     series = [_series([("2030-12-31T23:00:00Z", RATE_A), (moved_at, RATE_B)]),
               _series([("2030-12-31T23:00:00Z", RATE_C)])]
     if equal_price_alias:
@@ -244,8 +240,7 @@ def _run_compact_hourly(tmp_path, capsys, *, history, hosts, now):
     ("create_5m", "2031-01-01T00:20:00Z", RATE_C, "2031-01-01T00:40:00Z"),
     ("create_1h", "2031-01-01T00:20:00Z", RATE_C, "2031-01-01T00:40:00Z"),
 ], ids=["normalized-stored-row", "explicit-free-5m-write", "explicit-free-1h-write"])
-def test_hourly_rewrites_stored_rates_from_complete_log(
-        tmp_path, capsys, field, change_at, listed, detected_at):
+def test_hourly_rewrites_stored_rates_from_complete_log(tmp_path, capsys, field, change_at, listed, detected_at):
     context = {"context_length": 131072} if field is None else {}
     row = [{"from": None, **RATE_A, **({field: 0} if field is not None else {}), **context},
            {"from": "2031-01-01T00:10:00Z", **RATE_B, **context}]
@@ -347,8 +342,7 @@ def test_a_refused_log_backed_append_blocks_only_its_host(tmp_path, capsys, monk
 
     monkeypatch.setattr(refresh, "_append_logged", refuse_wafer)
     states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)]
-    moves = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:05:00Z", RATE_C),
-             ("2031-01-01T00:20:00Z", RATE_A)]
+    moves = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:05:00Z", RATE_C), ("2031-01-01T00:20:00Z", RATE_A)]
     ancient = {**_series(moves), "endpointId": "synthetic-ancient-endpoint",
                "providerName": "Ancient", "providerSlug": "ancient"}
     rc, _, err, pricing_path, _ = _run(
