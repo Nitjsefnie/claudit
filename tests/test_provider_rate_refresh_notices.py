@@ -19,12 +19,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_provider_rate_refresh import (_catalog_without,
-                                              _move_openinference, NOW, Run)
+from tests.test_provider_rate_refresh import (_catalog_without, _move_openinference, NOW, Run)
 from tests.vendor_rate_refresh_helpers import vendor as vendor_refresh
 
-_NOTICES_JSON = (Path(__file__).resolve().parents[1]
-                 / "src" / "pricing_notices.json")
+_NOTICES_JSON = Path(__file__).resolve().parents[1] / "src" / "pricing_notices.json"
 
 _DELISTED = "delisted"
 _DELISTED_SUBJECT = "stealth/space-bunny-alpha (stealth/space-bunny-alpha)"
@@ -69,11 +67,9 @@ def test_an_unusable_baseline_suppresses_nothing(tmp_path, capsys, baseline):
     run = _delisted_run(tmp_path)
     path = tmp_path / "pricing_notices.json"
     if baseline is not None:
-        path.write_bytes(baseline if isinstance(baseline, bytes)
-                         else baseline.encode("utf-8"))
+        path.write_bytes(baseline if isinstance(baseline, bytes) else baseline.encode("utf-8"))
 
-    rc, out, _ = run(capsys,
-                     catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
+    rc, out, _ = run(capsys, catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
 
     assert rc == 0
     assert _DELISTED in out
@@ -84,8 +80,7 @@ def test_a_run_that_commits_records_the_carried_notice_set(tmp_path, capsys):
     """The baseline written by a committing run is its full rendered notice
     set — the line here, not the empty set a show-only record would hold."""
     run = _delisted_run(tmp_path)
-    rc, out, _ = run(capsys,
-                     catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
+    rc, out, _ = run(capsys, catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
 
     assert rc == 0 and _DELISTED in out
     recorded = (tmp_path / "pricing_notices.json").read_text(encoding="utf-8")
@@ -97,8 +92,7 @@ def test_a_dry_run_writes_no_baseline(tmp_path, capsys):
     and must not move the state the next real run reads."""
     run = _delisted_run(tmp_path)
 
-    rc, out, _ = run(capsys, "--dry-run",
-                     catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
+    rc, out, _ = run(capsys, "--dry-run", catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
 
     assert rc == 0 and _DELISTED in out
     assert not (tmp_path / "pricing_notices.json").exists()
@@ -162,9 +156,7 @@ def test_the_shipped_baseline_has_the_documents_shape():
         assert all(isinstance(model_id, str) for model_id in doc["delisted"])
     if "sampled" in doc:
         assert isinstance(doc["sampled"], dict)
-        assert all(isinstance(classifications, dict)
-                   for classifications in doc["sampled"].values())
+        assert all(isinstance(classifications, dict) for classifications in doc["sampled"].values())
     if "vanished" in doc:
         assert isinstance(doc["vanished"], dict)
-        assert all(isinstance(hosts, list)
-                   for hosts in doc["vanished"].values())
+        assert all(isinstance(hosts, list) for hosts in doc["vanished"].values())

@@ -21,19 +21,16 @@ import re
 import pytest
 
 from tests.refresh_fixture_builders import _endpoint
-from tests.test_provider_rate_refresh import (
-    Run, _move_openinference, GLM, NEWCOMER, NOW, refresh)
+from tests.test_provider_rate_refresh import (Run, _move_openinference, GLM, NEWCOMER, NOW, refresh)
 from tests.vendor_rate_refresh_helpers import vendor as vendor_refresh
-from tests.test_provider_rate_log_refresh import (
-    MODEL, HOST, RATE_A, RATE_B, RATE_C, _run)
+from tests.test_provider_rate_log_refresh import (MODEL, HOST, RATE_A, RATE_B, RATE_C, _run)
 
 _STATE_KEYS = ["delisted", "notices", "sampled", "vanished"]
 _STANDING_PREFIXES = ("  vanished  ", "  sampled   ")
 
 
 def _standing_lines(report: str) -> list[str]:
-    return [line for line in report.splitlines()
-            if line.startswith(_STANDING_PREFIXES)]
+    return [line for line in report.splitlines() if line.startswith(_STANDING_PREFIXES)]
 
 
 def _state_only_headers(report: str) -> list[str]:
@@ -59,15 +56,13 @@ def _vanished_run(tmp_path, capsys) -> tuple[Run, str, str]:
     """A committing run that moves OpenInference and loses Cloudflare."""
     run = Run(tmp_path)
     _move_openinference(run)
-    run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM)
-                             if e["provider_name"] != "Cloudflare"]
+    run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e["provider_name"] != "Cloudflare"]
     rc, out, _ = run(capsys)
     assert rc == 0
     return run, out, run.commit_msg.read_text(encoding="utf-8")
 
 
-def test_the_commit_body_drops_the_standing_blocks_the_report_keeps(
-        tmp_path, capsys):
+def test_the_commit_body_drops_the_standing_blocks_the_report_keeps(tmp_path, capsys):
     run, out, message = _vanished_run(tmp_path, capsys)
     standing = _standing_lines(out)
     assert any("Cloudflare" in line for line in standing), out
@@ -90,24 +85,18 @@ def test_a_committing_run_records_the_standing_state(tmp_path, capsys):
     state = json.loads(_run_state.read_text(encoding="utf-8"))
     assert list(state) == _STATE_KEYS
     assert "Cloudflare" in state["vanished"][GLM]
-    assert all(isinstance(hosts, list)
-               for hosts in state["vanished"].values())
-    assert all(isinstance(classifications, dict)
-               for classifications in state["sampled"].values())
+    assert all(isinstance(hosts, list) for hosts in state["vanished"].values())
+    assert all(isinstance(classifications, dict) for classifications in state["sampled"].values())
     assert all(isinstance(reason, str)
                for classifications in state["sampled"].values()
                for reason in classifications.values())
 
 
-def test_the_sampled_block_leaves_the_commit_body_and_is_recorded(
-        tmp_path, capsys):
-    states = [("2030-12-31T23:00:00Z", RATE_A),
-              ("2031-01-01T00:10:00Z", RATE_B)]
+def test_the_sampled_block_leaves_the_commit_body_and_is_recorded(tmp_path, capsys):
+    states = [("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)]
     commit_msg = tmp_path / "commit-msg.txt"
 
-    rc, out, err, pricing_path, _ = _run(
-        tmp_path, capsys, history=states, endpoint_rates=RATE_C,
-        commit_msg=commit_msg)
+    rc, out, err, pricing_path, _ = _run(tmp_path, capsys, history=states, endpoint_rates=RATE_C, commit_msg=commit_msg)
     assert rc == 0 and not err
 
     sampled = _standing_lines(out)
@@ -118,9 +107,7 @@ def test_the_sampled_block_leaves_the_commit_body_and_is_recorded(
     assert "  sampled   " not in message
     assert re.search(rf"changed\s+{re.escape(HOST)}", message), message
 
-    state = json.loads(
-        pricing_path.with_name("pricing_notices.json").read_text(
-            encoding="utf-8"))
+    state = json.loads(pricing_path.with_name("pricing_notices.json").read_text(encoding="utf-8"))
     # The recorded classification is the SAME display literal the run's
     # stdout report printed — the writer and the renderer cannot drift.
     assert state["sampled"][MODEL][HOST] in out
@@ -128,8 +115,7 @@ def test_the_sampled_block_leaves_the_commit_body_and_is_recorded(
     assert state["vanished"] == {}
 
 
-def test_the_commit_message_names_the_counts_and_carries_the_report(
-        tmp_path, capsys):
+def test_the_commit_message_names_the_counts_and_carries_the_report(tmp_path, capsys):
     run = Run(tmp_path)
     _move_openinference(run)
     run.endpoints(GLM).append(_endpoint("Newcomer", NEWCOMER))
