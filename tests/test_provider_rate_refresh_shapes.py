@@ -187,8 +187,7 @@ def test_rule_resolved_same_quantization_keeps_the_possible_twin_switch_notice()
 
     assert refused == {}
     assert selected["Fixture"].rates == current_cheapest
-    assert any("rule-resolved" in note and "same quantization" in note
-               for note in notices)
+    assert any("rule-resolved" in note and "same quantization" in note for note in notices)
     assert any("possible twin switch" in note for note in notices)
 
 
@@ -230,8 +229,7 @@ def test_single_endpoint_quantization_tag_pin_keeps_precedence():
     fp4 = {**RATES_A, "read": 0.2}
     fast = {**RATES_A, "read": 0.1}
     endpoints = []
-    for tag, rates, quantization in (("alibaba/fp4", fp4, "fp4"),
-                                     ("alibaba/fast", fast, "fp8")):
+    for tag, rates, quantization in (("alibaba/fp4", fp4, "fp4"), ("alibaba/fast", fast, "fp8")):
         endpoint = fixture_endpoint("Alibaba", rates, tag=tag)
         endpoint["quantization"] = quantization
         endpoints.append(endpoint)
