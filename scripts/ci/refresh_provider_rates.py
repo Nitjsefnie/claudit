@@ -62,7 +62,7 @@ unreadable or malformed files suppress nothing.
 The vanished-host set and sampled classifications stay out of commit
 messages; stdout keeps both blocks. A committing run records those and
 skipped delisted ids beside the notices in the same state file, where a
-model left unread keeps each entry recorded for it.
+model with an unread listing keeps its recorded entries.
 
     python3 scripts/ci/refresh_provider_rates.py [--dry-run] [--commit-msg FILE]
 """
@@ -163,6 +163,7 @@ class ModelResult:
     sampled: dict[str, str]
     deferred: list[str] = field(default_factory=list)
     fetched: bool = True
+    read: bool = True
 
 
 @dataclass(frozen=True)
@@ -214,16 +215,16 @@ def _refresh_model(context: RefreshContext, model: str, source: dict,
     try:
         payload = fetched()
     except Deferred as exc:
-        return ModelResult([], [], [], [], {}, [str(exc)], fetched=False)
+        return ModelResult([], [], [], [], {}, [str(exc)], fetched=False, read=False)
     except RefreshError as exc:
-        return ModelResult([], [], [str(exc)], [], {}, fetched=False)
+        return ModelResult([], [], [str(exc)], [], {}, fetched=False, read=False)
     try:
         listed = _listed_model(context, model, source, payload, hosts, notices)
     except Unserved:
         return ModelResult([], [], [], [
             f"{model} ({source['id']}): {UNSERVED_NOTICE}; rows kept, not refreshed"], {})
     except RefreshError as exc:
-        return ModelResult([], [], [str(exc)], notices, {})
+        return ModelResult([], [], [str(exc)], notices, {}, read=False)
     deferred_notices: list[str] = []
     logged = refresh_logrun.classify_log_rows(
         model, listed.payload, listed.rows, hosts, read, context.region,
@@ -297,7 +298,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
         result.sampled[model] = outcome.sampled
         result.deferred += outcome.deferred
         result.fetched += outcome.fetched
-        result.unread += [] if outcome.fetched else [model]
+        result.unread += [] if outcome.read else [model]
     if result.moves:
         result.doc["provider_rates_fetched"] = max(
             result.doc["provider_rates_fetched"], context.stamp,
@@ -306,8 +307,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
 
 
 def _refusals(result: Result, outcome) -> list[str]:
-    """Both passes' refusals, the provider pass's own when no vendor pass
-    ran."""
+    """Both passes' refusals; the provider pass's alone with no vendor pass."""
     return result.refusals + (outcome.refusals if outcome is not None else [])
 
 
@@ -338,7 +338,7 @@ def _published_values(pricing_path: Path, key: str) -> frozenset[str]:
 
 
 def _kept(recorded: dict, key: str, kind: type, unread: list[str]) -> dict:
-    """Unread models' `key` entries in their written shape."""
+    """Unread models' `key` entries, in written shape."""
     table = recorded.get(key)
     table = table if isinstance(table, dict) else {}
     return {model: entry for model in unread if isinstance(entry := table.get(model, ()), kind)
@@ -368,8 +368,10 @@ def _write_state(pricing_path: Path, result: Result, outcome, previous: frozense
 def _carried_notices(result: Result, outcome, recorded: list[str]) -> list[str]:
     """Every notice line this run carries, shown and suppressed alike."""
     lines = notice_lines(result.notices + _naming(recorded, result.unread))
-    return lines + (notice_lines(outcome.notices + _naming(recorded, outcome.unread))
-                    if outcome is not None else [])
+    if outcome is None:
+        return lines
+    ids = [] if outcome.walked else [name for raw in recorded if " " not in (name := raw.partition(": ")[0])]
+    return lines + notice_lines(outcome.notices + _naming(recorded, outcome.unread + ids))
 
 
 def _report_body(stamp: str, result: Result, outcome, previous,
