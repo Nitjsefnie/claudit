@@ -1,91 +1,69 @@
 name: gate freshness
-
-# Publishes a `gate freshness` check run on every open pull-request
-# head: red iff master holds a commit the head lacks whose changed
-# paths intersect the gate trigger set — the workflows, local actions
-# and CI scripts; the ratchet data, scanner, lint and type configs; the
-# requirements files (scripts/ci/gate_trigger_set.py derives and pins
-# the set). The decision lives in scripts/ci/gate_freshness.py; its
-# module docstring is the contract and tests/test_gate_freshness.py
-# pins it, alongside the wiring pins here.
-#
-# WHY. A head tested before a master gate-definer commit (especially a
-# ratchet tighten of .github/ci-thresholds.json) holds a stale green;
-# merging on it lands master red. Each master push
-# re-publishes every open head, so a tighten flips the heads it
-# strands red within a run, and a pull_request_target event re-publishes
-# the event's own head when it pushes or is retargeted.
-#
-# TRIGGER EXCEPTION. Every gate suite's push trigger ignores
-# .github/ci-thresholds.json, so the bot's tighten commit triggers no
-# suite. THIS workflow deliberately does not carry that exemption:
-# reacting to tightens is its purpose, and it is a one-minute
-# publisher that runs no suite.
-#
-# TRUST MODEL (pull_request_target is privileged). The checkout is the
-# base side only — on pull_request_target, github.ref is the base
-# branch — and nothing from a pull-request tree executes: the head SHA
-# arrives in CLAUDIT_GF_HEAD_SHA, is fetched as git objects, and a
-# hostile SHA fails the compare, which publishes red (fail closed).
-# Event values reach the script only through env, never through the
-# run: block.
-#
-# REQUIREMENT. The check is advisory until an operator adds the name
-# `gate freshness` to the require-ci-aggregate ruleset's required
-# status checks; the publisher is built so that addition alone makes
-# it blocking.
-
-on:  # zizmor: ignore[dangerous-triggers] the publisher checks out the base side only, never executes pull-request code, and reads the head SHA as metadata through env
+on:  # zizmor: ignore[dangerous-triggers] the publish stage checks out the default branch only and runs nothing from the pull request
   push:
-    branches:
-      - master
+    branches: [main, master]
   pull_request_target:
-    branches:
-      - master
-    types:
-      - opened
-      - synchronize
-      - reopened
-      - edited
-
-# contents: read pays for the full-depth checkout; pull-requests: read
-# is the open-PR list read; checks: write is the per-head check-run
-# POST. Nothing else is granted.
+    branches: [main, master]
+    types: [opened, synchronize, reopened, edited, ready_for_review]
 permissions:
+  actions: write
+  checks: write
   contents: read
   pull-requests: read
-  checks: write
-
-# One group per trusted identity: a master push groups by its pushed
-# SHA, a pull_request_target event by the GitHub-assigned PR number.
-# No party can mint a colliding key, and runs never cancel one another
-# (cancel-in-progress: false) — the publishers serialize, and the last
-# writer evaluated against a freshly fetched master, so its verdict is
-# the current one.
 concurrency:
-  group: gate-freshness-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: false
-
+  group: gate-freshness-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
 jobs:
-  freshness:
+  publish-freshness:
+    name: gate freshness
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     permissions:
+      actions: write
+      checks: write
       contents: read
       pull-requests: read
-      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The compare walks master's history per head (rev-list over
-          # the merge base), so the checkout carries full history.
-          fetch-depth: 0
           persist-credentials: false
-
-      - name: Publish gate freshness on the open heads
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CLAUDIT_GF_PR: ${{ github.event.pull_request.number || '' }}
-          CLAUDIT_GF_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
-          CLAUDIT_GF_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name || '' }}
-        run: python3 scripts/ci/gate_freshness.py
+      - uses: Nitjsefnie-Actions/freshness/publish@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
+        with:
+          github-token: ${{ github.token }}
+          gate-paths: |
+            .github/workflows/**
+            .github/actions/**
+            .github/scripts/**
+            scripts/ci/**
+            .github/ci-thresholds.json
+            .github/comment-share.json
+            .github/size-baseline.json
+            .gitleaks.toml
+            backend/requirements.txt
+            compose/postgres/Dockerfile
+            requirements-dev.txt
+            requirements-test.txt
+            requirements-pyyaml.txt
+            requirements-pip-audit.txt
+            requirements-zizmor.txt
+            package-lock.json
+            .pylintrc
+            setup.cfg
+            pyrightconfig.json
+            eslint.config.mjs
+            .github/docker-smoke.compose.yaml
+          check-coverage: true
+          coverage-exempt: |
+            src/pricing.json  # the rate-refresh bot's data file; no gate leg's verdict depends on its content (the perturbed-data leg proves it), and the bot's push is itself gate-silent
+            backend/constants.py  # version constants are read at run time and never pinned by the suite, so no gate leg's verdict depends on the file's content; the bot's commit touches it beside the data file
+            backend/parser_version.py  # the parser version is read at run time and never pinned by the suite, so no gate leg's verdict depends on the file's content; the perturbed-data leg perturbs and restores it (issue #986 moved it out of constants.py)
+            src/pricing_notices.json  # the rate-refresh bot's notice baseline, written by the refresh run itself; no gate leg's verdict depends on its content and the bot's push is itself gate-silent
+            .github/test-times.json  # test-ratchet's per-file test times, written by its report on a master push; they only balance the shards, so no gate leg's verdict depends on their content, and the push is gate-silent
+            VERSION  # the release input; the version guard is not a required check (the ruleset requires the aggregate alone) and no aggregate leg reads it
+            backend  # a suite/coverage path argument and working directory (source: backend), not a rule definition; the code it stands for is production source, which the set deliberately does not trigger on — a head's verdict is computed from its own tree, and only files that move the RULES strand it
+            tests  # the pytest path argument; test code is production source's sibling here — a head's verdict is computed from its own tree, and only files that move the RULES strand it
+            tests/test_docs_setup.py  # the setup-only pytest path argument; like the full tests path, the guard is test code judged from the head's own tree
+            fixtures  # the fixture mirror's path argument in the test-data legs; fixture content is not a rule definition
+            compose  # the docker compose subcommand token, which prefix-matches the compose/ directory as it appears in the container leg's commands (issue #941); like fixtures, the stack files are the subject that leg builds and runs, judged from the head's own tree — only files that move the RULES strand it
+            compose.yaml  # the stack file the container leg names with -f beside its CI override (issue #981); the stack is the subject that leg builds and runs, judged from the head's own tree
+            Dockerfile  # the image the container leg builds; its FROM line is checked against the leg's cached base reference (issue #981), and the build is the subject judged from the head's own tree

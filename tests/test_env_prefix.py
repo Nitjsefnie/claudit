@@ -33,9 +33,6 @@ PLATFORM_NAMES = {
     "NEEDS_JSON": "GitHub Actions job-needs payload, not app configuration.",
     "PR_NUMBER": "GitHub pull-request event field forwarded by the workflow.",
     "BEFORE_SHA": "GitHub push event field forwarded by the workflow.",
-    "GF_PR": "GitHub pull-request number forwarded to the freshness check.",
-    "GF_HEAD_SHA": "GitHub head SHA forwarded to the freshness check.",
-    "GF_HEAD_REPO": "GitHub head repository forwarded to the freshness check.",
 }
 # Dynamic exemptions pin individual file/line sites and reject unknown expressions.
 DYNAMIC_SITES = {
