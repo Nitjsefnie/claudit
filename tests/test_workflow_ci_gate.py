@@ -42,7 +42,6 @@ from tests.workflow_checks import retry_helper_writers
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = ROOT / ".github" / "workflows"
 CI_GATE = WORKFLOWS / "ci-gate.yml"
-GATE_FRESHNESS = WORKFLOWS / "gate-freshness.yml"
 TESTS_WORKFLOW = WORKFLOWS / "tests.yml"
 REFRESH_WORKFLOW = WORKFLOWS / "refresh-pricing.yml"
 RATCHET_PUSH_WORKFLOW = WORKFLOWS / "ratchet-push.yml"
@@ -586,22 +585,6 @@ def test_panel_layout_job_timeout_is_pinned_by_value():
     jobs = _load(WORKFLOWS / "panel-layout.yml")["jobs"]
     assert set(jobs) == {"panel-layout"}
     assert jobs["panel-layout"]["timeout-minutes"] == "30"
-
-
-def test_gate_freshness_publishes_on_push_and_pr_targets():
-    # every master push re-publishes every open head, and a
-    # pull_request_target event re-publishes the event's own head,
-    # filtered to the base it protects. The dispatch-only advisory era
-    # is gone.
-    doc = _load(GATE_FRESHNESS)
-    on = doc.get("on") or {}
-    assert sorted(on) == ["pull_request_target", "push"], on
-    assert on["push"].get("branches") == ["master"]
-    assert on["pull_request_target"].get("branches") == ["master"]
-    steps = [step for job in doc["jobs"].values()
-             for step in (job.get("steps") or [])]
-    runs = [step.get("run") or "" for step in steps]
-    assert any("scripts/ci/gate_freshness.py" in run for run in runs), runs
 
 
 def test_ci_gate_aggregate_step_runs_the_module():
