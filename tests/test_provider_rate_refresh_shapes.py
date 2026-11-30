@@ -102,8 +102,7 @@ def test_bare_namespace_wins_over_multiple_tiers_even_when_fast_is_cheaper():
     assert refused == {}
     assert selected["Fixture"].tag == "fixture"
     assert selected["Fixture"].rates == RATES_A
-    assert any("rule-resolved" in note and "bare namespace" in note
-               for note in notices)
+    assert any("rule-resolved" in note and "bare namespace" in note for note in notices)
 
 
 def test_quantization_endpoint_wins_over_a_cheaper_service_tier():
@@ -114,8 +113,7 @@ def test_quantization_endpoint_wins_over_a_cheaper_service_tier():
     assert refused == {}
     assert selected["Fixture"].tag == "fixture/fp4"
     assert selected["Fixture"].rates == RATES_A
-    assert any("rule-resolved" in note and "quantization" in note
-               for note in notices)
+    assert any("rule-resolved" in note and "quantization" in note for note in notices)
 
 
 def test_explicit_global_tag_beats_a_bare_tag_in_the_global_region():
@@ -124,8 +122,7 @@ def test_explicit_global_tag_beats_a_bare_tag_in_the_global_region():
 
     assert refused == {}
     assert selected["Fixture"].tag == "fixture/global"
-    assert any("rule-resolved" in note and "data region" in note
-               for note in notices)
+    assert any("rule-resolved" in note and "data region" in note for note in notices)
 
 
 def test_identical_global_and_bare_prices_need_no_automatic_choice():
@@ -177,8 +174,7 @@ def test_same_quantization_uses_cache_read_then_input_then_output_order(
 
     assert refused == {}
     assert selected["Fixture"].rates == first
-    assert any("rule-resolved" in note and "same quantization" in note
-               for note in notices)
+    assert any("rule-resolved" in note and "same quantization" in note for note in notices)
 
 
 def test_rule_resolved_same_quantization_keeps_the_possible_twin_switch_notice():
