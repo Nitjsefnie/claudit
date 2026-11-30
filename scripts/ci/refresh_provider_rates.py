@@ -56,13 +56,13 @@ it. One report, one PRICING_VERSION bump, one commit.
 
 pricing_notices.json beside the pricing document holds the last committing
 run's full rendered notice set, suppressed lines included so none alternates
-back; a line it holds is omitted, a new or changed one appears. Missing,
-unreadable or malformed files suppress nothing.
+back, plus an unread model's recorded lines, which the report renders too;
+a held line is omitted, a new or changed one shows. Missing, unreadable or
+malformed files suppress nothing.
 
 The vanished-host set and sampled classifications stay out of commit
-messages; stdout keeps both blocks. A committing run records those and
-skipped delisted ids beside the notices in the same state file, where a
-model with an unread listing keeps its recorded entries.
+messages; stdout keeps both blocks. A committing run records those, an
+unread model's recorded ones and skipped delisted ids in the same file.
 
     python3 scripts/ci/refresh_provider_rates.py [--dry-run] [--commit-msg FILE]
 """
@@ -312,7 +312,7 @@ def _refusals(result: Result, outcome) -> list[str]:
 
 
 def _deferred(result: Result, outcome) -> list[str]:
-    """Both passes' deadline-cut reads, left for the next run."""
+    """Both passes' reads the deadline cut."""
     return result.deferred + (outcome.deferred if outcome is not None else [])
 
 
@@ -347,31 +347,36 @@ def _kept(recorded: dict, key: str, kind: type, unread: list[str]) -> dict:
 
 def _naming(raws: list[str], names: list[str]) -> list[str]:
     return [raw for raw in raws if any(f" {name}{tail}" in f" {raw}"
-                                       for name in names for tail in (" via ", " (", ": "))]
+                                       for name in names for tail in (" via ", " ("))]
 
 
-def _write_state(pricing_path: Path, result: Result, outcome, previous: frozenset[str]) -> None:
+def _write_state(pricing_path: Path, result: Result, outcome) -> None:
     """Record notices, delisted ids and standing vanished/sampled state."""
-    recorded, raws = _recorded(pricing_path), notice_raws(sorted(previous))
-    vanished = _kept(recorded, "vanished", list, result.unread)
+    recorded, renames = _recorded(pricing_path), outcome.renames if outcome is not None else {}
+    sampled, vanished = ({renames.get(model, model): entry for model, entry in _kept(recorded, key, kind, result.unread).items()}
+                         for key, kind in (("sampled", dict), ("vanished", list)))
     _notices_path(pricing_path).write_text(
         json.dumps({"delisted": sorted(result.delisted),
-                    "notices": sorted(set(_carried_notices(result, outcome, raws))),
-                    "sampled": sampled_state({**result.sampled,
-                                              **_kept(recorded, "sampled", dict, result.unread)}),
+                    "notices": sorted(set(_carried_notices(result, outcome))),
+                    "sampled": sampled_state({**result.sampled, **sampled}),
                     "vanished": vanished_state(result.vanished + [
                         (model, host) for model, hosts in vanished.items() for host in hosts])},
                    indent=2, sort_keys=True)
         + "\n", encoding="utf-8", newline="\n")
 
 
-def _carried_notices(result: Result, outcome, recorded: list[str]) -> list[str]:
+def _carry(result: Result, outcome, recorded: list[str]) -> None:
+    result.notices += _naming(recorded, result.unread)
+    if outcome is not None:
+        prefixes = result.doc["openrouter"].get("vendor", {}).get("prefixes", [])
+        outcome.notices += [raw for raw in recorded if (name := raw.partition(": ")[0]) in outcome.unread or not outcome.walked
+                            and " " not in name and name.partition("/")[0] in prefixes]
+
+
+def _carried_notices(result: Result, outcome) -> list[str]:
     """Every notice line this run carries, shown and suppressed alike."""
-    lines = notice_lines(result.notices + _naming(recorded, result.unread))
-    if outcome is None:
-        return lines
-    ids = [] if outcome.walked else [name for raw in recorded if " " not in (name := raw.partition(": ")[0])]
-    return lines + notice_lines(outcome.notices + _naming(recorded, outcome.unread + ids))
+    lines = notice_lines(result.notices)
+    return lines + (notice_lines(outcome.notices) if outcome is not None else [])
 
 
 def _report_body(stamp: str, result: Result, outcome, previous,
@@ -418,13 +423,14 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
         return 1
     # The notice baseline is read ONCE, before this run rewrites it.
     previous = _published_values(pricing_path, "notices")
+    _carry(result, outcome, notice_raws(sorted(previous)))
     print(_report_body(stamp, result, outcome, previous))
     if (result.moves or (outcome is not None and outcome.moves)) \
             and not args.dry_run:
         pricing_path.write_text(serialize_pricing_doc(result.doc),
                                 encoding="utf-8", newline="\n")
         constants_path.write_text(constants, encoding="utf-8", newline="\n")
-        _write_state(pricing_path, result, outcome, previous)
+        _write_state(pricing_path, result, outcome)
         if args.commit_msg:
             args.commit_msg.write_text(
                 commit_message(result,
