@@ -9,8 +9,7 @@ from email.message import Message
 
 import pytest
 
-from tests.test_provider_rate_refresh import (
-    GLM, NOW, Run, V41, _catalog_without, _move_openinference, refresh)
+from tests.test_provider_rate_refresh import (GLM, NOW, Run, V41, _catalog_without, _move_openinference, refresh)
 
 RETIRED = "stealth/space-bunny-alpha"
 UNREADABLE = {"unexpected": "shape"}
@@ -39,22 +38,19 @@ def _state(run, value):
 
 
 @pytest.mark.parametrize("missing_endpoint", [False, True], ids=["empty", "404"])
-def test_known_delisted_is_not_fetched_during_catalog_outage(
-        tmp_path, capsys, missing_endpoint):
+def test_known_delisted_is_not_fetched_during_catalog_outage(tmp_path, capsys, missing_endpoint):
     run = Run(tmp_path)
     model_id, other_id = run.empty(RETIRED), run.doc()["openrouter"]["models"][GLM]["id"]
     _state(run, {"delisted": [None, {}, model_id]})
     before = run.snapshot()
-    rc, out, err, fetched = _run(
-        run, capsys, UNREADABLE, missing_endpoint=model_id if missing_endpoint else None)
+    rc, out, err, fetched = _run(run, capsys, UNREADABLE, missing_endpoint=model_id if missing_endpoint else None)
     assert rc == 0 and not err and model_id not in fetched and other_id in fetched
     assert "catalog unreadable" in out and "last recorded as delisted" in out and RETIRED in out
     assert run.snapshot() == before
 
 
 @pytest.mark.parametrize("missing_endpoint", [False, True], ids=["empty", "404"])
-def test_unknown_delisting_still_refuses_during_catalog_outage(
-        tmp_path, capsys, missing_endpoint):
+def test_unknown_delisting_still_refuses_during_catalog_outage(tmp_path, capsys, missing_endpoint):
     run = Run(tmp_path)
     model_id = run.empty(RETIRED, None)
     _state(run, {"delisted": ["other/model"]})
