@@ -221,7 +221,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-opus-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-opus-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-opus-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-5 via Azure; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-6 via Azure; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-6 via Claude Platform on AWS; the host was sampled",
@@ -229,6 +228,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1017 via Nebius; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: 2 endpoints (deepinfra/fp8, deepinfra/fp8/flex) at 2 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
     "qwen3-14b via DeepInfra: 3 endpoints (deepinfra/fp8, deepinfra/fp8/flex, deepinfra/fp8/priority) at 3 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
@@ -361,11 +361,7 @@
       "Google": "log series count mismatch"
     },
     "claude-sonnet-4-5": {
-      "Amazon Bedrock": "long-context band",
-      "Anthropic": "long-context band",
-      "Azure": "no matching log state",
-      "Claude Platform on AWS": "long-context band",
-      "Google": "long-context band"
+      "Amazon Bedrock": "long-context band"
     },
     "claude-sonnet-4-6": {
       "Amazon Bedrock": "log series count mismatch",
@@ -398,6 +394,7 @@
       "DeepSeek": "endpoint schedule",
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "Nebius": "no matching log state",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -622,6 +619,12 @@
     ],
     "claude-opus-4-1": [
       "Anthropic"
+    ],
+    "claude-sonnet-4-5": [
+      "Anthropic",
+      "Azure",
+      "Claude Platform on AWS",
+      "Google"
     ],
     "deepseek-v3-2": [
       "DigitalOcean"
