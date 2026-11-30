@@ -198,11 +198,13 @@ def test_an_unread_models_carried_entries_follow_a_vendor_rename(tmp_path, capsy
     run.endpoints(V41)[:] = [e for e in run.endpoints(V41) if e["provider_name"] != "Novita"]
     for hour in range(2):
         _move_openinference(run)
-        outcome = vendor_refresh.VendorOutcome(renames={V41: "v41-renamed"} if hour else {})
-        cut = {run.doc()["openrouter"]["models"][V41]["id"]} if hour else ()
+        outcome, cut = vendor_refresh.VendorOutcome(renames={V41: "v41-renamed", GLM: "glm-renamed"} if hour else {}), set()
+        if hour:
+            cut, _ = {run.doc()["openrouter"]["models"][V41]["id"]}, _two_global_novitas(run)
         run(capsys, now=NOW.replace(hour=hour), vendor=lambda *_, o=outcome: o, fetch=_failing(run, cut, OSError("connection refused")))
     state = json.loads(path.read_text(encoding="utf-8"))
-    assert (state["sampled"].get("v41-renamed"), V41 in state["sampled"], state["vanished"]) == (_V41_SAMPLED, False, {"v41-renamed": ["Novita"]})
+    assert (state["sampled"].get("v41-renamed"), state["sampled"]["glm-renamed"].get("Novita"), {V41, GLM} & set(state["sampled"]), state["vanished"]) == (
+        _V41_SAMPLED, "log series count mismatch", set(), {"v41-renamed": ["Novita"]})
 
 
 @pytest.mark.parametrize("recorded", [{"sampled": {V41: ["Alibaba"]}, "vanished": {V41: {"Novita": "x"}}},
