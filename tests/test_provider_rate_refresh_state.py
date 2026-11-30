@@ -18,9 +18,12 @@ from __future__ import annotations
 import json
 import re
 
+import pytest
+
 from tests.refresh_fixture_builders import _endpoint
 from tests.test_provider_rate_refresh import (
-    Run, _move_openinference, GLM, NEWCOMER)
+    Run, _move_openinference, GLM, NEWCOMER, NOW, refresh)
+from tests.vendor_rate_refresh_helpers import vendor as vendor_refresh
 from tests.test_provider_rate_log_refresh import (
     MODEL, HOST, RATE_A, RATE_B, RATE_C, _run)
 
@@ -145,3 +148,32 @@ def test_the_commit_message_names_the_counts_and_carries_the_report(
         if line.startswith(_STANDING_PREFIXES):
             assert line not in body
     assert "Co-Authored-By" not in message
+
+
+_UNSERVED = "OpenRouter lists it, but no endpoint serves it; "
+_TAG = "tag 'odd/zz' names neither a known region nor a quantization: deepseek-v4-1-flash via Alibaba, deepseek-v4-flash-0731 via Sail Research"
+_KEPT = [f"{_UNSERVED}rows kept, not refreshed: claude-opus-5-5 (anthropic/claude-opus-5.5)", f"{_UNSERVED}skipped: openai/alpha", _TAG]
+
+
+@pytest.mark.parametrize("cut", [OSError, refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError])
+def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys, cut):
+    run, v41, outcomes = Run(tmp_path), "deepseek-v4-1-flash", [{"notices": [f"openai/alpha: {_UNSERVED}skipped"]}, {"unread": ["openai/alpha"]}]
+    unread = {run.empty("claude-opus-5-5"), run.doc()["openrouter"]["models"][v41]["id"]}
+    run.endpoints(v41)[:] = [e for e in run.endpoints(v41) if e["provider_name"] != "Novita"]
+    run.endpoint(v41, "Alibaba")["tag"] = run.endpoint("deepseek-v4-flash-0731", "Sail Research")["tag"] = "odd/zz"
+    rcs, states = [], []
+    for hour in range(3):
+        _move_openinference(run)
+        run.endpoint(GLM, "Cloudflare")["tag"] = "cloudflare" if hour else "odd/zz"
+
+        def fetch(model_id, skip=hour == 1):
+            if skip and model_id in unread:
+                raise cut(f"{model_id}: fetch deadline expired")
+            return json.loads(json.dumps(run.payloads[model_id]))
+        vendor = vendor_refresh.VendorOutcome(**outcomes[hour % 2])
+        rcs.append(run(capsys, now=NOW.replace(hour=hour), vendor=lambda *_, v=vendor: v, fetch=fetch)[0])
+        states.append(json.loads((tmp_path / "pricing_notices.json").read_text(encoding="utf-8")))
+    assert rcs == [0, int(cut is OSError), 0]
+    assert [state["notices"] for state in states] == [[*_KEPT[:2], f"{_TAG}, glm-5-3-flash via Cloudflare"], _KEPT, _KEPT]
+    assert [(state["sampled"].get(v41), state["vanished"]) for state in states] == [({"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}, {v41: ["Novita"]})] * 3
+    assert not [name for name in (v41, "claude-opus-5-5", "openai/alpha") if name in run.commit_msg.read_text(encoding="utf-8")]

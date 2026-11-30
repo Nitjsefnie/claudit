@@ -55,14 +55,14 @@ first-party endpoint, with no rates: the next hourly provider pass prices
 it. One report, one PRICING_VERSION bump, one commit.
 
 pricing_notices.json beside the pricing document holds the last committing
-run's full rendered notice set. Identical lines are omitted;
-new or changed lines appear. The baseline includes suppressed lines to
-prevent alternating reappearance. Missing, unreadable or malformed files
-suppress nothing.
+run's full rendered notice set, suppressed lines included so none alternates
+back; a line it holds is omitted, a new or changed one appears. Missing,
+unreadable or malformed files suppress nothing.
 
 The vanished-host set and sampled classifications stay out of commit
 messages; stdout keeps both blocks. A committing run records those and
-skipped delisted ids beside the notices in the same state file.
+skipped delisted ids beside the notices in the same state file, where a
+model left unread keeps each entry recorded for it.
 
     python3 scripts/ci/refresh_provider_rates.py [--dry-run] [--commit-msg FILE]
 """
@@ -90,7 +90,7 @@ from refresh_pricelog import (FetchEndpoints as Fetch, FetchLog, FetchModels)  #
 from refresh_common import (bump_pricing_version,  # noqa: E402
                             detection_stamp, sources as _sources)
 from refresh_report import (arguments as _arguments,  # noqa: E402
-                            commit_message, notice_lines, report,
+                            commit_message, notice_lines, notice_raws, report,
                             sampled_state, vanished_state,
                             vendor_report, UNSERVED_NOTICE)
 from refresh_prices import RefreshError  # noqa: E402
@@ -151,6 +151,7 @@ class Result:
     delisted: set[str] = field(default_factory=set)
     deferred: list[str] = field(default_factory=list)
     fetched: int = 0
+    unread: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -296,6 +297,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
         result.sampled[model] = outcome.sampled
         result.deferred += outcome.deferred
         result.fetched += outcome.fetched
+        result.unread += [] if outcome.fetched else [model]
     if result.moves:
         result.doc["provider_rates_fetched"] = max(
             result.doc["provider_rates_fetched"], context.stamp,
@@ -319,33 +321,55 @@ def _notices_path(pricing_path: Path) -> Path:
     return pricing_path.with_name("pricing_notices.json")
 
 
+def _recorded(pricing_path: Path) -> dict:
+    try:
+        state = json.loads(_notices_path(pricing_path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return state if isinstance(state, dict) else {}
+
+
 def _published_values(pricing_path: Path, key: str) -> frozenset[str]:
     """Read string entries from a list in the last committing run's state."""
-    try:
-        carried = json.loads(
-            _notices_path(pricing_path).read_text(encoding="utf-8"))[key]
-    except (OSError, ValueError, KeyError, TypeError):
-        return frozenset()
+    carried = _recorded(pricing_path).get(key)
     if not isinstance(carried, list):
         return frozenset()
     return frozenset(line for line in carried if isinstance(line, str))
 
 
-def _write_state(pricing_path: Path, lines: list[str], result: Result) -> None:
+def _kept(recorded: dict, key: str, kind: type, unread: list[str]) -> dict:
+    """Unread models' `key` entries in their written shape."""
+    table = recorded.get(key)
+    table = table if isinstance(table, dict) else {}
+    return {model: entry for model in unread if isinstance(entry := table.get(model, ()), kind)
+            and all(isinstance(v, str) for v in (entry.values() if isinstance(entry, dict) else entry))}
+
+
+def _naming(raws: list[str], names: list[str]) -> list[str]:
+    return [raw for raw in raws if any(f" {name}{tail}" in f" {raw}"
+                                       for name in names for tail in (" via ", " (", ": "))]
+
+
+def _write_state(pricing_path: Path, result: Result, outcome, previous: frozenset[str]) -> None:
     """Record notices, delisted ids and standing vanished/sampled state."""
+    recorded, raws = _recorded(pricing_path), notice_raws(sorted(previous))
+    vanished = _kept(recorded, "vanished", list, result.unread)
     _notices_path(pricing_path).write_text(
         json.dumps({"delisted": sorted(result.delisted),
-                    "notices": sorted(set(lines)),
-                    "sampled": sampled_state(result.sampled),
-                    "vanished": vanished_state(result.vanished)},
+                    "notices": sorted(set(_carried_notices(result, outcome, raws))),
+                    "sampled": sampled_state({**result.sampled,
+                                              **_kept(recorded, "sampled", dict, result.unread)}),
+                    "vanished": vanished_state(result.vanished + [
+                        (model, host) for model, hosts in vanished.items() for host in hosts])},
                    indent=2, sort_keys=True)
         + "\n", encoding="utf-8", newline="\n")
 
 
-def _carried_notices(result: Result, outcome) -> list[str]:
+def _carried_notices(result: Result, outcome, recorded: list[str]) -> list[str]:
     """Every notice line this run carries, shown and suppressed alike."""
-    lines = notice_lines(result.notices)
-    return lines + (notice_lines(outcome.notices) if outcome is not None else [])
+    lines = notice_lines(result.notices + _naming(recorded, result.unread))
+    return lines + (notice_lines(outcome.notices + _naming(recorded, outcome.unread))
+                    if outcome is not None else [])
 
 
 def _report_body(stamp: str, result: Result, outcome, previous,
@@ -398,7 +422,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
         pricing_path.write_text(serialize_pricing_doc(result.doc),
                                 encoding="utf-8", newline="\n")
         constants_path.write_text(constants, encoding="utf-8", newline="\n")
-        _write_state(pricing_path, _carried_notices(result, outcome), result)
+        _write_state(pricing_path, result, outcome, previous)
         if args.commit_msg:
             args.commit_msg.write_text(
                 commit_message(result,

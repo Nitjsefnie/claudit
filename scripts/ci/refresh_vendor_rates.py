@@ -107,6 +107,7 @@ class VendorOutcome:
     renames: dict[str, str] = field(default_factory=dict)
     deferred: list[str] = field(default_factory=list)
     fetched: int = 0
+    unread: list[str] = field(default_factory=list)
 
 
 def derive_key(catalog_id: str) -> str:
@@ -283,6 +284,7 @@ def _select(model_id: str, fetch_endpoints, doc: dict, key: str,
     except Exception as exc:  # a deadline cut defers; any other broken fetch refuses
         (outcome.deferred if isinstance(exc, _DEADLINE) else outcome.refusals).append(
             f"{model_id}: fetching its endpoints failed: {str(exc) or type(exc).__name__}")
+        outcome.unread.append(model_id)
         return None
     outcome.fetched += 1
     try:
