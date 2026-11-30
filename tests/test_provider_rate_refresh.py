@@ -530,14 +530,16 @@ def test_a_delisted_model_is_skipped_with_a_notice_and_blocks_nothing(tmp_path, 
     """A tracked model absent from OpenRouter's /api/v1/models catalog is
     delisted, not refused: the run skips it with a notice, its provider
     row keeps pricing stored records byte-identical, other models' moves
-    still land, and the run completes green."""
+    still land, neither its endpoints nor its log is requested, and the run completes green."""
     run = Run(tmp_path, pricing_version="73")
     moved = _move_openinference(run)
     run.endpoints("stealth/space-bunny-alpha").clear()
     catalog = _catalog_without(run, "stealth/space-bunny-alpha")
-    before = run.doc()
-    rc, out, _ = run(capsys, catalog=catalog)
+    before, asked = run.doc(), []
+    rc, out, _ = run(capsys, catalog=catalog, fetch=lambda mid: asked.append(mid) or copy.deepcopy(run.payloads[mid]),
+                     fetch_log=lambda slug: asked.append(slug) or {"data": {"series": []}})
     assert rc == 0, "a delisted model is not a refusal"
+    assert len(asked) == 8 and "stealth/space-bunny-alpha" not in asked and None not in asked, asked
     after = run.doc()
     assert after["providers"][GLM]["OpenInference"] == [
         *before["providers"][GLM]["OpenInference"], {"from": STAMP, "context_length": 131072, **moved}]

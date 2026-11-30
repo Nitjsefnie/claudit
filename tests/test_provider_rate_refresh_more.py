@@ -631,6 +631,33 @@ def test_reads_overlap_and_the_deadline_defers_the_reads_in_flight_and_the_queue
     assert (rc, spent, run.snapshot()) == (1, sorted((model, model == _rotation(models, at)[4]) for model in models), snapshot)
 
 
+def test_reads_done_before_the_deadline_keep_their_move_and_only_the_cut_one_is_deferred(tmp_path, capsys, monkeypatch):
+    """On four workers the queued fifth read starts only once four reads finished (a bounded wait that names them),
+    then outlives the deadline: GLM's move lands, that model alone is deferred, and the run exits 0."""
+    run, now, done, finished = Run(tmp_path), [10000.0], [], threading.Event()
+    monkeypatch.setattr(refresh.refresh_pricelog.refresh_fetch_deadline, "_now", lambda: now[0])
+    moved, models = _move_openinference(run), run.doc()["openrouter"]["models"]
+    queued = _rotation(list(models), NOW)[4]
+
+    def answer(url):
+        if url.endswith(models[queued]["id"]):
+            if not finished.wait(5):
+                raise SystemExit(f"only {done} finished before the queued read")
+            now[0] += 1000
+        return io.BytesIO(json.dumps(run.payloads[url.split("/", 3)[3]]).encode())
+    listing = _in_flight(answer)
+
+    def fetch(model_id):
+        payload = refresh.refresh_pricelog.refresh_fetch_deadline.fetch_json(f"https://example.invalid/{model_id}", listing, lambda _s: None, lambda _e: False, 1, 0.0)
+        done.append(model_id)
+        if len(done) == 4:
+            finished.set()
+        return payload
+    rc, _, err = run(capsys, fetch=fetch)
+    assert (rc, queued != GLM, [line.split(": ")[1] for line in err.splitlines() if line.endswith("; deferred to the next run")]) == (0, True, [queued])
+    assert run.doc()["providers"][GLM]["OpenInference"][-1] == {"from": STAMP, "context_length": 131072, **moved}
+
+
 def _opus_missing_and_stealth_cut(run: Run, model_id: str) -> object:
     if model_id == "anthropic/claude-opus-5.5":
         raise urllib.error.HTTPError(f"https://example.invalid/{model_id}", 404, "Not Found", email.message.Message(), None)
