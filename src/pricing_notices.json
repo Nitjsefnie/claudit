@@ -931,7 +931,8 @@
     "step-5-preview": [
       "DeepInfra",
       "GMICloud",
-      "InferenceNet"
+      "InferenceNet",
+      "StepFun"
     ]
   }
 }
