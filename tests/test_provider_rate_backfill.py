@@ -145,8 +145,8 @@ def _run_case(tmp_path: Path, capsys, case: BackfillCase):
     pricing_path = tmp_path / "pricing.json"
     constants_path = tmp_path / "constants.py"
     original = serialize_pricing_doc(doc)
-    pricing_path.write_text(original, encoding="utf-8")
-    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8")
+    pricing_path.write_text(original, encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8", newline="\n")
     endpoints, log = _request_payloads(case.hosts, case.states, case.new_hosts)
     fetches = BackfillFetches(endpoints, log)
     rc = backfill.main(["--as-of", case.as_of, *case.args], fetch=fetches.fetch_endpoints,
@@ -367,9 +367,9 @@ def test_backfill_refuses_band_input_before_fetching_or_writing(tmp_path, capsys
     doc = _doc({"Wafer": [{**_entry(None, RATE_A), "band": band}]})
     path, constants = tmp_path / "pricing.json", tmp_path / "constants.py"
     original = serialize_pricing_doc(doc)
-    path.write_text(original, encoding="utf-8")
+    path.write_text(original, encoding="utf-8", newline="\n")
     version = 'PRICING_VERSION = "31"\n'
-    constants.write_text(version, encoding="utf-8")
+    constants.write_text(version, encoding="utf-8", newline="\n")
 
     def unexpected_fetch(*_args):
         pytest.fail("an invalid source must be refused before any fetch")
@@ -416,8 +416,8 @@ def test_main_refuses_a_deadline_swallowed_by_the_model_catch(tmp_path, capsys, 
     pricing_path = tmp_path / "pricing.json"
     constants_path = tmp_path / "constants.py"
     pricing_path.write_text(serialize_pricing_doc(_doc({"Wafer": [_entry(None, RATE_A)]})),
-                            encoding="utf-8")
-    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8")
+                            encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8", newline="\n")
     url = "https://example.invalid/stalled-endpoint"
     try:
         rc = backfill.main(
@@ -449,8 +449,8 @@ def test_a_deadline_refusal_still_writes_earlier_valid_rewrites(tmp_path, capsys
         tracked={MODEL: {"id": MODEL_ID}, "synthetic/other": {"id": "synthetic/other-id"}},
         fetched=AS_OF)
     pricing_path, constants_path = tmp_path / "pricing.json", tmp_path / "constants.py"
-    pricing_path.write_text(serialize_pricing_doc(doc), encoding="utf-8")
-    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8")
+    pricing_path.write_text(serialize_pricing_doc(doc), encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8", newline="\n")
     log = {"data": {"series": [_series("Wafer", "wafer", [
         ("2030-12-31T23:00:00Z", RATE_A), ("2031-01-01T00:10:00Z", RATE_B)])]}}
     url = "https://example.invalid/partial-endpoint"
@@ -496,7 +496,7 @@ def test_main_names_a_swallowed_deadline_before_a_later_backfill_error(tmp_path,
 
     monkeypatch.setattr(backfill, "backfill", fail_after_deadline)
     pricing_path = tmp_path / "pricing.json"
-    pricing_path.write_text("{}", encoding="utf-8")
+    pricing_path.write_text("{}", encoding="utf-8", newline="\n")
     try:
         rc = backfill.main(["--as-of", AS_OF], pricing_path=pricing_path)
         err = capsys.readouterr().err

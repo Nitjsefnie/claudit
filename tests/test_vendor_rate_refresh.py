@@ -503,8 +503,8 @@ class MainRun:
         self.pricing_path = tmp_path / "pricing.json"
         self.constants_path = tmp_path / "constants.py"
         self.commit_msg = tmp_path / "commit-msg.txt"
-        self.pricing_path.write_text(serialize_pricing_doc(doc), encoding="utf-8")
-        self.constants_path.write_text('PRICING_VERSION = "100"\n', encoding="utf-8")
+        self.pricing_path.write_text(serialize_pricing_doc(doc), encoding="utf-8", newline="\n")
+        self.constants_path.write_text('PRICING_VERSION = "100"\n', encoding="utf-8", newline="\n")
         self.catalog = catalog
         self.endpoints = endpoints
 
@@ -633,7 +633,7 @@ def test_the_dry_run_prints_each_deadline_cut_model_and_reds_only_with_no_read(t
         return _payload(_endpoint("z-ai", _price(0.2, 1.0)))
 
     monkeypatch.setattr(vendor, "PRICING_JSON", tmp_path / "pricing.json")
-    vendor.PRICING_JSON.write_text(serialize_pricing_doc(_doc()), encoding="utf-8")
+    vendor.PRICING_JSON.write_text(serialize_pricing_doc(_doc()), encoding="utf-8", newline="\n")
     monkeypatch.setattr(vendor.refresh_pricelog, "fetch_models", lambda: _catalog(GPT_ID, GLM_ID))
     monkeypatch.setattr(vendor.refresh_pricelog, "fetch_endpoints", fetch)
     assert (vendor.main([]), capsys.readouterr().err.splitlines()) == (len(cut) - 1, [

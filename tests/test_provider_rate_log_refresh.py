@@ -155,8 +155,8 @@ def _run_case(tmp_path: Path, capsys, case: RefreshCase, commit_msg: Path | None
     doc = _doc(case.hosts)
     pricing_path = tmp_path / "pricing.json"
     constants_path = tmp_path / "constants.py"
-    pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    constants_path.write_text(f'PRICING_VERSION = "{case.version}"\n', encoding="utf-8")
+    pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    constants_path.write_text(f'PRICING_VERSION = "{case.version}"\n', encoding="utf-8", newline="\n")
     payload, log_payload = _request_payloads(case.history, case.hosts, case.endpoint_rates)
     fetches = RefreshFetches(payload, log_payload, case.log_fetch, case.catalog)
     argv = ["--commit-msg", str(commit_msg)] if commit_msg else []
@@ -202,8 +202,8 @@ def test_rule_selected_endpoint_imports_log_points_only_when_unique(tmp_path, ca
         item["endpointId"] = f"synthetic-endpoint-{index}"
     fetches = RefreshFetches({"data": {"endpoints": endpoints}}, {"data": {"series": series}}, None, None)
     pricing_path, constants_path = tmp_path / "pricing.json", tmp_path / "constants.py"
-    pricing_path.write_text(json.dumps(_doc({HOST: [_entry(None, RATE_A)]})))
-    constants_path.write_text('PRICING_VERSION = "13"\n')
+    pricing_path.write_text(json.dumps(_doc({HOST: [_entry(None, RATE_A)]})), encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "13"\n', encoding="utf-8", newline="\n")
 
     rc = refresh.main(
         [], fetch=fetches.fetch_endpoints, fetch_models=fetches.fetch_models,
@@ -227,8 +227,8 @@ def _run_compact_hourly(tmp_path, capsys, *, history, hosts, now):
     doc = seed_doc(
         models={MODEL: [{"from": None, **RATE_A}]}, providers={MODEL: hosts},
         tracked={MODEL: {"id": MODEL_ID}}, fetched="2031-01-01T00:15:00Z")
-    pricing_path.write_text(serialize_pricing_doc(doc))
-    constants_path.write_text('PRICING_VERSION = "31"\n')
+    pricing_path.write_text(serialize_pricing_doc(doc), encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "31"\n', encoding="utf-8", newline="\n")
     payload, log_payload = _request_payloads(history, hosts, history[-1][1])
     fetches = RefreshFetches(payload, log_payload, None, None)
     rc = refresh.main(
@@ -317,8 +317,8 @@ def test_invalid_generated_log_entry_samples_only_its_host(tmp_path, capsys):
     pricing_path = tmp_path / "pricing.json"
     constants_path = tmp_path / "constants.py"
     pricing_path.write_text(json.dumps(_doc({HOST: [_entry(None, RATE_A)]}),
-                                       indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    constants_path.write_text('PRICING_VERSION = "13"\n', encoding="utf-8")
+                                       indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "13"\n', encoding="utf-8", newline="\n")
     fetches = RefreshFetches(endpoint_payload, log_payload, None, None)
 
     rc = refresh.main([], fetch=fetches.fetch_endpoints,
@@ -564,8 +564,8 @@ def test_a_row_carrying_a_future_entry_is_skipped_without_blocking_the_run(tmp_p
     constants_path = tmp_path / "constants.py"
     doc = _doc({HOST: row})
     doc["provider_rates_fetched"] = "2100-01-01T00:00:00Z"
-    pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    constants_path.write_text('PRICING_VERSION = "13"\n', encoding="utf-8")
+    pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    constants_path.write_text('PRICING_VERSION = "13"\n', encoding="utf-8", newline="\n")
 
     rc = refresh.main([], fetch=fetches.fetch_endpoints,
                       fetch_models=fetches.fetch_models, fetch_log=fetches.fetch_log,
