@@ -91,7 +91,7 @@ from refresh_common import (bump_pricing_version,  # noqa: E402
                             detection_stamp, sources as _sources)
 from refresh_report import (arguments as _arguments,  # noqa: E402
                             commit_message, notice_lines, notice_raws, report,
-                            sampled_state, vanished_state, _visible,
+                            sampled_state, vanished_state,
                             vendor_report, UNSERVED_NOTICE)
 from refresh_prices import RefreshError  # noqa: E402
 from refresh_selection import Listing, listed_rows  # noqa: E402
@@ -386,10 +386,8 @@ def _report_body(stamp: str, result: Result, outcome, previous,
     ``standing=False`` drops the vanished/sampled blocks for the commit body."""
     body = report(stamp, result, result.doc["openrouter"]["models"], previous,
                   standing=standing)
-    if outcome is not None and (outcome.moves or outcome.refusals
-                                or _visible(notice_lines(outcome.notices), previous)):
-        body += "\n\n" + vendor_report(stamp, outcome, previous)
-    return body
+    vendor = vendor_report(stamp, outcome, previous, idle=None) if outcome is not None else ""
+    return f"{body}\n\n{vendor}" if vendor else body
 
 
 def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch_endpoints,

@@ -316,15 +316,14 @@ def arguments(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def vendor_report(stamp: str, vendor,
-                  previous: frozenset[str] = frozenset()) -> str:
+def vendor_report(stamp: str, vendor, previous: frozenset[str] = frozenset(),
+                  *, idle: str | None = "no first-party vendor moved") -> str:
     """Render the vendor pass's section of the hourly report.
 
     ``previous`` is the same published-notice set ``report`` takes: a vendor
-    notice line unchanged since the last commit is omitted."""
-    lines = [f"Vendor tracked table, detected {stamp}"]
-    if not (vendor.moves or vendor.refusals or vendor.notices):
-        lines.append("no first-party vendor moved")
+    notice line unchanged since the last commit is omitted. With no line to
+    show, ``idle`` stands under the header, or None renders no section."""
+    lines = []
     for move in vendor.moves:
         if move.rekeyed:
             lines.append(f"  rekeyed   {move.rekeyed} → {move.key} ({move.id})")
@@ -358,4 +357,5 @@ def vendor_report(stamp: str, vendor,
     notices = _visible(notice_lines(vendor.notices), previous)
     if notices:
         lines += ["notices:", *(f"  {notice}" for notice in notices)]
-    return "\n".join(lines)
+    lines = lines or ([] if idle is None else [idle])
+    return "\n".join([f"Vendor tracked table, detected {stamp}", *lines]) if lines else ""
