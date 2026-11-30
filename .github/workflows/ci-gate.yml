@@ -44,10 +44,10 @@ name: ci gate
 #
 # TRIGGER OWNERSHIP. The eleven gate workflows below are called as
 # reusable workflows; they keep `workflow_call`, their crons (audit
-# daily, codeql weekly) and `workflow_dispatch`, and they carry no
-# `push` or `pull_request` trigger — this file owns that
-# surface. Each callee keeps its own `permissions:` blocks and its
-# concurrency group (the latter governs its standalone dispatch runs).
+# daily, codeql weekly) and `workflow_dispatch`. This file owns `push`
+# and `pull_request`, which only audit.yml (dependency-audit's) also
+# takes. Each callee keeps its `permissions:` blocks and its
+# concurrency group, which governs its standalone runs.
 # release.yml, refresh-pricing.yml, secrets.yml, version-guard.yml,
 # pr-gate.yml and claim.yml stay outside the aggregate.
 #
