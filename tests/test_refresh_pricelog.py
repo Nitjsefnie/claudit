@@ -30,8 +30,7 @@ def _point(at: str, value: float | None) -> dict:
 def _series(*, slug: str = "wafer", host: str = "Wafer",
             rates: dict | None = None, schedule: list | None = None,
             at: str = "2026-09-01T00:00:00Z") -> dict:
-    current = rates or {"fresh": 0.3, "create_5m": 0.3,
-                        "create_1h": 0.3, "read": 0.01, "output": 0.8}
+    current = rates or {"fresh": 0.3, "create_5m": 0.3, "create_1h": 0.3, "read": 0.01, "output": 0.8}
     series = {
         "endpointId": f"synthetic-{slug}", "providerName": host,
         "providerSlug": slug,
@@ -205,8 +204,7 @@ def test_log_points_validate_values_for_their_field(field, value):
         assert logshape.read_log_payload(_payload(item))[0].fields[field][0].value == value
     else:
         qualifier = "" if field == "discount" else "non-negative "
-        with pytest.raises(logshape.PriceLogError,
-                           match=f"value is not a finite {qualifier}number or null"):
+        with pytest.raises(logshape.PriceLogError, match=f"value is not a finite {qualifier}number or null"):
             logshape.read_log_payload(_payload(item))
 
 
@@ -309,8 +307,7 @@ def test_two_endpoints_at_the_same_price_are_sampled_as_ambiguous():
 
 def test_stored_price_rule_selects_one_endpoint_for_log_backed_history():
     rates, other = _rates(0.3, 0.8), _rates(0.4, 0.9)
-    endpoints = [_endpoint("Wafer", "wafer/primary", rates),
-                 _endpoint("Wafer", "wafer/secondary", other)]
+    endpoints = [_endpoint("Wafer", "wafer/primary", rates), _endpoint("Wafer", "wafer/secondary", other)]
     series = logshape.read_log_payload(_payload(_series(rates=rates), _series(rates=other)))
 
     match = pricelog.join_listed_pricing(
@@ -318,8 +315,7 @@ def test_stored_price_rule_selects_one_endpoint_for_log_backed_history():
         {"Wafer": rates})["Wafer"]
 
     assert match.reason is None
-    assert match.entries == [{"from": "2026-09-01T00:00:00Z", "fresh": 0.3,
-                              "read": 0.0, "output": 0.8}]
+    assert match.entries == [{"from": "2026-09-01T00:00:00Z", "fresh": 0.3, "read": 0.0, "output": 0.8}]
 
 
 @pytest.mark.parametrize("scheduled", ["endpoint", "series"])
@@ -505,8 +501,7 @@ def test_a_persistently_failing_fetch_raises_after_bounded_attempts(monkeypatch)
     """The retry changes only how many tries 'unreadable' takes: a fetch
     that fails every attempt still raises."""
     sleeps: list[float] = []
-    monkeypatch.setattr(pricelog, "_open", _fake_open(
-        [TimeoutError("The read operation timed out")] * 3)[0])
+    monkeypatch.setattr(pricelog, "_open", _fake_open([TimeoutError("The read operation timed out")] * 3)[0])
     monkeypatch.setattr(pricelog, "_sleep", sleeps.append)
 
     with pytest.raises(TimeoutError):
