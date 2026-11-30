@@ -145,7 +145,9 @@ _NAMED = ["listed-pricing log disagrees with the listing for deepseek-v4-1-flash
           "deepseek-v4-1-flash-0731 via Sail Research: stale", "x-deepseek-v4-1-flash via Wafer: stale", "glm-5-3-flash: stale", "openai/beta via Wafer: stale",
           "glm-5-3-flash via Novita: recorded", "glm-5-3-flash via Cloudflare: recorded", "glm-5-3-flash via Novitas: stale",
           "listed-pricing log disagrees with the listing for glm-5-3-flash via Novita; the host was sampled", "glm-5-3-flash via Novita (endpoint 1): recorded",
-          "deepseek-v4-flash-0731 via Novita: stale", "glm-5-3-flash via Novita (endpoint 9): an older refusal; the host was left untouched"]
+          "deepseek-v4-flash-0731 via Novita: stale"]
+_LEFT = ["glm-5-3-flash via Novita (endpoint 9): an older refusal; the host was left untouched",
+         "glm-5-3-flash via Novita: the stored newest entry is dated 2100-01-01T00:00:00Z, not before the detection instant; the host was left untouched"]
 _V41_SAMPLED = {"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}
 
 
@@ -188,9 +190,9 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
         reported += [[line for block in text.split("notices:\n")[1:] for line in block.split("\n\n")[0].splitlines()]
                      for text in (ran[1], run.commit_msg.read_text(encoding="utf-8"))] * (hour == 1)
         if not hour:
-            (tmp_path / "pricing_notices.json").write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
+            (tmp_path / "pricing_notices.json").write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED + _LEFT[refused:refused + 1]}), encoding="utf-8", newline="\n")
     assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [isinstance(cut, ConnectionRefusedError)] * 2), (0, [False] * 2)], [[f"  {_TAG}", *(f"  {line}" for line in extra)]] * 2)
-    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + extra + [_NAMED[i] for i in (5, 8, 9)]), _KEPT]
+    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + extra + [_NAMED[i] for i in (5, 8, 9)] + _LEFT[1:] * refused), _KEPT]
     assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["sampled"][GLM].get("Novita"), state["vanished"]) for state in states] == [
         (_V41_SAMPLED, "log series count mismatch", "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [
         (_V41_SAMPLED, "provider tag shared", "log series count mismatch", {V41: ["Novita"]})] * 2

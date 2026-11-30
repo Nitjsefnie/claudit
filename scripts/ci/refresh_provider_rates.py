@@ -373,9 +373,11 @@ def _write_state(pricing_path: Path, result: Result, outcome) -> None:
 
 
 def _carry(result: Result, outcome, recorded: list[str]) -> None:
-    result.notices += _naming(recorded, result.unread) + [raw for raw in _naming(
-        recorded, [f"{model} via {host}" for model, host in result.unread_hosts], (": ", "; ", " ("))
-        if not raw.endswith("; the host was left untouched")]
+    tails, left = (": ", "; ", " ("), "; the host was left untouched"
+    hosts = [[f"{model} via {host}"] for model, host in result.unread_hosts]
+    restated = [any(raw.endswith(left) for raw in _naming(result.notices, name, tails)) for name in hosts]
+    result.notices += _naming(recorded, result.unread) + [
+        raw for name, fresh in zip(hosts, restated) for raw in _naming(recorded, name, tails) if not (fresh and raw.endswith(left))]
     if outcome is not None:
         prefixes = result.doc["openrouter"].get("vendor", {}).get("prefixes", [])
         outcome.notices += [raw for raw in recorded if (name := raw.partition(": ")[0]) in outcome.unread or not outcome.walked
