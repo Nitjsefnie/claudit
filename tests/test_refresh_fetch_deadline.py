@@ -349,36 +349,19 @@ def test_a_worker_base_exception_reaches_its_caller(monkeypatch):
     assert caught.value.code == 17
 
 
-def test_a_completion_after_its_attempt_limit_is_refused(monkeypatch):
-    guard = _limits(monkeypatch, deadline=10.0, attempt=1.0)
-    now = [100.0]
+@pytest.mark.parametrize("limit, taken", [(1.0, 1.1), (None, 60.1), (1.0, 0.9)], ids=["past-a-set-limit", "past-the-default-sixty", "just-inside"])
+def test_a_completion_is_judged_against_its_attempt_limit(monkeypatch, capsys, limit, taken):
+    guard, now, url = pricelog.refresh_fetch_deadline, [100.0], "https://example.invalid/late"
+    if limit is not None:
+        _limits(monkeypatch, deadline=10.0, attempt=limit, notice=2.0)
     monkeypatch.setattr(guard, "_now", lambda: now[0])
     monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
-
-    def too_late(_url):
-        now[0] = 101.1
-        return io.BytesIO(b'{}')
-
-    monkeypatch.setattr(pricelog, "_open", too_late)
-    url = "https://example.invalid/late"
-    with pytest.raises(TimeoutError) as caught:
-        pricelog._fetch_json(url)  # pylint: disable=protected-access
-    assert url in str(caught.value)
-
-
-def test_a_fetch_attempt_is_bounded_at_sixty_seconds(monkeypatch):
-    guard = pricelog.refresh_fetch_deadline
-    now = [100.0]
-    monkeypatch.setattr(guard, "_now", lambda: now[0])
-    monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
-
-    def too_late(_url):
-        now[0] += 61.0
-        return io.BytesIO(b'{}')
-
-    monkeypatch.setattr(pricelog, "_open", too_late)
-    with pytest.raises(TimeoutError, match="timed out after 60 seconds"):
-        pricelog._fetch_json("https://example.invalid/sixty")  # pylint: disable=protected-access
+    monkeypatch.setattr(pricelog, "_open", lambda _url: now.__setitem__(0, now[0] + taken) or io.BytesIO(b'{"ok": true}'))
+    if taken < (limit or 60.0):
+        assert pricelog._fetch_json(url) == {"ok": True} and not capsys.readouterr().err  # pylint: disable=protected-access
+    else:
+        with pytest.raises(TimeoutError, match=f"{url}: fetch attempt timed out after {limit or 60:g} seconds"):
+            pricelog._fetch_json(url)  # pylint: disable=protected-access
 
 
 def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch, capsys):
@@ -431,21 +414,6 @@ def test_url_error_keeps_the_underlying_reason_readable(monkeypatch, capsys):
     with pytest.raises(urllib.error.URLError) as caught:
         pricelog._fetch_json(url)  # pylint: disable=protected-access
     assert caught.value.reason == f"{url}: [Errno 5] unavailable" and capsys.readouterr().err.count("retrying in") == 2
-
-
-def test_success_near_attempt_limit_is_not_rejected(monkeypatch, capsys):
-    guard = _limits(monkeypatch, deadline=10.0, attempt=1.0, notice=2.0)
-    now = [100.0]
-    monkeypatch.setattr(guard, "_now", lambda: now[0])
-    monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
-
-    def slow_success(_url):
-        now[0] = 100.9
-        return io.BytesIO(b'{"ok": true}')
-
-    monkeypatch.setattr(pricelog, "_open", slow_success)
-    assert pricelog._fetch_json("https://example.invalid/success") == {"ok": True}  # pylint: disable=protected-access
-    assert not capsys.readouterr().err
 
 
 def test_abandoned_worker_does_not_delay_process_exit():
