@@ -572,9 +572,9 @@ def test_main_vendor_report_carries_custom_meter_factors(tmp_path, capsys):
 ])
 def test_main_vendor_refusal_turns_run_red(tmp_path, capsys, endpoints, needle):
     run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID), {GPT_ID: _payload(*endpoints)})
-    rc, _, err = run(capsys)
+    rc, out, err = run(capsys)
     assert rc == 1
-    assert needle in err
+    assert needle in err and needle in out.partition("Vendor tracked table, detected")[2]
     doc = json.loads(run.pricing_path.read_text(encoding="utf-8"))
     assert GPT_KEY not in doc["openrouter"]["models"]
 

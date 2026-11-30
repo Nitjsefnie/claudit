@@ -176,13 +176,13 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
                 return refresh.refresh_vendor_rates.vendor_pass(doc, _failing(run, {"catalog"}, cut), fetch)
             return vendor_refresh.VendorOutcome(**outcomes[hour % 2])
         ran = run(capsys, now=NOW.replace(hour=hour), vendor=vendor, fetch=_failing(run, unread[:1 + (not refused)] if hour == 1 else (), cut))
-        rcs.append(ran[0])
+        rcs.append((ran[0], ["Vendor tracked table, detected" in text for text in (ran[1], run.commit_msg.read_text(encoding="utf-8"))]))
         states.append(json.loads(path.read_text(encoding="utf-8")))
         reported += [[line for block in text.split("notices:\n")[1:] for line in block.split("\n\n")[0].splitlines()]
                      for text in (ran[1], run.commit_msg.read_text(encoding="utf-8"))] * (hour == 1)
         if not hour:
             path.write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
-    assert (rcs, reported) == ([0, int(refused), 0], [[f"  {_TAG}"]] * 2)
+    assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [False] * 2), (0, [False] * 2)], [[f"  {_TAG}"]] * 2)
     assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1]), _KEPT]
     assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["vanished"]) for state in states] == [
         (_V41_SAMPLED, "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [(_V41_SAMPLED, "provider tag shared", {V41: ["Novita"]})] * 2
