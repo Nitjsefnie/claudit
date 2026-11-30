@@ -100,11 +100,11 @@ class Run:
     def __init__(self, tmp_path: Path, pricing_version: str | None = None):
         self.pricing = tmp_path / "pricing.json"
         self.constants = tmp_path / "constants.py"
-        self.pricing.write_text(json.dumps(provider_refresh_doc(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.pricing.write_text(json.dumps(provider_refresh_doc(), indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         text = CONSTANTS_PY.read_text(encoding="utf-8")
         if pricing_version is not None:
             text = re.sub(r'(?m)^PRICING_VERSION = "\d+"$', f'PRICING_VERSION = "{pricing_version}"', text)
-        self.constants.write_text(text, encoding="utf-8")
+        self.constants.write_text(text, encoding="utf-8", newline="\n")
         self.payloads = _payloads(self.doc())
         self.commit_msg = tmp_path / "commit-msg.txt"
 
@@ -118,7 +118,7 @@ class Run:
         """Change the run's pricing.json in place, keeping its layout."""
         doc = self.doc()
         change(doc)
-        self.pricing.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        self.pricing.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
 
     def empty(self, key: str, echo: object = True) -> str:
         """Empty `key`'s endpoints answer; its id is the model's (True), `echo` or absent (None)."""
@@ -503,7 +503,7 @@ def test_a_model_the_fetch_deadline_cuts_is_deferred_to_the_next_run(tmp_path, c
         _two_global_novitas(run)
     if case == "unserved read first":
         run.empty("claude-opus-5-5")
-    run.pricing.write_text(serialize_pricing_doc(run.doc()), encoding="utf-8")
+    run.pricing.write_text(serialize_pricing_doc(run.doc()), encoding="utf-8", newline="\n")
     spec, snapshot = DEADLINE_CASES[case], run.snapshot()
     cut = [*list(run.doc()["openrouter"]["models"])[spec[4]], "vendor catalog walk"]
     rc, _, err = run(capsys, vendor=refresh.refresh_vendor_rates.vendor_pass, **_clocked(run, monkeypatch, *spec[:3]))
@@ -614,7 +614,7 @@ def test_run_histories_are_independent_of_source_corrections(tmp_path, monkeypat
         providers={GLM: {"OpenInference": [{"from": None, **RATES_A}]},
                    V41: {"BaseTen": [{"from": None, **RATES_A, "read": 0.007}]}})
     source_path = tmp_path / "source.json"
-    source_path.write_text(serialize_pricing_doc(source), encoding="utf-8")
+    source_path.write_text(serialize_pricing_doc(source), encoding="utf-8", newline="\n")
     monkeypatch.setattr(sys.modules[__name__], "PRICING_JSON", source_path)
     monkeypatch.setattr(pricing, "PRICING_JSON", source_path)
     before_path, after_path = tmp_path / "before", tmp_path / "after"
@@ -629,6 +629,6 @@ def test_run_histories_are_independent_of_source_corrections(tmp_path, monkeypat
     else:
         source["providers"][V41]["BaseTen"][0]["read"] = 0.04
     pricing.load_tables(source)
-    source_path.write_text(serialize_pricing_doc(source), encoding="utf-8")
+    source_path.write_text(serialize_pricing_doc(source), encoding="utf-8", newline="\n")
 
     assert Run(after_path).doc() == before
