@@ -144,7 +144,8 @@ _KEPT = [f"{_UNSERVED}rows kept, not refreshed: claude-opus-5-5 (anthropic/claud
 _NAMED = ["listed-pricing log disagrees with the listing for deepseek-v4-1-flash via Alibaba; the host was sampled",
           "deepseek-v4-1-flash-0731 via Sail Research: stale", "x-deepseek-v4-1-flash via Wafer: stale", "glm-5-3-flash: stale", "openai/beta via Wafer: stale",
           "glm-5-3-flash via Novita: recorded", "glm-5-3-flash via Cloudflare: recorded", "glm-5-3-flash via Novitas: stale",
-          "listed-pricing log disagrees with the listing for glm-5-3-flash via Novita; the host was sampled", "glm-5-3-flash via Novita (endpoint 1): recorded"]
+          "listed-pricing log disagrees with the listing for glm-5-3-flash via Novita; the host was sampled", "glm-5-3-flash via Novita (endpoint 1): recorded",
+          "deepseek-v4-flash-0731 via Novita: stale", "glm-5-3-flash via Novita (endpoint 9): an older refusal; the host was left untouched"]
 _V41_SAMPLED = {"Alibaba": "endpoint schedule", "BaseTen": "cheapest resolution", "DeepSeek": "endpoint schedule"}
 
 
@@ -161,7 +162,8 @@ def _failing(run: Run, unread, cut):
 def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys, cut):
     run, refused = Run(tmp_path), not isinstance(cut, TimeoutError)
     unread, novita = [run.doc()["openrouter"]["models"][key]["id"] for key in (V41, "claude-opus-5-5")], json.dumps(run.endpoint(GLM, "Novita"))
-    skipped = [f"vendor catalog walk skipped: the catalog is unreadable (catalog: {cut})"] * isinstance(cut, ConnectionRefusedError)
+    extra = [f"vendor catalog walk skipped: the catalog is unreadable (catalog: {cut})"] if isinstance(cut, ConnectionRefusedError) else [] if refused else [
+        "glm-5-3-flash via Novita (endpoint 4): 2 long-context bands are not modelled; the host was left untouched"]
     run.empty("stealth/space-bunny-alpha")
     run.endpoints(V41)[:] = [e for e in run.endpoints(V41) if e["provider_name"] != "Novita"]
     run.endpoint(V41, "Alibaba")["tag"] = run.endpoint("deepseek-v4-flash-0731", "Sail Research")["tag"] = "odd/zz"
@@ -173,9 +175,11 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
         run.endpoints(GLM)[:] = [e for e in run.endpoints(GLM) if e is not wafer and e["provider_name"] != "Novita"] + [wafer] * bool(hour) + [json.loads(novita)]
         if refused and hour == 1:
             _two_global_novitas(run)
+        elif hour == 1:
+            run.endpoint(GLM, "Novita")["pricing"]["overrides"] = [{"min_prompt_tokens": n} for n in (1, 2)]
 
         def vendor(doc, _models, fetch, hour=hour):
-            if hour == 1 and (skipped or not refused):
+            if hour == 1 and (isinstance(cut, ConnectionRefusedError) or not refused):
                 return refresh.refresh_vendor_rates.vendor_pass(doc, _failing(run, {"catalog"}, cut), fetch)
             return vendor_refresh.VendorOutcome(**[{"notices": _ALPHA}, {"unread": ["openai/alpha"], "notices": _ALPHA[2:]}][hour % 2])
         ran = run(capsys, now=NOW.replace(hour=hour), vendor=vendor, fetch=_failing(run, unread[:1 + (not refused)] if hour == 1 else (), cut))
@@ -185,8 +189,8 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
                      for text in (ran[1], run.commit_msg.read_text(encoding="utf-8"))] * (hour == 1)
         if not hour:
             (tmp_path / "pricing_notices.json").write_text(json.dumps({**states[0], "notices": states[0]["notices"] + _NAMED}), encoding="utf-8", newline="\n")
-    assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [bool(skipped)] * 2), (0, [False] * 2)], [[f"  {_TAG}", *(f"  {line}" for line in skipped)]] * 2)
-    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + skipped + [_NAMED[i] for i in (5, 8, 9)] * refused), _KEPT]
+    assert (rcs, reported) == ([(0, [True] * 2), (int(refused), [isinstance(cut, ConnectionRefusedError)] * 2), (0, [False] * 2)], [[f"  {_TAG}", *(f"  {line}" for line in extra)]] * 2)
+    assert [state["notices"] for state in states] == [[*_KEPT[:3], f"{_TAG}, glm-5-3-flash via Cloudflare"], sorted(_KEPT + _NAMED[:1] + extra + [_NAMED[i] for i in (5, 8, 9)]), _KEPT]
     assert [(state["sampled"].get(V41), state["sampled"][GLM]["Cloudflare"], state["sampled"][GLM].get("Novita"), state["vanished"]) for state in states] == [
         (_V41_SAMPLED, "log series count mismatch", "log series count mismatch", {GLM: ["Wafer"], V41: ["Novita"]})] + [
         (_V41_SAMPLED, "provider tag shared", "log series count mismatch", {V41: ["Novita"]})] * 2
