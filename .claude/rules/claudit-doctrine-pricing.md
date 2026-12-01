@@ -490,8 +490,8 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
     order, or have flipped order;
   - a resolution keyed on anything else, a price included;
   - an unrecognised response shape;
-  - an empty endpoint list not echoing the requested id in `data.id`,
-    or none in the data region; echoing it, the model is unserved,
+  - an empty endpoint list whose `data.id` names no model, or none in
+    the data region; naming any (an alias too), the model is unserved,
     readable catalog or not: a notice, rows kept, no host vanished. A
     model gone from /api/v1/models is a delisting, not a refusal: the
     run skips it with a notice, its row keeps pricing stored records,

@@ -289,7 +289,7 @@ def _select(model_id: str, fetch_endpoints, doc: dict, key: str,
         return None
     outcome.fetched += 1
     try:
-        endpoints = listed_endpoints(model_id, model_id, payload)
+        endpoints = listed_endpoints(model_id, payload)
         selected = _choose(
             model_id, endpoints,
             ((doc.get("openrouter") or {}).get("vendor") or {}).get(

@@ -48,13 +48,13 @@ class Unserved(RefreshError):
     """Listed by OpenRouter, served by no host."""
 
 
-def listed_endpoints(where: str, model_id: str, payload: object) -> list:
-    """Empty is Unserved only when `data.id` echoes `model_id`."""
+def listed_endpoints(where: str, payload: object) -> list:
+    """Empty is Unserved when `data.id` names any model."""
     data = payload.get("data") if isinstance(payload, dict) else None
     endpoints = data.get("endpoints") if isinstance(data, dict) else None
     if not isinstance(data, dict) or not isinstance(endpoints, list):
         raise RefreshError(f"{where}: unrecognised endpoints response shape")
-    if not endpoints and data.get("id") == model_id:
+    if not endpoints and isinstance(data.get("id"), str) and data["id"]:
         raise Unserved(f"{where}: {UNSERVED_NOTICE}")
     if not endpoints:
         raise RefreshError(f"{where}: no endpoints listed; read as a broken fetch, "

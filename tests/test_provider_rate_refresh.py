@@ -548,13 +548,13 @@ def test_a_delisted_model_is_skipped_with_a_notice_and_blocks_nothing(tmp_path, 
     assert "stealth/space-bunny-alpha" in out and "delisted" in out
 
 
-@pytest.mark.parametrize("echo", [True, None], ids=["echoed-id", "no-id"])
+@pytest.mark.parametrize("echo", [True, "deepseek/successor", None], ids=["echoed-id", "alias-id", "no-id"])
 @pytest.mark.parametrize("catalog_payload", [
     pytest.param({"unexpected": "shape"}, id="unrecognised-shape"),
     pytest.param({"data": []}, id="empty-listing"),
 ])
-def test_an_unreadable_catalog_leaves_an_empty_answer_to_its_echoed_id(tmp_path, capsys, catalog_payload, echo):
-    """An unreadable or empty catalog delists nothing unrecorded; the echoed id alone decides."""
+def test_an_unreadable_catalog_leaves_an_empty_answer_to_its_named_id(tmp_path, capsys, catalog_payload, echo):
+    """An unreadable or empty catalog delists nothing unrecorded; a named id, alias or not, alone decides."""
     run = Run(tmp_path)
     model_id, before = run.empty(V41, echo), run.snapshot()
     rc, out, err = run(capsys, catalog=catalog_payload)
