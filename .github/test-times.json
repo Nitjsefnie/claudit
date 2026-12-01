@@ -5355,19 +5355,22 @@
         17.29
       ],
       "tests/test_reprice_clean_restamp_guards.py": [
-        0.27
+        0.27,
+        5.25
       ],
       "tests/test_reprice_differential.py": [
         0.35
       ],
       "tests/test_reprice_model_adoption.py": [
-        1.65
+        1.65,
+        5.07
       ],
       "tests/test_reprice_pairs.py": [
         6.33,
         4.54,
         8.15,
-        11.65
+        11.65,
+        18.11
       ],
       "tests/test_reprice_parity.py": [
         0.9
@@ -5413,7 +5416,8 @@
       "tests/test_session.py": [
         2.51,
         3.56,
-        4.79
+        4.79,
+        8.84
       ],
       "tests/test_sessions_read_canonical.py": [
         0.51
@@ -5509,7 +5513,8 @@
         0.01
       ],
       "tests/test_turn_flag_bits.py": [
-        1.05
+        1.05,
+        2.06
       ],
       "tests/test_uuid_gate.py": [
         0.0
@@ -5583,7 +5588,8 @@
       ],
       "tests/test_workflow_expired_attempts.py": [
         3.38,
-        2.18
+        2.18,
+        4.47
       ],
       "tests/test_workflow_fetch_retry.py": [
         0.23
@@ -5745,7 +5751,8 @@
         4.3,
         5.57,
         3.14,
-        7.19
+        7.19,
+        13.95
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.15
@@ -5789,7 +5796,8 @@
         4.41
       ],
       "tests/test_ci_thresholds.py": [
-        0.73
+        0.73,
+        1.79
       ],
       "tests/test_ci_thresholds_cache.py": [
         0.03
