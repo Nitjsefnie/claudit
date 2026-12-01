@@ -3100,7 +3100,8 @@
       "tests/test_reparse_gate.py": [
         22.13,
         31.26,
-        42.18
+        42.18,
+        53.26
       ],
       "tests/test_reparse_seed.py": [
         0.03
