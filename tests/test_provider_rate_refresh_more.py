@@ -85,7 +85,7 @@ def test_baseten_selects_the_global_synthetic_endpoint_over_a_cheaper_region() -
     selected, refused, _, _ = refresh.listed_rows(
         "deepseek/acme-v4-1", payload, None,
         {"BaseTen": {"select": "cheapest", "why": "synthetic region check"}},
-        {}, NOW, model_id="deepseek/acme-v4-1",
+        {}, NOW,
     )
 
     assert refused == {}
@@ -109,7 +109,7 @@ def test_modal_ignores_withdrawn_fp8_when_nvfp4_survives() -> None:
     selected, refused, _, _ = refresh.listed_rows(
         GLM, payload, None,
         {"Modal": {"tag": "modal/nvfp4", "why": "synthetic survivor check"}},
-        {}, NOW, model_id=GLM,
+        {}, NOW,
     )
 
     assert refused == {}
@@ -139,7 +139,7 @@ def test_a_fast_pair_takes_the_base_endpoint_automatically() -> None:
     base endpoint prices the row — and the run's report records it as
     rule-resolved rather than silently."""
     selected, refused, notices, _ = refresh.listed_rows(
-        GLM, _fast_payload(["fireworks", "fireworks/fast"]), None, {}, {}, NOW, model_id=GLM)
+        GLM, _fast_payload(["fireworks", "fireworks/fast"]), None, {}, {}, NOW)
     assert refused == {}
     assert selected["Fireworks"].tag == "fireworks"
     assert selected["Fireworks"].rates == BASE_RATES
@@ -154,7 +154,7 @@ def test_the_base_is_taken_even_when_the_fast_tier_is_cheaper() -> None:
         _endpoint("Fireworks", BASE_RATES, tag="fireworks"),
         _endpoint("Fireworks", cheap_fast, tag="fireworks/fast"),
     ]}}
-    selected, refused, _, _ = refresh.listed_rows(GLM, payload, None, {}, {}, NOW, model_id=GLM)
+    selected, refused, _, _ = refresh.listed_rows(GLM, payload, None, {}, {}, NOW)
     assert refused == {}
     assert selected["Fireworks"].rates == BASE_RATES
 
@@ -170,7 +170,7 @@ def test_any_other_multi_price_shape_is_still_refused(tags: list[str]) -> None:
     beside a quantization, a third price beside a fast pair, two
     non-fast tags — so it keeps refusing, as does every shape whose
     endpoints are several offerings rather than variants of one."""
-    selected, refused, _, _ = refresh.listed_rows(GLM, _fast_payload(tags), None, {}, {}, NOW, model_id=GLM)
+    selected, refused, _, _ = refresh.listed_rows(GLM, _fast_payload(tags), None, {}, {}, NOW)
     assert selected == {}
     assert set(refused) == {"Fireworks"}
     assert "resolve it in openrouter.models" in refused["Fireworks"]
@@ -181,7 +181,7 @@ def test_an_explicit_pin_beats_the_bare_namespace_rule() -> None:
     fast endpoint, and no rule-resolved line is reported."""
     selected, refused, notices, _ = refresh.listed_rows(
         GLM, _fast_payload(["fireworks", "fireworks/fast"]), None,
-        {"Fireworks": {"tag": "fireworks/fast", "why": "fixture"}}, {}, NOW, model_id=GLM)
+        {"Fireworks": {"tag": "fireworks/fast", "why": "fixture"}}, {}, NOW)
     assert refused == {}
     assert selected["Fireworks"].tag == "fireworks/fast"
     assert not any("rule-resolved" in notice for notice in notices)
@@ -193,7 +193,7 @@ def test_a_cheapest_pin_on_a_fast_pair_still_refuses() -> None:
     are not identical."""
     selected, refused, _, _ = refresh.listed_rows(
         GLM, _fast_payload(["fireworks", "fireworks/fast"]), None,
-        {"Fireworks": {"select": "cheapest", "why": "fixture"}}, {}, NOW, model_id=GLM)
+        {"Fireworks": {"select": "cheapest", "why": "fixture"}}, {}, NOW)
     assert selected == {}
     assert set(refused) == {"Fireworks"}
     assert "identical" in refused["Fireworks"]
@@ -206,7 +206,7 @@ def test_an_untagged_endpoint_is_never_a_fast_pair_base() -> None:
     untagged = _endpoint("Fireworks", BASE_RATES)
     untagged["tag"] = ""
     payload = {"data": {"endpoints": [untagged, _endpoint("Fireworks", FAST_RATES, tag="/fast")]}}
-    selected, refused, _, _ = refresh.listed_rows(GLM, payload, None, {}, {}, NOW, model_id=GLM)
+    selected, refused, _, _ = refresh.listed_rows(GLM, payload, None, {}, {}, NOW)
     assert selected == {}
     assert set(refused) == {"Fireworks"}
     assert "resolve it in openrouter.models" in refused["Fireworks"]
@@ -502,7 +502,7 @@ def test_a_recorded_ignore_ignores_only_its_named_fields(tmp_path, capsys, field
                  id="endpoints-not-a-list"),
     pytest.param(lambda p: p.clear(), id="no-data"),
     pytest.param(lambda p: p["data"].update(endpoints=[]) or p["data"].pop("id"), id="no-endpoints-no-id"),
-    pytest.param(lambda p: p["data"].update(endpoints=[], id="z-ai/other"), id="no-endpoints-other-id"),
+    pytest.param(lambda p: p["data"].update(endpoints=[], id=""), id="no-endpoints-empty-id"),
     pytest.param(lambda p: p["data"].update(endpoints=[], id=7), id="no-endpoints-non-string-id"),
     pytest.param(lambda p: p["data"]["endpoints"][0].pop("pricing"),
                  id="endpoint-without-pricing"),
@@ -533,11 +533,11 @@ def test_an_unrecognised_response_shape_is_refused(tmp_path, capsys, damage):
     _refused(run, capsys, GLM)
 
 
-def test_no_endpoints_echoing_the_model_is_unserved_not_refused(tmp_path, capsys):
-    """An empty list echoing the requested id says no host serves it: a notice, rows kept, no
-    host vanished. Without that echo it is a broken fetch's shape: refused (the table above)."""
+@pytest.mark.parametrize("named", [True, "z-ai/glm-successor"], ids=["requested-id", "alias-id"])
+def test_no_endpoints_naming_a_model_is_unserved_not_refused(tmp_path, capsys, named):
+    """An empty list naming a model, the requested one or an alias, says no host serves it: rows kept, no host vanished; naming none is refused (above)."""
     run = Run(tmp_path)
-    model_id, before = run.empty(GLM), run.snapshot()
+    model_id, before = run.empty(GLM, named), run.snapshot()
     rc, out, err = run(capsys)
     assert rc == 0 and not err and run.snapshot() == before and "vanished" not in out
     assert out.splitlines()[-2:] == ["notices:", "  OpenRouter lists it, but no endpoint serves it; "

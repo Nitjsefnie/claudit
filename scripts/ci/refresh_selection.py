@@ -119,8 +119,7 @@ def _listing(endpoint: object, where: str, at: datetime,
 
 
 def listed_rows(model: str, payload: object, region: str | None, resolutions: dict,
-                stored: dict[str, dict], at: datetime, notices: list[str] | None = None,
-                *, model_id: str
+                stored: dict[str, dict], at: datetime, notices: list[str] | None = None
                 ) -> tuple[dict[str, Listing], dict[str, str], list[str],
                            dict[str, str]]:
     """Return listings, refusals, notices and deliberately untracked hosts.
@@ -138,7 +137,7 @@ def listed_rows(model: str, payload: object, region: str | None, resolutions: di
     """
     rows, refused, untracked = {}, {}, {}
     notices = [] if notices is None else notices
-    for host, endpoints in _by_host(model, model_id, payload).items():
+    for host, endpoints in _by_host(model, payload).items():
         try:
             chosen = _host_row(
                 f"{model} via {host}", endpoints, region,
@@ -156,10 +155,9 @@ def listed_rows(model: str, payload: object, region: str | None, resolutions: di
     return rows, refused, notices, untracked
 
 
-def _by_host(model: str, model_id: str,
-             payload: object) -> dict[str, list[tuple[int, object]]]:
+def _by_host(model: str, payload: object) -> dict[str, list[tuple[int, object]]]:
     by_host: dict[str, list[tuple[int, object]]] = {}
-    for i, endpoint in enumerate(listed_endpoints(model, model_id, payload)):
+    for i, endpoint in enumerate(listed_endpoints(model, payload)):
         host = endpoint.get("provider_name") if isinstance(endpoint, dict) else None
         if not isinstance(host, str):
             raise RefreshError(f"{model} endpoint {i}: names no provider")

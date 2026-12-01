@@ -33,8 +33,8 @@ These refuse the host or model they concern, which appends nothing:
   record is priced by the entry default and it starts as the listed top-level
   price; otherwise that price is a window price and the next fetch outside
   every window starts the row;
-- an empty endpoint list without the model's id, or none in the region;
-  with its id it is unserved: a notice, rows kept. A model gone from
+- an empty endpoint list naming no model id, or none in the region;
+  naming any id it is unserved: a notice, rows kept. A model gone from
   /api/v1/models is a delisting: skipped, row kept. A readable catalog
   overrides recorded delistings; an unreadable one uses them.
 
@@ -198,7 +198,7 @@ def _listed_model(context: RefreshContext, model: str, source: dict, payload: ob
     rows, refused, notices, untracked = listed_rows(
         model, payload, context.region, source.get("resolve", {}),
         {host: effective_rates(_occurrences(history, f"{model} via {host}")[-1])
-         for host, history in hosts.items()}, context.at, notices, model_id=source["id"])
+         for host, history in hosts.items()}, context.at, notices)
     return ListedModel(payload, rows, refused, notices, untracked)
 
 

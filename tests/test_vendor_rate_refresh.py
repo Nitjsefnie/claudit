@@ -199,7 +199,7 @@ def test_only_exact_text_output_models_reach_vendor_selection() -> None:
     ("Other", "-1", "-1", None, "refused"), ("Router", "-1", "0.2", None, "refused"),
     ("Router", "0.1", "-1", None, "refused"), ("Router", -1, -1, None, "refused"),
     (*_LISTED, "openai/gpt-5.2-chat", "unserved"),  # the live shape: priced, listed, unserved
-    (*_LISTED, "openai/gpt-5.2", "refused"), (*_LISTED, ["openai/gpt-5.2-chat"], "refused")])
+    (*_LISTED, "openai/gpt-5.2", "unserved"), (*_LISTED, ["openai/gpt-5.2-chat"], "refused"), (*_LISTED, "", "refused")])
 def test_an_empty_endpoints_answer_is_a_notice_only_for_a_router_or_an_unserved_model(tokenizer, prompt, completion, echo, outcome):
     model_id = "openai/gpt-5.2-chat"
     catalog = _catalog(model_id)
