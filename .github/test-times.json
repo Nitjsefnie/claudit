@@ -342,7 +342,8 @@
       ],
       "tests/test_human_format_js.py": [
         3.12,
-        4.7
+        4.7,
+        6.0
       ],
       "tests/test_ingest.py": [
         0.0
@@ -5978,7 +5979,8 @@
       ],
       "tests/test_human_format_js.py": [
         4.39,
-        3.21
+        3.21,
+        6.38
       ],
       "tests/test_ingest.py": [
         0.0
@@ -6239,7 +6241,8 @@
         1.03
       ],
       "tests/test_perturbed_leg_bench.py": [
-        0.28
+        0.28,
+        3.07
       ],
       "tests/test_perturbed_leg_combine.py": [
         2.83,
@@ -7441,7 +7444,8 @@
       "tests/test_pricing_vendor.py": [
         0.96,
         3.08,
-        4.17
+        4.17,
+        9.11
       ],
       "tests/test_pricing_vendor_2.py": [
         0.09
