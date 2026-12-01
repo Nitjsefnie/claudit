@@ -10,6 +10,8 @@
     "anthropic/claude-opus-4",
     "anthropic/claude-sonnet-4",
     "baidu/ernie-5.5-flash-preview",
+    "google/gemini-2.5-flash",
+    "google/gemini-2.5-pro",
     "minimax/minimax-01",
     "minimax/minimax-m1",
     "minimax/minimax-m2",
@@ -38,8 +40,7 @@
   ],
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; skipped: openai/gpt-5.2-chat",
-    "alternating price: deepseek-v4-pro via Baidu: the listed rates equal the entry from 2026-11-25T12:31:07Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: kimi-k3-1-pro via Morph: the listed rates equal the entry from 2026-11-24T13:01:19Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gpt-oss-120b via PrimeIntellect: the listed rates equal the entry from 2026-12-01T10:35:51Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -72,10 +73,8 @@
     "deepseek-v4-pro-0813 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "deepseek-v4-pro-0813 via Parasail: rule-resolved (unique quantization): took the fp8 endpoint 'parasail/fp8' over service tiers",
     "deepseek-v4-pro-0813 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
-    "delisted from OpenRouter's catalog; row kept, not fetched: claude-3-5-haiku- (anthropic/claude-3-5-haiku), claude-3-5-sonnet- (anthropic/claude-3-5-sonnet), claude-3-7-sonnet- (anthropic/claude-3-7-sonnet), claude-3-haiku- (anthropic/claude-3-haiku), claude-3-opus- (anthropic/claude-3-opus), claude-mythos-5 (anthropic/claude-mythos-5), claude-mythos-5-1 (anthropic/claude-mythos-5-1), claude-opus-4 (anthropic/claude-opus-4), claude-sonnet-4 (anthropic/claude-sonnet-4), ernie-5-5-flash-preview (baidu/ernie-5.5-flash-preview), gpt-3-5-turbo (openai/gpt-3.5-turbo), gpt-3-5-turbo-instruct (openai/gpt-3.5-turbo-instruct), gpt-4-turbo (openai/gpt-4-turbo), kimi-k2 (moonshotai/kimi-k2), kimi-k2-thinking (moonshotai/kimi-k2-thinking), mimo-v2-5 (xiaomi/mimo-v2.5), mimo-v2-5-pro (xiaomi/mimo-v2.5-pro), minimax-01 (minimax/minimax-01), minimax-m1 (minimax/minimax-m1), minimax-m2 (minimax/minimax-m2), minimax-m2-1 (minimax/minimax-m2.1), minimax-m2-her (minimax/minimax-m2-her), nemotron-3-5-content-safety (nvidia/nemotron-3.5-content-safety), nex-n2-5-mini (nex-agi/nex-n2.5-mini), nex-n2-5-pro (nex-agi/nex-n2.5-pro), nex-n2-6 (nex-agi/nex-n2.6), o1 (openai/o1), o1-pro (openai/o1-pro), o3-mini (openai/o3-mini), o3-mini-high (openai/o3-mini-high), o4-mini (openai/o4-mini), o4-mini-high (openai/o4-mini-high), qwen3-235b-a22b-thinking-2507 (qwen/qwen3-235b-a22b-thinking-2507), solar-pro-3 (upstage/solar-pro-3), stealth/space-bunny-alpha (stealth/space-bunny-alpha)",
-    "gemini-2-5-flash via Google AI Studio (endpoint 0): pricing image '0.00000015' is not modelled; the host was left untouched",
+    "delisted from OpenRouter's catalog; row kept, not fetched: claude-3-5-haiku- (anthropic/claude-3-5-haiku), claude-3-5-sonnet- (anthropic/claude-3-5-sonnet), claude-3-7-sonnet- (anthropic/claude-3-7-sonnet), claude-3-haiku- (anthropic/claude-3-haiku), claude-3-opus- (anthropic/claude-3-opus), claude-mythos-5 (anthropic/claude-mythos-5), claude-mythos-5-1 (anthropic/claude-mythos-5-1), claude-opus-4 (anthropic/claude-opus-4), claude-sonnet-4 (anthropic/claude-sonnet-4), ernie-5-5-flash-preview (baidu/ernie-5.5-flash-preview), gemini-2-5-flash (google/gemini-2.5-flash), gemini-2-5-pro (google/gemini-2.5-pro), gpt-3-5-turbo (openai/gpt-3.5-turbo), gpt-3-5-turbo-instruct (openai/gpt-3.5-turbo-instruct), gpt-4-turbo (openai/gpt-4-turbo), kimi-k2 (moonshotai/kimi-k2), kimi-k2-thinking (moonshotai/kimi-k2-thinking), mimo-v2-5 (xiaomi/mimo-v2.5), mimo-v2-5-pro (xiaomi/mimo-v2.5-pro), minimax-01 (minimax/minimax-01), minimax-m1 (minimax/minimax-m1), minimax-m2 (minimax/minimax-m2), minimax-m2-1 (minimax/minimax-m2.1), minimax-m2-her (minimax/minimax-m2-her), nemotron-3-5-content-safety (nvidia/nemotron-3.5-content-safety), nex-n2-5-mini (nex-agi/nex-n2.5-mini), nex-n2-5-pro (nex-agi/nex-n2.5-pro), nex-n2-6 (nex-agi/nex-n2.6), o1 (openai/o1), o1-pro (openai/o1-pro), o3-mini (openai/o3-mini), o3-mini-high (openai/o3-mini-high), o4-mini (openai/o4-mini), o4-mini-high (openai/o4-mini-high), qwen3-235b-a22b-thinking-2507 (qwen/qwen3-235b-a22b-thinking-2507), solar-pro-3 (upstage/solar-pro-3), stealth/space-bunny-alpha (stealth/space-bunny-alpha)",
     "gemini-2-5-flash-lite via Google AI Studio (endpoint 0): pricing image '0.00000005' is not modelled; the host was left untouched",
-    "gemini-2-5-pro via Google AI Studio (endpoint 0): pricing image '0.000000625' is not modelled; the host was left untouched",
     "gemini-2-5-pro-preview via Google AI Studio (endpoint 0): pricing image '0.000000625' is not modelled; the host was left untouched",
     "gemini-3-1-flash-lite via Google (endpoint 0): pricing image '0.000000125' is not modelled; the host was left untouched",
     "gemini-3-1-flash-lite via Google AI Studio (endpoint 1): pricing image '0.000000125' is not modelled; the host was left untouched",
@@ -95,10 +94,10 @@
     "gemini-3-8-flash via Google AI Studio (endpoint 0): pricing image '0.000000375' is not modelled; the host was left untouched",
     "gemini-3-flash-preview via Google (endpoint 0): pricing image '0.00000025' is not modelled; the host was left untouched",
     "gemini-3-flash-preview via Google AI Studio (endpoint 1): pricing image '0.00000025' is not modelled; the host was left untouched",
-    "gemini-4-argon via Google (endpoint 1): pricing image '0.000002' is not modelled; the host was left untouched",
-    "gemini-4-argon via Google AI Studio (endpoint 0): pricing image '0.000001' is not modelled; the host was left untouched",
-    "gemini-4-carbon via Google (endpoint 1): pricing image '0.000002' is not modelled; the host was left untouched",
-    "gemini-4-carbon via Google AI Studio (endpoint 0): pricing image '0.000001' is not modelled; the host was left untouched",
+    "gemini-4-argon via Google (endpoint 1): pricing image '0.000004' is not modelled; the host was left untouched",
+    "gemini-4-argon via Google AI Studio (endpoint 0): pricing image '0.000002' is not modelled; the host was left untouched",
+    "gemini-4-carbon via Google (endpoint 1): pricing image '0.000004' is not modelled; the host was left untouched",
+    "gemini-4-carbon via Google AI Studio (endpoint 0): pricing image '0.000002' is not modelled; the host was left untouched",
     "gemini-4-hydrogen via Google (endpoint 1): pricing image '0.0000015' is not modelled; the host was left untouched",
     "gemini-4-hydrogen via Google AI Studio (endpoint 0): pricing image '0.00000075' is not modelled; the host was left untouched",
     "gemini-4-neon via Google (endpoint 2): pricing image '0.000003' is not modelled; the host was left untouched",
@@ -281,10 +280,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-mini4 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-pro via Baidu; the host was sampled",
-    "the listing lags the listed-pricing log for kimi-k3-1-pro via Morph; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-8-27b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for gpt-oss-120b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -402,9 +398,6 @@
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
-    },
-    "deepseek-v4-pro": {
-      "Baidu": "listing lags log"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
@@ -588,7 +581,8 @@
     },
     "gpt-oss-120b": {
       "Amazon Bedrock": "2 endpoints at one current price",
-      "BaseTen": "2 endpoints at one current price"
+      "BaseTen": "2 endpoints at one current price",
+      "PrimeIntellect": "listing lags log"
     },
     "gpt-oss-20b": {
       "Amazon Bedrock": "2 endpoints at one current price"
@@ -604,17 +598,13 @@
       "InferenceNet": "2 endpoints at one current price"
     },
     "kimi-k3-1-pro": {
-      "InferenceNet": "2 endpoints at one current price",
-      "Morph": "listing lags log"
+      "InferenceNet": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
       "InferenceNet": "2 endpoints at one current price"
     },
     "qwen-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-5-9b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
@@ -633,9 +623,6 @@
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-8-27b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen4-max": {
       "Alibaba": "log series count mismatch"
@@ -810,8 +797,7 @@
       "Morph",
       "OpenInference",
       "Phala",
-      "PrimeIntellect",
-      "Tenstorrent"
+      "PrimeIntellect"
     ],
     "glm-5-3-flash": [
       "AtlasCloud",
