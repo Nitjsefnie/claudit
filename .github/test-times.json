@@ -2866,7 +2866,8 @@
         1.71
       ],
       "tests/test_perf_panel_wiring.py": [
-        0.38
+        0.38,
+        1.5
       ],
       "tests/test_perf_region_js.py": [
         0.61
@@ -4280,7 +4281,8 @@
       "tests/test_suite_cost_pricing_growth.py": [
         5.64,
         7.62,
-        3.85
+        3.85,
+        2.8
       ],
       "tests/test_suite_ratchet.py": [
         0.33
