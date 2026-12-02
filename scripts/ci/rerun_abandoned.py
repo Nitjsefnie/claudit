@@ -2,7 +2,7 @@
 """Re-run the failed jobs of a ci gate run whose only failures never got a runner.
 
 A hosted-runner shortage ends a job `cancelled` with no runner and no steps,
-and the aggregate folds it red. rerun-abandoned.yml runs this on each ci gate run.
+and the aggregate folds it red. rerun-abandoned.yml runs it on failed runs.
 """
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ def decide(run, jobs, newest):
         (attempt >= MAX_ATTEMPTS, f'attempt {attempt} is not below the cap of {MAX_ATTEMPTS}'),
         (any(job.get('run_attempt') != attempt for job in jobs), f'the jobs read are not attempt {attempt}, the latest'),
         # A PR run's group cancels the newer run; on a push, the per-ref leg groups
-        # keep one pending run, so its legs would displace the newer run's queued legs.
+        # keep one pending run, so its legs can displace the newer run's queued legs.
         (not newest, 'a newer ci gate run exists for this branch and event'),
         (not any(map(abandoned, jobs)), 'no job was cancelled before it got a runner'),
         (bool(others), 'jobs failed after getting a runner: ' + ', '.join(others)),
