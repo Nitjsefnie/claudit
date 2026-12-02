@@ -112,7 +112,8 @@
         3.45,
         2.29,
         4.87,
-        6.46
+        6.46,
+        8.21
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.1
@@ -179,7 +180,8 @@
         7.72
       ],
       "tests/test_ci_thresholds_reparse.py": [
-        1.19
+        1.19,
+        2.23
       ],
       "tests/test_ci_workflows.py": [
         0.88
@@ -794,7 +796,8 @@
         2.48
       ],
       "tests/test_r2.py": [
-        0.52
+        0.52,
+        1.57
       ],
       "tests/test_r2_client.py": [
         0.31
@@ -1549,7 +1552,8 @@
         0.0
       ],
       "tests/test_js_min.py": [
-        0.63
+        0.63,
+        2.42
       ],
       "tests/test_js_toolchain.py": [
         0.17
@@ -4409,7 +4413,8 @@
       ],
       "tests/test_workflow_push_retry.py": [
         2.68,
-        3.69
+        3.69,
+        5.4
       ],
       "tests/test_workflow_pytest_options.py": [
         0.11
@@ -4729,7 +4734,8 @@
         0.0
       ],
       "tests/test_dims_api_parity.py": [
-        0.58
+        0.58,
+        1.62
       ],
       "tests/test_dims_migration.py": [
         1.92,
@@ -4867,7 +4873,8 @@
       "tests/test_ingest_more.py": [
         10.54,
         5.72,
-        14.16
+        14.16,
+        18.92
       ],
       "tests/test_ingest_pipeline.py": [
         3.4,
@@ -4909,7 +4916,8 @@
         0.01
       ],
       "tests/test_lane_rekey_rollups.py": [
-        0.65
+        0.65,
+        2.26
       ],
       "tests/test_latency_read_canonical.py": [
         1.29
@@ -4980,7 +4988,8 @@
         0.43
       ],
       "tests/test_panel_layout_js.py": [
-        0.84
+        0.84,
+        2.13
       ],
       "tests/test_panel_layout_rules_js.py": [
         3.79,
@@ -6937,7 +6946,8 @@
       "tests/test_ci_thresholds_removed.py": [
         9.92,
         7.36,
-        5.49
+        5.49,
+        14.03
       ],
       "tests/test_ci_thresholds_reparse.py": [
         1.54
@@ -7052,7 +7062,8 @@
       "tests/test_env_prefix.py": [
         14.94,
         10.96,
-        26.02
+        26.02,
+        42.59
       ],
       "tests/test_env_prefix_scripts.py": [
         0.64,
@@ -7402,7 +7413,8 @@
       "tests/test_pricing_compact.py": [
         2.41,
         3.67,
-        6.45
+        6.45,
+        16.33
       ],
       "tests/test_pricing_compact_shape.py": [
         4.5,
