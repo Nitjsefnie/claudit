@@ -2,8 +2,7 @@
 """Re-run the failed jobs of a ci gate run whose only failures never got a runner.
 
 A hosted-runner shortage ends a job `cancelled` with no runner and no steps,
-and the aggregate's fold then reads it as a failed leg. `decide` admits only
-that shape; rerun-abandoned.yml runs this on every completed ci gate run.
+and the aggregate folds it red. rerun-abandoned.yml runs this on each ci gate run.
 """
 from __future__ import annotations
 
@@ -42,7 +41,8 @@ def decide(run, jobs, newest):
         (run.get('conclusion') != 'failure', f"the run concluded {run.get('conclusion')}, not failure"),
         (attempt >= MAX_ATTEMPTS, f'attempt {attempt} is not below the cap of {MAX_ATTEMPTS}'),
         (any(job.get('run_attempt') != attempt for job in jobs), f'the jobs read are not attempt {attempt}, the latest'),
-        # Its concurrency group would cancel the newer run of the same pull request.
+        # A PR run's group cancels the newer run; on a push, the per-ref leg groups
+        # keep one pending run, so its legs would displace the newer run's queued legs.
         (not newest, 'a newer ci gate run exists for this branch and event'),
         (not any(map(abandoned, jobs)), 'no job was cancelled before it got a runner'),
         (bool(others), 'jobs failed after getting a runner: ' + ', '.join(others)),
@@ -66,7 +66,7 @@ def _values(text):
 def _read(path, paginate=False):
     command = [RETRY, *BOUND, 'gh', 'api', *(['--paginate'] if paginate else []),
                '-H', 'Cache-Control: no-cache', path]
-    return _values(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+    return _values(subprocess.run(command, stdout=subprocess.PIPE, text=True, check=True).stdout)
 
 
 def main(environ):
