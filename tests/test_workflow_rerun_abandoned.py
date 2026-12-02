@@ -77,7 +77,8 @@ def test_only_runs_whose_failures_never_got_a_runner_are_re_run(run, jobs, newes
 def test_the_trigger_and_the_fold_step_name_what_ci_gate_runs():
     workflow = load_workflow(WORKFLOWS / "rerun-abandoned.yml")
     assert workflow["on"] == {"workflow_run": {"workflows": [GATE["name"]], "types": ["completed"]}}
-    assert GATE["jobs"]["aggregate"]["steps"][-1]["name"] == rerun.FOLD_STEP
+    aggregate = GATE["jobs"][rerun.AGGREGATE_JOB]  # the job id is its check name only while it has no `name:`
+    assert aggregate["steps"][-1]["name"] == rerun.FOLD_STEP and "name" not in aggregate
     job, = workflow["jobs"].values()
     assert (workflow["permissions"], job["permissions"]) == ({}, {"actions": "write", "contents": "read"})
     assert job["if"] == "github.event.workflow_run.conclusion == 'failure'"
