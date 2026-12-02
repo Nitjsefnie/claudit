@@ -42,8 +42,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: google/gemini-2.5-pro-preview, openai/gpt-5.2-chat",
-    "alternating price: gemma-4-26b-a4b-it via PrimeIntellect: the listed rates equal the entry from 2026-11-27T19:25:48Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-11-26T18:25:54Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: deepseek-v4-pro via Baidu: the listed rates equal the entry from 2026-11-26T21:45:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -246,6 +245,7 @@
     "qwen3-7-plus via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-8-27b via Nebius: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "qwen3-8-27b via PrimeIntellect: rule-resolved (unique quantization): took the fp8 endpoint 'primeintellect/fp8' over service tiers",
+    "qwen3-8-27b via Tenstorrent: rule-resolved (unique quantization): took the fp8 endpoint 'tenstorrent/fp8' over service tiers",
     "qwen3-8-flash via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-8-max-0902 via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-coder-flash via Alibaba (endpoint 0): 2 long-context bands are not modelled; the host was left untouched",
@@ -281,13 +281,12 @@
     "tag 'particle-ai/us/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Particle AI",
     "tag 'primeintellect/fast' names neither a known region nor a quantization: gemma-4-26b-a4b-it via PrimeIntellect, inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect",
     "tag 'primeintellect/flex' names neither a known region nor a quantization: gemma-4-26b-a4b-it via PrimeIntellect, inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect",
+    "tag 'tenstorrent/fast' names neither a known region nor a quantization: qwen3-8-27b via Tenstorrent",
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-mini4 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for gpt-oss-120b via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for deepseek-v4-flash-0731 via Wafer; the host was sampled",
+    "the listing lags the listed-pricing log for deepseek-v4-pro via Baidu; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -404,17 +403,15 @@
     "deepseek-v4-flash-0731": {
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints selected",
-      "Sail Research": "2 endpoints at one current price"
+      "Sail Research": "2 endpoints at one current price",
+      "Wafer": "listing lags log"
+    },
+    "deepseek-v4-pro": {
+      "Baidu": "listing lags log"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
       "DeepSeek": "endpoint schedule"
-    },
-    "gemma-4-26b-a4b-it": {
-      "PrimeIntellect": "listing lags log"
-    },
-    "gemma-4-31b-it": {
-      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -594,12 +591,10 @@
     },
     "gpt-oss-120b": {
       "Amazon Bedrock": "2 endpoints at one current price",
-      "BaseTen": "2 endpoints at one current price",
-      "PrimeIntellect": "listing lags log"
+      "BaseTen": "2 endpoints at one current price"
     },
     "gpt-oss-20b": {
-      "Amazon Bedrock": "2 endpoints at one current price",
-      "PrimeIntellect": "listing lags log"
+      "Amazon Bedrock": "2 endpoints at one current price"
     },
     "hy3": {
       "Tencent": "endpoint schedule"
@@ -638,9 +633,6 @@
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-8-27b": {
-      "Tenstorrent": "log series count mismatch"
     },
     "qwen4-max": {
       "Alibaba": "log series count mismatch"
@@ -696,6 +688,7 @@
       "Decart",
       "DekaLLM",
       "GMICloud",
+      "Krea",
       "Novita",
       "OpenInference",
       "Particle AI",
@@ -819,12 +812,12 @@
       "DekaLLM",
       "GMICloud",
       "Io Net",
+      "Krea",
       "Morph",
       "Novita",
       "OpenInference",
       "Phala",
-      "PrimeIntellect",
-      "Tenstorrent"
+      "PrimeIntellect"
     ],
     "glm-5-3-flash": [
       "AtlasCloud",
