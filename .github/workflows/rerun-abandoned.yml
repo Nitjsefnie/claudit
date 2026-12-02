@@ -1,0 +1,34 @@
+name: rerun abandoned
+
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers]
+    # Runs only the default branch's script; run ids reach it through env.
+    workflows: [ci gate]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: rerun-abandoned-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Re-run the jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLAUDIT_REPO: ${{ github.repository }}
+          CLAUDIT_RUN_ID: ${{ github.event.workflow_run.id }}
+          CLAUDIT_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: python3 scripts/ci/rerun_abandoned.py
