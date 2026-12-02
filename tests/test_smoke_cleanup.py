@@ -1,35 +1,14 @@
 """Smoke scratch databases are cleaned up after failed provisioning."""
 from __future__ import annotations
 
-import importlib.util
 import sys
 from contextlib import closing
-from pathlib import Path
 
 import psycopg
 import pytest
 
+from scripts.ci import smoke as ci_smoke
 from tests import scratch_db
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load():
-    """Import scripts/ci/smoke.py by path.
-
-    scripts/ci is not a package and deliberately has no __init__.py — it
-    holds standalone CI entry points, not an importable library.
-    """
-    path = REPO_ROOT / "scripts" / "ci" / "smoke.py"
-    spec = importlib.util.spec_from_file_location("ci_smoke", path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["ci_smoke"] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-ci_smoke = _load()
 
 
 def _exists(name: str) -> bool:

@@ -16,29 +16,7 @@ test_ci_gate_modules.py, beside the aggregate fold.
 """
 from __future__ import annotations
 
-import importlib.util
-import sys
-from pathlib import Path
-
-REPO_ROOT = Path(__file__).resolve().parents[1]
-
-
-def _load(name):
-    """Import scripts/ci/<name>.py by path.
-
-    scripts/ci is not a package and deliberately has no __init__.py — it
-    holds standalone CI entry points, not an importable library.
-    """
-    path = REPO_ROOT / "scripts" / "ci" / f"{name}.py"
-    spec = importlib.util.spec_from_file_location(name, path)
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-classify = _load("classify_changes")
+from scripts.ci import classify_changes as classify
 
 # The runs-list URL segment the classifier reads on a push, and the SHAs
 # the scenarios below arrange newest-first in it: BASE_SHA is the last
