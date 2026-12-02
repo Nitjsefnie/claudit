@@ -179,7 +179,8 @@
         7.72
       ],
       "tests/test_ci_thresholds_reparse.py": [
-        1.19
+        1.19,
+        2.23
       ],
       "tests/test_ci_workflows.py": [
         0.88
@@ -1549,7 +1550,8 @@
         0.0
       ],
       "tests/test_js_min.py": [
-        0.63
+        0.63,
+        2.42
       ],
       "tests/test_js_toolchain.py": [
         0.17
@@ -6937,7 +6939,8 @@
       "tests/test_ci_thresholds_removed.py": [
         9.92,
         7.36,
-        5.49
+        5.49,
+        14.03
       ],
       "tests/test_ci_thresholds_reparse.py": [
         1.54
@@ -7052,7 +7055,8 @@
       "tests/test_env_prefix.py": [
         14.94,
         10.96,
-        26.02
+        26.02,
+        42.59
       ],
       "tests/test_env_prefix_scripts.py": [
         0.64,
@@ -7402,7 +7406,8 @@
       "tests/test_pricing_compact.py": [
         2.41,
         3.67,
-        6.45
+        6.45,
+        16.33
       ],
       "tests/test_pricing_compact_shape.py": [
         4.5,
