@@ -31,12 +31,11 @@ check still reports. The invariants pinned here:
 """
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 
 import yaml
 
+from scripts.ci import aggregate_gate, classify_changes
 from tests.workflow_checks import retry_helper_writers
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,17 +65,6 @@ def _load(path):
 
 def _ci_gate():
     return _load(CI_GATE)
-
-
-def _aggregate_module():
-    spec = importlib.util.spec_from_file_location(
-        "aggregate_gate_shape",
-        ROOT / "scripts" / "ci" / "aggregate_gate.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["aggregate_gate_shape"] = module
-    spec.loader.exec_module(module)
-    return module
 
 
 def _tests_workflow():
@@ -115,14 +103,7 @@ def test_aggregate_legs_match_the_modules_expected_legs():
     # Lockstep pin: the workflow's needs list and the aggregate module's
     # expected-leg tuple fail together, so adding or removing a leg
     # without the other half goes red here.
-    spec = importlib.util.spec_from_file_location(
-        "aggregate_gate_shape",
-        ROOT / "scripts" / "ci" / "aggregate_gate.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["aggregate_gate_shape"] = module
-    spec.loader.exec_module(module)
-    assert module.EXPECTED_LEGS == ("classify", *LEG_IDS)
+    assert aggregate_gate.EXPECTED_LEGS == ("classify", *LEG_IDS)
 
 
 def test_ci_gate_jobs_are_exactly_the_non_leg_jobs_plus_the_legs():
@@ -132,15 +113,8 @@ def test_ci_gate_jobs_are_exactly_the_non_leg_jobs_plus_the_legs():
     # three lists in one commit or this test goes red — a job the walk
     # mistakes for the classifier or the aggregate would otherwise read
     # as "no leg ran".
-    spec = importlib.util.spec_from_file_location(
-        "classify_changes_shape",
-        ROOT / "scripts" / "ci" / "classify_changes.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules["classify_changes_shape"] = module
-    spec.loader.exec_module(module)
     assert (set(_ci_gate()["jobs"])
-            == set(module.NON_LEG_JOBS) | set(LEG_IDS))
+            == set(classify_changes.NON_LEG_JOBS) | set(LEG_IDS))
 
 
 def test_legs_are_conditioned_on_the_narrowing_outputs():
@@ -148,13 +122,13 @@ def test_legs_are_conditioned_on_the_narrowing_outputs():
     # only the cheap legs; every other leg needs BOTH narrowing outputs
     # false. The cheap set is pinned in lockstep with the aggregate
     # module's CHEAP_LEGS, so a leg cannot change class in one place.
-    cheap = _aggregate_module().CHEAP_LEGS
+    cheap = aggregate_gate.CHEAP_LEGS
     assert set(cheap) == {"lint", "smoke"}
     # the legs a comment cannot affect additionally read the
     # comment-only output, so a comment-only change skips exactly them.
     # CodeQL is NOT among them: `// codeql[...]` / `// lgtm[...]` are
     # comment-keyed suppressions, so a comment-only diff can change it.
-    comment_skipped = _aggregate_module().COMMENT_ONLY_SKIPPED
+    comment_skipped = aggregate_gate.COMMENT_ONLY_SKIPPED
     assert set(comment_skipped) == {"test-data", "panel-layout"}
     doc = _ci_gate()
     for leg in REUSABLE_LEG_IDS:
@@ -174,13 +148,12 @@ def test_aggregate_module_names_the_same_cheap_legs_the_workflow_runs():
     # The fold accepts a skipped leg under data_only only OUTSIDE the
     # cheap set, and the workflow runs the cheap set under data_only —
     # the same tuple, so the two files cannot disagree silently.
-    module = _aggregate_module()
-    assert module.CHEAP_LEGS == frozenset({"lint", "smoke"})
+    assert aggregate_gate.CHEAP_LEGS == frozenset({"lint", "smoke"})
     doc = _ci_gate()
     for leg in REUSABLE_LEG_IDS:
         gate = doc["jobs"][leg].get("if") or ""
         runs_under_data_only = "data_only" not in gate
-        assert runs_under_data_only == (leg in module.CHEAP_LEGS), leg
+        assert runs_under_data_only == (leg in aggregate_gate.CHEAP_LEGS), leg
 
 
 def test_master_push_runs_get_a_per_sha_concurrency_group():
