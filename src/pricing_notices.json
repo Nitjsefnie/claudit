@@ -41,7 +41,6 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: google/gemini-2.5-pro-preview, openai/gpt-5.2-chat",
-    "alternating price: gemma-4-26b-a4b-it via PrimeIntellect: the listed rates equal the entry from 2026-11-25T17:35:56Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -282,7 +281,10 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-mini4 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for deepseek-v4-pro-0813 via Wafer; the host was sampled",
+    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -403,9 +405,10 @@
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
-      "DeepSeek": "endpoint schedule"
+      "DeepSeek": "endpoint schedule",
+      "Wafer": "listing lags log"
     },
-    "gemma-4-26b-a4b-it": {
+    "gemma-4-31b-it": {
       "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
@@ -611,11 +614,17 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-6-35b-a3b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
