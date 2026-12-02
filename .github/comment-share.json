@@ -1068,8 +1068,8 @@
     8534
   ],
   "tests/test_ci_gate_modules.py": [
-    3360,
-    19246
+    3210,
+    18769
   ],
   "tests/test_ci_gate_output_wiring.py": [
     7826,
@@ -1539,13 +1539,9 @@
     1986,
     5186
   ],
-  "tests/test_smoke_cleanup.py": [
-    358,
-    2049
-  ],
   "tests/test_smoke_client.py": [
-    765,
-    2118
+    552,
+    1563
   ],
   "tests/test_smoke_server_env.py": [
     888,
