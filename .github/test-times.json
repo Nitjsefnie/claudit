@@ -1125,6 +1125,9 @@
       "tests/test_workflow_release_target.py": [
         0.69
       ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        7.25
+      ],
       "tests/test_workflow_retried_reads.py": [
         6.1,
         4.36,
@@ -1298,7 +1301,8 @@
       ],
       "tests/test_ci_threshold_base.py": [
         1.83,
-        4.08
+        4.08,
+        5.96
       ],
       "tests/test_ci_thresholds.py": [
         0.28
@@ -2275,6 +2279,9 @@
       ],
       "tests/test_workflow_release_target.py": [
         0.47
+      ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        5.92
       ],
       "tests/test_workflow_retried_reads.py": [
         4.87,
@@ -3364,6 +3371,9 @@
       "tests/test_workflow_release_target.py": [
         0.54
       ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        4.75
+      ],
       "tests/test_workflow_retried_reads.py": [
         2.37
       ],
@@ -4437,6 +4447,9 @@
       "tests/test_workflow_release_target.py": [
         0.34
       ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        4.67
+      ],
       "tests/test_workflow_retried_reads.py": [
         2.18
       ],
@@ -4767,7 +4780,8 @@
         0.0
       ],
       "tests/test_events.py": [
-        0.95
+        0.95,
+        1.98
       ],
       "tests/test_export_cancel.py": [
         10.33
@@ -5302,7 +5316,8 @@
       ],
       "tests/test_rate_boundary_fold_api.py": [
         1.19,
-        2.6
+        2.6,
+        5.26
       ],
       "tests/test_rate_fingerprint.py": [
         0.04
@@ -5438,7 +5453,8 @@
         0.25
       ],
       "tests/test_shutdown_budget.py": [
-        4.55
+        4.55,
+        6.04
       ],
       "tests/test_signin_perf_marker.py": [
         0.65
@@ -5637,6 +5653,9 @@
       ],
       "tests/test_workflow_release_target.py": [
         0.3
+      ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        3.13
       ],
       "tests/test_workflow_retried_reads.py": [
         2.26
@@ -6771,6 +6790,9 @@
       "tests/test_workflow_release_target.py": [
         0.16
       ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        0.02
+      ],
       "tests/test_workflow_retried_reads.py": [
         0.0
       ],
@@ -7870,6 +7892,9 @@
       ],
       "tests/test_workflow_release_target.py": [
         0.08
+      ],
+      "tests/test_workflow_rerun_abandoned.py": [
+        0.01
       ],
       "tests/test_workflow_retried_reads.py": [
         0.0
