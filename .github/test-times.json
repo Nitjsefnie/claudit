@@ -1126,7 +1126,8 @@
         0.69
       ],
       "tests/test_workflow_rerun_abandoned.py": [
-        7.25
+        7.25,
+        4.75
       ],
       "tests/test_workflow_retried_reads.py": [
         6.1,
@@ -4448,7 +4449,8 @@
         0.34
       ],
       "tests/test_workflow_rerun_abandoned.py": [
-        4.67
+        4.67,
+        2.84
       ],
       "tests/test_workflow_retried_reads.py": [
         2.18
@@ -5115,7 +5117,8 @@
         1.2
       ],
       "tests/test_perf_panel_wiring.py": [
-        0.2
+        0.2,
+        2.16
       ],
       "tests/test_perf_region_js.py": [
         0.54
