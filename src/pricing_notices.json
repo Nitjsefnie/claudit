@@ -44,8 +44,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: google/gemini-2.5-pro-preview, openai/gpt-5.2-chat",
-    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-11-27T18:15:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: qwen3-6-35b-a3b via PrimeIntellect: the listed rates equal the entry from 2026-11-29T00:50:51Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gemma-4-26b-a4b-it via PrimeIntellect: the listed rates equal the entry from 2026-11-27T19:25:48Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -183,7 +182,6 @@
     "kimi-k3-1-pro via Fireworks: rule-resolved (data region): the global data region leaves 'fireworks'; dropped 'fireworks/us'",
     "kimi-k3-1-pro via InferenceNet: rule-resolved (unique quantization): took the mxfp4 endpoint 'inference-net/mxfp4' over service tiers",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (unique quantization): took the mxfp4 endpoint 'moonshotai/mxfp4' over service tiers",
-    "kimi-k3-1-pro via Nex AGI: rule-resolved (unique quantization): took the mxfp4 endpoint 'nex-agi/mxfp4' over service tiers",
     "kimi-k3-1-pro via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "kimi-k3-1-pro via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
     "llama-4-scout via DeepInfra: 3 endpoints (deepinfra/fp8, deepinfra/fp8/flex, deepinfra/fp8/priority) at 3 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
@@ -231,8 +229,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-pro-0813 via Relace; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for mimo-v2-6-flash via Makora; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: 2 endpoints (deepinfra/fp8, deepinfra/fp8/flex) at 2 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
     "qwen3-14b via DeepInfra: 3 endpoints (deepinfra/fp8, deepinfra/fp8/flex, deepinfra/fp8/priority) at 3 different prices; resolve it in openrouter.models.<model>.resolve; the host was left untouched",
@@ -277,7 +273,6 @@
     "tag 'modal/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Modal",
     "tag 'moonshotai/highspeed' names neither a known region nor a quantization: kimi-k2-7-code via Moonshot AI, kimi-k3-1-pro via Moonshot AI",
     "tag 'morph/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Morph",
-    "tag 'nex-agi/fast' names neither a known region nor a quantization: kimi-k3-1-pro via Nex AGI",
     "tag 'openai/default' names neither a known region nor a quantization: gpt-5 via OpenAI",
     "tag 'openai/fast' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-3-codex via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-2-astra via OpenAI, gpt-6-2-astra-pro via OpenAI, gpt-6-2-sol via OpenAI, gpt-6-2-sol-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
     "tag 'openai/flex' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-4-nano via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-5-mini via OpenAI, gpt-5-nano via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
@@ -290,10 +285,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-pro-0813 via Wafer; the host was sampled",
-    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -414,9 +406,10 @@
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
-      "DeepSeek": "endpoint schedule",
-      "Relace": "no matching log state",
-      "Wafer": "listing lags log"
+      "DeepSeek": "endpoint schedule"
+    },
+    "gemma-4-26b-a4b-it": {
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -599,8 +592,7 @@
       "BaseTen": "2 endpoints at one current price"
     },
     "gpt-oss-20b": {
-      "Amazon Bedrock": "2 endpoints at one current price",
-      "PrimeIntellect": "listing lags log"
+      "Amazon Bedrock": "2 endpoints at one current price"
     },
     "hy3": {
       "Tencent": "endpoint schedule"
@@ -616,9 +608,6 @@
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
-    "mimo-v2-6-flash": {
-      "Makora": "no matching log state"
-    },
     "minimax-m3-1-flash": {
       "InferenceNet": "2 endpoints at one current price",
       "Minimax": "endpoint schedule"
@@ -626,17 +615,11 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
-    "qwen3-5-9b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-6-35b-a3b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
