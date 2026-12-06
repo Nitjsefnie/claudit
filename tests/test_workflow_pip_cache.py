@@ -214,7 +214,7 @@ def test_types_installs_and_caches_the_full_import_toolchain():
     dev, = [c for c in commands if "-r requirements-dev.txt" in c]
     assert "--require-hashes" in dev and any("-r backend/requirements.txt" in c for c in commands), (
         "runtime deps too, so pyright resolves third-party imports")
-    assert "python -m pip install --upgrade pip" in install["run"]
+    assert "--upgrade" not in install["run"]
     caches = [step for step in steps
               if _action(step) in ("actions/cache/restore", "actions/cache/save")]
     assert len(caches) == 2

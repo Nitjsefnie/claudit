@@ -89,7 +89,7 @@ jobs:
         # that URL serves at run time.
         run: |
           tarball="actionlint_${CLAUDIT_ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL --connect-timeout 10 --max-time 60 --retry 3 --retry-all-errors -o "$tarball" \
+          curl -fsSL --connect-timeout 10 --max-time 60 --retry 8 --retry-all-errors --retry-max-time 300 -o "$tarball" \
             "https://github.com/${CLAUDIT_ACTIONLINT_REPO}/releases/download/v${CLAUDIT_ACTIONLINT_VERSION}/${tarball}"
           echo "${CLAUDIT_ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
           tar -xzf "$tarball" actionlint
@@ -104,7 +104,9 @@ jobs:
         # serves, unpinned — an unaudited component ahead of a gate that
         # audits supply-chain integrity. The runner's preinstalled pip is
         # far newer than --require-hashes needs.
-        run: scripts/ci/retry.sh python -m pip install --require-hashes -r requirements-zizmor.txt
+        run: >-
+          python -m pip install --require-hashes --only-binary=:all:
+          --retries 8 --timeout 60 -r requirements-zizmor.txt
 
       # Saved here, not in a post-job step: the install above populated the
       # cache, and the gate keeps every event but a push of master from
