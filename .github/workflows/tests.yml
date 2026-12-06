@@ -24,10 +24,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}
       - id: canary
-        uses: Nitjsefnie-Actions/test-ratchet/plan@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+        uses: Nitjsefnie-Actions/test-ratchet/plan@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with: {tests: "tests/**/test_*.py", times: .github/test-times.json, shards: 4}
       - id: portable
-        uses: Nitjsefnie-Actions/test-ratchet/plan@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+        uses: Nitjsefnie-Actions/test-ratchet/plan@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with: {tests: "tests/**/test_*.py", times: .github/test-times.json, shards: 2}
   test:
     name: pytest shard ${{ matrix.shard }} (canary, pinned 3.15.2)
@@ -55,7 +55,6 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
       # One matrix writer per shared cache key, on master.
       - name: Save the pip cache
@@ -71,7 +70,7 @@ jobs:
       - name: Run tests
         env: {CLAUDIT_DEBUG_NODE_STALL: "1"}
         timeout-minutes: 15
-        uses: Nitjsefnie-Actions/test-ratchet/run@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+        uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with: {runner: pytest, tests: "tests/**/test_*.py", times: .github/test-times.json, cell: ubuntu-latest-3.15.2, shard: "${{ matrix.shard }}", source: backend, javascript: "src/**/*.js", args: "-n 0 -q --tb=short -ra -o faulthandler_timeout=240 --durations=20"}
       - name: CPU counters after the tests
         if: always()
@@ -95,7 +94,6 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
       - name: Pylint suppression baseline
         if: ${{ !cancelled() && inputs.thresholds_only != 'true' }}
@@ -133,7 +131,6 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
       - name: Reparse CPU gate
         id: reparse
@@ -158,7 +155,6 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
       - name: Save the pip cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
@@ -197,7 +193,6 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
       - name: Run tests
         run: |
@@ -223,7 +218,6 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: {node-version: "24.22.3"}
@@ -300,7 +294,7 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: "scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh python -m pip install --upgrade pip -r backend/requirements.txt -r requirements-test.txt"
+        run: "scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt"
 
       # Saved here, not in a post-job step, so the cache is written only from a master push, by one shard per key.
       - name: Save the pip cache
@@ -311,5 +305,5 @@ jobs:
       - name: Run tests
         env: {PGHOST: "${{ runner.temp }}", CLAUDIT_DEBUG_NODE_STALL: "1"} # No socket here: fail without Windows TCP connect timeouts.
         timeout-minutes: 15
-        uses: Nitjsefnie-Actions/test-ratchet/run@ec1dfcc968dd42508849ee61f5b923e10e817c12 # v2.5.1
+        uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with: {runner: pytest, tests: "tests/**/test_*.py", times: .github/test-times.json, cell: "${{ matrix.os }}-${{ matrix.python-version }}", shard: "${{ matrix.shard }}", source: backend, args: "-n 0 -q --tb=short -ra -m \"not db\" -o faulthandler_timeout=240 --durations=20"}

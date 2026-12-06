@@ -25,7 +25,7 @@ jobs:
           manifests: 'backend/requirements.txt requirements*.txt'
           pip-audit-requirements: 'requirements-pip-audit.txt'
           python-version: '3.15'
-          only-binary: 'false'
+          only-binary: 'true'
           require-hashes: 'false'
           install-retry: 'whole-command'
           audit-options: ''
