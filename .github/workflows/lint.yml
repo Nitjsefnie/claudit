@@ -58,7 +58,6 @@ jobs:
       - name: Install linters
         id: install
         run: |
-          scripts/ci/retry.sh python -m pip install --upgrade pip
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: -r requirements-dev.txt
 
       # Saved here, not post-job, for the reason above the restore.
