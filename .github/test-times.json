@@ -579,7 +579,8 @@
       ],
       "tests/test_parser_js_pricing_loader.py": [
         4.67,
-        3.08
+        3.08,
+        6.42
       ],
       "tests/test_parser_js_user_prompt.py": [
         2.24,
@@ -1353,7 +1354,8 @@
       "tests/test_commit_scopes.py": [
         5.43,
         3.19,
-        6.9
+        6.9,
+        9.41
       ],
       "tests/test_cost_buckets.py": [
         3.34,
@@ -3362,7 +3364,8 @@
         46.92
       ],
       "tests/test_workflow_release_create.py": [
-        1.15
+        1.15,
+        2.32
       ],
       "tests/test_workflow_release_dispatch.py": [
         7.54,
@@ -5080,7 +5083,8 @@
         6.96
       ],
       "tests/test_parser_js_meter_factors.py": [
-        0.65
+        0.65,
+        1.68
       ],
       "tests/test_parser_js_mirror.py": [
         14.25,
@@ -5652,13 +5656,15 @@
       ],
       "tests/test_workflow_release_dispatch.py": [
         10.12,
-        6.61
+        6.61,
+        13.06
       ],
       "tests/test_workflow_release_target.py": [
         0.3
       ],
       "tests/test_workflow_rerun_abandoned.py": [
-        3.13
+        3.13,
+        4.14
       ],
       "tests/test_workflow_retried_reads.py": [
         2.26
@@ -6104,7 +6110,8 @@
       ],
       "tests/test_login.py": [
         11.42,
-        8.1
+        8.1,
+        5.75
       ],
       "tests/test_login_a11y.py": [
         1.53
@@ -6264,7 +6271,8 @@
         0.13
       ],
       "tests/test_perf_js.py": [
-        2.83
+        2.83,
+        1.75
       ],
       "tests/test_perf_panel_wiring.py": [
         0.49,
@@ -6485,7 +6493,8 @@
       "tests/test_ratchet_staleness.py": [
         16.44,
         11.71,
-        21.39
+        21.39,
+        8.75
       ],
       "tests/test_rate_boundaries.py": [
         0.0
@@ -7355,7 +7364,8 @@
         10.52
       ],
       "tests/test_parser_js_meter_factors.py": [
-        1.03
+        1.03,
+        2.08
       ],
       "tests/test_parser_js_mirror.py": [
         29.34,
