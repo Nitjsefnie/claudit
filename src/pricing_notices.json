@@ -45,7 +45,8 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
-    "alternating price: kimi-k3-1-pro via InferenceNet: the listed rates equal the entry from 2026-11-30T23:53:27Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: deepseek-v4-pro via Baidu: the listed rates equal the entry from 2026-11-30T20:15:50Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: kimi-k3-1-pro via InferenceNet: the listed rates equal the entry from 2026-12-03T18:53:20Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -62,7 +63,7 @@
     "deepseek-v4-1-flash-1017 via BaseTen: rule-resolved (bare namespace): took the bare namespace endpoint 'baseten' over service tiers 'baseten/fast'",
     "deepseek-v4-1-flash-1017 via Crusoe: rule-resolved (tier variant base): took the base endpoint 'crusoe/fp8' over tier variants 'crusoe/fp8/fast'",
     "deepseek-v4-1-flash-1017 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex'",
-    "deepseek-v4-1-flash-1017 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot'",
+    "deepseek-v4-1-flash-1017 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot', 'fireworks/ultrafast'",
     "deepseek-v4-1-flash-1017 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash-1017 via Modal: rule-resolved (bare namespace): took the bare namespace endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1017 via Morph: rule-resolved (unique quantization): took the fp8 endpoint 'morph/fp8' over service tiers",
@@ -273,6 +274,7 @@
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, kimi-k3 via Fireworks",
+    "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks",
     "tag 'friendli/zdr' names neither a known region nor a quantization: gemma-4-31b-it via Friendli, glm-5-2 via Friendli, glm-5-3 via Friendli, glm-5-3-flash via Friendli, glm-5-4 via Friendli",
     "tag 'inference-net/fast' names neither a known region nor a quantization: kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'inference-net/us/fast' names neither a known region nor a quantization: kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
@@ -291,7 +293,8 @@
     "tag 'primeintellect/flex' names neither a known region nor a quantization: gemma-4-26b-a4b-it via PrimeIntellect, inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for deepseek-v4-pro via Baidu; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -409,6 +412,9 @@
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
+    },
+    "deepseek-v4-pro": {
+      "Baidu": "listing lags log"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
@@ -760,7 +766,8 @@
     ],
     "gemma-4-26b-a4b-it": [
       "Ambient",
-      "Novita"
+      "Novita",
+      "Venice"
     ],
     "gemma-4-31b-it": [
       "ModelRun",
@@ -773,7 +780,8 @@
       "Novita"
     ],
     "glm-4-6": [
-      "Novita"
+      "Novita",
+      "Venice"
     ],
     "glm-4-6v": [
       "Novita"
@@ -827,7 +835,8 @@
       "OpenInference",
       "Phala",
       "PrimeIntellect",
-      "River"
+      "River",
+      "Venice"
     ],
     "glm-5-3-flash": [
       "AtlasCloud",
@@ -1009,6 +1018,9 @@
     ],
     "qwen3-8-flash": [
       "Featherless"
+    ],
+    "qwen3-coder": [
+      "Venice"
     ],
     "qwen3-vl-30b-a3b-instruct": [
       "Novita"
