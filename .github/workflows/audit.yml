@@ -20,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Audit dependencies
-        uses: Nitjsefnie-Actions/dependency-audit@bc852022ab477a6c4b31d5434de10c4840822047 # v1.0.0
+        uses: Nitjsefnie-Actions/dependency-audit@29ccb8a44b6bedc9743fea68200d48142b46280b # v1.1.1
         with:
           manifests: 'backend/requirements.txt requirements*.txt'
           pip-audit-requirements: 'requirements-pip-audit.txt'
@@ -37,3 +37,6 @@ jobs:
           sdist-wheels: 'requirements-pyyaml.txt'
           sdist-wheels-for: 'backend/requirements.txt requirements-test.txt'
           ignore-vulns: ''
+          ecosystems: 'python npm'
+          node-version: '24.22.3'
+          pnpm-version: '12.23.0'
