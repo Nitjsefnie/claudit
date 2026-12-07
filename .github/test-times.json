@@ -931,7 +931,8 @@
         0.01
       ],
       "tests/test_short_model_name.py": [
-        0.57
+        0.57,
+        2.03
       ],
       "tests/test_shutdown_budget.py": [
         0.39
@@ -1128,7 +1129,8 @@
       ],
       "tests/test_workflow_rerun_abandoned.py": [
         7.25,
-        4.75
+        4.75,
+        3.36
       ],
       "tests/test_workflow_retried_reads.py": [
         6.1,
@@ -2284,7 +2286,8 @@
         0.47
       ],
       "tests/test_workflow_rerun_abandoned.py": [
-        5.92
+        5.92,
+        2.95
       ],
       "tests/test_workflow_retried_reads.py": [
         4.87,
@@ -4675,7 +4678,8 @@
         3.36,
         2.3,
         5.93,
-        8.21
+        8.21,
+        10.39
       ],
       "tests/test_collection_ingest.py": [
         21.94,
@@ -5515,7 +5519,8 @@
         0.0
       ],
       "tests/test_tokens_by_project.py": [
-        0.43
+        0.43,
+        1.69
       ],
       "tests/test_tool_canonical.py": [
         1.45,
@@ -5600,7 +5605,8 @@
       "tests/test_web_metrics_rollup.py": [
         14.05,
         10.29,
-        7.16
+        7.16,
+        19.19
       ],
       "tests/test_web_search_pricing.py": [
         0.01
