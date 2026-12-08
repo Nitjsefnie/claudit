@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 from pathlib import Path
 
+from refresh_meters import band_text
 from backend.pricing_document import effective_rates
 
 if TYPE_CHECKING:
@@ -255,6 +256,8 @@ def report(stamp: str, result: Result, tracked: dict,
                 section.append(_move_text(move))
                 if move.reason:
                     section.append(f"    {move.host}: {move.reason}")
+        section += [f"  {'metered' if bands else 'unmetered':9} long-context meter {band_text(bands) if bands else 'off'}"
+                    for name, bands in result.meters if name == model]
         if standing:
             vanished = sorted({host for name, host in result.vanished
                                if name == model})
@@ -279,7 +282,8 @@ def commit_message(result: Result, body: str, vendor=None) -> str:
     added = len(result.moves) - changed
     counts = [f"{changed} changed" if changed else "",
               f"{added} new" if added else "",
-              f"{len(result.refusals)} refused" if result.refusals else ""]
+              f"{len(result.refusals)} refused" if result.refusals else "",
+              f"{len(result.meters)} meter{'s' * (len(result.meters) != 1)} moved" if result.meters else ""]
     subject = "chore(data): Refresh OpenRouter provider rates: " + ", ".join(c for c in counts if c)
     if vendor is not None and vendor.renames:
         models = sorted({move.model for move in result.moves}
@@ -335,10 +339,7 @@ def vendor_report(stamp: str, vendor, previous: frozenset[str] = frozenset(),
         if move.context_length is not None:
             tail += f" [context_length {move.context_length}]"
         if move.meter is not None:
-            meter = move.meter
-            tail += (f" [threshold {meter['threshold']}, "
-                     f"input x{meter['input_mult']:g}, "
-                     f"output x{meter['output_mult']:g}]")
+            tail += f" {band_text(move.meter)}"
         if move.added:
             lines.append(f"  added     {move.key} ({move.id}): joins the "
                          f"tracked table{tail}")

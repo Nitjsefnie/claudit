@@ -23,11 +23,10 @@ These refuse the host or model they concern, which appends nothing:
   beyond a recorded ignore, or whose price order ties or flips;
 - a price or override kind this script does not model, or a response
   shape it does not recognise. Web-search rates are sampled separately
-  from the token price log and stored as a per-search rate. The one
-  modelled override exception, a coherent `min_prompt_tokens` band,
-  infers representable input/output factors from its listed prices (need
-  not match the stored meter); it adds no window or membership here (the
-  vendor pass owns the meter) and its rates never enter the row;
+  from the token price log and stored as a per-search rate. Coherent
+  `min_prompt_tokens` bands, the modelled override exception, yield
+  input/output factors, never a window or row rate; a key without
+  vendor_host takes the band set its priced hosts share as its meter;
 - a host seen for the first time while the fetch falls inside one of its
   schedule's windows, unless its schedule covers the whole week: then no
   record is priced by the entry default and it starts as the listed top-level
@@ -86,6 +85,7 @@ sys.path.insert(0, str(REPO_ROOT))
 # pylint: disable=wrong-import-position
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import refresh_logrun  # noqa: E402
+import refresh_meters  # noqa: E402
 import refresh_pricelog  # noqa: E402
 from refresh_pricelog import (FetchEndpoints as Fetch, FetchLog, FetchModels)  # noqa: E402
 from refresh_common import (bump_pricing_version,  # noqa: E402
@@ -154,6 +154,7 @@ class Result:
     fetched: int = 0
     unread: list[str] = field(default_factory=list)
     unread_hosts: list[tuple[str, str]] = field(default_factory=list)
+    meters: list[tuple[str, tuple]] = field(default_factory=list)
 
 
 @dataclass
@@ -167,6 +168,7 @@ class ModelResult:
     fetched: bool = True
     read: bool = True
     refused_hosts: list[str] = field(default_factory=list)
+    meters: list[tuple[str, tuple]] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,7 @@ class ListedModel:
     refused: dict[str, str]
     notices: list[str]
     untracked: dict[str, str]
+    meters: list = field(default_factory=list)
 
 
 def _same_rates(left: dict, right: dict) -> bool:
@@ -199,7 +202,8 @@ def _listed_model(context: RefreshContext, model: str, source: dict, payload: ob
         model, payload, context.region, source.get("resolve", {}),
         {host: effective_rates(_occurrences(history, f"{model} via {host}")[-1])
          for host, history in hosts.items()}, context.at, notices)
-    return ListedModel(payload, rows, refused, notices, untracked)
+    return ListedModel(payload, rows, refused, notices, untracked,
+                       refresh_meters.provider_meter(context.doc, model, source, rows, untracked))
 
 
 def _delisted(source: dict, catalog: set[str] | None,
@@ -248,7 +252,8 @@ def _refresh_model(context: RefreshContext, model: str, source: dict,
     if "vendor_host" not in source:
         notices += [f"{message}; the host was left untouched" for message in refused]
         refused = []
-    return ModelResult(moves, vanished, refused + logged.refusals, notices, logged.sampled, refused_hosts=[*listed.refused, *listed.untracked])
+    return ModelResult(moves, vanished, refused + logged.refusals, notices, logged.sampled,
+                       refused_hosts=[*listed.refused, *listed.untracked], meters=listed.meters)
 
 
 def refresh(doc: dict, fetch: Fetch, stamp: str,
@@ -295,6 +300,7 @@ def _refresh_models(context: RefreshContext, tracked: dict,
             continue
         outcome = _refresh_model(context, model, source, logs[model], payloads[model])
         result.moves += outcome.moves
+        result.meters += outcome.meters
         result.vanished += outcome.vanished
         result.refusals += outcome.refusals
         result.notices += outcome.notices
@@ -313,6 +319,11 @@ def _refresh_models(context: RefreshContext, tracked: dict,
 def _refusals(result: Result, outcome) -> list[str]:
     """Both passes' refusals."""
     return result.refusals + (outcome.refusals if outcome is not None else [])
+
+
+def _moved(result: Result, outcome) -> bool:
+    """Either pass moved, a provider meter included."""
+    return bool(result.moves or result.meters or (outcome is not None and outcome.moves))
 
 
 def _deferred(result: Result, outcome) -> list[str]:
@@ -421,10 +432,11 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
                             for move in result.moves]
             result.vanished = [(outcome.renames.get(model, model), host)
                                for model, host in result.vanished]
+            result.meters = [(outcome.renames.get(model, model), bands) for model, bands in result.meters]
             result.sampled = {outcome.renames.get(model, model): hosts
                               for model, hosts in result.sampled.items()}
         constants = constants_path.read_text(encoding="utf-8")
-        if result.moves or (outcome is not None and outcome.moves):
+        if _moved(result, outcome):
             constants = bump_pricing_version(constants)
     except RefreshError as exc:
         refresh_pricelog.refresh_fetch_deadline.report_deadline("refresh_provider_rates")
@@ -435,8 +447,7 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
     previous = _published_values(pricing_path, "notices")
     _carry(result, outcome, notice_raws(sorted(previous)))
     print(_report_body(stamp, result, outcome, previous))
-    if (result.moves or (outcome is not None and outcome.moves)) \
-            and not args.dry_run:
+    if _moved(result, outcome) and not args.dry_run:
         pricing_path.write_text(serialize_pricing_doc(result.doc),
                                 encoding="utf-8", newline="\n")
         constants_path.write_text(constants, encoding="utf-8", newline="\n")

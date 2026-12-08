@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # pylint: disable=wrong-import-position
 from refresh_prices import (RefreshError, Untracked,  # noqa: E402
                             as_listed, covers_week, entry_schedule,
-                            in_a_window, rates_of, unknown_suffixes,
+                            in_a_window, price_bands, rates_of, unknown_suffixes,
                             unmodelled_price_key)
 from refresh_selection_rules import (active_pin, bare_namespace, listed_endpoints,  # noqa: E402
                                      price_groups, price_order, same_quantization,
@@ -57,10 +57,11 @@ class Listing:
     rates: dict
     schedule: list | None
     discount: Decimal
+    bands: tuple = ()
 
     @property
     def price(self) -> str:
-        return json.dumps([self.rates, self.schedule], sort_keys=True)
+        return json.dumps([self.rates, self.schedule, self.bands], sort_keys=True)
 
 
 def _listing(endpoint: object, where: str, at: datetime,
@@ -115,7 +116,7 @@ def _listing(endpoint: object, where: str, at: datetime,
                 {**as_listed(kept), "overrides": price["overrides"]},
                 where)
     return Listing(endpoint["tag"], identity, rates, schedule,
-                   Decimal(str(discount)))
+                   Decimal(str(discount)), price_bands(price, where))
 
 
 def listed_rows(model: str, payload: object, region: str | None, resolutions: dict,

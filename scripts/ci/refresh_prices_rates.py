@@ -79,27 +79,31 @@ def band_threshold(band: dict, where: str) -> int:
     return value
 
 
-def metered_band(price: dict, where: str,
-                 bands: list[dict]) -> dict | None:
-    """Fold one representable min_prompt_tokens band to its meter entry."""
-    if not bands:
-        return None
-    if len(bands) > 1:
-        raise Untracked(f"{where}: {len(bands)} long-context bands are not modelled")
-    band = bands[0]
-    if set(band) & _UTC_KEYS:
-        raise Untracked(f"{where}: a band and utc fields on one override is not modelled")
-    unknown = set(band) - {*TOKEN_PRICED, *MODALITY_PRICED, MIN_PROMPT_TOKENS}
-    if unknown:
-        raise Untracked(f"{where}: band kind not modelled: {sorted(unknown)}")
-    if not (isinstance(band.get("prompt"), str)
-            and isinstance(band.get("completion"), str)):
-        raise Untracked(f"{where}: the band does not restate input and output: not modelled")
-    threshold = band_threshold(band, where)
-    input_mult, output_mult = meter_shape_ok(
-        rates_of(price, where), rates_of(band, where), where, band)
-    return {"threshold": threshold, "input_mult": input_mult,
-            "output_mult": output_mult}
+def metered_bands(price: dict, where: str, bands: list[dict]) -> list[dict]:
+    """Fold every representable min_prompt_tokens band, ascending by threshold."""
+    folded = []
+    for band in bands:
+        if set(band) & _UTC_KEYS:
+            raise Untracked(f"{where}: a band and utc fields on one override is not modelled")
+        unknown = set(band) - {*TOKEN_PRICED, *MODALITY_PRICED, MIN_PROMPT_TOKENS}
+        if unknown:
+            raise Untracked(f"{where}: band kind not modelled: {sorted(unknown)}")
+        if not (isinstance(band.get("prompt"), str)
+                and isinstance(band.get("completion"), str)):
+            raise Untracked(f"{where}: the band does not restate input and output: not modelled")
+        threshold = band_threshold(band, where)
+        if any(item["threshold"] == threshold for item in folded):
+            raise Untracked(f"{where}: two long-context bands share threshold {threshold}: not modelled")
+        input_mult, output_mult = meter_shape_ok(
+            rates_of(price, where), rates_of(band, where), where, band)
+        folded.append({"threshold": threshold, "input_mult": input_mult,
+                       "output_mult": output_mult})
+    return sorted(folded, key=lambda item: item["threshold"])
+
+
+def price_bands(price: dict, where: str) -> tuple[dict, ...]:
+    overrides = price.get("overrides") or []
+    return tuple(metered_bands(price, where, [o for o in overrides if MIN_PROMPT_TOKENS in o]))
 
 
 class RefreshError(Exception):
@@ -230,7 +234,7 @@ def entry_schedule(price: dict, where: str) -> list | None:
             window["start"] = override.get("utc_start")
             window["end"] = override.get("utc_end")
         schedule.append(window)
-    metered_band(price, where, bands)
+    metered_bands(price, where, bands)
     if not schedule:
         return None
     try:

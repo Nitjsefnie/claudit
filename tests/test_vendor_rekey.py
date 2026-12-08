@@ -85,7 +85,7 @@ def test_resolve_pin_and_meter_member_follow_the_rekey(factors):
     pin = {"tag": "nvidia/fp8", "why": "fixture endpoint"}
     doc["openrouter"]["vendor"]["resolve"] = {PREFIXED: pin}
     entry = PREFIXED if factors is None else {PREFIXED: factors}
-    doc["long_context_meters"] = [{"threshold": 200_000, "models": [entry]}]
+    doc["long_context_meters"] = [{"threshold": 200_000, "models": [entry]}, {"threshold": 300_000, "models": [PREFIXED]}]
     previous = copy.deepcopy(doc)
     out = vendor.vendor_pass(doc, _catalog, pytest.fail)
     assert not out.refusals
@@ -94,7 +94,7 @@ def test_resolve_pin_and_meter_member_follow_the_rekey(factors):
     assert doc["openrouter"]["vendor"]["resolve"][BARE] is pin
     expected = (BARE if factors is None else
                 {BARE: previous["long_context_meters"][0]["models"][0][PREFIXED]})
-    assert doc["long_context_meters"] == [{"threshold": 200_000, "models": [expected]}]
+    assert doc["long_context_meters"] == [{"threshold": 200_000, "models": [expected]}, {"threshold": 300_000, "models": [BARE]}]
     pricing.load_tables(doc)
 
 

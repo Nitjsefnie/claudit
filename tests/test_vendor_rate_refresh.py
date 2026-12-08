@@ -276,27 +276,19 @@ def test_banded_model_joins_the_meter_with_its_entry(threshold, factors, cache):
 
 @pytest.mark.parametrize("threshold", [long_context.LONG_CONTEXT_THRESHOLD, 200_000])
 def test_banded_tracked_entry_folds_membership_and_meter(threshold):
-    doc, out = _run(
-        _doc(tracked={GPT_KEY: dict(TRACKED)}), _catalog(GPT_ID),
-        {GPT_ID: _payload(_endpoint("openai", _price(
-            1.0, 5.0, read=0.1, write=1.25, write_1h=2.0,
-            overrides=[_band(1.0, 5.0, read=0.1, write=1.25,
-                             write_1h=2.0, threshold=threshold)])))})
+    cache = {"read": 0.1, "write": 1.25, "write_1h": 2.0}
+    price = _price(1.0, 5.0, **cache, overrides=[_band(1.0, 5.0, **cache, threshold=threshold)])
+    doc, out = _run(_doc(tracked={GPT_KEY: dict(TRACKED)}), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", price))})
     assert not out.refusals and out.notices == []
     assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, membership="+", meter=_move_meter(threshold))]
     assert doc["long_context_meters"] == [{"threshold": threshold, "models": [GPT_KEY]}]
 
 
 def test_band_removal_leaves_the_meter():
-    doc, out = _run(
-        _doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY],
-             meters={GPT_KEY: {"threshold": 200_000}}),
-        _catalog(GPT_ID),
-        {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, read=0.1)))})
+    doc, out = _run(_doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY], meters={GPT_KEY: {"threshold": 200_000}}),
+                    _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, read=0.1)))})
     assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, membership="-")]
-    meters = _meter_map(doc)
-    assert isinstance(meters, dict) and not meters
-    assert doc["long_context_meters"] == []
+    assert doc["long_context_meters"] == [] and not _meter_map(doc)
 
 
 @pytest.mark.parametrize("stored,threshold,factors,cache", [
@@ -307,26 +299,18 @@ def test_band_removal_leaves_the_meter():
                  {"read": 0.1}, id="factor-move"),
 ])
 def test_the_stored_meter_moves_with_the_band(stored, threshold, factors, cache):
-    doc, out = _run(
-        _doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY],
-             meters={GPT_KEY: stored}), _catalog(GPT_ID),
-        {GPT_ID: _payload(_endpoint("openai", _price(
-            1.0, 5.0, **cache,
-            overrides=[_band(1.0, 5.0, **cache, threshold=threshold, **factors)])))})
+    price = _price(1.0, 5.0, **cache, overrides=[_band(1.0, 5.0, **cache, threshold=threshold, **factors)])
+    doc, out = _run(_doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY], meters={GPT_KEY: stored}), _catalog(GPT_ID),
+                    {GPT_ID: _payload(_endpoint("openai", price))})
     assert not out.refusals and out.notices == []
     assert doc["long_context_meters"] == [{"threshold": threshold, "models": [{GPT_KEY: factors} if factors else GPT_KEY]}]
     assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, meter=_move_meter(threshold, **factors))]
 
 
 def test_a_quiet_band_writes_nothing():
-    _, out = _run(
-        _doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY],
-             meters={GPT_KEY: {"threshold": 272_000}}),
-        _catalog(GPT_ID),
-        {GPT_ID: _payload(_endpoint(
-            "openai", _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0,
-                             overrides=[_band(1.0, 5.0, read=0.1, write=1.25,
-                                              write_1h=2.0)])))})
+    cache = {"read": 0.1, "write": 1.25, "write_1h": 2.0}
+    _, out = _run(_doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY], meters={GPT_KEY: {"threshold": 272_000}}), _catalog(GPT_ID),
+                  {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, **cache, overrides=[_band(1.0, 5.0, **cache)])))})
     assert out.moves == [] and not out.refusals and out.notices == []
 
 
@@ -344,24 +328,10 @@ def test_departing_global_multiplier_is_learned_per_model(kw):
     """A coherent band with non-global factors becomes a per-model meter."""
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint(
         "openai", _price(1.0, 5.0, overrides=[_band(1.0, 5.0, **kw)])))})
-    assert not out.refusals and not out.notices
-    expected_factors = {
-        field: value for field, value in kw.items()
-        if value != (long_context.LONG_CONTEXT_INPUT_MULT
-                     if field == "input_mult"
-                     else long_context.LONG_CONTEXT_OUTPUT_MULT)}
-    expected_model = {GPT_KEY: expected_factors} if expected_factors else GPT_KEY
-    assert doc["long_context_meters"] == [{"threshold": long_context.LONG_CONTEXT_THRESHOLD, "models": [expected_model]}]
-    assert GPT_KEY in doc["openrouter"]["models"]
-    entry = _meter_for(doc, GPT_KEY)
-    assert entry is not None
-    assert entry["threshold"] == long_context.LONG_CONTEXT_THRESHOLD
-    if "input_mult" in kw:
-        assert entry == {"threshold": long_context.LONG_CONTEXT_THRESHOLD, "input_mult": kw["input_mult"]}
-        assert out.moves[0].meter == _move_meter(long_context.LONG_CONTEXT_THRESHOLD, input_mult=kw["input_mult"])
-    else:
-        assert entry == {"threshold": long_context.LONG_CONTEXT_THRESHOLD, "output_mult": kw["output_mult"]}
-        assert out.moves[0].meter == _move_meter(long_context.LONG_CONTEXT_THRESHOLD, output_mult=kw["output_mult"])
+    assert not out.refusals and not out.notices and GPT_KEY in doc["openrouter"]["models"]
+    assert doc["long_context_meters"] == [{"threshold": long_context.LONG_CONTEXT_THRESHOLD, "models": [{GPT_KEY: kw}]}]
+    assert _meter_for(doc, GPT_KEY) == {"threshold": long_context.LONG_CONTEXT_THRESHOLD, **kw}
+    assert out.moves[0].meter == _move_meter(long_context.LONG_CONTEXT_THRESHOLD, **kw)
 
 
 def test_a_bad_band_threshold_refuses():
@@ -371,9 +341,7 @@ def test_a_bad_band_threshold_refuses():
             "openai", _price(1.0, 5.0, read=0.1,
                              overrides=[_band(1.0, 5.0, threshold=bad)])))})
         assert GPT_KEY not in doc["openrouter"]["models"]
-        meters = _meter_map(doc)
-        assert isinstance(meters, dict) and not meters
-        assert doc["long_context_meters"] == []
+        assert doc["long_context_meters"] == [] and not _meter_map(doc)
         assert len(out.refusals) == 1 and not out.notices
         assert "positive integer" in out.refusals[0]
 
@@ -382,7 +350,7 @@ def test_a_bad_band_threshold_refuses():
     pytest.param([{key: value for key, value in _band(1.0, 5.0).items()
                    if key != "completion"}], "does not restate input and output",
                  id="missing-output"),
-    pytest.param([_band(1.0, 5.0), _band(1.0, 5.0)], "2 long-context bands", id="two-bands"),
+    pytest.param([_band(1.0, 5.0), _band(2.0, 5.0)], "two long-context bands share threshold", id="shared-threshold"),
     pytest.param([{**_band(1.0, 5.0), "utc_days": ["monday"]}],
                  "not modelled", id="utc-fields"),
 ])
@@ -421,7 +389,7 @@ def test_search_price_is_parsed_but_stored_on_the_provider_row():
     # pylint: disable=protected-access
     rates, meter, host = vendor._listing(GPT_ID, endpoint)
     assert rates["web_search"] == 0.0137
-    assert meter is None and host == "Vendor"
+    assert meter == [] and host == "Vendor"
 
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, web_search="0.045")))})
     assert not out.refusals and not out.notices

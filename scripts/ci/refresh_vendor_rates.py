@@ -13,8 +13,8 @@ it is added as ``{"id": <catalog id>}`` unless that id is already tracked
 or the key is a models-table key: no second key. The pass WRITES NO RATES:
 the NEXT run's provider pass carries its rows, so a new model prices
 nothing for one run by design. An already-tracked key keeps its id and
-vendor_host. Its listing controls the grouped meter membership, threshold,
-per-model factors, and model-wide context_length when vendor endpoints agree.
+vendor_host. Its listing controls the meter bands of a vendor_host key and
+the model-wide context_length when vendor endpoints agree.
 
 The vendor's own endpoint is selected refusing rather than guessing:
 
@@ -40,15 +40,16 @@ fetches refuse:
   a finite non-negative USD-per-search decimal string;
 - a weekly schedule combined with a long-context band: a window price
   cannot establish the meter's factors;
-- a long-context band with multiple bands, a threshold that is not positive,
-  missing input/output prices, an unsupported band kind, or UTC fields.
-  A min_prompt_tokens band yields its factors from the listing, folds its
-  threshold/factors into the matching long_context_meters group, and
-  contributes no rates.
+- two long-context bands sharing a threshold, a threshold that is not
+  positive, missing input/output prices, an unsupported band kind, or UTC
+  fields. Each min_prompt_tokens band yields its factors from the listing,
+  folds into its threshold's long_context_meters group, and contributes no
+  rates.
 
-Vendor-tracked meter membership, thresholds and factors follow the listing;
-non-vendor keys stand untouched. Bands add members with tracked entries,
-absent bands remove them, and threshold moves create/delete groups as needed.
+The meter of a key with vendor_host follows the listing, one group per band;
+a key without one takes its meter from the provider pass. Bands add members
+with tracked entries, absent bands remove them, and groups are created and
+deleted as needed.
 These moves bump the version: reprice re-derives records_price.long_context,
 and meter entries move its rate fingerprint. Quiet runs write nothing.
 
@@ -71,13 +72,14 @@ sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from refresh_prices import (MIN_PROMPT_TOKENS as _MIN_PROMPT,  # noqa: E402
                             TOKEN_PRICED, RefreshError, Untracked,
-                            entry_schedule, metered_band, rates_of,
+                            entry_schedule, metered_bands, rates_of,
                             unmodelled_price_key)
 from refresh_report import UNSERVED_NOTICE, vendor_report  # noqa: E402
 from refresh_selection import Listing  # noqa: E402
 from refresh_selection_rules import (Unserved, active_pin, listed_endpoints,  # noqa: E402
                                      price_groups, unique_quantization)
 from refresh_vendor_keys import rekey, validate  # noqa: E402
+from refresh_meters import fold_meter, meter_key  # noqa: E402
 import refresh_pricelog  # noqa: E402
 from backend import pricing  # noqa: E402
 from backend.pricing_document import expand_pricing_doc  # noqa: E402
@@ -94,7 +96,7 @@ class VendorMove:
     key: str
     added: bool = False
     membership: str = ""  # "+" joined a group, "-" left, "" untouched
-    meter: dict | None = None  # full effective meter when the move changes it
+    meter: list | None = None  # every band of the effective meter when it moves
     context_length: int | None = None
     rekeyed: str = ""  # previous key when the move strips a tracked prefix
 
@@ -178,8 +180,8 @@ def _split_overrides(price: dict, where: str) -> tuple[list, list]:
 
 
 def _listing(model_id: str, endpoint: object
-             ) -> tuple[dict, dict | None, str]:
-    """One endpoint as (five rates, meter entry or None, provider_name).
+             ) -> tuple[dict, list, str]:
+    """One endpoint as (five rates, meter bands, provider_name).
     The rates only distinguish two same-namespace endpoints; they are
     never written. An unmodelled shape refuses the add or fold."""
     if not (isinstance(endpoint, dict) and isinstance(endpoint.get("tag"), str)
@@ -203,12 +205,12 @@ def _listing(model_id: str, endpoint: object
     if weekly and bands:
         raise Untracked(f"{where}: a weekly schedule with a long-context "
                         "band is not modelled")
-    meter = metered_band(price, where, bands)
+    meter = metered_bands(price, where, bands)
     return rates, meter, provider
 
 
 def _choose(model_id: str, endpoints: list, pin: object, notices: list[str]
-            ) -> tuple[dict, dict | None, str] | None:
+            ) -> tuple[dict, list, str] | None:
     """The vendor's own endpoint's listing, refusing an ambiguous one.
     None means the vendor lists no first-party endpoint."""
     ns = model_id.partition("/")[0]
@@ -315,65 +317,6 @@ def _select(model_id: str, fetch_endpoints, doc: dict, key: str,
     return None
 
 
-def _meter_model_key(entry: str | dict) -> str:
-    """The model key in a grouped meter's string or multiplier shape."""
-    return entry if isinstance(entry, str) else next(iter(entry))
-
-
-def _meter_location(groups: list, key: str):
-    """The group and member entry that currently carry `key`, if any."""
-    for group in groups:
-        for index, entry in enumerate(group["models"]):
-            if _meter_model_key(entry) == key:
-                return group, index, entry
-    return None
-
-
-def _fold_meter(groups: list, key: str, meter: dict | None) -> bool:
-    """Add, move, or drop a model in the threshold groups.
-
-    Global factors stay omitted from pricing.json; a group whose last model
-    leaves is removed.
-    """
-    old = _meter_location(groups, key)
-    if meter is None:
-        if old is None:
-            return False
-        group, index, _entry = old
-        del group["models"][index]
-        if not group["models"]:
-            groups.remove(group)
-        return True
-
-    threshold = meter["threshold"]
-    factors = {}
-    for multiplier_field, default in (
-            ("input_mult", pricing.LONG_CONTEXT_INPUT_MULT),
-            ("output_mult", pricing.LONG_CONTEXT_OUTPUT_MULT)):
-        if meter[multiplier_field] != default:
-            factors[multiplier_field] = meter[multiplier_field]
-    entry = {key: factors} if factors else key
-    if old is not None:
-        old_group, old_index, old_entry = old
-        if old_group["threshold"] == threshold:
-            if old_entry == entry:
-                return False
-            old_group["models"][old_index] = entry
-            return True
-        del old_group["models"][old_index]
-        if not old_group["models"]:
-            groups.remove(old_group)
-
-    group = next((item for item in groups
-                  if item["threshold"] == threshold), None)
-    if group is None:
-        group = {"threshold": threshold, "models": []}
-        groups.append(group)
-    group["models"].append(entry)
-    group["models"].sort(key=_meter_model_key)
-    return True
-
-
 def _one_model(doc: dict, groups: list, model_id: str,
                fetch_endpoints, outcome: VendorOutcome) -> None:
     """One catalog id's selection, auto-add or fold; findings land in
@@ -392,27 +335,26 @@ def _one_model(doc: dict, groups: list, model_id: str,
             tracked[key] = {"id": model_id}
             outcome.moves.append(VendorMove(model_id, key, added=True))
         return
-    meter, context_length = selected[1], selected[3]
-    metered = meter is not None
-    was_metered = _meter_location(groups, key) is not None
+    meter, context_length = selected[1] or None, selected[3]
+    # A key without vendor_host takes its meter from the provider pass.
+    owned = "vendor_host" in tracked.get(key, {"vendor_host": None})
+    was_metered = any(meter_key(entry) == key for group in groups for entry in group["models"])
+    membership = ("+" if meter and not was_metered else
+                  "-" if not meter and was_metered else "") if owned else ""
     if key in tracked:
         context_changed = tracked[key].get("context_length") != context_length
         if context_changed:
             tracked[key]["context_length"] = context_length
-        meter_changed = _fold_meter(groups, key, meter)
-        membership = ("+" if metered and not was_metered else
-                      "-" if not metered and was_metered else "")
+        meter_changed = owned and fold_meter(groups, key, meter or ())
         if membership or meter_changed or context_changed:
             outcome.moves.append(VendorMove(model_id, key,
-                                            membership=membership, meter=meter,
+                                            membership=membership, meter=meter if owned else None,
                                             context_length=(context_length
                                                             if context_changed else None)))
         return
     tracked[key] = {"id": model_id, "vendor_host": selected[2],
                     "context_length": context_length}
-    membership = ("+" if metered and not was_metered else
-                  "-" if not metered and was_metered else "")
-    _fold_meter(groups, key, meter)
+    fold_meter(groups, key, meter or ())
     outcome.moves.append(VendorMove(model_id, key, added=True,
                                     membership=membership, meter=meter))
 
@@ -450,7 +392,7 @@ def vendor_pass(doc: dict, fetch_models, fetch_endpoints) -> VendorOutcome:
         _one_model(doc, meters, model_id, fetch_endpoints, outcome)
     meters.sort(key=lambda group: group["threshold"])
     for group in meters:
-        group["models"].sort(key=_meter_model_key)
+        group["models"].sort(key=meter_key)
     # The loaders' rules run on what would be written, including the model
     # rows and grouped meter entries.
     try:
