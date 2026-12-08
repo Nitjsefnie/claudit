@@ -166,7 +166,7 @@ jobs:
         with: {"measurement": "${{ runner.temp }}/suite-measurement.json"}
       - name: Upload the suite measurement
         if: ${{ !cancelled() && steps.suite_bench.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/.github/actions/artifact-upload
         with: {"name": "suite-measurement", "path": "${{ runner.temp }}/suite-measurement.json", "if-no-files-found": "error", "retention-days": "1"}
 
   pytest-thresholds:
@@ -223,9 +223,9 @@ jobs:
         with: {node-version: "24.22.3"}
       - name: Install the JS toolchain from the lockfile
         run: scripts/ci/retry.sh timeout -k 5 120 npm ci --no-audit --no-fund
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: $/.github/actions/artifact-download
         with: {name: reparse-measurement, path: .}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: $/.github/actions/artifact-download
         with: {name: suite-measurement, path: "${{ runner.temp }}/suite-data"}
       - name: Ratchet the thresholds
         id: ratchet
@@ -254,7 +254,7 @@ jobs:
           git rev-parse HEAD > "$RUNNER_TEMP/ratchet-data/base.txt"
       - name: Upload the ratchet data
         if: steps.ratchet.outputs.changed == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/.github/actions/artifact-upload
         with: {"name": "ratchet-push", "path": "${{ runner.temp }}/ratchet-data", "if-no-files-found": "error", "retention-days": "1"}
   test-portable:
     # The suite minus every DB-touching test (tests/db_marker.py's mechanical split), halved per cell; a comment-only change skips the matrix, the canary still runs it.

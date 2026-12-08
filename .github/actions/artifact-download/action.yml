@@ -1,0 +1,80 @@
+name: Artifact download with retries
+description: Run the pinned actions/download-artifact up to three times, 5 s then 10 s apart, so one transient artifact-service failure does not fail the step.
+
+inputs:
+  name:
+    description: Artifact to download; give this or pattern.
+    required: false
+    default: ''
+  pattern:
+    description: Glob over artifact names to download; give this or name.
+    required: false
+    default: ''
+  path:
+    description: Destination directory; empty means the workspace.
+    required: false
+    default: ''
+  run-id:
+    description: Run to download from; read only with github-token.
+    required: false
+    default: ${{ github.run_id }}
+  github-token:
+    description: Token for a download from another run.
+    required: false
+    default: ''
+
+# Three attempts, 5 s then 10 s apart: scripts/ci/retry.sh's bounds. Upstream
+# reads an empty name, pattern, path or token as absent, and downloads every
+# artifact of the run when both name and pattern are empty.
+runs:
+  using: composite
+  steps:
+    - name: Refuse a download that names no artifact
+      if: inputs.name == '' && inputs.pattern == ''
+      shell: bash
+      run: |
+        echo "::error::give name or pattern: neither would download every artifact of the run" >&2
+        exit 1
+
+    - name: Download the artifact
+      id: first
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Wait 5 seconds before the second attempt
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 5
+
+    - name: Download the artifact, second attempt
+      id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}
+
+    - name: Wait 10 seconds before the last attempt
+      if: steps.second.outcome == 'failure'
+      shell: bash
+      run: sleep 10
+
+    - name: Download the artifact, last attempt
+      if: steps.second.outcome == 'failure'
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.name }}
+        pattern: ${{ inputs.pattern }}
+        path: ${{ inputs.path }}
+        run-id: ${{ inputs.run-id }}
+        github-token: ${{ inputs.github-token }}

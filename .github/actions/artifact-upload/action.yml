@@ -1,0 +1,66 @@
+name: Artifact upload with retries
+description: Run the pinned actions/upload-artifact up to three times, 5 s then 10 s apart, so one transient artifact-service failure does not fail the step.
+
+inputs:
+  name:
+    description: Artifact name, unique within the run.
+    required: true
+  path:
+    description: File, directory or wildcard pattern to upload.
+    required: true
+  if-no-files-found:
+    description: warn, error or ignore when the path matches no file.
+    required: false
+    default: warn
+  retention-days:
+    description: Days until the artifact expires; empty keeps the repository default.
+    required: false
+    default: ''
+
+# Three attempts, 5 s then 10 s apart: scripts/ci/retry.sh's bounds. A retry
+# overwrites, since a finalize answered by a lost connection can leave the
+# finished artifact behind; the service keeps one artifact per name per run.
+runs:
+  using: composite
+  steps:
+    - name: Upload the artifact
+      id: first
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+
+    - name: Wait 5 seconds before the second attempt
+      if: steps.first.outcome == 'failure'
+      shell: bash
+      run: sleep 5
+
+    - name: Upload the artifact, second attempt
+      id: second
+      if: steps.first.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        overwrite: true
+
+    - name: Wait 10 seconds before the last attempt
+      if: steps.second.outcome == 'failure'
+      shell: bash
+      run: sleep 10
+
+    - name: Upload the artifact, last attempt
+      if: steps.second.outcome == 'failure'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+        if-no-files-found: ${{ inputs.if-no-files-found }}
+        retention-days: ${{ inputs.retention-days }}
+        overwrite: true

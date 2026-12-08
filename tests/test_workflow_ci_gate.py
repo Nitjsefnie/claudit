@@ -448,7 +448,7 @@ def test_parallel_canary_jobs_keep_the_gate_step_order():
         "pytest-thresholds": [*database, "Run tests"],
         "test-portable": [*preparation, "Save the pip cache", "Run tests"],
         "ratchet": [*preparation, "actions/setup-node", "Install the JS toolchain from the lockfile",
-                    "actions/download-artifact", "actions/download-artifact",
+                    "$/.github/actions/artifact-download", "$/.github/actions/artifact-download",
                     "Ratchet the thresholds", "Stage the ratchet data", "Upload the ratchet data"],
     }
     for job_id, want in expected.items():

@@ -133,7 +133,7 @@ def test_the_suite_measurement_upload_is_unique_repo_wide():
         name
         for job in (bot_doc.get("jobs") or {}).values()
         for step in (job or {}).get("steps") or []
-        if (step.get("uses") or "").startswith("actions/download-artifact")
+        if (step.get("uses") or "").startswith(("actions/download-artifact", "$/.github/actions/artifact-download"))
         if isinstance(name := (step.get("with") or {}).get("name"), str)})
     assert download_names, "the bot downloads nothing — the sweep is vacuous"
     uploaders = []
@@ -143,7 +143,7 @@ def test_the_suite_measurement_upload_is_unique_repo_wide():
             for step in (job or {}).get("steps") or []:
                 name = (step.get("with") or {}).get("name") or ""
                 if (step.get("uses") or "").startswith(
-                        "actions/upload-artifact") and name in download_names:
+                        ("actions/upload-artifact", "$/.github/actions/artifact-upload")) and name in download_names:
                     uploaders.append(f"{path.name}:{job_id}:{name}")
     expected = {
         "ratchet-push": "tests.yml:ratchet:ratchet-push",
@@ -163,7 +163,7 @@ def test_every_cross_run_download_names_the_triggering_run():
         for job_id, job in (doc.get("jobs") or {}).items():
             for step in (job or {}).get("steps") or []:
                 if not (step.get("uses") or "").startswith(
-                        "actions/download-artifact"):
+                        ("actions/download-artifact", "$/.github/actions/artifact-download")):
                     continue
                 swept += 1
                 assert (step.get("with") or {}).get("run-id") == (

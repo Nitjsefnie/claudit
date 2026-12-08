@@ -193,7 +193,7 @@ def test_the_action_uploads_the_measurement_as_an_artifact():
     assert uses[0] == "" and uses[2] == "", (
         "the action's shape is measure -> upload -> gate; only the "
         "middle step may carry a uses")
-    assert uses[1].startswith("actions/upload-artifact@"), (
+    assert uses[1] == "$/.github/actions/artifact-upload", (
         "the action's shape is measure -> upload -> gate; the upload step "
         "is missing, displaced or not the artifact upload")
     upload = steps[1]
