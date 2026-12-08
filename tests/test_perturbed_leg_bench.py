@@ -529,7 +529,7 @@ def test_the_junit_report_upload_stays_outside_the_combine_pattern():
     jobs = _workflow_doc()["jobs"]
     junit, = [arg for arg in bench.DEFAULT_PYTEST_ARGS if arg.startswith("--junitxml=")]
     uploads = [step for step in jobs["perturbed-suite"]["steps"]
-               if step.get("uses", "").startswith("actions/upload-artifact@")
+               if step.get("uses", "") == "$/.github/actions/artifact-upload"
                and step["with"]["path"] == junit.partition("=")[2]]
     upload, = uploads
     assert upload.get("if") == "${{ !cancelled() }}"
@@ -537,7 +537,7 @@ def test_the_junit_report_upload_stays_outside_the_combine_pattern():
     # One artifact per seed and shard, or the uploads would collide.
     assert "${{ matrix.seed }}" in name and "${{ matrix.shard }}" in name
     download, = [step for step in jobs["perturbed-combine"]["steps"]
-                 if step.get("uses", "").startswith("actions/download-artifact@")]
+                 if step.get("uses", "") == "$/.github/actions/artifact-download"]
     pattern = download["with"]["pattern"]
     concrete = name.replace("${{ matrix.seed }}", "42").replace("${{ matrix.shard }}", "1")
     # The combine step reads every json under what it downloads: the report must not be

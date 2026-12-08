@@ -160,7 +160,7 @@ jobs:
 
       - name: Upload the fetched data
         if: steps.moved.outputs.moved == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/.github/actions/artifact-upload
         with:
           name: pricing-refresh-raw
           path: ${{ runner.temp }}/push-data
@@ -205,7 +205,7 @@ jobs:
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
 
       - name: Download the fetched data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: $/.github/actions/artifact-download
         with:
           name: pricing-refresh-raw
           path: ${{ runner.temp }}/fetch-data
@@ -241,7 +241,7 @@ jobs:
       contents: read
     steps:
       - name: Download the fetched data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: $/.github/actions/artifact-download
         with:
           name: pricing-refresh-raw
           path: ${{ runner.temp }}/fetch-data
@@ -256,7 +256,7 @@ jobs:
           cp "${{ runner.temp }}/fetch-data/base.txt" "${{ runner.temp }}/push-data/base.txt"
 
       - name: Upload the tested data
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: $/.github/actions/artifact-upload
         with:
           name: pricing-refresh
           path: ${{ runner.temp }}/push-data
@@ -267,8 +267,8 @@ jobs:
     # The only job that loads the deploy key. No third-party or
     # upstream-derived code runs here before or while the key is loaded:
     # no repo checkout, no pip, no npm, no test suite, no
-    # upstream-response parsing. The pinned download action is the only
-    # action, and it runs before the key is loaded.
+    # upstream-response parsing. The pinned download action, under this
+    # repository's retry wrapper, is the only action; it runs before the key.
     needs: [refresh, stage]
     if: needs.refresh.outputs.moved == 'true'
     environment: master-push
@@ -307,7 +307,7 @@ jobs:
           chmod +x "$RUNNER_TEMP/retry.sh"
 
       - name: Download the tested data
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: $/.github/actions/artifact-download
         with:
           name: pricing-refresh
           path: ${{ runner.temp }}/push-data
