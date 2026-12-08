@@ -69,7 +69,8 @@ def test_meter_flag_decides_per_model(monkeypatch):
     assert pricing.meter_flag("claude-opus-4-7", 10_000_000) is None
 
 
-def _claude_line(model: str, in_tokens: int, eph5: int = 0) -> bytes:
+def _claude_line(model: str, in_tokens: int, eph5: int = 0, create: int = 0,
+                 read: int = 0) -> bytes:
     return b"".join(json.dumps(line).encode() + b"\n" for line in [
         {"type": "user", "timestamp": "2026-06-01T12:00:00Z", "uuid": "u1",
          "message": {"role": "user", "content": "hi"}},
@@ -78,8 +79,8 @@ def _claude_line(model: str, in_tokens: int, eph5: int = 0) -> bytes:
          "message": {"role": "assistant", "model": model,
                      "content": [{"type": "text", "text": "hello"}],
                      "usage": {"input_tokens": in_tokens,
-                               "cache_creation_input_tokens": 0,
-                               "cache_read_input_tokens": 0,
+                               "cache_creation_input_tokens": create,
+                               "cache_read_input_tokens": read,
                                "cache_creation": {"ephemeral_5m_input_tokens": eph5},
                                "output_tokens": 500}}},
     ])
@@ -191,9 +192,10 @@ def test_reprice_unbills_a_lapsed_members_stored_true(monkeypatch):
     assert kept_null["long_context"] is None
 
 
-def _band_cost(window: int, output: int, factors: tuple | None, eph5: int = 0):
+def _band_cost(output: int, factors: tuple | None, fresh: int, eph5: int = 0, read: int = 0):
     in_mult, out_mult = factors or (1.0, 1.0)
-    return pytest.approx(((window * RATES["fresh"] + eph5 * RATES["create_5m"]) * in_mult
+    return pytest.approx(((fresh * RATES["fresh"] + eph5 * RATES["create_5m"]
+                           + read * RATES["read"]) * in_mult
                           + output * RATES["output"] * out_mult) / 1e6, abs=1e-6)
 
 
@@ -207,14 +209,18 @@ def test_a_record_prices_at_the_band_its_window_falls_in(monkeypatch, window, fa
     _install_tables(monkeypatch)
     billed = factors is not None
     assert pricing.meter_flag(MEMBER, window) is billed
+    read, create = window // 2, window // 4
+    fresh = window - read - create
     stored = record_updates(RateRow(**{
-        **_stale_row(MEMBER, window, None)._asdict(), "eph5_tokens": 1}))
+        **_stale_row(MEMBER, window, None)._asdict(), "fresh_tokens": fresh,
+        "cache_creation_tokens": create, "cache_read_tokens": read, "eph5_tokens": create + 1}))
     assert (stored["long_context"], stored["long_context_input_mult"],
             stored["long_context_output_mult"], stored["cost_usd"]) == (
-                billed, *(factors or (None, None)), _band_cost(window, 100, factors, 1))
-    claude = parse.parse_file("k/s/s.jsonl", _claude_line(MEMBER, window, 1))
+                billed, *(factors or (None, None)),
+                _band_cost(100, factors, fresh, create + 1, read))
+    claude = parse.parse_file("k/s/s.jsonl", _claude_line(MEMBER, fresh, create + 1, create, read))
     codex = parse.parse_file("codex/t.jsonl", _codex_blob(MEMBER, window))
     assert [(out["records"][0]["long_context"], out["records"][0]["cost_usd"])
             for out in (claude, codex)] == [
-                (billed, _band_cost(window, 500, factors, 1)),
-                (billed, _band_cost(window, 1_000, factors))]
+                (billed, _band_cost(500, factors, fresh, create + 1, read)),
+                (billed, _band_cost(1_000, factors, window))]

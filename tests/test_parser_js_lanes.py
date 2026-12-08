@@ -386,7 +386,7 @@ class TestNodeDrivenLaneParsers:
             below: window.longContextFlagFor('acme-test-1',
               {{...usage, input_tokens: 150000}}),
             nonmember: window.longContextFlagFor('no-such-model', usage),
-            fallbackFactors: window.longContextFactorsFor('acme-test-1'),
+            fallbackFactors: window.longContextFactorsFor('acme-test-1', 260000),
           }}));
         """
         proc = run_node(
