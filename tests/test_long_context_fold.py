@@ -356,12 +356,13 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
     assert rows[1][3:] == (old_fingerprint, "0")
     ingest.rebuild_rollup()
     for span in ("3650d", "24h"):
+        if span == "24h":
+            with db.viz_conn() as c:
+                c.execute("UPDATE records SET ts = now()")
+                c.commit()
         hourly = codex_app.get(f"/api/dashboard?range={span}&fresh=1").json()["hourly"]
         assert sorted((h["long_context_input_mult"], h["long_context_output_mult"],
                        h["cost_usd"]) for h in hourly) == [(5.0, 5.0, 30.0), (6.0, 5.0, 32.0)]
-        with db.viz_conn() as c:
-            c.execute("UPDATE records SET ts = now()")
-            c.commit()
 
 
 def test_dashboard_hourly_rows_carry_the_flag(codex_app):
