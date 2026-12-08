@@ -7,7 +7,7 @@ by offering shape or continuity with stored token rates:
     - a bare namespace endpoint beside its service tiers takes the bare one;
     - the one quantization endpoint beside throughput tiers takes that one;
     - a base tag beside only its suffix extensions takes the base for any
-      suffixes, if quantization and all non-tag identity fields agree;
+      suffixes and limits, if the extensions share its quantization;
     - the data-region filter takes its region; under `global`, prefer
       `<ns>/global`, else bare `<ns>`, over unrecognised regional spellings;
     - one quantization's twins take the cheaper by cache read, input, then
@@ -256,29 +256,33 @@ def tier_variant_base(where: str, groups: list[list[Listing]]
                       ) -> tuple[Listing, str] | None:
     """Take a base tag over arbitrary suffix extensions of the same identity.
 
-    Every endpoint at another price must extend the base's exact tag;
-    quantization suffixes and all non-tag identity fields must agree.
-    Equal-price aliases in the base group remain interchangeable."""
+    Every endpoint at another price must extend the base's exact tag and
+    share its quantization; their limits are free. Equal-price aliases in
+    the base group must agree in every identity field."""
     if len(groups) < 2:
         return None
-    listed = [endpoint for group in groups for endpoint in group]
     for group in groups:
         others = [endpoint for candidate in groups if candidate is not group
                   for endpoint in candidate]
         for base in group:
-            if not base.tag or not all(endpoint.tag.startswith(base.tag + "/")
-                                       for endpoint in others):
-                continue
-            if not all(_tag_quantizations(endpoint.tag) == _tag_quantizations(base.tag)
-                       and all(endpoint.identity.get(key) == value
-                               for key, value in base.identity.items() if key != "tag")
-                       for endpoint in listed):
-                continue
-            over = sorted({endpoint.tag for endpoint in others})
-            detail = (f"took the base endpoint {base.tag!r} over tier variants "
-                      f"{', '.join(repr(tag) for tag in over)}")
-            return base, rule_notice(where, "tier variant base", detail, group)
+            fields = tuple(key for key in base.identity if key != "tag")
+            if (base.tag
+                    and all(endpoint.tag.startswith(base.tag + "/")
+                            and _same_offering(endpoint, base, ("quantization",))
+                            for endpoint in others)
+                    and all(_same_offering(endpoint, base, fields)
+                            for endpoint in group)):
+                over = sorted({endpoint.tag for endpoint in others})
+                detail = (f"took the base endpoint {base.tag!r} over tier "
+                          f"variants {', '.join(repr(tag) for tag in over)}")
+                return base, rule_notice(where, "tier variant base", detail, group)
     return None
+
+
+def _same_offering(endpoint: Listing, base: Listing, keys: tuple[str, ...]) -> bool:
+    return (_tag_quantizations(endpoint.tag) == _tag_quantizations(base.tag)
+            and all(endpoint.identity.get(key) == base.identity.get(key)
+                    for key in keys))
 
 
 def same_quantization(where: str, groups: list[list[Listing]], stored: dict | None

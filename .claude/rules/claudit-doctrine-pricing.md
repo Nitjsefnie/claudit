@@ -538,11 +538,11 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   (the region filter, and under `global` the namespace's global endpoint —
   an explicit `<ns>/global`, else the bare `<ns>` — over a region spelling
   the vocabulary does not carry). A base tag beside only its suffix
-  extensions at every other price takes the base when every endpoint
-  agrees in quantization suffixes and all non-tag identity fields
-  (quantization, context_length, max_completion_tokens, max_prompt_tokens).
-  Extensions may use any suffixes, with no tier-name vocabulary. A nested
-  service tier is a distinct offering, never a quantization price twin:
+  extensions at every other price takes the base when each extension
+  shares the base's quantization suffixes and `quantization` field,
+  whatever context_length, max_completion_tokens and max_prompt_tokens it
+  lists. Extensions may use any suffixes, with no tier-name vocabulary. A
+  nested service tier is a distinct offering, never a quantization price twin:
   only the quantization and recognized region suffixes, including global,
   belong to that quantization's family. One quantization's price twins take
   the cheaper, ordered by cache read, then input, then output — the twins
@@ -556,8 +556,11 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   first endpoint of exactly one price group matching the stored five
   RATE_FIELDS, rounded to ten decimals; search fees and schedules do not
   affect the match. Without a stored row it never fires. Equal-price tags
-  remain interchangeable and are named in the report. An identity mismatch
-  disqualifies the tier-base rule and falls through to continuity or refusal.
+  remain interchangeable and are named in the report; the base's own
+  equal-price aliases must agree with it in every non-tag identity field. A
+  differing quantization, a tag that does not extend the base, or a
+  disagreeing alias disqualifies the tier-base rule and falls through to
+  continuity or refusal.
   After a tag-only pin narrows to
   multiple prices of one known quantization, the same-quantization rule takes the
   cheapest within that tag, naming the pin and rule in its report. Single

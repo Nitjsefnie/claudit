@@ -109,39 +109,27 @@ def test_a_unique_quantization_admits_a_tier_at_its_own_price():
     assert _rules(notices, "unique quantization")
 
 
-def test_a_quantization_group_admits_no_region_spelling():
-    """The relaxed group is quantization-plus-tiers only: a region spelling
-    at the same price is another offering, so the shape refuses."""
-    selected, refused, _, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/swedencentral", RATES_A),
-         ("fixture/flex", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
-
-
-def test_a_quantization_beside_a_region_spelling_is_refused():
-    """Without a global endpoint in the namespace, an unclassifiable
-    sibling is not read as a region: the shape refuses."""
-    selected, refused, _, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/swedencentral", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
-
-
-def test_a_quantization_beside_a_global_endpoint_is_refused():
-    """A global endpoint is not a throughput tier: the quantization rule
-    needs a tier beside it, so this shape keeps refusing."""
-    selected, refused, _, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/global", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
-
-
-def test_a_quantization_beside_a_bare_namespace_is_refused():
-    selected, refused, _, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
+@pytest.mark.parametrize("listings", [
+    pytest.param([("fixture/fp4", RATES_A), ("fixture/swedencentral", RATES_A),
+                  ("fixture/flex", RATES_B)], id="no-region-in-a-quantization-group"),
+    pytest.param([("fixture/fp4", RATES_A), ("fixture/swedencentral", RATES_B)],
+                 id="quantization-beside-an-unclassified-region"),
+    pytest.param([("fixture/fp4", RATES_A), ("fixture/global", RATES_B)],
+                 id="quantization-beside-a-global-endpoint"),
+    pytest.param([("fixture/fp4", RATES_A), ("fixture", RATES_B)],
+                 id="quantization-beside-a-bare-namespace"),
+    pytest.param([("fixture/global", RATES_A), ("fixture/global", RATES_B)],
+                 id="two-global-prices"),
+    pytest.param([("fixture/fp8", RATES_A), ("fixture/swedencentral", RATES_A),
+                  ("fixture/fp8", RATES_B)], id="region-inside-a-twin-group"),
+    pytest.param([("fixture/fp4", RATES_A), ("fixture/fp8", RATES_B)],
+                 id="two-quantizations"),
+    pytest.param([("fixture/fp8", RATES_A), ("fixture/fp8", RATES_B),
+                  ("fixture/swedencentral", RATES_C)], id="twins-beside-a-region"),
+])
+def test_shapes_no_rule_fits_are_refused(listings):
+    selected, refused, _, _ = _select(listings)
+    assert selected == {} and set(refused) == {HOST}
 
 
 def test_a_named_data_region_leaves_one_endpoint_rule_resolved():
@@ -201,13 +189,6 @@ def test_a_region_spelling_never_hides_a_quantization_price():
     assert not _rules(notices, "data region")
 
 
-def test_two_global_prices_are_refused():
-    selected, refused, _, _ = _select(
-        [("fixture/global", RATES_A), ("fixture/global", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
-
-
 def test_a_lone_bare_endpoint_is_not_a_rule_resolution():
     """Nothing was filtered or preferred: the single endpoint needs no rule
     and the report stays quiet about it."""
@@ -264,16 +245,6 @@ def test_same_quantization_admits_a_same_price_service_variant():
     assert "interchangeable" in " ".join(notices)
 
 
-def test_a_second_offering_inside_a_quantization_price_group_is_refused():
-    """A region spelling at a quantization price is another offering, not a
-    tier: the group is no longer one quantization's price."""
-    selected, refused, _, _ = _select(
-        [("fixture/fp8", RATES_A), ("fixture/swedencentral", RATES_A),
-         ("fixture/fp8", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
-
-
 def test_same_quantization_reports_a_possible_twin_switch():
     current = {**RATES_A, "read": 0.15, "fresh": 2.0, "output": 10.0}
     dearer = {**RATES_A, "read": 0.3, "fresh": 3.0, "output": 15.0}
@@ -304,23 +275,6 @@ def test_same_quantization_tie_is_refused():
         [("fixture/fp8", cheap), ("fixture/fp8", dear)])
     assert selected == {}
     assert "tie" in refused[HOST]
-
-
-def test_two_different_quantizations_are_refused():
-    selected, refused, _, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/fp8", RATES_B)])
-    assert selected == {}
-    assert set(refused) == {HOST}
-
-
-def test_a_quantization_beside_a_region_spelling_and_a_tier_is_refused():
-    """The same-quantization rule admits service tiers beside it, never an
-    unclassifiable sibling."""
-    selected, refused, _, _ = _select(
-        [("fixture/fp8", RATES_A), ("fixture/fp8", RATES_B),
-         ("fixture/swedencentral", RATES_C)])
-    assert selected == {}
-    assert set(refused) == {HOST}
 
 
 # --- an explicit resolution keeps precedence ---------------------------------
@@ -416,16 +370,37 @@ def test_tier_variant_base_wins_over_arbitrary_nested_suffixes(
     assert all(tag in notice for tag, _ in variants)
 
 
-@pytest.mark.parametrize("field, value", [
-    ("quantization", "fp4"), ("context_length", 262144),
-    ("max_completion_tokens", 8192), ("max_prompt_tokens", 65536),
+_LIMITS = [("context_length", 262144), ("max_completion_tokens", 8192),
+           ("max_prompt_tokens", 65536)]
+
+
+@pytest.mark.parametrize("field, value", _LIMITS)
+def test_tier_base_ignores_the_limits_its_tiers_list(field, value):
+    base = {**_endpoint(HOST, RATES_B, tag="fixture/fp8"), field: 1000}
+    tiers = [{**_endpoint(HOST, rates, tag=f"fixture/fp8/{tier}"), field: value}
+             for tier, rates in (("flex", RATES_A), ("priority", RATES_C))]
+    selected, refused, notices, _ = refresh.listed_rows(
+        MODEL, {"data": {"endpoints": [*tiers, base]}}, None, {}, {}, NOW)
+    assert refused == {} and selected[HOST].tag == "fixture/fp8"
+    assert _rules(notices, "tier variant base")
+
+
+@pytest.mark.parametrize("tag, field, value", [
+    ("fixture/fp8/flex", "quantization", "fp4"),
+    ("other/fp8", "quantization", "fp4"), *[("other/fp8", f, v) for f, v in _LIMITS],
+    ("other/fp4", "quantization", "fp8"),
 ])
 @pytest.mark.parametrize("stored", [None, RATES_B])
-def test_tier_identity_mismatch_declines_or_uses_stored_continuity(field, value, stored):
-    base = _endpoint(HOST, RATES_B, tag="fixture/fp8")
-    variant = {**_endpoint(HOST, RATES_A, tag="fixture/fp8/flex"), field: value}
+def test_tier_identity_mismatch_declines_or_uses_stored_continuity(
+        tag, field, value, stored):
+    """A tier's quantization, or an equal-price alias's any identity field."""
+    tier = tag.startswith("fixture/fp8/")
+    odd = {**_endpoint(HOST, RATES_A if tier else RATES_B, tag=tag), field: value}
+    endpoints = [_endpoint(HOST, RATES_B, tag="fixture/fp8"), odd]
+    if not tier:
+        endpoints.append(_endpoint(HOST, RATES_A, tag="fixture/fp8/flex"))
     selected, refused, notices, _ = refresh.listed_rows(
-        MODEL, {"data": {"endpoints": [base, variant]}}, None, {},
+        MODEL, {"data": {"endpoints": endpoints}}, None, {},
         {HOST: stored} if stored else {}, NOW)
     assert not _rules(notices, "tier variant base")
     if stored is None:
@@ -445,7 +420,8 @@ def test_tier_base_allows_equal_price_aliases_in_its_group():
     assert "interchangeable" in _rules(notices, "tier variant base")[0]
 
 
-@pytest.mark.parametrize("other", ["fixture/fp8ish/flex", "other/fp8/flex"])
+@pytest.mark.parametrize("other", [
+    "fixture/fp8ish/flex", "other/fp8/flex", "fixture/turbo", "fixture/fp8/fp4"])
 def test_tier_base_requires_every_other_endpoint_to_extend_its_exact_tag(other):
     selected, refused, _, _ = _select([
         ("fixture/fp8", RATES_B), ("fixture/fp8/flex", RATES_A), (other, RATES_A)])
