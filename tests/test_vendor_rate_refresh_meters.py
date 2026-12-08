@@ -132,3 +132,27 @@ def test_threshold_move_preserves_source_and_destination_siblings():
     assert out.moves == [vendor.VendorMove(
         GPT_ID, GPT_KEY,
         meter=_move_meter(300_000, input_mult=5.0, output_mult=3.0))]
+
+
+def test_non_text_modality_prices_never_refuse_a_first_party_listing():
+    """Image/audio prices and an output-priced reasoning price, at top level
+    and in the band, leave the text rows, the meter and the tracking intact."""
+    band = {**_band(1.0, 5.0, read=0.1), "audio": "0.00006", "input_audio_cache": "0.00002", "image": "0.00001"}
+    price = _price(1.0, 5.0, read=0.1, image="0.00004", audio="0.00003", input_audio_cache="0.00001",
+                   internal_reasoning=_per_token(5.0) + "0", overrides=[band])
+    doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", price))})
+    assert not out.refusals and not out.notices
+    assert doc["openrouter"]["models"][GPT_KEY] == TRACKED
+    assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, added=True, membership="+", meter=_move_meter(272_000))]
+
+
+@pytest.mark.parametrize(("price", "key"), [
+    pytest.param({"image": "0.1", "audio": 0.1, "input_audio_cache": "0.1"}, None, id="modalities"),
+    pytest.param({"completion": "0.000002", "internal_reasoning": "2e-6"}, None, id="reasoning-is-output"),
+    pytest.param({"completion": "0.000002", "internal_reasoning": "0.000003"}, "internal_reasoning", id="reasoning-differs"),
+    pytest.param({"internal_reasoning": "0.000002"}, "internal_reasoning", id="reasoning-without-output"),
+    pytest.param({"completion": "0.000002", "internal_reasoning": "free"}, "internal_reasoning", id="reasoning-unreadable"),
+    pytest.param({"internal_reasoning": "0", "request": "0.001"}, "request", id="other-key"),
+])
+def test_the_first_unmodelled_pricing_key(price, key):
+    assert vendor.unmodelled_price_key(price) == key

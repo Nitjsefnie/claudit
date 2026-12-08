@@ -12,6 +12,8 @@ from backend import pricing
 TOKEN_PRICED = ("prompt", "completion", "input_cache_read",
                 "input_cache_write", "input_cache_write_1h")
 PRICED = (*TOKEN_PRICED, "web_search")
+# Non-text input prices are ignored; internal_reasoning bills as output.
+MODALITY_PRICED = frozenset({"image", "audio", "input_audio_cache"})
 _OVERRIDE_KEYS = frozenset({"utc_days", "utc_start", "utc_end", *TOKEN_PRICED})
 _UTC_KEYS = frozenset({"utc_days", "utc_start", "utc_end"})
 
@@ -87,7 +89,7 @@ def metered_band(price: dict, where: str,
     band = bands[0]
     if set(band) & _UTC_KEYS:
         raise Untracked(f"{where}: a band and utc fields on one override is not modelled")
-    unknown = set(band) - {*TOKEN_PRICED, MIN_PROMPT_TOKENS}
+    unknown = set(band) - {*TOKEN_PRICED, *MODALITY_PRICED, MIN_PROMPT_TOKENS}
     if unknown:
         raise Untracked(f"{where}: band kind not modelled: {sorted(unknown)}")
     if not (isinstance(band.get("prompt"), str)
@@ -122,6 +124,23 @@ def _per_million(price: object, where: str) -> float:
 def is_zero(value: object) -> bool:
     try:
         return not isinstance(value, bool) and Decimal(str(value)) == 0
+    except InvalidOperation:
+        return False
+
+
+def unmodelled_price_key(price: dict) -> str | None:
+    for key, value in price.items():
+        if (key in (*PRICED, "discount", "overrides", *MODALITY_PRICED)
+                or is_zero(value)
+                or (key == "internal_reasoning" and _same_price(value, price.get("completion")))):
+            continue
+        return key
+    return None
+
+
+def _same_price(left: object, right: object) -> bool:
+    try:
+        return Decimal(str(left)) == Decimal(str(right))
     except InvalidOperation:
         return False
 

@@ -396,6 +396,7 @@ def test_invalid_band_refuses(bands, needle):
     pytest.param({"overrides": [{"latency_ms": 100, "prompt": _per_token(1.0)}]},
                  "override kind not modelled", id="unknown-override"),
     pytest.param({"web_search": "free"}, "web_search", id="bad-search-rate"),
+    pytest.param({"internal_reasoning": _per_token(6.0)}, "internal_reasoning", id="reasoning-price-differs"),
 ])
 def test_unmodelled_vendor_price_refuses(extra, needle):
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, **extra)))})

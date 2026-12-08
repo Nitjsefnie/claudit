@@ -106,6 +106,7 @@ def _move_glm(run: Run) -> None:
     pytest.param(lambda p: p.update({"overrides": {"utc_days": ["monday"]}}),
                  id="not-a-list"),
     pytest.param(lambda p: p.update({"request": "0.001"}), id="per-request-fee"),
+    pytest.param(lambda p: p.update({"internal_reasoning": "0.5"}), id="reasoning-price-differs"),
     pytest.param(lambda p: p.update({"prompt": "Infinity"}), id="infinite-price"),
     pytest.param(lambda p: p.update({"prompt": "-1"}), id="variable-price"),
     pytest.param(lambda p: p.update({"discount": 1}), id="discount-of-one"),
@@ -156,6 +157,27 @@ def test_a_zero_price_of_a_kind_not_modelled_is_ignored(tmp_path, capsys):
     before = run.snapshot()
     assert run(capsys)[0] == 0
     assert run.snapshot() == before
+
+
+@pytest.mark.parametrize("band_key,listed", [("input_audio_cache", True), ("request", False)])
+def test_non_text_modality_prices_never_cost_a_host_its_text_rows(tmp_path, capsys, band_key, listed):
+    """Modality prices and an output-priced reasoning price, at top level and in the band,
+    leave the moved text price landing; a band key outside the set leaves the host untouched."""
+    run = Run(tmp_path)
+    stored = run.doc()["providers"][GLM]["OpenInference"][-1]
+    _move_glm(run)
+    price = run.endpoint(GLM, "OpenInference")["pricing"]
+    price.update({"image": "0.0004", "audio": "0.0003", "input_audio_cache": "0.0001",
+                  "internal_reasoning": price["completion"] + "0", "overrides": [{
+                      "min_prompt_tokens": pricing.LONG_CONTEXT_THRESHOLD, "audio": "0.0006", band_key: "0.0002",
+                      "prompt": _per_token(stored["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT),
+                      "completion": _per_token(stored["output"] * 2 * pricing.LONG_CONTEXT_OUTPUT_MULT)}]})
+    rc, out, err = run(capsys)
+    assert rc == 0, err
+    history = run.doc()["providers"][GLM]["OpenInference"]
+    assert (history[-1]["from"] == STAMP and history[-1]["output"] == stored["output"] * 2) is listed
+    assert ("band kind not modelled: ['request']" in out) is not listed
+    assert "audio" not in json.dumps(run.doc())
 
 
 # --- a scheduled host's top-level price follows the active window ------------
