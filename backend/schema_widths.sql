@@ -120,6 +120,8 @@ BEGIN
   END IF;
   IF got IS NOT NULL AND got IS DISTINCT FROM
      'ses_id:integer,proj_id:integer,hour:timestamp with time zone,model_id:smallint,provider_id:smallint,is_main:boolean,first_ts:timestamp with time zone,last_ts:timestamp with time zone,requests:bigint,fresh_tokens:bigint,output_tokens:bigint,cache_creation_tokens:bigint,cache_read_tokens:bigint,eph5_tokens:bigint,eph1h_tokens:bigint,thinking_tokens:bigint,cost_usd:numeric(18,8),long_context:boolean'
+     AND got IS DISTINCT FROM
+     'ses_id:integer,proj_id:integer,hour:timestamp with time zone,model_id:smallint,provider_id:smallint,is_main:boolean,first_ts:timestamp with time zone,last_ts:timestamp with time zone,requests:bigint,fresh_tokens:bigint,output_tokens:bigint,cache_creation_tokens:bigint,cache_read_tokens:bigint,eph5_tokens:bigint,eph1h_tokens:bigint,thinking_tokens:bigint,cost_usd:numeric(18,8),long_context:boolean,long_context_input_mult:double precision,long_context_output_mult:double precision'
   THEN
     DROP TABLE usage_rollup;
   END IF;

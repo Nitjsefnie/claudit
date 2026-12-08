@@ -6,9 +6,8 @@ from backend.api_common import _iso
 from backend.feature_payloads import project_dashboard
 
 
-# The hourly SELECT's column order, minus `hour`, `model`, `long_context`
-# and `provider`, which the entry treats specially. Named here so the
-# unpack does not spend one local per column.
+# The hourly SELECT's token columns, after its six grain columns. Named
+# here so the unpack does not spend one local per column.
 _HOURLY_TOKEN_KEYS = (
     "input_tokens",
     "output_tokens",
@@ -25,18 +24,20 @@ _HOURLY_TOKEN_KEYS = (
 def _hourly_entry(row, seen_hours: set) -> dict:
     """One hourly panel entry. `session_count` is attributed to the first
     row of each hour only — the rows are per (hour, model, long_context,
-    provider), so summing the column across models would double-count. A
-    long-context row is part of the same hour's data (its flag rides the
-    entry for the browser breakdown to price by), and so is a provider
+    provider, meter pair), so summing the column would double-count. A
+    long-context row is part of the same hour's data (its flag and stored
+    pair ride the entry for the browser breakdown to price by), and so is a provider
     row: `provider` is None for a record that named no serving host."""
-    hour, model, long_context, provider = row[:4]
-    tokens = row[4:4 + len(_HOURLY_TOKEN_KEYS)]
-    cost, reqs, sc = row[4 + len(_HOURLY_TOKEN_KEYS):]
+    hour, model, long_context, provider, in_mult, out_mult = row[:6]
+    tokens = row[6:6 + len(_HOURLY_TOKEN_KEYS)]
+    cost, reqs, sc = row[6 + len(_HOURLY_TOKEN_KEYS):]
     hour_iso = _iso(hour)
     is_first_for_hour = hour_iso not in seen_hours
     seen_hours.add(hour_iso)
     entry = {"hour": hour_iso, "model": model,
              "long_context": bool(long_context), "provider": provider or None}
+    if long_context:
+        entry.update(long_context_input_mult=in_mult, long_context_output_mult=out_mult)
     entry.update(dict(zip(_HOURLY_TOKEN_KEYS, (int(v or 0) for v in tokens))))
     entry["cost_usd"] = float(cost or 0)
     entry["requests"] = int(reqs or 0)

@@ -156,10 +156,11 @@ function backendDashToShape(b) {
     cache_read: h.cache_read_tokens || 0,
     ephemeral_5m: h.cache_5m_tokens || 0,
     ephemeral_1h: h.cache_1h_tokens || 0,
-    // The Codex long-context meter rides the hourly grain: rows tagged
-    // true bill at 2x input side / 1.5x output, which the Token
-    // Breakdown must apply or its bars drift from the stored total.
+    // The hourly grain carries the meter flag and its records' stored
+    // pair (none: the global defaults, as the fold reads a legacy row).
     long_context: !!h.long_context,
+    lc_factors: h.long_context ? [h.long_context_input_mult ?? window.LONG_CONTEXT_INPUT_MULT,
+      h.long_context_output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT] : null,
     provider: h.provider || null,
     cost_usd: h.cost_usd || 0,
     lines_added: h.lines_added || 0,

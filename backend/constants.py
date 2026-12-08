@@ -81,7 +81,7 @@ PRICING_VERSION = "1764"
 
 # Stored rollup semantics version. Bump whenever any rollup SQL semantics
 # change; it forces one complete rebuild without reparsing files.
-DERIVED_STATE_VERSION = "7"
+DERIVED_STATE_VERSION = "8"
 
 #: How ingest._fetch_marker turns a project.json body into a path. Each
 #: lane_markers row records the version it was read under, and a row from

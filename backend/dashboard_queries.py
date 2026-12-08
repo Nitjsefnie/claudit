@@ -18,7 +18,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                    ) AS hour,
                    u.model,
                    COALESCE(u.long_context, FALSE) AS long_context,
-                   u.provider,
+                   u.provider, u.long_context_input_mult, u.long_context_output_mult,
                    SUM(u.fresh_tokens)      AS input_tokens,
                    SUM(u.output_tokens)     AS output_tokens,
                    SUM(u.eph5_tokens)       AS cache_5m_tokens,
@@ -29,8 +29,8 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                    SUM(u.requests)          AS requests,
                    COUNT(DISTINCT u.session_id) AS session_count
             {src["roll_src"]}
-            GROUP BY 1, 2, 3, 4
-            ORDER BY 1, 2, 3, 4
+            GROUP BY 1, 2, 3, 4, 5, 6
+            ORDER BY 1, 2, 3, 4, 5, 6
             """,
             src["roll_args"],
         ).fetchall()
