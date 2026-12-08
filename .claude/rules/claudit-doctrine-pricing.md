@@ -318,7 +318,8 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   log-backed: the log's five fields carry no 1h tier, so no series can
   be joined to it. `web_search` is already USD per search; it remains a
   separate rate sampled from the listing at detection, independently of
-  token log change times. Endpoints of one host at one price are one row.
+  token log change times. Endpoints of one host at one price (token
+  rates, schedule and long-context bands) are one row.
 - The account is billed only by endpoints in its data region,
   `openrouter.data_region`: `global` or a lowercase region code.
   - An endpoint tag is `host` or `host/<suffix>[/<suffix>...]`. A
@@ -518,7 +519,18 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   "the host was left untouched"), not a run refusal: the host's row stays as
   stored, and a host with no row leaves records through it resolving as if
   no host were named. A model-level refusal and a log-join refusal still
-  refuse.
+  refuse. The provider pass owns such an entry's long-context meter
+  (`scripts/ci/refresh_meters.py`): the hosts it prices this run — every
+  in-region host whose row the run writes or keeps current, never a
+  refused or untouched one — each list a band set, folded as SV-VENDOR-RATES
+  folds a first-party listing's (threshold plus both effective factors).
+  When every such host lists the same set, the key's grouped meter becomes
+  that set, one group membership per band; when none lists a band, the key
+  leaves every group; with no such host the meter stays as stored. Hosts
+  listing different sets leave the meter as stored and every host of the
+  key untouched, each with a notice naming every host's set. A meter move is
+  a move: it bumps `PRICING_VERSION`, shows in the model's report section
+  and counts in the commit subject.
 
   When the refreshed document passes final validation, a refusal blocks
   only itself: every other move is rewritten or appended, tested and
@@ -640,8 +652,8 @@ pass moved.
   and vendor resolve pins, preserving catalog ids and provider histories.
   Only `openrouter.models` renames are reported as rekeyed models; provider
   rows mirror tracked keys, and resolve pins rekey by their own bare form.
-  Grouped meter members follow only the tracked-model rename map, keeping
-  string or multiplier-object form. A top-level `models` key keeps its meter
+  Grouped meter members follow only the tracked-model rename map, in every
+  group a member sits in, keeping string or multiplier-object form. A top-level `models` key keeps its meter
   whatever other table uses its spelling: that table is never renamed.
   Other members whose tracked keys were not renamed stay untouched.
   A meter collision names both members and
@@ -706,8 +718,8 @@ pass moved.
   when matched, otherwise default), never a prefixed vendor row.
 - **An already-tracked table entry is never re-added, and its `id` and
   `vendor_host` are never rewritten.** Those fields stand byte for byte.
-  The listing of a tracked key is still fetched and selected for its meter
-  membership and factor fold; its model-wide `context_length` is refreshed
+  The listing of a tracked key is still fetched and selected, for its meter
+  bands when it carries `vendor_host`; its model-wide `context_length` is refreshed
   when all vendor-prefix endpoints agree. When they disagree, the pass
   records a NOTICE + skip and the tracked entry stands untouched; when the
   model has no vendor-prefix endpoint, the entry stands untouched silently.
@@ -716,29 +728,34 @@ pass moved.
   vendor does not serve first-party — aliases, the delisted) stand untouched,
   and a quiet source
   writes nothing.
-- **The long-context band folds to the meter at the band's own threshold
-  and multipliers.** A `min_prompt_tokens` override yields its input/output
-  factors from the band's fresh input and output prices. Every
+- **Every long-context band folds to the meter at its own threshold and
+  multipliers.** A listing may carry any number of `min_prompt_tokens`
+  overrides at distinct thresholds; each yields its input/output factors
+  from the band's fresh input and output prices. Every
   cache read or cache write price explicitly listed in that band must also
   equal its base component multiplied by the inferred input factor, rounded
   to ten decimal places; an inconsistent component refuses the listing with
   its base price, band price, and implied factor. A representable band
   contributes NO rates:
-  the band's own rates never enter anything the pass writes. Its threshold
-  and factors land in the threshold group's `long_context_meters.models`
-  list; a key is a bare string when both factors equal the global defaults,
-  otherwise it is a one-key multiplier object. Membership, threshold, and
-  factors follow the listing for vendor-tracked keys (a member requires its
-  tracked entry, which the same run adds); non-vendor keys stand untouched.
-  A threshold move moves the key between groups, creating the destination
-  group and deleting the source group if it becomes empty. A factor move
-  updates the model entry, and a band that disappears removes the key and
-  deletes any group it empties.
+  a band's own rates never enter anything the pass writes. Each band's
+  threshold and factors land in that threshold group's
+  `long_context_meters.models` list, so a key sits in one group per band; a
+  key is a bare string when both factors equal the global defaults,
+  otherwise it is a one-key multiplier object. Membership, thresholds, and
+  factors follow the listing for keys carrying `vendor_host` (a member
+  requires its tracked entry, which the same run adds); the meter of a
+  tracked key without `vendor_host` belongs to the provider pass
+  (SV-RATE-REFRESH) and the vendor pass leaves it untouched, as it does
+  every other key. A band whose threshold moves takes the key to the
+  destination group, creating it and deleting the source group if it
+  becomes empty. A factor move updates the model entry, and a band that
+  disappears removes the key from its group and deletes any group it
+  empties.
 - **An unmodelled vendor shape refuses the run.** The vendor pass refuses
   a first-party listing it cannot represent, leaving that model untouched.
   This includes scheduled meter bands, unknown override kinds or nonzero pricing
   keys (not the ignored modality prices or an output-priced
-  `internal_reasoning`, as in SV-RATE-REFRESH), invalid web-search rates, multiple bands, bands that do not restate input
+  `internal_reasoning`, as in SV-RATE-REFRESH), invalid web-search rates, two bands sharing a threshold, bands that do not restate input
   and output, invalid thresholds, cache components that one input factor
   cannot represent, and bands mixed with UTC fields. A catalog the pass
   cannot read is a notice. Malformed pins, residual multi-price ambiguity
