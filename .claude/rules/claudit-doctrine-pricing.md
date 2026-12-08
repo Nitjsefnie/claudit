@@ -521,11 +521,10 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   stored, and a host with no row leaves records through it resolving as if
   no host were named. A model-level refusal and a log-join refusal still
   refuse. The provider pass owns such an entry's long-context meter
-  (`scripts/ci/refresh_meters.py`): the hosts it prices this run — every
-  in-region host whose listing the run selects, including one the timing
-  or price-log guards then hold back — each list a band set, folded as
-  SV-VENDOR-RATES folds a first-party listing's (threshold plus both
-  effective factors). An endpoint of such an entry listing both a weekly
+  (`scripts/ci/refresh_meters.py`): every host it selects this run — in
+  region, including one the timing or price-log guards then hold back —
+  each list a band set, folded as SV-VENDOR-RATES folds a first-party
+  listing's (threshold plus both effective factors). An endpoint of such an entry listing both a weekly
   schedule and a band is an unmodelled host shape, since a window price
   cannot establish the factors: its host is left untouched with a notice.
   When every such host lists the same set, the key's grouped meter becomes
@@ -581,7 +580,8 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   RATE_FIELDS, rounded to ten decimals; search fees and schedules do not
   affect the match. Without a stored row it never fires. Equal-price tags
   remain interchangeable and are named in the report; the base's own
-  equal-price aliases must agree with it in every non-tag identity field. A
+  equal-price aliases must agree with it in every non-tag identity field and
+  carry the same quantization suffixes in their tags. A
   differing quantization, a tag that does not extend the base, or a
   disagreeing alias disqualifies the tier-base rule and falls through to
   continuity or refusal.
