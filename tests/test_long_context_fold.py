@@ -52,14 +52,8 @@ _SEARCH_MODEL = "gpt-5.6-sol"
 _SEARCH_HOST = "SearchHost"
 _OLD_SEARCH_RATE = 0.0137
 _NEW_SEARCH_RATE = 0.045
-_ZERO_TOKEN_RATES = {
-    "fresh": 0.0, "create_5m": 0.0, "create_1h": 0.0,
-    "read": 0.0, "output": 0.0,
-}
-_FRESH_TOKEN_RATES = {
-    "fresh": 2.0, "create_5m": 0.0, "create_1h": 0.0,
-    "read": 0.0, "output": 0.0,
-}
+_ZERO_TOKEN_RATES = {"fresh": 0.0, "create_5m": 0.0, "create_1h": 0.0, "read": 0.0, "output": 0.0}
+_FRESH_TOKEN_RATES = {"fresh": 2.0, "create_5m": 0.0, "create_1h": 0.0, "read": 0.0, "output": 0.0}
 
 
 @dataclass(frozen=True)
@@ -76,8 +70,7 @@ _SEARCH_CUTOVER = datetime(2026, 7, 1, tzinfo=timezone.utc)
 def _install_search_rate_tables(monkeypatch, token_rates: dict) -> None:
     before = {**token_rates, "web_search": _OLD_SEARCH_RATE}
     after = {**token_rates, "web_search": _NEW_SEARCH_RATE}
-    monkeypatch.setattr(pricing, "PROVIDER_RATES", {
-        ("gpt-5-6-sol", _SEARCH_HOST): after})
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {("gpt-5-6-sol", _SEARCH_HOST): after})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
         ("gpt-5-6-sol", _SEARCH_HOST): [(_SEARCH_CUTOVER, before)]})
     monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
@@ -97,15 +90,12 @@ def _seed_search_records(records: tuple[_SearchRecord, ...]) -> None:
             "WHERE r.file_id = f.file_id AND f.file_key = %s", (file_key,))
         host_id = dims_seed.dim_id(c, "dim_provider", _SEARCH_HOST)
         model_id = dims_seed.dim_id(c, "dim_model", _SEARCH_MODEL)
-        c.execute(
-            "UPDATE usage_rollup SET provider_id = %s WHERE model_id = %s",
-            (host_id, model_id))
+        c.execute("UPDATE usage_rollup SET provider_id = %s WHERE model_id = %s", (host_id, model_id))
         for line_num, record in enumerate(records, start=1):
             fid = dims_seed.file_id(c, file_key)
             mid = dims_seed.dim_id(c, "dim_model", _SEARCH_MODEL)
             provid = dims_seed.dim_id(c, "dim_provider", _SEARCH_HOST)
-            vid = dims_seed.dim_id(c, "dim_pricing_version",
-                                   constants.PRICING_VERSION)
+            vid = dims_seed.dim_id(c, "dim_pricing_version", constants.PRICING_VERSION)
             c.execute(
                 "INSERT INTO records (file_id, line_num, ts, model_id, "
                 "fresh_tokens, cache_creation_tokens, cache_read_tokens, "
@@ -129,8 +119,7 @@ def _cache_search_model_row(codex_app) -> tuple[dict, dict]:
     _seed_search_records leaves this model the sole one, so the session
     total's buckets are this model's."""
     body = codex_app.get("/api/cache?range=3650d").json()
-    model_row = next(row for row in body["per_model"]
-                     if row["model"] == _SEARCH_MODEL)
+    model_row = next(row for row in body["per_model"] if row["model"] == _SEARCH_MODEL)
     assert "cost_buckets" not in model_row
     return model_row, body["session_total"]
 
@@ -164,8 +153,7 @@ def test_ingest_persists_the_long_context_flag(codex_app):
         row = c.execute(
             "SELECT long_context, long_context_input_mult, "
             "long_context_output_mult FROM records_price").fetchone()
-        rollup_row = c.execute(
-            "SELECT long_context FROM usage_rollup").fetchone()
+        rollup_row = c.execute("SELECT long_context FROM usage_rollup").fetchone()
     assert row is not None and rollup_row is not None
     assert row[0] is True
     assert (row[1], row[2]) == pricing.long_context_factors("gpt-5.6-sol", 300_000)
@@ -191,9 +179,7 @@ def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
     assert body["session_total"]["cost_total"] > 0
     # Three valued buckets + the total, each rounded to 4 decimals:
     # they can disagree by up to 6 * 5e-5 = 3e-4 whatever the rates are.
-    assert m["cost_total"] == pytest.approx(
-        sum(buckets.values()), abs=3e-4
-    )
+    assert m["cost_total"] == pytest.approx(sum(buckets.values()), abs=3e-4)
     # Read expected rates at the record's own timestamp, as the fold does.
     rates = pricing.rate_for("gpt-5.6-sol", _BLOB_TS)
     assert buckets["fresh"] == pytest.approx(
@@ -239,8 +225,7 @@ def test_cache_fold_places_token_and_search_cost_in_each_rate_epoch(
     model_row, session_total = _cache_search_model_row(codex_app)
     expected_search = 2 * _OLD_SEARCH_RATE + 3 * _NEW_SEARCH_RATE
     assert model_row["cost_total"] == pytest.approx(6.1624)
-    assert session_total["cost_buckets"]["web_search"] == pytest.approx(
-        expected_search)
+    assert session_total["cost_buckets"]["web_search"] == pytest.approx(expected_search)
     assert session_total["cost_buckets"]["fresh"] == pytest.approx(6.0)
     assert sum(session_total["cost_buckets"].values()) == pytest.approx(6.1624)
 
@@ -304,14 +289,12 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
     aggregation to split their stored total of 62 without drift.
     """
     model = "synthetic-meter-reprice-878"
-    rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0,
-             "read": 0.2, "output": 4.0}
+    rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 4.0}
     lower = {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0}
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
     monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({model}))
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {
-        model: [lower, {**lower, "threshold": 500_000}]})
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: [lower, {**lower, "threshold": 500_000}]})
     rate_fingerprint.clear_fingerprint_cache()
     old_fingerprint = rate_fingerprint.pair_fingerprint(model, None)
 

@@ -16,10 +16,8 @@ from tests.test_breakdown_exact_rate import _node
 
 # Synthetic rates and bands (SV-TEST-DATA). The blob's 300k prompt is
 # 5k fresh, a 5k cache write and 290k read, with 2k output.
-RATES = {"fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0,
-         "read": 0.7, "output": 35.0}
-BAND_FACTORS = ({"input_mult": 6.0, "output_mult": 3.0},
-                {"output_mult": 4.0}, {"input_mult": 8.0})
+RATES = {"fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0, "read": 0.7, "output": 35.0}
+BAND_FACTORS = ({"input_mult": 6.0, "output_mult": 3.0}, {"output_mult": 4.0}, {"input_mult": 8.0})
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -32,21 +30,15 @@ BAND_FACTORS = ({"input_mult": 6.0, "output_mult": 3.0},
 def test_meter_bands_match_backend_and_every_browser_site(  # live document: the backend side prices on the live tables
         monkeypatch, thresholds, factors):
     model_key = "gpt-5-6-sol"
-    meter = [{"threshold": threshold, **band}
-             for threshold, band in zip(thresholds, BAND_FACTORS)]
-    monkeypatch.setattr(pricing, "MODEL_RATES",
-                        {**pricing.MODEL_RATES, model_key: RATES})
+    meter = [{"threshold": threshold, **band} for threshold, band in zip(thresholds, BAND_FACTORS)]
+    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, model_key: RATES})
     monkeypatch.setattr(
         pricing, "DATED_RATES",
         {key: value for key, value in pricing.DATED_RATES.items()
          if key != model_key})
-    monkeypatch.setattr(
-        pricing, "LONG_CONTEXT_MODELS",
-        frozenset({*pricing.LONG_CONTEXT_MODELS, model_key}))
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS",
-                        {**pricing.LONG_CONTEXT_METERS, model_key: meter})
-    backend = parse.parse_file(
-        "codex/per_model_meter.jsonl", _long_context_blob(None, 5_000))["records"][0]
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({*pricing.LONG_CONTEXT_MODELS, model_key}))
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {**pricing.LONG_CONTEXT_METERS, model_key: meter})
+    backend = parse.parse_file("codex/per_model_meter.jsonl", _long_context_blob(None, 5_000))["records"][0]
     in_mult, out_mult = factors or (1.0, 1.0)
     assert (backend["long_context"], backend["cost_usd"]) == (
         factors is not None, pytest.approx((
@@ -96,8 +88,7 @@ def test_meter_bands_match_backend_and_every_browser_site(  # live document: the
         appInspector: dashboard.events.reduce((sum, event) => sum + event.cost_usd, 0),
       }}));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
     assert got["factors"] == (list(factors) if factors else None)

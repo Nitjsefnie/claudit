@@ -22,12 +22,10 @@ def test_band_with_inconsistent_cache_ratio_is_not_silently_folded(
         field, label, base_rate, band_rate):
     """A single input factor must represent every listed cache component."""
     base = _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0)
-    band = _price(5.0, 25.0, read=0.5, write=6.25, write_1h=10.0,
-                  min_prompt_tokens=100_000)
+    band = _price(5.0, 25.0, read=0.5, write=6.25, write_1h=10.0, min_prompt_tokens=100_000)
     band[field] = _per_token(band_rate)
     base["overrides"] = [band]
-    doc, out = _run(_doc(), _catalog(GPT_ID), {
-        GPT_ID: _payload(_endpoint("openai", base))})
+    doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
     assert len(out.refusals) == 1 and not out.notices
     reason = out.refusals[0]
     assert f"cache {label}" in reason
@@ -42,8 +40,7 @@ def test_main_unrepresentable_cache_band_refuses_the_refresh(
     base = _price(1.0, 5.0, read=0.1, overrides=[
         {"min_prompt_tokens": 100_000, "prompt": _per_token(5.0),
          "completion": _per_token(25.0), "input_cache_read": _per_token(0.7)}])
-    run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID), {
-        GPT_ID: _payload(_endpoint("openai", base))})
+    run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
 
     rc, _out, err = run(capsys)
 
@@ -54,18 +51,14 @@ def test_main_unrepresentable_cache_band_refuses_the_refresh(
 def test_main_reprices_provider_row_when_its_band_factors_change(
         tmp_path, capsys):
     """Provider main accepts a changed coherent band while learning it."""
-    old_meter = {"threshold": 100_000, "input_mult": 2.0,
-                 "output_mult": 1.5}
-    doc = _doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY],
-               meters={GPT_KEY: old_meter})
-    doc["providers"] = {GPT_KEY: {"Vendor": [
-        {"from": None, **RATES}]}}
+    old_meter = {"threshold": 100_000, "input_mult": 2.0, "output_mult": 1.5}
+    doc = _doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY], meters={GPT_KEY: old_meter})
+    doc["providers"] = {GPT_KEY: {"Vendor": [{"from": None, **RATES}]}}
     base = _price(2.0, 10.0, read=0.2, write=2.5, write_1h=4.0)
     base["overrides"] = [_band(
         2.0, 10.0, read=0.2, write=2.5, write_1h=4.0,
         threshold=100_000, input_mult=6.0, output_mult=3.0)]
-    run = MainRun(tmp_path, doc, _catalog(GPT_ID), {
-        GPT_ID: _payload(_endpoint("openai", base))})
+    run = MainRun(tmp_path, doc, _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
 
     rc, _out, err = run(capsys)
 
@@ -83,11 +76,8 @@ def test_main_reprices_provider_row_when_its_band_factors_change(
 
 
 def test_existing_meter_rewrite_report_keeps_meter_on():
-    move = vendor.VendorMove(
-        GPT_ID, GPT_KEY,
-        meter=_move_meter(100_000, input_mult=5.0, output_mult=5.0))
-    report = _load("refresh_report").vendor_report(
-        "2031-01-01T00:00:00Z", vendor.VendorOutcome(moves=[move]))
+    move = vendor.VendorMove(GPT_ID, GPT_KEY, meter=_move_meter(100_000, input_mult=5.0, output_mult=5.0))
+    report = _load("refresh_report").vendor_report("2031-01-01T00:00:00Z", vendor.VendorOutcome(moves=[move]))
     assert "[threshold 100000, input x5, output x5]" in report
     assert "long-context meter on" in report
     assert "long-context meter off" not in report
