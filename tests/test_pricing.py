@@ -112,7 +112,7 @@ def test_compute_cost_applies_grouped_adjustments(
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {
-        model: {"input_mult": 2.0, "output_mult": 3.0},
+        model: [{"threshold": 1, "input_mult": 2.0, "output_mult": 3.0}],
     })
 
     cost = pricing.compute_cost(

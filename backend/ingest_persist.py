@@ -263,8 +263,9 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             rec.update({k: rec.get(k) for k in (
                 "long_context", "provider", "web_search_requests",
                 "is_replay", "generation_s", "output_tokens_per_s")})
-            factors = (pricing.long_context_factors(rec["model"])
-                       if rec.get("long_context") else (None, None))
+            factors = (pricing.long_context_factors(rec["model"], (
+                rec["fresh_tokens"] + rec["cache_creation_tokens"]
+                + rec["cache_read_tokens"])) if rec.get("long_context") else (None, None))
             rec["long_context_input_mult"], rec["long_context_output_mult"] = factors
             for column in _RECORD_INT4:
                 rec[column] = _int4(rec[column], f"records.{column}")

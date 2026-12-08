@@ -35,6 +35,7 @@ def project_records(file_key: str, events: list[dict]) -> list[dict]:
                 pricing.CostAdjustments(
                     long_context=bool(long_context),
                     web_search_requests=tokens.web_search_requests,
+                    meter_window=tokens.fresh + tokens.create + tokens.read,
                 )
                 if long_context or tokens.web_search_requests
                 else _NO_ADJUSTMENTS

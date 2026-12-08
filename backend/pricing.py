@@ -10,8 +10,8 @@ inherit a different generation's price.
 
 Use each request's timestamp for dated rates and provider schedules. Cache
 writes with declared TTLs use their rate columns; unsplit writes use the
-1h rate (SV-COST-SPLIT). Meter membership, thresholds and optional factors
-are pricing data. Bump PRICING_VERSION when a change reprices stored rows."""
+1h rate (SV-COST-SPLIT). Meter membership and bands are pricing data.
+Bump PRICING_VERSION when a change reprices stored rows."""
 from __future__ import annotations
 
 import re
@@ -72,7 +72,7 @@ _BIND_LOCK = threading.Lock()
 # Declared for type checkers, unbound until read.
 DATED_RATES: dict[str, Windows]
 DEFAULT_RATES: dict
-LONG_CONTEXT_METERS: dict[str, dict]
+LONG_CONTEXT_METERS: dict[str, list[dict]]
 LONG_CONTEXT_MODELS: frozenset[str]
 MODEL_RATES: dict[str, dict]
 PROVIDER_CONTEXT_LENGTHS: dict[tuple[str, str], int]
@@ -363,7 +363,7 @@ def resolve(model: str | None, ts: datetime | None = None,
 def is_long_context_model(model: str) -> bool:
     """Whether a stored model id names a long-context-metered Codex model.
 
-    Membership is pricing.json's long_context_models — dashed names of
+    Membership is pricing.json's long_context_meters — dashed names of
     models-table keys or tracked keys — and the stored id normalises the
     way resolve() normalises, so the dotted gpt-5.6-sol matches tracked
     key gpt-5-6-sol (SV-RATE-ESTIMATES).
@@ -371,30 +371,39 @@ def is_long_context_model(model: str) -> bool:
     return _normalise(model) in _PRICING.LONG_CONTEXT_MODELS
 
 
+# A bandless model: one band of the global defaults.
+_NO_BANDS: tuple[dict, ...] = ({},)
+
+
 def long_context_threshold(model: str | None) -> int:
-    """Model threshold, defaulting to the global Codex value."""
-    return _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), {}).get(
+    """The lowest band's threshold."""
+    return _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), _NO_BANDS)[0].get(
         "threshold", LONG_CONTEXT_THRESHOLD)
 
 
-def long_context_factors(model: str | None) -> tuple[float, float]:
-    """Per-model meter factors, defaulting each omitted side independently."""
-    meter = _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), {})
-    return (meter.get("input_mult", LONG_CONTEXT_INPUT_MULT),
-            meter.get("output_mult", LONG_CONTEXT_OUTPUT_MULT))
+def long_context_factors(model: str | None, window: int) -> tuple[float, float]:
+    """The highest band the window exceeds, else the lowest; sides default."""
+    bands = _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), _NO_BANDS)
+    band = bands[0]
+    for higher in bands[1:]:
+        if window <= higher["threshold"]:
+            break
+        band = higher
+    return (band.get("input_mult", LONG_CONTEXT_INPUT_MULT),
+            band.get("output_mult", LONG_CONTEXT_OUTPUT_MULT))
 
 
 def meter_flag(model: str | None, window: int) -> bool | None:
     """Meter decision for billed input: fresh + cache_creation + cache_read.
 
-    Members bill above their own threshold; non-members keep NULL. Store
+    Members bill above their lowest threshold; non-members keep NULL. Store
     the decision in the parse path so repricing derives only what a
     reparse stores. Codex instead applies its threshold test to every
     model directly."""
     norm = _normalise(model)
     if norm not in _PRICING.LONG_CONTEXT_MODELS:
         return None
-    return window > _PRICING.LONG_CONTEXT_METERS.get(norm, {}).get(
+    return window > _PRICING.LONG_CONTEXT_METERS.get(norm, _NO_BANDS)[0].get(
         "threshold", LONG_CONTEXT_THRESHOLD)
 
 
@@ -409,6 +418,7 @@ class CostAdjustments:
     """Optional whole-request cost adjustments beyond the token tally."""
     long_context: bool = False
     web_search_requests: int | None = None
+    meter_window: int | None = None
 
 
 def compute_cost(
@@ -429,14 +439,16 @@ def compute_cost(
     Callers compute unsplit_create = max(0, cache_creation - eph5 - eph1h).
     Unsplit writes bill at 1h (SV-COST-SPLIT): main sessions predominantly
     use 1h, while 5m writes chiefly belong to subagents. adjustments carries the
-    whole-request meter multiplier and explicit per-search fee. Codex sets
-    long_context above threshold; Kimi has no such tier. Hot paths pass res
-    to share one rate resolution."""
+    meter flag, its band's window (else its tokens) and search fee.
+    Codex sets long_context above threshold; Kimi has no such tier. Hot
+    paths pass res to share one rate resolution."""
     if res is None:
         res = resolve(model, ts)
     r = res.rates
-    in_mult, out_mult = (long_context_factors(model)
-                         if adjustments.long_context else (1.0, 1.0))
+    in_mult, out_mult = (long_context_factors(model, (
+        fresh + eph5 + eph1h + unsplit_create + read
+        if adjustments.meter_window is None else adjustments.meter_window))
+        if adjustments.long_context else (1.0, 1.0))
     return (
         fresh * r["fresh"] * in_mult / 1_000_000
         + eph5 * r["create_5m"] * in_mult / 1_000_000

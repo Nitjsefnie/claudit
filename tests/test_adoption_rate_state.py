@@ -75,8 +75,8 @@ def test_adoption_prices_own_provider_timestamp_tokens_and_meter(
     key = "gpt-5-6-sol"
     monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({key}))
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {
-        key: {"threshold": 1 if metered else 400000,
-              "input_mult": 3.0, "output_mult": 2.0}})
+        key: [{"threshold": 1 if metered else 400000,
+               "input_mult": 3.0, "output_mult": 2.0}]})
     monkeypatch.setattr(pricing, "VENDOR_BARE", {})
     pair = (key, "adoption-host")
     rates = {"fresh": 2.0, "output": 9.0, "read": 0.1,

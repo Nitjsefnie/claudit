@@ -212,11 +212,11 @@ window.rateForModel = function rateForModel(model, ts, provider) {
 };
 
 // ─── the long-context meter ────────────────────────────────
-// Per-model membership and thresholds: pricing.json's long_context_models
-// and long_context_meters, both set by pricing-loader.js; a member without
-// an entry keeps the meter's global default (window.LONG_CONTEXT_THRESHOLD,
-// parser-lanes.js, whose longContextThresholdFor is the lane seam). Mirrors
-// pricing.meter_flag, normalising the way resolveModelRate normalises.
+// Per-model membership and bands: pricing.json's long_context_meters, set
+// by pricing-loader.js; a member without bands keeps the meter's global
+// default (window.LONG_CONTEXT_THRESHOLD, parser-lanes.js, whose
+// longContextThresholdFor is the lane seam). Mirrors pricing.meter_flag,
+// normalising the way resolveModelRate normalises.
 window.longContextFlagFor = function longContextFlagFor(model, usage) {
   const key = _normaliseModel(model);
   if (!(window.longContextModels || []).includes(key)) return null;

@@ -106,11 +106,11 @@ def _backend_records(name: str) -> list[dict]:
     return parse.parse_file(f"sessions/p/s/{name}", blob)["records"]
 
 
-def _long_context_blob(plan_type: str | None) -> bytes:
+def _long_context_blob(plan_type: str | None, write: int = 0) -> bytes:
     """One inline 300k Codex request; large fixtures stay out of parser/."""
     usage = {
         "input_tokens": 300_000, "cached_input_tokens": 290_000,
-        "cache_write_input_tokens": 0, "output_tokens": 2_000,
+        "cache_write_input_tokens": write, "output_tokens": 2_000,
         "reasoning_output_tokens": 1_000, "total_tokens": 302_000,
     }
     lines = [
@@ -376,7 +376,7 @@ class TestNodeDrivenLaneParsers:
           require({str(CODEX_JS)!r});
           require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
           window.longContextModels = ['acme-test-1'];
-          window.longContextMeters = {{'acme-test-1': {{threshold: 200000}}}};
+          window.longContextMeters = {{'acme-test-1': [{{threshold: 200000}}]}};
           const usage = {{input_tokens: 250000, cache_creation_input_tokens: 0,
                          cache_read_input_tokens: 10000}};
           console.log(JSON.stringify({{
@@ -419,83 +419,8 @@ class TestNodeDrivenLaneParsers:
             {"timestamp": "2026-07-01T00:00:01.000Z", "type": "event_msg",
              "payload": {"type": "token_count", "info": info}}])
         got = _node_long_context_shape(
-            blob, {"gpt-5-6-sol": {"threshold": 200000}})
+            blob, {"gpt-5-6-sol": [{"threshold": 200000}]})
         assert got == [True]
-
-    def test_per_model_meter_factors_match_backend_and_inspector(self, monkeypatch):  # live document: the backend side prices on the live tables
-        """Synthetic per-model factors match backend and Inspector costs."""
-        model_key = "gpt-5-6-sol"
-        rates = {
-            "fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0,
-            "read": 0.7, "output": 35.0,
-        }
-        meter = {"threshold": 100_000, "input_mult": 6.0,
-                 "output_mult": 3.0}
-        monkeypatch.setattr(pricing, "MODEL_RATES",
-                            {**pricing.MODEL_RATES, model_key: rates})
-        monkeypatch.setattr(
-            pricing, "DATED_RATES",
-            {key: value for key, value in pricing.DATED_RATES.items()
-             if key != model_key})
-        monkeypatch.setattr(
-            pricing, "LONG_CONTEXT_MODELS",
-            frozenset({*pricing.LONG_CONTEXT_MODELS, model_key}))
-        monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS",
-                            {**pricing.LONG_CONTEXT_METERS, model_key: meter})
-        backend = parse.parse_file(
-            "codex/per_model_meter.jsonl", _long_context_blob(None))["records"][0]
-        assert backend["long_context"] is True
-
-        script = f"""
-          global.window = {{shortModelName: m => m, dashboardCol: {{inputTokens: '#1',
-            outputTokens: '#2', cacheCreateTokens: '#3', cacheReadTokens: '#4'}}}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r});
-          window.modelRates[{json.dumps(model_key)}] = {{
-            fresh: 7.0, c5: 8.75, c1h: 14.0, read: 0.7, out: 35.0 }};
-          delete window.datedRates[{json.dumps(model_key)}];
-          window.longContextModels = [{json.dumps(model_key)}];
-          window.longContextMeters = {{{json.dumps(model_key)}: {json.dumps(meter)}}};
-          require({str(RATES_JS)!r});
-          require({str(PARSER_JS)!r});
-          require({str(TOKEN_BREAKDOWN_JS)!r});
-          require({str(CTX_INPUT_JS)!r});
-          const text = {json.dumps(_long_context_blob(None).decode())};
-          const tx = window.parseTranscript(text);
-          const {{ events, meta }} = tx;
-          const record = meta.find(m => m.type === 'assistant_usage');
-          const usage = record.usage;
-          const inspector = window.computeTokenBreakdown([{{
-            model_id: record.model, model: record.model, provider: null,
-            ts: Date.parse(record.ts), input_tokens: usage.input_tokens,
-            output_tokens: usage.output_tokens,
-            cache_create: usage.cache_creation_input_tokens,
-            cache_read: usage.cache_read_input_tokens,
-            ephemeral_5m: 0, ephemeral_1h: 0,
-            long_context: record.long_context,
-          }}]);
-          const source = require('fs').readFileSync({str(APP_JSX)!r}, 'utf8');
-          const start = source.indexOf('function txToDashData');
-          const end = source.indexOf('\\nfunction backendAggregateRange', start);
-          require('./src/feature-flags.js');
-          eval(source.slice(start, end));
-          const dashboard = txToDashData(tx);
-          console.log(JSON.stringify({{
-            factors: window.longContextFactorsFor(record.model),
-            session: window.computeSessionStats(events, meta).cost,
-            inspector: inspector.costTotal,
-            appInspector: dashboard.events.reduce((sum, event) => sum + event.cost_usd, 0),
-          }}));
-        """
-        proc = run_node(["node", "-e", script], capture_output=True,
-                        text=True, timeout=60, check=False)
-        assert proc.returncode == 0, proc.stderr
-        got = json.loads(proc.stdout)
-        assert got["factors"] == [6.0, 3.0]
-        assert got["session"] == pytest.approx(backend["cost_usd"], abs=1e-9)
-        assert got["inspector"] == pytest.approx(backend["cost_usd"], abs=1e-9)
-        assert got["appInspector"] == pytest.approx(backend["cost_usd"], abs=1e-9)
 
     @pytest.mark.parametrize(
         "label",

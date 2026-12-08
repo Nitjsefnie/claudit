@@ -7,7 +7,7 @@ from __future__ import annotations
 # The default Codex meter: a request above this prompt size bills the WHOLE
 # request at 2x input and 1.5x output. Applied per record by the caller,
 # which is the only place that knows the request's prompt size. A model's
-# threshold and optional factors can override these defaults in pricing.json.
+# bands, thresholds with optional factors, override these in pricing.json.
 LONG_CONTEXT_THRESHOLD = 272_000
 LONG_CONTEXT_INPUT_MULT = 2.0
 LONG_CONTEXT_OUTPUT_MULT = 1.5

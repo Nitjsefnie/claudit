@@ -71,9 +71,9 @@ class RateTables(TypedDict):
     # names of models-table keys or tracked keys, the shape SV-RATE-ESTIMATES'
     # comparison needs.
     LONG_CONTEXT_MODELS: frozenset[str]
-    # The meter's per-model entries: member key -> threshold
-    # and optional input/output factors, overriding global defaults.
-    LONG_CONTEXT_METERS: dict[str, dict]
+    # The meter's per-model bands: member key -> ascending thresholds,
+    # each with optional input/output factors overriding global defaults.
+    LONG_CONTEXT_METERS: dict[str, list[dict]]
 
 
 # The one timestamp spelling both loaders accept: whole seconds and an

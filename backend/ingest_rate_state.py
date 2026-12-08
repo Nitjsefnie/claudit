@@ -78,15 +78,13 @@ def record_updates(row: RateRow) -> dict:
     """Derive cost and meter provenance from the row's own stored inputs."""
     unsplit_create = max(
         0, row.cache_creation_tokens - row.eph5_tokens - row.eph1h_tokens)
+    window = (row.fresh_tokens + row.cache_creation_tokens
+              + row.cache_read_tokens)
     if pricing.is_long_context_model(row.model):
-        long_context = (row.fresh_tokens + row.cache_creation_tokens
-                        + row.cache_read_tokens
-                        > pricing.long_context_threshold(row.model))
+        long_context = window > pricing.long_context_threshold(row.model)
     elif row.long_context:
         # Recheck Codex/lapsed-member TRUEs to unbill rows below threshold.
-        long_context = (row.fresh_tokens + row.cache_creation_tokens
-                        + row.cache_read_tokens
-                        > pricing.long_context_threshold(row.model))
+        long_context = window > pricing.long_context_threshold(row.model)
     else:
         long_context = row.long_context
     res = pricing.resolve(row.model, row.ts, row.provider)
@@ -101,10 +99,11 @@ def record_updates(row: RateRow) -> dict:
         adjustments=pricing.CostAdjustments(
             long_context=bool(long_context),
             web_search_requests=row.web_search_requests,
+            meter_window=window,
         ),
         res=res,
     )
-    input_mult, output_mult = (pricing.long_context_factors(row.model)
+    input_mult, output_mult = (pricing.long_context_factors(row.model, window)
                                if long_context else (None, None))
     return {
         "cost_usd": round(cost, 6),

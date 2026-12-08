@@ -20,6 +20,8 @@ from backend.tool_errors import ERROR_KIND_TOOL_ERROR, ERROR_TEXT_MAX, _pg_text,
 if TYPE_CHECKING:
     from backend.lane_state import _ParseState
 
+_NO_ADJUSTMENTS = pricing.CostAdjustments()
+
 
 def iter_lines(blob: bytes) -> Iterator[bytes]:
     """Yield lines lazily with splitlines CR/LF/CRLF semantics.
@@ -286,7 +288,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
         adjustments=pricing.CostAdjustments(
             long_context=long_context,
             web_search_requests=web_search_requests,
-        ),
+        ) if long_context or web_search_requests else _NO_ADJUSTMENTS,
         # The record's OWN timestamp, so a rate that changed mid-corpus
         # bills each request at what it cost when it ran. An unstamped
         # record falls back to current list price, which is the only
