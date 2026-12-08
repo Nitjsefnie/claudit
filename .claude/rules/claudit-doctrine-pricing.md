@@ -319,7 +319,8 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   be joined to it. `web_search` is already USD per search; it remains a
   separate rate sampled from the listing at detection, independently of
   token log change times. Endpoints of one host at one price (token
-  rates, schedule and long-context bands) are one row.
+  rates and schedule, plus long-context bands for a tracked entry
+  without `vendor_host`) are one row.
 - The account is billed only by endpoints in its data region,
   `openrouter.data_region`: `global` or a lowercase region code.
   - An endpoint tag is `host` or `host/<suffix>[/<suffix>...]`. A
@@ -521,9 +522,12 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   no host were named. A model-level refusal and a log-join refusal still
   refuse. The provider pass owns such an entry's long-context meter
   (`scripts/ci/refresh_meters.py`): the hosts it prices this run — every
-  in-region host whose row the run writes or keeps current, never a
-  refused or untouched one — each list a band set, folded as SV-VENDOR-RATES
-  folds a first-party listing's (threshold plus both effective factors).
+  in-region host whose listing the run selects, including one the timing
+  or price-log guards then hold back — each list a band set, folded as
+  SV-VENDOR-RATES folds a first-party listing's (threshold plus both
+  effective factors). An endpoint of such an entry listing both a weekly
+  schedule and a band is an unmodelled host shape, since a window price
+  cannot establish the factors: its host is left untouched with a notice.
   When every such host lists the same set, the key's grouped meter becomes
   that set, one group membership per band; when none lists a band, the key
   leaves every group; with no such host the meter stays as stored. Hosts
