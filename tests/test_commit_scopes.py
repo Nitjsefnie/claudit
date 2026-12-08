@@ -117,7 +117,7 @@ def _automation_subjects() -> list[str]:
                             (workflows / "release-dispatch.yml").read_text())
     assert len(templates) == 3
     subjects = [re.sub(r"\$\w+", "1.2.3", t) for t in templates]
-    result = SimpleNamespace(moves=[], refusals=["a refusal"])
+    result = SimpleNamespace(moves=[], meters=[], refusals=["a refusal"])
     subjects.append(refresh.commit_message(result, "").splitlines()[0])
     updates = yaml.safe_load(
         (REPO_ROOT / ".github" / "dependabot.yml").read_text())["updates"]
