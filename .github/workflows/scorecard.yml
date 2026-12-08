@@ -9,11 +9,10 @@ name: scorecard
 # release. `schedule` is dropped by that same filter, and a manual dispatch
 # of this workflow is dropped too: release_gate.py judges a dispatch only
 # when it dispatches a workflow that also gates the commit, and this one
-# never gates anything. The one exception release_gate.py cannot resolve is
-# a commit carrying no push- or pull-request run at all, where it judges both
-# rows because it cannot tell a gate dispatch from a stray one; a release's
-# commit always has ci-gate's own push run beside it, so that corner cannot
-# be one. See CONTRIBUTING.md's workflow table.
+# never gates anything. Only a commit with no push or pull-request run makes
+# release_gate.py judge both rows (it cannot tell a gate dispatch from a stray
+# one), and a release's commit always has ci-gate's push run, so that never
+# applies here. See CONTRIBUTING.md's workflow table.
 on:
   schedule:
     # Saturday 02:41 UTC. Off the hour, off Monday, clear of this
@@ -66,8 +65,8 @@ jobs:
           results_file: results.sarif
           results_format: sarif
           # Replaces the weekly public-scan result and feeds the API and
-          # badge; free, and the reason this repository scans itself rather
-          # than waiting for the Scorecard project's own infrastructure.
+          # badge; free, and why this repository scans itself rather than
+          # wait for the Scorecard project's own scan.
           publish_results: true
 
       # Retried inline, no wait: publishing allows only listed actions here.

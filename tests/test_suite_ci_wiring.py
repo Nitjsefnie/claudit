@@ -114,8 +114,7 @@ def test_ratchet_reads_job_outputs_and_stages_the_tested_tip():
     assert 'git rev-parse HEAD > "$RUNNER_TEMP/ratchet-data/base.txt"' in _run_lines(stage)
     assert ('cp .github/ci-thresholds.json "$RUNNER_TEMP/ratchet-data/ci-thresholds.json"'
             in _run_lines(stage))
-    upload, = [step for step in _steps(job)
-               if step.get("with", {}).get("name") == "ratchet-push"]
+    upload, = [step for step in _steps(job) if step.get("with", {}).get("name") == "ratchet-push"]
     assert stage["if"] == upload["if"] == "steps.ratchet.outputs.changed == 'true'"
 
 

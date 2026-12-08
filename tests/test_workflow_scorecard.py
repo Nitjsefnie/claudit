@@ -306,9 +306,8 @@ def test_a_fork_or_a_non_default_branch_never_publishes():
 
 
 def test_no_step_is_conditional():
-    """Require every step but an upload retry to run when the job is admitted.
-    A step condition can silently skip scanning/publication; fork/ref
-    admission belongs on the job."""
+    """Only an upload retry may be conditional: a step condition can silently
+    skip scanning/publication, and fork/ref admission belongs on the job."""
     job = next(iter((_load_workflow(SCORECARD).get("jobs") or {}).values()))
     steps = [step or {} for step in job.get("steps") or []]
     retry = [before.get("continue-on-error") == "true" and step.get("if") == f"steps.{before.get('id')}.outcome == 'failure'"
@@ -320,6 +319,8 @@ def test_no_step_is_conditional():
         "these steps can be skipped, so the run reports green without "
         f"producing or uploading what it exists to produce: {skipped}"
     )
+    assert all(nxt for step, nxt in zip(steps, retry[1:] + [False]) if step.get("continue-on-error") == "true"), (
+        "a continue-on-error step has no retry after it, so the job goes green when it fails")
 
 
 def test_the_sarif_upload_shares_codeqls_pin():
