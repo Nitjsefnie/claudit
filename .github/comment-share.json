@@ -244,8 +244,8 @@
     1893
   ],
   "backend/dashboard_build.py": [
-    3126,
-    8587
+    3083,
+    8655
   ],
   "backend/dashboard_queries.py": [
     1196,
@@ -396,8 +396,8 @@
     1355
   ],
   "backend/long_context.py": [
-    689,
-    805
+    687,
+    803
   ],
   "backend/model_names.py": [
     1560,
@@ -468,8 +468,8 @@
     2261
   ],
   "backend/rate_fingerprint.py": [
-    3090,
-    6873
+    3084,
+    6867
   ],
   "backend/reply_timing.py": [
     1623,
@@ -648,16 +648,16 @@
     4178
   ],
   "scripts/ci/refresh_provider_rates.py": [
-    4778,
-    17721
+    4773,
+    18157
   ],
   "scripts/ci/refresh_selection.py": [
     4224,
     12590
   ],
   "scripts/ci/refresh_selection_rules.py": [
-    4614,
-    15272
+    4597,
+    15382
   ],
   "scripts/ci/refresh_vendor_rates.py": [
     5254,
@@ -828,8 +828,8 @@
     2692
   ],
   "src/dashboard-shape.js": [
-    1791,
-    8483
+    1744,
+    8597
   ],
   "src/dashboard-summary.jsx": [
     505,
@@ -880,8 +880,8 @@
     10112
   ],
   "src/parser-lanes.js": [
-    1987,
-    5476
+    1949,
+    5539
   ],
   "src/parser.js": [
     4165,
@@ -904,8 +904,8 @@
     2479
   ],
   "src/pricing-loader.js": [
-    3041,
-    17778
+    2997,
+    17937
   ],
   "src/rates.js": [
     3702,
@@ -924,8 +924,8 @@
     573
   ],
   "src/token-breakdown.js": [
-    577,
-    2687
+    530,
+    2713
   ],
   "src/tool-error-panel.jsx": [
     2434,
@@ -976,8 +976,8 @@
     9090
   ],
   "tests/test_a11y_wiring.py": [
-    6657,
-    21084
+    6492,
+    20881
   ],
   "tests/test_adopt_plan.py": [
     1104,
@@ -1104,8 +1104,8 @@
     2873
   ],
   "tests/test_dashboard_fetch_wiring.py": [
-    1462,
-    4953
+    1298,
+    4761
   ],
   "tests/test_dashboard_latency_pins.py": [
     980,
@@ -1252,8 +1252,8 @@
     1975
   ],
   "tests/test_long_context_fold.py": [
-    2265,
-    12697
+    2264,
+    13302
   ],
   "tests/test_long_context_meters.py": [
     1623,
@@ -1280,12 +1280,12 @@
     11309
   ],
   "tests/test_overview_a11y_wiring.py": [
-    6288,
-    15591
+    6123,
+    15388
   ],
   "tests/test_page_shell_a11y.py": [
-    2280,
-    6800
+    2115,
+    6597
   ],
   "tests/test_panel_interactions_js.py": [
     6991,
@@ -1364,8 +1364,8 @@
     21684
   ],
   "tests/test_perf_panel_wiring.py": [
-    7233,
-    23675
+    7107,
+    23511
   ],
   "tests/test_perf_region_js.py": [
     3101,
@@ -1584,8 +1584,8 @@
     3283
   ],
   "tests/test_tool_error_legend_wiring.py": [
-    969,
-    1750
+    797,
+    1532
   ],
   "tests/test_tool_error_panel_legend.py": [
     839,
@@ -1596,8 +1596,8 @@
     4548
   ],
   "tests/test_ttl_legend_wiring.py": [
-    1822,
-    4610
+    1650,
+    4400
   ],
   "tests/test_turn_flag_bits.py": [
     863,
