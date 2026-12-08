@@ -285,22 +285,24 @@ def _loaded_long_context(tmp_path, doc):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_the_browser_load_folds_grouped_meters_to_whole_entries(tmp_path):
+def test_the_browser_load_folds_grouped_meters_to_ascending_bands(tmp_path):
     doc = _grouped_doc([
         {"threshold": 200_000, "models": ["claude-opus-4-8"]},
         {"threshold": 100_000, "models": [
-            {"claude-opus-4-7": {"input_mult": 5.0, "output_mult": 5.0}}]},
+            {"claude-opus-4-7": {"input_mult": 5.0, "output_mult": 5.0}},
+            {"claude-opus-4-8": {"output_mult": 3.0}}]},
     ])
     got = _loaded_long_context(tmp_path, doc)
     assert got == {
         "models": ["claude-opus-4-8", "claude-opus-4-7"],
         "meters": {
-            "claude-opus-4-8": {"threshold": 200_000},
-            "claude-opus-4-7": {
+            "claude-opus-4-8": [{"threshold": 100_000, "output_mult": 3.0},
+                                {"threshold": 200_000}],
+            "claude-opus-4-7": [{
                 "threshold": 100_000,
                 "input_mult": 5.0,
                 "output_mult": 5.0,
-            },
+            }],
         },
     }
 
@@ -370,8 +372,8 @@ def _refused_documents():
           {'threshold': 200000, 'models': ['claude-opus-4-7']}],
          'duplicate threshold'),
         ([{'threshold': 200000, 'models': []}], 'models is empty'),
-        ([{'threshold': 200000, 'models': ['claude-opus-4-8']},
-          {'threshold': 100000, 'models': ['claude-opus-4-8']}],
+        ([{'threshold': 200000, 'models': [
+            'claude-opus-4-8', {'claude-opus-4-8': {'input_mult': 3.0}}]}],
          'more than once'),
         ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': 0}}]}],
          'invalid input_mult'),
@@ -433,7 +435,9 @@ def test_the_loader_tables_match_the_file():
                 key, factors = model, {}
             else:
                 key, factors = next(iter(model.items()))
-            expected[key] = {"threshold": group["threshold"], **factors}
+            expected.setdefault(key, []).append({"threshold": group["threshold"], **factors})
+    for bands in expected.values():
+        bands.sort(key=lambda band: band["threshold"])
     assert "long_context_models" not in raw
     assert got["models"] == list(expected)
     assert got["meters"] == expected

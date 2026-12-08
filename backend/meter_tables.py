@@ -1,27 +1,31 @@
-"""Validate grouped long-context meters and fold to complete model entries.
+"""Validate grouped long-context meters and fold them to each model's bands.
 
-Threshold groups carry optional per-model factors; pricing and repricing
-share the folded table. Reject a separate membership list."""
+A key in several threshold groups has one band per group, ascending, with
+that entry's optional factors; pricing and repricing share the folded
+table. Reject a separate membership list."""
 from __future__ import annotations
 
 import math
 
 
-def _long_context_meters(doc: dict) -> dict[str, dict]:
-    """Validate grouped meter data and fold it to key -> whole meter entry."""
+def _long_context_meters(doc: dict) -> dict[str, list[dict]]:
+    """Validate grouped meter data and fold it to key -> ascending bands."""
     groups = _meter_groups(doc)
     models = doc["models"]
     tracked = (doc.get("openrouter") or {}).get("models") or {}
-    folded: dict[str, dict] = {}
+    folded: dict[str, list[dict]] = {}
     thresholds: set[int] = set()
     for index, group in enumerate(groups):
         where = f"long_context_meters[{index}]"
         threshold, entries = _meter_group(group, where, thresholds)
+        in_group: set[str] = set()
         for entry in entries:
             key, factors = _meter_entry(entry, where)
-            _validate_meter_key(key, folded, models, tracked)
-            folded[key] = _meter(key, threshold, factors)
-    return folded
+            _validate_meter_key(key, in_group, models, tracked)
+            in_group.add(key)
+            folded.setdefault(key, []).append(_meter(key, threshold, factors))
+    return {key: sorted(bands, key=lambda band: band["threshold"])
+            for key, bands in folded.items()}
 
 
 def _meter_groups(doc: dict) -> list:
@@ -93,18 +97,19 @@ def _meter_entry(entry: object, where: str) -> tuple[str, dict]:
     return key, factors
 
 
-def _validate_meter_key(key: str, folded: dict, models: dict,
+def _validate_meter_key(key: str, in_group: set[str], models: dict,
                         tracked: dict) -> None:
-    """Reject duplicate meter entries and keys absent from either rate table."""
-    if key in folded:
-        raise ValueError(f"long_context_meters: {key!r} appears more than once")
+    """Reject a key twice in one group and keys absent from either rate table."""
+    if key in in_group:
+        raise ValueError(
+            f"long_context_meters: {key!r} appears more than once in a group")
     if key not in models and key not in tracked:
         raise ValueError(
             f"long_context_meters: {key!r} names no models-table or tracked key")
 
 
 def _meter(key: str, threshold: int, factors: dict) -> dict:
-    """Build a model's meter after checking any non-default multipliers."""
+    """Build one band after checking any non-default multipliers."""
     meter: dict[str, int | float] = {"threshold": threshold}
     for field in ("input_mult", "output_mult"):
         if field not in factors:

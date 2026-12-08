@@ -267,7 +267,7 @@ def test_per_model_meter_factors_keep_buckets_reconciled(monkeypatch):
              "output_mult": 5.0}
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: meter})
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: [meter]})
     fresh, eph5, eph1h, unsplit, read, output = 1_000, 50, 100, 50, 300, 40
     stored = (
         fresh * rates["fresh"] * 5.0

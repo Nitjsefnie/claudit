@@ -21,7 +21,7 @@ from backend import (long_context, meter_tables, model_names, pricing,
 from backend.pricing_load import RATE_FIELDS
 
 # The digest's own version: bump when the structure's shape changes.
-_STRUCTURE_VERSION = 7
+_STRUCTURE_VERSION = 8
 
 # Delay parser/persistence imports to avoid cycles.
 _LOGIC_MODULES = (pricing, pricing_load, model_names, meter_tables,
@@ -172,7 +172,7 @@ def _document(model: str, provider: str | None) -> dict:
         "norm": norm,
         "free": pricing._is_free(model, norm),  # pylint: disable=protected-access
         # The reprice pass's meter re-derivation consults membership and
-        # complete per-model entries, so a data-only edit to
+        # every member's bands, so a data-only edit to
         # any threshold or factor moves every pair's fingerprint.
         "metered": sorted(pricing.LONG_CONTEXT_MODELS),
         "meter_entries": sorted(pricing.LONG_CONTEXT_METERS.items()),

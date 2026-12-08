@@ -14,7 +14,8 @@ from tests import dims_seed
 def persist_fact_fixture(monkeypatch):
     ts = datetime(2026, 5, 7, 12, 34, 56, 123456, tzinfo=timezone.utc)
     uid = "01234567-89ab-4cde-8fab-0123456789ab"
-    monkeypatch.setattr(pricing, "long_context_factors", lambda _model: (2.25, 1.75))
+    monkeypatch.setattr(pricing, "long_context_factors",  # 606 = the row's billed input
+                        lambda _model, window: (2.25 if window == 606 else 0.0, 1.75))
     dim_values = {
         "model": "copy-model-雪", "provider": "copy-host-ž",
         "stop_reason": "end_turn", "effort": "high", "cli_version": "copy-cli",

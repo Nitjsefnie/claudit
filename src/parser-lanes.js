@@ -1,28 +1,33 @@
 // Browser lanes: format sniffing, the shared helpers and the entry point.
 // Codex logic is in parser-codex.js; Kimi parsing is in parser-kimi.js.
 // Keep lane records and pricing aligned with backend parsing (SV-PARSER-SPEC).
-// Global Codex meter defaults; per-model entries can override them.
+// Global Codex meter defaults; per-model bands can override them.
 window.LONG_CONTEXT_THRESHOLD = 272000;
 window.LONG_CONTEXT_INPUT_MULT = 2.0;
 window.LONG_CONTEXT_OUTPUT_MULT = 1.5;
-function _longContextMeterFor(model) {
+function _longContextBandsFor(model) {
   const norm = String(model || '').trim().toLowerCase();
   const key = (norm.indexOf('claude') > 0
     ? norm.slice(norm.indexOf('claude')) : norm).replace(/\./g, '-');
-  return (window.longContextMeters || {})[key];
+  return (window.longContextMeters || {})[key]
+    || [{ threshold: window.LONG_CONTEXT_THRESHOLD }];
 }
 
-// Per-model thresholds: mirrors pricing.long_context_threshold.
+// Mirrors pricing.long_context_threshold.
 window.longContextThresholdFor = function (model) {
-  const meter = _longContextMeterFor(model);
-  return (meter && meter.threshold) || window.LONG_CONTEXT_THRESHOLD;
+  return _longContextBandsFor(model)[0].threshold;
 };
-// Per-model factors: omitted fields keep the global defaults.
-window.longContextFactorsFor = function (model) {
-  const meter = _longContextMeterFor(model) || {};
+// Mirrors pricing.long_context_factors.
+window.longContextFactorsFor = function (model, billedInput) {
+  const bands = _longContextBandsFor(model);
+  let band = bands[0];
+  for (const higher of bands.slice(1)) {
+    if (!(billedInput > higher.threshold)) break;
+    band = higher;
+  }
   return [
-    meter.input_mult ?? window.LONG_CONTEXT_INPUT_MULT,
-    meter.output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT,
+    band.input_mult ?? window.LONG_CONTEXT_INPUT_MULT,
+    band.output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT,
   ];
 };
 

@@ -116,7 +116,7 @@ def test_python_loader_folds_sparse_rates_and_leading_from():
     schedule = sparse_tables["PROVIDER_SCHEDULES"][ROW_KEY, HOST][0]
     assert schedule[1][3]["create_5m"] == 2.5
     assert sparse_tables["LONG_CONTEXT_METERS"] == {
-        "claude-opus-4-8": {"threshold": 100_000, "input_mult": 3.5},
+        "claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}],
     }
 
 
@@ -135,7 +135,7 @@ def test_browser_loader_folds_sparse_rates_and_leading_from(tmp_path):
     schedules = sparse_tables["providerSchedules"][ROW_KEY][HOST]["0"]
     assert schedules[1]["rates"]["c5"] == 2.5
     assert sparse_tables["longContextMeters"] == {
-        "claude-opus-4-8": {"threshold": 100_000, "input_mult": 3.5},
+        "claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}],
     }
 
 

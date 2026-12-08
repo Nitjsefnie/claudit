@@ -386,9 +386,8 @@ function* _installPricing(read, fetched) {
   window.FREE_RATES = Object.fromEntries(Object.keys(_RATE_FIELDS).map((k) => [k, 0]));
   window.scheduleRatesAt = _scheduledRates;
 
-  // The grouped long-context meter carries both membership and
-  // threshold. Fold it to the complete per-model entries used by rates.js;
-  // mirrors backend/meter_tables.py.
+  // A key's groups are its bands. Fold them to ascending per-model bands
+  // for rates.js; mirrors backend/meter_tables.py.
   if (Object.prototype.hasOwnProperty.call(_PRICING, 'long_context_models'))
     throw _pricingError('long_context_models is removed; use long_context_meters');
   if (!Object.prototype.hasOwnProperty.call(_PRICING, 'long_context_meters'))
@@ -417,6 +416,7 @@ function* _installPricing(read, fetched) {
     if (!Array.isArray(group.models) || !group.models.length)
       throw _pricingError(`${at}: models is empty or not a list`);
 
+    const inGroup = new Set();
     for (const entry of group.models) {
       let key;
       let factors;
@@ -437,23 +437,28 @@ function* _installPricing(read, fetched) {
       }
       if (!key)
         throw _pricingError(`${at}: models entries need non-empty model keys`);
-      if (Object.prototype.hasOwnProperty.call(window.longContextMeters, key))
-        throw _pricingError(`long_context_meters: ${key} appears more than once`);
+      if (inGroup.has(key))
+        throw _pricingError(`long_context_meters: ${key} appears more than once in a group`);
+      inGroup.add(key);
       if (!Object.prototype.hasOwnProperty.call(window.modelRates, key)
           && !Object.prototype.hasOwnProperty.call(_trackedMeterModels, key))
         throw _pricingError(`long_context_meters: ${key} names no models-table or tracked key`);
 
-      const meter = { threshold: group.threshold };
+      const band = { threshold: group.threshold };
       for (const field of ['input_mult', 'output_mult']) {
         if (!Object.prototype.hasOwnProperty.call(factors, field)) continue;
         if (typeof factors[field] !== 'number' || !Number.isFinite(factors[field])
             || factors[field] <= 0)
           throw _pricingError(`long_context_meters: ${key} has invalid ${field}; expected a positive finite number`);
-        meter[field] = factors[field];
+        band[field] = factors[field];
       }
-      window.longContextMeters[key] = meter;
+      if (!Object.prototype.hasOwnProperty.call(window.longContextMeters, key))
+        window.longContextMeters[key] = [];
+      window.longContextMeters[key].push(band);
     }
   }
+  for (const bands of Object.values(window.longContextMeters))
+    bands.sort((a, b) => a.threshold - b.threshold);
   window.longContextModels = Object.keys(window.longContextMeters);
 }
 

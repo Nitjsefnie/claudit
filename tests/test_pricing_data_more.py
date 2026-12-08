@@ -445,20 +445,22 @@ def _grouped_meter_doc(groups):
     return doc
 
 
-def test_grouped_long_context_meters_fold_to_whole_entries():
+def test_grouped_long_context_meters_fold_to_ascending_bands():
     groups = [
         {"threshold": 200_000,
          "models": [_METER_MODEL_A, _METER_MODEL_B]},
         {"threshold": 100_000,
          "models": [{_METER_MODEL_C: {"input_mult": 5.0,
-                                      "output_mult": 5}}]},
+                                      "output_mult": 5}},
+                    {_METER_MODEL_A: {"output_mult": 3.0}}]},
     ]
     tables = pricing.load_tables(_grouped_meter_doc(groups))
     assert tables["LONG_CONTEXT_METERS"] == {
-        _METER_MODEL_A: {"threshold": 200_000},
-        _METER_MODEL_B: {"threshold": 200_000},
-        _METER_MODEL_C: {"threshold": 100_000,
-                         "input_mult": 5.0, "output_mult": 5},
+        _METER_MODEL_A: [{"threshold": 100_000, "output_mult": 3.0},
+                         {"threshold": 200_000}],
+        _METER_MODEL_B: [{"threshold": 200_000}],
+        _METER_MODEL_C: [{"threshold": 100_000,
+                          "input_mult": 5.0, "output_mult": 5}],
     }
     assert tables["LONG_CONTEXT_MODELS"] == frozenset({
         _METER_MODEL_A, _METER_MODEL_B, _METER_MODEL_C})
@@ -493,8 +495,8 @@ def test_grouped_long_context_field_is_required_and_old_field_is_refused():
     ([{"threshold": 200_000, "models": [_METER_MODEL_A]},
       {"threshold": 200_000, "models": [_METER_MODEL_B]}], "duplicate threshold"),
     ([{"threshold": 200_000, "models": []}], "models is empty"),
-    ([{"threshold": 200_000, "models": [_METER_MODEL_A]},
-      {"threshold": 100_000, "models": [_METER_MODEL_A]}], "more than once"),
+    ([{"threshold": 200_000, "models": [
+        _METER_MODEL_A, {_METER_MODEL_A: {"input_mult": 3.0}}]}], "more than once"),
     ([{"threshold": 200_000, "models": ["unknown-meter-model"]}],
      "unknown-meter-model"),
     ([{"models": [_METER_MODEL_A]}], "positive integer threshold"),

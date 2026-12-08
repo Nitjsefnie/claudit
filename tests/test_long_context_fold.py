@@ -168,7 +168,7 @@ def test_ingest_persists_the_long_context_flag(codex_app):
             "SELECT long_context FROM usage_rollup").fetchone()
     assert row is not None and rollup_row is not None
     assert row[0] is True
-    assert (row[1], row[2]) == pricing.long_context_factors("gpt-5.6-sol")
+    assert (row[1], row[2]) == pricing.long_context_factors("gpt-5.6-sol", 300_000)
     assert rollup_row[0] is True, (
         "the rollup grain must carry the flag or the hourly breakdown "
         "cannot price it"
@@ -299,35 +299,26 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
     """A committed partial reprice leaves old and new meter pairs together.
 
     The two synthetic records share model, provider, rate epoch, and flag.
-    Repricing one row from (5, 5) to (6, 5), then aborting before the next
-    batch, must leave enough per-record provenance for the real /api/cache
-    SQL aggregation to split their stored total of 62 without drift.
+    Repricing one row's upper band (5, 5) -> (6, 5), then aborting before
+    the next batch, must leave per-record provenance for the /api/cache SQL
+    aggregation to split their stored total of 62 without drift.
     """
     model = "synthetic-meter-reprice-878"
     rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0,
              "read": 0.2, "output": 4.0}
-    old_meter = {"threshold": 100_000, "input_mult": 5.0,
-                 "output_mult": 5.0}
+    lower = {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0}
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
     monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({model}))
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: old_meter})
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {
+        model: [lower, {**lower, "threshold": 500_000}]})
     rate_fingerprint.clear_fingerprint_cache()
     old_fingerprint = rate_fingerprint.pair_fingerprint(model, None)
 
     _seed_meter_pair(model, old_fingerprint)
 
-    monkeypatch.setattr(
-        pricing,
-        "LONG_CONTEXT_METERS",
-        {
-            model: {
-                "threshold": 100_000,
-                "input_mult": 6.0,
-                "output_mult": 5.0,
-            }
-        },
-    )
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: [lower, {
+        "threshold": 500_000, "input_mult": 6.0, "output_mult": 5.0}]})
     rate_fingerprint.clear_fingerprint_cache()
     current_fingerprint = rate_fingerprint.pair_fingerprint(model, None)
     assert current_fingerprint != old_fingerprint, (

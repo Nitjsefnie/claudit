@@ -34,9 +34,10 @@ MEMBERS = frozenset({"gpt-5-6-sol", MEMBER})
 # The LOADED table keeps the complete per-model meter entry. The rates
 # and factors are synthetic so no assertion can be mistaken for a live
 # pricing fact (SV-TEST-DATA).
-METERS = {
-    MEMBER: {"threshold": THRESHOLD, "input_mult": 5.0, "output_mult": 5.0},
-}
+METERS = {MEMBER: [
+    {"threshold": THRESHOLD, "input_mult": 5.0, "output_mult": 5.0},
+    {"threshold": 400_000, "output_mult": 3.0},
+    {"threshold": 800_000, "input_mult": 7.0}]}
 
 
 def _install_tables(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -44,6 +45,7 @@ def _install_tables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", METERS)
     monkeypatch.setattr(pricing, "MODEL_RATES",
                         {**pricing.MODEL_RATES, MEMBER: RATES})
+    monkeypatch.setattr(pricing, "DATED_RATES", {})
     rate_fingerprint.clear_fingerprint_cache()
 
 
@@ -67,36 +69,7 @@ def test_meter_flag_decides_per_model(monkeypatch):
     assert pricing.meter_flag("claude-opus-4-7", 10_000_000) is None
 
 
-@pytest.mark.parametrize("meter,fresh,eph5,eph1h,unsplit,read,factors", [
-    ({"threshold": THRESHOLD, "input_mult": 6.0, "output_mult": 3.0},
-     100_000, 20_000, 30_000, 40_000, 10_000, (6.0, 3.0)),
-    ({"threshold": THRESHOLD, "input_mult": 6.0},
-     10_000, 0, 0, 0, 4_000, (6.0, pricing.LONG_CONTEXT_OUTPUT_MULT)),
-], ids=["asymmetric-factors", "omitted-output-factor"])
-def test_compute_cost_uses_the_models_meter_factors(
-        monkeypatch, meter, fresh, eph5, eph1h, unsplit, read, factors):
-    _install_tables(monkeypatch)
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {
-        MEMBER: meter, "gpt-5-6-sol": {"threshold": 200_000}})
-    assert pricing.long_context_factors(MEMBER) == factors
-    assert pricing.long_context_factors("gpt-5.6-sol") == (
-        pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT)
-    got = pricing.compute_cost(
-        MEMBER, fresh=fresh, output=2_000, eph5=eph5, eph1h=eph1h,
-        unsplit_create=unsplit, read=read,
-        adjustments=pricing.CostAdjustments(long_context=True))
-    input_mult, output_mult = factors
-    expected = (
-        fresh * RATES["fresh"] * input_mult
-        + eph5 * RATES["create_5m"] * input_mult
-        + (eph1h + unsplit) * RATES["create_1h"] * input_mult
-        + read * RATES["read"] * input_mult
-        + 2_000 * RATES["output"] * output_mult
-    ) / 1_000_000
-    assert got == pytest.approx(expected)
-
-
-def _claude_line(model: str, in_tokens: int, read: int = 0) -> bytes:
+def _claude_line(model: str, in_tokens: int, eph5: int = 0) -> bytes:
     return b"".join(json.dumps(line).encode() + b"\n" for line in [
         {"type": "user", "timestamp": "2026-06-01T12:00:00Z", "uuid": "u1",
          "message": {"role": "user", "content": "hi"}},
@@ -106,7 +79,8 @@ def _claude_line(model: str, in_tokens: int, read: int = 0) -> bytes:
                      "content": [{"type": "text", "text": "hello"}],
                      "usage": {"input_tokens": in_tokens,
                                "cache_creation_input_tokens": 0,
-                               "cache_read_input_tokens": read,
+                               "cache_read_input_tokens": 0,
+                               "cache_creation": {"ephemeral_5m_input_tokens": eph5},
                                "output_tokens": 500}}},
     ])
 
@@ -157,7 +131,7 @@ def test_the_codex_lane_decides_on_the_model_threshold(monkeypatch):
     assert out["records"][0]["long_context"] is False
     # The model's own meter pulls the band down to 200k.
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS",
-                        {**METERS, "gpt-5-6-sol": {"threshold": 200_000}})
+                        {**METERS, "gpt-5-6-sol": [{"threshold": 200_000}]})
     out = parse.parse_file("codex/t2.jsonl", blob)
     assert out["records"][0]["long_context"] is True
 
@@ -215,3 +189,32 @@ def test_reprice_unbills_a_lapsed_members_stored_true(monkeypatch):
     assert kept_false["long_context"] is False
     kept_null = record_updates(_stale_row("claude-opus-4-7", 250_000, None))
     assert kept_null["long_context"] is None
+
+
+def _band_cost(window: int, output: int, factors: tuple | None, eph5: int = 0):
+    in_mult, out_mult = factors or (1.0, 1.0)
+    return pytest.approx(((window * RATES["fresh"] + eph5 * RATES["create_5m"]) * in_mult
+                          + output * RATES["output"] * out_mult) / 1e6, abs=1e-6)
+
+
+@pytest.mark.parametrize("window,factors", [
+    (1_000, None), (THRESHOLD, None), (THRESHOLD + 1, (5.0, 5.0)),
+    (400_000, (5.0, 5.0)), (400_001, (pricing.LONG_CONTEXT_INPUT_MULT, 3.0)),
+    (800_000, (pricing.LONG_CONTEXT_INPUT_MULT, 3.0)),
+    (800_001, (7.0, pricing.LONG_CONTEXT_OUTPUT_MULT)),
+    (9_000_000, (7.0, pricing.LONG_CONTEXT_OUTPUT_MULT))])
+def test_a_record_prices_at_the_band_its_window_falls_in(monkeypatch, window, factors):
+    _install_tables(monkeypatch)
+    billed = factors is not None
+    assert pricing.meter_flag(MEMBER, window) is billed
+    stored = record_updates(RateRow(**{
+        **_stale_row(MEMBER, window, None)._asdict(), "eph5_tokens": 1}))
+    assert (stored["long_context"], stored["long_context_input_mult"],
+            stored["long_context_output_mult"], stored["cost_usd"]) == (
+                billed, *(factors or (None, None)), _band_cost(window, 100, factors, 1))
+    claude = parse.parse_file("k/s/s.jsonl", _claude_line(MEMBER, window, 1))
+    codex = parse.parse_file("codex/t.jsonl", _codex_blob(MEMBER, window))
+    assert [(out["records"][0]["long_context"], out["records"][0]["cost_usd"])
+            for out in (claude, codex)] == [
+                (billed, _band_cost(window, 500, factors, 1)),
+                (billed, _band_cost(window, 1_000, factors))]

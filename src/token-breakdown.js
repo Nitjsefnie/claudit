@@ -22,10 +22,11 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events) {
       // An event without its raw id is priced by the name it still carries (a Claude short name resolves to its family tier — an estimate); one without either lands on the default row.
       const res = window.resolveModelRate(e.model_id || e.model, e.ts, e.provider);
       const r = res.rates;
-      // Apply the model's factors so the Inspector's bucket split sums to
-      // the stored long-context cost (SV-DATED-RATES).
+      // shortcut: an hourly row takes its mean prompt's band (exact when
+      // all share it) until the rollup grain carries bands.
       const [lcIn, lcOut] = e.long_context
-        ? window.longContextFactorsFor(e.model_id || e.model)
+        ? window.longContextFactorsFor(e.model_id || e.model, ((e.input_tokens || 0)
+          + (e.cache_create || 0) + (e.cache_read || 0)) / (e.requests || 1))
         : [1.0, 1.0];
       const unsplit = Math.max(0, (e.cache_create || 0) - (e.ephemeral_5m || 0) - (e.ephemeral_1h || 0));
       c.input     += (e.input_tokens   || 0) * r.fresh * lcIn;
