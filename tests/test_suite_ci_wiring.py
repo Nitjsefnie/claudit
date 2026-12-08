@@ -89,10 +89,8 @@ def test_tests_job_measures_and_gates_on_every_event():
                     if "pytest" in step.get("run", "")
                     or step.get("uses") == "$/.github/actions/suite-bench"]
     assert pytest_steps == [bench]
-    upload, = [step for step in _steps(job)
-               if step.get("with", {}).get("name") == "suite-measurement"]
-    assert upload["if"] == (
-        "${{ !cancelled() && steps.suite_bench.outcome != 'skipped' }}")
+    upload, = [step for step in _steps(job) if step.get("with", {}).get("name") == "suite-measurement"]
+    assert upload["if"] == "${{ !cancelled() && steps.suite_bench.outcome != 'skipped' }}"
     assert "needs.suite-bench.result == 'success'" in _job(doc, "ratchet")["if"]
 
 
@@ -110,8 +108,7 @@ def test_ratchet_reads_job_outputs_and_stages_the_tested_tip():
     npm, = [step for step in steps if step.get("name") == "Install the JS toolchain from the lockfile"]
     pip = next(step for step in steps if step.get("name") == "Install dependencies")
     assert steps.index(pip) < steps.index(node) < steps.index(npm) < steps.index(ratchet)
-    download, = [step for step in _steps(job)
-                 if step.get("with", {}).get("name") == "suite-measurement"]
+    download, = [step for step in _steps(job) if step.get("with", {}).get("name") == "suite-measurement"]
     assert "run-id" not in download["with"]
     stage, = [step for step in _steps(job) if step.get("name") == "Stage the ratchet data"]
     assert 'git rev-parse HEAD > "$RUNNER_TEMP/ratchet-data/base.txt"' in _run_lines(stage)
