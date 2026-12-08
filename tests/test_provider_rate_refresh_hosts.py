@@ -91,24 +91,24 @@ def _move_glm(run: Run) -> None:
     run.endpoint(GLM, "OpenInference")["pricing"]["completion"] = _per_token(run.doc()["providers"][GLM]["OpenInference"][-1]["output"] * 2)
 
 
-@pytest.mark.parametrize("damage", [
-    pytest.param(lambda p: p["overrides"][0].update({"utc_days": ["funday"]}), id="unknown-day"),
-    pytest.param(lambda p: p["overrides"][1].update({"utc_start": 2400}), id="hour-24"),
-    pytest.param(lambda p: p.update({"overrides": {"utc_days": ["monday"]}}), id="not-a-list"),
-    pytest.param(lambda p: p.update({"request": "0.001"}), id="per-request-fee"),
-    pytest.param(lambda p: p.update({"internal_reasoning": "0.5"}), id="reasoning-price-differs"),
-    pytest.param(lambda p: p.update({"prompt": "Infinity"}), id="infinite-price"),
-    pytest.param(lambda p: p.update({"prompt": "-1"}), id="variable-price"),
-    pytest.param(lambda p: p.update({"discount": 1}), id="discount-of-one"),
+@pytest.mark.parametrize("damage, named", [
+    pytest.param(lambda p: p["overrides"][0].update({"utc_days": ["funday"]}), "funday", id="unknown-day"),
+    pytest.param(lambda p: p["overrides"][1].update({"utc_start": 2400}), "2400", id="hour-24"),
+    pytest.param(lambda p: p.update({"overrides": {"utc_days": ["monday"]}}), "not a list of windows", id="not-a-list"),
+    pytest.param(lambda p: p.update({"request": "0.001"}), "request", id="per-request-fee"),
+    pytest.param(lambda p: p.update({"internal_reasoning": "0.5"}), "internal_reasoning", id="reasoning-price-differs"),
+    pytest.param(lambda p: p.update({"prompt": "Infinity"}), "Infinity", id="infinite-price"),
+    pytest.param(lambda p: p.update({"prompt": "-1"}), "'-1'", id="variable-price"),
+    pytest.param(lambda p: p.update({"discount": 1}), "discount 1", id="discount-of-one"),
 ])
-def test_what_is_not_modelled_refuses_only_its_host(tmp_path, capsys, damage):
+def test_what_is_not_modelled_refuses_only_its_host(tmp_path, capsys, damage, named):
     run = Run(tmp_path)
     before = run.doc()
     damage(_deepseek(run)["pricing"])
     _move_glm(run)
     run.endpoint(V41, "Novita")["pricing"]["completion"] = _per_token(before["providers"][V41]["Novita"][-1]["output"] * 2)
     rc, _, err = run(capsys)
-    assert rc != 0 and f"{V41} via DeepSeek" in err
+    assert rc != 0 and f"{V41} via DeepSeek" in err and named in err
     after = run.doc()
     assert after["providers"][V41]["DeepSeek"] == before["providers"][V41]["DeepSeek"]
     assert after["providers"][V41]["Novita"][-1]["from"] == STAMP, "same model, other host"
@@ -192,9 +192,10 @@ def test_a_schedule_beside_a_band_leaves_the_host_and_the_stored_meter_untouched
     run.endpoint(OPUS, AWS)["pricing"]["overrides"] = _overrides([{"days": ["wednesday"], "rates": half}])  # NOW is inside it
     _bands(run.endpoint(OPUS, AWS), (128_000, 2.0, 2.0))
     before = run.snapshot()
-    rc, out, err = run(capsys)
-    assert rc == 0 and run.snapshot() == before, err
-    assert f"{OPUS} via {AWS} (endpoint 0): a weekly schedule with a long-context band is not modelled; the host was left untouched" in out
+    for at in (NOW, NOW + timedelta(days=2)):  # inside the window, then outside it
+        rc, out, err = run(capsys, now=at)
+        assert rc == 0 and run.snapshot() == before, err
+        assert f"{OPUS} via {AWS} (endpoint 0): a weekly schedule with a long-context band is not modelled; the host was left untouched" in out
 
 
 @pytest.mark.parametrize("key,host", [(OPUS, AWS), (V41, "Novita")], ids=["without-vendor-host", "vendor-host"])

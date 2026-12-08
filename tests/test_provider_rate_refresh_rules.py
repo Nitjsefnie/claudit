@@ -421,7 +421,7 @@ def test_tier_base_allows_equal_price_aliases_in_its_group():
 
 
 @pytest.mark.parametrize("other", [
-    "fixture/fp8ish/flex", "other/fp8/flex", "fixture/turbo", "fixture/fp8/fp4"])
+    "fixture/fp8ish/fp8", "other/fp8/flex", "fixture/turbo/fp8", "fixture/fp8/fp4"])
 def test_tier_base_requires_every_other_endpoint_to_extend_its_exact_tag(other):
     selected, refused, _, _ = _select([
         ("fixture/fp8", RATES_B), ("fixture/fp8/flex", RATES_A), (other, RATES_A)])
