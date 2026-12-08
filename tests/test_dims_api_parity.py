@@ -52,6 +52,7 @@ _MODEL = "claude"
 _RATE_DERIVED_KEYS = frozenset({
     "cost", "cost_usd", "cost_total", "cost_buckets", "cum_share",
     "share", "total_cost", "total_cost_usd", "estimated_rate",
+    "long_context_input_mult", "long_context_output_mult",
 })
 _RATE_SENTINEL = "<<rate-derived>>"
 

@@ -12,6 +12,7 @@ from tests.test_parser_js_lanes import (
     TOKEN_BREAKDOWN_JS, _long_context_blob,
 )
 from tests.node_run import run_node
+from tests.test_breakdown_exact_rate import _node
 
 # Synthetic rates and bands (SV-TEST-DATA). The blob's 300k prompt is
 # 5k fresh, a 5k cache write and 290k read, with 2k output.
@@ -81,10 +82,6 @@ def test_meter_bands_match_backend_and_every_browser_site(  # live document: the
         ephemeral_5m: 0, ephemeral_1h: 0,
         long_context: record.long_context,
       }};
-      // An hourly row of two such requests: its band is its mean prompt's.
-      const hourly = window.computeTokenBreakdown([{{...row, requests: 2,
-        ...Object.fromEntries(['input_tokens', 'output_tokens', 'cache_create',
-          'cache_read'].map(k => [k, 2 * row[k]]))}}]);
       const source = require('fs').readFileSync({str(APP_JSX)!r}, 'utf8');
       const start = source.indexOf('function txToDashData');
       const end = source.indexOf('\\nfunction backendAggregateRange', start);
@@ -96,7 +93,6 @@ def test_meter_bands_match_backend_and_every_browser_site(  # live document: the
           ? window.longContextFactorsFor(record.model, 300000) : null,
         session: window.computeSessionStats(events, meta).cost,
         inspector: window.computeTokenBreakdown([row]).costTotal,
-        hourly: hourly.costTotal / 2,
         appInspector: dashboard.events.reduce((sum, event) => sum + event.cost_usd, 0),
       }}));
     """
@@ -105,5 +101,25 @@ def test_meter_bands_match_backend_and_every_browser_site(  # live document: the
     assert proc.returncode == 0, proc.stderr
     got = json.loads(proc.stdout)
     assert got["factors"] == (list(factors) if factors else None)
-    for site in ("session", "inspector", "hourly", "appInspector"):
+    for site in ("session", "inspector", "appInspector"):
         assert got[site] == pytest.approx(backend["cost_usd"], abs=1e-9), site
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_hourly_rows_price_at_their_stored_pair():
+    """An hourly row sums records, so it prices at its stored pair (none: the
+    global defaults), never at a band its summed prompt would pick."""
+    rows = [(250_000, 2.0, 1.0), (900_000, 5.0, 2.0), (300_000, None, None)]
+    hourly = [{"hour": "2026-06-14T12:00:00+00:00", "model": "gpt-5-6-sol", "long_context": True,
+               "input_tokens": fresh, "output_tokens": 1_000, "long_context_input_mult": in_mult,
+               "long_context_output_mult": out_mult} for fresh, in_mult, out_mult in rows]
+    got = _node(f"""
+      window.modelRates['gpt-5-6-sol'] = {{fresh: 7, c5: 8.75, c1h: 14, read: 0.7, out: 35}}; delete window.datedRates['gpt-5-6-sol'];
+      window.longContextMeters = {{'gpt-5-6-sol': [{{threshold: 100000, input_mult: 9}}]}};
+      const shaped = backendDashToShape({json.dumps({"bucket_s": 3600, "hourly": hourly})});
+      console.log(JSON.stringify(window.computeTokenBreakdown(shaped.events).costTotal));
+    """)
+    assert got == pytest.approx(sum(
+        fresh * 7.0 * (in_mult or pricing.LONG_CONTEXT_INPUT_MULT)
+        + 1_000 * 35.0 * (out_mult or pricing.LONG_CONTEXT_OUTPUT_MULT)
+        for fresh, in_mult, out_mult in rows) / 1e6)

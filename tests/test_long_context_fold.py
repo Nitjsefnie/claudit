@@ -354,13 +354,27 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
             _fingerprint, _version in rows] == [(32.0, 6.0, 5.0), (30.0, 5.0, 5.0)]
     assert rows[0][3:] == (current_fingerprint, constants.PRICING_VERSION)
     assert rows[1][3:] == (old_fingerprint, "0")
+    ingest.rebuild_rollup()
+    for span in ("3650d", "24h"):
+        hourly = codex_app.get(f"/api/dashboard?range={span}&fresh=1").json()["hourly"]
+        assert sorted((h["long_context_input_mult"], h["long_context_output_mult"],
+                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, 30.0), (6.0, 5.0, 32.0)]
+        with db.viz_conn() as c:
+            c.execute("UPDATE records SET ts = now()")
+            c.commit()
 
 
 def test_dashboard_hourly_rows_carry_the_flag(codex_app):
-    """The hourly grain carries long_context so the browser breakdown
-    (computeTokenBreakdown) can price each row by its own meter."""
-    body = codex_app.get("/api/dashboard?range=3650d").json()
+    """The hourly grain carries long_context and the stored pair, here a
+    legacy row's none, so the browser breakdown can price each row."""
+    with db.viz_conn() as c:
+        c.execute("UPDATE records_price SET long_context_input_mult = NULL, "
+                  "long_context_output_mult = NULL")
+        c.commit()
+    ingest.rebuild_rollup()
+    body = codex_app.get("/api/dashboard?range=3650d&fresh=1").json()
     assert body["hourly"], "the range covers the record"
-    assert all(e["long_context"] is True for e in body["hourly"])
+    assert all((e["long_context"], e["long_context_input_mult"], e["long_context_output_mult"])
+               == (True, None, None) for e in body["hourly"])
     assert body["hourly"][0]["input_tokens"] == 10_000
     assert body["hourly"][0]["cache_read_tokens"] == 290_000

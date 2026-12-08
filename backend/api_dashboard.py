@@ -47,6 +47,8 @@ def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
         # expose the SAME column names; queries below use `u.*`.
         roll_from = """(SELECT se.session_id, pj.project_id, u.is_main, u.hour,
                  u.first_ts, u.last_ts, dm.value AS model, u.long_context,
+                 NULLIF(u.long_context_input_mult, 0) AS long_context_input_mult,
+                 NULLIF(u.long_context_output_mult, 0) AS long_context_output_mult,
                  dp.value AS provider, u.requests, u.fresh_tokens,
                  u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens,
                  u.eph5_tokens, u.eph1h_tokens, u.thinking_tokens, u.cost_usd
@@ -58,6 +60,7 @@ def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
         roll_from = """(SELECT f.session_id, f.project_id, f.is_main,
                  r.ts AS hour, r.ts AS first_ts, r.ts AS last_ts,
                  dm.value AS model, COALESCE(rp.long_context, FALSE) AS long_context,
+                 rp.long_context_input_mult, rp.long_context_output_mult,
                  COALESCE(dp.value, '') AS provider, 1::bigint AS requests,
                  r.fresh_tokens, r.output_tokens, r.cache_creation_tokens,
                  r.cache_read_tokens, r.eph5_tokens, r.eph1h_tokens,

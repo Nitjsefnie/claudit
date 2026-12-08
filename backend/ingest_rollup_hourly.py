@@ -222,7 +222,8 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
         """
         INSERT INTO usage_rollup (
           ses_id, proj_id, hour, model_id, is_main, long_context,
-          provider_id, first_ts, last_ts, requests,
+          provider_id, long_context_input_mult, long_context_output_mult,
+          first_ts, last_ts, requests,
           fresh_tokens, output_tokens, cache_creation_tokens,
           cache_read_tokens, eph5_tokens, eph1h_tokens,
           thinking_tokens, cost_usd
@@ -232,6 +233,8 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
                r.model_id, f.is_main,
                COALESCE(rp.long_context, FALSE) AS long_context,
                COALESCE(r.provider_id, 0) AS provider_id,
+               COALESCE(rp.long_context_input_mult, 0),
+               COALESCE(rp.long_context_output_mult, 0),
                MIN(r.ts), MAX(r.ts), COUNT(*),
                COALESCE(SUM(r.fresh_tokens), 0),
                COALESCE(SUM(r.output_tokens), 0),
@@ -246,7 +249,7 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
           JOIN sessions s ON s.proj_id = p.proj_id
                         AND s.session_id = f.session_id
          WHERE {scope_filter}r.is_canonical AND r.ts IS NOT NULL
-         GROUP BY 1, 2, 3, 4, 5, 6, 7
+         GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
         """,
         "r", scope,
     )
