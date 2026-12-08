@@ -85,8 +85,7 @@ def test_main_reprices_provider_row_when_its_band_factors_change(
 def test_existing_meter_rewrite_report_keeps_meter_on():
     move = vendor.VendorMove(
         GPT_ID, GPT_KEY,
-        meter={"threshold": 100_000, "input_mult": 5.0,
-               "output_mult": 5.0})
+        meter=_move_meter(100_000, input_mult=5.0, output_mult=5.0))
     report = _load("refresh_report").vendor_report(
         "2031-01-01T00:00:00Z", vendor.VendorOutcome(moves=[move]))
     assert "[threshold 100000, input x5, output x5]" in report
@@ -156,3 +155,33 @@ def test_non_text_modality_prices_never_refuse_a_first_party_listing():
 ])
 def test_the_first_unmodelled_pricing_key(price, key):
     assert vendor.unmodelled_price_key(price) == key
+
+
+@pytest.mark.parametrize("thresholds", [(32_000, 256_000), (32_000, 128_000, 256_000)], ids=["two", "three"])
+def test_every_listed_band_lands_in_its_own_threshold_group(thresholds):
+    factors = [{"input_mult": 2.0 + n, "output_mult": 1.5} for n in range(len(thresholds))]
+    bands = [_band(1.0, 5.0, threshold=t, **f) for t, f in zip(thresholds, factors)]
+    doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, overrides=bands[::-1])))})
+    assert not out.refusals and not out.notices
+    assert doc["long_context_meters"] == [{"threshold": t, "models": [{GPT_KEY: {"input_mult": f["input_mult"]}} if n else GPT_KEY]}
+                                          for n, (t, f) in enumerate(zip(thresholds, factors))]
+    assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, added=True, membership="+", meter=sum((_move_meter(t, **f) for t, f in zip(thresholds, factors)), []))]
+
+
+def test_a_moved_band_set_drops_vacated_groups_and_creates_new_ones():
+    doc = _doc(tracked={GPT_KEY: dict(TRACKED), "gpt-sibling-9": {"id": "openai/sibling-9"}})
+    doc["long_context_meters"] = [{"threshold": 32_000, "models": [GPT_KEY]},
+                                  {"threshold": 256_000, "models": ["gpt-sibling-9", {GPT_KEY: {"input_mult": 9.0}}]}]
+    price = _price(1.0, 5.0, overrides=[_band(1.0, 5.0, threshold=t) for t in (128_000, 256_000)])
+    doc, out = _run(doc, _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", price))})
+    assert not out.refusals and doc["long_context_meters"] == [
+        {"threshold": 128_000, "models": [GPT_KEY]}, {"threshold": 256_000, "models": ["gpt-sibling-9", GPT_KEY]}]
+    assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, meter=_move_meter(128_000) + _move_meter(256_000))]
+
+
+def test_the_vendor_pass_leaves_the_meter_of_a_key_without_vendor_host():
+    doc = _doc(tracked={GPT_KEY: {"id": GPT_ID}}, meters={GPT_KEY: {"threshold": 50_000, "input_mult": 7.0}})
+    price = _price(1.0, 5.0, overrides=[_band(1.0, 5.0, threshold=300_000)])
+    after, out = _run(doc, _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", price))})
+    assert after["long_context_meters"] == doc["long_context_meters"] and not out.refusals
+    assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, context_length=131072)]

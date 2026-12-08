@@ -137,11 +137,8 @@ def test_what_is_not_modelled_refuses_only_its_host(tmp_path, capsys, damage):
 def test_a_coherent_band_never_enters_the_provider_row(tmp_path, capsys, threshold, input_mult, output_mult):
     run = Run(tmp_path)
     before_doc = run.doc()
-    stored = before_doc["providers"][V41]["DeepSeek"][-1]
-    _deepseek(run)["pricing"]["overrides"].append({
-        "min_prompt_tokens": threshold,
-        "prompt": _per_token(stored["fresh"] * input_mult),
-        "completion": _per_token(stored["output"] * output_mult)})
+    for endpoint in run.endpoints(V41):  # every host agrees, so only vendor ownership keeps the meter out
+        _bands(endpoint, (threshold, input_mult, output_mult))
     before = run.snapshot()
     rc, out, err = run(capsys)
     assert rc == 0, err
@@ -149,6 +146,53 @@ def test_a_coherent_band_never_enters_the_provider_row(tmp_path, capsys, thresho
     assert "min_prompt_tokens" not in json.dumps(run.doc())
     assert "departs from the meter" not in out
     assert run.doc()["providers"][V41]["DeepSeek"] == before_doc["providers"][V41]["DeepSeek"]
+
+
+OPUS, AWS = "claude-opus-5-5", "Claude Platform on AWS"
+
+
+def _bands(endpoint: dict, *bands) -> dict:
+    price = endpoint["pricing"]
+    price["overrides"] = [*price.get("overrides", []), *(
+        {"min_prompt_tokens": t, "prompt": str(Decimal(price["prompt"]) * Decimal(i)),
+         "completion": str(Decimal(price["completion"]) * Decimal(o))} for t, i, o in bands)]
+    return endpoint
+
+
+@pytest.mark.parametrize("bands", [((32_000, 2.0, 1.5), (256_000, 4.0, 3.0)),
+                                   ((32_000, 2.0, 1.5), (128_000, 3.0, 2.5), (256_000, 4.0, 3.0))], ids=["two", "three"])
+def test_a_key_without_vendor_host_takes_the_bands_its_hosts_list(tmp_path, capsys, bands):
+    run = Run(tmp_path)
+    version = run.pricing_version()
+    _bands(run.endpoint(OPUS, AWS), *bands)
+    rc, out, err = run(capsys)
+    assert rc == 0 and run.pricing_version() == version + 1 and "[threshold 256000, input x4, output x3]" in out, err
+    assert run.doc()["long_context_meters"] == [
+        {"threshold": t, "models": [OPUS if (i, o) == (2.0, 1.5) else {OPUS: {"input_mult": i, "output_mult": o}}]} for t, i, o in bands]
+    assert run.commit_msg.read_text(encoding="utf-8").startswith("chore(data): Refresh OpenRouter provider rates: 1 meter moved\n")
+    del run.endpoint(OPUS, AWS)["pricing"]["overrides"]
+    assert run(capsys)[0] == 0 and run.doc()["long_context_meters"] == [] and run.pricing_version() == version + 2
+
+
+def test_hosts_listing_different_band_sets_leave_the_meter_and_every_host_untouched(tmp_path, capsys):
+    run = Run(tmp_path)
+    run.edit(lambda doc: doc["long_context_meters"].append({"threshold": 50_000, "models": [OPUS]}))
+    run.endpoint(OPUS, AWS)["pricing"]["completion"] = _per_token(30.0)
+    _bands(run.endpoint(OPUS, AWS), (32_000, 2.0, 1.5))
+    run.endpoints(OPUS).append(_bands(_endpoint("Second", NEWCOMER), (64_000, 2.0, 1.5)))
+    before = run.snapshot()
+    rc, out, err = run(capsys)
+    assert rc == 0 and run.snapshot() == before, err
+    assert (f"{OPUS} via Second: hosts list different long-context band sets ({AWS}: [threshold 32000, input x2, output x1.5]; "
+            "Second: [threshold 64000, input x2, output x1.5]); the host was left untouched") in out
+
+
+def test_one_host_at_one_rate_listing_different_bands_is_never_collapsed(tmp_path, capsys):
+    run = Run(tmp_path)
+    aws = run.endpoint(OPUS, AWS)
+    run.endpoints(OPUS).insert(0, _bands({**aws, "tag": "aws-banded", "pricing": dict(aws["pricing"])}, (32_000, 2.0, 1.5)))
+    rc, out, err = run(capsys)
+    assert rc == 0 and run.doc()["long_context_meters"] == [] and f"{OPUS} via {AWS}" in out, err
 
 
 def test_a_zero_price_of_a_kind_not_modelled_is_ignored(tmp_path, capsys):

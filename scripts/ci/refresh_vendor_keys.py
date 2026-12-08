@@ -39,10 +39,9 @@ def _members(groups: list, changes: dict[str, str]) -> list[list]:
                                    "or one-key mappings")
             key = entry if isinstance(entry, str) else next(iter(entry))
             new = changes.get(key, key)
-            if new in destinations:
+            if destinations.setdefault(new, key) != key:
                 raise RefreshError(f"long_context_meters: {destinations[new]!r} "
                                    f"and {key!r} both rekey to {new!r}")
-            destinations[new] = key
             entries.append(entry if new == key else
                            new if isinstance(entry, str) else {new: entry[key]})
         members.append(entries)

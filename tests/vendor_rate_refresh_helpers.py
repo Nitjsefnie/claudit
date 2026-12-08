@@ -94,9 +94,9 @@ def _band(fresh: float, output: float, read=None, write=None, write_1h=None, *,
 
 
 def _move_meter(threshold: int, input_mult: float = long_context.LONG_CONTEXT_INPUT_MULT,
-                output_mult: float = long_context.LONG_CONTEXT_OUTPUT_MULT) -> dict:
-    return {"threshold": threshold, "input_mult": input_mult,
-            "output_mult": output_mult}
+                output_mult: float = long_context.LONG_CONTEXT_OUTPUT_MULT) -> list[dict]:
+    """A move's meter holding one band; concatenate them for several."""
+    return [{"threshold": threshold, "input_mult": input_mult, "output_mult": output_mult}]
 
 
 def _meter_map(doc: dict) -> dict[str, dict]:

@@ -165,7 +165,7 @@ def test_a_model_the_run_did_not_read_keeps_its_recorded_state(tmp_path, capsys,
     run, refused = Run(tmp_path), not isinstance(cut, TimeoutError)
     unread, novita = [run.doc()["openrouter"]["models"][key]["id"] for key in (V41, "claude-opus-5-5")], json.dumps(run.endpoint(GLM, "Novita"))
     extra = [f"vendor catalog walk skipped: the catalog is unreadable (catalog: {cut})"] if isinstance(cut, ConnectionRefusedError) else [] if refused else [
-        "glm-5-3-flash via Novita (endpoint 4): 2 long-context bands are not modelled; the host was left untouched"]
+        "glm-5-3-flash via Novita (endpoint 4): the band does not restate input and output: not modelled; the host was left untouched"]
     run.empty("stealth/space-bunny-alpha")
     run.endpoints(V41)[:] = [e for e in run.endpoints(V41) if e["provider_name"] != "Novita"]
     run.endpoint(V41, "Alibaba")["tag"] = run.endpoint("deepseek-v4-flash-0731", "Sail Research")["tag"] = "odd/zz"
