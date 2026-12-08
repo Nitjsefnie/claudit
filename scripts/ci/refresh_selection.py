@@ -65,7 +65,7 @@ class Listing:
 
 
 def _listing(endpoint: object, where: str, at: datetime,
-             kept: dict | None) -> Listing:
+             kept: dict | None, banded: bool = False) -> Listing:
     """Endpoint at fetch instant `at`; prices include promotional discounts,
     which are kept only as notes.
 
@@ -99,6 +99,9 @@ def _listing(endpoint: object, where: str, at: datetime,
             or not 0 < identity['context_length'] <= 9007199254740991):
         raise RefreshError(f"{where}: context_length is not a positive integer")
     rates, schedule = rates_of(price, where), entry_schedule(price, where)
+    bands = price_bands(price, where) if banded else ()
+    if schedule and bands:
+        raise Untracked(f"{where}: a weekly schedule with a long-context band is not modelled")
     if schedule and in_a_window(schedule, at):
         if kept is None and not covers_week(schedule):
             raise RefreshError(
@@ -116,11 +119,11 @@ def _listing(endpoint: object, where: str, at: datetime,
                 {**as_listed(kept), "overrides": price["overrides"]},
                 where)
     return Listing(endpoint["tag"], identity, rates, schedule,
-                   Decimal(str(discount)), price_bands(price, where))
+                   Decimal(str(discount)), bands)
 
 
 def listed_rows(model: str, payload: object, region: str | None, resolutions: dict,
-                stored: dict[str, dict], at: datetime, notices: list[str] | None = None
+                stored: dict[str, dict], at: datetime, notices: list[str] | None = None, banded: bool = False
                 ) -> tuple[dict[str, Listing], dict[str, str], list[str],
                            dict[str, str]]:
     """Return listings, refusals, notices and deliberately untracked hosts.
@@ -142,7 +145,7 @@ def listed_rows(model: str, payload: object, region: str | None, resolutions: di
         try:
             chosen = _host_row(
                 f"{model} via {host}", endpoints, region,
-                resolutions.get(host), stored.get(host), at, notices)
+                resolutions.get(host), stored.get(host), at, notices, banded)
         except Untracked as exc:
             untracked[host] = f"{exc}; the host was left untouched"
             continue
@@ -169,9 +172,9 @@ def _by_host(model: str, payload: object) -> dict[str, list[tuple[int, object]]]
 def _host_row(where: str, endpoints: list[tuple[int, object]],
               region: str | None,
               pin: object, stored: dict | None,
-              at: datetime, notices: list[str]) -> Listing | None:
+              at: datetime, notices: list[str], banded: bool) -> Listing | None:
     """One host's listing; notices survive a subsequent price refusal."""
-    listed = [_listing(e, f"{where} (endpoint {i})", at, stored)
+    listed = [_listing(e, f"{where} (endpoint {i})", at, stored, banded)
               for i, e in endpoints]
     pin, stale = active_pin(where, _override(where, pin) or None, [e.tag for e in listed])
     notice_index = len(notices)

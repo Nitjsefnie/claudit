@@ -247,7 +247,7 @@ def report(stamp: str, result: Result, tracked: dict,
     model section left empty by the drop; the run's own stdout report
     renders with the default, ``standing=True``."""
     lines = [f"OpenRouter provider rates, detected {stamp}"]
-    if not result.moves:
+    if not result.moves and not result.meters:
         lines.append("no rate moved")
     for model, source in tracked.items():
         section = []
