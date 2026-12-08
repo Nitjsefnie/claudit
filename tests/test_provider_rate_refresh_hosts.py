@@ -38,14 +38,10 @@ def test_a_host_s_overrides_are_its_entry_schedule(tmp_path, capsys):
     run = Run(tmp_path)
     assert run.doc()["providers"][V41]["DeepSeek"][-1]["schedule"]
     before = run.snapshot()
-    assert run(capsys)[0] == 0
-    assert run.snapshot() == before
+    assert run(capsys)[0] == 0 and run.snapshot() == before
 
 
-@pytest.mark.parametrize("hours", [
-    pytest.param((None,), id="one-fetch"),
-    pytest.param((0, 2, 15), id="across-windows"),
-])
+@pytest.mark.parametrize("hours", [pytest.param((None,), id="one-fetch"), pytest.param((0, 2, 15), id="across-windows")])
 def test_a_changed_schedule_appends_one_entry_and_keeps_the_default(tmp_path, capsys, hours):
     run = Run(tmp_path)
     stored = run.doc()["providers"][V41]["DeepSeek"][-1]
@@ -74,10 +70,8 @@ def test_dropped_overrides_append_an_entry_without_a_schedule(tmp_path, capsys):
     assert entry["from"] == STAMP and "schedule" not in entry
 
 
-@pytest.mark.parametrize("window,hours", [
-    pytest.param(0, (None,), id="first-window-one-fetch"),
-    pytest.param(1, (2, 15, 24), id="second-window-across-windows"),
-])
+@pytest.mark.parametrize("window,hours", [pytest.param(0, (None,), id="first-window-one-fetch"),
+                                          pytest.param(1, (2, 15, 24), id="second-window-across-windows")])
 def test_an_override_inherits_the_kept_default(tmp_path, capsys, window, hours):
     run = Run(tmp_path)
     stored = run.doc()["providers"][V41]["DeepSeek"][-1]
@@ -94,17 +88,13 @@ def test_an_override_inherits_the_kept_default(tmp_path, capsys, window, hours):
 
 def _move_glm(run: Run) -> None:
     """A move elsewhere, so a refused host's run still has one to commit."""
-    run.endpoint(GLM, "OpenInference")["pricing"]["completion"] = _per_token(
-        run.doc()["providers"][GLM]["OpenInference"][-1]["output"] * 2)
+    run.endpoint(GLM, "OpenInference")["pricing"]["completion"] = _per_token(run.doc()["providers"][GLM]["OpenInference"][-1]["output"] * 2)
 
 
 @pytest.mark.parametrize("damage", [
-    pytest.param(lambda p: p["overrides"][0].update({"utc_days": ["funday"]}),
-                 id="unknown-day"),
-    pytest.param(lambda p: p["overrides"][1].update({"utc_start": 2400}),
-                 id="hour-24"),
-    pytest.param(lambda p: p.update({"overrides": {"utc_days": ["monday"]}}),
-                 id="not-a-list"),
+    pytest.param(lambda p: p["overrides"][0].update({"utc_days": ["funday"]}), id="unknown-day"),
+    pytest.param(lambda p: p["overrides"][1].update({"utc_start": 2400}), id="hour-24"),
+    pytest.param(lambda p: p.update({"overrides": {"utc_days": ["monday"]}}), id="not-a-list"),
     pytest.param(lambda p: p.update({"request": "0.001"}), id="per-request-fee"),
     pytest.param(lambda p: p.update({"internal_reasoning": "0.5"}), id="reasoning-price-differs"),
     pytest.param(lambda p: p.update({"prompt": "Infinity"}), id="infinite-price"),
@@ -116,8 +106,7 @@ def test_what_is_not_modelled_refuses_only_its_host(tmp_path, capsys, damage):
     before = run.doc()
     damage(_deepseek(run)["pricing"])
     _move_glm(run)
-    run.endpoint(V41, "Novita")["pricing"]["completion"] = _per_token(
-        before["providers"][V41]["Novita"][-1]["output"] * 2)
+    run.endpoint(V41, "Novita")["pricing"]["completion"] = _per_token(before["providers"][V41]["Novita"][-1]["output"] * 2)
     rc, _, err = run(capsys)
     assert rc != 0 and f"{V41} via DeepSeek" in err
     after = run.doc()
@@ -136,8 +125,9 @@ def test_what_is_not_modelled_refuses_only_its_host(tmp_path, capsys, damage):
 ])
 def test_a_coherent_band_never_enters_the_provider_row(tmp_path, capsys, threshold, input_mult, output_mult):
     run = Run(tmp_path)
+    run.edit(lambda doc: doc["long_context_meters"].append({"threshold": 272_000, "models": [V41]}))
     before_doc = run.doc()
-    for endpoint in run.endpoints(V41):  # every host agrees, so only vendor ownership keeps the meter out
+    for endpoint in run.endpoints(V41):  # only vendor ownership keeps the stored meter as it is
         _bands(endpoint, (threshold, input_mult, output_mult))
     before = run.snapshot()
     rc, out, err = run(capsys)
@@ -148,7 +138,7 @@ def test_a_coherent_band_never_enters_the_provider_row(tmp_path, capsys, thresho
     assert run.doc()["providers"][V41]["DeepSeek"] == before_doc["providers"][V41]["DeepSeek"]
 
 
-OPUS, AWS = "claude-opus-5-5", "Claude Platform on AWS"
+OPUS, AWS, DS, SAIL = "claude-opus-5-5", "Claude Platform on AWS", "deepseek-v4-flash-0731", "Sail Research"
 
 
 def _bands(endpoint: dict, *bands) -> dict:
@@ -163,36 +153,60 @@ def _bands(endpoint: dict, *bands) -> dict:
                                    ((32_000, 2.0, 1.5), (128_000, 3.0, 2.5), (256_000, 4.0, 3.0))], ids=["two", "three"])
 def test_a_key_without_vendor_host_takes_the_bands_its_hosts_list(tmp_path, capsys, bands):
     run = Run(tmp_path)
-    version = run.pricing_version()
-    _bands(run.endpoint(OPUS, AWS), *bands)
+    version, endpoints = run.pricing_version(), [_bands(run.endpoint(OPUS, AWS), *bands), _bands(run.endpoint(DS, SAIL), *bands)]
     rc, out, err = run(capsys)
-    assert rc == 0 and run.pricing_version() == version + 1 and "[threshold 256000, input x4, output x3]" in out, err
-    assert run.doc()["long_context_meters"] == [
-        {"threshold": t, "models": [OPUS if (i, o) == (2.0, 1.5) else {OPUS: {"input_mult": i, "output_mult": o}}]} for t, i, o in bands]
-    assert run.commit_msg.read_text(encoding="utf-8").startswith("chore(data): Refresh OpenRouter provider rates: 1 meter moved\n")
-    del run.endpoint(OPUS, AWS)["pricing"]["overrides"]
-    assert run(capsys)[0] == 0 and run.doc()["long_context_meters"] == [] and run.pricing_version() == version + 2
+    assert rc == 0 and run.pricing_version() == version + 1 and "no rate moved" not in out, err
+    assert "  metered   long-context meter [threshold 32000, input x2, output x1.5] [threshold" in out
+    assert run.doc()["long_context_meters"] == [{"threshold": t, "models": [
+        key if (i, o) == (2.0, 1.5) else {key: {"input_mult": i, "output_mult": o}} for key in (OPUS, DS)]} for t, i, o in bands]
+    assert run.commit_msg.read_text(encoding="utf-8").startswith("chore(data): Refresh OpenRouter provider rates: 2 meters moved\n")
+    for endpoint in endpoints:
+        del endpoint["pricing"]["overrides"]
+    rc, out, err = run(capsys)
+    assert rc == 0 and run.doc()["long_context_meters"] == [] and "  unmetered long-context meter off" in out, err
+    assert run.pricing_version() == version + 2
 
 
-def test_hosts_listing_different_band_sets_leave_the_meter_and_every_host_untouched(tmp_path, capsys):
+@pytest.mark.parametrize("second", [(32_000, 2.0, 1.5), (32_000, 2.0, 3.0), (64_000, 2.0, 1.5)], ids=["agree", "factor", "threshold"])
+def test_a_key_without_vendor_host_meters_only_the_band_set_all_its_hosts_list(tmp_path, capsys, second):
     run = Run(tmp_path)
     run.edit(lambda doc: doc["long_context_meters"].append({"threshold": 50_000, "models": [OPUS]}))
     run.endpoint(OPUS, AWS)["pricing"]["completion"] = _per_token(30.0)
     _bands(run.endpoint(OPUS, AWS), (32_000, 2.0, 1.5))
-    run.endpoints(OPUS).append(_bands(_endpoint("Second", NEWCOMER), (64_000, 2.0, 1.5)))
+    run.endpoints(OPUS).append(_bands(_endpoint("Second", NEWCOMER), second))
+    before, agree = run.snapshot(), second == (32_000, 2.0, 1.5)
+    rc, out, err = run(capsys)
+    doc = run.doc()
+    assert rc == 0 and (run.snapshot() == before) != agree, err
+    assert doc["long_context_meters"] == [{"threshold": 32_000 if agree else 50_000, "models": [OPUS]}]
+    assert (set(doc["providers"][OPUS]), doc["providers"][OPUS][AWS][-1]["from"] == STAMP) == (
+        {AWS, "Second"} if agree else {AWS}, agree)
+    assert (f"{OPUS} via Second: hosts list different long-context band sets ({AWS}: [threshold 32000, input x2, output x1.5]; "
+            f"Second: [threshold {second[0]}, input x{second[1]:g}, output x{second[2]:g}]); the host was left untouched" in out) != agree
+
+
+def test_a_schedule_beside_a_band_leaves_the_host_and_the_stored_meter_untouched(tmp_path, capsys):
+    run = Run(tmp_path)
+    run.edit(lambda doc: doc["long_context_meters"].append({"threshold": 50_000, "models": [OPUS]}))
+    half = {field: rate / 2 for field, rate in run.doc()["providers"][OPUS][AWS][-1].items() if field in RATE_FIELDS}
+    run.endpoint(OPUS, AWS)["pricing"]["overrides"] = _overrides([{"days": ["wednesday"], "rates": half}])  # NOW is inside it
+    _bands(run.endpoint(OPUS, AWS), (128_000, 2.0, 2.0))
     before = run.snapshot()
     rc, out, err = run(capsys)
     assert rc == 0 and run.snapshot() == before, err
-    assert (f"{OPUS} via Second: hosts list different long-context band sets ({AWS}: [threshold 32000, input x2, output x1.5]; "
-            "Second: [threshold 64000, input x2, output x1.5]); the host was left untouched") in out
+    assert f"{OPUS} via {AWS} (endpoint 0): a weekly schedule with a long-context band is not modelled; the host was left untouched" in out
 
 
-def test_one_host_at_one_rate_listing_different_bands_is_never_collapsed(tmp_path, capsys):
+@pytest.mark.parametrize("key,host", [(OPUS, AWS), (V41, "Novita")], ids=["without-vendor-host", "vendor-host"])
+def test_endpoints_at_one_rate_differing_only_in_bands_collapse_for_a_vendor_host_key(tmp_path, capsys, key, host):
     run = Run(tmp_path)
-    aws = run.endpoint(OPUS, AWS)
-    run.endpoints(OPUS).insert(0, _bands({**aws, "tag": "aws-banded", "pricing": dict(aws["pricing"])}, (32_000, 2.0, 1.5)))
+    endpoint = run.endpoint(key, host)
+    run.endpoints(key).insert(0, _bands({**endpoint, "tag": f"{endpoint['tag']}-banded", "pricing": dict(endpoint["pricing"])}, (32_000, 2.0, 1.5)))
+    before = run.snapshot()
     rc, out, err = run(capsys)
-    assert rc == 0 and run.doc()["long_context_meters"] == [] and f"{OPUS} via {AWS}" in out, err
+    assert rc == 0 and run.snapshot() == before, err
+    assert (f"  {key} via {host}: 2 endpoints ({endpoint['tag']}, {endpoint['tag']}-banded) at 2 different prices; resolve it in "
+            "openrouter.models.<model>.resolve; the host was left untouched" in out) == (key == OPUS)
 
 
 def test_a_zero_price_of_a_kind_not_modelled_is_ignored(tmp_path, capsys):
@@ -261,8 +275,7 @@ def test_a_top_level_price_that_follows_the_window_moves_nothing(tmp_path, capsy
 def _first_seen_scheduled(run: Run) -> None:
     """A new GLM host, listed inside its weekday 00:00-01:00 half-price
     window: OpenRouter lists the active window's price as the top level."""
-    schedule = [{"days": ["monday", "tuesday", "wednesday", "thursday", "friday"],
-                 "start": 0, "end": 100,
+    schedule = [{"days": ["monday", "tuesday", "wednesday", "thursday", "friday"], "start": 0, "end": 100,
                  "rates": {f: NEWCOMER[f] / 2 for f in RATE_FIELDS}}]
     endpoint = _endpoint("Newcomer", NEWCOMER)
     endpoint["pricing"]["overrides"] = _overrides(schedule)
@@ -280,9 +293,7 @@ def test_a_first_seen_scheduled_host_inside_a_window_is_refused(tmp_path, capsys
     _move_glm(run)
     _first_seen_scheduled(run)
     rc, _, err = run(capsys)
-    assert rc != 0
-    assert f"{GLM} via Newcomer" in err
-    assert "first seen inside one of its windows" in err
+    assert rc != 0 and f"{GLM} via Newcomer" in err and "first seen inside one of its windows" in err
     after = run.doc()
     assert "Newcomer" not in after["providers"][GLM], "no row for the refused host"
     assert after["providers"][GLM]["OpenInference"][-1]["from"] == STAMP
@@ -308,8 +319,7 @@ def test_a_new_top_level_price_outside_every_window_moves_the_default(tmp_path, 
     stored = _weekend_only(run)
     assert run(capsys)[0] == 0
     history = run.doc()["providers"][GLM]["OpenInference"]
-    assert history[-1]["from"] == STAMP
-    assert history[-1]["output"] == stored["output"] * 2
+    assert (history[-1]["from"], history[-1]["output"]) == (STAMP, stored["output"] * 2)
     assert history[-1]["schedule"] == history[0]["schedule"]
 
 
@@ -318,16 +328,14 @@ def test_a_new_top_level_price_inside_a_window_moves_nothing(tmp_path, capsys):
     _weekend_only(run)
     before = run.snapshot()
     rc, out, _ = run(capsys, now=datetime(2031, 1, 4, 12, tzinfo=NOW.tzinfo))
-    assert rc == 0 and "no rate moved" in out
-    assert run.snapshot() == before
+    assert rc == 0 and "no rate moved" in out and run.snapshot() == before
 
 
 def _weekday_night_only(run: Run) -> dict:
     """OpenInference on GLM at half price on weekdays 00:00-01:00 and no
     other windows: later on a weekday the fetch is outside every window."""
     stored = run.doc()["providers"][GLM]["OpenInference"][-1]
-    schedule = [{"days": ["monday", "tuesday", "wednesday", "thursday", "friday"],
-                 "start": 0, "end": 100,
+    schedule = [{"days": ["monday", "tuesday", "wednesday", "thursday", "friday"], "start": 0, "end": 100,
                  "rates": {f: stored[f] / 2 for f in RATE_FIELDS}}]
     run.edit(lambda doc: doc["providers"][GLM]["OpenInference"][-1].update(schedule=schedule))
     run.endpoint(GLM, "OpenInference")["pricing"]["overrides"] = _overrides(schedule)
@@ -345,8 +353,7 @@ def test_the_window_edge_is_end_exclusive_and_the_stamp_whole_seconds(tmp_path, 
     run.endpoint(GLM, "OpenInference")["pricing"]["completion"] = _per_token(stored["output"] * 2)
     before = run.snapshot()
     rc, out, _ = run(capsys, now=NOW + timedelta(seconds=3599, microseconds=7e5))
-    assert rc == 0 and "no rate moved" in out
-    assert run.snapshot() == before
+    assert rc == 0 and "no rate moved" in out and run.snapshot() == before
     rc, _, _ = run(capsys, now=NOW + timedelta(hours=1))
     assert rc == 0
     history = run.doc()["providers"][GLM]["OpenInference"]
@@ -355,11 +362,8 @@ def test_the_window_edge_is_end_exclusive_and_the_stamp_whole_seconds(tmp_path, 
     assert history[-1]["schedule"] == history[0]["schedule"]
 
 
-@pytest.mark.parametrize("window,uniform", [
-    pytest.param(0, False, id="first-uneven"),
-    pytest.param(0, True, id="uniform"),
-    pytest.param(1, False, id="second-uneven"),
-])
+@pytest.mark.parametrize("window,uniform", [pytest.param(0, False, id="first-uneven"), pytest.param(0, True, id="uniform"),
+                                            pytest.param(1, False, id="second-uneven")])
 def test_committed_schedule_reports_non_uniform_scaling(tmp_path, capsys, window, uniform):
     run = Run(tmp_path)
     stored = run.doc()["providers"][V41]["DeepSeek"][-1]
@@ -373,8 +377,7 @@ def test_committed_schedule_reports_non_uniform_scaling(tmp_path, capsys, window
     if uniform:
         assert "non-uniform" not in out
     else:
-        assert ("non-uniform schedule: Token Breakdown split is approximate for "
-                f"{V41} via DeepSeek") in out
+        assert f"non-uniform schedule: Token Breakdown split is approximate for {V41} via DeepSeek" in out
 
 
 def test_a_paid_window_over_a_free_default_does_not_scale_alike():
@@ -387,10 +390,8 @@ def test_a_paid_window_over_a_free_default_does_not_scale_alike():
     assert not refresh._scales_alike(listing({**free, "output": 1.0}))
 
 
-@pytest.mark.parametrize("failure,kwargs", [
-    pytest.param(urllib.error.URLError("connection reset"), {"vendor": None}, id="url-error"),
-    pytest.param(http.client.IncompleteRead(b"partial", 100), {}, id="incomplete-read"),
-])
+@pytest.mark.parametrize("failure,kwargs", [pytest.param(urllib.error.URLError("connection reset"), {"vendor": None}, id="url-error"),
+                                            pytest.param(http.client.IncompleteRead(b"partial", 100), {}, id="incomplete-read")])
 def test_a_failing_fetch_refuses_only_its_model(tmp_path, capsys, failure, kwargs):
     run = Run(tmp_path)
     _move_glm(run)

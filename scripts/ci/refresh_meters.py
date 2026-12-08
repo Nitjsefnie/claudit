@@ -38,7 +38,7 @@ def fold_meter(groups: list, key: str, bands) -> bool:
 
 
 def provider_meter(doc: dict, model: str, source: dict, rows: dict, untracked: dict) -> list:
-    """Fold the band set all priced hosts share; differing sets untrack every host."""
+    """Fold the band set all selected hosts share; differing sets untrack every host."""
     if "vendor_host" in source:
         return []
     sets = {host: listing.bands for host, listing in rows.items()}

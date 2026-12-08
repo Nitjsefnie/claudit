@@ -26,7 +26,7 @@ These refuse the host or model they concern, which appends nothing:
   from the token price log and stored as a per-search rate. Coherent
   `min_prompt_tokens` bands, the modelled override exception, yield
   input/output factors, never a window or row rate; a key without
-  vendor_host takes the band set its priced hosts share as its meter;
+  vendor_host takes the band set its selected hosts share as its meter;
 - a host seen for the first time while the fetch falls inside one of its
   schedule's windows, unless its schedule covers the whole week: then no
   record is priced by the entry default and it starts as the listed top-level
@@ -201,7 +201,7 @@ def _listed_model(context: RefreshContext, model: str, source: dict, payload: ob
     rows, refused, notices, untracked = listed_rows(
         model, payload, context.region, source.get("resolve", {}),
         {host: effective_rates(_occurrences(history, f"{model} via {host}")[-1])
-         for host, history in hosts.items()}, context.at, notices)
+         for host, history in hosts.items()}, context.at, notices, "vendor_host" not in source)
     return ListedModel(payload, rows, refused, notices, untracked,
                        refresh_meters.provider_meter(context.doc, model, source, rows, untracked))
 
