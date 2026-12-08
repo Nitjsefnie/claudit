@@ -71,9 +71,10 @@ fails on drift; the lane browser test fails when
 `LONG_CONTEXT_OUTPUT_MULT` stop matching `pricing.LONG_CONTEXT_*`, or
 when the loader's `window.longContextModels` / `window.longContextMeters`
 stop matching the grouped `long_context_meters` field after folding
-(membership is its key set), or
-when `window.longContextFactorsFor(model)` stops matching
-`pricing.long_context_factors(model)`.
+(membership is its key set), and `tests/test_parser_js_meter_factors.py`
+fails when a band's browser cost (`window.longContextFactorsFor(model,
+billedInput)`) stops matching the backend's
+(`pricing.long_context_factors(model, window)`).
 
 Server optional collection is distinct from retained parsing semantics.
 `parse_file(..., collection=ALL_COLLECTIONS_ON)` takes an explicit policy;

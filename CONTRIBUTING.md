@@ -556,12 +556,11 @@ backend/          — FastAPI application
   pricing_load.py — loads src/pricing.json's rate tables, checked; pricing.py
                     binds them on first use, startup eagerly (SV-RATE-DATA)
   long_context.py — the long-context meter's global constants (threshold,
-                    multipliers) — the DEFAULT a member without a
-                    long_context_meters entry keeps; dependency-free; the
-                    meter membership and per-model thresholds are
-                    pricing.json data (long_context_models,
-                    long_context_meters), re-exported through
-                    pricing.LONG_CONTEXT_MODELS/_METERS
+                    multipliers) — the DEFAULT band a model without
+                    long_context_meters bands keeps; dependency-free; the
+                    meter membership and per-model bands are
+                    pricing.json data (long_context_meters), re-exported
+                    through pricing.LONG_CONTEXT_MODELS/_METERS
   rate_fingerprint.py — per-(model, provider) digest of the rate data
                     resolve() consults, plus the pricing modules' source;
                     the reprice pass's clean restamp proves a row clean
