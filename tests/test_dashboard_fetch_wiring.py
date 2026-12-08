@@ -10,20 +10,13 @@ import re
 from pathlib import Path
 
 import pytest
+from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "app.jsx"
 
 DASHBOARD_DEPS = "[backendOn, activeProject, activeRange, dashNonce]);"
 PROJECTS_DEPS = "[backendOn, isGuest, activeRange, dashNonce]);"
-
-
-def _strip_line_comments(src: str) -> str:
-    """Drop `//` line comments so prose ABOUT the wiring is not read as
-    the wiring. Same shape as test_a11y_wiring's stripper: the lookbehind
-    spares `https://`, the only mid-expression // here.
-    """
-    return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
 
 def _effect_for(fetch_marker: str, deps: str) -> str:
