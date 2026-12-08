@@ -20,7 +20,7 @@ from test_ingest import (  # pylint: disable=unused-import
 
 from backend import db, ingest, parse
 from backend.r2 import R2Object
-from tests import scratch_db
+from tests import dims_seed, scratch_db
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
 
@@ -221,6 +221,7 @@ def test_reapply_keeps_the_order_and_destroys_no_rows(monkeypatch):
             "SELECT file_id, 1, id, %s FROM files, dim_model "
             "WHERE files.file_key = 'k/p/s/m.jsonl' "
             "AND dim_model.value = 'm'", (now,))
+        dims_seed.seed_usage_rollup(conn, "p", "s", now)
         before = _order(conn, "records")
         conn.execute("DELETE FROM schema_stamp")
         conn.commit()
@@ -231,8 +232,8 @@ def test_reapply_keeps_the_order_and_destroys_no_rows(monkeypatch):
         db.apply_schema()
         db.apply_schema()
         with psycopg.connect(f"postgresql:///{name}") as conn:
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM records").fetchone() or (-1,))[0] == 1, (
+            assert conn.execute("SELECT (SELECT COUNT(*) FROM records), (SELECT COUNT(*) "
+                                "FROM usage_rollup)").fetchone() == (1, 1), (
                 "the width guard dropped a canonical table")
             assert _order(conn, "records") == before
             _assert_canonical(conn)
