@@ -70,12 +70,35 @@ jobs:
           # than waiting for the Scorecard project's own infrastructure.
           publish_results: true
 
+      # Retried inline, no wait: publishing allows only listed actions here.
       - name: Upload Scorecard results artifact
+        id: upload_first
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scorecard-results
           path: results.sarif
           retention-days: 5
+
+      - name: Upload Scorecard results artifact, second attempt
+        id: upload_second
+        if: steps.upload_first.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-results
+          path: results.sarif
+          retention-days: 5
+          overwrite: true
+
+      - name: Upload Scorecard results artifact, last attempt
+        if: steps.upload_second.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: scorecard-results
+          path: results.sarif
+          retention-days: 5
+          overwrite: true
 
       - name: Upload Scorecard results to code scanning
         # The same pin codeql.yml's init and analyze carry, so one SARIF

@@ -306,13 +306,16 @@ def test_a_fork_or_a_non_default_branch_never_publishes():
 
 
 def test_no_step_is_conditional():
-    """Require every step to run when the job is admitted.
+    """Require every step but an upload retry to run when the job is admitted.
     A step condition can silently skip scanning/publication; fork/ref
     admission belongs on the job."""
     job = next(iter((_load_workflow(SCORECARD).get("jobs") or {}).values()))
-    skipped = [(step or {}).get("name") or (step or {}).get("uses")
-               for step in job.get("steps") or []
-               if (step or {}).get("if") not in (None, "")]
+    steps = [step or {} for step in job.get("steps") or []]
+    retry = [before.get("continue-on-error") == "true" and step.get("if") == f"steps.{before.get('id')}.outcome == 'failure'"
+             and all(str(each.get("uses")).startswith("actions/upload-artifact@") for each in (before, step))
+             for before, step in zip([{}] + steps, steps)]
+    skipped = [step.get("name") or step.get("uses") for step, retried in zip(steps, retry)
+               if step.get("if") not in (None, "") and not retried]
     assert not skipped, (
         "these steps can be skipped, so the run reports green without "
         f"producing or uploading what it exists to produce: {skipped}"
