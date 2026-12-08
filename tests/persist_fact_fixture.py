@@ -35,7 +35,7 @@ def persist_fact_fixture(monkeypatch):
         "model": dim_values["model"], "provider": dim_values["provider"],
         "fresh_tokens": 101, "cache_creation_tokens": 202,
         "cache_read_tokens": 303, "cache_write_tokens": 404,
-        "output_tokens": 505, "eph5_tokens": 606, "eph1h_tokens": 707,
+        "output_tokens": 505, "eph5_tokens": 616, "eph1h_tokens": 707,
         "web_search_requests": 8, "text_chars": 909,
         "reply_latency_s": 1.125, "generation_s": 2.25, "output_tokens_per_s": 3.5,
         "stop_reason": "end_turn", "effort": "high", "thinking_tokens": 99,
