@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 EXTRA = ROOT / "src" / "dashboard-charts-extra.jsx"
@@ -38,13 +39,6 @@ RSIZES_PANEL = ROOT / "src" / "response-sizes-panel.jsx"
 HEATMAP_PANEL = ROOT / "src" / "activity-heatmap-panel.jsx"
 APP = ROOT / "src" / "app.jsx"
 CSS = ROOT / "public" / "app.css"
-
-
-def _strip_line_comments(src: str) -> str:
-    """Drop `//` line comments so prose ABOUT the wiring is not read as
-    the wiring. The lookbehind spares `https://` (a colon precedes those
-    slashes), the only // that shows up mid-expression here."""
-    return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
 
 def _jsx_opening_tag(src: str, pos: int) -> str:

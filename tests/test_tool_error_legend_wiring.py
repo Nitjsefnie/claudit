@@ -4,19 +4,12 @@ The browser legend-below-plot rule in scripts/ci/panel_layout_rules.mjs
 checks those same strips across the rendered dashboard."""
 from __future__ import annotations
 
-import re
 from pathlib import Path
+
+from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOL_ERROR = ROOT / "src" / "tool-error-panel.jsx"
-
-
-def _strip_line_comments(src: str) -> str:
-    """Drop `//` line comments so prose ABOUT a mistake is not read as the
-    mistake. The lookbehind spares `https://` (a colon precedes those
-    slashes), which is the only // that shows up mid-expression here.
-    """
-    return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
 
 def test_tool_error_legend_strips_follow_the_below_chart_convention():

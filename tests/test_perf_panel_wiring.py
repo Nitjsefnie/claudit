@@ -33,6 +33,7 @@ from pathlib import Path
 
 import pytest
 from test_perf_js import _run
+from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 PANEL = ROOT / "src" / "perf-panel.jsx"
@@ -42,13 +43,6 @@ APP = ROOT / "src" / "app.jsx"
 # What an unmeasured part renders as. Named so the assertions below never
 # have to spell the character literally.
 EM_DASH = "\u2014"
-
-
-def _strip_line_comments(src: str) -> str:
-    """Drop `//` line comments so prose ABOUT a mistake is not read as the
-    mistake. The lookbehind spares `https://`, the only mid-expression //
-    here."""
-    return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
 
 def _panel_src(name: str) -> str:

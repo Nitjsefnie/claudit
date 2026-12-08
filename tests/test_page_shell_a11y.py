@@ -23,6 +23,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from backend.app import app
+from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = ROOT / "src" / "app.jsx"
@@ -44,14 +45,6 @@ def _src_files() -> list[Path]:
     """
     return sorted(p for p in (ROOT / "src").rglob("*")
                   if p.suffix in (".js", ".jsx"))
-
-
-def _strip_line_comments(src: str) -> str:
-    """Drop `//` line comments so prose ABOUT the wiring is not read as
-    the wiring. The lookbehind spares `https://` (a colon precedes those
-    slashes), the only // that shows up mid-expression here.
-    """
-    return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
 
 def _panel_src(name: str, src: str) -> str:

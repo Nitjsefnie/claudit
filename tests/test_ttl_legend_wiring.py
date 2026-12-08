@@ -13,19 +13,12 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
 CHARTS = ROOT / "src" / "dashboard-charts.jsx"
 EXTRA = ROOT / "src" / "dashboard-charts-extra.jsx"
 TTL = ROOT / "src" / "cache-ttl-panel.jsx"
-
-
-def _strip_line_comments(src: str) -> str:
-    """Drop `//` line comments so prose ABOUT a mistake is not read as the
-    mistake. The lookbehind spares `https://` (a colon precedes those
-    slashes), which is the only // that shows up mid-expression here.
-    """
-    return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
 
 def _ttl_module() -> Path:
