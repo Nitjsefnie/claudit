@@ -303,7 +303,13 @@
         "id": "google/gemma-4-26b-a4b-it"
       },
       "gemma-4-31b-it": {
-        "id": "google/gemma-4-31b-it"
+        "id": "google/gemma-4-31b-it",
+        "resolve": {
+          "DeepInfra": {
+            "tag": "deepinfra/fp8",
+            "why": "DeepInfra lists gemma-4-31b-it under deepinfra/fp8 (the base, fp8), its flex and priority service tiers, and deepinfra/turbo, a separate fp4 offering. Pinned to deepinfra/fp8 because it is the base list-price endpoint; turbo is a distinct quantization, not a tier."
+          }
+        }
       },
       "glm-4-5": {
         "context_length": 131072,
