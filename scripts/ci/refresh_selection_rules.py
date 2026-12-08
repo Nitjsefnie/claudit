@@ -254,11 +254,11 @@ def unique_quantization(where: str, groups: list[list[Listing]]
 
 def tier_variant_base(where: str, groups: list[list[Listing]]
                       ) -> tuple[Listing, str] | None:
-    """Take a base tag over arbitrary suffix extensions of the same identity.
+    """Take a base tag over tier extensions of it.
 
     Every endpoint at another price must extend the base's exact tag and
-    share its quantization; their limits are free. Equal-price aliases in
-    the base group must agree in every identity field."""
+    share its quantization; their limits are free. An equal-price alias
+    matches the base in every non-tag identity field and tag quantization."""
     if len(groups) < 2:
         return None
     for group in groups:

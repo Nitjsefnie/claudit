@@ -6,6 +6,8 @@ Runs inside refresh_provider_rates.main(): one report, bump and commit.
 bare-id resolution. Only catalog entries declaring exactly `["text"]` in
 `architecture.output_modalities` reach selection and auto-add.
 
+Namespace rekeys follow SV-VENDOR-RATES.
+
 A catalog id under a listed prefix whose derived key is not yet tracked is
 ADDED to openrouter.models as ``{"id": <catalog id>, "vendor_host":
 <providerName of the selected endpoint>}``. With no first-party endpoint

@@ -7,12 +7,12 @@ from decimal import Decimal, InvalidOperation
 from backend import pricing
 
 
-# Token prices and the per-search price this script models. Any other
-# pricing key at a nonzero price refuses its host.
+# Token and per-search prices this script models. Any other pricing key
+# at a nonzero price refuses its host, bar ignored non-text prices
+# and internal_reasoning at the completion price.
 TOKEN_PRICED = ("prompt", "completion", "input_cache_read",
                 "input_cache_write", "input_cache_write_1h")
 PRICED = (*TOKEN_PRICED, "web_search")
-# Non-text input prices are ignored; internal_reasoning bills as output.
 MODALITY_PRICED = frozenset({"image", "audio", "input_audio_cache"})
 _OVERRIDE_KEYS = frozenset({"utc_days", "utc_start", "utc_end", *TOKEN_PRICED})
 _UTC_KEYS = frozenset({"utc_days", "utc_start", "utc_end"})
