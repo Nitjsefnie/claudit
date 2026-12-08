@@ -33,9 +33,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 # pylint: disable=wrong-import-position
-from refresh_prices import (PRICED, RefreshError, Untracked,  # noqa: E402
+from refresh_prices import (RefreshError, Untracked,  # noqa: E402
                             as_listed, covers_week, entry_schedule,
-                            in_a_window, is_zero, rates_of, unknown_suffixes)
+                            in_a_window, rates_of, unknown_suffixes,
+                            unmodelled_price_key)
 from refresh_selection_rules import (active_pin, bare_namespace, listed_endpoints,  # noqa: E402
                                      price_groups, price_order, same_quantization,
                                      select_region, stored_price_continuity,
@@ -83,10 +84,9 @@ def _listing(endpoint: object, where: str, at: datetime,
             and isinstance(endpoint.get("pricing"), dict)):
         raise RefreshError(f"{where}: unrecognised endpoint shape")
     price = endpoint["pricing"]
-    for key, value in price.items():
-        if (key not in (*PRICED, "discount", "overrides")
-                and not is_zero(value)):
-            raise RefreshError(f"{where}: pricing {key} {value!r} is not modelled")
+    key = unmodelled_price_key(price)
+    if key is not None:
+        raise RefreshError(f"{where}: pricing {key} {price[key]!r} is not modelled")
     discount = price.get("discount", 0)
     if (not isinstance(discount, (int, float)) or isinstance(discount, bool)
             or discount >= 1

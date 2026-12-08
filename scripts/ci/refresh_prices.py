@@ -31,6 +31,7 @@ from refresh_prices_rates import (  # noqa: E402
     token_rates_of,
     as_listed,
     entry_schedule,
+    unmodelled_price_key,
 )
 from backend import pricing  # noqa: E402
 
@@ -52,6 +53,7 @@ __all__ = (
     'token_rates_of',
     'as_listed',
     'entry_schedule',
+    'unmodelled_price_key',
     'QUANTIZATIONS',
     'REGIONS',
     'REGION_RE',

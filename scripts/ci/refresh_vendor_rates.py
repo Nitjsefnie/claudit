@@ -6,8 +6,6 @@ Runs inside refresh_provider_rates.main(): one report, bump and commit.
 bare-id resolution. Only catalog entries declaring exactly `["text"]` in
 `architecture.output_modalities` reach selection and auto-add.
 
-Namespace rekeys follow SV-VENDOR-RATES.
-
 A catalog id under a listed prefix whose derived key is not yet tracked is
 ADDED to openrouter.models as ``{"id": <catalog id>, "vendor_host":
 <providerName of the selected endpoint>}``. With no first-party endpoint
@@ -37,8 +35,9 @@ read the fetch deadline cut is deferred to the next run. Stale tags report
 and select unpinned; malformed pins, ambiguous prices and broken endpoint
 fetches refuse:
 
-- a pricing key outside PRICED at a nonzero price, or a web_search value
-  that is not a finite non-negative USD-per-search decimal string;
+- a pricing key outside PRICED at a nonzero price (bar modality prices and
+  an output-priced internal_reasoning), or a web_search value that is not
+  a finite non-negative USD-per-search decimal string;
 - a weekly schedule combined with a long-context band: a window price
   cannot establish the meter's factors;
 - a long-context band with multiple bands, a threshold that is not positive,
@@ -71,8 +70,9 @@ sys.path.insert(0, str(REPO_ROOT))
 # pylint: disable=wrong-import-position
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from refresh_prices import (MIN_PROMPT_TOKENS as _MIN_PROMPT,  # noqa: E402
-                            PRICED, TOKEN_PRICED, RefreshError, Untracked,
-                            entry_schedule, is_zero, metered_band, rates_of)
+                            TOKEN_PRICED, RefreshError, Untracked,
+                            entry_schedule, metered_band, rates_of,
+                            unmodelled_price_key)
 from refresh_report import UNSERVED_NOTICE, vendor_report  # noqa: E402
 from refresh_selection import Listing  # noqa: E402
 from refresh_selection_rules import (Unserved, active_pin, listed_endpoints,  # noqa: E402
@@ -126,8 +126,7 @@ def catalog_ids(catalog: object, doc: dict, notices: list[str]) -> list[str]:
 
     The prefix list is config — ``openrouter.vendor.prefixes`` — which the
     loaders validate; a malformed one here refuses the would-be file.
-    Router entries with no price of their own are skipped with a notice
-    before fetching endpoints.
+    Router entries with no price of their own are skipped with a notice.
     """
     prefixes = ((doc.get("openrouter") or {}).get("vendor") or {}).get("prefixes")
     if not isinstance(prefixes, list) or not all(isinstance(p, str) for p in prefixes):
@@ -191,10 +190,9 @@ def _listing(model_id: str, endpoint: object
         raise RefreshError(f"{model_id}: endpoint names no provider")
     where = f"{model_id} via {endpoint['tag']!r}"
     price = endpoint["pricing"]
-    for key, value in price.items():
-        if (key not in (*PRICED, "discount", "overrides")
-                and not is_zero(value)):
-            raise Untracked(f"{where}: pricing {key} {value!r} is not modelled")
+    key = unmodelled_price_key(price)
+    if key is not None:
+        raise Untracked(f"{where}: pricing {key} {price[key]!r} is not modelled")
     discount = price.get("discount", 0)
     if (not isinstance(discount, (int, float)) or isinstance(discount, bool)
             or discount >= 1

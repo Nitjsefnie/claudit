@@ -447,7 +447,13 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   matches; the flip back does. A genuine return to an older price is
   hand-appended, and the next run compares against it.
 - **Unmodelled pricing refuses the host:** an override kind the script
-  does not model, or any other pricing key at a nonzero price. `web_search`
+  does not model, or any other pricing key at a nonzero price, naming the
+  key. The non-text input modality prices `image`, `audio` and
+  `input_audio_cache` are ignored for text pricing at top level and in a
+  long-context band: they enter no row, meter, price comparison or refusal.
+  `internal_reasoning` passes only at the endpoint's `completion` price
+  (equal by decimal value), since reasoning tokens bill at the output rate
+  (SV-SUBSET-TOKENS); any other value refuses. `web_search`
   is a PRICED rate, validated as finite non-negative USD per search and
   stored in the provider entry, not in its note. Two endpoints differing
   only in that rate remain different listings. Its absence from the token
@@ -720,7 +726,8 @@ pass moved.
 - **An unmodelled vendor shape refuses the run.** The vendor pass refuses
   a first-party listing it cannot represent, leaving that model untouched.
   This includes scheduled meter bands, unknown override kinds or nonzero pricing
-  keys, invalid web-search rates, multiple bands, bands that do not restate input
+  keys (not the ignored modality prices or an output-priced
+  `internal_reasoning`, as in SV-RATE-REFRESH), invalid web-search rates, multiple bands, bands that do not restate input
   and output, invalid thresholds, cache components that one input factor
   cannot represent, and bands mixed with UTC fields. A catalog the pass
   cannot read is a notice. Malformed pins, residual multi-price ambiguity
