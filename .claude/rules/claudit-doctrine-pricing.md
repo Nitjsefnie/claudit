@@ -97,17 +97,19 @@ including id-only entries, and never one that is also a models-table key — a t
 would otherwise resolve two ways, so the loaders refuse the file naming
 both rows.
 The grouped `long_context_meters` field is the sole long-context membership
-and threshold source. Each group has exactly `threshold` and `models`:
+and band source. Each group has exactly `threshold` and `models`:
 `threshold` is a positive integer unique across groups, and `models` is a
-non-empty list. A model key appears at most once across the field, names a
-models-table key or tracked key, and is either a bare string (global
-multipliers) or a one-key object mapping the key to an object with optional
-`input_mult` / `output_mult`. Unknown fields, malformed entries, invalid
-thresholds or multipliers, duplicate thresholds, empty groups, repeated
-keys, and keys naming neither table are refused. A
+non-empty list. A model key appears at most once per group and may appear in
+several groups, one band per group; it names a models-table key or tracked
+key, and is either a bare string (global multipliers) or a one-key object
+mapping the key to an object with optional `input_mult` / `output_mult`.
+Unknown fields, malformed entries, invalid thresholds or multipliers,
+duplicate thresholds, empty groups, a key repeated within one group, and
+keys naming neither table are refused. A
 `long_context_models` field is refused if present. The loaders fold groups
-to the in-memory `key -> {threshold, input_mult?, output_mult?}` map;
-membership is exactly its key set, so every member has a threshold.
+to the in-memory `key -> [{threshold, input_mult?, output_mult?}, ...]` map,
+each key's bands in ascending threshold order; membership is exactly its
+key set, so every member has at least one band.
 `backend/pricing.py` and `src/rates.js` hold logic only and both read
 it — the backend through `backend/pricing_load.py`, whose tables
 `pricing.py` binds on first use (importing the backend loads no rate data;
@@ -130,16 +132,22 @@ has a positive integer `threshold` (unique across groups) and a non-empty
 `models` list. Each model entry is either its dashed string key, which uses
 global multipliers, or a one-key object mapping that key to an object with
 optional `input_mult` / `output_mult`. The key must name a models-table or
-tracked key, and it may appear only once across all groups. Unknown fields,
-bad group/model shapes, duplicate thresholds, empty groups, repeated keys,
-and invalid thresholds or multipliers are refused; a
+tracked key; it may appear in several groups, at most once in each, and
+each group it appears in is one of its bands. Unknown fields, bad
+group/model shapes, duplicate thresholds, empty groups, a key repeated
+within one group, and invalid thresholds or multipliers are refused; a
 `long_context_models` field is refused if present. Optional multipliers must
 be finite positive numbers and override `pricing.LONG_CONTEXT_INPUT_MULT`
-and `LONG_CONTEXT_OUTPUT_MULT` independently; each member's explicit
-threshold overrides `pricing.LONG_CONTEXT_THRESHOLD`. Both loaders fold the
-list to `key -> {threshold, input_mult?, output_mult?}` and membership is
-exactly the map's keys. The complete entries ride the reprice pass's
-rate_fingerprint; the browser exposes them as `window.longContextMeters`.
+and `LONG_CONTEXT_OUTPUT_MULT` independently in each band; a member's bands
+replace `pricing.LONG_CONTEXT_THRESHOLD`. Both loaders fold the list to
+`key -> [{threshold, input_mult?, output_mult?}, ...]` in ascending
+threshold order, and membership is exactly the map's keys. A member's
+record is long-context when its billed input (fresh + cache_creation +
+cache_read) exceeds the member's lowest threshold, and the whole record is
+priced at the factors of the highest band whose threshold it exceeds, at
+every pricing site SV-COST-SPLIT names. Every band rides the reprice pass's
+rate_fingerprint; the browser exposes the bands as
+`window.longContextMeters`.
 
 The stored document carries `_format: "pricing-rows/3"`. `models`
 histories retain object entries. Each `providers[model][host]` series is
@@ -759,7 +767,7 @@ records whose `pricing_version` differs from `constants.PRICING_VERSION`
 (NULL is stale), from stored columns only — the same
 `pricing.compute_cost` the parser runs, over each row's own tokens,
 `web_search_requests`, and `ts` — so a rate change never refetches R2.
-Each long-context row stores the input/output factor pair beside its cost.
+Each long-context row stores its band's input/output factor pair beside its cost.
 The cost, flag, request-fee cleanup, and factor pair move together in one
 batch write. Rows update in batched transactions. Each batch recomputes
 its rows, writes rows whose cost or

@@ -241,11 +241,14 @@ Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
   percentiles do not compose), plus an all-projects row (`project_id = ''`):
   a project filter changes each group's population, so an all-projects p50
   is not derivable from per-project ones.
-- **A record above ITS model's long-context threshold bills the whole record
-  on the meter**: the threshold is per-model data (pricing.json's
-  `long_context_meters`, defaulting to the Codex meter's 272k), a
-  Claude-format row of a meter member carries the flag too, and the flag
-  persists on `records.long_context` (SV-DATED-RATES).
+- **A record above ITS model's lowest long-context threshold bills the
+  whole record on the meter, at its band**: the bands are per-model data
+  (pricing.json's `long_context_meters`, one band per threshold group a key
+  sits in; a model without bands keeps the Codex meter's one band above
+  272k), the record bills at the factors of the highest band its prompt
+  exceeds, a Claude-format row of a meter member carries the flag too, and
+  the flag persists on `records.long_context` beside its band's factor pair
+  (SV-DATED-RATES).
 - **The rest is doctrine**; read the rule before touching its area: cost
   split (SV-COST-SPLIT), canonical dedup (SV-CANONICAL-FLAG), suppression
   (SV-SUPPRESSED-MODELS), incremental rollups (SV-ROLLUP), context intake
