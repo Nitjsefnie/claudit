@@ -16,8 +16,8 @@ A refused host appends nothing; refresh_provider_rates.py owns appending.
     'cheapest' compares the remaining fields.
 
     Stale tags select unpinned. Region filtering precedes the
-    automatic rules: namespace/quantization bases, same-quantization tier
-    extensions with arbitrary suffixes, quantization price twins, and finally
+    automatic rules: namespace/quantization bases, quantization-sharing tier
+    extensions, quantization price twins, and finally
     a unique group at the stored token rates. Every automatic choice reports
     its rule as rule-resolved.
 """
@@ -75,12 +75,13 @@ def _listing(endpoint: object, where: str, at: datetime,
     a fetch outside every window reads the default from the listing. A host
     with no row yet is refused inside a window unless its schedule covers
     every instant of the week: then no record is priced by the entry default,
-    so that default starts as the listed top-level price. Otherwise starting
-    with a window's price would misprice every outside-window record. The
-    trigger is per endpoint, before the region filter: an out-of-region
-    endpoint of a first-seen host, one the account is never billed by,
-    carrying a schedule and fetched inside its window can refuse the whole
-    host."""
+    so that default starts as the listed top-level price. Starting with a
+    window's price would misprice every outside-window record. The trigger
+    is per endpoint, before the region filter: an out-of-region endpoint of
+    a first-seen host, one the account is never billed by, carrying a
+    schedule and fetched inside its window can refuse the whole host.
+    `banded` reads long-context bands; a weekly schedule beside one leaves
+    the host untracked."""
     if not (isinstance(endpoint, dict) and isinstance(endpoint.get("tag"), str)
             and isinstance(endpoint.get("pricing"), dict)):
         raise RefreshError(f"{where}: unrecognised endpoint shape")
@@ -130,7 +131,8 @@ def listed_rows(model: str, payload: object, region: str | None, resolutions: di
     A supplied notices list retains findings even if the model refuses.
 
     Endpoints are grouped by host before any is read, so a malformed one
-    refuses its own host only. The data-region filter admits endpoints with
+    refuses its own host only (`banded` reads long-context bands, a schedule
+    beside one leaves its host untracked). The data-region filter admits endpoints with
     no recognized region suffix and endpoints naming the configured region
     (`None` represents `global`); other regions are filtered unless the file
     pins that host to a tag. Endpoints at one price are one row; several
@@ -280,12 +282,9 @@ def _automatic_price_rule(
 def _override(where: str, pin: object) -> dict:
     """A per-host resolution: {"tag": ...} takes that endpoint whatever its
     region; {"select": "cheapest"} takes the cheaper of otherwise identical
-    endpoints; the two combine, the tag narrowing first, whatever the
-    region. "ignore": [fields] refines a 'cheapest': the named identity
-    fields are a recorded human decision that the endpoints are one offering
-    listed with a listing artifact, so 'cheapest' compares the rest. Any key
-    carries a "why". Never a price: a pin on a price stops matching the
-    moment that price moves."""
+    endpoints; "ignore": [fields] refines a 'cheapest' by leaving the named
+    identity fields out of the comparison. Any key carries a "why". Never a
+    price: a pin on a price stops matching the moment that price moves."""
     if pin is None:
         return {}
     refuse = (f"{where}: a resolution is keyed on 'tag', 'select': 'cheapest', "
