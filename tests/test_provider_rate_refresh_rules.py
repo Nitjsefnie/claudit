@@ -19,8 +19,7 @@ HOST = "Fixture"
 MODEL = "synthetic/model"
 
 # A third price vector, distinct from RATES_A and RATES_B on every field.
-RATES_C = {"fresh": 3.0, "create_5m": 3.75, "create_1h": 6.0,
-           "read": 0.3, "output": 15.0}
+RATES_C = {"fresh": 3.0, "create_5m": 3.75, "create_1h": 6.0, "read": 0.3, "output": 15.0}
 
 
 def _select(listings, *, region=None, resolutions=None, stored=None):
@@ -32,8 +31,7 @@ def _select(listings, *, region=None, resolutions=None, stored=None):
 
 
 def _rules(notices, rule):
-    return [note for note in notices
-            if "rule-resolved" in note and f"({rule})" in note]
+    return [note for note in notices if "rule-resolved" in note and f"({rule})" in note]
 
 
 def test_a_bare_namespace_wins_over_service_tiers():
@@ -48,8 +46,7 @@ def test_a_bare_namespace_wins_over_service_tiers():
 def test_a_bare_namespace_wins_even_when_a_tier_is_cheaper():
     """Shape, not price: a cheaper throughput tier never becomes the row."""
     cheaper = {**RATES_A, "read": 0.01, "fresh": 0.05, "output": 0.2}
-    selected, refused, _, _ = _select(
-        [("fixture", RATES_A), ("fixture/fast", cheaper)])
+    selected, refused, _, _ = _select([("fixture", RATES_A), ("fixture/fast", cheaper)])
     assert refused == {}
     assert selected[HOST].tag == "fixture"
 
@@ -57,8 +54,7 @@ def test_a_bare_namespace_wins_even_when_a_tier_is_cheaper():
 def test_a_bare_namespace_beside_a_quantization_is_refused():
     """A quantization sibling is another offering, not a service tier, so
     the bare rule must not fire and the shape still needs a human."""
-    selected, refused, _, _ = _select(
-        [("fixture", RATES_A), ("fixture/fp4", RATES_B)])
+    selected, refused, _, _ = _select([("fixture", RATES_A), ("fixture/fp4", RATES_B)])
     assert selected == {}
     assert set(refused) == {HOST}
     assert "resolve it in openrouter.models" in refused[HOST]
@@ -80,8 +76,7 @@ def test_two_bare_prices_are_refused():
 
 
 def test_a_unique_quantization_wins_over_a_throughput_tier():
-    selected, refused, notices, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/fast", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/fp4", RATES_A), ("fixture/fast", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/fp4"
     assert selected[HOST].rates == RATES_A
@@ -90,8 +85,7 @@ def test_a_unique_quantization_wins_over_a_throughput_tier():
 
 def test_a_unique_quantization_wins_even_when_the_tier_is_cheaper():
     cheaper = {**RATES_A, "read": 0.01, "fresh": 0.05, "output": 0.2}
-    selected, refused, _, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/fast", cheaper)])
+    selected, refused, _, _ = _select([("fixture/fp4", RATES_A), ("fixture/fast", cheaper)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/fp4"
 
@@ -133,8 +127,7 @@ def test_shapes_no_rule_fits_are_refused(listings):
 
 
 def test_a_named_data_region_leaves_one_endpoint_rule_resolved():
-    selected, refused, notices, _ = _select(
-        [("fixture", RATES_A), ("fixture/us", RATES_B)], region="us")
+    selected, refused, notices, _ = _select([("fixture", RATES_A), ("fixture/us", RATES_B)], region="us")
     assert refused == {}
     assert selected[HOST].tag == "fixture/us"
     assert selected[HOST].rates == RATES_B
@@ -142,8 +135,7 @@ def test_a_named_data_region_leaves_one_endpoint_rule_resolved():
 
 
 def test_the_global_region_takes_an_explicit_global_endpoint():
-    selected, refused, notices, _ = _select(
-        [("fixture/global", RATES_A), ("fixture/europe", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/global", RATES_A), ("fixture/europe", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/global"
     assert selected[HOST].rates == RATES_A
@@ -151,8 +143,7 @@ def test_the_global_region_takes_an_explicit_global_endpoint():
 
 
 def test_an_explicit_global_beats_a_bare_namespace_alias():
-    selected, refused, notices, _ = _select(
-        [("fixture/global", RATES_A), ("fixture", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/global", RATES_A), ("fixture", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/global"
     assert selected[HOST].rates == RATES_A
@@ -162,8 +153,7 @@ def test_an_explicit_global_beats_a_bare_namespace_alias():
 def test_a_bare_namespace_beats_an_unrecognised_region_spelling():
     """The live Azure shape: the bare namespace endpoint beside a region
     spelled in a form the vocabulary does not carry (azure/swedencentral)."""
-    selected, refused, notices, _ = _select(
-        [("fixture", RATES_A), ("fixture/swedencentral", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture", RATES_A), ("fixture/swedencentral", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture"
     assert selected[HOST].rates == RATES_A
@@ -182,8 +172,7 @@ def test_a_global_endpoint_and_its_equal_price_alias_are_interchangeable():
 def test_a_region_spelling_never_hides_a_quantization_price():
     """The global preference covers region spellings only: a quantization
     price in the same namespace still refuses."""
-    selected, refused, notices, _ = _select(
-        [("fixture/global", RATES_A), ("fixture/fp8", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/global", RATES_A), ("fixture/fp8", RATES_B)])
     assert selected == {}
     assert set(refused) == {HOST}
     assert not _rules(notices, "data region")
@@ -211,8 +200,7 @@ def test_a_lone_bare_endpoint_is_not_a_rule_resolution():
 ])
 def test_same_quantization_takes_the_cheapest_by_read_then_input_then_output(
         cheap, dear):
-    selected, refused, notices, _ = _select(
-        [("fixture/fp8", cheap), ("fixture/fp8", dear)])
+    selected, refused, notices, _ = _select([("fixture/fp8", cheap), ("fixture/fp8", dear)])
     assert refused == {}
     assert selected[HOST].rates == cheap
     assert _rules(notices, "same quantization")
@@ -260,8 +248,7 @@ def test_same_quantization_flip_is_refused():
     account reaches is exactly what a human must check."""
     cheap = {**RATES_A, "read": 0.05}
     dear = {**RATES_A, "read": 0.5}
-    selected, refused, _, _ = _select(
-        [("fixture/fp8", cheap), ("fixture/fp8", dear)], stored=dear)
+    selected, refused, _, _ = _select([("fixture/fp8", cheap), ("fixture/fp8", dear)], stored=dear)
     assert selected == {}
     assert "flipped" in refused[HOST]
 
@@ -271,8 +258,7 @@ def test_same_quantization_tie_is_refused():
     says nothing about which twin is which."""
     cheap = {**RATES_A, "create_1h": 2.0}
     dear = {**RATES_A, "create_1h": 4.0}
-    selected, refused, _, _ = _select(
-        [("fixture/fp8", cheap), ("fixture/fp8", dear)])
+    selected, refused, _, _ = _select([("fixture/fp8", cheap), ("fixture/fp8", dear)])
     assert selected == {}
     assert "tie" in refused[HOST]
 
@@ -314,8 +300,7 @@ def test_the_alibaba_stopgap_pins_are_gone_from_the_document():
     """The rule replaces explicit pins for choosing the cheapest duplicate endpoint."""
     doc = _openrouter_template()
     for model_id in ("deepseek/deepseek-v4-pro", "z-ai/glm-5.2"):
-        entry = next(entry for entry in doc["models"].values()
-                     if entry["id"] == model_id)
+        entry = next(entry for entry in doc["models"].values() if entry["id"] == model_id)
         assert "Alibaba" not in entry.get("resolve", {})
 
 
@@ -359,10 +344,8 @@ def test_the_alibaba_shape_resolves_without_its_stopgap_pins(tmp_path, capsys):
 def test_tier_variant_base_wins_over_arbitrary_nested_suffixes(
         quantization, suffixes, stored):
     base = f"fixture/{quantization}"
-    variants = [(f"{base}/{suffix}", rates)
-                for suffix, rates in zip(suffixes, (RATES_A, RATES_C))]
-    selected, refused, notices, _ = _select(
-        [*variants, (base, RATES_B)], stored=stored)
+    variants = [(f"{base}/{suffix}", rates) for suffix, rates in zip(suffixes, (RATES_A, RATES_C))]
+    selected, refused, notices, _ = _select([*variants, (base, RATES_B)], stored=stored)
     assert refused == {}
     assert selected[HOST].tag == base
     assert selected[HOST].rates == RATES_B
@@ -370,8 +353,7 @@ def test_tier_variant_base_wins_over_arbitrary_nested_suffixes(
     assert all(tag in notice for tag, _ in variants)
 
 
-_LIMITS = [("context_length", 262144), ("max_completion_tokens", 8192),
-           ("max_prompt_tokens", 65536)]
+_LIMITS = [("context_length", 262144), ("max_completion_tokens", 8192), ("max_prompt_tokens", 65536)]
 
 
 @pytest.mark.parametrize("field, value", _LIMITS)
@@ -457,8 +439,7 @@ def test_stored_price_continuity_takes_first_of_equal_price_tags():
 
 
 def test_continuity_follows_sibling_at_stored_price_when_tracked_endpoint_reprices():
-    selected, refused, _, _ = _select([
-        ("fixture/tracked", RATES_A)], stored=RATES_A)
+    selected, refused, _, _ = _select([("fixture/tracked", RATES_A)], stored=RATES_A)
     assert refused == {} and selected[HOST].tag == "fixture/tracked"
 
     selected, refused, notices, _ = _select([
@@ -490,8 +471,7 @@ def test_continuity_compares_all_five_token_rates_at_ten_decimals(field):
 
 def test_continuity_ignores_a_changed_schedule():
     endpoint = _endpoint(HOST, RATES_B, tag="fixture/primary")
-    endpoint["pricing"]["overrides"] = [{
-        "utc_start": 100, "utc_end": 200, "prompt": "0.0000005"}]
+    endpoint["pricing"]["overrides"] = [{"utc_start": 100, "utc_end": 200, "prompt": "0.0000005"}]
     selected, refused, notices, _ = refresh.listed_rows(
         MODEL, {"data": {"endpoints": [
             _endpoint(HOST, RATES_A, tag="fixture/other"), endpoint]}},

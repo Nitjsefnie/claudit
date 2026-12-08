@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+
 from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
