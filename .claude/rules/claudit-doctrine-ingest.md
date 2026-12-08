@@ -65,8 +65,9 @@ array both denote all collections ON. Nonconstraint index removal and
 collection-conditioned analytical indexes are compatible changes to access
 paths, not stored data. Guarded, idempotent widening exceptions are:
 
-- The DO block swapping `usage_rollup`'s primary key to widen the grain
-  (`long_context`, then `provider`): the table is derived,
+- The DO blocks swapping `usage_rollup`'s primary key to widen the grain
+  (`long_context`, then `provider`, then the stored long-context factor
+  pair, whose two columns default to 0): the table is derived,
   DELETE+INSERT-rebuilt state, the swap only widens, and an older
   binary's named-column INSERT still satisfies it.
 - The int→bigint widening of `user_session.user_id`: not derived state,
@@ -290,7 +291,8 @@ usage records is not listed (pinned by test).
 ## Aggregates are precomputed at ingest (SV-ROLLUP)
 
 `usage_rollup` holds pre-summed usage at grain
-`(session_id, hour, model, provider, is_main, long_context)`, rebuilt by
+`(session_id, hour, model, provider, is_main, long_context,
+long_context_input_mult, long_context_output_mult)`, rebuilt by
 `ingest.rebuild_rollup()` after every successful ingest, AFTER
 `recompute_canonical()` (it reads `is_canonical`).
 
@@ -349,9 +351,12 @@ The grain is load-bearing; do not "simplify" it:
   grain would count a boundary-straddling session whole.
 - **MODEL.** A session's dominant model is `argmax(SUM(requests))` over
   in-range rows — what `MODE() WITHIN GROUP` gave over raw records.
-- **`long_context`.** Each row prices by its own meter, so a re-derived
-  breakdown reconciles with `cost_usd` (SV-DATED-RATES); a row summed
-  across both meters could not.
+- **`long_context` and the factor pair.** Each row prices by its own
+  meter at the pair its records stored (0 for none: a flat row, or a
+  legacy long-context row that `/api/dashboard` serves as NULL and the
+  browser prices at the global defaults, as the read-time fold does), so a
+  re-derived breakdown reconciles with `cost_usd` (SV-DATED-RATES); a row
+  summed across both meters or across a model's bands could not.
 - **`provider`** (`''` when none): one model prices differently per host
   (SV-PROVIDER-RATES).
 - **`first_ts`/`last_ts`.** Burn-rate span `MAX(last_ts) - MIN(first_ts)`

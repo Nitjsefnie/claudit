@@ -230,7 +230,8 @@ Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
   `FLAG_*` constants); attribute a prompt-cache miss with a GROUP BY over
   them instead of re-reading the raw file.
 - **Rollup grains** (SV-ROLLUP): `usage_rollup` (session × hour × model ×
-  provider × is_main × long_context), `tool_rollup` (hour × project × model
+  provider × is_main × long_context × the stored long-context factor
+  pair), `tool_rollup` (hour × project × model
   × tool), `tool_error_rollup` (+ error_kind), `dispatch_rollup` (hour ×
   project × agent_type × agent_model), `dispatch_brief_rollup` (hour ×
   project × agent_type × brief_ref, with summed prompt length),
