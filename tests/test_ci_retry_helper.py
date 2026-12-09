@@ -77,8 +77,7 @@ def _stderr(attempts, failed):
 @pytest.mark.parametrize("fail_times, attempts, waits", [
     (0, 1, []), (1, 2, ["5"]), (2, 3, ["5", "10"]),
 ], ids=["first-try", "one-failure", "two-failures"])
-def test_success_emits_only_the_succeeding_attempts_stdout(
-        tmp_path, fail_times, attempts, waits):
+def test_success_emits_only_the_succeeding_attempts_stdout(tmp_path, fail_times, attempts, waits):
     proc, made, slept = _run(tmp_path, fail_times)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == f"stdout of attempt {attempts}\n"

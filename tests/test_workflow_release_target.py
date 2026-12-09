@@ -45,8 +45,7 @@ def test_target_position_guard_and_environment():
     ("workflow_dispatch", "", False), ("workflow_dispatch", "dev", False),
 ])
 def test_target_guard_cases(event, prerelease, expected):
-    target, = [step for step in _release()["jobs"]["release"]["steps"]
-               if step.get("name") == TARGET]
+    target, = [step for step in _release()["jobs"]["release"]["steps"] if step.get("name") == TARGET]
     assert _conjunction(target["if"], {
         "github.event_name": event, "steps.version.outputs.prerelease": prerelease,
     }) is expected
