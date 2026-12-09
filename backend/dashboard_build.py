@@ -273,7 +273,7 @@ def _dashboard_build(rows: dict, rng: str, project: str | None,
         # turns is a positionally indexed flat array; timestamps add no
         # information. session_id/is_main are server-only fold inputs. Full
         # traces belong to /api/context-growth/traces, keeping the shared
-        # payload small. This fold needs only each main file's last turn and
+        # payload small. This fold needs only each session's last turn and
         # reads api_ctx_growth.ctx_end_rows without running full trace SQL.
         "response_sizes": [
             {

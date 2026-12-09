@@ -1,7 +1,7 @@
 """Context-growth /api/context-growth/{agg,session,traces} endpoints.
 
 Owns per-file trace SQL. The dashboard needs only each session's last turn
-and uses the files-only ctx_end_rows projection instead.
+and uses the ctx_end_rows projection instead.
 """
 from __future__ import annotations
 
@@ -65,22 +65,32 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
 
 
 def ctx_end_rows(c: Any, since: datetime, project: str | None = None) -> dict:
-    """Last context input of each session with a main file in range, read
-    from its resolved main file (main_file_sql, over all its main files).
+    """Last context input of each session with a main file in range.
 
-    Read files alone: full traces are unnecessary for the final input. A
-    NULL input converts defensively to None."""
+    A session's only main file answers from the range scan; a session with
+    several goes through main_file_sql over all of them, JIT off for that
+    statement alone: its estimate charges the count subplan to every row,
+    so compiling would cost more than running. A NULL input reads None."""
     proj_filter = "AND f.project_id = %s" if project else ""
     args: list[Any] = [since]
     if project:
         args.append(project)
-    rows = c.execute(main_file_sql("f.session_id, f.ctx_input[cardinality(f.ctx_input)]", f"""
-        SELECT f.session_id FROM files f
+    rows = c.execute(f"""
+        SELECT f.session_id, f.ctx_input[cardinality(f.ctx_input)], s.session_id IS NOT NULL
+        FROM files f LEFT JOIN (SELECT session_id FROM files WHERE is_main
+          GROUP BY session_id HAVING count(*) > 1) s ON s.session_id = f.session_id
         WHERE f.r2_last_modified >= %s {proj_filter}
           AND f.is_main = TRUE
-          AND cardinality(f.ctx_input) > 0"""), args).fetchall()
+          AND cardinality(f.ctx_input) > 0""", args).fetchall()
+    shared = sorted({sid for sid, _text, several in rows if several})
+    ends = [(sid, text) for sid, text, several in rows if not several]
+    if shared:
+        jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
+        ends += c.execute(main_file_sql("f.session_id, f.ctx_input[cardinality(f.ctx_input)]",
+                                        "SELECT unnest(%s::text[])"), (shared,)).fetchall()
+        c.execute("SELECT set_config('jit', %s, true)", (jit,))
     out: dict[str, int | None] = {}
-    for sid, text in rows:
+    for sid, text in ends:
         try:
             out[sid] = int(text)
         except (TypeError, ValueError):
