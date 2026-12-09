@@ -13,6 +13,7 @@ _HOURLY_TOKEN_KEYS = (
     "output_tokens",
     "cache_5m_tokens",
     "cache_1h_tokens",
+    "cache_unsplit_tokens",
     "cache_read_tokens",
     # A SUBSET of output_tokens (the API reports it under
     # usage.output_tokens_details), so it is declared as a token type for
@@ -56,6 +57,7 @@ TOKEN_TYPE_FIELDS = (
     "thinking_tokens",
     "cache_5m_tokens",
     "cache_1h_tokens",
+    "cache_unsplit_tokens",
     "cache_read_tokens",
 )
 
@@ -86,9 +88,9 @@ def surviving_token_types(entries: list[dict]) -> list[str]:
     """The token fields still present after suppression, in render order.
 
     Field NAMES only, deliberately: claudit's panel set is fixed and one
-    of its panels (Cache Create) plots two of these summed, so a label or
+    of its panels (Cache Create) plots three of these summed, so a label or
     an is-additive flag would be sent and never read. The frontend needs
-    exactly one thing from this -- which panels to draw.
+    one thing from this -- which panels to draw.
     """
     present = {k for entry in entries for k in entry}
     return [f for f in TOKEN_TYPE_FIELDS if f in present]
@@ -97,7 +99,7 @@ def surviving_token_types(entries: list[dict]) -> list[str]:
 # The billed partition (SV-SUBSET-TOKENS: thinking_tokens is inside
 # output_tokens and never added).
 _BILLED_TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_5m_tokens",
-                      "cache_1h_tokens", "cache_read_tokens")
+                      "cache_1h_tokens", "cache_unsplit_tokens", "cache_read_tokens")
 
 
 def _fold_hourly(hourly_rows) -> tuple[list, list, list]:

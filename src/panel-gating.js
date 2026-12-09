@@ -5,8 +5,8 @@
   // `token_types`, so mirror that when it is present rather than
   // second-guessing it; the synthetic preview has no such list, so fall
   // back to summing the events.
-  // Cache Create is the one panel that is not 1:1 with a wire field — it
-  // plots cache_5m + cache_1h — so it survives if EITHER half did.
+  // Cache Create plots 5m + 1h + unsplit writes; it shares the TTL panel's
+  // gate, so only a TTL half (cache_5m, cache_1h) draws it.
   function tokenPanels(events, tokenTypes) {
     const live = tokenTypes
       ? new Set(tokenTypes)

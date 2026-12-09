@@ -222,11 +222,11 @@ def test_every_dash_grid_panel_is_gated_on_having_data():
 
 
 def test_backend_token_key_sums_are_absent_safe():
-    """cache_create is derived by ADDING two optional wire fields. Once
+    """cache_create is derived by ADDING optional wire fields. Once
     the backend suppresses them, `undefined + undefined` is NaN, which
     poisons the panel rather than zeroing it."""
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
-    assert "(h.cache_5m_tokens || 0) + (h.cache_1h_tokens || 0)" in src
+    assert "(h.cache_5m_tokens || 0) + (h.cache_1h_tokens || 0) + (h.cache_unsplit_tokens || 0)" in src
     assert "cache_create: h.cache_5m_tokens + h.cache_1h_tokens" not in src
 
 

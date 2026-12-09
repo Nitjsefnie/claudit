@@ -33,7 +33,7 @@ def _hourly_fields(config: Config) -> set[str]:
     fields = {"hour", "model"}
     if any(on[key] for key in TOKEN_CONSUMERS):
         fields.update(("input_tokens", "output_tokens", "cache_5m_tokens",
-                       "cache_1h_tokens", "cache_read_tokens", "provider", "long_context",
+                       "cache_1h_tokens", "cache_unsplit_tokens", "cache_read_tokens", "provider", "long_context",
                        "long_context_input_mult", "long_context_output_mult"))
     elif on["cache_ttl"]:
         fields.update(("cache_5m_tokens", "cache_1h_tokens"))
