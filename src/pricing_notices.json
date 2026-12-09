@@ -1089,6 +1089,9 @@
     "qwen3-vl-30b-a3b-instruct": [
       "Novita"
     ],
+    "qwen4-35b-a3b": [
+      "Darkbloom"
+    ],
     "step-3-7-flash": [
       "Novita"
     ]
