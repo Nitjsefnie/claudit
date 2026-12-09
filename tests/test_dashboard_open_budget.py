@@ -4,11 +4,10 @@ After the dashboard payload stopped carrying the per-file ctx
 traces — the Per-Session Context Growth panel fetches
 /api/context-growth/traces itself — but /api/dashboard still ran the FULL
 per-file trace query (api_ctx_growth.ctx_traces_rows, with its file_models
-CTE over records) only to fold each session's ctx_at_end, and then threw
-away every trace but the last turn. Nothing in the suite bounded the
-dashboard's query count or its payload size, so the trace query could come
-back — or the traces could quietly re-enter the payload — with no test
-failing.
+CTE over records) only to fold each session's ctx_at_end. Nothing in the
+suite bounded the dashboard's query count or its payload size, so the trace
+query could come back — or the traces could quietly re-enter the payload —
+with no test failing.
 
 This pins both, from the outside (a statement-counting cursor proxy and
 the raw response bytes), so neither can regress unnoticed. It also pins
@@ -26,9 +25,9 @@ from pathlib import Path
 
 import psycopg
 
-# Reuses the API suite's fresh-DB + mini-R2 fixtures rather than standing
-# up a second one; having the function objects in this module's globals is
-# what registers them here. Imported under their private function names —
+# Reuses the API suite's fresh-DB + mini-R2 fixtures; having the function
+# objects in this module's globals is what registers them here. Imported
+# under their private function names —
 # the registered names stay "app_with_data" / "app_with_fresh_data" — and
 # listed in __all__ so the re-export is explicit, not an unused import.
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture
@@ -45,10 +44,11 @@ _EXTRA_JSX = _ROOT / "src" / "dashboard-charts-extra.jsx"
 # endpoint's SHAPE, not a tuned number: 1 `SET LOCAL work_mem` + the eight
 # panel queries (hourly, response_sizes, churn, total_sessions,
 # cost_by_project, tokens_by_project, file_counts, sessions) + the
-# ctx-end query + the rate-limit query. The trace query is deliberately
-# NOT among them. The count pin fails if a panel query is
-# added without a thought; the file_models pin below fails specifically if
-# the trace query comes back.
+# ctx-end query + the rate-limit query; file_counts and ctx-end each add 3
+# when a session in range has several main files (none in the mini mirror).
+# The trace query is deliberately NOT among them. The count pin fails if a
+# panel query is added without a thought; the file_models pin below fails
+# specifically if the trace query comes back.
 _DASHBOARD_STATEMENT_BUDGET = 11
 
 # The payload budget fits the mini fixture but rejects the trace-bearing
@@ -84,9 +84,9 @@ def _log_statements(monkeypatch):
     database — so registering it in db_marker.DB_FIXTURES would over-mark
     (every fixture there creates a database).
 
-    The proxy logs the SQL text and delegates. Patching the `db` name as
-    seen by api_dashboard and api_ctx_growth too is belt-and-braces (they
-    are the same module object), so a future refactor to a module-level
+    Patching the `db` name as seen by api_dashboard and api_ctx_growth
+    too is belt-and-braces (they are the same module object), so a future
+    refactor to a module-level
     ``from backend.db import viz_conn`` cannot slip past the count.
     """
     log: list[str] = []

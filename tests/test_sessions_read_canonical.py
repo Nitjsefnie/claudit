@@ -36,16 +36,14 @@ import psycopg
 # @pytest.fixture(name="app_with_data") name (test_api_token_types.py
 # precedent).
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
-from backend import api_ctx_growth, db
+from backend import api_ctx_growth, cache, db
 from tests import dims_seed, mini_mirror
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSIONS = ROOT / "backend" / "api_sessions.py"
 
-# session_id -> (request_count, input_tokens, output_tokens). The
-# duplicate uuid counts ONCE, attributed to the winner's session
-# (sess-C, via the agent-aaaa.jsonl sidecar); the loser copies
-# (sess-C.jsonl's and sess-D.jsonl's) count nowhere.
+# session_id -> (request_count, input_tokens, output_tokens). The shared uuid
+# counts ONCE, in sess-C (its agent-aaaa.jsonl sidecar wins, item 2 above).
 _EXPECTED_SESSIONS = {"sess-A": (1, 100, 200), "sess-B": (1, 0, 0), "sess-C": (1, 1000, 500), "sess-D": (1, 50, 25)}
 
 
@@ -119,7 +117,10 @@ _MAINS = [
     ("claude/p/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),
     ("claude/e/x/p/e2.jsonl", "e2", False, 0, 999, "probe-zeta"),
     ("claude/e/p/e2.jsonl", "e2", None, 0, 30, "probe-zeta"),
-    ("claude/n/p/n0.jsonl", "n0", None, 0, 40, "probe-zeta"),
+    ("claude/n/p/n0.jsonl", "n0", None, 0, None, "probe-zeta"),
+    ("claude/o/p/o4.jsonl", "o4", None, 60, 50, "probe-zeta"),
+    ("claude/o/x/p/o4.jsonl", "o4", None, 60, 60, "probe-zeta"),
+    ("claude/o/p/o4/subagents/agent-o4.jsonl", "o4", None, 0, 70, "probe-zeta"),
 ]
 # Most canonical records, then the shallower key, then the lower key.
 _WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7], "e2": _MAINS[10]}
@@ -192,3 +193,15 @@ def test_detail_totals_equal_the_list_item(app_with_fresh_data):
     zero = get("/api/sessions/s0")
     assert zero.status_code == 200 and zero.json()["models"] == {} and zero.json()["project_id"] == "projP"
     assert not any(zero.json()[k] for k in items["s1"] if k.endswith(("_count", "_tokens", "_usd")))
+
+
+def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
+    """Summary and final-context stats count each session once, at its resolved file."""
+    _seed_mains(datetime.now(timezone.utc))
+    cache.response_cache.clear()
+    get = app_with_fresh_data.get
+    dash = get("/api/dashboard?range=30d&project=projP").json()
+    keys = ("main_w_usage", "main_empty", "subagent_files", "subagent_only_sessions", "total_prompts", "total_turns")
+    assert {k: dash[k] for k in keys} == dict(zip(keys, (4, 2, 2, 0, 0, 12)))
+    final = get("/api/context-growth/agg?range=30d&project=projP").json()["per_session_final"]
+    assert final == {"n": 5, "mean": 427, "p50": 444, "p90": 732, "p99": 772, "max": 777}
