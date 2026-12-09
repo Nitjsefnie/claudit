@@ -242,7 +242,7 @@ def _dependabot_dockerfiles() -> list[Path]:
 
 def _public_ecr_froms(dockerfiles: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
     """(FROMs read, those on public ECR or holding a `$` or `\\` that cannot be judged)."""
-    froms = [(path, next(word for word in words[1:] if not word.startswith("--")))
+    froms = [(path, next((word for word in words[1:] if not word.startswith("--")), "$"))
              for path in dockerfiles for words in map(str.split, path.read_text(encoding="utf-8").splitlines())
              if words and words[0].upper() == "FROM"]
     return len(froms), [(path, ref) for path, ref in froms
@@ -259,7 +259,7 @@ def test_no_dependabot_owned_from_names_public_ecr() -> None:
     ("FROM public.ecr.aws/docker/library/python:3\n", 1, ["public.ecr.aws/docker/library/python:3"]),
     ("from --platform=linux/amd64 Public.ECR.aws:443/a/b AS base\n", 1, ["Public.ECR.aws:443/a/b"]),
     ("FROM mirror.gcr.io/library/python:3 AS a\nFROM public.ecr.aws/b/c\n", 2, ["public.ecr.aws/b/c"]),
-    ("ARG BASE\nFROM ${BASE}\nFROM \\\n  mirror.gcr.io/d/e\n", 2, ["${BASE}", "\\"]),
+    ("ARG BASE\nFROM ${BASE}\nFROM \\\n  mirror.gcr.io/d/e\nFROM\n", 3, ["${BASE}", "\\", "$"]),
     ("FROM public.ecr.aws.example/f\nFROM mirror.gcr.io/public.ecr.aws/g\n", 2, []),
 ])
 def test_public_ecr_guard_reports_each_from_it_refuses(tmp_path: Path, text: str, read: int, refused: list[str]) -> None:
