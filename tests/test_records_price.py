@@ -97,9 +97,7 @@ def test_the_sidecar_shape_and_both_fillfactors_are_applied(fresh_db):
             "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
             "WHERE conrelid = 'records_price'::regclass AND confrelid = "
             "'records'::regclass").fetchone()
-        assert cascade is not None, (
-            "records_price must reference records so its rows cascade away "
-            "with them")
+        assert cascade is not None, ("records_price must reference records so its rows cascade away " "with them")
         assert "ON DELETE CASCADE" in cascade[0]
         assert _reloptions(conn, "records_price") == ["fillfactor=50"]
         assert _reloptions(conn, "records") == ["fillfactor=100"]
