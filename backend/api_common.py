@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import LiteralString, NamedTuple
+from typing import Any, LiteralString, NamedTuple
 
 from fastapi import HTTPException
 
@@ -57,6 +57,34 @@ def main_file_sql(columns: LiteralString, sessions: LiteralString) -> LiteralStr
         WHERE r.file_id = f.file_id AND r.is_canonical) END DESC,
       length(f.file_key) - length(replace(f.file_key, '/', '')), f.file_key
     """
+
+
+class CountedFiles(NamedTuple):
+    where: LiteralString
+    args: list
+
+
+def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:
+    """Each in-range session's resolved main file, in range or not, plus
+    its other in-range files. JIT is off for main_file_sql: its estimate
+    charges the count subplan per row, so JIT costs more than it saves."""
+    in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
+    scope = [since, *([project] if project else [])]
+    mains = c.execute(f"""
+        SELECT session_id, file_id, inside FROM (
+          SELECT f.session_id, f.file_id, ({in_range}) AS inside, count(*) OVER (PARTITION BY f.session_id) AS mains
+          FROM files f WHERE f.is_main AND f.session_id IN (SELECT f.session_id FROM files f WHERE f.is_main AND {in_range})) m
+        WHERE mains > 1""", scope * 2).fetchall()
+    resolved: set[int] = set()
+    if mains:
+        jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
+        shared = sorted({sid for sid, _fid, _in in mains})
+        resolved = {fid for (fid,) in c.execute(main_file_sql("f.file_id", "SELECT unnest(%s::text[])"), (shared,)).fetchall()}
+        c.execute("SELECT set_config('jit', %s, true)", (jit,))
+    return CountedFiles(
+        f"({in_range} OR f.file_id = ANY(%s::int[])) AND f.file_id NOT IN (SELECT unnest(%s::int[]))",
+        [*scope, [fid for _sid, fid, inside in mains if fid in resolved and not inside],
+         [fid for _sid, fid, _in in mains if fid not in resolved]])
 
 
 def epoch_ts(index: int) -> datetime | None:
@@ -209,10 +237,9 @@ class _PricedRow(NamedTuple):
 def _model_row_pricing(
         row, pair_bounds: Mapping[tuple[str, str], list[datetime]]) \
         -> _PricedRow:
-    # NULL is not masked here: a stored model is never the
-    # string `unknown`, and a NULL would mean ingest's refusal missed a
-    # file — passing it through prices at the fallback rates, flagged
-    # estimated, instead of renaming the hole.
+    # NULL is not masked: a stored model is never `unknown`, and a NULL
+    # means ingest's refusal missed a file; passed through, it prices at
+    # the fallback rates, flagged estimated, instead of renaming the hole.
     model = row[0]
     provider = row[1] or None
     tokens = dict(zip(_FOLD_TOKENS, (int(v or 0) for v in row[5:11])))
@@ -325,12 +352,10 @@ def _parse_range(s: str) -> timedelta:
     that compute `since = now - delta` end up at the unix epoch — i.e.
     every row in the DB, not an arbitrary 100-year window.
 
-    A non-integer count (`1e5d`), an empty value (`?range=`), or one that
-    overflows the caller's `since = now - delta` (`999999999d` — timedelta
-    accepts the day count, the subtraction then runs past datetime.min)
-    raises the same 400 the unknown-suffix branch raises, naming the bad
-    parameter, so a malformed query value cannot escape any endpoint as a
-    500.
+    A non-integer count (`1e5d`), an empty value (`?range=`), or a day
+    count timedelta accepts but whose `now - delta` runs past datetime.min
+    (`999999999d`) raises the unknown-suffix branch's 400, naming the bad
+    value, so a malformed range cannot escape any endpoint as a 500.
     """
     if s == "all":
         return datetime.now(timezone.utc) - _EPOCH
@@ -341,8 +366,6 @@ def _parse_range(s: str) -> timedelta:
         try:
             delta = (timedelta(days=int(count)) if unit == "d"
                      else timedelta(hours=int(count)))
-            # Trial subtraction: guards the arithmetic every caller is
-            # about to do, HERE, so no endpoint needs its own try/except.
             _ = datetime.now(timezone.utc) - delta
         except (ValueError, OverflowError):
             raise HTTPException(400, f"bad range: {s!r}") from None

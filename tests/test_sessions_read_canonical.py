@@ -35,7 +35,7 @@ import psycopg
 # Importing the fixture functions registers them here under their
 # @pytest.fixture names (test_api_token_types.py precedent).
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
-from backend import api_ctx_growth, cache, db
+from backend import api_common, api_ctx_growth, cache, db
 from tests import dims_seed, mini_mirror
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,9 +136,9 @@ def _seed_mains(now: datetime) -> None:
             (root / key).parent.joinpath("data", "x.txt").write_text(key)
             conn.execute(
                 "INSERT INTO files (file_key, project_id, session_id, is_main, r2_etag, r2_size_bytes, r2_last_modified, "
-                "parsed_at, parser_version, ctx_ts, ctx_line, ctx_input, ctx_output) VALUES (%s, 'projP', %s, %s, %s, 1, %s, "
-                "now(), 'test', ARRAY[%s], '{1}', ARRAY[%s]::int[], '{1}')",
-                (key, sid, "/subagents/" not in key, key, now - timedelta(days=age), now, ctx))
+                "parsed_at, parser_version, ctx_ts, ctx_line, ctx_input, ctx_output, prompt_ts, rate_limit_hits) VALUES (%s, 'projP', %s, %s, %s, 1, %s, now(), "
+                "'test', ARRAY[%s], '{1}', ARRAY[%s]::int[], '{1}', ARRAY[%s]::timestamptz[], jsonb_build_array(jsonb_build_object('ts', %s::text, 'content', %s::text)))",
+                (key, sid, "/subagents/" not in key, key, now - timedelta(days=age), now, ctx, now, now, key))
             if canonical is None:
                 continue
             fid = dims_seed.file_id(conn, key)
@@ -157,7 +157,7 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
     _seed_mains(now)
     with db.viz_conn() as c:
         c.execute("SET jit = on")
-        ends = api_ctx_growth.ctx_end_rows(c, now - timedelta(days=30))
+        ends = api_ctx_growth.ctx_end_rows(c, api_common.counted_files(c, now - timedelta(days=30)))
         assert c.execute("SHOW jit").fetchone() == ("on",), "JIT not restored"
         c.commit()
         assert c.execute("SHOW jit").fetchone() == ("on",), "the JIT switch outlived its transaction"
@@ -195,12 +195,14 @@ def test_detail_totals_equal_the_list_item(app_with_fresh_data):
 
 
 def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
-    """Summary and final-context stats count each session once, at its resolved file."""
+    """Summary and context stats count each session once, at its resolved file."""
     _seed_mains(datetime.now(timezone.utc))
     cache.response_cache.clear()
     get = app_with_fresh_data.get
     dash = get("/api/dashboard?range=30d&project=projP").json()
     keys = ("main_w_usage", "main_empty", "subagent_files", "subagent_only_sessions", "total_prompts", "total_turns")
-    assert {k: dash[k] for k in keys} == dict(zip(keys, (5, 2, 2, 0, 0, 14)))
-    final = get("/api/context-growth/agg?range=30d&project=projP").json()["per_session_final"]
-    assert final == {"n": 7, "mean": 371, "p50": 333, "p90": 721, "p99": 771, "max": 777}
+    assert {k: dash[k] for k in keys} == dict(zip(keys, (5, 2, 2, 0, 9, 9)))
+    assert sorted(h["content"] for h in dash["rate_limit_hits"]) == sorted({w[0] for w in _WINNERS.values()} | {_MAINS[i][0] for i in (8, 11, 14)})
+    agg = get("/api/context-growth/agg?range=30d&project=projP").json()
+    assert agg["per_session_final"] == {"n": 7, "mean": 371, "p50": 333, "p90": 721, "p99": 771, "max": 777}
+    assert agg["per_turn"] == {"n": 9, "mean": 1537, "p50": 333, "p90": 3543, "p99": 9353, "max": 9999}

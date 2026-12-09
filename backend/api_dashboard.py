@@ -159,13 +159,10 @@ def _response_size_source(project: str | None, model: str | None,
 
 def _dashboard_sources(project: str | None, model: str | None,
                        since: datetime, bucket_s: int) -> dict:
-    proj_filter = ""
-    # `file_args` feeds the later per-FILE queries, which filter on
-    # f.r2_last_modified + project only — never on model. Keep it free of
-    # the model argument or every one of them mis-binds its placeholders.
+    # `file_args` feeds counted_files and the per-FILE timestamp tests:
+    # range + project only, never model, or their placeholders mis-bind.
     file_args: list[Any] = [since]
     if project:
-        proj_filter = "AND f.project_id = %s"
         file_args.append(project)
 
     roll_proj = "AND u.project_id = %s" if project else ""
@@ -185,7 +182,6 @@ def _dashboard_sources(project: str | None, model: str | None,
         "churn_src": churn["sql"],
         "churn_args": churn["args"],
         "churn_ts": churn["ts"],
-        "proj_filter": proj_filter,
         "file_args": file_args,
         **_response_size_source(project, model, since, bucket_s,
                                 bucket_s in LATENCY_BUCKETS),

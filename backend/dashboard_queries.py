@@ -1,17 +1,9 @@
 """Dashboard SQL queries under the effective startup policy."""
 from __future__ import annotations
 
-import time
-
 from backend import api_ctx_growth, flags
-from backend.api_common import Phases, unsplit_cache_sql
+from backend.api_common import counted_files, Phases, unsplit_cache_sql
 from backend.feature_payloads import hourly_enabled
-
-
-def _count_shared_once(c, row) -> tuple:
-    used = [u for (u,) in api_ctx_growth.resolved_mains(
-        c, "EXISTS (SELECT 1 FROM records r WHERE r.file_id = f.file_id)", row[6] or [])]
-    return (row[0] + sum(used), row[1] + len(used) - sum(used), *row[2:6])
 
 
 def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
@@ -120,22 +112,27 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             src["roll_args"],
         ).fetchall()
 
+    counted = None
+    if any(flags.CONFIG.features[k] for k in ("summary", "burn_rate", "rate_limits")):
+        with ph.step("counted_files"):
+            counted = counted_files(c, *src["file_args"])
+
     file_counts_row = None
-    if flags.CONFIG.features["summary"]:
+    if flags.CONFIG.features["summary"] and counted:
         file_counts_row = ph.execute(
             "file_counts", c, f"""
             -- The two EXISTS predicates were correlated subqueries evaluated once per file row (four of them, ~9.2k files); LEFT JOIN the sets instead.
             WITH files_with_records AS (SELECT file_id FROM records GROUP BY file_id),
-            sessions_with_main AS (SELECT session_id, count(*) AS mains FROM files WHERE is_main GROUP BY session_id)
+            sessions_with_main AS (SELECT session_id FROM files WHERE is_main GROUP BY session_id)
             SELECT
-              COUNT(*) FILTER (WHERE sm.mains = 1 AND f.is_main AND fr.file_id IS NOT NULL) AS main_w_usage,
-              COUNT(*) FILTER (WHERE sm.mains = 1 AND f.is_main AND fr.file_id IS NULL) AS main_empty,
+              COUNT(*) FILTER (WHERE f.is_main AND fr.file_id IS NOT NULL) AS main_w_usage,
+              COUNT(*) FILTER (WHERE f.is_main AND fr.file_id IS NULL) AS main_empty,
               COUNT(*) FILTER (WHERE NOT f.is_main) AS subagent_files,
               COUNT(DISTINCT f.session_id) FILTER (WHERE sm.session_id IS NULL AND fr.file_id IS NOT NULL) AS subagent_only_sessions,
               -- A prompt is substantive user text (instrumentation and
               -- interrupts excluded at parse time); a turn is a ctx_turn
               -- boundary with a usage-bearing reply. Both are counted PER
-              -- OWN TIMESTAMP across every file in scope (main + subagent):
+              -- OWN TIMESTAMP across every counted file (main + subagent):
               -- a file modified in range can carry prompts sent before it
               -- (issue #214), and a missing or junk ts cannot be proven
               -- out of range, so it counts (all-range totals stay exactly
@@ -146,18 +143,14 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                 FROM unnest(f.prompt_ts) AS p)), 0) AS total_prompts,
               COALESCE(SUM((SELECT COUNT(*) FILTER (
                   WHERE t IS NULL OR t >= %s)
-                FROM unnest(f.ctx_ts) AS t)), 0) AS total_turns,
-              -- A session with several main files counts once, at its resolved one.
-              ARRAY_AGG(f.session_id) FILTER (WHERE sm.mains > 1 AND f.is_main) AS shared
+                FROM unnest(f.ctx_ts) AS t)), 0) AS total_turns
             FROM files f
             LEFT JOIN files_with_records fr ON fr.file_id = f.file_id
             LEFT JOIN sessions_with_main   sm ON sm.session_id = f.session_id
-            WHERE f.r2_last_modified >= %s {src["proj_filter"]}
+            WHERE {counted.where}
             """,
-            [src["file_args"][0]] * 2 + list(src["file_args"]),
+            [src["file_args"][0]] * 2 + counted.args,
         ).fetchone()
-        with ph.step("file_counts_shared"):
-            file_counts_row = _count_shared_once(c, file_counts_row)
 
     # The rollup already carries per-(session, hour, model) sums, so the
     # dominant model is argmax(requests) over the in-range rows — exactly
@@ -212,23 +205,20 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             src["roll_args"],
         ).fetchall()
 
-    # Per-session context-at-end for the session fold below. This is NOT
-    # the panel's trace query: the panel fetches
-    # /api/context-growth/traces itself, so the dashboard
-    # runs only the last turn of each session — all ctx_at_end needs —
-    # instead of the full per-file trace SQL.
-    _t_ctx = time.perf_counter()
-    ctx_end = (api_ctx_growth.ctx_end_rows(c, *src["file_args"])
-               if flags.CONFIG.features["burn_rate"] else {})
-    ph.mark("ctx_end", time.perf_counter() - _t_ctx)
+    # Per-session context-at-end for the session fold below needs only
+    # each session's last turn, not the per-file trace SQL the panel runs
+    # through /api/context-growth/traces itself.
+    with ph.step("ctx_end"):
+        ctx_end = (api_ctx_growth.ctx_end_rows(c, counted)
+                   if flags.CONFIG.features["burn_rate"] and counted else {})
 
     rl_rows = []
-    if flags.CONFIG.features["rate_limits"]:
+    if flags.CONFIG.features["rate_limits"] and counted:
         rl_rows = ph.execute(
             "rate_limit_hits", c, f"""
             SELECT f.session_id, hit
             FROM files f, jsonb_array_elements(f.rate_limit_hits) AS hit
-            WHERE f.r2_last_modified >= %s {src["proj_filter"]}
+            WHERE {counted.where}
               AND jsonb_array_length(f.rate_limit_hits) > 0
               -- r2_last_modified is the file's mtime, not the hit's time:
               -- a file touched within range can still carry hits older
@@ -250,7 +240,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               AND (CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
                         THEN (hit->>'ts')::timestamptz END) >= %s
             """,
-            list(src["file_args"]) + [src["file_args"][0]],
+            counted.args + [src["file_args"][0]],
         ).fetchall()
 
     return {

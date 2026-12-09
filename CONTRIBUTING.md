@@ -474,8 +474,10 @@ backend/          — FastAPI application
                     sub-routers below
   api_common.py   — shared endpoint helpers: dated-rate fold,
                     _parse_range/_bucket_seconds/_iso, HEATMAP_TZ,
-                    main_file_sql/unsplit_cache_sql (the one main-file
-                    resolver and unsplit cache-write expression)
+                    main_file_sql/counted_files/unsplit_cache_sql (the
+                    one main-file resolver, the files each session counts
+                    in summaries and distributions, and the unsplit
+                    cache-write expression)
   rate_boundaries.py — per-(model, provider) rate-change instants, in
                     pricing.resolve's order (SV-DATED-RATES)
   timing.py       — CLAUDIT_TIMING flag, logger setup, Phases collector
