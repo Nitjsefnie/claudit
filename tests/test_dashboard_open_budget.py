@@ -131,15 +131,13 @@ def test_opening_the_dashboard_runs_the_trace_query_at_most_once(
     cache.response_cache.clear()
     app_with_data.get("/api/dashboard?range=all")
     after_dashboard = len(statement_log)
-    dash_traces = [s for s in statement_log[:after_dashboard]
-                   if "file_models" in s]
+    dash_traces = [s for s in statement_log[:after_dashboard] if "file_models" in s]
     assert not dash_traces, "the dashboard ran the trace query"
 
     cache.response_cache.clear()
     r = app_with_data.get("/api/context-growth/traces?range=all")
     assert r.status_code == 200
-    panel_traces = [s for s in statement_log[after_dashboard:]
-                    if "file_models" in s]
+    panel_traces = [s for s in statement_log[after_dashboard:] if "file_models" in s]
     assert len(panel_traces) == 1, (
         "the panel endpoint must run the trace query exactly once, ran "
         f"{len(panel_traces)}")
