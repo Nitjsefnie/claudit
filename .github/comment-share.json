@@ -116,16 +116,16 @@
     8882
   ],
   "backend/api_common.py": [
-    3597,
-    10277
+    3575,
+    12295
   ],
   "backend/api_ctx_growth.py": [
-    1123,
-    5669
+    909,
+    5150
   ],
   "backend/api_dashboard.py": [
-    2486,
-    8310
+    2432,
+    8363
   ],
   "backend/api_export.py": [
     3657,
@@ -140,8 +140,8 @@
     2054
   ],
   "backend/api_sessions.py": [
-    1885,
-    7963
+    1650,
+    7034
   ],
   "backend/api_tool_panels.py": [
     1437,
@@ -244,12 +244,8 @@
     1893
   ],
   "backend/dashboard_build.py": [
-    3083,
-    8655
-  ],
-  "backend/dashboard_queries.py": [
-    1196,
-    7806
+    3077,
+    8718
   ],
   "backend/db.py": [
     6550,
@@ -860,8 +856,8 @@
     1258
   ],
   "src/panel-gating.js": [
-    712,
-    2200
+    664,
+    2382
   ],
   "src/panel-layout.js": [
     2525,
@@ -1032,8 +1028,8 @@
     19104
   ],
   "tests/test_breakdown_exact_rate.py": [
-    2467,
-    14540
+    2446,
+    15616
   ],
   "tests/test_bucket_redact.py": [
     3120,
@@ -1112,8 +1108,8 @@
     3231
   ],
   "tests/test_dashboard_open_budget.py": [
-    4300,
-    9758
+    4283,
+    9739
   ],
   "tests/test_database_url_viz_default.py": [
     758,
@@ -1300,8 +1296,8 @@
     19695
   ],
   "tests/test_panel_wiring.py": [
-    10210,
-    28110
+    10140,
+    28041
   ],
   "tests/test_parse.py": [
     6216,
@@ -1524,8 +1520,8 @@
     7521
   ],
   "tests/test_sessions_read_canonical.py": [
-    2853,
-    4909
+    2823,
+    10371
   ],
   "tests/test_short_model_name.py": [
     398,
