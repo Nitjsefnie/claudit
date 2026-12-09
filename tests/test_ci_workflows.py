@@ -244,6 +244,48 @@ def test_postgres_action_uses_the_gcr_mirror_primary() -> None:
     assert reference.startswith(POSTGRES_PRIMARY)
 
 
+def _dependabot_dockerfiles() -> list[Path]:
+    """The files each docker entry directory hands Dependabot's fetcher: its own, Dockerfile-named, no subdirectory.
+    https://github.com/dependabot/dependabot-core/blob/2e6fcea6c3fe1a335690b2ce8194c30f6e3cdff3/docker/lib/dependabot/docker/file_fetcher.rb#L12-L62"""
+    doc = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8")) or {}
+    found: list[Path] = []
+    for entry in (e for e in doc["updates"] if e["package-ecosystem"] == "docker"):
+        for pattern in entry.get("directories") or [entry.get("directory")]:
+            dirs = [d for d in REPO_ROOT.glob(pattern.strip("/")) if d.is_dir()] if pattern.strip("/") else [REPO_ROOT]
+            files = [f for d in dirs for f in d.iterdir()
+                     if f.is_file() and re.search("(?i)dockerfile|containerfile", f.name)]
+            assert files, f"Dependabot finds no Dockerfile in {pattern}"
+            found += files
+    return sorted(found)
+
+
+def _public_ecr_froms(dockerfiles: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
+    """(FROMs read, those on public ECR or holding a `$` or `\\` that cannot be judged)."""
+    froms = [(path, next(word for word in words[1:] if not word.startswith("--")))
+             for path in dockerfiles for words in map(str.split, path.read_text(encoding="utf-8").splitlines())
+             if words and words[0].upper() == "FROM"]
+    return len(froms), [(path, ref) for path, ref in froms
+                        if "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws"]
+
+
+def test_no_dependabot_owned_from_names_public_ecr() -> None:
+    """Public ECR answers Dependabot's anonymous manifest HEAD with an unretried 429."""
+    read, refused = _public_ecr_froms(_dependabot_dockerfiles())
+    assert read and not refused, refused
+
+
+@pytest.mark.parametrize("text,read,refused", [
+    ("FROM public.ecr.aws/docker/library/python:3\n", 1, ["public.ecr.aws/docker/library/python:3"]),
+    ("from --platform=linux/amd64 Public.ECR.aws:443/a/b AS base\n", 1, ["Public.ECR.aws:443/a/b"]),
+    ("FROM mirror.gcr.io/library/python:3 AS a\nFROM public.ecr.aws/b/c\n", 2, ["public.ecr.aws/b/c"]),
+    ("ARG BASE\nFROM ${BASE}\nFROM \\\n  mirror.gcr.io/d/e\n", 2, ["${BASE}", "\\"]),
+    ("FROM public.ecr.aws.example/f\nFROM mirror.gcr.io/public.ecr.aws/g\n", 2, []),
+])
+def test_public_ecr_guard_reports_each_from_it_refuses(tmp_path: Path, text: str, read: int, refused: list[str]) -> None:
+    (tmp_path / "Dockerfile").write_text(text, encoding="utf-8")
+    assert _public_ecr_froms([tmp_path / "Dockerfile"]) == (read, [(tmp_path / "Dockerfile", ref) for ref in refused])
+
+
 def test_codeql_matrix_analyses_the_workflows() -> None:
     """Analyze actions, Python and JavaScript without a compiled-language build.
     Workflows hold deploy-key and base-secret paths; dropping actions loses
