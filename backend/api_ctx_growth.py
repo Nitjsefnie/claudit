@@ -5,8 +5,9 @@ and uses the ctx_end_rows projection instead.
 """
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, LiteralString
 
 from fastapi import APIRouter, HTTPException, Query
 from starlette.requests import Request
@@ -64,13 +65,24 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
     ).fetchall()
 
 
+def resolved_mains(c: Any, columns: LiteralString, sessions: Iterable[str]) -> list:
+    """main_file_sql over these sessions, JIT off for that statement alone:
+    its estimate charges the count subplan to every row, so JIT would cost
+    more than it saves."""
+    shared = sorted(set(sessions))
+    if not shared:
+        return []
+    jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
+    rows = c.execute(main_file_sql(columns, "SELECT unnest(%s::text[])"), (shared,)).fetchall()
+    c.execute("SELECT set_config('jit', %s, true)", (jit,))
+    return rows
+
+
 def ctx_end_rows(c: Any, since: datetime, project: str | None = None) -> dict:
     """Last context input of each session with a main file in range.
 
     A session's only main file answers from the range scan; a session with
-    several goes through main_file_sql over all of them, JIT off for that
-    statement alone: its estimate charges the count subplan to every row,
-    so compiling would cost more than running. A NULL input reads None."""
+    several reads resolved_mains. A NULL input reads None."""
     proj_filter = "AND f.project_id = %s" if project else ""
     args: list[Any] = [since]
     if project:
@@ -82,13 +94,9 @@ def ctx_end_rows(c: Any, since: datetime, project: str | None = None) -> dict:
         WHERE f.r2_last_modified >= %s {proj_filter}
           AND f.is_main = TRUE
           AND cardinality(f.ctx_input) > 0""", args).fetchall()
-    shared = sorted({sid for sid, _text, several in rows if several})
     ends = [(sid, text) for sid, text, several in rows if not several]
-    if shared:
-        jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
-        ends += c.execute(main_file_sql("f.session_id, f.ctx_input[cardinality(f.ctx_input)]",
-                                        "SELECT unnest(%s::text[])"), (shared,)).fetchall()
-        c.execute("SELECT set_config('jit', %s, true)", (jit,))
+    ends += resolved_mains(c, "f.session_id, f.ctx_input[cardinality(f.ctx_input)]",
+                           (sid for sid, _text, several in rows if several))
     out: dict[str, int | None] = {}
     for sid, text in ends:
         try:
@@ -136,7 +144,7 @@ def context_growth_agg(
 ) -> dict:
     """Distribution stats for context size, computed two ways:
        - per_turn: every turn across every file in scope (input distribution)
-       - per_session_final: the LAST context input of each MAIN file
+       - per_session_final: each session's ctx_end_rows value
     Returns mean, p50, p90, p99, max, n for both."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
@@ -165,8 +173,9 @@ def context_growth_agg(
             args,
         ).fetchone()
 
+        finals = [v for v in ctx_end_rows(c, since, project).values() if v is not None]
         per_session = c.execute(
-            db.sql_text(f"""
+            """
             SELECT
               COUNT(*) AS n,
               AVG(final_input) AS mean,
@@ -174,15 +183,9 @@ def context_growth_agg(
               PERCENTILE_CONT(0.9)  WITHIN GROUP (ORDER BY final_input) AS p90,
               PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY final_input) AS p99,
               MAX(final_input) AS max
-            FROM (
-              SELECT f.ctx_input[cardinality(f.ctx_input)] AS final_input
-              FROM files f
-              WHERE f.is_main = TRUE
-                AND f.r2_last_modified >= %s {proj_filter}
-                AND cardinality(f.ctx_input) > 0
-            ) t
-            """),
-            args,
+            FROM unnest(%s::int[]) AS t(final_input)
+            """,
+            (finals,),
         ).fetchone()
 
     def _stats(row):
