@@ -10,7 +10,8 @@ Guards, one per failure mode (source-level guards are repo precedent
 -- tests/test_panel_wiring.py -- for wrongness a green suite cannot see):
 
 1. A source pin: backend/api_sessions.py must not reintroduce the
-   per-request read-time dedup sort (~2.0 s a request at 50k rows).
+   per-request read-time dedup sort (~2.0 s a request at 50k rows,
+   against 0.28-0.5 s for the rollup-served endpoints).
 2. A behavioral net over the mini fixture's cross-file duplicate
    (shared-uuid-1 sits in sess-C.jsonl, agent-aaaa.jsonl AND
    sess-D.jsonl; the lexicographically-first file_key -- the sidecar
@@ -33,8 +34,7 @@ import psycopg
 
 # Importing the fixture function registers it in this module under its
 # @pytest.fixture(name="app_with_data") name (test_api_token_types.py
-# precedent). These tests are read-only, so they can share the
-# module-scoped client.
+# precedent).
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
 from backend import api_ctx_growth, db
 from tests import dims_seed, mini_mirror
@@ -71,10 +71,8 @@ def test_list_counts_the_shared_uuid_once(app_with_data):
     carries the shared uuid once, the loser sessions once excluding it."""
     body = app_with_data.get("/api/sessions?limit=500").json()
     items = {i["session_id"]: i for i in body["items"]}
-    # The per-session numbers below are the CLAUDE sessions'; the lane
-    # wires contribute sessions of their own, so the set is
-    # the table's plus the mirror's, and the table still pins every number
-    # it names.
+    # The table holds the Claude sessions; lane wires add their own, so the
+    # set is the table's plus the mirror's, and the table pins its numbers.
     assert set(items) == (set(_EXPECTED_SESSIONS) | set(mini_mirror.session_ids())), sorted(items)
     for sid, (req, inp, out) in _EXPECTED_SESSIONS.items():
         assert items[sid]["request_count"] == req, sid
@@ -106,10 +104,11 @@ def test_detail_keeps_fully_canonical_sessions_unchanged(app_with_data):
     assert body["output_tokens"] == 200
 
 
-# (key, session, canonical, age in days, last context input, model), losers
-# first so an unordered LIMIT 1 meets them first.
+# (key, session, canonical or None: no record, age in days, last context input,
+# model), losers first so an unordered LIMIT 1 meets them first. /subagents/ is
+# not main.
 _MAINS = [
-    ("claude/aa/p/s1.jsonl", "s1", False, 0, 111, "probe-zeta"),
+    ("claude/aa/p/s1.jsonl", "s1", None, 0, 111, "probe-zeta"),
     ("claude/zz/x/p/s1.jsonl", "s1", True, 60, 222, "probe-zeta"),
     ("claude/sessions/p/t2/rollouts/r1/wire.jsonl", "t2", True, 0, 333, "probe-zeta"),
     ("claude/sessions/p/t2/wire.jsonl", "t2", True, 0, 444, "probe-zeta"),
@@ -117,13 +116,17 @@ _MAINS = [
     ("claude/m2/p/s3.jsonl", "s3", True, 0, 555, "probe-zeta"),
     ("claude/m1/p/s3.jsonl", "s3", True, 0, 666, "probe-alpha"),
     ("claude/p/s0.jsonl", "s0", False, 0, 777, "probe-zeta"),
+    ("claude/p/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),
+    ("claude/e/x/p/e2.jsonl", "e2", False, 0, 999, "probe-zeta"),
+    ("claude/e/p/e2.jsonl", "e2", None, 0, 30, "probe-zeta"),
+    ("claude/n/p/n0.jsonl", "n0", None, 0, 40, "probe-zeta"),
 ]
 # Most canonical records, then the shallower key, then the lower key.
-_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7]}
+_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7], "e2": _MAINS[10]}
 
 
 def _seed_mains(now: datetime) -> None:
-    """One record, a transcript and a sidecar per main file, naming its key."""
+    """A record unless None, a transcript and a sidecar per file, naming its key."""
     root = Path(os.environ["CLAUDIT_R2_ENDPOINT"].removeprefix("file://"))
     with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn:
         dims_seed.seed_project(conn, "projP")
@@ -133,8 +136,11 @@ def _seed_mains(now: datetime) -> None:
             (root / key).parent.joinpath("data", "x.txt").write_text(key)
             conn.execute(
                 "INSERT INTO files (file_key, project_id, session_id, is_main, r2_etag, r2_size_bytes, r2_last_modified, "
-                "parsed_at, parser_version, ctx_ts, ctx_line, ctx_input, ctx_output) VALUES (%s, 'projP', %s, TRUE, %s, 1, %s, "
-                "now(), 'test', ARRAY[%s], '{1}', ARRAY[%s]::int[], '{1}')", (key, sid, key, now - timedelta(days=age), now, ctx))
+                "parsed_at, parser_version, ctx_ts, ctx_line, ctx_input, ctx_output) VALUES (%s, 'projP', %s, %s, %s, 1, %s, "
+                "now(), 'test', ARRAY[%s], '{1}', ARRAY[%s]::int[], '{1}')",
+                (key, sid, "/subagents/" not in key, key, now - timedelta(days=age), now, ctx))
+            if canonical is None:
+                continue
             fid = dims_seed.file_id(conn, key)
             conn.execute(
                 "INSERT INTO records (file_id, line_num, fallback, ts, model_id, fresh_tokens, output_tokens, "
@@ -150,7 +156,11 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
     now = datetime.now(timezone.utc)
     _seed_mains(now)
     with db.viz_conn() as c:
+        c.execute("SET jit = on")
         ends = api_ctx_growth.ctx_end_rows(c, now - timedelta(days=30))
+        assert c.execute("SHOW jit").fetchone() == ("on",), "JIT not restored"
+        c.commit()
+        assert c.execute("SHOW jit").fetchone() == ("on",), "the JIT switch outlived its transaction"
     get = app_with_fresh_data.get
     for sid, (key, _sid, _canonical, _age, ctx, _model) in _WINNERS.items():
         public = key.removeprefix("claude/")
