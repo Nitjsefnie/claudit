@@ -1,6 +1,6 @@
 """Context-growth /api/context-growth/{agg,session,traces} endpoints.
 
-Owns per-file trace SQL. The dashboard needs only each main file's last turn
+Owns per-file trace SQL. The dashboard needs only each session's last turn
 and uses the files-only ctx_end_rows projection instead.
 """
 from __future__ import annotations
@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, Query
 from starlette.requests import Request
 
 from backend import db, flags, r2
-from backend.api_common import _parse_range, Phases
+from backend.api_common import _parse_range, main_file_sql, Phases
 from backend.cache import cache_response
 from backend.file_timelines import ctx_objects
 
@@ -65,28 +65,20 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
 
 
 def ctx_end_rows(c: Any, since: datetime, project: str | None = None) -> dict:
-    """Last context input of each main file for the dashboard's session fold.
+    """Last context input of each session with a main file in range, read
+    from its resolved main file (main_file_sql, over all its main files).
 
-    Read files alone: full traces and a records join are unnecessary for
-    the final input. A NULL input converts defensively to None.
-
-    Rows are ordered by (session_id, file_key); the last row wins for each
-    session, making multiple main files resolve to the highest file_key."""
+    Read files alone: full traces are unnecessary for the final input. A
+    NULL input converts defensively to None."""
     proj_filter = "AND f.project_id = %s" if project else ""
     args: list[Any] = [since]
     if project:
         args.append(project)
-    rows = c.execute(
-        f"""
-        SELECT f.session_id, f.ctx_input[cardinality(f.ctx_input)]
-        FROM files f
+    rows = c.execute(main_file_sql("f.session_id, f.ctx_input[cardinality(f.ctx_input)]", f"""
+        SELECT f.session_id FROM files f
         WHERE f.r2_last_modified >= %s {proj_filter}
           AND f.is_main = TRUE
-          AND cardinality(f.ctx_input) > 0
-        ORDER BY f.session_id, f.file_key
-        """,
-        args,
-    ).fetchall()
+          AND cardinality(f.ctx_input) > 0"""), args).fetchall()
     out: dict[str, int | None] = {}
     for sid, text in rows:
         try:
@@ -208,11 +200,9 @@ def context_growth_agg(
 def context_growth_session(request: Request, session_id: str) -> dict:
     """Main-file context turns, without file_key for guests."""
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT file_key, ctx_ts, ctx_line, ctx_input, ctx_output, turn_count "
-            "FROM files WHERE session_id = %s AND is_main = TRUE LIMIT 1",
-            (session_id,),
-        ).fetchone()
+        row = c.execute(main_file_sql(
+            "f.file_key, f.ctx_ts, f.ctx_line, f.ctx_input, f.ctx_output, f.turn_count",
+            "%s"), (session_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "session not found")
     file_key, timestamps, lines, inputs, outputs, count = row

@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import NamedTuple
+from typing import LiteralString, NamedTuple
 
 from fastapi import HTTPException
 
@@ -17,20 +17,19 @@ from backend.timing import Phases, TIMING_ON  # noqa: F401  (re-export)  # pylin
 log = logging.getLogger("claudit.api")
 
 
-# cost_total always comes from SUM(cost_usd) — the per-record cost computed
-# at ingest against that record's own timestamp. cost_buckets, by contrast,
-# is re-derived from summed tokens, so each record must be grouped by the
-# boundaries of its own (model, provider) rate row. The global RATE_EPOCHS
-# array is used only when a pair is missing from the rollup boundary map.
+# cost_total is SUM(cost_usd), each record priced at ingest at its
+# timestamp. cost_buckets re-derive from summed tokens, so each record must
+# group by its own (model, provider) rate row's boundaries; the global
+# RATE_EPOCHS serves only a pair missing from the rollup boundary map.
 
 
 def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
     """Yield a pair-specific rate epoch and a global fallback array.
 
     The per-model query LEFT JOINs pair boundaries as ``rate_bounds``.
-    Missing pairs use the global array. Epoch -1 is the LIST-price epoch:
-    ``epoch_ts(-1)`` is None, so ``pricing.resolve(model, None, provider)``
-    uses the same rates persist and reprice used for a NULL-ts record.
+    Epoch -1 is the LIST-price epoch: ``epoch_ts(-1)`` is None, so
+    ``pricing.resolve(model, None, provider)`` uses the same rates persist
+    and reprice used for a NULL-ts record.
     """
     return (
         f"(CASE WHEN {ts_column} IS NULL THEN -1 "
@@ -44,6 +43,20 @@ def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
 def unsplit_cache_sql(alias: str) -> str:
     return (f"GREATEST({alias}.cache_creation_tokens - {alias}.eph5_tokens"
             f" - {alias}.eph1h_tokens, 0)")
+
+
+def main_file_sql(columns: LiteralString, sessions: LiteralString) -> LiteralString:
+    """One per session: most canonical records, then fewest '/' (a
+    rollouts/ copy loses to its root), then lowest file_key."""
+    return f"""
+    SELECT DISTINCT ON (f.session_id) {columns}
+    FROM (SELECT *, count(*) OVER (PARTITION BY session_id) AS mains
+          FROM files WHERE is_main AND session_id IN ({sessions})) f
+    ORDER BY f.session_id,
+      CASE WHEN f.mains > 1 THEN (SELECT count(*) FROM records r
+        WHERE r.file_id = f.file_id AND r.is_canonical) END DESC,
+      length(f.file_key) - length(replace(f.file_key, '/', '')), f.file_key
+    """
 
 
 def epoch_ts(index: int) -> datetime | None:

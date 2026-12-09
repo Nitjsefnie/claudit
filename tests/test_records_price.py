@@ -501,7 +501,7 @@ def test_sessions_list_response_is_byte_identical(cost_client):
             "first_event_at": stamp, "last_event_at": stamp,
             "duration_s": 0, "request_count": 3,
             "input_tokens": 301042, "output_tokens": 159,
-            "cache_create_5m_tokens": 100, "cache_create_1h_tokens": 200,
+            "cache_create_5m_tokens": 100, "cache_create_1h_tokens": 200, "cache_create_unsplit_tokens": 207,
             "cache_read_tokens": 2013, "cost_usd": _EP_TOTAL_COST,
             "models": {SEED_MODEL: 3}, "limit_hits": 0,
         }],
@@ -658,12 +658,12 @@ def test_session_detail_response_is_byte_identical(cost_client):
         "first_event_at": stamp, "last_event_at": stamp,
         "duration_s": 0, "request_count": 3,
         "input_tokens": 301042, "output_tokens": 159,
-        "cache_create_5m_tokens": 100, "cache_create_1h_tokens": 200,
+        "cache_create_5m_tokens": 100, "cache_create_1h_tokens": 200, "cache_create_unsplit_tokens": 207,
         "cache_read_tokens": 2013, "cost_usd": _EP_TOTAL_COST,
         "models": {SEED_MODEL: 3}, "limit_hits": 0,
         "r2_key": _EP_FILE, "ctx_trace": [],
         # tps = write tokens / max(duration, 1).
-        "burn": {"tps": 301342.0, "model": SEED_MODEL,
+        "burn": {"tps": 301549.0, "model": SEED_MODEL,
                  "hit_5h_limit": False},
     }
     resp = cost_client.get(f"/api/sessions/{_EP_SESSION}")

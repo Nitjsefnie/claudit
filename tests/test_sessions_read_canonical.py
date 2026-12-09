@@ -23,15 +23,22 @@ cannot see):
 """
 from __future__ import annotations
 
+import json
+import os
 import re
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import psycopg
 
 # Importing the fixture function registers it in this module under its
 # @pytest.fixture(name="app_with_data") name (test_api_token_types.py
 # precedent). These tests are read-only, so they can share the
 # module-scoped client.
-from test_api import _app_with_data_fixture  # noqa: F401  pylint: disable=unused-import
-from tests import mini_mirror
+from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
+from backend import api_ctx_growth, db
+from tests import dims_seed, mini_mirror
 
 ROOT = Path(__file__).resolve().parents[1]
 SESSIONS = ROOT / "backend" / "api_sessions.py"
@@ -99,30 +106,84 @@ def test_detail_keeps_fully_canonical_sessions_unchanged(app_with_data):
     pre-filter numbers: the canonical condition must not disturb the
     normal aggregation path. (That a main file with NO canonical
     records still keeps its detail row is pinned separately by
-    test_detail_returns_zeroed_row_for_non_canonical_main_file.)"""
+    test_detail_totals_equal_the_list_item.)"""
     body = app_with_data.get("/api/sessions/sess-A").json()
     assert body["request_count"] == 1
     assert body["input_tokens"] == 100
     assert body["output_tokens"] == 200
 
 
-def test_detail_returns_zeroed_row_for_non_canonical_main_file(app_with_data):
-    """sess-C's main file holds only the non-canonical copy of
-    shared-uuid-1 (the canonical winner lives in the agent-aaaa.jsonl
-    sidecar, which the detail endpoint -- main-file-only -- does not
-    read). This pins the deliberate placement of the canonical condition
-    in the LEFT JOIN's ON clause: the file row survives with zeroed
-    aggregates -- request_count included (COUNT(*) over the
-    LEFT JOIN counted the one NULL-extended row the empty canonical
-    population still produces). WHERE-clause placement would drop the
-    row instead and answer 404 for an existing session."""
-    resp = app_with_data.get("/api/sessions/sess-C")
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["request_count"] == 0
-    assert body["input_tokens"] == 0
-    assert body["output_tokens"] == 0
-    assert body["cache_create_5m_tokens"] == 0
-    assert body["cache_create_1h_tokens"] == 0
-    assert body["cache_read_tokens"] == 0
-    assert body["models"] == {}
+# (key, session, canonical, age in days, last context input), losers first
+# so an unordered LIMIT 1 meets them first.
+_MAINS = [
+    ("claude/aa/p/s1.jsonl", "s1", False, 0, 111),
+    ("claude/zz/x/p/s1.jsonl", "s1", True, 60, 222),
+    ("claude/sessions/p/t2/rollouts/r1/wire.jsonl", "t2", True, 0, 333),
+    ("claude/sessions/p/t2/wire.jsonl", "t2", True, 0, 444),
+    ("claude/m2/p/s3.jsonl", "s3", True, 0, 555),
+    ("claude/m1/p/s3.jsonl", "s3", True, 0, 666),
+    ("claude/p/s0.jsonl", "s0", False, 0, 777),
+]
+# Most canonical records, then the shallower key, then the lower key.
+_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[5], "s0": _MAINS[6]}
+
+
+def _seed_mains(now: datetime) -> None:
+    """One record, a transcript and a sidecar per main file, naming its key."""
+    root = Path(os.environ["CLAUDIT_R2_ENDPOINT"].removeprefix("file://"))
+    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn:
+        dims_seed.seed_project(conn, "projP")
+        mid = dims_seed.dim_id(conn, "dim_model", "probe-model")
+        for n, (key, sid, canonical, age, ctx) in enumerate(_MAINS):
+            (root / key).parent.joinpath("data").mkdir(parents=True)
+            (root / key).write_text(json.dumps({"key": key}) + "\n")
+            (root / key).parent.joinpath("data", "x.txt").write_text(key)
+            conn.execute(
+                "INSERT INTO files (file_key, project_id, session_id, is_main, r2_etag, r2_size_bytes, r2_last_modified, "
+                "parsed_at, parser_version, ctx_ts, ctx_line, ctx_input, ctx_output) VALUES (%s, 'projP', %s, TRUE, %s, 1, %s, "
+                "now(), 'test', ARRAY[%s], '{1}', ARRAY[%s]::int[], '{1}')", (key, sid, key, now - timedelta(days=age), now, ctx))
+            fid = dims_seed.file_id(conn, key)
+            conn.execute(
+                "INSERT INTO records (file_id, line_num, fallback, ts, model_id, fresh_tokens, output_tokens, "
+                "cache_creation_tokens, eph5_tokens, eph1h_tokens, is_canonical) "
+                "VALUES (%s, 1, %s, %s, %s, 10, 5, 1000, 100, 200, %s)", (fid, f"probe-{n}", now, mid, canonical))
+            conn.execute("INSERT INTO records_price (file_id, line_num, cost_usd) VALUES (%s, 1, 0.01)", (fid,))
+        conn.commit()
+
+
+def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data):
+    """Transcript, sidecar, context growth, detail and ctx_end_rows (over
+    every main file, in range or not) pick one file."""
+    now = datetime.now(timezone.utc)
+    _seed_mains(now)
+    with db.viz_conn() as c:
+        ends = api_ctx_growth.ctx_end_rows(c, now - timedelta(days=30))
+    get = app_with_fresh_data.get
+    for sid, (key, _sid, _canonical, _age, ctx) in _WINNERS.items():
+        public = key.removeprefix("claude/")
+        assert json.loads(get(f"/api/sessions/{sid}/transcript").text) == {"key": key}
+        assert get(f"/api/sessions/{sid}/sidecar", params={"path": "data/x.txt"}).text == key
+        growth = get(f"/api/context-growth/session/{sid}").json()
+        assert (growth["file_key"], growth["final_ctx"]) == (public, ctx)
+        detail = get(f"/api/sessions/{sid}").json()
+        assert (detail["r2_key"], [p["ctx"] for p in detail["ctx_trace"]]) == (public, [ctx])
+        assert ends[sid] == ctx, sid
+
+
+def test_detail_totals_equal_the_list_item(app_with_fresh_data):
+    """Detail totals are the list's (every file, canonical records), unsplit
+    cache writes included and in burn."""
+    _seed_mains(datetime.now(timezone.utc))
+    get = app_with_fresh_data.get
+    items = {i["session_id"]: i for i in get("/api/sessions?limit=500").json()["items"]}
+    assert {"sess-C", "s1", "t2", "s3"} <= set(items)
+    for sid, item in items.items():
+        body = get(f"/api/sessions/{sid}").json()
+        assert {k: body[k] for k in item} == item, sid
+        assert body["burn"]["model"] == min(item["models"].items(), key=lambda kv: (-kv[1], kv[0]), default=("",))[0], sid
+    assert (items["s1"]["cache_create_unsplit_tokens"], items["t2"]["cache_create_unsplit_tokens"]) == (700, 1400)
+    assert get("/api/sessions/s1").json()["burn"]["tps"] == 10 + 100 + 200 + 700
+    # A main file with no canonical record keeps a zeroed detail, never a 404.
+    zero = get("/api/sessions/s0")
+    assert zero.status_code == 200 and zero.json()["models"] == {}
+    assert not any(zero.json()[k] for k in items["s1"] if k.endswith(("_count", "_tokens", "_usd")))
