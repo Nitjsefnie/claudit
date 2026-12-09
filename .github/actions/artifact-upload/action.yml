@@ -20,6 +20,7 @@ inputs:
 # Three attempts, 5 s then 10 s apart: scripts/ci/retry.sh's bounds. A retry
 # overwrites, since a finalize answered by a lost connection can leave the
 # finished artifact behind; the service keeps one artifact per name per run.
+# A name must be unique in its run: a retry deletes any namesake.
 runs:
   using: composite
   steps:
