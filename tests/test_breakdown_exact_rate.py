@@ -387,3 +387,23 @@ def test_breakdown_keeps_search_cost_separate_from_token_buckets():
     assert got["input"] == pytest.approx(2.0)
     assert got["searches"] == pytest.approx(3 * 0.0137)
     assert got["sum"] == pytest.approx(2.0 + 3 * 0.0137)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_cache_create_panel_draws_for_any_cache_write_and_ttl_only_for_a_split():
+    rows = {"cache_unsplit_tokens": [True, False], "cache_5m_tokens": [True, True],
+            "cache_1h_tokens": [True, True], "input_tokens": [False, False]}
+    got = _node(f"""
+      const out = {{}};
+      for (const field of {json.dumps(list(rows))}) {{
+        const body = {{bucket_s: 3600, sessions: [], token_types: [field],
+          hourly: [{{hour: '2026-09-20T12:00:00Z', model: 'm', [field]: 9}}]}};
+        const {{token_types: _, ...bare}} = body;
+        out[field] = [body, bare].map(b => backendDashToShape(b)).map(s => {{
+          const p = window.tokenPanels(s.events, s.tokenTypes);
+          return [s.tokenTypes, p.cacheCreate, p.cacheTtl];
+        }});
+      }}
+      console.log(JSON.stringify(out));
+    """)
+    assert got == {f: [[[f], *want], [None, *want]] for f, want in rows.items()}

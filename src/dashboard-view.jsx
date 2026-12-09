@@ -278,7 +278,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
         </div>
       )}
 
-      {window.featureOn('cache_ttl') && panels.cacheCreate && (
+      {window.featureOn('cache_ttl') && panels.cacheTtl && (
       <div className="dash-ttl">
         <window.CacheTTLPanel events={events} range={range} binMs={binMs} />
       </div>

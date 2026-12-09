@@ -5,14 +5,15 @@
   // `token_types`, so mirror that when it is present rather than
   // second-guessing it; the synthetic preview has no such list, so fall
   // back to summing the events.
-  // Cache Create plots 5m + 1h + unsplit writes; it shares the TTL panel's
-  // gate, so only a TTL half (cache_5m, cache_1h) draws it.
   function tokenPanels(events, tokenTypes) {
     const live = tokenTypes
       ? new Set(tokenTypes)
-      : new Set(['input_tokens', 'output_tokens', 'thinking_tokens',
-                 'cache_5m_tokens', 'cache_1h_tokens', 'cache_read_tokens']
+      : new Set(['input_tokens', 'output_tokens', 'thinking_tokens', 'cache_5m_tokens',
+                 'cache_1h_tokens', 'cache_unsplit_tokens', 'cache_read_tokens']
         .filter(f => {
+          if (f === 'cache_unsplit_tokens') {
+            return events.some(e => (e.cache_create || 0) - (e.ephemeral_5m || 0) - (e.ephemeral_1h || 0) > 0);
+          }
           const key = { input_tokens: 'input_tokens', output_tokens: 'output_tokens',
                         thinking_tokens: 'thinking_tokens',
                         cache_5m_tokens: 'ephemeral_5m', cache_1h_tokens: 'ephemeral_1h',
@@ -25,7 +26,9 @@
       // Subset of output: its own panel, never part of `any` arithmetic
       // beyond deciding whether to draw it.
       thinking: live.has('thinking_tokens'),
-      cacheCreate: live.has('cache_5m_tokens') || live.has('cache_1h_tokens'),
+      cacheCreate: ['cache_5m_tokens', 'cache_1h_tokens', 'cache_unsplit_tokens'].some(f => live.has(f)),
+      // CacheTTLPanel plots only the 5m/1h halves, so unsplit writes stay off it.
+      cacheTtl: live.has('cache_5m_tokens') || live.has('cache_1h_tokens'),
       cacheRead: live.has('cache_read_tokens'),
       any: live.size > 0,
     };
