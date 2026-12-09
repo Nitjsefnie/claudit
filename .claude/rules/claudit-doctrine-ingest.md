@@ -117,10 +117,11 @@ then lowest `file_key`); a summary or distribution counting sessions
 reads `api_common.counted_files`, under which a session with several
 main files counts one file per copy (`api_common.copy_sql`: its main
 files are one copy, any other file is its key below the session
-directory), so a session stored whole in two buckets counts its prompts,
-turns and context sizes once. The planned `codex+kimi` pairing needs no
-handling; the same session id in two buckets with a uuid-less format
-(kimi-code, legacy Kimi) double-counts its records at session level.
+directory, less an `.xz` suffix), so a session stored whole in two
+buckets counts its prompts, turns and context sizes once. The planned
+`codex+kimi` pairing needs no handling; the same session id in two
+buckets with a uuid-less format (kimi-code, legacy Kimi) double-counts
+its records at session level.
 
 One lane session shape is not data: a lane session named
 exactly `test` — `sessions/<project>/test/…`, subagents included — is

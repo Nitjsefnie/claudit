@@ -121,7 +121,7 @@ _MAINS = [
     ("claude/u/x/p/u5.jsonl", "u5", False, 0, 80, "probe-zeta"),
     ("claude/uuuu/p/u5.jsonl", "u5", False, 0, 90, "probe-zeta"),
     ("claude/p/w6/w6.jsonl", "w6", True, 0, 41, "probe-zeta"), ("mirror/q/w6/w6.jsonl", "w6", False, 0, 42, "probe-zeta"),
-    ("claude/p/w6/subagents/agent-w6.jsonl", "w6", False, 0, 43, "probe-zeta"), ("mirror/q/w6/subagents/agent-w6.jsonl", "w6", True, 0, 44, "probe-zeta"),
+    ("claude/p/w6/subagents/agent-w6.jsonl", "w6", False, 0, 43, "probe-zeta"), ("mirror/q/w6/subagents/agent-w6.jsonl.xz", "w6", True, 0, 44, "probe-zeta"),
 ]
 # Most canonical records, fewest '/' (u5: not length), lowest key.
 _WINNERS = {"s1": _MAINS[1], "t2": _MAINS[4], "s3": _MAINS[7], "s0": _MAINS[8], "e2": _MAINS[11], "u5": _MAINS[19], "w6": _MAINS[20]}

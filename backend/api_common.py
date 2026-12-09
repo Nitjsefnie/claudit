@@ -47,9 +47,9 @@ def unsplit_cache_sql(alias: str) -> str:
 
 def copy_sql(alias: LiteralString) -> LiteralString:
     """'' for a main file, else its key below the key_layout session
-    directory: one value in every bucket."""
+    directory, sans .xz: one value in every bucket."""
     return (f"CASE WHEN {alias}.is_main THEN '' ELSE "
-            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/', '') END")
+            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/|[.]xz$', '', 'g') END")
 
 
 def main_file_sql(columns: LiteralString, sessions: LiteralString, files: LiteralString = "f.is_main") -> LiteralString:
@@ -74,7 +74,7 @@ class CountedFiles(NamedTuple):
 def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:
     """In-range files, but a session with several main files counts one
     per copy_sql with a file in range: main_file_sql's, wherever it is.
-    JIT is off for main_file_sql, which bills its subplan per row."""
+    JIT is off for main_file_sql: it bills its subplan per row."""
     in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
     scope = [since, *([project] if project else [])]
     files = c.execute(f"""
@@ -331,7 +331,7 @@ def fold_per_model_provider(
 
 
 # Activity-heatmap timezone, bound as a SQL parameter; Postgres tzdata
-# makes AT TIME ZONE fully DST-aware (CET/CEST transitions).
+# makes AT TIME ZONE DST-aware (CET/CEST transitions).
 HEATMAP_TZ = "Europe/Prague"
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
