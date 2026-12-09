@@ -112,13 +112,11 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             src["roll_args"],
         ).fetchall()
 
-    counted = None
-    if any(flags.CONFIG.features[k] for k in ("summary", "burn_rate", "rate_limits")):
-        with ph.step("counted_files"):
-            counted = counted_files(c, *src["file_args"])
+    with ph.step("counted_files"):
+        counted = counted_files(c, *src["file_args"])
 
     file_counts_row = None
-    if flags.CONFIG.features["summary"] and counted:
+    if flags.CONFIG.features["summary"]:
         file_counts_row = ph.execute(
             "file_counts", c, f"""
             -- The two EXISTS predicates were correlated subqueries evaluated once per file row (four of them, ~9.2k files); LEFT JOIN the sets instead.
@@ -205,15 +203,15 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             src["roll_args"],
         ).fetchall()
 
-    # Per-session context-at-end for the session fold below needs only
-    # each session's last turn, not the per-file trace SQL the panel runs
-    # through /api/context-growth/traces itself.
+    # The session fold's context-at-end needs only each session's last
+    # turn, not the per-file trace SQL the panel runs on its own via
+    # /api/context-growth/traces.
     with ph.step("ctx_end"):
         ctx_end = (api_ctx_growth.ctx_end_rows(c, counted)
-                   if flags.CONFIG.features["burn_rate"] and counted else {})
+                   if flags.CONFIG.features["burn_rate"] else {})
 
     rl_rows = []
-    if flags.CONFIG.features["rate_limits"] and counted:
+    if flags.CONFIG.features["rate_limits"]:
         rl_rows = ph.execute(
             "rate_limit_hits", c, f"""
             SELECT f.session_id, hit
