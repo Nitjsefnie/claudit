@@ -400,10 +400,7 @@ class TestNodeDrivenLaneParsers:
             "above": True,
             "below": False,
             "nonmember": None,
-            "fallbackFactors": [
-                pricing.LONG_CONTEXT_INPUT_MULT,
-                pricing.LONG_CONTEXT_OUTPUT_MULT,
-            ],
+            "fallbackFactors": [*[pricing.LONG_CONTEXT_INPUT_MULT] * 4, pricing.LONG_CONTEXT_OUTPUT_MULT],
         }
 
     def test_browser_codex_lane_decides_on_the_model_threshold(self):

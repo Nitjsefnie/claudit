@@ -156,7 +156,8 @@ def test_ingest_persists_the_long_context_flag(codex_app):
         rollup_row = c.execute("SELECT long_context FROM usage_rollup").fetchone()
     assert row is not None and rollup_row is not None
     assert row[0] is True
-    assert (row[1], row[2]) == pricing.long_context_factors("gpt-5.6-sol", 300_000)
+    factors = pricing.long_context_factors("gpt-5.6-sol", 300_000)
+    assert (row[1], row[2]) == (factors.fresh, factors.output)
     assert rollup_row[0] is True, (
         "the rollup grain must carry the flag or the hourly breakdown "
         "cannot price it"

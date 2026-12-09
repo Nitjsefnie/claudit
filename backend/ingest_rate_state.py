@@ -103,13 +103,12 @@ def record_updates(row: RateRow) -> dict:
         ),
         res=res,
     )
-    input_mult, output_mult = (pricing.long_context_factors(row.model, window)
-                               if long_context else (None, None))
+    factors = pricing.long_context_factors(row.model, window) if long_context else None
     return {
         "cost_usd": round(cost, 6),
         "long_context": long_context,
-        "long_context_input_mult": input_mult,
-        "long_context_output_mult": output_mult,
+        "long_context_input_mult": factors.fresh if factors else None,
+        "long_context_output_mult": factors.output if factors else None,
         # Search fees are priced into cost_usd from search counts; no note-derived request fee is kept.
         "request_fee_usd": None,
         "pricing_version": constants.PRICING_VERSION,

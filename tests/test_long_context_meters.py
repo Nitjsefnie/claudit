@@ -70,7 +70,7 @@ def test_meter_flag_decides_per_model(monkeypatch):
 
 
 def _claude_line(model: str, in_tokens: int, eph5: int = 0, create: int = 0,
-                 read: int = 0) -> bytes:
+                 read: int = 0, eph1h: int = 0) -> bytes:
     return b"".join(json.dumps(line).encode() + b"\n" for line in [
         {"type": "user", "timestamp": "2026-06-01T12:00:00Z", "uuid": "u1",
          "message": {"role": "user", "content": "hi"}},
@@ -81,7 +81,7 @@ def _claude_line(model: str, in_tokens: int, eph5: int = 0, create: int = 0,
                      "usage": {"input_tokens": in_tokens,
                                "cache_creation_input_tokens": create,
                                "cache_read_input_tokens": read,
-                               "cache_creation": {"ephemeral_5m_input_tokens": eph5},
+                               "cache_creation": {"ephemeral_5m_input_tokens": eph5, "ephemeral_1h_input_tokens": eph1h},
                                "output_tokens": 500}}},
     ])
 
@@ -224,3 +224,36 @@ def test_a_record_prices_at_the_band_its_window_falls_in(monkeypatch, window, fa
             for out in (claude, codex)] == [
                 (billed, _band_cost(500, factors, fresh, create + 1, read)),
                 (billed, _band_cost(1_000, factors, window))]
+
+
+# One band without components, one with every component distinct, one
+# with a single component and no input factor of its own.
+COMPONENT_METERS = {MEMBER: [
+    {"threshold": THRESHOLD, "input_mult": 5.0, "output_mult": 5.0},
+    {"threshold": 400_000, "input_mult": 2.5, "output_mult": 6.5,
+     "create_5m_mult": 3.5, "create_1h_mult": 4.5, "read_mult": 5.5},
+    {"threshold": 800_000, "create_1h_mult": 9.0}]}
+IN, OUT = pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT
+
+
+@pytest.mark.parametrize("window,factors,components", [
+    (THRESHOLD + 1, (5.0,) * 5, (None,) * 3),
+    (400_001, (2.5, 3.5, 4.5, 5.5, 6.5), (3.5, 4.5, 5.5)),
+    (800_001, (IN, IN, 9.0, IN, OUT), (None, 9.0, None)),
+], ids=["no-components", "every-component", "one-component"])
+def test_each_cost_component_prices_at_its_band_factor(monkeypatch, window, factors, components):
+    """An absent component is the band's input factor, so a band without
+    components prices each term exactly as one input factor did."""
+    _install_tables(monkeypatch)
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", COMPONENT_METERS)
+    adjustments = pricing.CostAdjustments(long_context=True, meter_window=window)
+    for tokens, rate, factor in (
+            ("fresh", "fresh", factors[0]), ("eph5", "create_5m", factors[1]),
+            ("eph1h", "create_1h", factors[2]), ("unsplit_create", "create_1h", factors[2]),
+            ("read", "read", factors[3]), ("output", "output", factors[4])):
+        n = {name: 1_000_003 if name == tokens else 0 for name in ("fresh", "output", "eph5", "eph1h", "unsplit_create", "read")}
+        assert pricing.compute_cost(MEMBER, fresh=n["fresh"], output=n["output"], eph5=n["eph5"], eph1h=n["eph1h"],
+                                    unsplit_create=n["unsplit_create"], read=n["read"], adjustments=adjustments) == (
+            1_000_003 * RATES[rate] * factor / 1_000_000), tokens
+    assert (pricing.long_context_factors(MEMBER, window),
+            pricing.long_context_components(MEMBER, window)) == (factors, components)

@@ -444,8 +444,8 @@ window.computeSessionStats = function (events, meta) {
     const unsplit = Math.max(0, cc - eph5 - eph1h);
     // The model's long-context factors apply to the whole record; lanes
     // set m.long_context at parse time and the inspector must match the DB.
-    const [lcIn, lcOut] = m.long_context
-      ? window.longContextFactorsFor(m.model || '', f + cc + cr) : [1.0, 1.0];
+    const [lcIn, lc5m, lc1h, lcRead, lcOut] = m.long_context
+      ? window.longContextFactorsFor(m.model || '', f + cc + cr) : [1.0, 1.0, 1.0, 1.0, 1.0];
     // pricing.compute_cost's operation order, term for term — same
     // multiplies, same per-term division — plus the explicit web-search
     // rate times this record's request count, exactly as
@@ -455,9 +455,9 @@ window.computeSessionStats = function (events, meta) {
     // stored value, not a lookalike.
     stats.cost += round6HalfEven(
       f * r.rates.fresh * lcIn / 1_000_000
-      + eph5 * r.rates.c5 * lcIn / 1_000_000
-      + (eph1h + unsplit) * r.rates.c1h * lcIn / 1_000_000
-      + cr * r.rates.read * lcIn / 1_000_000
+      + eph5 * r.rates.c5 * lc5m / 1_000_000
+      + (eph1h + unsplit) * r.rates.c1h * lc1h / 1_000_000
+      + cr * r.rates.read * lcRead / 1_000_000
       + o * r.rates.out * lcOut / 1_000_000
       + searches * (r.rates.search || 0)
     );

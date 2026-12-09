@@ -265,8 +265,9 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                 "is_replay", "generation_s", "output_tokens_per_s")})
             factors = (pricing.long_context_factors(rec["model"], (
                 rec["fresh_tokens"] + rec["cache_creation_tokens"]
-                + rec["cache_read_tokens"])) if rec.get("long_context") else (None, None))
-            rec["long_context_input_mult"], rec["long_context_output_mult"] = factors
+                + rec["cache_read_tokens"])) if rec.get("long_context") else None)
+            rec["long_context_input_mult"], rec["long_context_output_mult"] = (
+                (factors.fresh, factors.output) if factors else (None, None))
             for column in _RECORD_INT4:
                 rec[column] = _int4(rec[column], f"records.{column}")
             # The parser emits flag names; storage uses an INT4 mask. Disabled
