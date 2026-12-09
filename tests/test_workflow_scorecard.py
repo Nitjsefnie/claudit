@@ -10,6 +10,7 @@ from pathlib import Path
 
 import yaml
 from tests.ci_script import load_ci_script
+from tests.workflow_checks import truth
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -310,7 +311,7 @@ def test_no_step_is_conditional():
     skip scanning/publication, and fork/ref admission belongs on the job."""
     job = next(iter((_load_workflow(SCORECARD).get("jobs") or {}).values()))
     steps = [step or {} for step in job.get("steps") or []]
-    retry = [before.get("continue-on-error") == "true" and step.get("if") == f"steps.{before.get('id')}.outcome == 'failure'"
+    retry = [truth(before.get("continue-on-error")) and step.get("if") == f"steps.{before.get('id')}.outcome == 'failure'"
              and all(str(each.get("uses")).startswith("actions/upload-artifact@") for each in (before, step))
              for before, step in zip([{}] + steps, steps)]
     skipped = [step.get("name") or step.get("uses") for step, retried in zip(steps, retry)
@@ -319,7 +320,7 @@ def test_no_step_is_conditional():
         "these steps can be skipped, so the run reports green without "
         f"producing or uploading what it exists to produce: {skipped}"
     )
-    assert all(nxt for step, nxt in zip(steps, retry[1:] + [False]) if step.get("continue-on-error") == "true"), (
+    assert all(nxt for step, nxt in zip(steps, retry[1:] + [False]) if truth(step.get("continue-on-error")) is not False), (
         "a continue-on-error step has no retry after it, so the job goes green when it fails")
 
 

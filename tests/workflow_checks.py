@@ -177,6 +177,45 @@ def assert_shards_exec_pytest(job: dict, tmp_path: Path, options: list[str]) -> 
     assert code == 0 and [_cpu_counters(line) for line in stdout.splitlines()] == [True], (code, stdout)
 
 
+LOCAL_REFS = ("./", "$/")
+_FAILED = re.compile(r"steps\.([A-Za-z_][\w-]*)\.outcome\s*==\s*'failure'", re.I)
+
+
+def unwrapped(value: str | None) -> str:
+    """Trimmed, out of a `${{ }}` around all of it: an `if:` or a flag means the same either way."""
+    text = (value or "").strip()
+    return text[3:-2].strip() if text.startswith("${{") and text.endswith("}}") else text
+
+
+def truth(value: str | None) -> bool | None:
+    """A boolean key by meaning: True, False (absent or empty too), None for an expression."""
+    return {"true": True, "false": False, "": False}.get(unwrapped(value).lower())
+
+
+def action_name(step: dict) -> str:
+    name = step.get("uses", "").partition("@")[0]
+    return name if name.startswith(LOCAL_REFS) else name.lower()
+
+
+def retry_chain_breaks(steps: list[dict], action: str, waits: bool, overwrites: bool) -> list[str]:
+    """The rules three attempts of `action` in a step list break, each retry gated on the one before failing."""
+    at = [index for index, step in enumerate(steps) if action_name(step) == action]
+    if len(at) != 3:
+        return [f"{len(at)} attempts of {action}, not 3"]
+    reasons = []
+    for attempt, (before, index) in enumerate(zip([None] + at, at)):
+        step, gate = steps[index], _FAILED.fullmatch(unwrapped(steps[index].get("if")))
+        holds = {"continue-on-error true on attempts 1-2, false on 3": truth(step.get("continue-on-error")) is (attempt < 2),
+                 "no `if:` on attempt 1, then `steps.<the attempt before's id>.outcome == 'failure'`":
+                 bool(gate) and gate[1] == steps[before].get("id") if before is not None else not unwrapped(step.get("if")),
+                 "overwrite true on retries alone": not overwrites or truth((step.get("with") or {}).get("overwrite")) is (attempt > 0),
+                 "a `sleep N` under the retry's `if:` before each retry": not waits or before is None or any(
+                     re.fullmatch(r"sleep [1-9][0-9]*", (wait.get("run") or "").strip())
+                     and unwrapped(wait.get("if")) == unwrapped(step.get("if")) for wait in steps[before + 1:index])}
+        reasons += [f"attempt {attempt + 1} of {action} breaks: {rule}" for rule, held in holds.items() if not held]
+    return reasons
+
+
 def is_checkout(step: dict) -> bool:
     """Whether the step runs actions/checkout."""
     return step.get("uses", "").partition("@")[0] == "actions/checkout"
