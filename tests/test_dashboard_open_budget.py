@@ -178,8 +178,7 @@ def test_dashboard_payload_stays_within_budget(app_with_fresh_data):
     r = app_with_fresh_data.get("/api/dashboard?range=all")
     assert r.status_code == 200
     body = r.content
-    assert b'"turns"' not in body, (
-        "the dashboard payload carries per-file ctx turns again")
+    assert b'"turns"' not in body, ("the dashboard payload carries per-file ctx turns again")
     assert len(body) < _PAYLOAD_BUDGET_BYTES, (
         f"dashboard payload is {len(body)} bytes, over the "
         f"{_PAYLOAD_BUDGET_BYTES}-byte budget")
@@ -233,8 +232,7 @@ def test_ctx_at_end_is_the_last_turn_not_the_first(app_with_fresh_data):
     assert entries[sid]["ctx_at_end"] == 333, (
         "ctx_at_end is not the LAST ctx turn's input (333); the jsonb "
         "projection may have become `-> 0`")
-    assert entries[sid]["ctx_at_end"] != 11, (
-        "ctx_at_end reported the FIRST ctx turn's input")
+    assert entries[sid]["ctx_at_end"] != 11, ("ctx_at_end reported the FIRST ctx turn's input")
 
 
 def _strip_comments(src: str) -> str:
