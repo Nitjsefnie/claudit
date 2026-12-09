@@ -18,8 +18,7 @@ from tests.test_ingest import _fresh_db_fixture  # pylint: disable=unused-import
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
 
 
-@pytest.mark.parametrize("name", [
-    "codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
+@pytest.mark.parametrize("name", ["codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
 def test_lane_prompt_ts_matches_prompt_count(name):
     """The lane parsers emit prompt_ts with one entry per counted prompt
     (== the source of files.prompt_count), a real isoformat timestamp or
@@ -46,8 +45,7 @@ def _app_with_prompt_range_data_fixture(monkeypatch):
     new_ts = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def _user(uid, ts, text):
-        line = {"type": "user", "uuid": uid,
-                "message": {"role": "user", "content": text}}
+        line = {"type": "user", "uuid": uid, "message": {"role": "user", "content": text}}
         if ts is not None:
             line["timestamp"] = ts
         return json.dumps(line)
@@ -78,10 +76,7 @@ def _app_with_prompt_range_data_fixture(monkeypatch):
         _user("ra-u3", None, "unstamped prompt"),
     ])
     # sess-RB: entirely inside the range.
-    _write("claude/projA/sess-RB/sess-RB.jsonl", [
-        _user("rb-u1", new_ts, "b prompt"),
-        _reply("rb-a1", "rb-r1", new_ts),
-    ])
+    _write("claude/projA/sess-RB/sess-RB.jsonl", [_user("rb-u1", new_ts, "b prompt"), _reply("rb-a1", "rb-r1", new_ts)])
 
     db.reset_viz_pool()
 
@@ -97,21 +92,18 @@ def _app_with_prompt_range_data_fixture(monkeypatch):
     scratch_db.drop_database(test_db)
 
 
-def test_dashboard_counts_prompts_and_turns_by_own_timestamp(
-        app_with_prompt_range_data):
+def test_dashboard_counts_prompts_and_turns_by_own_timestamp(app_with_prompt_range_data):
     """The range's prompts/turns count per own timestamp, not whole
     files' totals. sess-RA was modified now but carries a prompt and a
     turn dated 45 days ago; a 30d view must not count those, while its
     unstamped prompt still counts (an unstamped ts cannot prove out of
     range). Over the all-range the totals stay exactly the whole-file
     SUMs."""
-    body_30d = app_with_prompt_range_data.get(
-        "/api/dashboard?range=30d&fresh=1").json()
+    body_30d = app_with_prompt_range_data.get("/api/dashboard?range=30d&fresh=1").json()
     assert body_30d["total_prompts"] == 3  # RA: new + unstamped; RB: 1
     assert body_30d["total_turns"] == 2    # RA: 1 in-range; RB: 1
 
-    body_all = app_with_prompt_range_data.get(
-        "/api/dashboard?range=3650d&fresh=1").json()
+    body_all = app_with_prompt_range_data.get("/api/dashboard?range=3650d&fresh=1").json()
     assert body_all["total_prompts"] == 4  # == the old SUM(prompt_count)
     assert body_all["total_turns"] == 3    # == the old SUM(turn_count)
 
@@ -178,8 +170,7 @@ def _seed_old_timelines(conn):
             (f"claude/timeline-project/{sid}/{sid}.jsonl", sid,
              _TIMELINE_NOW, _TIMELINE_NOW, dims_seed.Jsonb(turns),
              dims_seed.Jsonb(prompts), len(turns), len(prompts)))
-    dims_seed.seed_usage_rollup(conn, "timeline-project", "timeline",
-                                _TIMELINE_NOW, model="timeline-model")
+    dims_seed.seed_usage_rollup(conn, "timeline-project", "timeline", _TIMELINE_NOW, model="timeline-model")
     conn.commit()
 
 
@@ -210,8 +201,7 @@ def _seed_distinguishable_timelines(conn):
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (fid, idx, f"parity-{idx}", _TIMELINE_NOW + timedelta(seconds=idx * 30),
              mid, 11 * idx, 13 * idx, 17 * idx, 19 * idx, 23 * idx))
-        conn.execute("INSERT INTO records_price (file_id, line_num) VALUES (%s, %s)",
-                     (fid, idx))
+        conn.execute("INSERT INTO records_price (file_id, line_num) VALUES (%s, %s)", (fid, idx))
     conn.commit()
 
 
@@ -317,10 +307,8 @@ def test_persist_refuses_non_derivable_ctx_turns(fresh_db, field):
     """Dropping a non-derived idx/delta must not silently change a trace."""
     turns = [dict(t) for t in _TIMELINE_TURNS]
     turns[1][field] += 1
-    parsed = {"ctx_turns": turns, "turn_count": 3, "prompt_count": 0,
-              "records": [], "tool_uses": []}
-    obj = r2.R2Object("claude/timeline-project/timeline/timeline.jsonl",
-                      "e", 1, _TIMELINE_NOW)
+    parsed = {"ctx_turns": turns, "turn_count": 3, "prompt_count": 0, "records": [], "tool_uses": []}
+    obj = r2.R2Object("claude/timeline-project/timeline/timeline.jsonl", "e", 1, _TIMELINE_NOW)
     proj = {"project_id": "timeline-project", "display_name": "timeline-project",
             "first_seen_at": _TIMELINE_NOW, "last_seen_at": _TIMELINE_NOW}
     with pytest.raises(ValueError, match="ctx turn.*idx/delta"):

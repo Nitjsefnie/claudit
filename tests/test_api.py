@@ -30,8 +30,7 @@ def _load_plot_db_module(monkeypatch, request):
     present_before = set(sys.modules).intersection(helper_names)
     for name in helper_names:
         if name not in present_before:
-            request.addfinalizer(
-                lambda name=name: sys.modules.pop(name, None))
+            request.addfinalizer(lambda name=name: sys.modules.pop(name, None))
         monkeypatch.delitem(sys.modules, name, raising=False)
     monkeypatch.syspath_prepend(str(path.parent))
     spec = importlib.util.spec_from_file_location("ccusage_plot_db", path)
@@ -82,8 +81,7 @@ def test_export_render_error_status(app_with_data, monkeypatch, status, detail):
 def _failing_child_argv(stderr_text: str) -> list[str]:
     """A real subprocess argv that writes `stderr_text` to stderr and
     exits 1 — what the plot child looks like on a missing module."""
-    return [sys.executable, "-c",
-            f"import sys; sys.stderr.write({stderr_text!r}); sys.exit(1)"]
+    return [sys.executable, "-c", f"import sys; sys.stderr.write({stderr_text!r}); sys.exit(1)"]
 
 
 @pytest.mark.parametrize("stderr_text", [
@@ -91,9 +89,7 @@ def _failing_child_argv(stderr_text: str) -> list[str]:
     "Traceback (most recent call last):\n"
     "ModuleNotFoundError: No module named 'psycopg'",
 ])
-def test_export_missing_module_child_is_503_naming_export_python(
-    app_with_data, tmp_path, stderr_text
-):
+def test_export_missing_module_child_is_503_naming_export_python(app_with_data, tmp_path, stderr_text):
     """A plot child that died of ModuleNotFoundError means the CLAUDIT_EXPORT_PYTHON
     interpreter lacks matplotlib or psycopg — answer 503 naming the knob,
     not an opaque 500."""
@@ -105,18 +101,13 @@ def test_export_missing_module_child_is_503_naming_export_python(
     assert "CLAUDIT_EXPORT_PYTHON" in str(excinfo.value.detail)
 
 
-@pytest.mark.parametrize("rc, stderr_text", [
-    (1, "some other failure"),
-    (2, ""),
-    (4, ""),
-])
+@pytest.mark.parametrize("rc, stderr_text", [(1, "some other failure"), (2, ""), (4, "")])
 def test_export_other_child_failure_stays_500(app_with_data, tmp_path, rc, stderr_text):
     """Any other nonzero exit keeps the plain 500 — only the missing-module
     shape and the no-data exit (3) are classified. rc 2
     (argparse) and rc 4 pin the boundaries on both sides of 3."""
     out_path = str(tmp_path / "out.png")
-    child = [sys.executable, "-c",
-             f"import sys; sys.stderr.write({stderr_text!r}); sys.exit({rc})"]
+    child = [sys.executable, "-c", f"import sys; sys.stderr.write({stderr_text!r}); sys.exit({rc})"]
     with pytest.raises(HTTPException) as excinfo:
         asyncio.run(api_export._render_export(  # pylint: disable=protected-access
             child, out_path))
@@ -162,10 +153,7 @@ def test_plot_db_no_data_exits_distinct_code(monkeypatch, request, app_with_data
     instead of 500 for an empty range/project. A nonexistent
     project filter yields zero events regardless of fixture timestamps."""
     mod = _load_plot_db_module(monkeypatch, request)
-    monkeypatch.setattr(sys, "argv", [
-        "ccusage_plot_db.py", "--all", "--project=does-not-exist",
-        "--output=nothing.png",
-    ])
+    monkeypatch.setattr(sys, "argv", ["ccusage_plot_db.py", "--all", "--project=does-not-exist", "--output=nothing.png"])
     with pytest.raises(SystemExit) as excinfo:
         mod.main()
     assert excinfo.value.code == 3
@@ -284,8 +272,7 @@ def test_cost_by_context_model_filter_subsets(app_with_data, endpoint, rng):
     models = app_with_data.get("/api/models").json()["models"]
     assert models, "fixture has no models"
     top = models[0]["model"]          # rows are {model, n}, not strings
-    one = app_with_data.get(
-        f"{endpoint}?range={rng}&model={top}").json()
+    one = app_with_data.get(f"{endpoint}?range={rng}&model={top}").json()
     assert one["total_cost_usd"] <= allm["total_cost_usd"] + 1e-9
     assert one["total_cost_usd"] > 0
 
@@ -396,9 +383,7 @@ def test_cache_session_total_matches_per_model_sum(app_with_data):
     assert body["session_total"]["cost_total"] == sum_cost
 
 
-def test_cache_session_total_estimated_rate_true_when_any_model_estimated(
-    app_with_data, monkeypatch
-):
+def test_cache_session_total_estimated_rate_true_when_any_model_estimated(app_with_data, monkeypatch):
     """Fixture data carries two real models (claude-opus-4-7 and
     claude-sonnet-4-5), both exact matches normally. Drop one from the rate
     table so it resolves as "default" (estimated) while the other stays
@@ -410,12 +395,8 @@ def test_cache_session_total_estimated_rate_true_when_any_model_estimated(
     # The claude families are tracked vendor rows: un-pricing the model
     # means dropping it from the merged view's other table too, and clearing
     # the memoized match scans.
-    monkeypatch.setattr(pricing, "VENDOR_BARE",
-                        {k: v for k, v in pricing.VENDOR_BARE.items()
-                         if k != "claude-sonnet-4-5"})
-    monkeypatch.setattr(pricing, "VENDOR_HOSTS",
-                        {k: v for k, v in pricing.VENDOR_HOSTS.items()
-                         if k != "claude-sonnet-4-5"})
+    monkeypatch.setattr(pricing, "VENDOR_BARE", {k: v for k, v in pricing.VENDOR_BARE.items() if k != "claude-sonnet-4-5"})
+    monkeypatch.setattr(pricing, "VENDOR_HOSTS", {k: v for k, v in pricing.VENDOR_HOSTS.items() if k != "claude-sonnet-4-5"})
     monkeypatch.setattr(pricing, "_MATCH_KEY_CACHE", {})
     monkeypatch.setattr(pricing, "_VENDOR_MATCH_CACHE", {})
 
@@ -435,8 +416,7 @@ def test_cache_session_total_estimated_rate_false_when_all_exact(app_with_data):
     claude = [m for m in body["per_model"] if m["model"][:7] == "claude-"]
     assert claude, "fixture produced no Claude per-model rows"
     assert all(m["estimated_rate"] is False for m in claude)
-    assert body["session_total"]["estimated_rate"] is any(
-        m["estimated_rate"] for m in body["per_model"])
+    assert body["session_total"]["estimated_rate"] is any(m["estimated_rate"] for m in body["per_model"])
 
 
 def test_cache_session_total_estimated_rate_false_for_empty_per_model(app_with_data):
@@ -463,16 +443,10 @@ def test_transcript_404(app_with_data):
 
 
 def test_sidecar_path_validation(app_with_data):
-    r = app_with_data.get(
-        "/api/sessions/sess-A/sidecar",
-        params={"path": "data/tool-results/x.txt"},
-    )
+    r = app_with_data.get("/api/sessions/sess-A/sidecar", params={"path": "data/tool-results/x.txt"})
     assert r.status_code == 200
     assert r.text.strip() == "tool output"
-    r2 = app_with_data.get(
-        "/api/sessions/sess-A/sidecar",
-        params={"path": "../../../etc/passwd"},
-    )
+    r2 = app_with_data.get("/api/sessions/sess-A/sidecar", params={"path": "../../../etc/passwd"})
     assert r2.status_code == 400
 
 
@@ -485,10 +459,7 @@ def test_sidecar_path_validation(app_with_data):
 def test_sidecar_path_nul_byte_rejected(app_with_data, path, requires_path_in_detail):
     """A `%00` in `path` must return a 400 naming the bad parameter.
     Validation must catch the null byte before open() can raise a 500."""
-    r = app_with_data.get(
-        "/api/sessions/sess-A/sidecar",
-        params={"path": path},
-    )
+    r = app_with_data.get("/api/sessions/sess-A/sidecar", params={"path": path})
     assert r.status_code == 400
     if requires_path_in_detail:
         assert "path" in r.json()["detail"]
