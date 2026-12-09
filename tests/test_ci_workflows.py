@@ -241,7 +241,7 @@ def _dependabot_dockerfiles() -> list[Path]:
 
 
 def _public_ecr_froms(dockerfiles: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
-    """(FROMs read, those on public ECR or holding a `$` or `\\` that cannot be judged)."""
+    """(FROMs read, those on public ECR or unjudgeable: a `$` or `\\` in it, or no reference at all, reported as `$`)."""
     froms = [(path, next((word for word in words[1:] if not word.startswith("--")), "$"))
              for path in dockerfiles for words in map(str.split, path.read_text(encoding="utf-8").splitlines())
              if words and words[0].upper() == "FROM"]
