@@ -173,7 +173,8 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
         detail = get(f"/api/sessions/{sid}").json()
         assert (detail["r2_key"], [p["ctx"] for p in detail["ctx_trace"]]) == (public, [ctx])
         assert ends[sid] == ctx, sid
-    assert get("/api/sessions/sess-C").json()["r2_key"] == "projB/sess-C/sess-C.jsonl" and get("/api/sessions/x7").status_code == 404
+    assert get("/api/sessions/sess-C").json()["r2_key"] == "projB/sess-C/sess-C.jsonl"
+    assert get("/api/sessions/x7").status_code == 404, "a session with only a subagent file has no main file"
 
 
 def test_detail_totals_equal_the_list_item(app_with_fresh_data):
