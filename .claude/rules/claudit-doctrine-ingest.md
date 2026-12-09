@@ -111,10 +111,11 @@ it (unchanged when the first segment is not a configured bucket). psql
 
 The same object key in two buckets is two files but one project and
 session: rows dedup by uuid where the format has them (Claude, Codex),
-and a read picking one main file per session id picks arbitrarily. The
-planned `codex+kimi` pairing needs no handling; the same session id in
-two buckets with a uuid-less format (kimi-code, legacy Kimi)
-double-counts at session level.
+and a read picking one main file per session id goes through
+`api_common.main_file_sql` (most canonical records, then fewest `/`,
+then lowest `file_key`). The planned `codex+kimi` pairing needs no
+handling; the same session id in two buckets with a uuid-less format
+(kimi-code, legacy Kimi) double-counts at session level.
 
 One lane session shape is not data: a lane session named
 exactly `test` — `sessions/<project>/test/…`, subagents included — is

@@ -352,10 +352,10 @@ _LEGACY_TIMELINE_RESPONSES = [
     (
         '{"session_id":"timeline","project_id":"timeline-project","first_event_at":"2026-06-23T12:00:30+00:00'
         '","last_event_at":"2026-06-23T12:01:00+00:00","duration_s":30,"request_count":2,"input_tokens":33,"o'
-        'utput_tokens":39,"cache_create_5m_tokens":51,"cache_create_1h_tokens":57,"cache_read_tokens":69,"cos'
-        't_usd":0.0,"models":{"synthetic-wire-model":2},"limit_hits":0,"r2_key":"timeline-project/timeline/ti'
-        'meline.jsonl","ctx_trace":[{"t":1777629600,"ctx":250},{"t":1782208800,"ctx":80}],"burn":{"tps":4.7,"'
-        'model":"synthetic-wire-model","hit_5h_limit":false}}'
+        'utput_tokens":39,"cache_create_5m_tokens":51,"cache_create_1h_tokens":57,"cache_create_unsplit_token'
+        's":0,"cache_read_tokens":69,"cost_usd":0.0,"models":{"synthetic-wire-model":2},"limit_hits":0,"r2_ke'
+        'y":"timeline-project/timeline/timeline.jsonl","ctx_trace":[{"t":1777629600,"ctx":250},{"t":178220880'
+        '0,"ctx":80}],"burn":{"tps":4.7,"model":"synthetic-wire-model","hit_5h_limit":false}}'
     ),
     (
         '{"range":"30d","project":null,"bucket_s":21600,"hourly":[{"hour":"2026-06-23T15:00:00+00:00","model"'
@@ -364,8 +364,8 @@ _LEGACY_TIMELINE_RESPONSES = [
         ',"cost_by_project":[],"tokens_by_project":[],"rate_limit_hits":[],"hide_rate_limits":false,"sessions'
         '":[{"session_id":"timeline","start_ts":1782216000.0,"end_ts":1782216000.0,"requests":1,"input_tokens'
         '":0,"output_tokens":0,"cache_create_tokens":0,"cache_read_tokens":0,"cost_usd":0.0,"model":"timeline'
-        '-model","models_used":["timeline-model"],"ctx_at_end":4000}],"total_sessions":1,"main_w_usage":1,"ma'
-        'in_empty":3,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":6,"total_turns":8,"respons'
-        'e_sizes":[]}'
+        '-model","models_used":["timeline-model"],"ctx_at_end":80}],"total_sessions":1,"main_w_usage":1,"main'
+        '_empty":3,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":6,"total_turns":8,"response_'
+        'sizes":[]}'
     ),
 ]
