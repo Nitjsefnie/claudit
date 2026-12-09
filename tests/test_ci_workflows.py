@@ -95,9 +95,7 @@ def test_codeql_action_pin_comments_are_immutable_release_tags() -> None:
     text = CODEQL_WORKFLOW.read_text(encoding="utf-8")
     comments = {match["step"]: match["comment"] for match in _PIN_COMMENT.finditer(text)}
     # the oracle must be live: exactly the two coupled steps' comments
-    assert set(comments) == {"init", "analyze"}, (
-        f"expected the init and analyze pin comments, found {sorted(comments)}"
-    )
+    assert set(comments) == {"init", "analyze"}, f"expected the init and analyze pin comments, found {sorted(comments)}"
     # a floating major tag (# v4) decays when upstream re-points it, so each
     # comment must name a release tag of the immutable vX.Y.Z SHAPE. The
     # shape is the convention this gate enforces; a release's actual
@@ -105,9 +103,7 @@ def test_codeql_action_pin_comments_are_immutable_release_tags() -> None:
     # by a name pattern.
     bad = {c for c in comments.values() if not re.fullmatch(r"v\d+\.\d+\.\d+", c)}
     assert not bad, f"pin comments are not vX.Y.Z release tags: {sorted(bad)}"
-    assert len(set(comments.values())) == 1, (
-        f"pin comments disagree across steps: {sorted(comments.values())}"
-    )
+    assert len(set(comments.values())) == 1, f"pin comments disagree across steps: {sorted(comments.values())}"
 
 
 def test_dependabot_groups_action_updates_into_one_pr() -> None:
@@ -121,22 +117,13 @@ def test_dependabot_groups_action_updates_into_one_pr() -> None:
     unwatched = [h for h in sorted(homes) if not any(PurePosixPath(h).full_match(d) for d in watched)]
     assert not unwatched, f"no github-actions directory {watched} watches {unwatched}"
     groups = entries[0].get("groups") or {}
-    assert groups, (
-        "the github-actions entry must group its updates — ungrouped, "
-        "Dependabot files one half-bump PR per codeql-action pin"
-    )
-    versions = [
-        group
-        for group in groups.values()
-        if isinstance(group, dict)
-        and group.get("applies-to") == "version-updates"
-        and "*" in (group.get("patterns") or [])
-    ]
-    assert versions, (
-        "the entry must carry a group applying to version-updates with a "
-        'catch-all "*" pattern — a security-updates-only or narrowed group '
-        "never bundles the weekly bump and the half-bumps return"
-    )
+    assert groups, ("the github-actions entry must group its updates — ungrouped, "
+                    "Dependabot files one half-bump PR per codeql-action pin")
+    versions = [group for group in groups.values() if isinstance(group, dict)
+                and group.get("applies-to") == "version-updates" and "*" in (group.get("patterns") or [])]
+    assert versions, ("the entry must carry a group applying to version-updates with a "
+                      'catch-all "*" pattern — a security-updates-only or narrowed group '
+                      "never bundles the weekly bump and the half-bumps return")
 
 
 def test_every_group_has_a_security_updates_twin() -> None:
@@ -147,22 +134,16 @@ def test_every_group_has_a_security_updates_twin() -> None:
     doc = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8")) or {}
     unpaired = []
     for entry in doc.get("updates") or []:
-        groups = {
-            name: group
-            for name, group in ((entry or {}).get("groups") or {}).items()
-            if isinstance(group, dict)
-        }
+        groups = {name: group for name, group in ((entry or {}).get("groups") or {}).items() if isinstance(group, dict)}
         shape = {name: {k: v for k, v in group.items() if k != "applies-to"} for name, group in groups.items()}
         kind = {name: group.get("applies-to", "version-updates") for name, group in groups.items()}
         opposite = {"version-updates": "security-updates", "security-updates": "version-updates"}
         for name in groups:
             if not any(n != name and kind[n] == opposite[kind[name]] and shape[n] == shape[name] for n in groups):
                 unpaired.append((entry.get("package-ecosystem"), name, kind[name], sorted(shape[name])))
-    assert not unpaired, (
-        "a group has no twin of the opposite applies-to kind carrying an "
-        "identical rule, so that kind's bumps arrive unbundled or bundled "
-        "differently: " + repr(unpaired)
-    )
+    assert not unpaired, ("a group has no twin of the opposite applies-to kind carrying an "
+                          "identical rule, so that kind's bumps arrive unbundled or bundled "
+                          "differently: " + repr(unpaired))
 
 
 _SUBJECT_TYPE = {"pip": "build", "npm": "build", "github-actions": "ci", "docker": "ci"}
@@ -297,13 +278,8 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
     matrix = job.get("strategy")
     entries = ((matrix or {}).get("matrix") or {}).get("include") or []
     languages = [entry.get("language") for entry in entries]
-    assert "actions" in languages, (
-        "the CodeQL matrix no longer analyses the workflow files: "
-        f"{languages}"
-    )
-    assert {"python", "javascript-typescript"} <= set(languages), (
-        f"the CodeQL matrix lost a shipped language: {languages}"
-    )
+    assert "actions" in languages, f"the CodeQL matrix no longer analyses the workflow files: {languages}"
+    assert {"python", "javascript-typescript"} <= set(languages), f"the CodeQL matrix lost a shipped language: {languages}"
     assert all(entry.get("build-mode") == "none" for entry in entries), (
         "a matrix entry carries a build mode CodeQL would try to run; "
         f"{entries}"
@@ -312,16 +288,10 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
     # the oracle must be live: a rename or a dropped step must not
     # silence the plumbing assertions into a vacuous pass
     steps = [step for step in (job.get("steps") or []) if isinstance(step, dict)]
-    init = [s for s in steps
-            if (s.get("uses") or "").partition("@")[0].rstrip("/")
-            == "github/codeql-action/init"]
-    analyze = [s for s in steps
-               if (s.get("uses") or "").partition("@")[0].rstrip("/")
-               == "github/codeql-action/analyze"]
+    init = [s for s in steps if (s.get("uses") or "").partition("@")[0].rstrip("/") == "github/codeql-action/init"]
+    analyze = [s for s in steps if (s.get("uses") or "").partition("@")[0].rstrip("/") == "github/codeql-action/analyze"]
     assert len(init) == 1 and len(analyze) == 1, (
-        f"expected one init and one analyze step, found "
-        f"{len(init)} and {len(analyze)}"
-    )
+        f"expected one init and one analyze step, found {len(init)} and {len(analyze)}")
     with_ = init[0].get("with") or {}
     category = (analyze[0].get("with") or {}).get("category")
     for value, key in ((with_.get("languages"), "language"),
@@ -329,8 +299,7 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
                        (category, "language")):
         refs = references(value or "", "matrix")
         assert (key,) in refs, f"missing matrix.{key} reference: {value!r}"
-        assert all(len(ref) == 1 and all(ref[0] in entry for entry in entries)
-                   for ref in refs), (value, entries)
+        assert all(len(ref) == 1 and all(ref[0] in entry for entry in entries) for ref in refs), (value, entries)
 
 
 def test_workflow_pip_installs_never_pin_inline() -> None:
@@ -366,28 +335,17 @@ def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
             logical.append(entry)
     requirements = logical
     assert requirements, f"{ZIZMOR_MANIFEST.name} names no requirement"
-    unpinned = [
-        entry for entry in requirements
-        if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry)
-        or "--hash=sha256:" not in entry
-    ]
+    unpinned = [entry for entry in requirements
+                if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry) or "--hash=sha256:" not in entry]
     assert not unpinned, (
         "a requirement in the zizmor manifest lacks a == pin with a hash, "
         "so --require-hashes would reject the install — every line needs "
         "the name==version and at least one --hash=sha256: " + repr(unpinned)
     )
-    installs = [
-        segment for run in _run_blocks(WORKFLOWS_DIR / "actionlint.yml")
-        for segment in _pip_install_segments(run)
-        if "requirements-zizmor.txt" in segment
-    ]
-    assert installs and all(
-        "--require-hashes" in segment and re.search(r"(^|\s)-r\s", segment)
-        for segment in installs
-    ), (
-        "the zizmor manifest install does not use --require-hashes -r: "
-        + repr(installs)
-    )
+    installs = [segment for run in _run_blocks(WORKFLOWS_DIR / "actionlint.yml")
+                for segment in _pip_install_segments(run) if "requirements-zizmor.txt" in segment]
+    assert installs and all("--require-hashes" in segment and re.search(r"(^|\s)-r\s", segment) for segment in installs), (
+        "the zizmor manifest install does not use --require-hashes -r: " + repr(installs))
 
 
 def test_actionlint_pin_parses_self_repository_uses() -> None:
