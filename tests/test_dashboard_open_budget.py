@@ -123,8 +123,7 @@ def test_dashboard_runs_no_context_trace_query(app_with_data, monkeypatch):
         f"budget of {_DASHBOARD_STATEMENT_BUDGET}")
 
 
-def test_opening_the_dashboard_runs_the_trace_query_at_most_once(
-        app_with_data, monkeypatch):
+def test_opening_the_dashboard_runs_the_trace_query_at_most_once(app_with_data, monkeypatch):
     """A dashboard open plus a panel open runs the trace query ONCE — the
     panel's own fetch. The dashboard contributes none."""
     statement_log = _log_statements(monkeypatch)
@@ -256,8 +255,7 @@ def _traces_effect_src() -> str:
     """The Context Growth panel's traces-fetch effect, comment-stripped."""
     src = _strip_comments(_EXTRA_JSX.read_text(encoding="utf-8"))
     m = re.search(
-        r"fetch\(`/api/context-growth/traces.*?\}, \[project, range, nonce\]\);",
-        src, re.S)
+        r"fetch\(`/api/context-growth/traces.*?\}, \[project, range, nonce\]\);", src, re.S)
     assert m, "could not locate the traces-fetch effect in the panel source"
     return m.group(0)
 
