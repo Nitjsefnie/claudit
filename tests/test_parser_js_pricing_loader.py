@@ -370,42 +370,29 @@ def _refused_documents():
         pytest.param(nonfinite_read, ["long_context_meters", "invalid read_mult"], id="nonfinite-read-factor"),
     ]
     groups = [
-        ([{'threshold': 200000, 'models': ['claude-opus-4-8']},
-          {'threshold': 200000, 'models': ['claude-opus-4-7']}],
-         'duplicate threshold'),
+        ([{'threshold': 200000, 'models': ['claude-opus-4-8']}, {'threshold': 200000, 'models': ['claude-opus-4-7']}], 'duplicate threshold'),
         ([{'threshold': 200000, 'models': []}], 'models is empty'),
-        ([{'threshold': 200000, 'models': [
-            'claude-opus-4-8', {'claude-opus-4-8': {'input_mult': 3.0}}]}],
-         'more than once'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': 0}}]}],
-         'invalid input_mult'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'output_mult': -1}}]}],
-         'invalid output_mult'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': True}}]}],
-         'invalid input_mult'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': '5'}}]}],
-         'invalid input_mult'),
+        ([{'threshold': 200000, 'models': ['claude-opus-4-8', {'claude-opus-4-8': {'input_mult': 3.0}}]}], 'more than once'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': 0}}]}], 'invalid input_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'output_mult': -1}}]}], 'invalid output_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': True}}]}], 'invalid input_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': '5'}}]}], 'invalid input_mult'),
         ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'create_5m_mult': 0}}]}], 'invalid create_5m_mult'),
         ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'create_1h_mult': -1}}]}], 'invalid create_1h_mult'),
         ([{'threshold': 200000, 'models': [42]}], 'each model is a key or a one-key'),
         ([{'threshold': 200000, 'models': [[]]}], 'each model is a key or a one-key'),
         ([{'threshold': 200000, 'models': [{}]}], 'each model is a key or a one-key'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {}, 'claude-opus-4-7': {}}]}],
-         'each model is a key or a one-key'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': 5.0}]}],
-         'multipliers are not an object'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {}, 'claude-opus-4-7': {}}]}], 'each model is a key or a one-key'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': 5.0}]}], 'multipliers are not an object'),
         ([{'threshold': 200000, 'models': [{'claude-opus-4-8': []}]}], 'multipliers are not an object'),
         ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'cache_write_mult': 2.0}}]}], 'unknown field cache_write_mult'),
         ([{'threshold': 200000, 'models': ['claude-opus-4-8'], 'extra': True}], 'unknown field'),
         ([{'models': ['claude-opus-4-8']}], 'positive integer threshold'),
         ({'claude-opus-4-8': {'threshold': 200000}}, 'list of groups'),
     ]
-    ids = ["duplicate-threshold", "empty-models", "duplicate-model", "zero-input-factor",
-           "negative-output-factor", "boolean-factor", "string-factor", "zero-5m-write-factor",
-           "negative-1h-write-factor", "numeric-model",
-           "array-model", "empty-object-model", "multi-key-model", "numeric-factors",
-           "array-factors", "unknown-factor", "unknown-group-field", "missing-threshold",
-           "object-instead-of-groups"]
+    ids = ["duplicate-threshold", "empty-models", "duplicate-model", "zero-input-factor", "negative-output-factor", "boolean-factor",
+           "string-factor", "zero-5m-write-factor", "negative-1h-write-factor", "numeric-model", "array-model", "empty-object-model",
+           "multi-key-model", "numeric-factors", "array-factors", "unknown-factor", "unknown-group-field", "missing-threshold", "object-instead-of-groups"]
     for (group, reason), case_id in zip(groups, ids, strict=True):
         cases.append(pytest.param(_render(_grouped_doc(group)), [reason], id=case_id))
     return cases

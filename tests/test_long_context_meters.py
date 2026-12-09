@@ -93,10 +93,8 @@ def test_the_claude_path_bills_a_member_above_its_band(monkeypatch):
     assert rec["long_context"] is True
     assert rec["fresh_tokens"] + rec["cache_read_tokens"] == 260_000
     metered = pricing.compute_cost(
-        MEMBER, fresh=250_000, output=500, eph5=0, eph1h=0,
-        unsplit_create=0, read=10_000,
-        adjustments=pricing.CostAdjustments(long_context=True),
-        ts=_to_dt("2026-06-01T12:00:01Z"))
+        MEMBER, fresh=250_000, output=500, eph5=0, eph1h=0, unsplit_create=0, read=10_000,
+        adjustments=pricing.CostAdjustments(long_context=True), ts=_to_dt("2026-06-01T12:00:01Z"))
     assert float(rec["cost_usd"]) == pytest.approx(round(metered, 6))
 
 
@@ -139,10 +137,8 @@ def test_the_codex_lane_decides_on_the_model_threshold(monkeypatch):
 
 def _stale_row(model: str, window: int, flag: bool | None) -> RateRow:
     return RateRow(
-        file_id=1, line_num=1, model=model, fresh_tokens=window,
-        cache_creation_tokens=0, cache_read_tokens=0, output_tokens=100,
-        eph5_tokens=0, eph1h_tokens=0, ts=None, long_context=flag,
-        provider=None, cost_usd=Decimal(0), pricing_version="0",
+        file_id=1, line_num=1, model=model, fresh_tokens=window, cache_creation_tokens=0, cache_read_tokens=0, output_tokens=100,
+        eph5_tokens=0, eph1h_tokens=0, ts=None, long_context=flag, provider=None, cost_usd=Decimal(0), pricing_version="0",
         rate_fingerprint=None, request_fee_usd=None)
 
 

@@ -481,56 +481,34 @@ def test_grouped_long_context_field_is_required_and_old_field_is_refused():
 @pytest.mark.parametrize(("groups", "reason"), [
     pytest.param([None], "group is not an object", id="null-group"),
     pytest.param([42], "group is not an object", id="scalar-group"),
-    pytest.param([{"threshold": 10**400, "models": [_METER_MODEL_A]}],
-                 "positive integer threshold", id="overflowing-threshold"),
-    pytest.param([{"threshold": 200_000, "models": [{"": {}}]}],
-                 "models entries need non-empty model keys",
-                 id="empty-object-model-key"),
-    pytest.param([{"threshold": 200_000, "models": [""]}],
-                 "models entries need non-empty model keys",
-                 id="empty-bare-model-key"),
+    pytest.param([{"threshold": 10**400, "models": [_METER_MODEL_A]}], "positive integer threshold", id="overflowing-threshold"),
+    pytest.param([{"threshold": 200_000, "models": [{"": {}}]}], "models entries need non-empty model keys", id="empty-object-model-key"),
+    pytest.param([{"threshold": 200_000, "models": [""]}], "models entries need non-empty model keys", id="empty-bare-model-key"),
     pytest.param([{"threshold": 200_000, "models": [
         {_METER_MODEL_A: {"input_mult": 10**400}}]}],
                  "invalid input_mult", id="overflowing-input-multiplier"),
-    ([{"threshold": 200_000, "models": [_METER_MODEL_A]},
-      {"threshold": 200_000, "models": [_METER_MODEL_B]}], "duplicate threshold"),
+    ([{"threshold": 200_000, "models": [_METER_MODEL_A]}, {"threshold": 200_000, "models": [_METER_MODEL_B]}], "duplicate threshold"),
     ([{"threshold": 200_000, "models": []}], "models is empty"),
-    ([{"threshold": 200_000, "models": [
-        _METER_MODEL_A, {_METER_MODEL_A: {"input_mult": 3.0}}]}], "more than once"),
-    ([{"threshold": 200_000, "models": ["unknown-meter-model"]}],
-     "unknown-meter-model"),
+    ([{"threshold": 200_000, "models": [_METER_MODEL_A, {_METER_MODEL_A: {"input_mult": 3.0}}]}], "more than once"),
+    ([{"threshold": 200_000, "models": ["unknown-meter-model"]}], "unknown-meter-model"),
     ([{"models": [_METER_MODEL_A]}], "positive integer threshold"),
     ([{"threshold": 0, "models": [_METER_MODEL_A]}], "positive integer threshold"),
-    ([{"threshold": 200_000, "models": [42]}],
-     "each model is a key or a one-key"),
-    ([{"threshold": 200_000, "models": [[]]}],
-     "each model is a key or a one-key"),
-    ([{"threshold": 200_000, "models": [{}]}],
-     "each model is a key or a one-key"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_A: {}, _METER_MODEL_B: {}}]}],
-     "each model is a key or a one-key"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: 5.0}]}], "multipliers are not an object"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: []}]}], "multipliers are not an object"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: {"input_mult": 0}}]}], "invalid input_mult"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: {"output_mult": -1}}]}], "invalid output_mult"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: {"input_mult": True}}]}], "invalid input_mult"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: {"input_mult": "5"}}]}], "invalid input_mult"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: {"input_mult": float("inf")}}]}], "invalid input_mult"),
+    ([{"threshold": 200_000, "models": [42]}], "each model is a key or a one-key"),
+    ([{"threshold": 200_000, "models": [[]]}], "each model is a key or a one-key"),
+    ([{"threshold": 200_000, "models": [{}]}], "each model is a key or a one-key"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_A: {}, _METER_MODEL_B: {}}]}], "each model is a key or a one-key"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: 5.0}]}], "multipliers are not an object"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: []}]}], "multipliers are not an object"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"input_mult": 0}}]}], "invalid input_mult"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"output_mult": -1}}]}], "invalid output_mult"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"input_mult": True}}]}], "invalid input_mult"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"input_mult": "5"}}]}], "invalid input_mult"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"input_mult": float("inf")}}]}], "invalid input_mult"),
     ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"create_5m_mult": 0}}]}], "invalid create_5m_mult"),
     ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"create_1h_mult": -1}}]}], "invalid create_1h_mult"),
     ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"read_mult": float("nan")}}]}], "invalid read_mult"),
-    ([{"threshold": 200_000, "models": [
-        {_METER_MODEL_C: {"cache_write_mult": 2.0}}]}], "unknown field 'cache_write_mult'"),
-    ([{"threshold": 200_000, "models": [_METER_MODEL_A], "extra": True}],
-     "unknown field"),
+    ([{"threshold": 200_000, "models": [{_METER_MODEL_C: {"cache_write_mult": 2.0}}]}], "unknown field 'cache_write_mult'"),
+    ([{"threshold": 200_000, "models": [_METER_MODEL_A], "extra": True}], "unknown field"),
     ({_METER_MODEL_A: {"threshold": 200_000}}, "list of groups"),
 ])
 def test_grouped_long_context_meter_rules_are_refused(groups, reason):
