@@ -6,20 +6,19 @@ sorting the table per request. /api/sessions must filter it too, and
 /api/sessions/{id} must drop the loser rows: a session whose main file
 carries a loser row would otherwise count it.
 
-Two guards, one per failure mode (source-level guards are repo
-precedent -- tests/test_panel_wiring.py -- for wrongness a green suite
-cannot see):
+Guards, one per failure mode (source-level guards are repo precedent
+-- tests/test_panel_wiring.py -- for wrongness a green suite cannot see):
 
 1. A source pin: backend/api_sessions.py must not reintroduce the
-   per-request read-time dedup sort. Measured on a 50k-record corpus:
-   ~2.0 s per /api/sessions request, against 0.28-0.5 s for the
-   rollup-served endpoints.
+   per-request read-time dedup sort (~2.0 s a request at 50k rows).
 2. A behavioral net over the mini fixture's cross-file duplicate
    (shared-uuid-1 sits in sess-C.jsonl, agent-aaaa.jsonl AND
    sess-D.jsonl; the lexicographically-first file_key -- the sidecar
    agent-aaaa.jsonl -- is the winner, per the ingest-time rule): the
    uuid counts exactly once, attributed to the winner's session, and
    the detail endpoint drops the loser rows.
+3. Sessions with several main files: each per-session read resolves
+   one main file; detail totals equal the list's.
 """
 from __future__ import annotations
 
@@ -107,19 +106,20 @@ def test_detail_keeps_fully_canonical_sessions_unchanged(app_with_data):
     assert body["output_tokens"] == 200
 
 
-# (key, session, canonical, age in days, last context input), losers first
-# so an unordered LIMIT 1 meets them first.
+# (key, session, canonical, age in days, last context input, model), losers
+# first so an unordered LIMIT 1 meets them first.
 _MAINS = [
-    ("claude/aa/p/s1.jsonl", "s1", False, 0, 111),
-    ("claude/zz/x/p/s1.jsonl", "s1", True, 60, 222),
-    ("claude/sessions/p/t2/rollouts/r1/wire.jsonl", "t2", True, 0, 333),
-    ("claude/sessions/p/t2/wire.jsonl", "t2", True, 0, 444),
-    ("claude/m2/p/s3.jsonl", "s3", True, 0, 555),
-    ("claude/m1/p/s3.jsonl", "s3", True, 0, 666),
-    ("claude/p/s0.jsonl", "s0", False, 0, 777),
+    ("claude/aa/p/s1.jsonl", "s1", False, 0, 111, "probe-zeta"),
+    ("claude/zz/x/p/s1.jsonl", "s1", True, 60, 222, "probe-zeta"),
+    ("claude/sessions/p/t2/rollouts/r1/wire.jsonl", "t2", True, 0, 333, "probe-zeta"),
+    ("claude/sessions/p/t2/wire.jsonl", "t2", True, 0, 444, "probe-zeta"),
+    ("claude/m3/p/s3.jsonl", "s3", True, 0, 888, "probe-zeta"),
+    ("claude/m2/p/s3.jsonl", "s3", True, 0, 555, "probe-zeta"),
+    ("claude/m1/p/s3.jsonl", "s3", True, 0, 666, "probe-alpha"),
+    ("claude/p/s0.jsonl", "s0", False, 0, 777, "probe-zeta"),
 ]
 # Most canonical records, then the shallower key, then the lower key.
-_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[5], "s0": _MAINS[6]}
+_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7]}
 
 
 def _seed_mains(now: datetime) -> None:
@@ -127,8 +127,7 @@ def _seed_mains(now: datetime) -> None:
     root = Path(os.environ["CLAUDIT_R2_ENDPOINT"].removeprefix("file://"))
     with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn:
         dims_seed.seed_project(conn, "projP")
-        mid = dims_seed.dim_id(conn, "dim_model", "probe-model")
-        for n, (key, sid, canonical, age, ctx) in enumerate(_MAINS):
+        for n, (key, sid, canonical, age, ctx, model) in enumerate(_MAINS):
             (root / key).parent.joinpath("data").mkdir(parents=True)
             (root / key).write_text(json.dumps({"key": key}) + "\n")
             (root / key).parent.joinpath("data", "x.txt").write_text(key)
@@ -140,7 +139,7 @@ def _seed_mains(now: datetime) -> None:
             conn.execute(
                 "INSERT INTO records (file_id, line_num, fallback, ts, model_id, fresh_tokens, output_tokens, "
                 "cache_creation_tokens, eph5_tokens, eph1h_tokens, is_canonical) "
-                "VALUES (%s, 1, %s, %s, %s, 10, 5, 1000, 100, 200, %s)", (fid, f"probe-{n}", now, mid, canonical))
+                "VALUES (%s, 1, %s, %s, %s, 10, 5, 1000, 100, 200, %s)", (fid, f"probe-{n}", now, dims_seed.dim_id(conn, "dim_model", model), canonical))
             conn.execute("INSERT INTO records_price (file_id, line_num, cost_usd) VALUES (%s, 1, 0.01)", (fid,))
         conn.commit()
 
@@ -153,7 +152,7 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
     with db.viz_conn() as c:
         ends = api_ctx_growth.ctx_end_rows(c, now - timedelta(days=30))
     get = app_with_fresh_data.get
-    for sid, (key, _sid, _canonical, _age, ctx) in _WINNERS.items():
+    for sid, (key, _sid, _canonical, _age, ctx, _model) in _WINNERS.items():
         public = key.removeprefix("claude/")
         assert json.loads(get(f"/api/sessions/{sid}/transcript").text) == {"key": key}
         assert get(f"/api/sessions/{sid}/sidecar", params={"path": "data/x.txt"}).text == key
@@ -162,6 +161,7 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
         detail = get(f"/api/sessions/{sid}").json()
         assert (detail["r2_key"], [p["ctx"] for p in detail["ctx_trace"]]) == (public, [ctx])
         assert ends[sid] == ctx, sid
+    assert get("/api/sessions/sess-C").json()["r2_key"] == "projB/sess-C/sess-C.jsonl"
 
 
 def test_detail_totals_equal_the_list_item(app_with_fresh_data):
@@ -177,7 +177,8 @@ def test_detail_totals_equal_the_list_item(app_with_fresh_data):
         assert body["burn"]["model"] == min(item["models"].items(), key=lambda kv: (-kv[1], kv[0]), default=("",))[0], sid
     assert (items["s1"]["cache_create_unsplit_tokens"], items["t2"]["cache_create_unsplit_tokens"]) == (700, 1400)
     assert get("/api/sessions/s1").json()["burn"]["tps"] == 10 + 100 + 200 + 700
+    assert get("/api/sessions/s3").json()["burn"]["model"] == "probe-zeta"
     # A main file with no canonical record keeps a zeroed detail, never a 404.
     zero = get("/api/sessions/s0")
-    assert zero.status_code == 200 and zero.json()["models"] == {}
+    assert zero.status_code == 200 and zero.json()["models"] == {} and zero.json()["project_id"] == "projP"
     assert not any(zero.json()[k] for k in items["s1"] if k.endswith(("_count", "_tokens", "_usd")))
