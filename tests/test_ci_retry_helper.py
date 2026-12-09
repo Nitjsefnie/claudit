@@ -20,8 +20,7 @@ from tests.workflow_checks import (WORKFLOWS, load_workflow, retry_helper_writer
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER = ROOT / "scripts" / "ci" / "retry.sh"
-POSIX_ONLY = pytest.mark.skipif(
-    os.name == "nt", reason="the helper runs under POSIX Bash")
+POSIX_ONLY = pytest.mark.skipif(os.name == "nt", reason="the helper runs under POSIX Bash")
 
 
 def _run(tmp_path, fail_times, mktemp_fails=False):
