@@ -47,12 +47,7 @@ SESSIONS = ROOT / "backend" / "api_sessions.py"
 # duplicate uuid counts ONCE, attributed to the winner's session
 # (sess-C, via the agent-aaaa.jsonl sidecar); the loser copies
 # (sess-C.jsonl's and sess-D.jsonl's) count nowhere.
-_EXPECTED_SESSIONS = {
-    "sess-A": (1, 100, 200),
-    "sess-B": (1, 0, 0),
-    "sess-C": (1, 1000, 500),
-    "sess-D": (1, 50, 25),
-}
+_EXPECTED_SESSIONS = {"sess-A": (1, 100, 200), "sess-B": (1, 0, 0), "sess-C": (1, 1000, 500), "sess-D": (1, 50, 25)}
 
 
 def _strip_python_line_comments(src: str) -> str:
@@ -81,8 +76,7 @@ def test_list_counts_the_shared_uuid_once(app_with_data):
     # wires contribute sessions of their own, so the set is
     # the table's plus the mirror's, and the table still pins every number
     # it names.
-    assert set(items) == (set(_EXPECTED_SESSIONS)
-                          | set(mini_mirror.session_ids())), sorted(items)
+    assert set(items) == (set(_EXPECTED_SESSIONS) | set(mini_mirror.session_ids())), sorted(items)
     for sid, (req, inp, out) in _EXPECTED_SESSIONS.items():
         assert items[sid]["request_count"] == req, sid
         assert items[sid]["input_tokens"] == inp, sid

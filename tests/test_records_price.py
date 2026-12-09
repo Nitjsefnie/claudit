@@ -47,13 +47,7 @@ from backend import (
 )
 from backend.cache import response_cache
 from tests import dims_seed, scratch_db
-from tests.reprice_fixture_builders import (
-    SEED_INPUTS,
-    SEED_MODEL,
-    SEED_TS,
-    SeedRecord,
-    seed_record,
-)
+from tests.reprice_fixture_builders import (SEED_INPUTS, SEED_MODEL, SEED_TS, SeedRecord, seed_record)
 
 UTC = timezone.utc
 _FILE_KEY = "claude/reprice-test/sess-a/sess-a.jsonl"
@@ -74,9 +68,7 @@ _MOVED = (
 
 
 def _reloptions(conn, table: str) -> list[str]:
-    row = conn.execute(
-        "SELECT COALESCE(reloptions, '{}') FROM pg_class WHERE relname = %s",
-        (table,)).fetchone()
+    row = conn.execute("SELECT COALESCE(reloptions, '{}') FROM pg_class WHERE relname = %s", (table,)).fetchone()
     assert row is not None, f"no pg_class row for {table}"
     return list(row[0])
 
@@ -124,13 +116,10 @@ def test_no_schema_line_pins_records_at_fillfactor_50(fresh_db):
     to `records` says 100, and 50 is stated for records_price alone.
     PostgreSQL applies the LAST assignment, so a surviving 50 anywhere
     in the chain would win silently over the pinned 100."""
-    chain = "\n".join(path.read_text(encoding="utf-8")
-                      for path in schema_files.SCHEMA_PATHS)
-    assert re.findall(r"ALTER TABLE records SET \(fillfactor = (\d+)\);",
-                      chain) == ["100"]
+    chain = "\n".join(path.read_text(encoding="utf-8") for path in schema_files.SCHEMA_PATHS)
+    assert re.findall(r"ALTER TABLE records SET \(fillfactor = (\d+)\);", chain) == ["100"]
     assert not re.search(r"ALTER TABLE records SET \(fillfactor = 50\)", chain)
-    assert re.findall(r"ALTER TABLE records_price SET \(fillfactor = (\d+)\);",
-                      chain) == ["50"]
+    assert re.findall(r"ALTER TABLE records_price SET \(fillfactor = (\d+)\);", chain) == ["50"]
     with db.viz_conn() as conn:
         assert _reloptions(conn, "records") == ["fillfactor=100"]
 
@@ -145,18 +134,15 @@ def test_price_rows_round_trip_and_cascade_with_their_records(fresh_db):
         seed_record(conn, _FILE_KEY, 1)
         seed_record(conn, _FILE_KEY, 2, SeedRecord(cost_usd=0.25))
         conn.commit()
-        assert (conn.execute(
-            "SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 2
+        assert (conn.execute("SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 2
         conn.execute("DELETE FROM records WHERE line_num = 1")
         assert (conn.execute(
             "SELECT COUNT(*) FROM records_price WHERE line_num = 1"
         ).fetchone() or (0,))[0] == 0, (
             "a deleted records row must take its price row")
         conn.execute("DELETE FROM files")
-        assert (conn.execute(
-            "SELECT COUNT(*) FROM records").fetchone() or (0,))[0] == 0
-        assert (conn.execute(
-            "SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 0
+        assert (conn.execute("SELECT COUNT(*) FROM records").fetchone() or (0,))[0] == 0
+        assert (conn.execute("SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 0
 
 
 def test_ingest_stores_a_price_row_per_record(fresh_db, mini_r2_env):
@@ -178,11 +164,8 @@ def test_ingest_stores_a_price_row_per_record(fresh_db, mini_r2_env):
             "  ON r.file_id = rp.file_id AND r.line_num = rp.line_num "
             "WHERE r.file_id IS NULL").fetchone() or (0,))[0]
         assert extras == 0, "no sidecar row may outlive its record"
-        priced = (conn.execute(
-            "SELECT COUNT(*) FROM records_price WHERE cost_usd IS NOT NULL"
-        ).fetchone() or (0,))[0]
-        total = (conn.execute(
-            "SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0]
+        priced = (conn.execute("SELECT COUNT(*) FROM records_price WHERE cost_usd IS NOT NULL").fetchone() or (0,))[0]
+        total = (conn.execute("SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0]
         assert priced == total, "persist stamps every sidecar row's cost"
 
 
@@ -254,15 +237,12 @@ def test_the_split_carries_in_row_values_into_the_sidecar(monkeypatch):
                 "    ON df.id = rp.rate_fingerprint_id "
                 " WHERE f.file_key = 'k/p/m.jsonl'").fetchone()
             assert row is not None, "the carried row must reach the sidecar"
-            assert row == (0.5, True, 1.5, 2.0, 0.25, "77", "fp-x"), (
-                "every in-row value must be carried over verbatim")
+            assert row == (0.5, True, 1.5, 2.0, 0.25, "77", "fp-x"), "every in-row value must be carried over verbatim"
             cols = _columns(conn, "records")
             for column in _MOVED:
                 assert column not in cols, column
             assert _reloptions(conn, "records") == ["fillfactor=100"]
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM records_price"
-            ).fetchone() or (0,))[0] == 1
+            assert (conn.execute("SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 1
     finally:
         db.reset_viz_pool()
         scratch_db.drop_database(name)
@@ -281,17 +261,11 @@ def test_reprice_writes_only_the_sidecar(fresh_db):
     current_fp = rate_fingerprint.pair_fingerprint(SEED_MODEL, None)
     with db.viz_conn() as conn:
         # A: current fingerprint, correct cost -> Phase A clean restamp.
-        seed_record(conn, _FILE_KEY, 1, SeedRecord(
-            pricing_version="0", cost_usd=correct,
-            rate_fingerprint=current_fp))
+        seed_record(conn, _FILE_KEY, 1, SeedRecord(pricing_version="0", cost_usd=correct, rate_fingerprint=current_fp))
         # B: stale fingerprint, correct cost -> keyset restamp.
-        seed_record(conn, _FILE_KEY, 2, SeedRecord(
-            pricing_version="0", cost_usd=correct,
-            rate_fingerprint="stale-string"))
+        seed_record(conn, _FILE_KEY, 2, SeedRecord(pricing_version="0", cost_usd=correct, rate_fingerprint="stale-string"))
         # C: stale fingerprint, wrong cost -> keyset reprice.
-        seed_record(conn, _FILE_KEY, 3, SeedRecord(
-            pricing_version="0", cost_usd=0.1,
-            rate_fingerprint="stale-string"))
+        seed_record(conn, _FILE_KEY, 3, SeedRecord(pricing_version="0", cost_usd=0.1, rate_fingerprint="stale-string"))
         conn.execute(
             "CREATE FUNCTION _block_records_update() RETURNS trigger AS "
             "$fn$ BEGIN RAISE EXCEPTION 'reprice updated records'; END; "
@@ -301,8 +275,7 @@ def test_reprice_writes_only_the_sidecar(fresh_db):
             "FOR EACH ROW EXECUTE FUNCTION _block_records_update()")
         conn.commit()
 
-    assert ingest_reprice.reprice_stale() == 1, (
-        "only the moved row reports changed; the two restamps are silent")
+    assert ingest_reprice.reprice_stale() == 1, "only the moved row reports changed; the two restamps are silent"
 
     with db.viz_conn() as conn:
         rows = conn.execute(
@@ -340,8 +313,7 @@ def test_no_reprice_statement_targets_records_in_source():
 # row, one web-search row.
 # ---------------------------------------------------------------------------
 
-_EP_TS = datetime.now(UTC).replace(hour=1, minute=0, second=0,
-                                   microsecond=0)
+_EP_TS = datetime.now(UTC).replace(hour=1, minute=0, second=0, microsecond=0)
 _EP_FILE = "capture/sess/main.jsonl"
 _EP_SESSION = "sess-capture"
 _EP_PROJECT = "capture-project"
@@ -400,8 +372,7 @@ def _seed_endpoint_rows(conn) -> None:
          parser_version.PARSER_VERSION))
     model_id = dims_seed.dim_id(conn, "dim_model", SEED_MODEL)
     fid = dims_seed.file_id(conn, _EP_FILE)
-    for (line, fresh, create, read, output, cost, lc, (im, om),
-         ws) in _EP_ROWS:
+    for (line, fresh, create, read, output, cost, lc, (im, om), ws) in _EP_ROWS:
         conn.execute(
             "INSERT INTO records (file_id, line_num, fallback, request_id, ts, "
             "model_id, fresh_tokens, cache_creation_tokens, "
@@ -451,8 +422,7 @@ def _cost_client_fixture(fresh_db, monkeypatch):
 
 def _bytes(payload) -> bytes:
     """What FastAPI's JSONResponse emits for `payload`."""
-    return json.dumps(payload, ensure_ascii=False, allow_nan=False,
-                      indent=None, separators=(",", ":")).encode("utf-8")
+    return json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":")).encode("utf-8")
 
 
 def test_cost_by_context_response_is_byte_identical(cost_client):
@@ -529,8 +499,7 @@ def test_cache_response_is_byte_identical(cost_client):
     search = metered.pop("web_search")
     # The search group's token decomposition reconciles to its stored total.
     scale = (_EP_ROWS[1][5] - search) / sum(metered.values())
-    buckets = {key: round(value * scale + plain[key], 4)
-               for key, value in metered.items()}
+    buckets = {key: round(value * scale + plain[key], 4) for key, value in metered.items()}
     buckets["web_search"] = round(search + plain["web_search"], 4)
     total = round(_EP_ROWS[1][5] + _EP_SMALL_COST, 4)
     expected = {
