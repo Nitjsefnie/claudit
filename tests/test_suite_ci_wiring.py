@@ -218,23 +218,19 @@ def test_ratchet_push_commits_only_when_something_changed():
     # (exit 0), not a failure, because the job runs for the tighten
     # alone.
     tighten_index = lines.index(TIGHTEN_CMD)
-    guard_index = next(index for index, line in enumerate(lines)
-                       if "status --porcelain" in line)
+    guard_index = next(index for index, line in enumerate(lines) if "status --porcelain" in line)
     commit_index = next(index for index, line in enumerate(lines)
                         if line.startswith("git -C \"$RUNNER_TEMP/ratchet-repo\" commit"))
     assert tighten_index < guard_index < commit_index
-    nothing_index = next(index for index, line in enumerate(lines)
-                         if "nothing to commit" in line)
+    nothing_index = next(index for index, line in enumerate(lines) if "nothing to commit" in line)
     assert lines[nothing_index + 1] == "exit 0"
 
 
 def test_ratchet_push_classifies_the_fetched_tip_before_merging():
     job = _job(_load("ratchet-push.yml"), "push")
     lines = _run_lines(_find_step(job, 'suite_ratchet.py" --tighten'))
-    checkout = lines.index(
-        'git -C "$RUNNER_TEMP/ratchet-repo" checkout -B push FETCH_HEAD')
-    fetched = lines.index(
-        'fetched="$(git -C "$RUNNER_TEMP/ratchet-repo" rev-parse HEAD)"')
+    checkout = lines.index('git -C "$RUNNER_TEMP/ratchet-repo" checkout -B push FETCH_HEAD')
+    fetched = lines.index('fetched="$(git -C "$RUNNER_TEMP/ratchet-repo" rev-parse HEAD)"')
     stale = lines.index('if [ "$fetched" != "$base" ]; then')
     classify = lines.index(
         'if ! (cd "$RUNNER_TEMP/ratchet-repo" && python3 scripts/ci/'
@@ -290,8 +286,7 @@ def test_ratchet_push_skips_suite_measurements_when_thresholds_moved():
         'elif ! cmp -s "$RUNNER_TEMP/ratchet-base.json" '
         '"$RUNNER_TEMP/ratchet-repo/.github/ci-thresholds.json"; then')
     merge = next(index for index, line in enumerate(lines) if "merge-file" in line)
-    check = next(index for index, line in enumerate(lines)
-                 if 'thresholds.py" --check' in line)
+    check = next(index for index, line in enumerate(lines) if 'thresholds.py" --check' in line)
     guard = lines.index('if [ "$suite_measurement_current" = true ]; then')
     tighten = lines.index(TIGHTEN_CMD)
     assert initial < ancestor < compare < merge < check < guard < tighten
@@ -305,8 +300,7 @@ def test_ratchet_push_skips_suite_measurements_when_thresholds_moved():
     branch = lines[skip + 1:end]
     assert any("::notice::" in line for line in branch)
     assert any('>> "$GITHUB_STEP_SUMMARY"' in line for line in branch)
-    assert any("master's thresholds moved while this run measured" in line
-               for line in branch)
+    assert any("master's thresholds moved while this run measured" in line for line in branch)
     assert not any(line.startswith("exit ") for line in branch)
 
 
@@ -318,8 +312,7 @@ def test_ratchet_push_validates_every_stale_path_before_tightening():
         '--check; then')
     copy = next(index for index, line in enumerate(lines) if line.startswith("cp "))
     assert copy < check < lines.index(TIGHTEN_CMD)
-    assert lines[check - 3:check] == [
-        "fi", "fi", 'if [ "$fetched" != "$base" ]; then']
+    assert lines[check - 3:check] == ["fi", "fi", 'if [ "$fetched" != "$base" ]; then']
     branch = lines[check + 1:lines.index("fi", check + 1)]
     assert any("::notice::" in line for line in branch)
     assert any('>> "$GITHUB_STEP_SUMMARY"' in line for line in branch)
@@ -374,8 +367,7 @@ def test_ratchet_data_reads_are_guarded_on_artifact_presence():
     # The guarded block is closed, and the tighten comes after it: the
     # absence path degrades to the BASE_FALLBACK base (the triggering
     # run's head) rather than dropping the run.
-    close_index = next(index for index, line in enumerate(lines)
-                       if index > cat_index and line == "fi")
+    close_index = next(index for index, line in enumerate(lines) if index > cat_index and line == "fi")
     tighten_index = lines.index(TIGHTEN_CMD)
     assert close_index < tighten_index
 
@@ -441,6 +433,5 @@ def test_the_bench_runner_sets_up_one_interpreter():
     for job_id, job in doc["jobs"].items():
         if job_id in ("plan", "test-portable"):
             continue
-        setups = [step for step in _steps(job)
-                  if (step.get("uses") or "").startswith("actions/setup-python")]
+        setups = [step for step in _steps(job) if (step.get("uses") or "").startswith("actions/setup-python")]
         assert len(setups) == 1

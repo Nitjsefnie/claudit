@@ -167,8 +167,7 @@ def test_violation_classes():
 
 def test_violations_clean_tree_needs_no_entries():
     suppression = _suppression_baseline()
-    assert not any(suppression.violations(
-        {"backend/small.py": 0}, {}).values())
+    assert not any(suppression.violations({"backend/small.py": 0}, {}).values())
 
 
 @pytest.mark.parametrize('entry,recorded,sibling,status', [
@@ -186,11 +185,9 @@ def test_declared_removal_check(tmp_path, monkeypatch, capsys, entry, recorded, 
     if sibling:
         measured['backend/new.py'] = 2
     monkeypatch.setattr(module, 'tracked_suppression_counts', lambda: measured)
-    base = {'schema_version': 1, 'pylint_suppression_baseline':
-            {'backend/api.py': 3} if recorded else {}}
+    base = {'schema_version': 1, 'pylint_suppression_baseline': {'backend/api.py': 3} if recorded else {}}
     stub_history(monkeypatch, module, REPO_ROOT, f'Thresholds-Removed: {entry}=bug', base)
-    assert module.main(['--thresholds', str(target),
-                        '--base-rev', 'base', '--head-rev', 'HEAD']) == status
+    assert module.main(['--thresholds', str(target), '--base-rev', 'base', '--head-rev', 'HEAD']) == status
     captured = capsys.readouterr()
     if status == 0:
         assert 'declared-removed: backend/api.py' in captured.out
@@ -214,31 +211,26 @@ def test_declaration_does_not_exempt_recorded_statuses():
 
 def test_tightened_lowers_shrunk_entry():
     suppression = _suppression_baseline()
-    updated = suppression.tightened(
-        {"backend/grown.py": 4}, {"backend/grown.py": 2})
+    updated = suppression.tightened({"backend/grown.py": 4}, {"backend/grown.py": 2})
     assert updated == {"backend/grown.py": 2}
 
 
 def test_tightened_drops_clean_and_gone_entries():
     suppression = _suppression_baseline()
-    updated = suppression.tightened(
-        {"backend/clean.py": 2, "backend/gone.py": 1},
-        {"backend/clean.py": 0})
+    updated = suppression.tightened({"backend/clean.py": 2, "backend/gone.py": 1}, {"backend/clean.py": 0})
     assert updated == {}
 
 
 def test_tightened_keeps_growth_untouched():
     suppression = _suppression_baseline()
-    updated = suppression.tightened(
-        {"backend/grown.py": 1}, {"backend/grown.py": 3})
+    updated = suppression.tightened({"backend/grown.py": 1}, {"backend/grown.py": 3})
     assert updated is None
 
 
 def test_main_check_clean(tmp_path, capsys, monkeypatch):
     suppression = _suppression_baseline()
     target = _written(tmp_path)
-    monkeypatch.setattr(suppression, "tracked_suppression_counts",
-                        lambda: {"backend/small.py": 0})
+    monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/small.py": 0})
     assert suppression.main(["--thresholds", str(target)]) == 0
     assert "no complexity suppressions outside the baseline" in (
         capsys.readouterr().out)
@@ -247,23 +239,20 @@ def test_main_check_clean(tmp_path, capsys, monkeypatch):
 def test_main_check_fails_on_growth(tmp_path, capsys, monkeypatch):
     suppression = _suppression_baseline()
     target = _written(tmp_path, baseline={"backend/api.py": 1})
-    monkeypatch.setattr(suppression, "tracked_suppression_counts",
-                        lambda: {"backend/api.py": 2})
+    monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/api.py": 2})
     assert suppression.main(["--thresholds", str(target)]) == 1
     captured = capsys.readouterr()
     assert "grown" in captured.err
     assert "never raised or added by hand" in captured.err
 
 
-def test_main_check_reports_missing_and_graduated_without_failing(
-        tmp_path, capsys, monkeypatch):
+def test_main_check_reports_missing_and_graduated_without_failing(tmp_path, capsys, monkeypatch):
     suppression = _suppression_baseline()
     target = _written(tmp_path, baseline={
         "backend/missing.py": 1,
         "backend/graduated.py": 3,
     })
-    monkeypatch.setattr(suppression, "tracked_suppression_counts",
-                        lambda: {"backend/graduated.py": 0})
+    monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/graduated.py": 0})
     assert suppression.main(["--thresholds", str(target)]) == 0
     captured = capsys.readouterr()
     assert "missing" in captured.err
@@ -291,8 +280,7 @@ def test_main_tighten_rewrites(tmp_path, capsys, monkeypatch):
         "backend/shrunk.py": 2,
         "backend/graduated.py": 0,
     })
-    assert suppression.main(
-        ["--tighten", "--thresholds", str(target)]) == 0
+    assert suppression.main(["--tighten", "--thresholds", str(target)]) == 0
     doc = thresholds.load(target)
     assert doc["pylint_suppression_baseline"] == {"backend/shrunk.py": 2}
 
@@ -300,11 +288,9 @@ def test_main_tighten_rewrites(tmp_path, capsys, monkeypatch):
 def test_main_tighten_noop_explains(tmp_path, capsys, monkeypatch):
     suppression = _suppression_baseline()
     target = _written(tmp_path, baseline={"backend/api.py": 2})
-    monkeypatch.setattr(suppression, "tracked_suppression_counts",
-                        lambda: {"backend/api.py": 2})
+    monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/api.py": 2})
     before = target.read_text(encoding="utf-8")
-    assert suppression.main(
-        ["--tighten", "--thresholds", str(target)]) == 0
+    assert suppression.main(["--tighten", "--thresholds", str(target)]) == 0
     assert target.read_text(encoding="utf-8") == before
     assert "no file's count dropped" in capsys.readouterr().out
 
@@ -337,9 +323,7 @@ def test_committed_document_matches_tree(tmp_path, absent_family):
     exempt = suppression.thresholds_removed.exempt_paths(
         os.environ.get('CLAUDIT_THRESHOLDS_BASE_REV'), 'HEAD', REPO_ROOT,
         'pylint_suppression_baseline', baseline, counts)
-    found = suppression.violations(
-        counts, baseline,
-        declared_removed=exempt)
+    found = suppression.violations(counts, baseline, declared_removed=exempt)
     assert not found["grown"], found["grown"]
     assert not found["over"], found["over"]
 
@@ -349,8 +333,7 @@ def test_tighten_seeds_unrecorded_suppressions(tmp_path, monkeypatch, capsys, st
     thresholds = _thresholds()
     module = _suppression_baseline()
     data = _document()
-    measured = {"backend/new.py": 1, "backend/multiple.py": 3,
-                "backend/clean.py": 0}
+    measured = {"backend/new.py": 1, "backend/multiple.py": 3, "backend/clean.py": 0}
     expected = {"backend/new.py": 1, "backend/multiple.py": 3}
     if state == "absent":
         del data["pylint_suppression_baseline"]
@@ -358,8 +341,7 @@ def test_tighten_seeds_unrecorded_suppressions(tmp_path, monkeypatch, capsys, st
         data["pylint_suppression_baseline"] = {
             "backend/shrunk.py": 4, "backend/grown.py": 1,
             "backend/gone.py": 2, "backend/graduated.py": 2}
-        measured.update({"backend/shrunk.py": 2, "backend/grown.py": 3,
-                         "backend/graduated.py": 0})
+        measured.update({"backend/shrunk.py": 2, "backend/grown.py": 3, "backend/graduated.py": 0})
         expected.update({"backend/shrunk.py": 2, "backend/grown.py": 1})
     target = tmp_path / "thresholds.json"
     thresholds.write(target, data)

@@ -515,8 +515,7 @@ def test_wait_falls_back_to_the_listing_when_the_derived_path_is_not_under_workf
 def test_wait_derives_its_own_path_from_the_workflow_ref(tmp_path):
     # Non-tip dispatches need their own workflow_ref; their listing omits them.
     body = _step_run(WAIT_STEP)
-    strips = [line.strip() for line in body.splitlines()
-              if line.strip().startswith("self_path=")]
+    strips = [line.strip() for line in body.splitlines() if line.strip().startswith("self_path=")]
     assert len(strips) == 2, strips
     proc = subprocess.run(
         ["bash", "--noprofile", "--norc", "-c",
@@ -532,8 +531,7 @@ def test_wait_derives_its_own_path_from_the_workflow_ref(tmp_path):
 
 
 @ubuntu_step_body
-def test_wait_ignores_a_release_row_whose_own_run_is_stamped_with_the_tip(
-        tmp_path):
+def test_wait_ignores_a_release_row_whose_own_run_is_stamped_with_the_tip(tmp_path):
     # A re-cut through the real step body. SHA is a NON-tip
     # commit, so the runs listing filtered by that SHA carries no row for
     # this dispatch — its own run is recorded against the tip — while the
@@ -546,8 +544,7 @@ def test_wait_ignores_a_release_row_whose_own_run_is_stamped_with_the_tip(
     runs = _runs(_run(PUSH_RUN, head_sha=NON_TIP_SHA),
                  _run("37138518000", head_sha=NON_TIP_SHA,
                       path=".github/workflows/release.yml"))
-    env = {"STUB_CHECKS": checks, "STUB_RUNS": runs,
-           "RUNNER_TEMP": str(tmp_path), "CLAUDIT_SHA": NON_TIP_SHA}
+    env = {"STUB_CHECKS": checks, "STUB_RUNS": runs, "RUNNER_TEMP": str(tmp_path), "CLAUDIT_SHA": NON_TIP_SHA}
     proc = _run_step(_step_run(WAIT_STEP), WAIT_STUB, env, timeout=30)
     assert proc.returncode == 0, proc.stderr
     assert PROCEEDING in proc.stdout
@@ -557,10 +554,8 @@ def test_wait_ignores_a_release_row_whose_own_run_is_stamped_with_the_tip(
 def test_wait_times_out_when_only_its_own_job_exists(tmp_path):
     # The selector drops this job, so with nothing else present there is
     # nothing to wait for — and nothing to proceed on.
-    checks = _checks(_row("completed", "success", "release",
-                          run_id=SELF_RUN))
-    runs = _runs(_run(PUSH_RUN), _run(SELF_RUN,
-                                      path=".github/workflows/release.yml"))
+    checks = _checks(_row("completed", "success", "release", run_id=SELF_RUN))
+    runs = _runs(_run(PUSH_RUN), _run(SELF_RUN, path=".github/workflows/release.yml"))
     proc = _run_step(_step_run(WAIT_STEP), WAIT_STUB,
                      _short_wait() | {"STUB_CHECKS": checks, "STUB_RUNS": runs, "RUNNER_TEMP": str(tmp_path)})
     assert proc.returncode == 1
@@ -592,16 +587,14 @@ def test_the_selector_projection_carries_the_app_slug():
     # The aggregate rule reads the app column; without it in the
     # projection it would read a column that is not there. The projection
     # lives in the selector, so it is pinned there.
-    selector = (ROOT / "scripts" / "ci" / "release_gate.py").read_text(
-        encoding="utf-8")
+    selector = (ROOT / "scripts" / "ci" / "release_gate.py").read_text(encoding="utf-8")
     assert 'check_run.get("app") or {}' in selector
     assert 'app.get("slug") or "-"' in selector
 
 
 @ubuntu_step_body
 def test_refusal_proceeds_when_both_probes_answer_404():
-    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB,
-                     _refusal_env(1, TAG_404, 1, RELEASE_404))
+    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB, _refusal_env(1, TAG_404, 1, RELEASE_404))
     assert proc.returncode == 0, proc.stderr
     assert "v9.9.9 is free" in proc.stdout
 
@@ -616,8 +609,7 @@ def test_refusal_refuses_when_the_tag_probe_succeeds():
 
 @ubuntu_step_body
 def test_refusal_refuses_when_the_release_probe_succeeds():
-    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB,
-                     _refusal_env(1, TAG_404, 0, '{"id": 12345}'))
+    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB, _refusal_env(1, TAG_404, 0, '{"id": 12345}'))
     assert proc.returncode == 1
     assert "Release v9.9.9 already exists" in proc.stderr
 

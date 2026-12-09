@@ -77,8 +77,7 @@ def _document_bytes():
     }, protocol=5)
 
 
-def _document(measured="92.6", floor="91.1", reparse=None,
-              suite=None):
+def _document(measured="92.6", floor="91.1", reparse=None, suite=None):
     doc = pickle.loads(_document_bytes())
     doc["coverage"]["python"] = {"measured": Decimal(measured), "floor": Decimal(floor)}
     if reparse is not None:
@@ -377,8 +376,7 @@ def test_baseline_value_must_be_positive_int(tmp_path):
     for value in ["0", "-5", "1.5"]:
         target = _written_document(tmp_path)
         payload = json.loads(target.read_text(encoding="utf-8"))
-        payload["pylint_suppression_baseline"] = {
-            "backend/api.py": json.loads(value)}
+        payload["pylint_suppression_baseline"] = {"backend/api.py": json.loads(value)}
         target.write_text(json.dumps(payload), encoding="utf-8")
         with pytest.raises(ValueError, match="positive integer"):
             thresholds.load(target)
@@ -396,8 +394,7 @@ def test_unsafe_baseline_path_refused(tmp_path):
 
 
 def test_coverage_value_bounds():
-    assert thresholds.coverage_value(
-        Decimal("100.0"), "m") == Decimal("100.0")
+    assert thresholds.coverage_value(Decimal("100.0"), "m") == Decimal("100.0")
     assert thresholds.coverage_value(Decimal("0.0"), "m") == Decimal("0.0")
     with pytest.raises(ValueError, match="between 0.0 and 100.0"):
         thresholds.coverage_value(Decimal("100.1"), "m")
@@ -498,8 +495,7 @@ def test_committed_suite_cost_family_matches_the_committed_bytes(committed_thres
         "the reader and the committed bytes disagree about the family")
     if not present:
         return
-    assert tuple(sorted(recorded)) == tuple(
-        sorted(thresholds.SUITE_COST_PHASES))
+    assert tuple(sorted(recorded)) == tuple(sorted(thresholds.SUITE_COST_PHASES))
     for phase in thresholds.SUITE_COST_PHASES:
         measured, floor = recorded[phase]["measured"], recorded[phase]["floor"]
         assert isinstance(measured, Decimal)
@@ -557,18 +553,15 @@ def test_suite_cost_gap_shape_refused(tmp_path):
     ]:
         target = _written_document(tmp_path)
         payload = json.loads(target.read_text(encoding="utf-8"))
-        payload["suite_cost"]["collection"] = {
-            "measured": measured, "floor": floor}
+        payload["suite_cost"]["collection"] = {"measured": measured, "floor": floor}
         target.write_text(json.dumps(payload), encoding="utf-8")
         with pytest.raises(ValueError, match=match):
             thresholds.load(target)
 
 
 def test_instruction_value_bounds():
-    assert thresholds.instruction_value(
-        Decimal("0.0"), "m") == Decimal("0.0")
-    assert thresholds.instruction_value(
-        Decimal("304.9"), "m") == Decimal("304.9")
+    assert thresholds.instruction_value(Decimal("0.0"), "m") == Decimal("0.0")
+    assert thresholds.instruction_value(Decimal("304.9"), "m") == Decimal("304.9")
     with pytest.raises(ValueError, match="non-negative"):
         thresholds.instruction_value(Decimal("-0.1"), "m")
     with pytest.raises(ValueError, match="exactly one decimal place"):

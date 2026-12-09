@@ -64,8 +64,7 @@ def _shared_guard_parser():
         yield
 
 
-@pytest.fixture(scope="module", name="committed_thresholds",
-                params=["committed", "absent"])
+@pytest.fixture(scope="module", name="committed_thresholds", params=["committed", "absent"])
 def _committed_thresholds(request):
     if request.param == "absent":
         return _thresholds().normalise({"schema_version": 1})
@@ -116,8 +115,7 @@ def _document_bytes():
 
 def _document(suppression=None, reparse=None, suite=None):
     doc = pickle.loads(_document_bytes())
-    for family, value in [("pylint_suppression_baseline", suppression),
-                          ("reparse", reparse)]:
+    for family, value in [("pylint_suppression_baseline", suppression), ("reparse", reparse)]:
         if value is not None:
             doc[family] = value
     if suite is not None:
@@ -135,8 +133,7 @@ def _guard_result(tmp_path, base, head):
     guard = _guard()
     base_path = _written(tmp_path, base, "base.json")
     head_path = _written(tmp_path, head, "head.json")
-    return guard.main([
-        "--base", str(base_path), "--head", str(head_path)])
+    return guard.main(["--base", str(base_path), "--head", str(head_path)])
 
 
 def test_committed_document_against_itself_is_clean(tmp_path, committed_thresholds):
@@ -196,22 +193,19 @@ def test_new_member_seeded_is_clean(tmp_path):
     # bytes are placed directly — the writer refuses a memberless doc.
     base = _document()
     base.pop("pylint_suppression_baseline")
-    head = _document(
-        suppression={"backend/ingest_fetch.py": 5})
+    head = _document(suppression={"backend/ingest_fetch.py": 5})
     guard = _guard()
     base_path = tmp_path / "base.json"
     base_path.write_text(json.dumps(base, default=float), encoding="utf-8")
     head_path = _written(tmp_path, head, "head.json")
-    assert guard.main([
-        "--base", str(base_path), "--head", str(head_path)]) == 0
+    assert guard.main(["--base", str(base_path), "--head", str(head_path)]) == 0
 
 
 def test_suppression_entry_added_after_landing_fails(tmp_path):
     # Once the member exists in the base, a new suppression site under a
     # frozen core family is a hand-add: reduce the complexity instead.
     base = _document(suppression={"backend/ingest.py": 2})
-    head = _document(
-        suppression={"backend/ingest.py": 2, "backend/new.py": 1})
+    head = _document(suppression={"backend/ingest.py": 2, "backend/new.py": 1})
     assert _guard_result(tmp_path, base, head) == 1
 
 
@@ -239,9 +233,7 @@ def test_bot_shaped_raise_is_clean(tmp_path):
     base = _document()
     head = pickle.loads(pickle.dumps(base, protocol=5))
     for lang in ("python", "javascript"):
-        measured = min(
-            round(float(base["coverage"][lang]["measured"]) + 0.5, 1),
-            100.0)
+        measured = min(round(float(base["coverage"][lang]["measured"]) + 0.5, 1), 100.0)
         # A raise must stay inside the loader's domain (values above 100.0
         # are refused) and stay a raise: the assertion rejects a vacuous
         # no-op if the synthetic measurement reaches the ceiling.
@@ -257,8 +249,7 @@ def test_bot_shaped_tighten_is_clean(tmp_path):
     # The other bot shape: --tighten follows shrunk counts down and drops
     # a graduated entry. Synthetic entries keep the move exercised when
     # the committed family has no entries or is absent entirely.
-    base = _document(
-        suppression={"backend/shrunk.py": 2, "tests/graduated.py": 2})
+    base = _document(suppression={"backend/shrunk.py": 2, "tests/graduated.py": 2})
     head = pickle.loads(pickle.dumps(base, protocol=5))
     head["pylint_suppression_baseline"]["backend/shrunk.py"] -= 1
     del head["pylint_suppression_baseline"]["tests/graduated.py"]
@@ -278,18 +269,15 @@ def test_empty_family_removed_is_clean(tmp_path):
     head.pop("pylint_suppression_baseline")
     base_path = _written(tmp_path, base, "base.json")
     head_path = tmp_path / "head.json"
-    head_path.write_text(
-        json.dumps(head, indent=2, default=float), encoding="utf-8")
-    assert _guard().main([
-        "--base", str(base_path), "--head", str(head_path)]) == 0
+    head_path.write_text(json.dumps(head, indent=2, default=float), encoding="utf-8")
+    assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 0
 
 
 def test_garbage_head_document_fails(tmp_path):
     base_path = _written(tmp_path, _document(), "base.json")
     head_path = tmp_path / "head.json"
     head_path.write_text("{not json", encoding="utf-8")
-    assert _guard().main([
-        "--base", str(base_path), "--head", str(head_path)]) == 1
+    assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 1
 
 
 def test_main_prints_each_forbidden_move(tmp_path, capsys):
@@ -331,8 +319,7 @@ def test_suite_cost_introduced_against_a_predating_base_is_clean(tmp_path):
     base_path = tmp_path / "base.json"
     base_path.write_text(json.dumps(base), encoding="utf-8")
     head_path = _written(tmp_path, _document(), "head.json")
-    assert _guard().main([
-        "--base", str(base_path), "--head", str(head_path)]) == 0
+    assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 0
 
 
 def test_reparse_instruction_count_raised_fails(tmp_path):
@@ -362,10 +349,8 @@ def test_reparse_family_seed_is_clean(tmp_path):
         base.pop("reparse")
         base_path = tmp_path / "base.json"
         base_path.write_text(json.dumps(base, default=float), encoding="utf-8")
-        head_path = _written(
-            tmp_path, _document(reparse=_reparse(overrides)), "head.json")
-        assert _guard().main([
-            "--base", str(base_path), "--head", str(head_path)]) == 0
+        head_path = _written(tmp_path, _document(reparse=_reparse(overrides)), "head.json")
+        assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 0
 
 
 def test_suite_cost_added_to_established_base_fails(tmp_path):
@@ -378,8 +363,7 @@ def test_suite_cost_added_to_established_base_fails(tmp_path):
     base_path = _written(tmp_path, base, "base.json")
     head_path = tmp_path / "head.json"
     head_path.write_text(json.dumps(head, indent=2), encoding="utf-8")
-    assert _guard().main([
-        "--base", str(base_path), "--head", str(head_path)]) == 1
+    assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 1
 
 
 def test_main_prints_the_suite_cost_remedy(tmp_path, capsys):
@@ -402,8 +386,7 @@ def test_guard_rejects_a_decimal_spelled_head_record(tmp_path):
     head_path = _written(tmp_path, _document(), "head.json")
     base_path = tmp_path / "base.json"
     base_path.write_text(json.dumps(base), encoding="utf-8")
-    assert _guard().main([
-        "--base", str(base_path), "--head", str(head_path)]) == 1
+    assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 1
 
 
 def test_reparse_remedy_is_printed_for_a_reparse_move(tmp_path, capsys):
@@ -448,8 +431,7 @@ def test_new_family_seed_carrying_the_identity_is_clean(tmp_path):
     base_path = tmp_path / "base.json"
     base_path.write_text(json.dumps(base, default=float), encoding="utf-8")
     head_path = _written(tmp_path, head, "head.json")
-    assert _guard().main([
-        "--base", str(base_path), "--head", str(head_path)]) == 0
+    assert _guard().main(["--base", str(base_path), "--head", str(head_path)]) == 0
 
 
 def _git(root, *args):

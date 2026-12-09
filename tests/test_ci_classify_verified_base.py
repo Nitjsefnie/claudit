@@ -172,8 +172,7 @@ def test_push_walks_past_a_failed_base_run():
     )
     assert docs_only is False
     assert "outside documentation" in reason
-    compare_url = _url(next(call for call in calls
-                            if "/compare/" in _url(call)))
+    compare_url = _url(next(call for call in calls if "/compare/" in _url(call)))
     assert compare_url == f"repos/o/r/compare/{BASE_SHA}...{PUSH_SHA}"
 
 
@@ -204,8 +203,7 @@ def test_push_walks_past_a_timed_out_base_run():
     )
     assert docs_only is False
     assert "outside documentation" in reason
-    compare_url = _url(next(call for call in calls
-                            if "/compare/" in _url(call)))
+    compare_url = _url(next(call for call in calls if "/compare/" in _url(call)))
     assert compare_url == f"repos/o/r/compare/{BASE_SHA}...{PUSH_SHA}"
 
 

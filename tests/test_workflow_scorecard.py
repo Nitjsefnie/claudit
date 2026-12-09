@@ -41,8 +41,7 @@ release_gate = load_ci_script("release_gate")
 def _load_workflow(path: Path) -> dict:
     # BaseLoader, not safe_load: YAML 1.1 parses the bare key `on` as the
     # boolean True, and every test here reads the trigger map by name.
-    return yaml.load(path.read_text(encoding="utf-8"),
-                     Loader=yaml.BaseLoader) or {}
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader) or {}
 
 
 def _triggers() -> dict:
@@ -87,8 +86,7 @@ def test_the_gate_event_set_this_file_protects_is_the_one_in_force():
 
 
 def _release_runs(*runs: tuple[int, str, str]) -> list[dict]:
-    return [{"id": run_id, "head_sha": SHA, "event": event, "path": path}
-            for run_id, event, path in runs]
+    return [{"id": run_id, "head_sha": SHA, "event": event, "path": path} for run_id, event, path in runs]
 
 
 def _path() -> str:
@@ -214,8 +212,7 @@ def test_its_slot_collides_with_no_other_workflow_cron():
 
     mine = minutes(SCORECARD)
     assert mine, "no schedule to check"
-    for path in sorted(WORKFLOWS.glob("*.yml")) + sorted(
-            WORKFLOWS.glob("*.yaml")):
+    for path in sorted(WORKFLOWS.glob("*.yml")) + sorted(WORKFLOWS.glob("*.yaml")):
         if path == SCORECARD:
             continue
         clash = mine & minutes(path)
@@ -244,8 +241,7 @@ def test_the_analysis_runs_after_a_checkout():
     """Scorecard measures the repository, so it reads the tree the run
     checked out. Without the checkout step it scans whatever the runner
     image happens to carry."""
-    order = [str((step or {}).get("uses") or "").split("@", 1)[0]
-             for step in _steps()]
+    order = [str((step or {}).get("uses") or "").split("@", 1)[0] for step in _steps()]
     assert order, "no steps"
     checkout = order.index("actions/checkout")
     analysis = order.index("ossf/scorecard-action")
