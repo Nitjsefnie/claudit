@@ -45,7 +45,6 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
-    "alternating price: gemma-4-26b-a4b-it via PrimeIntellect: the listed rates equal the entry from 2026-12-02T08:55:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -122,7 +121,7 @@
     "glm-5-3 via Alibaba: rule-resolved (data region): took the global endpoint 'alibaba' over 'alibaba/prime'",
     "glm-5-3 via BaseTen: rule-resolved (unique quantization): took the fp4 endpoint 'baseten/fp4' over service tiers",
     "glm-5-3 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp4' over tier variants 'deepinfra/fp4/flex'",
-    "glm-5-3 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/fast', 'fireworks/flex', 'fireworks/spot'",
+    "glm-5-3 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/fast', 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "glm-5-3 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3 via Makora: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "glm-5-3 via Mistral: rule-resolved (unique quantization): took the nvfp4 endpoint 'mistral/nvfp4' over service tiers",
@@ -272,6 +271,7 @@
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, kimi-k3 via Fireworks",
+    "tag 'fireworks/spot/flex' names neither a known region nor a quantization: glm-5-3 via Fireworks",
     "tag 'friendli/zdr' names neither a known region nor a quantization: gemma-4-31b-it via Friendli, glm-5-2 via Friendli, glm-5-3 via Friendli, glm-5-3-flash via Friendli, glm-5-4 via Friendli",
     "tag 'google-ai-studio/flex' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-argon via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
     "tag 'google-ai-studio/priority' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-argon via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
@@ -296,8 +296,7 @@
     "tag 'primeintellect/flex' names neither a known region nor a quantization: gemma-4-26b-a4b-it via PrimeIntellect, inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -456,14 +455,12 @@
     "gemini-4-neon": {
       "Google": "log series count mismatch"
     },
-    "gemma-4-26b-a4b-it": {
-      "PrimeIntellect": "listing lags log"
-    },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
     },
     "glm-5-3": {
       "BaseTen": "2 endpoints at one current price",
+      "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
     },
     "glm-5-3-flash": {
