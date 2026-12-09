@@ -26,7 +26,7 @@ R2_ENDPOINT=file://..., never the live database or the session tree.
 
     set -a; . <deploy env-file>; set +a       # R2_* by name; values never printed
     export R2_ENDPOINT=file:///tmp/claudit-mirror/
-    export R2_BUCKET=claude+codex+kimi+zai+llama+openrouter
+    export R2_BUCKET=<the buckets it serves>
     export PGHOST=<private-postgres-socket> PGPORT=<port> PGUSER=<user>
     python3 -I scripts/uuid_gate.py --workers 4
 """
