@@ -12,8 +12,8 @@
     1281
   ],
   ".github/actions/reparse-bench/action.yml": [
-    962,
-    1852
+    955,
+    1854
   ],
   ".github/actions/suite-bench/action.yml": [
     615,
@@ -60,12 +60,12 @@
     1095
   ],
   ".github/workflows/ratchet-push.yml": [
-    2227,
-    8832
+    2213,
+    9561
   ],
   ".github/workflows/refresh-pricing.yml": [
-    5189,
-    13350
+    5187,
+    13977
   ],
   ".github/workflows/release.yml": [
     4221,
@@ -1644,7 +1644,7 @@
     23946
   ],
   "tests/test_workflow_scorecard.py": [
-    2796,
-    11588
+    2791,
+    11850
   ]
 }
