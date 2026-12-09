@@ -18,7 +18,8 @@ test_workflow_stall_bounds.py states those rules and what they do not read.
 
 A `uses:` step, or a job's, fails when it names a local `./` or `$/` path
 that is no composite action or workflow read here, or a remote action,
-`owner/repo[/path]` case-blind with no ref, missing from ACTION_CLASS. An
+`owner/repo[/path]` case-blind with no ref, missing from ACTION_CLASS or
+off the input values PREMISES names for it. An
 artifact transfer must be three attempts in the artifact-upload or
 artifact-download composite, or inline in a job publishing Scorecard results,
 which allows no `run:` step: attempts 1-2 continue on error and 3 does not;
@@ -616,12 +617,12 @@ CLASSES = RETRIES, TOLERATED, OFFLINE, ARTIFACT, GAP = (
 # Each action's class, and the file and function in its own source that show it.
 ACTION_CLASS = {
     "actions/checkout": (RETRIES, "src/git-command-manager.ts fetch runs src/retry-helper.ts RetryHelper.execute"),
-    "actions/setup-node": (RETRIES, "src/distributions/official_builds/official_builds.ts getManifest, setupNodeJs"),
+    "actions/setup-node": (RETRIES, "src/distributions/official_builds/official_builds.ts getManifest, setupNodeJs; caching unread"),
     "github/codeql-action/analyze": (RETRIES, "src/upload-lib.ts uploadPayload; src/api-client.ts createApiClientWithDetails"),
     "github/codeql-action/init": (RETRIES, "src/api-client.ts createApiClientWithDetails; src/tools-download.ts downloadAndExtract"),
     "github/codeql-action/upload-sarif": (RETRIES, "src/upload-lib.ts uploadPayload; src/api-client.ts createApiClientWithDetails"),
     "nitjsefnie-actions/secret-scan": (RETRIES, "action.yml fetch, curl --retry-all-errors"),
-    "actions/cache/restore": (TOLERATED, "dist/restore-only/index.js restoreCacheV2 warns, then misses"),
+    "actions/cache/restore": (TOLERATED, "dist/restore-only/index.js restoreCacheV2 warns, then src/restoreImpl.ts run misses"),
     "actions/cache/save": (TOLERATED, "dist/save-only/index.js saveCacheV2 warns"),
     "nitjsefnie-actions/test-ratchet/plan": (OFFLINE, "test_ratchet/plan.py repository_root, plan: local git only"),
     "actions/upload-artifact": (ARTIFACT, "dist/upload/index.js ArtifactHttpClient.retryableRequest rethrows ENOTFOUND"),
@@ -640,6 +641,7 @@ ACTION_CLASS = {
     "nitjsefnie-actions/test-ratchet/report": (GAP, "test_ratchet/github.py Client._open; test_ratchet/ratchet.py _push"),
 }
 WRAPPERS = {"artifact-upload": "actions/upload-artifact", "artifact-download": "actions/download-artifact"}
+PREMISES = {"actions/cache/restore": {"fail-on-cache-miss": False}, "actions/setup-node": {"cache": False}}
 
 
 def test_every_action_is_classified_and_every_artifact_transfer_retries():
@@ -668,6 +670,8 @@ def _uses_breaks(where: str, steps: list[dict], walked: set[Path], wrapper: str 
             violations.append(f"{label} is no composite action or workflow file this guard reads")
         elif name and not name.startswith(LOCAL_REFS) and kind not in CLASSES:
             violations.append(f"{label} is in no class; give it one in ACTION_CLASS: " + "; ".join(CLASSES))
+        elif any(truth((step.get("with") or {}).get(key)) is not held for key, held in PREMISES.get(name, {}).items()):
+            violations.append(f"{label} keeps its class only with {PREMISES[name]}")
         elif kind == ARTIFACT and name not in chained:
             violations.append(f"{label} runs outside the retry wrappers {sorted(WRAPPERS)} in {ACTIONS.relative_to(ROOT)}")
     return violations

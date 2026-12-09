@@ -192,6 +192,12 @@ def truth(value: str | None) -> bool | None:
     return {"true": True, "false": False, "": False}.get(unwrapped(value).lower())
 
 
+def failure_gate(value: str | None) -> str | None:
+    """The step id an `if: steps.<id>.outcome == 'failure'` names, read by meaning; else None."""
+    gate = _FAILED.fullmatch(unwrapped(value))
+    return gate[1] if gate else None
+
+
 def action_name(step: dict) -> str:
     name = step.get("uses", "").partition("@")[0]
     return name if name.startswith(LOCAL_REFS) else name.lower()
@@ -202,12 +208,13 @@ def retry_chain_breaks(steps: list[dict], action: str, waits: bool, overwrites: 
     at = [index for index, step in enumerate(steps) if action_name(step) == action]
     if len(at) != 3:
         return [f"{len(at)} attempts of {action}, not 3"]
-    reasons = []
+    ids = [step["id"] for step in steps if step.get("id")]
+    reasons = [f"step ids repeat: {ids}"] * (len(set(ids)) < len(ids))
     for attempt, (before, index) in enumerate(zip([None] + at, at)):
-        step, gate = steps[index], _FAILED.fullmatch(unwrapped(steps[index].get("if")))
+        step = steps[index]
         holds = {"continue-on-error true on attempts 1-2, false on 3": truth(step.get("continue-on-error")) is (attempt < 2),
                  "no `if:` on attempt 1, then `steps.<the attempt before's id>.outcome == 'failure'`":
-                 bool(gate) and gate[1] == steps[before].get("id") if before is not None else not unwrapped(step.get("if")),
+                 failure_gate(step.get("if")) == steps[before].get("id", "") if before is not None else not unwrapped(step.get("if")),
                  "overwrite true on retries alone": not overwrites or truth((step.get("with") or {}).get("overwrite")) is (attempt > 0),
                  "a `sleep N` under the retry's `if:` before each retry": not waits or before is None or any(
                      re.fullmatch(r"sleep [1-9][0-9]*", (wait.get("run") or "").strip())
