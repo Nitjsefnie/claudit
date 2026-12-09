@@ -66,9 +66,9 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
 
 
 def resolved_mains(c: Any, columns: LiteralString, sessions: Iterable[str]) -> list:
-    """main_file_sql over these sessions, JIT off for that statement alone:
-    its estimate charges the count subplan to every row, so JIT would cost
-    more than it saves."""
+    """main_file_sql over sessions, JIT off for that one statement: its
+    estimate charges the count subplan to every row, so JIT would cost more
+    than it saves."""
     shared = sorted(set(sessions))
     if not shared:
         return []
@@ -81,7 +81,7 @@ def resolved_mains(c: Any, columns: LiteralString, sessions: Iterable[str]) -> l
 def ctx_end_rows(c: Any, since: datetime, project: str | None = None) -> dict:
     """Last context input of each session with a main file in range.
 
-    A session's only main file answers from the range scan; a session with
+    A session's only main file answers from the range scan; one with
     several reads resolved_mains. A NULL input reads None."""
     proj_filter = "AND f.project_id = %s" if project else ""
     args: list[Any] = [since]
@@ -173,7 +173,7 @@ def context_growth_agg(
             args,
         ).fetchone()
 
-        finals = [v for v in ctx_end_rows(c, since, project).values() if v is not None]
+        finals = list(ctx_end_rows(c, since, project).values())
         per_session = c.execute(
             """
             SELECT

@@ -204,4 +204,4 @@ def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
     keys = ("main_w_usage", "main_empty", "subagent_files", "subagent_only_sessions", "total_prompts", "total_turns")
     assert {k: dash[k] for k in keys} == dict(zip(keys, (5, 2, 2, 0, 0, 14)))
     final = get("/api/context-growth/agg?range=30d&project=projP").json()["per_session_final"]
-    assert final == {"n": 6, "mean": 371, "p50": 333, "p90": 721, "p99": 771, "max": 777}
+    assert final == {"n": 7, "mean": 371, "p50": 333, "p90": 721, "p99": 771, "max": 777}
