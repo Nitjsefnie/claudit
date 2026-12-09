@@ -116,7 +116,7 @@ def test_dashboard_runs_no_context_trace_query(app_with_data, monkeypatch):
     traces = [s for s in statement_log if "file_models" in s]
     assert not traces, (
         "the dashboard ran the context-growth trace query "
-        f"({len(traces)} statement(s)); it needs only each main file's "
+        f"({len(traces)} statement(s)); it needs only each session's "
         "last turn (api_ctx_growth.ctx_end_rows)")
     assert len(statement_log) <= _DASHBOARD_STATEMENT_BUDGET, (
         f"the dashboard ran {len(statement_log)} statements, over the "
