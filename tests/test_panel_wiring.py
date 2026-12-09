@@ -198,13 +198,12 @@ _GATED_PANELS = {
     "Lines Deleted": "hasSeries(events, 'lines_deleted')",
 }
 
-# Panels outside the dash-grid that plot the SAME cache-create tokens, so
-# they go dark for exactly the datasets the grid's Cache Create panel does.
-# CacheTTLPanel splits cache_create into its 5m/1h tiers: with no cache
-# creation at all it draws two empty series and a 5m-share strip over
-# nothing, which is what glmmeter renders today.
+# Panels outside the dash-grid and their guards. CacheTTLPanel plots only
+# the 5m/1h tiers: with no TTL-split write it draws two empty series and a
+# 5m-share strip over nothing, so it stays hidden for an unsplit-only
+# range, which still draws Cache Create.
 _GATED_ELEMENTS = {
-    "window.CacheTTLPanel": "panels.cacheCreate",
+    "window.CacheTTLPanel": "panels.cacheTtl",
 }
 
 
@@ -230,14 +229,14 @@ def test_backend_token_key_sums_are_absent_safe():
     assert "cache_create: h.cache_5m_tokens + h.cache_1h_tokens" not in src
 
 
-def test_cache_ttl_panel_is_gated_on_cache_create_data():
+def test_cache_ttl_panel_is_gated_on_ttl_split_data():
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
     for element, guard in _GATED_ELEMENTS.items():
         idx = src.index(element)
         window = src[max(0, idx - 220):idx]
         assert guard in window, (
-            f"{element} is not gated on {guard!r} -- it plots cache-create "
-            f"tiers and renders empty when there is no cache creation"
+            f"{element} is not gated on {guard!r} -- it plots the 5m/1h "
+            f"tiers and renders empty when no cache write carries them"
         )
 
 
