@@ -36,8 +36,7 @@ def _load(path: Path) -> dict:
 
 def _step(path: Path, **match: str) -> dict:
     steps = _load(path)["runs"]["steps"]
-    found = [step for step in steps
-             if all(step.get(k) == v for k, v in match.items())]
+    found = [step for step in steps if all(step.get(k) == v for k, v in match.items())]
     assert len(found) == 1, (path.name, match)
     return found[0]
 
@@ -54,8 +53,7 @@ def test_workflows_start_postgres_before_database_use(workflow, job_name, consum
     jobs = _load(ROOT / ".github/workflows" / workflow)["jobs"]
     assert all("services" not in job for job in jobs.values()), workflow
     steps = jobs[job_name]["steps"]
-    starts = [i for i, step in enumerate(steps)
-              if step.get("uses") == LOCAL_ACTION]
+    starts = [i for i, step in enumerate(steps) if step.get("uses") == LOCAL_ACTION]
     assert len(starts) == 1, workflow
     assert "if" not in steps[starts[0]], workflow
     consumers = [i for i, step in enumerate(steps)
@@ -91,8 +89,7 @@ def test_compose_builds_the_pinned_dockerfile_and_keys_both_cache_operations():
         for key in ("key", "path"):
             refs = references(step["with"][key], "inputs")
             assert refs, (key, step["with"][key])
-            assert all(len(ref) == 1 and ref[0] in action["inputs"]
-                       for ref in refs), refs
+            assert all(len(ref) == 1 and ref[0] in action["inputs"] for ref in refs), refs
         assert "restore-keys" not in step["with"]
 
 
@@ -165,8 +162,7 @@ def test_start_uses_the_saved_local_tag_without_a_pull():
         ["docker", "tag", "$ref", "$CLAUDIT_IMAGE_TAG"]]
     assert _docker_commands(acquire["run"], "save") == [
         ["docker", "save", "--output", "$archive", "$CLAUDIT_IMAGE_TAG"]]
-    assert _docker_commands(acquire["run"], "load") == [
-        ["docker", "load", "--input", "$archive"]]
+    assert _docker_commands(acquire["run"], "load") == [["docker", "load", "--input", "$archive"]]
 
 
 def test_fallback_uses_the_primary_digest_and_is_tried_second():
