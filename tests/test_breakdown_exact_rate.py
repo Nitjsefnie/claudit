@@ -243,8 +243,7 @@ _RECORDS = [
     (None, "claude-sonnet-9", 800, 0, 9000, 0, 150_000, 1800),
     (None, "claude-opus-99", 500, 1000, 5000, -500, 90_000, 900),
     ("SyntheticHost", "acme/glm-fixture-9", 7000, 0, 0, 0, 3000, 1100),
-    ("SyntheticHost", "deepseek/acme-v4-flash-20260731", 7000, 0, 0, 0, 3000,
-     1100),
+    ("SyntheticHost", "deepseek/acme-v4-flash-20260731", 7000, 0, 0, 0, 3000, 1100),
 ]
 
 
