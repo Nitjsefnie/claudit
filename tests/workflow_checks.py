@@ -208,7 +208,7 @@ def action_name(step: dict) -> str:
     return name if name.startswith(LOCAL_REFS) else name.lower()
 
 
-def retry_chain_breaks(steps: list[dict], action: str, waits: bool, overwrites: bool) -> list[str]:
+def retry_chain_breaks(steps: list[dict], action: str, waits: list[str], overwrites: bool) -> list[str]:
     """The rules three attempts of `action` in a step list break, each retry gated on the one before failing."""
     at = [index for index, step in enumerate(steps) if action_name(step) == action]
     if len(at) != 3:
@@ -220,9 +220,9 @@ def retry_chain_breaks(steps: list[dict], action: str, waits: bool, overwrites: 
         holds = {"continue-on-error true on attempts 1-2, false on 3": truth(step.get("continue-on-error")) is (attempt < 2),
                  "no `if:` on attempt 1, then `steps.<the attempt before's id>.outcome == 'failure'`":
                  failure_gate(step.get("if")) == steps[before].get("id", "") if before is not None else not unwrapped(step.get("if")),
-                 "overwrite true on retries alone": not overwrites or truth(inputs(step).get("overwrite")) is (attempt > 0),
-                 "a `sleep N` under the retry's `if:` before each retry": not waits or before is None or any(
-                     re.fullmatch(r"sleep [1-9][0-9]*", (wait.get("run") or "").strip())
+                 "overwrite true on upload retries alone": truth(inputs(step).get("overwrite")) is (overwrites and attempt > 0),
+                 "`sleep <waits[n]>` under the retry's `if:` before retry n": not waits or before is None or any(
+                     (wait.get("run") or "").strip() == f"sleep {waits[attempt - 1]}"
                      and unwrapped(wait.get("if")) == unwrapped(step.get("if")) for wait in steps[before + 1:index])}
         reasons += [f"attempt {attempt + 1} of {action} breaks: {rule}" for rule, held in holds.items() if not held]
     return reasons
