@@ -150,8 +150,7 @@ def _seed_large_ctx_turns(turns: int = 400) -> None:
     typed values that the traces reader projects, so its response size
     would exceed the dashboard's budget.
     """
-    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, \
-            conn.cursor() as cur:
+    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE files SET (ctx_ts, ctx_line, ctx_input, ctx_output) = ("
             "  SELECT array_agg(NULL::timestamptz ORDER BY i),"
