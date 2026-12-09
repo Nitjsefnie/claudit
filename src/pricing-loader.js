@@ -399,6 +399,7 @@ function* _installPricing(read, fetched) {
   // vendor_host and prefixed keys; vendorBare is only the resolvable bare subset.
   const _trackedMeterModels = _PRICING.openrouter.models;
 
+  const _lcFactors = ['input_mult', 'output_mult', 'create_5m_mult', 'create_1h_mult', 'read_mult'];
   window.longContextMeters = {};
   const _lcThresholds = new Set();
   for (const [i, group] of _lcGroups.entries()) {
@@ -428,8 +429,7 @@ function* _installPricing(read, fetched) {
         [key, factors] = Object.entries(entry)[0];
         if (!factors || typeof factors !== 'object' || Array.isArray(factors))
           throw _pricingError(`long_context_meters: ${key} multipliers are not an object`);
-        const unknownFactors = Object.keys(factors).filter((field) =>
-          !['input_mult', 'output_mult'].includes(field));
+        const unknownFactors = Object.keys(factors).filter((field) => !_lcFactors.includes(field));
         if (unknownFactors.length)
           throw _pricingError(`long_context_meters: ${key} unknown field ${unknownFactors[0]}`);
       } else {
@@ -445,7 +445,7 @@ function* _installPricing(read, fetched) {
         throw _pricingError(`long_context_meters: ${key} names no models-table or tracked key`);
 
       const band = { threshold: group.threshold };
-      for (const field of ['input_mult', 'output_mult']) {
+      for (const field of _lcFactors) {
         if (!Object.prototype.hasOwnProperty.call(factors, field)) continue;
         if (typeof factors[field] !== 'number' || !Number.isFinite(factors[field])
             || factors[field] <= 0)
