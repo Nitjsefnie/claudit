@@ -73,9 +73,7 @@ def policy_fixture(monkeypatch):
     original = flags.CONFIG
 
     def apply(*disabled: str, env: dict | None = None):
-        config = resolve_config(env if env is not None else {
-            f"CLAUDIT_FEATURE_{key.upper()}": "0" for key in disabled
-        })
+        config = resolve_config(env if env is not None else {f"CLAUDIT_FEATURE_{key.upper()}": "0" for key in disabled})
         monkeypatch.setattr(flags, "CONFIG", config)
         cache.response_cache.clear()
         return config
