@@ -112,16 +112,18 @@ _MAINS = [
     ("claude/m2/p/s3.jsonl", "s3", True, 0, 555, "probe-zeta"),
     ("claude/m1/p/s3.jsonl", "s3", True, 0, 666, "probe-alpha"),
     ("claude/p/s0.jsonl", "s0", False, 0, 777, "probe-zeta"),
-    ("claude/p/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),
+    ("claude/p/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),  # after s0's main: a scan without is_main keeps it
     ("claude/e/x/p/e2.jsonl", "e2", False, 0, 999, "probe-zeta"),
     ("claude/e/p/e2.jsonl", "e2", None, 0, 30, "probe-zeta"),
     ("claude/n/p/n0.jsonl", "n0", None, 0, None, "probe-zeta"),
     ("claude/o/p/o4.jsonl", "o4", None, 60, 50, "probe-zeta"),
     ("claude/o/x/p/o4.jsonl", "o4", None, 60, 60, "probe-zeta"),
     ("claude/o/p/o4/subagents/agent-o4.jsonl", "o4", None, 0, 70, "probe-zeta"),
+    ("claude/u/x/p/u5.jsonl", "u5", False, 0, 80, "probe-zeta"),
+    ("claude/u/p/u5.jsonl", "u5", False, 0, 90, "probe-zeta"),
 ]
 # Most canonical records, then the shallower key, then the lower key.
-_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7], "e2": _MAINS[10]}
+_WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7], "e2": _MAINS[10], "u5": _MAINS[16]}
 
 
 def _seed_mains(now: datetime) -> None:
@@ -200,6 +202,6 @@ def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
     get = app_with_fresh_data.get
     dash = get("/api/dashboard?range=30d&project=projP").json()
     keys = ("main_w_usage", "main_empty", "subagent_files", "subagent_only_sessions", "total_prompts", "total_turns")
-    assert {k: dash[k] for k in keys} == dict(zip(keys, (4, 2, 2, 0, 0, 12)))
+    assert {k: dash[k] for k in keys} == dict(zip(keys, (5, 2, 2, 0, 0, 14)))
     final = get("/api/context-growth/agg?range=30d&project=projP").json()["per_session_final"]
-    assert final == {"n": 5, "mean": 427, "p50": 444, "p90": 732, "p99": 772, "max": 777}
+    assert final == {"n": 6, "mean": 371, "p50": 333, "p90": 721, "p99": 771, "max": 777}
