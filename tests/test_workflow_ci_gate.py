@@ -59,8 +59,7 @@ LEG_IDS = ("tests", "report", *REUSABLE_LEG_IDS[1:], "setup-docs")
 def _load(path):
     # BaseLoader, not safe_load: YAML 1.1 parses the bare key `on` as the
     # boolean True, and these tests read the trigger map by name.
-    return yaml.load(path.read_text(encoding="utf-8"),
-                     Loader=yaml.BaseLoader) or {}
+    return yaml.load(path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader) or {}
 
 
 def _ci_gate():
@@ -195,8 +194,7 @@ def test_setup_docs_runs_only_the_guard_with_the_tests_python_pin():
     assert job["if"] == "needs.classify.outputs.setup_only == 'true'"
     assert job["runs-on"] == "ubuntu-latest"
     steps = job["steps"]
-    python_step, = [step for step in steps
-                    if step.get("uses", "").startswith("actions/setup-python@")]
+    python_step, = [step for step in steps if step.get("uses", "").startswith("actions/setup-python@")]
     tests_python, = [step for step in _tests_workflow()["jobs"]["test"]["steps"]
                      if step.get("uses", "").startswith("actions/setup-python@")]
     assert python_step["uses"] == tests_python["uses"]
@@ -230,8 +228,7 @@ def test_ci_gate_push_trigger_keeps_the_ratchet_paths_ignore():
 
 def _ratchet_push_run() -> str:
     steps = _ratchet_push_job()["steps"]
-    matches = [step for step in steps
-               if step.get("name") == "Push the ratchet commit to master"]
+    matches = [step for step in steps if step.get("name") == "Push the ratchet commit to master"]
     assert len(matches) == 1, "expected exactly one ratchet push step"
     step, = matches
     return step["run"]
@@ -368,8 +365,7 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     assert "suite_ratchet.py" in run
     assert ('--tighten "$RUNNER_TEMP/suite-data/suite-measurement.json"'
             in run)
-    assert run.index("suite_ratchet.py") < run.index(
-        'add .github/ci-thresholds.json')
+    assert run.index("suite_ratchet.py") < run.index('add .github/ci-thresholds.json')
     assert "status --porcelain .github/ci-thresholds.json" in run
     assert run.index("status --porcelain") < run.index("commit -m")
     assert "nothing to commit" in run
@@ -410,8 +406,7 @@ def test_the_tests_callee_is_capped_at_what_its_jobs_use():
     # No secret is forwarded to the callee: the call maps no secrets,
     # and the callee's workflow_call trigger declares none either.
     assert "secrets" not in call
-    workflow_call = (_tests_workflow().get("on") or {}).get(
-        "workflow_call") or {}
+    workflow_call = (_tests_workflow().get("on") or {}).get("workflow_call") or {}
     assert "secrets" not in workflow_call
 
 
@@ -453,8 +448,7 @@ def test_parallel_canary_jobs_keep_the_gate_step_order():
     }
     for job_id, want in expected.items():
         steps = _tests_workflow()["jobs"][job_id]["steps"]
-        actual = [step.get("name") or step.get("id") or step["uses"].split("@")[0]
-                  for step in steps]
+        actual = [step.get("name") or step.get("id") or step["uses"].split("@")[0] for step in steps]
         assert actual == want, job_id
 
 

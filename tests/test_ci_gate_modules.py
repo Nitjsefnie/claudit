@@ -251,10 +251,8 @@ def test_pr_rename_row_yields_both_paths_and_classifies_full():
         calls.append(argv)
         return _apply_files_jq(argv[argv.index("--jq") + 1], rows)
 
-    event = {"name": "pull_request", "repository": "o/r",
-             "pull_request": "17"}
-    assert classify.changed_paths(event, run) == [
-        "backend/auth.md", "backend/auth.py"]
+    event = {"name": "pull_request", "repository": "o/r", "pull_request": "17"}
+    assert classify.changed_paths(event, run) == ["backend/auth.md", "backend/auth.py"]
     assert calls[0][calls[0].index("--jq") + 1] == PR_FILES_JQ
 
     docs_only, data_only, _comment, _thresholds, _setup, reason = classify.classify(event, run)
@@ -277,8 +275,7 @@ def test_push_compare_rename_row_yields_both_paths():
             return f"{'a' * 40} completed success 21\n"
         if "/jobs" in url:
             return "classify success\naggregate success\ntests success\n"
-        return _apply_files_jq(argv[argv.index("--jq") + 1],
-                               {"files": rows})
+        return _apply_files_jq(argv[argv.index("--jq") + 1], {"files": rows})
 
     paths = classify.changed_paths(
         {"name": "push", "repository": "o/r",
@@ -309,16 +306,13 @@ def test_docs_only_rename_yields_both_paths_and_stays_docs_only():
     # Both paths of a rename between two documentation paths are
     # projected, and the change still classifies docs-only — the fix
     # widens what is SEEN, never what counts as documentation.
-    rows = [{"status": "renamed", "filename": "docs/b.md",
-             "previous_filename": "docs/a.md"}]
+    rows = [{"status": "renamed", "filename": "docs/b.md", "previous_filename": "docs/a.md"}]
 
     def run(argv):
         return _apply_files_jq(argv[argv.index("--jq") + 1], rows)
 
-    event = {"name": "pull_request", "repository": "o/r",
-             "pull_request": "17"}
-    assert classify.changed_paths(event, run) == [
-        "docs/b.md", "docs/a.md"]
+    event = {"name": "pull_request", "repository": "o/r", "pull_request": "17"}
+    assert classify.changed_paths(event, run) == ["docs/b.md", "docs/a.md"]
     docs_only, data_only, _comment, _thresholds, _setup, reason = classify.classify(event, run)
     assert (docs_only, data_only) == (True, False)
     assert "documentation-only" in reason
@@ -430,10 +424,8 @@ def _needs(**overrides):
     }
     for leg in LEGS[1:]:
         doc[leg] = {"result": "success"}
-    doc["classify"]["outputs"]["docs_only"] = overrides.pop(
-        "docs_only", "false")
-    doc["classify"]["outputs"]["data_only"] = overrides.pop(
-        "data_only", "false")
+    doc["classify"]["outputs"]["docs_only"] = overrides.pop("docs_only", "false")
+    doc["classify"]["outputs"]["data_only"] = overrides.pop("data_only", "false")
     for key, value in overrides.items():
         name = key.removesuffix("__result")
         if name == "classify":
@@ -558,8 +550,7 @@ def test_aggregate_summary_is_markdown_naming_every_leg(tmp_path):
     for leg in LEGS[1:]:
         doc[leg] = {"result": "skipped"}
     summary = tmp_path / "summary.md"
-    code = aggregate.main_with(
-        doc, summary_path=str(summary))
+    code = aggregate.main_with(doc, summary_path=str(summary))
     assert code == 0
     text = summary.read_text(encoding="utf-8")
     assert f"verdict: **{aggregate.PASSED}**" in text

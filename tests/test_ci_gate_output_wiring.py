@@ -151,8 +151,7 @@ def _stub_gh(directory, paths, base_contents=None, head_contents=None):
     return script
 
 
-def _run_classifier(tmp_path, paths=None, writes=True, base_contents=None,
-                    head_contents=None):
+def _run_classifier(tmp_path, paths=None, writes=True, base_contents=None, head_contents=None):
     """Run the classifier on a push event over the stub `gh`.
 
     Bot pushes set CLAUDIT_PR_NUMBER empty and CLAUDIT_BEFORE_SHA to a
@@ -209,8 +208,7 @@ MODELLED_READS = ("/runs?", "/jobs?", "/compare/", "/contents/", "/commits/")
 def _only_modelled_reads(run):
     """The classifier asked the stub only reads the stub models."""
     assert run.reads, "the stub was never asked a read"
-    unmodelled = [url for url in run.reads
-                  if not any(part in url for part in MODELLED_READS)]
+    unmodelled = [url for url in run.reads if not any(part in url for part in MODELLED_READS)]
     assert not unmodelled, f'the stub was asked a read it does not model: {unmodelled}'
 
 
@@ -266,8 +264,7 @@ def _runs(job, outputs):
     assert EVALUABLE.match(condition), \
         f'condition shape this evaluator does not translate: {condition!r}'
     comparisons = [_output_comparison(part) for part in condition.split(' && ')]
-    return all((outputs.get(name, '') == 'true') == (operator == '==')
-               for name, operator in comparisons)
+    return all((outputs.get(name, '') == 'true') == (operator == '==') for name, operator in comparisons)
 
 
 def _published(written, gate=None):
@@ -288,8 +285,7 @@ def _published(written, gate=None):
     published = {}
     for name, expression in (classify.get("outputs") or {}).items():
         step, _, rest = str(expression).partition('.outputs.')
-        step_id = step.removeprefix('${{').strip().removeprefix(
-            'steps.').strip()
+        step_id = step.removeprefix('${{').strip().removeprefix('steps.').strip()
         key = rest.removesuffix('}}').strip()
         published[name] = written.get(key, '') if step_id in step_ids else ''
     return published
@@ -306,8 +302,7 @@ def _published_names(gate=None):
 
 def _gating_legs(outputs, gate=None):
     """The legs whose conditions run, given the written step outputs."""
-    return {name for name, job in _legs(_ci_gate()).items()
-            if _runs(job, _published(outputs, gate))}
+    return {name for name, job in _legs(_ci_gate()).items() if _runs(job, _published(outputs, gate))}
 
 
 def _matrix_legs():
@@ -495,8 +490,7 @@ def test_every_published_output_names_a_step_the_classify_job_has():
     # `classifier`, so the expression resolves to nothing at runtime,
     # every leg's `!= 'true'` is true, and the decision prints without
     # binding. The step id is bound to the step list here.
-    step_ids = {step.get("id")
-                for step in _ci_gate()["jobs"]["classify"].get("steps") or []}
+    step_ids = {step.get("id") for step in _ci_gate()["jobs"]["classify"].get("steps") or []}
     for name, step_id in _published_names().items():
         assert step_id in step_ids, (name, step_id)
 

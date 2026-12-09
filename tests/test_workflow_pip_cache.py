@@ -112,8 +112,7 @@ def _assert_one_writer(matrix: dict, gate: str) -> None:
     assert isinstance(matrix, dict) and matrix, matrix
     assert not {"include", "exclude"}.intersection(matrix), matrix
     terms = [term.strip() for term in gate.split("&&")]
-    assert terms[:2] == ["github.event_name == 'push'",
-                         "github.ref == 'refs/heads/master'"], gate
+    assert terms[:2] == ["github.event_name == 'push'", "github.ref == 'refs/heads/master'"], gate
     pinned = {}
     for term in terms[2:]:
         match = re.fullmatch(r"matrix\.([\w-]+) == (?:'([^']*)'|(\d+))", term)
@@ -181,8 +180,7 @@ def test_restore_and_save_steps_share_their_cache_key():
         restore_keys = set()
         save_keys = set()
         for step in steps:
-            key = " ".join(
-                ((step.get("with") or {}).get("key") or "").split())
+            key = " ".join(((step.get("with") or {}).get("key") or "").split())
             if _action(step) == "actions/cache/restore":
                 restore_keys.add(key)
             if _action(step) == "actions/cache/save":
@@ -198,8 +196,7 @@ def test_restore_and_save_steps_share_their_cache_key():
 
 @pytest.mark.parametrize("job_id, first", [("test", "1/4"), ("test-portable", "1/2")])
 def test_only_one_pytest_shard_saves_the_shared_pip_cache(job_id, first):
-    steps = next(steps for workflow, job, steps in _jobs()
-                 if (workflow, job) == ("tests.yml", job_id))
+    steps = next(steps for workflow, job, steps in _jobs() if (workflow, job) == ("tests.yml", job_id))
     save, = [step for step in steps if _action(step) == "actions/cache/save"]
     assert save["if"] == (
         "github.event_name == 'push' && github.ref == 'refs/heads/master' "
@@ -207,16 +204,14 @@ def test_only_one_pytest_shard_saves_the_shared_pip_cache(job_id, first):
 
 
 def test_types_installs_and_caches_the_full_import_toolchain():
-    steps = next(steps for workflow, job, steps in _jobs()
-                 if (workflow, job) == ("types.yml", "pyright"))
+    steps = next(steps for workflow, job, steps in _jobs() if (workflow, job) == ("types.yml", "pyright"))
     install, = [step for step in steps if step.get("name") == "Install dependencies"]
     commands = install["run"].split("&&")
     dev, = [c for c in commands if "-r requirements-dev.txt" in c]
     assert "--require-hashes" in dev and any("-r backend/requirements.txt" in c for c in commands), (
         "runtime deps too, so pyright resolves third-party imports")
     assert "--upgrade" not in install["run"]
-    caches = [step for step in steps
-              if _action(step) in ("actions/cache/restore", "actions/cache/save")]
+    caches = [step for step in steps if _action(step) in ("actions/cache/restore", "actions/cache/save")]
     assert len(caches) == 2
 
 

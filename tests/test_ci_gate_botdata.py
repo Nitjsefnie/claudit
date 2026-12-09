@@ -58,8 +58,7 @@ def test_data_only_accepts_the_three_path_bot_commit():
 
 def test_data_only_refuses_a_third_path():
     for intruder in (DOCS + CODE + ["src/parser.js", "src/pricing.py"]):
-        assert not classify.data_only(
-            ["src/pricing.json", "backend/constants.py", intruder]), intruder
+        assert not classify.data_only(["src/pricing.json", "backend/constants.py", intruder]), intruder
         # The notices baseline does not widen the class.
         assert not classify.data_only(
             ["src/pricing.json", "backend/constants.py",
@@ -72,10 +71,8 @@ def test_data_only_refuses_either_half_alone():
     assert not classify.data_only(["backend/constants.py"])
     assert not classify.data_only(["src/pricing.json"])
     assert not classify.data_only(["src/pricing_notices.json"])
-    assert not classify.data_only(
-        ["src/pricing.json", "src/pricing_notices.json"])
-    assert not classify.data_only(
-        ["backend/constants.py", "src/pricing_notices.json"])
+    assert not classify.data_only(["src/pricing.json", "src/pricing_notices.json"])
+    assert not classify.data_only(["backend/constants.py", "src/pricing_notices.json"])
 
 
 BOT_EMAIL = "41898282+github-actions[bot]@users.noreply.github.com"
@@ -172,8 +169,7 @@ def test_classify_pricing_json_beside_docs_runs_everything():
 
 def test_write_outputs_records_the_data_only_narrowing(tmp_path):
     out = tmp_path / "output.txt"
-    classify.write_outputs(str(out), False, True, False, False, False,
-                           "bot-data-only change: 1 paths")
+    classify.write_outputs(str(out), False, True, False, False, False, "bot-data-only change: 1 paths")
     assert out.read_text(encoding="utf-8") == (
         "docs_only=false\n"
         "data_only=true\n" "comment_only=false\n"
@@ -189,20 +185,16 @@ def test_write_outputs_records_the_data_only_narrowing(tmp_path):
 LEGS = aggregate.EXPECTED_LEGS
 
 
-def _needs(cheap="success", expensive="skipped", data_only="true",
-           docs_only="false"):
+def _needs(cheap="success", expensive="skipped", data_only="true", docs_only="false"):
     """A needs document shaped for the data-only fold pins.
 
     Cheap legs sit at ``cheap``, every other leg at ``expensive``, so
     the helper states the class split once instead of each test looping
     over legs by hand.
     """
-    doc = {"classify": {"result": "success",
-                        "outputs": {"docs_only": docs_only,
-                                    "data_only": data_only}}}
+    doc = {"classify": {"result": "success", "outputs": {"docs_only": docs_only, "data_only": data_only}}}
     for leg in LEGS[1:]:
-        doc[leg] = {"result": cheap if leg in aggregate.CHEAP_LEGS
-                    else expensive}
+        doc[leg] = {"result": cheap if leg in aggregate.CHEAP_LEGS else expensive}
     return doc
 
 

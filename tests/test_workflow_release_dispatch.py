@@ -88,13 +88,11 @@ gh() { echo "unexpected gh call in keyed step: $*" >&2; return 99; }
 
 def _load():
     assert WORKFLOW.is_file(), "release dispatch workflow is missing"
-    return yaml.load(WORKFLOW.read_text(encoding="utf-8"),
-                     Loader=yaml.BaseLoader)
+    return yaml.load(WORKFLOW.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
 
 
 def _job_of(name: str) -> dict:
-    job, = [job for job in _load()["jobs"].values()
-            if any(step.get("name") == name for step in job["steps"])]
+    job, = [job for job in _load()["jobs"].values() if any(step.get("name") == name for step in job["steps"])]
     return job
 
 
@@ -103,8 +101,7 @@ def _step(name: str) -> dict:
     return step
 
 
-def _run_step(name: str, stub: str, env: dict[str, str],
-              cwd: Path = ROOT) -> subprocess.CompletedProcess:
+def _run_step(name: str, stub: str, env: dict[str, str], cwd: Path = ROOT) -> subprocess.CompletedProcess:
     if retry_helper_writers(_job_of(name)):
         write_retry_helper(_job_of(name), env["RUNNER_TEMP"])
     return subprocess.run(
@@ -213,8 +210,7 @@ def test_dispatch_shape():
         "CLAUDIT_SELECTOR_SHA": "${{ github.workflow_sha }}",
         "CLAUDIT_RELEASE_CONCLUSION": "${{ github.event.workflow_run.conclusion }}",
     }
-    for name, minutes in [("validate", "10"), ("bump", "15"),
-                          ("decide", "10"), ("successor", "15")]:
+    for name, minutes in [("validate", "10"), ("bump", "15"), ("decide", "10"), ("successor", "15")]:
         assert jobs[name]["runs-on"] == "ubuntu-latest"
         assert jobs[name]["timeout-minutes"] == minutes
         assert jobs[name]["permissions"] == (
@@ -256,8 +252,7 @@ def test_key_jobs_and_checkout_boundary():
         assert step["env"]["CLAUDIT_REPO"] == "${{ github.repository }}"
         if name == "bump":
             assert step["env"]["CLAUDIT_VERSION"] == "${{ inputs.version }}"
-    checkouts = [step for job in jobs.values() for step in job["steps"]
-                 if "uses" in step]
+    checkouts = [step for job in jobs.values() for step in job["steps"] if "uses" in step]
     assert len(checkouts) == 1
     assert "scripts/ci/release_dispatch.py decide" in _step(DECIDE)["run"]
     assert _step(DECIDE)["env"] == {
@@ -273,8 +268,7 @@ def test_key_jobs_and_checkout_boundary():
     (1, 0, "HTTP 404", 1, "refusing: release"),
     (1, 1, "HTTP 403", 1, "failing closed"),
 ])
-def test_probes_decide_with_real_helper(
-        tmp_path, tag_rc, release_rc, reply, code, message):
+def test_probes_decide_with_real_helper(tmp_path, tag_rc, release_rc, reply, code, message):
     calls = tmp_path / "calls"
     calls.write_text("0", encoding="utf-8")
     proc = _run_step(DECIDE, PROBE_STUB, {
@@ -375,8 +369,7 @@ python3() {
 
 @ubuntu_step_body
 def test_decide_skips_dev_version_without_outputs(decide_env):
-    env = decide_env | {"VERSION_REPLY": "9.9.10-dev",
-                        "CLAUDIT_RELEASE_CONCLUSION": "failure"}
+    env = decide_env | {"VERSION_REPLY": "9.9.10-dev", "CLAUDIT_RELEASE_CONCLUSION": "failure"}
     proc = _run_step(POST_RELEASE, POST_RELEASE_STUB, env)
     assert proc.returncode == 0, proc.stderr
     assert "nothing to do" in proc.stdout
@@ -484,8 +477,7 @@ def test_decide_attribution_read_fails_closed(decide_env, failure, refusal):
 
 @ubuntu_step_body
 def test_decide_skips_another_commits_release_before_conclusion(decide_env):
-    env = decide_env | {"CLAUDIT_SHA": "another-head",
-                        "CLAUDIT_RELEASE_CONCLUSION": "failure"}
+    env = decide_env | {"CLAUDIT_SHA": "another-head", "CLAUDIT_RELEASE_CONCLUSION": "failure"}
     proc = _run_step(POST_RELEASE, POST_RELEASE_STUB, env)
     assert proc.returncode == 0, proc.stderr
     assert "Another commit" in proc.stdout
@@ -544,8 +536,7 @@ def test_bump_sets_requested_version_and_reports_sha(tmp_path):
 @ubuntu_step_body
 def test_successor_bumps_patch_after_release(tmp_path):
     remote, before = _seed(tmp_path, "9.9.9")
-    proc = _run_step(SUCCESSOR, SSH_STUB, _push_env(tmp_path, remote),
-                     cwd=tmp_path)
+    proc = _run_step(SUCCESSOR, SSH_STUB, _push_env(tmp_path, remote), cwd=tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert _git(remote, "rev-parse", "master^") == before
     assert subprocess.check_output(
@@ -559,8 +550,7 @@ def test_successor_bumps_patch_after_release(tmp_path):
 def test_successor_skips_without_decided_successor(tmp_path, version):
     remote, before = _seed(tmp_path, version)
     env = _push_env(tmp_path, remote) | {"CLAUDIT_SUCCESSOR": ""}
-    proc = _run_step(SUCCESSOR, SSH_STUB, env,
-                     cwd=tmp_path)
+    proc = _run_step(SUCCESSOR, SSH_STUB, env, cwd=tmp_path)
     assert proc.returncode == 0, proc.stderr
     assert _git(remote, "rev-parse", "master") == before
     assert "nothing to do" in proc.stdout
@@ -576,8 +566,7 @@ def test_successor_requires_exact_release_bytes(tmp_path, content):
     _git(seed, "commit", "-am", "Change VERSION bytes")
     _git(seed, "push", "origin", "HEAD:master")
     before = _git(remote, "rev-parse", "master")
-    proc = _run_step(SUCCESSOR, SSH_STUB, _push_env(tmp_path, remote),
-                     cwd=tmp_path)
+    proc = _run_step(SUCCESSOR, SSH_STUB, _push_env(tmp_path, remote), cwd=tmp_path)
     assert proc.returncode == 1
     assert _git(remote, "rev-parse", "master") == before
 
@@ -661,8 +650,7 @@ fi
     if races == 3:
         return
     content = b"9.9.9\n" if step == BUMP else b"9.9.10-dev\n"
-    assert subprocess.check_output(
-        ["git", "-C", str(remote), "show", "master:VERSION"]) == content
+    assert subprocess.check_output(["git", "-C", str(remote), "show", "master:VERSION"]) == content
 
 
 @ubuntu_step_body

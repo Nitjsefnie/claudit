@@ -16,8 +16,7 @@ THRESHOLDS = '.github/ci-thresholds.json'
 
 
 def _workflow(name):
-    return yaml.load((ROOT / '.github/workflows' / name).read_text(
-        encoding='utf-8'), Loader=yaml.BaseLoader)
+    return yaml.load((ROOT / '.github/workflows' / name).read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
 
 
 @pytest.mark.parametrize('paths,expected', [
@@ -58,8 +57,7 @@ def test_main_emits_thresholds_only(tmp_path, monkeypatch):
 
 
 def _needs(flag='true', tests='success'):
-    needs: dict = {name: {'result': 'skipped'}
-                   for name in aggregate_gate.EXPECTED_LEGS}
+    needs: dict = {name: {'result': 'skipped'} for name in aggregate_gate.EXPECTED_LEGS}
     needs['classify'] = {'result': 'success', 'outputs': {'thresholds_only': flag}}
     needs['tests'] = {'result': tests}
     return needs
@@ -207,8 +205,7 @@ def _threshold_base_action():
 def test_threshold_base_action_runs_once_per_job_before_tests(workflow, job_name, test_step):
     job = _workflow(workflow)['jobs'][job_name]
     steps = job['steps']
-    resolvers = [step for step in steps
-                 if step.get('uses') == '$/.github/actions/thresholds-base']
+    resolvers = [step for step in steps if step.get('uses') == '$/.github/actions/thresholds-base']
     assert len(resolvers) == 1
     resolver = resolvers[0]
     assert resolver['env'] == {
@@ -218,10 +215,8 @@ def test_threshold_base_action_runs_once_per_job_before_tests(workflow, job_name
         'CLAUDIT_BEFORE': '${{ github.event.before }}',
     }
     assert 'if' not in resolver
-    assert steps.index(resolver) < next(i for i, step in enumerate(steps)
-                                        if step.get('name') == test_step)
-    checkout = next(step for step in steps
-                    if step.get('uses', '').startswith('actions/checkout@'))
+    assert steps.index(resolver) < next(i for i, step in enumerate(steps) if step.get('name') == test_step)
+    checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
     assert steps.index(checkout) < steps.index(resolver)
     assert all('case "$CLAUDIT_EVENT"' not in step.get('run', '') for step in steps)
     action = _threshold_base_action()
@@ -318,8 +313,7 @@ def test_thresholds_job_selects_threshold_checks_without_coverage(tmp_path):
     fake_python.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGV_CAPTURE"\n')
     fake_python.chmod(0o755)
     capture = tmp_path / 'argv'
-    env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
-               ARGV_CAPTURE=str(capture))
+    env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', ARGV_CAPTURE=str(capture))
     subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env,
                    check=True, capture_output=True, text=True)
     listed = (ROOT / 'scripts/ci/thresholds_test_files.txt').read_text().splitlines()
