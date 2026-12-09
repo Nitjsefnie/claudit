@@ -119,9 +119,9 @@ _MAINS = [
     ("claude/o/x/p/o4.jsonl", "o4", None, 60, 60, "probe-zeta"),
     ("claude/o/p/o4/subagents/agent-o4.jsonl", "o4", None, 0, 70, "probe-zeta"),
     ("claude/u/x/p/u5.jsonl", "u5", False, 0, 80, "probe-zeta"),
-    ("claude/u/p/u5.jsonl", "u5", False, 0, 90, "probe-zeta"),
+    ("claude/uuuu/p/u5.jsonl", "u5", False, 0, 90, "probe-zeta"),
 ]
-# Most canonical records, then the shallower key, then the lower key.
+# Most canonical records, fewest '/' (u5: not length), lowest key.
 _WINNERS = {"s1": _MAINS[1], "t2": _MAINS[3], "s3": _MAINS[6], "s0": _MAINS[7], "e2": _MAINS[10], "u5": _MAINS[16]}
 
 
