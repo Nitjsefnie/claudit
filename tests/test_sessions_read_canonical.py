@@ -32,9 +32,8 @@ from pathlib import Path
 
 import psycopg
 
-# Importing the fixture function registers it in this module under its
-# @pytest.fixture(name="app_with_data") name (test_api_token_types.py
-# precedent).
+# Importing the fixture functions registers them here under their
+# @pytest.fixture names (test_api_token_types.py precedent).
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
 from backend import api_ctx_growth, cache, db
 from tests import dims_seed, mini_mirror
