@@ -156,7 +156,8 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             """,
             [src["file_args"][0]] * 2 + list(src["file_args"]),
         ).fetchone()
-        file_counts_row = _count_shared_once(c, file_counts_row)
+        with ph.step("file_counts_shared"):
+            file_counts_row = _count_shared_once(c, file_counts_row)
 
     # The rollup already carries per-(session, hour, model) sums, so the
     # dominant model is argmax(requests) over the in-range rows — exactly
