@@ -5,15 +5,14 @@ and uses the ctx_end_rows projection instead.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
 from datetime import datetime, timezone
-from typing import Any, LiteralString
+from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from starlette.requests import Request
 
 from backend import db, flags, r2
-from backend.api_common import _parse_range, main_file_sql, Phases
+from backend.api_common import _parse_range, counted_files, CountedFiles, main_file_sql, Phases
 from backend.cache import cache_response
 from backend.file_timelines import ctx_objects
 
@@ -65,40 +64,14 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
     ).fetchall()
 
 
-def resolved_mains(c: Any, columns: LiteralString, sessions: Iterable[str]) -> list:
-    """main_file_sql over sessions, JIT off for that one statement: its
-    estimate charges the count subplan to every row, so JIT would cost more
-    than it saves."""
-    shared = sorted(set(sessions))
-    if not shared:
-        return []
-    jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
-    rows = c.execute(main_file_sql(columns, "SELECT unnest(%s::text[])"), (shared,)).fetchall()
-    c.execute("SELECT set_config('jit', %s, true)", (jit,))
-    return rows
-
-
-def ctx_end_rows(c: Any, since: datetime, project: str | None = None) -> dict:
-    """Last context input of each session with a main file in range.
-
-    A session's only main file answers from the range scan; one with
-    several reads resolved_mains. A NULL input reads None."""
-    proj_filter = "AND f.project_id = %s" if project else ""
-    args: list[Any] = [since]
-    if project:
-        args.append(project)
+def ctx_end_rows(c: Any, counted: CountedFiles) -> dict:
+    """Last context input of each session whose counted main file has a
+    timeline. A NULL input reads None."""
     rows = c.execute(f"""
-        SELECT f.session_id, f.ctx_input[cardinality(f.ctx_input)], s.session_id IS NOT NULL
-        FROM files f LEFT JOIN (SELECT session_id FROM files WHERE is_main
-          GROUP BY session_id HAVING count(*) > 1) s ON s.session_id = f.session_id
-        WHERE f.r2_last_modified >= %s {proj_filter}
-          AND f.is_main = TRUE
-          AND cardinality(f.ctx_input) > 0""", args).fetchall()
-    ends = [(sid, text) for sid, text, several in rows if not several]
-    ends += resolved_mains(c, "f.session_id, f.ctx_input[cardinality(f.ctx_input)]",
-                           (sid for sid, _text, several in rows if several))
+        SELECT f.session_id, f.ctx_input[cardinality(f.ctx_input)] FROM files f
+        WHERE {counted.where} AND f.is_main AND cardinality(f.ctx_input) > 0""", counted.args).fetchall()
     out: dict[str, int | None] = {}
-    for sid, text in ends:
+    for sid, text in rows:
         try:
             out[sid] = int(text)
         except (TypeError, ValueError):
@@ -143,18 +116,14 @@ def context_growth_agg(
     project: str | None = Query(None),
 ) -> dict:
     """Distribution stats for context size, computed two ways:
-       - per_turn: every turn across every file in scope (input distribution)
+       - per_turn: every turn of every counted_files file (input distribution)
        - per_session_final: each session's ctx_end_rows value
     Returns mean, p50, p90, p99, max, n for both."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
-    proj_filter = ""
-    args: list[Any] = [since]
-    if project:
-        proj_filter = "AND f.project_id = %s"
-        args.append(project)
 
     with db.viz_conn() as c:
+        counted = counted_files(c, since, project)
         per_turn = c.execute(
             db.sql_text(f"""
             SELECT
@@ -167,13 +136,13 @@ def context_growth_agg(
             FROM (
               SELECT input_int
               FROM files f, unnest(f.ctx_input) AS input_int
-              WHERE f.r2_last_modified >= %s {proj_filter}
+              WHERE {counted.where}
             ) t
             """),
-            args,
+            counted.args,
         ).fetchone()
 
-        finals = list(ctx_end_rows(c, since, project).values())
+        finals = list(ctx_end_rows(c, counted).values())
         per_session = c.execute(
             """
             SELECT

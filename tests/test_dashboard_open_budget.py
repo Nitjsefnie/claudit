@@ -44,12 +44,12 @@ _EXTRA_JSX = _ROOT / "src" / "dashboard-charts-extra.jsx"
 # endpoint's SHAPE, not a tuned number: 1 `SET LOCAL work_mem` + the eight
 # panel queries (hourly, response_sizes, churn, total_sessions,
 # cost_by_project, tokens_by_project, file_counts, sessions) + the
-# ctx-end query + the rate-limit query; file_counts and ctx-end each add 3
+# counted-files, ctx-end and rate-limit queries; counted-files adds 3
 # when a session in range has several main files (none in the mini mirror).
 # The trace query is deliberately NOT among them. The count pin fails if a
 # panel query is added without a thought; the file_models pin below fails
 # specifically if the trace query comes back.
-_DASHBOARD_STATEMENT_BUDGET = 11
+_DASHBOARD_STATEMENT_BUDGET = 12
 
 # The payload budget fits the mini fixture but rejects the trace-bearing
 # body seeded by test_dashboard_payload_stays_within_budget.
