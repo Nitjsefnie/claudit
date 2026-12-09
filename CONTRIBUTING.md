@@ -386,8 +386,8 @@ runs only on master and restores even when rates are unchanged, warming
 master's entry for PR reads and keeping it active within the cache's
 seven-day unused-entry expiry. Its dependency installs still use no cache.
 `docker-smoke` restores that same Postgres entry. It also caches the
-Dockerfile's base — its `FROM` reference on public ECR, with
-`mirror.gcr.io/library/python` at the same tag as fallback — saved under
+Dockerfile's base — its `FROM` reference on `mirror.gcr.io`, with
+`public.ecr.aws/docker/library/python` at the same tag as fallback — saved under
 the Dockerfile's exact reference. That base is tag-pinned, so its key adds
 the ISO week (UTC): an entry is restored only in the week it was saved, so
 the build never uses a base more than seven days old. The leg runs on pull
