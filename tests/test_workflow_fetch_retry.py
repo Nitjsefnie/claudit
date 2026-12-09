@@ -16,6 +16,19 @@ install, an apt fetch and a git network command that nothing ends when the
 network goes silent, and such an npm command that nothing retries:
 test_workflow_stall_bounds.py states those rules and what they do not read.
 
+A `uses:` step, or a job's, fails when it names a local `./` or `$/` path
+that is no composite action or workflow read here, or a remote action,
+`owner/repo[/path]` case-blind with no ref, missing from ACTION_CLASS. An
+artifact transfer must be three attempts in the artifact-upload or
+artifact-download composite, or inline in a job publishing Scorecard results,
+which allows no `run:` step: attempts 1-2 continue on error and 3 does not;
+attempt 1 has no `if:`, a retry's is
+`steps.<the attempt before's id>.outcome == 'failure'`; only upload retries
+overwrite; a composite runs `sleep N` under that `if:` before each retry.
+Flags are read by meaning (`True`, `${{ true }}` too); an undecidable one
+fails. Not read: what an action does beyond its entry (a bump needs it
+re-read), the attempts' other inputs.
+
 The reading is lexical: commands split on operators, newlines, `$( )`,
 `<( )` and backticks. `bash`/`sh -c` strings (`-ec` too) are scripts, as are
 heredocs on a line where bash/sh has no `-c` cluster or script operand;
@@ -28,9 +41,10 @@ A step with no `shell:` reads as bash, even on Windows (pwsh there).
 from __future__ import annotations
 
 import re
+from itertools import groupby
 from pathlib import Path
 
-from tests.workflow_checks import ROOT, WORKFLOWS, load_workflow
+from tests.workflow_checks import LOCAL_REFS, ROOT, WORKFLOWS, action_name, load_workflow, retry_chain_breaks, truth
 
 ACTIONS = ROOT / ".github" / "actions"
 HELPERS = {"retry.sh", "api_retry"}
@@ -559,14 +573,15 @@ def _judged(script: str, retried: bool = False, ssh: bool = False):
 
 
 def _steps() -> list[tuple[Path, str, dict, str | None]]:
-    """(path, job id or composite, step, inherited shell) for every step."""
+    """(path, job id or composite, step, inherited shell) for every step; a job's `uses:` is a step."""
     found = []
     for path in sorted(WORKFLOWS.glob("*.y*ml")):
         doc = load_workflow(path) or {}
         default = ((doc.get("defaults") or {}).get("run") or {}).get("shell")
         for job_id, job in (doc.get("jobs") or {}).items():
             shell = ((job.get("defaults") or {}).get("run") or {}).get("shell", default)
-            found += [(path, job_id, step, shell) for step in job.get("steps") or []]
+            steps = job.get("steps") or ([{"uses": job["uses"]}] if "uses" in job else [])
+            found += [(path, job_id, step, shell) for step in steps]
     for path in sorted(ACTIONS.glob("*/action.y*ml")):
         runs = (load_workflow(path) or {}).get("runs") or {}
         if runs.get("using") == "composite":
@@ -593,3 +608,66 @@ def test_every_workflow_fetch_retries_transient_failures():
             violations.append(f"{where}: unparseable run ({error})")
     assert fetches, "no network command was read; the run walk is broken"
     assert not violations, "\n".join(violations)
+
+
+CLASSES = RETRIES, TOLERATED, OFFLINE, ARTIFACT, GAP = (
+    "retries every transient failure itself", "tolerates its own failure", "reaches no network",
+    "transfers an artifact: only a retry wrapper may", "has a retry gap in its own code, which no step here can wrap")
+# Each action's class, and the file and function in its own source that show it.
+ACTION_CLASS = {
+    "actions/checkout": (RETRIES, "src/git-command-manager.ts fetch runs src/retry-helper.ts RetryHelper.execute"),
+    "actions/setup-node": (RETRIES, "src/distributions/official_builds/official_builds.ts getManifest, setupNodeJs"),
+    "github/codeql-action/analyze": (RETRIES, "src/upload-lib.ts uploadPayload; src/api-client.ts createApiClientWithDetails"),
+    "github/codeql-action/init": (RETRIES, "src/api-client.ts createApiClientWithDetails; src/tools-download.ts downloadAndExtract"),
+    "github/codeql-action/upload-sarif": (RETRIES, "src/upload-lib.ts uploadPayload; src/api-client.ts createApiClientWithDetails"),
+    "nitjsefnie-actions/secret-scan": (RETRIES, "action.yml fetch, curl --retry-all-errors"),
+    "actions/cache/restore": (TOLERATED, "dist/restore-only/index.js restoreCacheV2 warns, then misses"),
+    "actions/cache/save": (TOLERATED, "dist/save-only/index.js saveCacheV2 warns"),
+    "nitjsefnie-actions/test-ratchet/plan": (OFFLINE, "test_ratchet/plan.py repository_root, plan: local git only"),
+    "actions/upload-artifact": (ARTIFACT, "dist/upload/index.js ArtifactHttpClient.retryableRequest rethrows ENOTFOUND"),
+    "actions/download-artifact": (ARTIFACT, "dist/index.js ArtifactHttpClient.retryableRequest rethrows ENOTFOUND"),
+    "actions/setup-python": (GAP, "src/install-python.ts fetchValidManifest, isRateLimitError: no retry on 429 or 403"),
+    "ossf/scorecard-action": (GAP, "ossf/scorecard clients/githubrepo/roundtripper/rate_limit.go rateLimitTransport.RoundTrip"),
+    "nitjsefnie-actions/claim": (GAP, "claim.py transient_failure misses gh's transport errors"),
+    "nitjsefnie-actions/comment-ratchet": (GAP, "action.yml pip install, npm ci; scripts/ci/push_records.py main"),
+    "nitjsefnie-actions/dependency-audit": (GAP, "lockfile_audit.mjs npmVerdict; pip_audit.sh classify"),
+    "nitjsefnie-actions/freshness": (GAP, "action.yml gh api; scripts/ci/gate_base_freshness.py fetch_base"),
+    "nitjsefnie-actions/freshness/publish": (GAP, "scripts/ci/publish_github.py Api.read; scripts/ci/publish_git.py fetch_snapshot"),
+    "nitjsefnie-actions/pin-guard": (GAP, "run.py gh"),
+    "nitjsefnie-actions/pr-gate": (GAP, "scripts/ci/pr_gate.py _request"),
+    "nitjsefnie-actions/size-ratchet": (GAP, "scripts/ci/deliver.py push"),
+    "nitjsefnie-actions/test-ratchet/run": (GAP, "run/action.yml upload step, repeated once at once"),
+    "nitjsefnie-actions/test-ratchet/report": (GAP, "test_ratchet/github.py Client._open; test_ratchet/ratchet.py _push"),
+}
+WRAPPERS = {"artifact-upload": "actions/upload-artifact", "artifact-download": "actions/download-artifact"}
+
+
+def test_every_action_is_classified_and_every_artifact_transfer_retries():
+    entries, violations = _steps(), []
+    walked = {path.parent if path.parent.parent == ACTIONS else path for path, *_ in entries}
+    for (path, job), group in groupby(entries, key=lambda entry: entry[:2]):
+        violations += _uses_breaks(f"{path.relative_to(ROOT)}: {job}", [step for *_, step, _ in group], walked,
+                                   WRAPPERS.get(path.parent.name) if path.parent.parent == ACTIONS else None)
+    used = {action_name(step) for *_, step, _ in entries}
+    assert not (bad := [name for name, (kind, why) in ACTION_CLASS.items() if kind not in CLASSES or not why]), f"unclassified: {bad}"
+    assert set(ACTION_CLASS) <= used, f"classified, used nowhere: {sorted(set(ACTION_CLASS) - used)}"
+    assert not violations, "\n".join(violations)
+
+
+def _uses_breaks(where: str, steps: list[dict], walked: set[Path], wrapper: str | None) -> list[str]:
+    names = [action_name(step) for step in steps]
+    kinds = [ACTION_CLASS.get(name, ("",))[0] for name in names]
+    publishes = any(name == "ossf/scorecard-action" and truth((step.get("with") or {}).get("publish_results"))
+                    for name, step in zip(names, steps))
+    chained = [wrapper] if wrapper else sorted({name for name, kind in zip(names, kinds) if kind == ARTIFACT}) if publishes else []
+    violations = [f"{where}: {reason}" for action in chained
+                  for reason in retry_chain_breaks(steps, action, bool(wrapper), action == WRAPPERS["artifact-upload"])]
+    for name, kind, step in zip(names, kinds, steps):
+        label = f"{where}: {step.get('name') or step.get('id') or name}: `{name}`"
+        if name.startswith(LOCAL_REFS) and (ROOT / name[2:]).resolve() not in walked:
+            violations.append(f"{label} is no composite action or workflow file this guard reads")
+        elif name and not name.startswith(LOCAL_REFS) and kind not in CLASSES:
+            violations.append(f"{label} is in no class; give it one in ACTION_CLASS: " + "; ".join(CLASSES))
+        elif kind == ARTIFACT and name not in chained:
+            violations.append(f"{label} runs outside the retry wrappers {sorted(WRAPPERS)} in {ACTIONS.relative_to(ROOT)}")
+    return violations
