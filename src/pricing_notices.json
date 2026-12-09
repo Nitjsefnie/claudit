@@ -62,7 +62,7 @@
     "deepseek-v4-1-flash-1017 via BaseTen: rule-resolved (bare namespace): took the bare namespace endpoint 'baseten' over service tiers 'baseten/fast'",
     "deepseek-v4-1-flash-1017 via Crusoe: rule-resolved (tier variant base): took the base endpoint 'crusoe/fp8' over tier variants 'crusoe/fp8/fast'",
     "deepseek-v4-1-flash-1017 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex'",
-    "deepseek-v4-1-flash-1017 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot'",
+    "deepseek-v4-1-flash-1017 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "deepseek-v4-1-flash-1017 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash-1017 via Modal: rule-resolved (bare namespace): took the bare namespace endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1017 via Morph: rule-resolved (unique quantization): took the fp8 endpoint 'morph/fp8' over service tiers",
@@ -132,7 +132,7 @@
     "glm-5-3 via SambaNova: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "glm-5-3 via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "glm-5-3 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/fp4'; dropped 'wafer/us'",
-    "glm-5-3-flash via Fireworks: rule-resolved (bare namespace): took the bare namespace endpoint 'fireworks' over service tiers 'fireworks/flex'",
+    "glm-5-3-flash via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "glm-5-3-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3-flash via Parasail: rule-resolved (unique quantization): took the fp8 endpoint 'parasail/fp8' over service tiers",
     "glm-5-3-flash via Particle AI: rule-resolved (tier variant base): took the base endpoint 'particle-ai/nvfp4' over tier variants 'particle-ai/nvfp4/fast'",
@@ -173,6 +173,7 @@
     "gpt-oss-120b via Parasail: rule-resolved (unique quantization): took the fp4 endpoint 'parasail/fp4' over service tiers",
     "gpt-oss-20b via Amazon Bedrock: rule-resolved (data region): the global data region leaves 'amazon-bedrock'; dropped 'amazon-bedrock/eu-west-1'",
     "gpt-oss-20b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/bf16' over tier variants 'deepinfra/bf16/flex'",
+    "hy4-flash via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
     "inkling-2-mini via PrimeIntellect: rule-resolved (unique quantization): took the fp4 endpoint 'primeintellect/fp4' over service tiers",
     "inkling-2-small via PrimeIntellect: rule-resolved (unique quantization): took the fp4 endpoint 'primeintellect/fp4' over service tiers",
     "kimi-k2-6 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp4' over tier variants 'deepinfra/fp4/flex', 'deepinfra/fp4/priority'",
@@ -196,8 +197,10 @@
     "moonshotai/kimi-k2.7-code: stale pin tag 'moonshotai/int4' is not listed; listed tags: 'moonshotai', 'moonshotai/highspeed'; selecting as unpinned; rule-resolved past a stale pin; selected 'moonshotai'; the bare-tag rule took the bare vendor endpoint 'moonshotai'",
     "moonshotai/kimi-k3.1-pro: rule-resolved (unique quantization): took the mxfp4 endpoint 'moonshotai/mxfp4' over service tiers",
     "muse-glimmer-30b via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
+    "nemotron-3-5-lightning via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
     "nemotron-3-super-120b-a12b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/bf16' over tier variants 'deepinfra/bf16/flex', 'deepinfra/bf16/priority'",
     "nemotron-3-ultra-550b-a55b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp4' over tier variants 'deepinfra/fp4/flex', 'deepinfra/fp4/priority'",
+    "nemotron-3-ultra-550b-a55b via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
     "no in-force state of the listed-pricing log matches the listing for claude-fable-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-fable-5 via Azure; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-fable-5 via Claude Platform on AWS; the host was sampled",
@@ -257,11 +260,13 @@
     "qwen3-next-80b-a3b-instruct via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen4-35b-a3b via PrimeIntellect: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "qwen4-35b-a3b via PrimeIntellect: rule-resolved (unique quantization): took the fp8 endpoint 'primeintellect/fp8' over service tiers",
+    "qwen4-max via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "tag 'alibaba/fast' names neither a known region nor a quantization: glm-5-2 via Alibaba",
     "tag 'alibaba/prime' names neither a known region nor a quantization: glm-5-3 via Alibaba, kimi-k3-1-pro via Alibaba",
     "tag 'anthropic/fast' names neither a known region nor a quantization: claude-fable-5-2 via Anthropic, claude-opus-5 via Anthropic, claude-opus-5-5 via Anthropic",
     "tag 'baseten/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via BaseTen, glm-5-2 via BaseTen, glm-5-3 via BaseTen",
     "tag 'baseten/us/fast' names neither a known region nor a quantization: glm-5-2 via BaseTen, glm-5-3 via BaseTen",
+    "tag 'cohere/zdr/fp8' names neither a known region nor a quantization: deepseek-v4-flash via Cohere",
     "tag 'crusoe/fp8/fast' names neither a known region nor a quantization: deepseek-v4-1-flash via Crusoe, deepseek-v4-1-flash-1017 via Crusoe",
     "tag 'deepinfra/bf16/flex' names neither a known region nor a quantization: gemma-3-12b-it via DeepInfra, gemma-3-4b-it via DeepInfra, gpt-oss-20b via DeepInfra, llama-guard-4-12b via DeepInfra, nemotron-3-super-120b-a12b via DeepInfra, qwen3-5-9b via DeepInfra",
     "tag 'deepinfra/bf16/priority' names neither a known region nor a quantization: gemma-3-12b-it via DeepInfra, gemma-3-4b-it via DeepInfra, llama-guard-4-12b via DeepInfra, nemotron-3-super-120b-a12b via DeepInfra, qwen3-5-9b via DeepInfra",
@@ -273,8 +278,9 @@
     "tag 'doubleword/fast' names neither a known region nor a quantization: glm-5-3 via Doubleword",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
-    "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks",
-    "tag 'fireworks/spot/flex' names neither a known region nor a quantization: glm-5-3 via Fireworks",
+    "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
+    "tag 'fireworks/spot/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
+    "tag 'fireworks/us/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, kimi-k3-1-pro via Fireworks",
     "tag 'friendli/zdr' names neither a known region nor a quantization: gemma-4-31b-it via Friendli, glm-5-2 via Friendli, glm-5-3 via Friendli, glm-5-3-flash via Friendli, glm-5-4 via Friendli",
     "tag 'google-ai-studio/flex' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-argon via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
     "tag 'google-ai-studio/priority' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-argon via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
@@ -299,7 +305,9 @@
     "tag 'primeintellect/flex' names neither a known region nor a quantization: gemma-4-26b-a4b-it via PrimeIntellect, inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -459,6 +467,9 @@
     "gemini-4-neon": {
       "Google": "log series count mismatch"
     },
+    "gemma-4-26b-a4b-it": {
+      "PrimeIntellect": "listing lags log"
+    },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
     },
@@ -468,6 +479,7 @@
       "InferenceNet": "2 endpoints at one current price"
     },
     "glm-5-3-flash": {
+      "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -656,6 +668,9 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
@@ -678,7 +693,7 @@
       "Alibaba": "long-context band"
     },
     "qwen4-max": {
-      "Alibaba": "log series count mismatch"
+      "Alibaba": "2 endpoints at one current price"
     }
   },
   "vanished": {
