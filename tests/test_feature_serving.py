@@ -95,8 +95,7 @@ def test_default_dashboard_bytes_and_shape(policy, app_with_rl_data):
     baseline = build()
     assert dumps(baseline) == EXPECTED_DEFAULT
     assert baseline["hourly"] and baseline["sessions"] and baseline["response_sizes"]
-    policy(env={f"CLAUDIT_FEATURE_{key.upper()}": "1"
-                for key in flags.CONFIG.features})
+    policy(env={f"CLAUDIT_FEATURE_{key.upper()}": "1" for key in flags.CONFIG.features})
     assert dumps(build()) == EXPECTED_DEFAULT
     client, in_range, _ = app_with_rl_data
     body = client.get("/api/dashboard?range=3650d&fresh=1").json()
@@ -105,9 +104,7 @@ def test_default_dashboard_bytes_and_shape(policy, app_with_rl_data):
 
 
 @pytest.mark.parametrize(("path", "feature"), ENDPOINTS)
-def test_disabled_endpoint_returns_404_before_work(
-    path, feature, policy, monkeypatch, app_with_rl_data,
-):
+def test_disabled_endpoint_returns_404_before_work(path, feature, policy, monkeypatch, app_with_rl_data):
     calls = []
     client, _, _ = app_with_rl_data
     original = api.db.viz_conn
@@ -201,14 +198,11 @@ def test_all_hourly_consumers_off_preserves_standalone_data(policy):
     assert "hourly" not in off and "token_types" not in off
     for key in ("response_sizes", "cost_by_project", "tokens_by_project"):
         assert off[key] == on[key] and off[key]
-    assert off["sessions"][0] == {key: value for key, value in on["sessions"][0].items()
-                                  if key != "ctx_at_end"}
+    assert off["sessions"][0] == {key: value for key, value in on["sessions"][0].items() if key != "ctx_at_end"}
 
 
 @pytest.mark.parametrize("query", ["project=projA", "project="])
-def test_project_picker_off_refuses_filters_and_keeps_comparison(
-    query, policy, app_with_rl_data, monkeypatch,
-):
+def test_project_picker_off_refuses_filters_and_keeps_comparison(query, policy, app_with_rl_data, monkeypatch):
     client, _, _ = app_with_rl_data
     assert client.get("/api/projects?range=all").json()["projects"]
     assert client.get("/api/dashboard?range=all&" + query).status_code == 200
@@ -227,9 +221,7 @@ def test_project_picker_off_refuses_filters_and_keeps_comparison(
     assert client.get("/api/dashboard?range=all&" + query).status_code == 404
 
 
-def test_all_dashboard_consumers_off_does_not_disable_independent_panel_routes(
-    policy, app_with_rl_data,
-):
+def test_all_dashboard_consumers_off_does_not_disable_independent_panel_routes(policy, app_with_rl_data):
     client, _, _ = app_with_rl_data
     assert client.get("/api/dashboard?range=all").json()["hourly"]
     assert client.get("/api/tool-usage?range=all").json()["buckets"]

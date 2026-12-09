@@ -59,9 +59,7 @@ def test_sessions_module_has_no_read_time_distinct_on():
     src = _strip_python_line_comments(SESSIONS.read_text(encoding="utf-8"))
     assert "FROM records" in src, "guard would pass vacuously on an emptied module"
     hits = re.findall(r"DISTINCT\s+ON", src, re.I)
-    assert not hits, (
-        "backend/api_sessions.py reintroduces read-time dedup "
-        f"(SV-CANONICAL-FLAG): {hits}")
+    assert not hits, ("backend/api_sessions.py reintroduces read-time dedup " f"(SV-CANONICAL-FLAG): {hits}")
 
 
 def test_list_counts_the_shared_uuid_once(app_with_data):
