@@ -24,8 +24,9 @@ three attempts in the artifact-upload or artifact-download composite, or
 inline in a job publishing Scorecard results, which allows no `run:` step:
 attempts 1-2 continue on error and 3 does not; attempt 1 has no `if:`, a
 retry's is `steps.<the attempt before's id>.outcome == 'failure'`; only
-upload retries overwrite; a composite runs `sleep N` under that `if:` before
-each retry. Input names match case-blind, flags by meaning (`True`,
+upload retries overwrite; a composite sleeps retry.sh's `delays` under that
+`if:` before each retry, and the download one first exits 1 when name and
+pattern are both empty. Input names match case-blind, flags by meaning (`True`,
 `${{ true }}`); an undecidable flag fails. Not read: what an action does
 beyond its entry (a bump needs it re-read), the attempts' other inputs.
 
@@ -44,7 +45,8 @@ import re
 from itertools import groupby
 from pathlib import Path
 
-from tests.workflow_checks import LOCAL_REFS, ROOT, WORKFLOWS, action_name, inputs, load_workflow, retry_chain_breaks, truth
+from tests.workflow_checks import (LOCAL_REFS, ROOT, WORKFLOWS, action_name, inputs, load_workflow, retry_chain_breaks, run_lines, truth,
+                                   unwrapped)
 
 ACTIONS = ROOT / ".github" / "actions"
 HELPERS = {"retry.sh", "api_retry"}
@@ -640,6 +642,8 @@ ACTION_CLASS = {
     "nitjsefnie-actions/test-ratchet/report": (GAP, "test_ratchet/github.py Client._open; test_ratchet/ratchet.py _push"),
 }
 WRAPPERS = {"artifact-upload": "actions/upload-artifact", "artifact-download": "actions/download-artifact"}
+DELAYS = re.findall(r"(?m)^delays=\(([0-9 ]+)\)$", (ROOT / "scripts/ci/retry.sh").read_text(encoding="utf-8"))[0].split()
+NAMELESS = "inputs.name == '' && inputs.pattern == ''"
 PREMISES = {"actions/cache/restore": {"fail-on-cache-miss": False}, "actions/setup-node": {"cache": False},
             "actions/checkout": {"submodules": False, "filter": False, "sparse-checkout": False},
             "github/codeql-action/init": {"packs": False}}
@@ -665,7 +669,11 @@ def _uses_breaks(where: str, steps: list[dict], walked: set[Path], wrapper: str 
                     for name, step in zip(names, steps))
     chained = [wrapper] if wrapper else sorted({name for name, kind in zip(names, kinds) if kind == ARTIFACT}) if publishes else []
     violations = [f"{where}: {reason}" for action in chained
-                  for reason in retry_chain_breaks(steps, action, bool(wrapper), action == WRAPPERS["artifact-upload"])]
+                  for reason in retry_chain_breaks(steps, action, DELAYS if wrapper else [], action == WRAPPERS["artifact-upload"])]
+    if wrapper == WRAPPERS["artifact-download"] and not any(
+            unwrapped(step.get("if")) == NAMELESS and run_lines(step)[-1:] == ["exit 1"]
+            and truth(step.get("continue-on-error")) is False for step in steps[:names.index(wrapper) if wrapper in names else 0]):
+        violations.append(f"{where}: no step before attempt 1 exits 1 under `if: {NAMELESS}`")
     for name, kind, step in zip(names, kinds, steps):
         label = f"{where}: {step.get('name') or step.get('id') or name}: `{name}`"
         if name.startswith(LOCAL_REFS) and (ROOT / name[2:]).resolve() not in walked:
