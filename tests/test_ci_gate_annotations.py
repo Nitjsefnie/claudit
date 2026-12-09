@@ -21,8 +21,7 @@ RAN = {
 
 
 def _passing(flag=None):
-    needs: dict = {name: {'result': 'success' if name in RAN[flag] else 'skipped'}
-                   for name in LEGS}
+    needs: dict = {name: {'result': 'success' if name in RAN[flag] else 'skipped'} for name in LEGS}
     needs['classify']['outputs'] = {flag: 'true'} if flag else {}
     return needs
 
@@ -76,8 +75,7 @@ def _sections(message):
 
 
 def test_a_failed_verdict_names_every_failing_and_missing_leg(gate):
-    results = {'lint': 'failure', 'codeql': 'cancelled', 'tests': 'abandoned',
-               'types': 'timed_out'}
+    results = {'lint': 'failure', 'codeql': 'cancelled', 'tests': 'abandoned', 'types': 'timed_out'}
     needs = _passing()
     needs.update({leg: {'result': result} for leg, result in results.items()})
     del needs['audit']
@@ -118,8 +116,7 @@ def test_a_failed_verdict_leaves_the_step_summary_as_it_was(gate):
     needs['tests'] = {'result': 'abandoned'}
     code, _, summary = gate(needs)
     assert code == 1
-    assert summary == aggregate_gate.render(
-        needs, aggregate_gate.FAILED, 'failing legs: tests=abandoned')
+    assert summary == aggregate_gate.render(needs, aggregate_gate.FAILED, 'failing legs: tests=abandoned')
 
 
 @pytest.mark.parametrize('flag', list(RAN))

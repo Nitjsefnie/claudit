@@ -37,8 +37,7 @@ def _refuse(remote: Path, refusals: int, applied: bool = False) -> None:
     hook.chmod(0o755)
 
 
-def _run(workflow: str, name: str, env: dict[str, str],
-         cwd: Path) -> subprocess.CompletedProcess:
+def _run(workflow: str, name: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess:
     """Run the named step as GitHub's bash does, after its job's retry.sh copy."""
     job, = [job for job in load_workflow(WORKFLOWS / workflow)["jobs"].values()
             if any(step.get("name") == name for step in job["steps"])]
@@ -142,8 +141,7 @@ def test_a_push_refused_once_while_master_stood_still_lands(request, tmp_path, s
 
     assert proc.returncode == 0, proc.stderr
     assert _git(remote, "rev-parse", "master^") == before
-    assert subprocess.check_output(
-        ["git", "-C", str(remote), "show", f"master:{path}"], text=True) == pushed
+    assert subprocess.check_output(["git", "-C", str(remote), "show", f"master:{path}"], text=True) == pushed
     # An applied push leaves master at the commit, so the retry sends nothing.
     assert (remote / "pushes").read_text(encoding="utf-8") == ("1\n" if applied else "2\n")
     assert f"{PUSH} failed (attempt 1 of 3)" in proc.stderr
@@ -153,8 +151,7 @@ def test_a_push_refused_once_while_master_stood_still_lands(request, tmp_path, s
 
 @ubuntu_run_block
 @pytest.mark.parametrize("site", SITES)
-def test_a_push_refused_on_every_attempt_while_master_stood_still_goes_red(
-        request, tmp_path, site):
+def test_a_push_refused_on_every_attempt_while_master_stood_still_goes_red(request, tmp_path, site):
     remote, _, _, run = SITES[site](request, tmp_path)
     before = _git(remote, "rev-parse", "master")
     _refuse(remote, 99)
