@@ -95,8 +95,7 @@ BELOW_WINDOW_HEAD = "a = 1\nb = 2\nc = 3  # c\n"
 
 
 def test_py_comment_only_is_true():
-    contents = {("m.py", BASE): BELOW_WINDOW_BASE,
-                ("m.py", HEAD): BELOW_WINDOW_HEAD}
+    contents = {("m.py", BASE): BELOW_WINDOW_BASE, ("m.py", HEAD): BELOW_WINDOW_HEAD}
     assert classify.comment_only(["m.py"], EVENT, _run(contents)) is True
 
 
@@ -191,16 +190,14 @@ def test_a_tokenization_failure_over_runs():
 def test_js_comment_only_and_real_change_via_canned_tokens():
     contents = {("m.js", BASE): "a\n", ("m.js", HEAD): "// c\na\n"}
     same = '[["Identifier", "a", false]]'
-    assert classify.comment_only(
-        ["m.js"], EVENT, _js_run(contents, same, same)) is True
+    assert classify.comment_only(["m.js"], EVENT, _js_run(contents, same, same)) is True
     assert classify.comment_only(
         ["m.js"], EVENT,
         _js_run(contents, same, '[["Identifier", "b", false]]')) is False
 
 
 def test_classify_reports_the_comment_only_class():
-    contents = {("m.py", BASE): BELOW_WINDOW_BASE,
-                ("m.py", HEAD): BELOW_WINDOW_HEAD}
+    contents = {("m.py", BASE): BELOW_WINDOW_BASE, ("m.py", HEAD): BELOW_WINDOW_HEAD}
     docs, data, comment, _thresholds, _setup, reason = classify.classify(
         EVENT, _run(contents, paths=["m.py"]))
     assert (docs, data, comment) == (False, False, True)
@@ -245,8 +242,7 @@ def test_refs_over_runs_on_an_unreadable_pull_request():
 
 
 def test_comment_only_on_a_pull_request():
-    contents = {("m.py", BASE): BELOW_WINDOW_BASE,
-                ("m.py", HEAD): BELOW_WINDOW_HEAD}
+    contents = {("m.py", BASE): BELOW_WINDOW_BASE, ("m.py", HEAD): BELOW_WINDOW_HEAD}
 
     def run(argv):
         url = next((arg for arg in argv if arg.startswith("repos/")), "")

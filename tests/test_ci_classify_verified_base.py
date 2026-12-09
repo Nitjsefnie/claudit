@@ -212,8 +212,7 @@ def test_push_with_no_successful_run_over_runs():
     # a verified base — a failed run does not become one by having
     # executed its legs — so the walk over-runs to the full gate set
     # instead of diffing against failing code.
-    events = {"name": "push", "repository": "o/r",
-              "before": INTERVENING_SHA, "sha": PUSH_SHA}
+    events = {"name": "push", "repository": "o/r", "before": INTERVENING_SHA, "sha": PUSH_SHA}
 
     def run(argv):
         url = _url(argv)
@@ -288,8 +287,7 @@ def test_push_with_no_verified_base_over_runs():
     # Every older run was cancelled: nothing on master has been
     # verified, so the full gate set runs. The same holds for a push
     # with no runs at all.
-    events = {"name": "push", "repository": "o/r",
-              "before": INTERVENING_SHA, "sha": PUSH_SHA}
+    events = {"name": "push", "repository": "o/r", "before": INTERVENING_SHA, "sha": PUSH_SHA}
 
     def cancelled_only(argv):
         assert WORKFLOW_RUNS_URL in _url(argv)
@@ -314,8 +312,7 @@ def test_push_with_no_verified_base_over_runs():
 def test_push_api_failure_anywhere_over_runs():
     # The runs list, a candidate's jobs read and the compare read each
     # over-run on failure: the full gate set, never fewer legs.
-    events = {"name": "push", "repository": "o/r",
-              "before": INTERVENING_SHA, "sha": PUSH_SHA}
+    events = {"name": "push", "repository": "o/r", "before": INTERVENING_SHA, "sha": PUSH_SHA}
 
     def failing_runs(argv):
         raise OSError("gh failed")
