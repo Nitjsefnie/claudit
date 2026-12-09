@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 from tests.ci_script import load_ci_script
-from tests.workflow_checks import truth
+from tests.workflow_checks import failure_gate, truth
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = REPO_ROOT / ".github" / "workflows"
@@ -307,7 +307,7 @@ def test_no_step_is_conditional():
     skip scanning/publication, and fork/ref admission belongs on the job."""
     job = next(iter((_load_workflow(SCORECARD).get("jobs") or {}).values()))
     steps = [step or {} for step in job.get("steps") or []]
-    retry = [truth(before.get("continue-on-error")) and step.get("if") == f"steps.{before.get('id')}.outcome == 'failure'"
+    retry = [truth(before.get("continue-on-error")) and failure_gate(step.get("if")) == before.get("id", "")
              and all(str(each.get("uses")).startswith("actions/upload-artifact@") for each in (before, step))
              for before, step in zip([{}] + steps, steps)]
     skipped = [step.get("name") or step.get("uses") for step, retried in zip(steps, retry)
