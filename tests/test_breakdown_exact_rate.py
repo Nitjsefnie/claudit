@@ -5,9 +5,9 @@ resolveModelRate matches only as a family tier — the family's NEWEST
 rate — so pricing by it would charge claude-opus-4-8 at Opus 5.5 rates
 and the per-type cost bars would stop summing to the stored total beside
 them (SV-DATED-RATES). These drive the real adapter and breakdown
-out of src/app.jsx through node (which cannot parse the file's JSX, so
-the plain functions are sliced out of it) against backend.pricing and,
-end to end, against /api/dashboard over an ingested fixture.
+through node (a JSX file is sliced to its plain functions) against
+backend.pricing and, end to end, against /api/dashboard over an
+ingested fixture.
 """
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ def _breakdown_of_dashboard(body: dict, pricing_dir: Path | None = None) -> dict
       const bd = window.computeTokenBreakdown(shaped.events);
       console.log(JSON.stringify({{
         costTotal: bd.costTotal,
-        models: shaped.events.map(e => e.model),
+        models: shaped.events.map(e => e.model), unsplit: bd.rows.find(r => r.label === 'Cache Create (unsplit)')?.value,
       }}));
     """, pricing_dir)
 
@@ -234,16 +234,16 @@ def test_transcript_turns_price_at_the_rate_in_force_at_their_own_time(synthetic
     assert got[1] == pytest.approx(listed, rel=1e-12)
 
 
-# (provider or None, model, fresh, 5m write, 1h write, cache read, output):
+# (provider or None, model, fresh, 5m/1h/unsplit write, read, output):
 # two older Claude models whose short names resolve to a newer tier, a
 # current one, an OpenRouter record priced by its serving host, and a
 # dated permaslug priced only through that host (no provider row, no rate).
 _RECORDS = [
-    (None, "claude-opus-9", 1200, 3000, 15000, 400_000, 2500),
-    (None, "claude-sonnet-9", 800, 0, 9000, 150_000, 1800),
-    (None, "claude-opus-99", 500, 1000, 5000, 90_000, 900),
-    ("SyntheticHost", "acme/glm-fixture-9", 7000, 0, 0, 3000, 1100),
-    ("SyntheticHost", "deepseek/acme-v4-flash-20260731", 7000, 0, 0, 3000,
+    (None, "claude-opus-9", 1200, 3000, 15000, 2000, 400_000, 2500),
+    (None, "claude-sonnet-9", 800, 0, 9000, 0, 150_000, 1800),
+    (None, "claude-opus-99", 500, 1000, 5000, -500, 90_000, 900),
+    ("SyntheticHost", "acme/glm-fixture-9", 7000, 0, 0, 0, 3000, 1100),
+    ("SyntheticHost", "deepseek/acme-v4-flash-20260731", 7000, 0, 0, 0, 3000,
      1100),
 ]
 
@@ -251,13 +251,13 @@ _RECORDS = [
 def _transcript(start: datetime) -> str:
     out = [{"type": "user", "timestamp": start.isoformat(), "uuid": "u0",
             "message": {"role": "user", "content": "hi"}}]
-    for i, (provider, model, fresh, e5, e1h, read, output) in enumerate(
+    for i, (provider, model, fresh, e5, e1h, unsplit, read, output) in enumerate(
             _RECORDS, 1):
         msg = {"id": f"msg-{i}", "type": "message", "role": "assistant",
                "model": model, "content": [{"type": "text", "text": "ok"}],
                "stop_reason": "end_turn",
                "usage": {"input_tokens": fresh,
-                         "cache_creation_input_tokens": e5 + e1h,
+                         "cache_creation_input_tokens": e5 + e1h + unsplit,
                          "cache_creation": {
                              "ephemeral_5m_input_tokens": e5,
                              "ephemeral_1h_input_tokens": e1h},
@@ -307,7 +307,7 @@ def test_breakdown_total_equals_the_stored_cost_for_mixed_models(
     assert {(h["model"], h["provider"]) for h in hourly} == {
         (m, p) for p, m, *_ in _RECORDS}
     stored = sum(h["cost_usd"] for h in hourly)
-    assert stored > 0
+    assert stored > 0 and sum(h.get("cache_unsplit_tokens", 0) for h in hourly) == sum(max(r[5], 0) for r in _RECORDS) > 0
     # Liveness: the dated permaslug must travel the provider path — exact
     # row, folded key, nonzero rate — or the parity assertion below would
     # pass with both sides on the default row.
@@ -330,6 +330,7 @@ def test_breakdown_total_equals_the_stored_cost_for_mixed_models(
     # The stored per-record cost is rounded to 6 places; the breakdown
     # prices the summed tokens unrounded.
     assert got["costTotal"] == pytest.approx(stored, abs=1e-5)
+    assert got["unsplit"] == sum(max(r[5], 0) for r in _RECORDS)  # own row: in 1h it costs the same
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

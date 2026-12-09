@@ -41,6 +41,11 @@ def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
     )
 
 
+def unsplit_cache_sql(alias: str) -> str:
+    return (f"GREATEST({alias}.cache_creation_tokens - {alias}.eph5_tokens"
+            f" - {alias}.eph1h_tokens, 0)")
+
+
 def epoch_ts(index: int) -> datetime | None:
     """Return a global-fallback representative, or None for LIST price."""
     if index < 0:

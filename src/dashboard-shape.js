@@ -152,7 +152,7 @@ function backendDashToShape(b) {
     // A SUBSET of output_tokens, plotted on its own panel and never
     // added to a total (see api_dashboard.TOKEN_TYPE_FIELDS).
     thinking_tokens: h.thinking_tokens || 0,
-    cache_create: (h.cache_5m_tokens || 0) + (h.cache_1h_tokens || 0),
+    cache_create: (h.cache_5m_tokens || 0) + (h.cache_1h_tokens || 0) + (h.cache_unsplit_tokens || 0),
     cache_read: h.cache_read_tokens || 0,
     ephemeral_5m: h.cache_5m_tokens || 0,
     ephemeral_1h: h.cache_1h_tokens || 0,

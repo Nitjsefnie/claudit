@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from backend import api_ctx_growth, flags
-from backend.api_common import Phases
+from backend.api_common import Phases, unsplit_cache_sql
 from backend.feature_payloads import hourly_enabled
 
 
@@ -23,6 +23,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                    SUM(u.output_tokens)     AS output_tokens,
                    SUM(u.eph5_tokens)       AS cache_5m_tokens,
                    SUM(u.eph1h_tokens)      AS cache_1h_tokens,
+                   SUM({unsplit_cache_sql('u')}) AS cache_unsplit_tokens,
                    SUM(u.cache_read_tokens) AS cache_read_tokens,
                    SUM(u.thinking_tokens)   AS thinking_tokens,
                    SUM(u.cost_usd)          AS cost_usd,
