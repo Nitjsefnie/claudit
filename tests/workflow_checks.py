@@ -198,6 +198,11 @@ def failure_gate(value: str | None) -> str | None:
     return gate[1] if gate else None
 
 
+def inputs(step: dict) -> dict:
+    """A step's `with:` keyed case-blind, as the runner matches input names."""
+    return {str(key).lower(): value for key, value in (step.get("with") or {}).items()}
+
+
 def action_name(step: dict) -> str:
     name = step.get("uses", "").partition("@")[0]
     return name if name.startswith(LOCAL_REFS) else name.lower()
@@ -215,7 +220,7 @@ def retry_chain_breaks(steps: list[dict], action: str, waits: bool, overwrites: 
         holds = {"continue-on-error true on attempts 1-2, false on 3": truth(step.get("continue-on-error")) is (attempt < 2),
                  "no `if:` on attempt 1, then `steps.<the attempt before's id>.outcome == 'failure'`":
                  failure_gate(step.get("if")) == steps[before].get("id", "") if before is not None else not unwrapped(step.get("if")),
-                 "overwrite true on retries alone": not overwrites or truth((step.get("with") or {}).get("overwrite")) is (attempt > 0),
+                 "overwrite true on retries alone": not overwrites or truth(inputs(step).get("overwrite")) is (attempt > 0),
                  "a `sleep N` under the retry's `if:` before each retry": not waits or before is None or any(
                      re.fullmatch(r"sleep [1-9][0-9]*", (wait.get("run") or "").strip())
                      and unwrapped(wait.get("if")) == unwrapped(step.get("if")) for wait in steps[before + 1:index])}
