@@ -7,9 +7,9 @@
 # Hash-pinned, installed with --require-hashes --only-binary=:all: and its
 # own pip call. The whole tree is listed; regenerate it from the direct pins
 # with `uv pip compile --generate-hashes --only-binary :all: --python-version 3.15`.
-astroid==4.3.4 \
-    --hash=sha256:2bcd0d02648a443a4b818c952c3550091989daefac3c12d3b83b2289482e0818 \
-    --hash=sha256:d515a105722b72098bbe82d430d65e635f742b6cbac3bdfaf8b7c188b87c5e39
+astroid==4.4.1 \
+    --hash=sha256:0f15267ff8cc4b99161b46e610303f600d2b0525dc1ff06e9d0f1d725b38f4e8 \
+    --hash=sha256:952df3bf8027f232a88cbb723d76add49f3f1a6a6876052489154b835095c82b
     # via pylint
 autoflake==2.4.0 \
     --hash=sha256:85df69176550d5e070bdf4a12a1bcdad062998ed458b20a605630e74b758c7ce \
