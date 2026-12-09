@@ -111,8 +111,7 @@ SHEBANG_ROWS = [
 
 @pytest.mark.parametrize('line,docs_only', [row[1:] for row in SHEBANG_ROWS],
                          ids=[row[0] for row in SHEBANG_ROWS])
-def test_extensionless_shebang_first_line_runs_full_gates(tmp_path, monkeypatch,
-                                                          line, docs_only):
+def test_extensionless_shebang_first_line_runs_full_gates(tmp_path, monkeypatch, line, docs_only):
     monkeypatch.chdir(tmp_path)
     path = tmp_path / 'examples' / 'tool'
     path.parent.mkdir()
@@ -125,8 +124,7 @@ def test_extensionless_shebang_first_line_runs_full_gates(tmp_path, monkeypatch,
     ('examples/x.', b'#!/usr/bin/env node\n', True),
     ('examples/x.', b'print("hi")\n', True),
 ], ids=['hidden-doc-dir-node', 'trailing-dot-node', 'trailing-dot-no-shebang'])
-def test_extensionless_shebang_other_doc_paths(tmp_path, monkeypatch, path,
-                                               line, docs_only):
+def test_extensionless_shebang_other_doc_paths(tmp_path, monkeypatch, path, line, docs_only):
     monkeypatch.chdir(tmp_path)
     target = tmp_path / path
     target.parent.mkdir(parents=True)

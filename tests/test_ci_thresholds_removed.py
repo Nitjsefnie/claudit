@@ -21,8 +21,7 @@ REMOVED_ENTRIES = ["coverage.python", "coverage.javascript", "suite_cost",
 def _removal(entry):
     base = _document()
     if entry in BASELINE_VALUES:
-        base[entry] = dict.fromkeys(
-            ("backend/kept.py", "backend/second.py"), BASELINE_VALUES[entry])
+        base[entry] = dict.fromkeys(("backend/kept.py", "backend/second.py"), BASELINE_VALUES[entry])
     head = copy.deepcopy(base)
     if entry.startswith("coverage."):
         del head["coverage"][entry.split(".")[1]]

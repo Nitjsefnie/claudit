@@ -30,8 +30,7 @@ from tests.workflow_checks import exec_step, workflow_by_name
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "ci" / "perturbed_leg_bench.py"
 
-RATES = {"fresh": 1.0, "create_5m": 1.25, "create_1h": 2.0,
-         "read": 0.1, "output": 5.0}
+RATES = {"fresh": 1.0, "create_5m": 1.25, "create_1h": 2.0, "read": 0.1, "output": 5.0}
 
 POSIX = pytest.mark.skipif(
     sys.platform == "win32",
@@ -39,8 +38,7 @@ POSIX = pytest.mark.skipif(
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location(
-        "perturbed_leg_bench", SCRIPT)
+    spec = importlib.util.spec_from_file_location("perturbed_leg_bench", SCRIPT)
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     sys.modules["perturbed_leg_bench"] = module
@@ -55,8 +53,7 @@ def _seed_tree(tmp_path: Path) -> tuple[Path, Path, Path]:
     pricing_path = tmp_path / "pricing.json"
     constants_path = tmp_path / "constants.py"
     parser_path = tmp_path / "parser_version.py"
-    doc = seed_doc(models={"acme/acme-9": [{"from": None, **RATES}]},
-                   fetched="2026-06-01T00:00:00Z")
+    doc = seed_doc(models={"acme/acme-9": [{"from": None, **RATES}]}, fetched="2026-06-01T00:00:00Z")
     pricing_path.write_text(
         json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     constants_path.write_text(
