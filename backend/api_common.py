@@ -45,15 +45,22 @@ def unsplit_cache_sql(alias: str) -> str:
             f" - {alias}.eph1h_tokens, 0)")
 
 
-def main_file_sql(columns: LiteralString, sessions: LiteralString) -> LiteralString:
-    """One per session: most canonical records, then fewest '/' (a
-    rollouts/ copy loses to its root), then lowest file_key."""
+def copy_sql(alias: LiteralString) -> LiteralString:
+    """'' for a main file, else its key below the key_layout session
+    directory: one value in every bucket."""
+    return (f"CASE WHEN {alias}.is_main THEN '' ELSE "
+            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/', '') END")
+
+
+def main_file_sql(columns: LiteralString, sessions: LiteralString, files: LiteralString = "f.is_main") -> LiteralString:
+    """One per session and copy: most canonical records, then fewest '/'
+    (rollouts/ loses to its root), then lowest file_key."""
     return f"""
-    SELECT DISTINCT ON (f.session_id) {columns}
-    FROM (SELECT *, count(*) OVER (PARTITION BY session_id) AS mains
-          FROM files WHERE is_main AND session_id IN ({sessions})) f
-    ORDER BY f.session_id,
-      CASE WHEN f.mains > 1 THEN (SELECT count(*) FROM records r
+    SELECT DISTINCT ON (f.session_id, f.copy) {columns}
+    FROM (SELECT f.*, {copy_sql('f')} AS copy, count(*) OVER (PARTITION BY f.session_id, {copy_sql('f')}) AS copies
+          FROM files f WHERE {files} AND f.session_id IN ({sessions})) f
+    ORDER BY f.session_id, f.copy,
+      CASE WHEN f.copies > 1 THEN (SELECT count(*) FROM records r
         WHERE r.file_id = f.file_id AND r.is_canonical) END DESC,
       length(f.file_key) - length(replace(f.file_key, '/', '')), f.file_key
     """
@@ -65,26 +72,28 @@ class CountedFiles(NamedTuple):
 
 
 def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:
-    """Each in-range session's resolved main file, in range or not, plus
-    its other in-range files. JIT is off for main_file_sql: its estimate
-    charges the count subplan per row, so JIT costs more than it saves."""
+    """In-range files, but a session with several main files counts one
+    per copy_sql with a file in range: main_file_sql's, wherever it is.
+    JIT is off for main_file_sql, which bills its subplan per row."""
     in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
     scope = [since, *([project] if project else [])]
-    mains = c.execute(f"""
-        SELECT session_id, file_id, inside FROM (
-          SELECT f.session_id, f.file_id, ({in_range}) AS inside, count(*) OVER (PARTITION BY f.session_id) AS mains
-          FROM files f WHERE f.is_main AND f.session_id IN (SELECT f.session_id FROM files f WHERE f.is_main AND {in_range})) m
+    files = c.execute(f"""
+        SELECT session_id, file_id, copy, inside FROM (
+          SELECT f.session_id, f.file_id, {copy_sql('f')} AS copy, ({in_range}) AS inside,
+                 count(*) FILTER (WHERE f.is_main) OVER (PARTITION BY f.session_id) AS mains
+          FROM files f WHERE f.session_id IN (SELECT f.session_id FROM files f WHERE {in_range})) m
         WHERE mains > 1""", scope * 2).fetchall()
-    resolved: set[int] = set()
-    if mains:
+    first: set[int] = set()
+    if files:
         jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
-        shared = sorted({sid for sid, _fid, _in in mains})
-        resolved = {fid for (fid,) in c.execute(main_file_sql("f.file_id", "SELECT unnest(%s::text[])"), (shared,)).fetchall()}
+        shared = sorted({sid for sid, _fid, _copy, _in in files})
+        first = {fid for (fid,) in c.execute(main_file_sql("f.file_id", "SELECT unnest(%s::text[])", "TRUE"), (shared,)).fetchall()}
         c.execute("SELECT set_config('jit', %s, true)", (jit,))
+    reached = {(sid, copy) for sid, _fid, copy, inside in files if inside}
     return CountedFiles(
         f"({in_range} OR f.file_id = ANY(%s::int[])) AND f.file_id NOT IN (SELECT unnest(%s::int[]))",
-        [*scope, [fid for _sid, fid, inside in mains if fid in resolved and not inside],
-         [fid for _sid, fid, _in in mains if fid not in resolved]])
+        [*scope, [fid for sid, fid, copy, inside in files if fid in first and not inside and (sid, copy) in reached],
+         [fid for _sid, fid, _copy, _in in files if fid not in first]])
 
 
 def epoch_ts(index: int) -> datetime | None:
@@ -206,8 +215,8 @@ def _model_entry(acc: dict, model: str, provider: str | None,
 
 def _row_bucket_details(
         row) -> tuple[int, float, bool, tuple[float, float] | None]:
-    # The API query includes the nullable search-count sum between token
-    # totals and stored cost. Accept the prior in-memory test tuple shape.
+    # The API row has a nullable search-count sum between token totals and
+    # stored cost.
     has_search_count = len(row) >= 15
     search_requests = int(row[11] or 0) if has_search_count else 0
     stored_index = 12 if has_search_count else 11
@@ -321,8 +330,8 @@ def fold_per_model_provider(
     return _fold(rows, by_provider=True, pair_bounds=pair_bounds)
 
 
-# Activity-heatmap timezone. Bound as a SQL parameter (never interpolated);
-# Postgres tzdata makes AT TIME ZONE fully DST-aware (CET/CEST transitions).
+# Activity-heatmap timezone, bound as a SQL parameter; Postgres tzdata
+# makes AT TIME ZONE fully DST-aware (CET/CEST transitions).
 HEATMAP_TZ = "Europe/Prague"
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -332,8 +341,8 @@ _BUCKET_CANDIDATES_S = (60, 5*60, 15*60, 30*60, 3600, 6*3600, 12*3600, 86400)
 
 
 def _bucket_seconds(delta: timedelta) -> int:
-    """Pick the LARGEST bucket size in [60s, 86400s] (≤ 1 day) that
-    still produces ≥100 bins across the range. Mirrors the frontend's
+    """Pick the LARGEST bucket size in [60s, 86400s] that produces
+    ≥100 bins across the range. Mirrors the frontend's
     dashboard binMs picker; applied to every server-side bucketed
     query so 24h ranges don't get hardcoded-hourly 24 buckets."""
     span_s = max(1, int(delta.total_seconds()))
@@ -349,8 +358,8 @@ def _bucket_seconds(delta: timedelta) -> int:
 
 def _parse_range(s: str) -> timedelta:
     """`Nd` / `Nh` parse normally. `all` returns now-epoch so callers
-    that compute `since = now - delta` end up at the unix epoch — i.e.
-    every row in the DB, not an arbitrary 100-year window.
+    that compute `since = now - delta` end up at the unix epoch — every
+    row, not an arbitrary 100-year window.
 
     A non-integer count (`1e5d`), an empty value (`?range=`), or a day
     count timedelta accepts but whose `now - delta` runs past datetime.min
