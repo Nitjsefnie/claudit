@@ -3671,7 +3671,8 @@
       ],
       "tests/test_env_prefix.py": [
         3.66,
-        6.93
+        6.93,
+        9.49
       ],
       "tests/test_env_prefix_scripts.py": [
         0.5
