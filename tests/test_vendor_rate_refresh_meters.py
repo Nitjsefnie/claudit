@@ -13,18 +13,19 @@ from tests.pricing_row_helpers import decoded_pricing_doc
 from tests.vendor_rate_refresh_helpers import STAMP
 
 
-@pytest.mark.parametrize(("band", "factors"), [
-    pytest.param({}, {}, id="representable"),
-    pytest.param({"read": 0.7}, {"read_mult": 7.0}, id="read"),
-    pytest.param({"write": 8.75}, {"create_5m_mult": 7.0}, id="5m-write"),
-    pytest.param({"write_1h": 16.0}, {"create_1h_mult": 8.0}, id="1h-write"),
-    pytest.param({"read": 0.7, "write": 7.5, "write_1h": 16.0}, {"read_mult": 7.0, "create_5m_mult": 6.0, "create_1h_mult": 8.0}, id="all-three"),
-    pytest.param({"write": 8.75, "write_1h": None}, {"create_5m_mult": 7.0, "create_1h_mult": 4.375}, id="5m-write-sets-1h"),
+@pytest.mark.parametrize(("base_rates", "band", "factors"), [
+    pytest.param({}, {}, {}, id="representable"),
+    pytest.param({}, {"read": 0.7}, {"read_mult": 7.0}, id="read"),
+    pytest.param({}, {"write": 8.75}, {"create_5m_mult": 7.0}, id="5m-write"),
+    pytest.param({}, {"write_1h": 16.0}, {"create_1h_mult": 8.0}, id="1h-write"),
+    pytest.param({}, {"read": 0.7, "write": 7.5, "write_1h": 16.0}, {"read_mult": 7.0, "create_5m_mult": 6.0, "create_1h_mult": 8.0}, id="all-three"),
+    pytest.param({}, {"write": 8.75, "write_1h": None}, {"create_5m_mult": 7.0, "create_1h_mult": 4.375}, id="5m-write-sets-1h"),
+    pytest.param({"write": 3.0, "write_1h": None}, {"write": 10.0, "write_1h": None}, {"create_5m_mult": 3.3333333333, "create_1h_mult": 3.3333333333}, id="non-terminating-ratio"),
 ])
-def test_each_listed_cache_price_off_the_input_factor_folds_as_its_own_factor(band, factors):
+def test_each_listed_cache_price_off_the_input_factor_folds_as_its_own_factor(base_rates, band, factors):
     """Factors come from the effective rates: an unlisted 1h write is the band's 5m write."""
     listed = _price(5.0, 25.0, **{"read": 0.5, "write": 6.25, "write_1h": 10.0, **band}, min_prompt_tokens=100_000)
-    base = _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0, overrides=[listed])
+    base = _price(1.0, 5.0, **{"read": 0.1, "write": 1.25, "write_1h": 2.0, **base_rates}, overrides=[listed])
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
     assert not out.refusals and not out.notices
     assert _meter_for(doc, GPT_KEY) == {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0, **factors}
@@ -33,8 +34,7 @@ def test_each_listed_cache_price_off_the_input_factor_folds_as_its_own_factor(ba
 @pytest.mark.parametrize(("field", "base_rate", "band_rate", "reason"), [
     ("read", 0.0, 0.5, "cache read factor cannot be inferred from a zero base rate: base 0, band 0.5"),
     ("read", 0.1, 0.0, "cache read factor is not positive and finite: base 0.1, band 0"),
-    ("write", 3.0, 10.0, "cache 5m write is not representable by a ten-decimal factor: base 3, band 10, factor x3.33333"),
-], ids=["zero-base", "zero-band", "ten-decimal"])
+], ids=["zero-base", "zero-band"])
 def test_a_cache_price_without_a_valid_factor_refuses_its_band(field, base_rate, band_rate, reason):
     price = _price(1.0, 5.0, **{field: base_rate}, overrides=[_price(5.0, 25.0, **{field: band_rate}, min_prompt_tokens=100_000)])
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", price))})
