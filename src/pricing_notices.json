@@ -304,7 +304,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -463,9 +463,6 @@
     },
     "gemini-4-neon": {
       "Google": "log series count mismatch"
-    },
-    "gemma-4-31b-it": {
-      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -665,6 +662,9 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
@@ -776,10 +776,10 @@
       "Cloudflare",
       "Fireworks",
       "GMICloud",
+      "Inceptron",
       "Makora",
       "Mancer 2",
       "Morph",
-      "Nebius",
       "NextBit",
       "Novita",
       "OpenInference",
@@ -1081,6 +1081,7 @@
     ],
     "qwen3-8-27b": [
       "AtlasCloud",
+      "Ionstream",
       "Mancer 2",
       "Novita",
       "Venice"
