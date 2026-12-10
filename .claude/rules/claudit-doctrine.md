@@ -34,15 +34,16 @@ Markdown file in this directory. Every `SV-*` rule lives in exactly one file.
 
 Every cost computed from `usage` MUST split `cache_creation` into
 `ephemeral_5m` (1.25× base input) and `ephemeral_1h` (2× base input).
-Tokens with no `ephemeral_*` split are charged at the **1h rate**.
+Tokens with no `ephemeral_*` split are charged at the **1h rate**, and
+on the long-context meter at the band's 1h write factor (SV-RATE-DATA).
 The web-search component is additive: `web_search_requests` times the
 record's dated `web_search` rate. It never changes the token TTL split;
 the read-time fold exposes it in a separate `web_search` cost bucket.
 Every site that prices or decomposes cost follows this —
 `pricing.compute_cost`, the `/api/cache` fold
 (`api_common._accumulate_buckets`), the browser parser in `src/parser.js`,
-the dashboard projection in `src/app.jsx`, and the Inspector breakdown in
-`src/token-breakdown.js`
+the dashboard projection in `src/dashboard-shape.js`, and the Inspector
+breakdown in `src/token-breakdown.js`
 — or a breakdown stops summing to its stored total.
 
 Single-rate `cache_create` cost is BANNED. A rate change that reprices
