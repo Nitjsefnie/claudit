@@ -46,6 +46,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
+    "alternating price: deepseek-v4-1-flash via Baidu: the listed rates equal the entry from 2026-12-03T23:25:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -133,7 +134,6 @@
     "glm-5-3 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/fp4'; dropped 'wafer/us'",
     "glm-5-3-flash via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "glm-5-3-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
-    "glm-5-3-flash via OpenInference: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "glm-5-3-flash via Parasail: rule-resolved (unique quantization): took the fp8 endpoint 'parasail/fp8' over service tiers",
     "glm-5-3-flash via Particle AI: rule-resolved (tier variant base): took the base endpoint 'particle-ai/nvfp4' over tier variants 'particle-ai/nvfp4/fast'",
     "glm-5-3-flash via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/us'",
@@ -303,7 +303,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for qwen3-8-27b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for deepseek-v4-1-flash via Baidu; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -406,6 +406,7 @@
     },
     "deepseek-v4-1-flash": {
       "Alibaba": "endpoint schedule",
+      "Baidu": "listing lags log",
       "BaseTen": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
     },
@@ -682,9 +683,6 @@
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
     },
-    "qwen3-8-27b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "qwen3-coder-flash": {
       "Alibaba": "long-context band"
     },
@@ -907,6 +905,7 @@
       "Morph",
       "NextBit",
       "Novita",
+      "OpenInference",
       "Phala",
       "PrimeIntellect",
       "StreamLake",
