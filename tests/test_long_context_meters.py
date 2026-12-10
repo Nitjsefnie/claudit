@@ -1,7 +1,7 @@
 """Per-model long-context meter thresholds and factors.
 
 long_context_meters groups model keys by threshold; optional per-model
-input/output factors override the global defaults. Every member therefore
+band factors override the global defaults. Every member therefore
 has an explicit threshold. A Claude-format record above its model's threshold bills
 the band and carries the flag; every other Claude-format row keeps the
 NULL marker (the reprice-equals-reparse law forces the decision
@@ -64,9 +64,7 @@ def test_meter_flag_decides_per_model(monkeypatch):
     _install_tables(monkeypatch)
     assert pricing.meter_flag(MEMBER, THRESHOLD + 1) is True
     assert pricing.meter_flag(MEMBER, THRESHOLD) is False, "the band is open"
-    # A member below its own threshold stays flat.
     assert pricing.meter_flag(MEMBER, 1_000) is False
-    # A non-member keeps the NULL marker whatever its tally.
     assert pricing.meter_flag("claude-opus-4-7", 10_000_000) is None
 
 
@@ -126,7 +124,6 @@ def _codex_blob(model: str, last_input: int) -> bytes:
 
 def test_the_codex_lane_decides_on_the_model_threshold(monkeypatch):
     blob = _codex_blob("gpt-5.6-sol", 250_000)
-    # The global default leaves the record flat.
     out = parse.parse_file("codex/t1.jsonl", blob)
     assert out["records"][0]["long_context"] is False
     # The model's own meter pulls the band down to 200k.
@@ -223,8 +220,6 @@ def test_a_record_prices_at_the_band_its_window_falls_in(monkeypatch, window, fa
                 (billed, _band_cost(1_000, factors, window))]
 
 
-# One band without components, one with every component distinct, one
-# with a single component and no input factor of its own.
 COMPONENT_METERS = {MEMBER: [
     {"threshold": THRESHOLD, "input_mult": 5.0, "output_mult": 5.0},
     {"threshold": 400_000, "input_mult": 2.5, "output_mult": 6.5,
