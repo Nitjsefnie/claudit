@@ -6616,7 +6616,8 @@
       ],
       "tests/test_scratch_pg_script.py": [
         0.34,
-        1.52
+        1.52,
+        3.37
       ],
       "tests/test_secrecy_check_script.py": [
         0.0
@@ -7173,7 +7174,8 @@
       ],
       "tests/test_human_format_js.py": [
         4.24,
-        2.81
+        2.81,
+        7.54
       ],
       "tests/test_ingest.py": [
         0.0
@@ -7681,7 +7683,8 @@
         20.81
       ],
       "tests/test_reparse_seed.py": [
-        0.08
+        0.08,
+        1.91
       ],
       "tests/test_reparse_surface.py": [
         72.18,
