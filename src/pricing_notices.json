@@ -133,6 +133,7 @@
     "glm-5-3 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/fp4'; dropped 'wafer/us'",
     "glm-5-3-flash via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "glm-5-3-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
+    "glm-5-3-flash via OpenInference: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "glm-5-3-flash via Parasail: rule-resolved (unique quantization): took the fp8 endpoint 'parasail/fp8' over service tiers",
     "glm-5-3-flash via Particle AI: rule-resolved (tier variant base): took the base endpoint 'particle-ai/nvfp4' over tier variants 'particle-ai/nvfp4/fast'",
     "glm-5-3-flash via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/us'",
@@ -249,9 +250,6 @@
     "qwen3-6-27b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-6-35b-a3b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-6-35b-a3b via PrimeIntellect: rule-resolved (unique quantization): took the fp8 endpoint 'primeintellect/fp8' over service tiers",
-    "qwen3-7-flash via Alibaba (endpoint 0): cache 5m write is not representable by one input factor: base 0.038, band 0.125, implied factor x3.28947 (meter factor x3.33333); the host was left untouched",
-    "qwen3-7-plus via Alibaba (endpoint 0): cache read is not representable by one input factor: base 0.0448, band 0.1328, implied factor x2.96429 (meter factor x2.99275); the host was left untouched",
-    "qwen3-7-plus via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-8-27b via Nebius: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "qwen3-8-27b via PrimeIntellect: rule-resolved (unique quantization): took the fp8 endpoint 'primeintellect/fp8' over service tiers",
     "qwen3-8-flash via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
@@ -304,7 +302,8 @@
     "tag 'primeintellect/flex' names neither a known region nor a quantization: inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for qwen3-8-27b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -674,11 +673,17 @@
     "qwen3-6-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-7-flash": {
+      "Alibaba": "long-context band"
+    },
     "qwen3-7-max": {
       "Alibaba": "log series count mismatch"
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-8-27b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-coder-flash": {
       "Alibaba": "long-context band"
@@ -765,6 +770,7 @@
     ],
     "deepseek-v4-flash-0731": [
       "AtlasCloud",
+      "Baidu",
       "Chutes",
       "Cloudflare",
       "Fireworks",
@@ -1045,9 +1051,6 @@
     ],
     "qwen3-235b-a22b-2507": [
       "Venice"
-    ],
-    "qwen3-32b": [
-      "Tenstorrent"
     ],
     "qwen3-5-122b-a10b": [
       "Novita",
