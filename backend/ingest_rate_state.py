@@ -140,7 +140,7 @@ def record_updates(row: RateRow) -> dict:
 def rate_update(row: RateRow, fingerprint_id: int,
                 updates: dict | None = None) -> tuple:
     """One sidecar UPDATE tuple, from `updates` when already derived."""
-    updates = updates or record_updates(row)
+    updates = record_updates(row) if updates is None else updates
     return (row.file_id, row.line_num, updates["cost_usd"], updates["long_context"],
             *(updates[column] for column in METER_COLUMNS), fingerprint_id)
 
