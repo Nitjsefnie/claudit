@@ -2,9 +2,10 @@
 
 Overview: [`README.md`](README.md). Process, setup detail, the CI workflow
 catalogue and the module map: [`CONTRIBUTING.md`](CONTRIBUTING.md).
-Invariants are the numbered SV-* rules in [`.claude/rules/`](.claude/rules/)
-(core file plus path-scoped domain files); this brief points at them instead
-of restating them.
+Invariants are the numbered SV-* rules: the core in
+[`.claude/rules/claudit-doctrine.md`](.claude/rules/claudit-doctrine.md), each
+domain in a skill under [`.claude/skills/`](.claude/skills/) that the core file
+lists. This brief points at them instead of restating them.
 
 ## Project overview
 
@@ -52,7 +53,7 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
   SV-CONTEXT-INTAKE); `ingest*.py` R2 walk, persistence, rollups, reprice; `pricing.py` (logic only), `pricing_load.py`,
   `long_context.py`, `rate_*.py` rates (SV-RATE-DATA, SV-PROVIDER-RATES);
   `auth.py`, `login*.py`, `session.py` auth; `db.py` `viz_pool` and
-  `auth_pool` (auth DB, READ-ONLY; pools never join across DBs);
+  `auth_pool` (auth DB, read-only; pools never join across DBs);
   `schema*.sql` applied at every startup (SV-SCHEMA-AUTOAPPLY); `branding.py`, `login_page.py` (SV-BRAND-ESCAPE);
   `tool_errors.py` (SV-WHY-COLUMNS); `project_aliases.py` (SV-PROJECT-ALIASES).
 - `public/`: `index.html` (rewritten per request to inject
@@ -67,7 +68,8 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
 - `scripts/plots/` DB-backed usage plot; `scripts/ci/` CI entry points;
   `tests/` pytest (conftest.py forces file-mode R2 and test-safe env
   defaults); `fixtures/` parser/, codex/, r2_mini/ (SV-FIXTURE-SIZE);
-  `examples/claudit.service`; `.claude/rules/` the SV-* doctrine.
+  `examples/claudit.service`; `.claude/rules/` and `.claude/skills/` the
+  SV-* doctrine.
 
 ## Build and test commands
 
@@ -120,7 +122,7 @@ never crashes the scheduler.
 ## Testing
 
 Parser tests (`tests/test_parse.py`) are fixture-driven: add a fixture to
-`fixtures/parser/` BEFORE changing parser behaviour, test name 1:1 with the
+`fixtures/parser/` before changing parser behaviour, test name 1:1 with the
 feature (SV-FIXTURE-SIZE). API tests mount only `api.router` (auth bypassed)
 against a fresh temporary DB + mini R2 mirror. Portable subset
 (`-m "not db"`) and db-marker mechanics: CONTRIBUTING.md. Tests never pin
@@ -128,40 +130,9 @@ repository-managed data (SV-TEST-DATA).
 
 ## Security considerations
 
-- **Auth**: PBKDF2-SHA256, per-user hex salts. A stored hash is a bare hex
-  digest (legacy, verified at 200,000 iterations) or
-  `pbkdf2_sha256$<iterations>$<salt>$<hash>`; new writes use 600,000.
-  `web_password_salt` must stay populated (the verifier gates on it), so
-  external user management can issue credentials. Cookies: HMAC-signed,
-  `HttpOnly`, `Secure` (`CLAUDIT_COOKIE_SECURE`), `SameSite=strict`, 7-day
-  TTL.
-- **Login**: every credential failure (unknown id, no password, wrong
-  password) returns the same generic 401 body and costs about one PBKDF2 run
-  at the write count, so ids cannot be enumerated by response or timing
-  (residual: a hash versioned above that count costs longer). Rate limits: 5
-  failures per IP+user and 20 per IP, per 5-minute window. Both limiters
-  prune on access; history tables and in-flight reservation maps cap at
-  4,096 keys (expired swept first, then unseen keys refused); in-flight keys
-  reserve history capacity and live windows are never evicted.
-- **Guest mode**: `user_id=0` sessions use a per-process secret, so cookies
-  die on restart. Guests are blocked from `/api/projects`, `/api/sessions*`
-  and `?project=`.
-- **Server-side logout, credential-bound sessions**: each user's session
-  secret, `generation` and credential fingerprint live in claudit's
-  `user_session` table. A token needs a matching generation, and the auth-DB
-  user must still exist with the hash and salt of the last login (cached
-  ≤ 60 s, so deletion or a password change revokes within that). Rows
-  without a fingerprint are invalid until the next login. `GET /logout`
-  bumps the generation.
-- **No auth-DB writes**: the app only READS `users.config`.
-- **Admin**: `POST /admin/ingest` checks `X-Admin-Token` with
-  `hmac.compare_digest`.
-- **Same-origin**: every mutating route, `/login` and `/login/guest`
-  included, requires the Origin or Referer host to match Host (no Host →
-  refused). `GET /logout` is exempt and relies on `SameSite=strict`.
-- **R2 file-mode traversal**: `_safe_join` in `backend/r2.py` refuses keys
-  escaping the root via `os.path.realpath`.
-- **No local upload path** (SV-NO-LOCAL-UPLOAD).
+Auth, login, sessions and access checks: the `claudit-doctrine-security` skill
+(`.claude/skills/claudit-doctrine-security/SKILL.md`), read before changing any of
+them.
 
 ## Deployment process
 
@@ -206,55 +177,6 @@ Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
 
 ## Development conventions
 
-- **Base a new panel on the closest existing one**: existing panels encode
-  non-obvious fixes. Cost by Context is bars plus a cumulative line, as
-  `TimeSeriesPanel`'s **Cost (USD)** (`src/dashboard-charts.jsx`) already is:
-  - bars are a dim FIELD (`fillOpacity` 0.3, 0.85 on hover), leaving room
-    for a line over them;
-  - the cumulative line is the SAME hue, made legible by a white halo
-    (`stroke="#fff" strokeOpacity="0.15" strokeWidth="4"`) drawn under it;
-  - hover lives on the container (the tooltip's `offsetParent`), guarded to
-    the plot area;
-  - axes are named by rotated captions, not a legend.
-
-  `tests/test_panel_wiring.py` pins these at source level on purpose: node
-  cannot parse JSX and nothing renders React, so a panel can pass the suite
-  and still draw a black rectangle.
-- **`records` carries `stop_reason`, `effort`, `thinking_tokens`,
-  `cli_version`, `turn_flags` and `turn_tool_results`** beside the token
-  columns. `stop_reason` comes only from a reply's closing line, so NULL
-  marks a reply whose closing usage never arrived; use `text_chars / 4` for
-  its `output_tokens`. `turn_flags` are the events in the window before a
-  request plus the `prompt_snapshot` diffs, backfilled onto the request
-  BEFORE the snapshot line (the vocabulary is `backend/turn_flags.py`'s
-  `FLAG_*` constants); attribute a prompt-cache miss with a GROUP BY over
-  them instead of re-reading the raw file.
-- **Rollup grains** (SV-ROLLUP): `usage_rollup` (session × hour × model ×
-  provider × is_main × long_context × the stored long-context factors:
-  the input/output pair and three cache factors), `tool_rollup` (hour × project × model
-  × tool), `tool_error_rollup` (+ error_kind), `dispatch_rollup` (hour ×
-  project × agent_type × agent_model), `dispatch_brief_rollup` (hour ×
-  project × agent_type × brief_ref, with summed prompt length),
-  `ctx_cost_rollup` and `agent_rollup` (both carry `total_tokens` beside
-  `cost_usd`), `latency_rollup` and `response_size_rollup`.
-- **`latency_rollup` and `response_size_rollup` are stored once per display
-  bucket width** (`constants.LATENCY_BUCKETS`, epoch-aligned and few:
-  percentiles do not compose), plus an all-projects row (`project_id = ''`):
-  a project filter changes each group's population, so an all-projects p50
-  is not derivable from per-project ones.
-- **A record above ITS model's lowest long-context threshold bills the
-  whole record on the meter, at its band**: the bands are per-model data
-  (pricing.json's `long_context_meters`, one band per threshold group a key
-  sits in; a model without bands keeps the Codex meter's one band above
-  272k), the record bills at the factors of the highest band its prompt
-  exceeds (a band may give cache writes and reads their own factors, each
-  defaulting to the band's input factor), a Claude-format row of a meter member
-  carries the flag too, and the flag persists on `records.long_context`
-  beside its band's stored factors (SV-DATED-RATES).
-- **The rest is doctrine**; read the rule before touching its area: cost
-  split (SV-COST-SPLIT), canonical dedup (SV-CANONICAL-FLAG), suppression
-  (SV-SUPPRESSED-MODELS), incremental rollups (SV-ROLLUP), context intake
-  stays psql-only (SV-CONTEXT-INTAKE), subset tokens (SV-SUBSET-TOKENS),
-  version bumps (SV-PARSER-VERSION, SV-REPRICE), multi-bucket identity
-  (SV-FILES-RECORDS), parser lockstep and self-containment (SV-PARSER-SPEC,
-  SV-READ-ONLY-CANONICAL).
+Panels, charts, stored fields and the queries over them: the
+`claudit-conventions` skill (`.claude/skills/claudit-conventions/SKILL.md`), read
+before building on any of them.

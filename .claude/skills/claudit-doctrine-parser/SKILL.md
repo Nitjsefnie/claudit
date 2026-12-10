@@ -1,22 +1,6 @@
 ---
-paths:
-  - "**/backend/parse*.py"
-  - "**/backend/codex_fork.py"
-  - "**/backend/codex_tool_rows.py"
-  - "**/backend/kimi_tool_rows.py"
-  - "**/backend/kimi_content.py"
-  - "**/backend/bash_*.py"
-  - "**/backend/turn_flags.py"
-  - "**/backend/prompt_gate.py"
-  - "**/backend/agent_sidecar.py"
-  - "**/backend/target_paths.py"
-  - "**/backend/tool_errors.py"
-  - "**/backend/json_shape.py"
-  - "**/src/parser*.js"
-  - "**/src/record-dedup.js"
-  - "**/src/ctx-input.js"
-  - "**/fixtures/parser/**"
-  - "**/fixtures/codex/**"
+name: claudit-doctrine-parser
+description: Use before changing how a transcript is parsed or what a tool row stores: the backend parse modules and their browser mirror, tool-error and dispatch columns, the parser and pricing version constants, or the parser fixtures.
 ---
 
 # claudit Doctrine — parser
@@ -62,9 +46,9 @@ format and dispatches Codex rollouts and both Kimi wire formats to
 `backend/parse_codex.py` / `backend/parse_kimi.py` (shared machinery in
 `backend/parse_common.py`, adapted to claudit's columns by
 `backend/parse_lanes.py`). Their browser mirror is `src/parser-lanes.js`:
-a backend change to HOW a lane parses — record identity,
+a backend change to how a lane parses — record identity,
 cumulative-token differencing, the long-context decision, model
-attribution, tool-result settling — REQUIRES the same change there, or
+attribution, tool-result settling — requires the same change there, or
 the Inspector disagrees with the database. `tests/test_parser_js_lanes.py`
 fails on drift; the lane browser test fails when
 `window.LONG_CONTEXT_THRESHOLD` / `LONG_CONTEXT_INPUT_MULT` /
@@ -93,11 +77,11 @@ that departs. If the spec itself is wrong, change it here, in both
 implementations, and add a pinning fixture, all in one commit.
 
 The replayed-model adoption is INGEST-level, not parser semantics, and
-is deliberately NOT a parser change on either side: a parse sees one
+is deliberately not a parser change on either side: a parse sees one
 file, and the parent's model in force lives in a different one. A
 browser parse of a lone fork file keeps the fallback (the fork's first
 declaration) — that is the record the Inspector shows for a session whose
-parent never loads with it. What the browser DOES mirror is the cross-file
+parent never loads with it. What the browser does mirror is the cross-file
 record dedup: `parseLaneCodex` feeds the lane's derived record identities
 through `recordDedup.decide` + `retract` when a shared `seenUuids` map is
 passed, so with a parent and its fork both loaded the parent's originals
@@ -112,13 +96,13 @@ hold.
 ## Bash line churn is an estimate from command text (SV-BASH-CHURN)
 
 Count payload lines for heredocs, patches, Python edits and literal
-printf/echo/sed output. Python replacements and Edit calls count ONE
+printf/echo/sed output. Python replacements and Edit calls count one
 occurrence, diffed: `bash_churn.replace_churn` line-diffs old against
 new, so context repeated on both sides is not churn, and a payload
 ending mid-line changes that whole line (git's count). No match
 multiplication; a successful exit does not prove a line changed. A
 recognized Bash file write of unknown addition size counts one added
-line per CALL, only if no additions were already counted. Known-empty
+line per call, only if no additions were already counted. Known-empty
 operations and whole-line deletions add zero; removing text inside a
 line is +1/-1. Never infer old contents for copies/overwrites, invent
 paths for unresolved targets, execute recorded commands, or infer writes
@@ -131,23 +115,23 @@ literal has its churn multiplied by the product of its enclosing literal
 loops (`bash_loops.heredoc_repeats`). An unknowable count — a runtime
 word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare `for NAME`,
 `while`/`until`/`select`, or a command the tokenizer rejects — counts
-ONE. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
+One. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
 loop count once. Write targets are unchanged: a path built from the loop
 variable is a runtime path and yields nothing.
 
 ## Context intake is stored per call (SV-CONTEXT-INTAKE)
 
 With default-ON context-intake collection, five `tool_uses` columns record
-what a call put INTO the context window
+what a call put into the context window
 and whether it was already there:
 
-- `result_chars` — tool_result size, IMAGES INCLUDED (base64 is the
+- `result_chars` — tool_result size, images included (base64 is the
   largest payload a result carries); recorded for errored calls too.
 - `read_targets` / `write_targets` — TEXT[], since one call can name
   several files (`cat a b`, `diff a b`).
-- `read_kind` — `whole` | `slice`. LOAD-BEARING: `grep -n x big.py` and
+- `read_kind` — `whole` | `slice`. Load-bearing: `grep -n x big.py` and
   `cat big.py` name one file but only the second loads it; scoring them
-  alike ranks grep-then-narrow as MORE wasteful than a blind `cat`.
+  alike ranks grep-then-narrow as more wasteful than a blind `cat`.
 - `is_reread` — set by `parse._resolve_rereads`; NULL unless a settled
   whole-file read.
 
@@ -156,8 +140,8 @@ reread resolution and stores all five columns as NULL. Line churn and the
 full failed-result text needed for heredoc survival are retained.
 
 Targets come from tool arguments for `Read`/`Edit`/`Write` and from
-COMMAND TEXT for `Bash` (`backend/bash_reads.py`). Bash write targets
-cover `>`/`>>`/`tee`, `sed -i` (a WRITE, never a slice read; its script
+Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
+cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and paths a `python3` `-`/`-c` body opens for
 writing (`bash_churn.python_write_paths`). `$VAR` expands only when the
 same command assigns it (`S=/tmp/s && cat > $S/f`); any surviving `$`
@@ -166,7 +150,7 @@ before the scan.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
-after only `a`). Scope is ONE jsonl, where a session's context restarts.
+after only `a`). Scope is one jsonl, where a session's context restarts.
 
 These are psql-only, like `error_text`: no endpoint, panel or rollup
 (`read_targets` is unbounded). **Do not add a panel** — the raw total
@@ -174,3 +158,66 @@ sits in a few image-heavy sessions, so a chart would show an outlier as
 a trend. Query it:
 
     SELECT sum(result_chars) FROM tool_uses WHERE is_reread;
+
+## Failure causes and dispatches are stored, not re-derived (SV-WHY-COLUMNS)
+
+`tool_uses.is_error` says that a call failed. Default-ON optional columns say why, and
+what a dispatch asked for:
+
+- `error_kind` — `rejected` | `tool_error` | `failed`, NULL unless the
+  call errored. Harness-generic: a PreToolUse hook denial carries the
+  deploy's wording, so it lands in `failed`; never add a kind for one
+  operator's hooks. `tool_error` means the call ran (a
+  `<tool_use_error>` wrapper, or a Bash result opening `Exit code N`).
+  `rejected`/`failed` never ran, so they carry no `write_targets` and no
+  churn. Lane wires have no status field, so the lane classifier reads
+  the failure text: errored and not a recognizable rejection →
+  `tool_error`; errored with no readable text → `failed`.
+- `error_text` — the first `parse.ERROR_TEXT_MAX` chars of the failed
+  result. Grouping on it separates hook denials from real failures, so
+  the parser needs no hook vocabulary.
+- `agent_type` / `agent_model` — from `Agent`/`Task` call arguments, a
+  Codex `spawn_agent` / `multi_agent_v1__spawn_agent` call's arguments,
+  and a Kimi `Agent` call's (`subagent_type`, `model`).
+  `files.agent_type` records what ran (only when the subagent wrote a
+  JSONL); these record what was asked, so a fileless dispatch is still
+  attributable. Codex dispatches keep `dispatch_prompt_chars` /
+  `dispatch_brief_ref` NULL: their `message` is encrypted.
+  Both sides store the canonical name (`agent_types.canonical_agent_type`):
+  one role is one name across lanes (Claude's `Explore`, Kimi's `explore`,
+  Codex's `explorer` are one), a plugin-namespaced type folds to the type
+  (`superpowers:code-reviewer` → `code-reviewer`), Kimi's `coder` profile is
+  the implementer role, and Codex's `worker` — the lone lane default — is not
+  a role at all: it lands in `DEFAULT_AGENT_TYPE`, the bucket a transcript
+  that named nothing shares. A workflow-tree sidecar's
+  `agentType: workflow-subagent` is a container marker, not a role: it stands
+  only when nothing more specific was recorded, and an in-band role outranks
+  it (the standing sidecar precedence).
+
+Collection policy may NULL `error_kind`, `error_text`, `agent_model`,
+`dispatch_prompt_chars` and `dispatch_brief_ref`. Keep error classification
+and full failure text internally until retained churn/write-survival decisions
+settle. Persist `agent_type` and `dispatch_name` for teammate identity regardless
+of dispatch analytics; collection never disables `is_error` or line churn.
+
+`tool_error_rollup` and `dispatch_rollup` carry the composable counts.
+`error_text` never enters a rollup grain (unbounded cardinality).
+
+## The parser and pricing versions are code, never the environment (SV-PARSER-VERSION)
+
+`parser_version.PARSER_VERSION` lives in `backend/parser_version.py`, a
+dependency-free module outside the pricing bot's write surface
+(`backend/constants.py`). It invalidates stored
+Parse results: bumping it reparses every stored file, refetching each
+from R2. Per-bump history: PARSER_VERSION_HISTORY.md.
+`constants.PRICING_VERSION` invalidates stored prices: bumping it
+reprices stale records in place from their stored tokens via
+`pricing.compute_cost`, batched, no R2 fetch (SV-REPRICE). A
+parse-semantics change bumps PARSER_VERSION; a rate-data change bumps
+PRICING_VERSION. Both live in code so the bump ships in the same commit
+as its cause; never reintroduce an env override. The explicit per-file collection
+policy is separate: `files.collection_flags` records sorted disabled keys;
+NULL/empty means all ON. Policy changes belong to the reparse key, while
+`PARSER_VERSION` remains code. Newer stored parser versions remain protected
+from older binaries. The startup schema's static-plus-index-policy hash is
+another stamp, independent of both parser version and collection metadata.

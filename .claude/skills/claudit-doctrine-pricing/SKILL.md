@@ -1,21 +1,6 @@
 ---
-paths:
-  - "**/src/pricing.json"
-  - "**/src/pricing_notices.json"
-  - "**/src/rates.js"
-  - "**/backend/pricing.py"
-  - "**/backend/pricing_load.py"
-  - "**/backend/pricing_document.py"
-  - "**/backend/pricing_rows.py"
-  - "**/src/pricing-loader.js"
-  - "**/src/pricing-rows.js"
-  - "**/src/hhmm-spelling.js"
-  - "**/backend/rate_fingerprint.py"
-  - "**/backend/rate_boundaries.py"
-  - "**/backend/ingest_reprice.py"
-  - "**/backend/long_context.py"
-  - "**/scripts/ci/refresh_*.py"
-  - "**/scripts/ci/backfill_provider_rates.py"
+name: claudit-doctrine-pricing
+description: Use before changing rate data, price resolution, repricing or the rate-refresh scripts (src/pricing.json, backend/pricing*.py, scripts/ci/refresh_*.py), and before answering why a model's price is missing or estimated.
 ---
 
 # claudit Doctrine — pricing and rates
@@ -26,26 +11,26 @@ paths:
 `DATED_RATES`, `(end_exclusive_utc, rates)` windows per exact model key,
 derived from its history in `src/pricing.json` (SV-RATE-DATA). Price at
 the request's timestamp, never render time: `parse.py` passes each
-record's own `ts`; omitting `ts` yields LIST price (never a silent
+record's own `ts`; omitting `ts` yields list price (never a silent
 discount). The read-time fold agrees: `rate_epoch_sql` maps a NULL ts
 to epoch -1, whose representative instant is None, pricing exactly as
 persist and reprice did. The cache view's range predicate admits a
 NULL-ts record in every range, so the fold decomposes the same record
 its stored cost describes.
 
-An expired window is NEVER dropped. Every `PRICING_VERSION` bump
+An expired window is never dropped. Every `PRICING_VERSION` bump
 reprices every record through the windows (SV-REPRICE; a record stamped
 by a newer binary is skipped), so removing a window reprices its history
 at list. The machinery is tested through `tests/conftest.py`'s
 `synthetic_dated_rate` fixture, not only live entries, so it cannot rot
 while the table is empty.
 
-A read path that RE-DERIVES rates from summed tokens must group each
-record by ITS OWN rate epochs — the instants where
+A read path that re-derives rates from summed tokens must group each
+record by its own rate epochs — the instants where
 `pricing.resolve(model, ts, provider)` can change for its (model,
-provider), listed by `rate_boundaries` — AND by `COALESCE(long_context,
+provider), listed by `rate_boundaries` — and by `COALESCE(long_context,
 FALSE)` (the Codex meter multiplies the whole input side by 2 and output
-by 1.5; a fold ignoring it drifts from `SUM(cost_usd)`) AND by the
+by 1.5; a fold ignoring it drifts from `SUM(cost_usd)`) and by the
 stored long-context factors. Reprice batches commit independently, so
 records can carry different factors during an interrupted reprice;
 `records.long_context_input_mult` and `records.long_context_output_mult`
@@ -79,10 +64,10 @@ entry `openrouter.models[key]` carries `id`, optional model-wide
 `context_length`, and — when the key prices a
 first-party vendor model — `vendor_host`: the host whose provider row
 `providers[key][vendor_host]` holds that model's history, which the
-vendor's BARE first-party id resolves through. A bare id prices from
+vendor's bare first-party id resolves through. A bare id prices from
 that row's dated windows, including its web-search rate, and without its
 provider-specific schedule. The host's schedule applies only to requests
-THROUGH it. A transcript id
+Through it. A transcript id
 spelled with a tracked vendor prefix whose remainder is a tracked bare
 form folds to that form and resolves through the tracked key's provider
 rows. Every tracked entry with a derivable bare form joins the fold,
@@ -178,7 +163,7 @@ T is mandatory: null means the undated leading entry, an integer means
 one instant, and a non-empty integer list means that state's several
 instants. The first dated row's first instant is absolute Unix seconds
 UTC; every subsequent row's first instant is a delta from the previous
-row's FIRST instant, not its last occurrence. Within a T-list, subsequent
+row's first instant, not its last occurrence. Within a T-list, subsequent
 numbers are deltas from the preceding element. Rows ascend by first
 instant and lists ascend strictly; instants across the series are
 distinct. Both loaders refuse negative, non-integer, duplicate, or
@@ -231,7 +216,7 @@ strictly after its predecessor. A model history's newest entry is its
 list price; each earlier one applies until its successor's `from`
 (SV-DATED-RATES). Provider histories use the flattened order above.
 
-A sampled price change APPENDS an editable `{"from": T, ...}` entry, then
+A sampled price change appends an editable `{"from": T, ...}` entry, then
 the shared serializer encodes provider storage rows. Entries are never
 edited or removed by hand except to correct a misstated price or instant
 in a human commit that bumps `PRICING_VERSION`. The refresh automatically
@@ -279,7 +264,7 @@ is always exact; the split is exact when every window scales all five
 rates alike, as the live schedules do.
 
 `note` is human annotation such as a discount; neither loader interprets
-web-search note text as a price. `web_search` is the PRICED USD-per-search
+web-search note text as a price. `web_search` is the priced USD-per-search
 field and resolves from the record's own `ts`, through the same history
 and epoch machinery as token rates. `pricing.compute_cost` adds
 `web_search_requests * web_search` to token cost. The legacy
@@ -294,7 +279,7 @@ Provider history rows render as one compact JSON line each. Outside
 `providers`, the file retains sorted keys and two-space indentation.
 Every writer uses the shared `serialize_pricing_doc`, keeping the file
 valid JSON and byte-stable across writers.
-File order never decides key matching — the LONGEST matching key wins;
+File order never decides key matching — the longest matching key wins;
 order only breaks a family-fallback tie between equal versions (first
 key wins).
 
@@ -309,7 +294,7 @@ suite passes on the new data. Hand corrections also require a human commit
 and `PRICING_VERSION` bump (SV-RATE-DATA).
 
 - Log-backed histories are rewritten from OpenRouter's recorded change
-  points; sampled price moves APPEND entries at detection time. A
+  points; sampled price moves append entries at detection time. A
   first-seen sampled host gets a row
   beginning then; a first-seen log-backed host gets its log from the
   last state in force at `HISTORY_FLOOR` (`refresh_provider_rates.py`,
@@ -360,7 +345,7 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
     the top-level price only when the fetch is outside every window;
     inside one, the stored default is kept and only the schedule is
     compared (a whole-week schedule never moves its default). A
-    first-seen host fetched inside a window is REFUSED unless its
+    first-seen host fetched inside a window is refused unless its
     schedule covers every instant of the week — then the default prices
     nothing, so the row starts with the listed top-level price and a
     notice reports the seeding; otherwise the next fetch outside every
@@ -389,7 +374,7 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
     series carries a schedule (`pricing.overrides` or a series
     `schedule`); the host has no active `cheapest` resolution; and the
     host's full endpoint selection — an explicit pin or the automatic
-    rules of `refresh_selection_rules` — selects exactly ONE endpoint
+    rules of `refresh_selection_rules` — selects exactly one endpoint
     (an equal-price group with interchangeable tags remains ambiguous). The
     row's token history is that endpoint's series. `web_search` is not
     in the log and does not block this join. Anything else is
@@ -436,11 +421,11 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
     and the run stays green. A host the log does not back goes in the
     run's report with the reason, not its notices.
 - **Automated full-history rewrite.** Each refresh run replaces every
-  existing log-backed row's history with the log's COMPLETE entries through
+  existing log-backed row's history with the log's complete entries through
   the run's fetch instant, keeping the row's start: when the old first `from` (`null`
   included) precedes the log's first change point, the new first entry
   takes it. The rewrite merges identical dated states into one entry
-  whose `from` lists ALL their instants; rows without repeated states
+  whose `from` lists all their instants; rows without repeated states
   stay list-free. Flattening those lists reconstructs every change point
   and its rates losslessly. Entries merge only when their full state
   except `from` matches: different notes or other state fields remain
@@ -475,7 +460,7 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   `internal_reasoning` passes only at the endpoint's `completion` price
   (equal by decimal value), since reasoning tokens bill at the output rate
   (SV-SUBSET-TOKENS); any other value refuses. `web_search`
-  is a PRICED rate, validated as finite non-negative USD per search and
+  is a priced rate, validated as finite non-negative USD per search and
   stored in the provider entry, not in its note. Two endpoints differing
   only in that rate remain different listings. Its absence from the token
   price log leaves token history log-backed while search changes are
@@ -491,7 +476,7 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   carried, so a model still delisted — or a tag still unrecognised — is
   not reprinted every hour. The baseline is
   `src/pricing_notices.json`, committed beside the pricing document: that
-  run's FULL rendered notice set, the lines it showed AND the lines it
+  run's full rendered notice set, the lines it showed and the lines it
   suppressed. It must hold the suppressed lines — a baseline read from the
   previous commit's message would lose them and re-emit them in the next
   commit, alternating forever. A notice that is new, or that changed,
@@ -650,7 +635,7 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
 ## First-party vendor rates refresh from OpenRouter (SV-VENDOR-RATES)
 
 The same hourly run tracks the first-party vendor table and the grouped
-`long_context_meters` field, selected by VENDOR PREFIX over OpenRouter's
+`long_context_meters` field, selected by vendor prefix over OpenRouter's
 catalog at the vendor's own first-party endpoint (the endpoint whose tag
 prefix is the vendor's own namespace), never a third-party host. The prefix
 list is config: `openrouter.vendor.prefixes` — the same list the loaders
@@ -689,7 +674,7 @@ pass moved.
 
 - **Auto-add joins the tracked set.** A catalog id under a listed prefix
   (with no `:<suffix>` variant suffix) whose derived key is not yet tracked
-  is ADDED to `openrouter.models` as `{"id": <catalog id>, "vendor_host":
+  is added to `openrouter.models` as `{"id": <catalog id>, "vendor_host":
   <providerName of the selected endpoint>}` — the shape every tracked vendor
   row carries. A model the vendor serves through no first-party endpoint
   (only third-party hosts) is added as `{"id": <catalog id>}`, with no
@@ -698,8 +683,8 @@ pass moved.
   through no first-party endpoint stands untouched (with or without
   `vendor_host`), and for such a model no second key is added for an id
   tracked under another key or for a derived key in the models table. The
-  pass writes NO RATES: the provider pass carries the new entry's rows from
-  the NEXT hourly run, so a newly added model prices nothing for one run (the one-run
+  pass writes no rates: the provider pass carries the new entry's rows from
+  the next hourly run, so a newly added model prices nothing for one run (the one-run
   pickup delay is the design; the loaders admit a tracked entry ahead of
   its provider row, and resolve()'s bare path falls through until the row
   exists).
@@ -707,7 +692,7 @@ pass moved.
   (a `:batch` discounted tier, a `:free` tier — priced at zero by resolve()
   before any table — or any other suffix) is skipped: the bare id is the
   model.
-- **The vendor endpoint.** The BARE tag (namespace, no suffix) is the
+- **The vendor endpoint.** The bare tag (namespace, no suffix) is the
   first-party price; the vendor's other tags are its own service tiers
   (fast, flex) or quantizations. A `{"tag": ..., "why": ...}` pin recorded
   in `openrouter.vendor.resolve.<derived key>` narrows first when listed.
@@ -719,7 +704,7 @@ pass moved.
   pin or bare tag, the provider path's
   unique-quantization rule takes the one quantization endpoint beside only
   service tiers and reports the rule and selected endpoint. Both paths
-  call the SAME rule in `refresh_selection_rules.py`: one rule with two
+  call the same rule in `refresh_selection_rules.py`: one rule with two
   callers. Otherwise the vendor-prefix endpoints must agree on one price
   (equal prices collapse); several prices refuse, naming the resolve key.
   No vendor-prefix endpoint at all means the model is offered only through
@@ -763,7 +748,7 @@ pass moved.
   cache price whose effective rate is nonzero over a zero base component,
   or whose factor is not a finite positive number, refuses the listing
   with the component, its base price and its band price; an unlisted one
-  is never judged. A band contributes NO rates:
+  is never judged. A band contributes no rates:
   a band's own rates never enter anything the pass writes. Each band's
   threshold and factors land in that threshold group's
   `long_context_meters.models` list, so a key sits in one group per band; a
@@ -808,7 +793,7 @@ pass moved.
 
 ## The reprice pass recomputes stored prices in place (SV-REPRICE)
 
-`backend/ingest_reprice.py` recomputes rate-derived STORED state for
+`backend/ingest_reprice.py` recomputes rate-derived stored state for
 records whose `pricing_version` differs from `constants.PRICING_VERSION`
 (NULL is stale), from stored columns only — the same
 `pricing.compute_cost` the parser runs, over each row's own tokens,
@@ -824,7 +809,7 @@ current version in one set-based UPDATE — a restamp advances the
 staleness marker only, so the pass's count, and every gate that reads
 it (full-rebuild promotion, response-cache invalidation, ingest_done),
 tracks rows whose rate-derived data actually changed. A stored version
-that parses as an int NEWER than the binary's is skipped, never
+that parses as an int newer than the binary's is skipped, never
 overwritten. It runs in `_rebuild_derived_state` between suppression
 and the canonical pass; a reparse stamps the current version, so fresh
 rows never reprice. If it changes any row (a cost, flag, request fee or
@@ -833,10 +818,10 @@ repricing can move rollups outside the dirty files. No endpoint, panel
 or rollup reads `pricing_version`. The recomputed state is `cost_usd`
 (token cost plus `web_search_requests * web_search`, SV-RATE-DATA), the
 legacy `request_fee_usd` column set to NULL, the stored long-context
-factors, and the long-context flag (`records.long_context` — membership-keyed: a MEMBER
+factors, and the long-context flag (`records.long_context` — membership-keyed: a member
 row re-derives whatever its stored flag, so a refresh fold move
 converting the pre-fold NULL rows lands exactly what a reparse stores;
-a NON-MEMBER row keeps its stored flag — except a stored TRUE, which
+a non-member row keeps its stored flag — except a stored TRUE, which
 only the Codex path's threshold test can have written, re-derived so a
 lapsed member's TRUE unbills). The search count is reused
 from the stored record column. The completion marker follows
@@ -845,7 +830,7 @@ SV-SCHEMA-AUTOAPPLY.
 Pair-qualified staleness: before the keyset loop, the pass classifies
 the stale `(model, provider)` pairs with one DISTINCT scan and
 SQL-restamps, in one set-based UPDATE, every stale row whose stored
-`rate_fingerprint` equals its pair's CURRENT fingerprint — the fp
+`rate_fingerprint` equals its pair's current fingerprint — the fp
 covers every rate input `pricing.resolve()` consults (all three
 resolution branches — provider row, models table, tracked vendor row —
 with their windows, schedules, start, tier, default and free shape)
@@ -870,7 +855,7 @@ An OpenRouter record names its serving host in `message.provider`,
 stored as `records.provider`. `pricing.resolve(model, ts, provider)`
 uses `PROVIDER_RATES[(normalised model, provider)]` when that row
 exists (a dated permaslug such as `-20260731` folds to its `-0731`
-slug), else the model alone. A record with NO provider (every other
+slug), else the model alone. A record with no provider (every other
 lane) always prices by the model alone: z.ai's GLM must never take an
 OpenRouter host's rate. Free ids (`:free`, `stealth/`) stay zero ahead
 of both.
@@ -887,12 +872,12 @@ provider as well as epoch. Both sides read them from `src/pricing.json`
 - Ids are normalised first: provider/region prefixes stripped
   (`us.anthropic.`, `anthropic/`) and `.` → `-`, so `claude-opus-4.8`
   resolves like `claude-opus-4-8`.
-- EXACT allows only a dated-snapshot (`-20250514`) or bracket (`[1m]`)
-  suffix after a key. A short version suffix must NOT match a shorter
+- Exact allows only a dated-snapshot (`-20250514`) or bracket (`[1m]`)
+  suffix after a key. A short version suffix must not match a shorter
   key (billing `claude-opus-4-9` at a shorter key's retired rate is a
   silent 3x overcount).
 - Unmatched Claude models fall back to their family's
-  current-generation LIST rates as `tier`; anything else is `default`.
+  current-generation list rates as `tier`; anything else is `default`.
   Non-exact results surface as `estimated_rate` in the API, so a guess
   is never presented as fact.
 
