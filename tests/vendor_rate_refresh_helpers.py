@@ -42,8 +42,7 @@ def _per_token(rate: float) -> str:
     return format(Decimal(repr(rate)).scaleb(-6).normalize(), "f")
 
 
-def _doc(*, members=None, models=None, resolve=None, tracked=None,
-         meters=None, prefixes=None) -> dict:
+def _doc(*, members=None, models=None, resolve=None, tracked=None, meters=None, prefixes=None) -> dict:
     return seed_doc(members=members, models=models, resolve=resolve,
                     tracked=tracked, meters=meters, prefixes=prefixes,
                     fetched="2030-12-31T00:00:00Z")
@@ -75,13 +74,10 @@ def _catalog(*ids: str) -> dict:
         "output_modalities": ["text"]}} for i in ids]}
 
 
-def _band(fresh: float, output: float, read=None, write=None, write_1h=None, *,
-          threshold=None, input_mult=None, output_mult=None) -> dict:
+def _band(fresh: float, output: float, read=None, write=None, write_1h=None, *, threshold=None, input_mult=None, output_mult=None) -> dict:
     tin = long_context.LONG_CONTEXT_INPUT_MULT if input_mult is None else input_mult
-    tout = (long_context.LONG_CONTEXT_OUTPUT_MULT if output_mult is None
-            else output_mult)
-    band = {"min_prompt_tokens": (long_context.LONG_CONTEXT_THRESHOLD
-                                  if threshold is None else threshold),
+    tout = (long_context.LONG_CONTEXT_OUTPUT_MULT if output_mult is None else output_mult)
+    band = {"min_prompt_tokens": (long_context.LONG_CONTEXT_THRESHOLD if threshold is None else threshold),
             "prompt": _per_token(fresh * tin),
             "completion": _per_token(output * tout)}
     if read is not None:
@@ -93,8 +89,7 @@ def _band(fresh: float, output: float, read=None, write=None, write_1h=None, *,
     return band
 
 
-def _move_meter(threshold: int, input_mult: float = long_context.LONG_CONTEXT_INPUT_MULT,
-                output_mult: float = long_context.LONG_CONTEXT_OUTPUT_MULT) -> list[dict]:
+def _move_meter(threshold: int, input_mult: float = long_context.LONG_CONTEXT_INPUT_MULT, output_mult: float = long_context.LONG_CONTEXT_OUTPUT_MULT) -> list[dict]:
     """A move's meter holding one band; concatenate them for several."""
     return [{"threshold": threshold, "input_mult": input_mult, "output_mult": output_mult}]
 
