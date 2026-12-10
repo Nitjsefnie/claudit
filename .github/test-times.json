@@ -5432,7 +5432,8 @@
         0.0
       ],
       "tests/test_response_size_rollup.py": [
-        0.78
+        0.78,
+        1.93
       ],
       "tests/test_schema_attnums.py": [
         0.81,
