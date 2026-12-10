@@ -39,8 +39,7 @@ RECORDS = {"codex": ("codex/per_model_meter.jsonl", _long_context_blob(None, 5_0
 ], ids=["at-lowest", "at-second", "at-third", "above-all"])
 def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path, thresholds, factors, record):
     doc = seed_doc(models={MODEL_KEY: [{"from": None, **RATES}]})
-    doc["long_context_meters"] = [{"threshold": threshold, "models": [{MODEL_KEY: band}]}
-                                  for threshold, band in zip(thresholds, BAND_FACTORS)]
+    doc["long_context_meters"] = [{"threshold": threshold, "models": [{MODEL_KEY: band}]} for threshold, band in zip(thresholds, BAND_FACTORS)]
     for table in pricing.load_tables(doc).items():
         monkeypatch.setattr(pricing, *table)
     assert _node_load(tmp_path, doc) is None
@@ -113,6 +112,5 @@ def test_hourly_rows_price_at_their_stored_pair():
       console.log(JSON.stringify(window.computeTokenBreakdown(shaped.events).costTotal));
     """)
     assert got == pytest.approx(sum(
-        (fresh * 7.0 + 3_000 * 8.75 + (4_000 + 5_000) * 14.0 + 6_000 * 0.7) * (in_mult or IN)
-        + 1_000 * 35.0 * (out_mult or OUT)
+        (fresh * 7.0 + 3_000 * 8.75 + (4_000 + 5_000) * 14.0 + 6_000 * 0.7) * (in_mult or IN) + 1_000 * 35.0 * (out_mult or OUT)
         for fresh, in_mult, out_mult in rows) / 1e6)
