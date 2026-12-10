@@ -72,7 +72,7 @@ class RateTables(TypedDict):
     # comparison needs.
     LONG_CONTEXT_MODELS: frozenset[str]
     # The meter's per-model bands: member key -> ascending thresholds,
-    # each with optional input/output factors overriding global defaults.
+    # each may override global factors; cache ones default to input's.
     LONG_CONTEXT_METERS: dict[str, list[dict]]
 
 
