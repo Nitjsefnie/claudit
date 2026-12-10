@@ -308,9 +308,8 @@ def test_a_provider_window_applies_before_its_cutover(synthetic_provider_window)
 
 
 def _row(model, provider, epoch, fresh=0, output=0, cost=0.0, read=0):
-    # (model, provider, rate_epoch, long_context, turns, fresh,
-    #  cache_create, cache_read, output, eph5, eph1h, cost_total)
-    return (model, provider, epoch, False, 1, fresh, 0, read, output, 0, 0, cost)
+    # A /api/cache fold row, in api_common._accumulate_model_row's shape.
+    return (model, provider, epoch, False, 1, fresh, 0, read, output, 0, 0, 0, cost)
 
 
 # The fold tests price SYNTHETIC provider rows: the rates are

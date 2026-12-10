@@ -96,15 +96,18 @@ def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path,
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_hourly_rows_price_at_their_stored_pair():
-    """An hourly row sums records, so it prices at its stored pair (none: the
-    global defaults), never at a band its summed prompt would pick; its
-    cache writes and reads take the stored input factor."""
-    rows = [(250_000, 2.0, 1.0), (900_000, 5.0, 2.0), (300_000, None, None)]
+def test_hourly_rows_price_at_their_stored_factors():
+    """An hourly row sums records, so it prices at its stored factors (no
+    pair: the global defaults), never at a band its summed prompt would pick;
+    a cache write or read without its own stored factor takes the input one."""
+    rows = [(250_000, 2.0, 1.0, (None,) * 3), (900_000, 5.0, 2.0, (6.0, 7.0, 8.0)),
+            (300_000, None, None, (None,) * 3), (400_000, 3.0, 1.5, (None, 4.0, None))]
     hourly = [{"hour": "2026-06-14T12:00:00+00:00", "model": "gpt-5-6-sol", "long_context": True,
                "input_tokens": fresh, "output_tokens": 1_000, "long_context_input_mult": in_mult,
                "cache_5m_tokens": 3_000, "cache_1h_tokens": 4_000, "cache_unsplit_tokens": 5_000, "cache_read_tokens": 6_000,
-               "long_context_output_mult": out_mult} for fresh, in_mult, out_mult in rows]
+               "long_context_output_mult": out_mult, **{f"long_context_{name}_mult": factor for name, factor in zip(
+                   ("create_5m", "create_1h", "read"), components) if factor is not None}}
+              for fresh, in_mult, out_mult, components in rows]
     got = _node(f"""
       window.modelRates['gpt-5-6-sol'] = {{fresh: 7, c5: 8.75, c1h: 14, read: 0.7, out: 35}}; delete window.datedRates['gpt-5-6-sol'];
       window.longContextMeters = {{'gpt-5-6-sol': [{{threshold: 100000, input_mult: 9}}]}};
@@ -112,5 +115,6 @@ def test_hourly_rows_price_at_their_stored_pair():
       console.log(JSON.stringify(window.computeTokenBreakdown(shaped.events).costTotal));
     """)
     assert got == pytest.approx(sum(
-        (fresh * 7.0 + 3_000 * 8.75 + (4_000 + 5_000) * 14.0 + 6_000 * 0.7) * (in_mult or IN) + 1_000 * 35.0 * (out_mult or OUT)
-        for fresh, in_mult, out_mult in rows) / 1e6)
+        fresh * 7.0 * (in_mult or IN) + 3_000 * 8.75 * (c5 or in_mult or IN) + (4_000 + 5_000) * 14.0 * (c1h or in_mult or IN)
+        + 6_000 * 0.7 * (read or in_mult or IN) + 1_000 * 35.0 * (out_mult or OUT)
+        for fresh, in_mult, out_mult, (c5, c1h, read) in rows) / 1e6)
