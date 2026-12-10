@@ -747,8 +747,10 @@ pass moved.
 - **Every long-context band folds to the meter at its own threshold and
   multipliers.** A listing may carry any number of `min_prompt_tokens`
   overrides at distinct thresholds; each yields its input and output
-  factors from the band's fresh input and output prices, as ratios to the
-  base prices rounded to ten decimal places. Cache prices compare as the
+  factors from the band's fresh input and output prices: the ratio to the
+  base price rounded to ten decimal places, or the global factor when base
+  and band price are both zero (a nonzero band price over a zero base
+  price refuses). Cache prices compare as the
   effective rates `rates_of` reads (an unlisted read is the fresh price, an
   unlisted or zero 5m write the fresh price, an unlisted or zero 1h write
   the 5m write). Each cache price the band lists (a listed 5m write also
@@ -757,10 +759,11 @@ pass moved.
   `read_mult`, `create_5m_mult` or `create_1h_mult` only when the band
   price is not the base price times the input factor at ten decimals AND
   the factor differs from the input factor at ten decimals; a band whose
-  cache prices the input factor represents writes no cache key. A nonzero effective cache
-  price over a zero base component, or a cache factor that is not a finite
-  positive number, refuses the listing with the component, its base price
-  and its band price. A band contributes NO rates:
+  cache prices the input factor represents writes no cache key. A listed
+  cache price whose effective rate is nonzero over a zero base component,
+  or whose factor is not a finite positive number, refuses the listing
+  with the component, its base price and its band price; an unlisted one
+  is never judged. A band contributes NO rates:
   a band's own rates never enter anything the pass writes. Each band's
   threshold and factors land in that threshold group's
   `long_context_meters.models` list, so a key sits in one group per band; a
@@ -781,9 +784,9 @@ pass moved.
   This includes scheduled meter bands, unknown override kinds or nonzero pricing
   keys (not the ignored modality prices or an output-priced
   `internal_reasoning`, as in SV-RATE-REFRESH), invalid web-search rates, two bands sharing a threshold, bands that do not restate input
-  and output, invalid thresholds, a band cache price with no finite
-  positive factor (a nonzero effective price over a zero base component,
-  or a zero one over a nonzero base), and bands mixed with UTC fields. A catalog the pass
+  and output, invalid thresholds, a listed band cache price with no
+  finite positive factor (a nonzero effective price over a zero base
+  component, or a zero one over a nonzero base), and bands mixed with UTC fields. A catalog the pass
   cannot read is a notice. Malformed pins, residual multi-price ambiguity
   after selection, and broken or unrecognised endpoint fetches still refuse.
 - **A web-search price is a provider rate.** A first-party listing's
@@ -824,8 +827,8 @@ tracks rows whose rate-derived data actually changed. A stored version
 that parses as an int NEWER than the binary's is skipped, never
 overwritten. It runs in `_rebuild_derived_state` between suppression
 and the canonical pass; a reparse stamps the current version, so fresh
-rows never reprice. If it changes any row (a cost, flag or stored factor
-moved — a restamp changes none), the run takes a full derived rebuild, since
+rows never reprice. If it changes any row (a cost, flag, request fee or
+stored factor moved — a restamp changes none), the run takes a full derived rebuild, since
 repricing can move rollups outside the dirty files. No endpoint, panel
 or rollup reads `pricing_version`. The recomputed state is `cost_usd`
 (token cost plus `web_search_requests * web_search`, SV-RATE-DATA), the

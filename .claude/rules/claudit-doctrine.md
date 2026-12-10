@@ -102,7 +102,7 @@ fixed here (SV-PARSER-SPEC).
 slice: the API reports it under `usage.output_tokens_details`, and
 `pricing` never sees it. It is in `api_dashboard.TOKEN_TYPE_FIELDS`
 because that tuple drives zero-suppression and panel order. It must
-NEVER enter an arithmetic total: not `t.total` in `src/app.jsx`, not the
+NEVER enter an arithmetic total: not `t.total` in `src/dashboard-view.jsx`, not the
 Token Breakdown rows, not a cost. `usage_rollup` carries it as a
 pre-aggregate — summed, never added to the other types.
 
