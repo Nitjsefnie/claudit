@@ -570,7 +570,8 @@
       "tests/test_parser_js_meter_factors.py": [
         0.86,
         1.87,
-        5.44
+        5.44,
+        7.26
       ],
       "tests/test_parser_js_mirror.py": [
         17.23,
@@ -1330,7 +1331,8 @@
         2.36
       ],
       "tests/test_ci_workflows.py": [
-        0.56
+        0.56,
+        2.03
       ],
       "tests/test_classic_script_scope.py": [
         7.99,
@@ -1723,7 +1725,8 @@
       "tests/test_parser_js_meter_factors.py": [
         0.58,
         2.42,
-        6.99
+        6.99,
+        10.49
       ],
       "tests/test_parser_js_mirror.py": [
         15.29,
@@ -2467,7 +2470,8 @@
         0.42
       ],
       "tests/test_ci_thresholds_removed.py": [
-        0.54
+        0.54,
+        2.09
       ],
       "tests/test_ci_thresholds_reparse.py": [
         0.62
@@ -2846,7 +2850,8 @@
       ],
       "tests/test_parser_js_meter_factors.py": [
         0.84,
-        5.19
+        5.19,
+        6.77
       ],
       "tests/test_parser_js_mirror.py": [
         24.01,
@@ -4983,7 +4988,8 @@
       ],
       "tests/test_model_demask_api.py": [
         0.94,
-        2.27
+        2.27,
+        4.71
       ],
       "tests/test_model_group_wiring.py": [
         0.2
@@ -6251,7 +6257,8 @@
       ],
       "tests/test_parser_js_meter_factors.py": [
         1.04,
-        5.78
+        5.78,
+        10.49
       ],
       "tests/test_parser_js_mirror.py": [
         29.18,
@@ -6451,7 +6458,8 @@
         9.42
       ],
       "tests/test_provider_rate_refresh_more.py": [
-        0.73
+        0.73,
+        1.99
       ],
       "tests/test_provider_rate_refresh_notices.py": [
         0.26,
