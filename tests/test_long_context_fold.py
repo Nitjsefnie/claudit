@@ -235,7 +235,7 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
         fid = dims_seed.file_id(c, file_key)
         c.execute(
             "UPDATE records r SET model_id = %s, ts = %s, fresh_tokens = %s, "
-            "cache_creation_tokens = 2000000, cache_read_tokens = 1000000, "
+            "cache_creation_tokens = 3000000, cache_read_tokens = 1000000, "
             "output_tokens = %s, eph5_tokens = 1000000, eph1h_tokens = 1000000, "
             "provider_id = NULL "
             "FROM files f "
@@ -248,19 +248,19 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "long_context_input_mult = 5.0, long_context_output_mult = 5.0 "
             "FROM records r JOIN files f ON f.file_id = r.file_id "
             "WHERE rp.file_id = r.file_id AND rp.line_num = r.line_num "
-            "  AND f.file_key = %s AND r.line_num = %s", (63.5, vid, fpid, file_key, line_num),
+            "  AND f.file_key = %s AND r.line_num = %s", (83.5, vid, fpid, file_key, line_num),
         )
         c.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, "
             "fresh_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, eph5_tokens, eph1h_tokens) "
-            "VALUES (%s, %s, %s, %s, 1000000, 1000000, 2000000, 1000000, 1000000, 1000000)",
+            "VALUES (%s, %s, %s, %s, 1000000, 1000000, 3000000, 1000000, 1000000, 1000000)",
             (fid, line_num + 1, _BLOB_TS, mid),
         )
         c.execute(
             "INSERT INTO records_price (file_id, line_num, cost_usd, "
             "long_context, pricing_version_id, rate_fingerprint_id, "
             "long_context_input_mult, long_context_output_mult) "
-            "VALUES (%s, %s, 63.5, TRUE, %s, %s, 5.0, 5.0)", (fid, line_num + 1, vid, fpid),
+            "VALUES (%s, %s, 83.5, TRUE, %s, %s, 5.0, 5.0)", (fid, line_num + 1, vid, fpid),
         )
         c.commit()
 
@@ -271,7 +271,7 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch
     The two synthetic records share model, provider, rate epoch, and flag.
     Repricing one row's band to (6, 5) plus cache factors, then aborting
     before the next batch, must leave per-record provenance for the
-    /api/cache aggregation to split their total of 152.9 without drift.
+    /api/cache aggregation to split their total of 208.9 without drift.
     """
     model = "synthetic-meter-reprice-878"
     rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 4.0}
@@ -313,14 +313,14 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch
 
     body = codex_app.get("/api/cache?range=3650d").json()
     model_row = next(row for row in body["per_model"] if row["model"] == model)
-    assert model_row["cost_total"] == pytest.approx(152.9)
+    assert model_row["cost_total"] == pytest.approx(208.9)
     assert "cost_buckets" not in model_row
     # The synthetic model is the sole one here, so the session total's
     # decomposition is its own.
     assert sum(body["session_total"]["cost_buckets"].values()) == \
-        pytest.approx(152.9)
+        pytest.approx(208.9)
     assert [(float(cost), *factors) for cost, *factors, _fingerprint, _version in rows] == [
-        (89.4, 6.0, 5.0, 8.0, 9.0, 7.0), (63.5, 5.0, 5.0, None, None, None)]
+        (125.4, 6.0, 5.0, 8.0, 9.0, 7.0), (83.5, 5.0, 5.0, None, None, None)]
     assert rows[0][6:] == (current_fingerprint, constants.PRICING_VERSION)
     assert rows[1][6:] == (old_fingerprint, "0")
     ingest.rebuild_rollup()
@@ -331,7 +331,7 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch
                 c.commit()
         hourly = codex_app.get(f"/api/dashboard?range={span}&fresh=1").json()["hourly"]
         assert sorted((*(h.get(f"long_context_{c}_mult") for c in ("input", "output", "create_5m", "create_1h", "read")),
-                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, None, None, None, 63.5), (6.0, 5.0, 8.0, 9.0, 7.0, 89.4)]
+                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, None, None, None, 83.5), (6.0, 5.0, 8.0, 9.0, 7.0, 125.4)]
 
 
 def test_dashboard_hourly_rows_carry_the_flag(codex_app):

@@ -100,7 +100,7 @@ def test_hourly_rows_price_at_their_stored_factors():
     """An hourly row sums records, so it prices at its stored factors (no
     pair: the global defaults), never at a band its summed prompt would pick;
     a cache write or read without its own stored factor takes the input one."""
-    rows = [(250_000, 2.0, 1.0, (None,) * 3), (900_000, 5.0, 2.0, (6.0, 7.0, 8.0)),
+    rows = [(250_000, 2.5, 1.0, (None,) * 3), (900_000, 5.0, 2.0, (6.0, 7.0, 8.0)),
             (300_000, None, None, (None,) * 3), (400_000, 3.0, 1.5, (None, 4.0, None))]
     hourly = [{"hour": "2026-06-14T12:00:00+00:00", "model": "gpt-5-6-sol", "long_context": True,
                "input_tokens": fresh, "output_tokens": 1_000, "long_context_input_mult": in_mult,
