@@ -662,9 +662,6 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
-    "qwen3-32b": {
-      "Tenstorrent": "log series count mismatch"
-    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
@@ -744,7 +741,6 @@
       "Decart",
       "DekaLLM",
       "GMICloud",
-      "Krea",
       "Novita",
       "OpenInference",
       "Particle AI",
@@ -1049,6 +1045,9 @@
     ],
     "qwen3-235b-a22b-2507": [
       "Venice"
+    ],
+    "qwen3-32b": [
+      "Tenstorrent"
     ],
     "qwen3-5-122b-a10b": [
       "Novita",
