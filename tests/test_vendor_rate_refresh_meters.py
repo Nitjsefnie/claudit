@@ -46,12 +46,12 @@ def test_a_cache_price_without_a_valid_factor_refuses_its_band(field, base_rate,
 
 
 def test_main_folds_a_cache_band_off_the_input_factor(tmp_path, capsys):
-    base = _price(1.0, 5.0, read=0.1, overrides=[_price(5.0, 25.0, read=0.7, min_prompt_tokens=100_000)])
+    base = _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0, overrides=[_price(5.0, 25.0, read=0.7, write=7.5, write_1h=16.0, min_prompt_tokens=100_000)])
     run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
     rc, out, err = run(capsys)
-    assert rc == 0 and "[threshold 100000, input x5, output x5, read x7]" in out, err
+    assert rc == 0 and "[threshold 100000, input x5, output x5, 5m write x6, 1h write x8, read x7]" in out, err
     assert decoded_pricing_doc(json.loads(run.pricing_path.read_text(encoding="utf-8")))["long_context_meters"] == [
-        {"threshold": 100_000, "models": [{GPT_KEY: {"input_mult": 5.0, "output_mult": 5.0, "read_mult": 7.0}}]}]
+        {"threshold": 100_000, "models": [{GPT_KEY: {"input_mult": 5.0, "output_mult": 5.0, "read_mult": 7.0, "create_5m_mult": 6.0, "create_1h_mult": 8.0}}]}]
 
 
 def test_main_reprices_provider_row_when_its_band_factors_change(tmp_path, capsys):
