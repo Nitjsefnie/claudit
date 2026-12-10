@@ -23,9 +23,9 @@ These refuse the host or model they concern, which appends nothing:
   beyond a recorded ignore, or whose price order ties or flips;
 - a price or override kind this script does not model, or a response
   shape it does not recognise. Web-search rates are sampled separately
-  from the token price log and stored as a per-search rate. Coherent
-  `min_prompt_tokens` bands, the modelled override exception, yield
-  meter factors, never a window or row rate; a key without
+  from the token price log and stored as a per-search rate. A
+  `min_prompt_tokens` band, the modelled override exception, yields
+  its meter factors, never a window or row rate; a key without
   vendor_host takes the band set its selected hosts share as its meter;
 - a host seen for the first time while the fetch falls inside one of its
   schedule's windows, unless its schedule covers the whole week: then no
