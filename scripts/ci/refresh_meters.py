@@ -2,8 +2,8 @@
 the provider pass a tracked key's without one (SV-VENDOR-RATES)."""
 from __future__ import annotations
 
-from backend import pricing
 from refresh_prices_rates import CACHE_FACTORS
+from backend import pricing
 
 
 def meter_key(entry: str | dict) -> str:
