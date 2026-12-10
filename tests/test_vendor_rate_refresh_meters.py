@@ -51,16 +51,13 @@ def test_main_folds_a_cache_band_off_the_input_factor(tmp_path, capsys):
         {"threshold": 100_000, "models": [{GPT_KEY: {"input_mult": 5.0, "output_mult": 5.0, "read_mult": 7.0}}]}]
 
 
-def test_main_reprices_provider_row_when_its_band_factors_change(
-        tmp_path, capsys):
+def test_main_reprices_provider_row_when_its_band_factors_change(tmp_path, capsys):
     """Provider main accepts a changed coherent band while learning it."""
     old_meter = {"threshold": 100_000, "input_mult": 2.0, "output_mult": 1.5}
     doc = _doc(tracked={GPT_KEY: dict(TRACKED)}, members=[GPT_KEY], meters={GPT_KEY: old_meter})
     doc["providers"] = {GPT_KEY: {"Vendor": [{"from": None, **RATES}]}}
     base = _price(2.0, 10.0, read=0.2, write=2.5, write_1h=4.0)
-    base["overrides"] = [_band(
-        2.0, 10.0, read=0.2, write=2.5, write_1h=4.0,
-        threshold=100_000, input_mult=6.0, output_mult=3.0)]
+    base["overrides"] = [_band(2.0, 10.0, read=0.2, write=2.5, write_1h=4.0, threshold=100_000, input_mult=6.0, output_mult=3.0)]
     run = MainRun(tmp_path, doc, _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
 
     rc, _out, err = run(capsys)
@@ -71,11 +68,8 @@ def test_main_reprices_provider_row_when_its_band_factors_change(
     assert len(history) == 2
     assert history[-1]["from"] == STAMP
     assert {field: history[-1][field] for field in RATE_FIELDS} == {
-        "fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0,
-        "read": 0.2, "output": 10.0}
-    assert updated["long_context_meters"] == [{
-        "threshold": 100_000,
-        "models": [{GPT_KEY: {"input_mult": 6.0, "output_mult": 3.0}}]}]
+        "fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 10.0}
+    assert updated["long_context_meters"] == [{"threshold": 100_000, "models": [{GPT_KEY: {"input_mult": 6.0, "output_mult": 3.0}}]}]
 
 
 def test_existing_meter_rewrite_report_keeps_meter_on():
@@ -100,30 +94,22 @@ def test_threshold_move_preserves_source_and_destination_siblings():
             meters={
                 GPT_KEY: {"threshold": 200_000},
                 source_sibling: {"threshold": 200_000, "input_mult": 3.0},
-                destination_sibling: {"threshold": 300_000,
-                                      "output_mult": 2.5},
+                destination_sibling: {"threshold": 300_000, "output_mult": 2.5},
             }),
         _catalog(GPT_ID),
-        {GPT_ID: _payload(_endpoint(
-            "openai", _price(
-                1.0, 5.0, read=0.1, write=1.25, write_1h=2.0,
-                overrides=[_band(
-                    1.0, 5.0, read=0.1, write=1.25, write_1h=2.0,
-                    threshold=300_000, input_mult=5.0, output_mult=3.0)])))})
+        {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0, overrides=[_band(
+            1.0, 5.0, read=0.1, write=1.25, write_1h=2.0, threshold=300_000, input_mult=5.0, output_mult=3.0)])))})
 
     assert not out.refusals and not out.notices
     assert doc["long_context_meters"] == [
-        {"threshold": 200_000,
-         "models": [{source_sibling: {"input_mult": 3.0}}]},
+        {"threshold": 200_000, "models": [{source_sibling: {"input_mult": 3.0}}]},
         {"threshold": 300_000,
          "models": [
              {destination_sibling: {"output_mult": 2.5}},
              {GPT_KEY: {"input_mult": 5.0, "output_mult": 3.0}},
          ]},
     ]
-    assert out.moves == [vendor.VendorMove(
-        GPT_ID, GPT_KEY,
-        meter=_move_meter(300_000, input_mult=5.0, output_mult=3.0))]
+    assert out.moves == [vendor.VendorMove(GPT_ID, GPT_KEY, meter=_move_meter(300_000, input_mult=5.0, output_mult=3.0))]
 
 
 def test_non_text_modality_prices_never_refuse_a_first_party_listing():
