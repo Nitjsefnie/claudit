@@ -34,7 +34,7 @@
 !/LICENSE
 !/NOTICE
 # The root-level PARSER_VERSION bump history (issue #986), pointed at
-# by .claude/rules/claudit-doctrine.md's SV-PARSER-VERSION section.
+# by SV-PARSER-VERSION (the claudit-doctrine-parser skill).
 !/PARSER_VERSION_HISTORY.md
 !/PRESENTATION.txt
 !/PRIVACY.md
@@ -58,6 +58,11 @@
 !/.claude/rules/
 /.claude/rules/*
 !/.claude/rules/claudit-doctrine*.md
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/claudit-*/
+/.claude/skills/claudit-*/*
+!/.claude/skills/claudit-*/SKILL.md
 
 # ---- .github/ — CI workflows, dependabot, issue and PR forms ---------------
 !/.github/

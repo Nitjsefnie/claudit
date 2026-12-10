@@ -1,15 +1,6 @@
 ---
-paths:
-  - "**/backend/ingest*.py"
-  - "**/backend/schema*.sql"
-  - "**/backend/schema_files.py"
-  - "**/backend/schema_indexes.py"
-  - "**/backend/db.py"
-  - "**/backend/key_layout.py"
-  - "**/backend/lane_*.py"
-  - "**/backend/project_aliases.py"
-  - "**/backend/api_dashboard.py"
-  - "**/backend/api_common.py"
+name: claudit-doctrine-ingest
+description: Use before changing the schema, ingest, file identity, deduplication, project aliases, suppressed models or the precomputed rollups and the routes that read them.
 ---
 
 # claudit Doctrine — ingest and identity
@@ -20,7 +11,7 @@ paths:
 `backend/schema_files.py::SCHEMA_PATHS`, followed by the fixed analytical
 index policy in `backend/schema_indexes.py`, before `schema_check()`.
 `schema_stamp` hashes that complete static-plus-policy SQL string; DDL and
-stamp commit in ONE transaction under a Postgres advisory lock, with an
+stamp commit in one transaction under a Postgres advisory lock, with an
 under-lock stamp recheck. The static reader stays independent of policy.
 Resolve CONFIG lazily at startup, after dotenv, never through a db/schema
 module's import-time snapshot.
@@ -56,7 +47,7 @@ aborted, failed or interrupted run, leaves the marker incomplete,
 forcing a full derived rebuild next run. Older binaries may ignore the
 marker.
 
-ROLLBACK IS ONE-DIRECTIONAL — an older binary runs against a newer
+Rollback is one-directional — an older binary runs against a newer
 schema. Typed file timeline columns and latency outlier arrays are not
 readable by a binary that predates them. Additive nullable columns and nullable relaxations preserve old
 named-column writers; relaxations retain types, defaults, primary keys and
@@ -77,17 +68,17 @@ paths, not stored data. Guarded, idempotent widening exceptions are:
   but inert for older binaries — they only wrote INTEGER-sized values
   and read ids into Python ints.
 - The int→bigint widening of `web_metrics.user_id`: same shape and same
-  reason — the session layer reports the AUTH database's user id, which
+  reason — the session layer reports the auth database's user id, which
   is a BIGINT there, so an older binary reading them is indifferent to
   this column's width.
 
-Older binaries' READS ignore unknown columns, and their INGEST never
+Older binaries' reads ignore unknown columns, and their ingest never
 reparses a file whose stored `parser_version` is newer than their own,
 so newer column values survive a rollback (erasure already done by even
 older binaries is not repaired). An older binary applying its own schema
 may recreate removed indexes and write its own differing stamp; the next
 forward boot reapplies its effective script and restores policy. Any other
-migration that DROPS or retypes a column needs a different mechanism, not a
+migration that drops or retypes a column needs a different mechanism, not a
 quiet exception.
 
 ## Schema fail-fast (SV-SCHEMA-FAIL-FAST)
@@ -103,7 +94,7 @@ a column, and the map does not grow with one.
 
 ## Per-file files+records contract (SV-FILES-RECORDS)
 
-Stored file identity is BUCKET-QUALIFIED: `files.file_key` is
+Stored file identity is bucket-qualified: `files.file_key` is
 `<bucket>/<object-key>`, the bucket one of `CLAUDIT_R2_BUCKET`'s names (several
 joined by `+`). Transcript and sidecar serving derive the bucket from
 the stored `file_key`, never the request; `r2._configured` refuses an
@@ -136,7 +127,7 @@ sweep deletes rows already stored there.
 
 Project identity follows the directory, not the lane: a lane project
 whose project.json marker names a directory is keyed by that directory's
-Claude slug (`key_layout.project_slug`), so one directory is ONE project
+Claude slug (`key_layout.project_slug`), so one directory is one project
 across buckets; without a marker it keeps its hash. Both routes meet in
 `key_layout.canonical_project_id`: a Windows slug (drive letter then
 `--`) is lowercased, since Windows paths are case-insensitive; a POSIX
@@ -173,7 +164,7 @@ code change.
 
 `records.is_canonical` marks the row
 `DISTINCT ON (r.uuid) ORDER BY r.uuid, <replay-last>, <unattributed-last>,
-r.file_key` would select. A REPLAYED copy loses to an original of the same
+r.file_key` would select. A replayed copy loses to an original of the same
 uuid whatever the key order: a forked Codex rollout re-journals its
 parent's requests in its replayed prefix, its `subagents/…` key sorts
 before the parent's `wire.jsonl`, and the prefix is attributed (the fork's
@@ -190,10 +181,10 @@ harness-fabricated stub model: it names no model at all) — then
 non-Codex row and every row parsed before the replay flag existed) ranks
 as an original. NULL-`uuid` rows (legacy) are always canonical.
 
-Reads MUST filter `WHERE is_canonical` and MUST NOT reintroduce
+Reads must filter `WHERE is_canonical` and must not reintroduce
 `DISTINCT ON (uuid)`: that re-sorts the whole table per read.
 
-`ingest.recompute_canonical()` runs after EVERY successful ingest. A
+`ingest.recompute_canonical()` runs after every successful ingest. A
 full rebuild ranks the full tables; an incremental run ranks only UUIDs
 and tool-use ids contributed by dirty files before or after mutation, so
 deleting a former winner still promotes the next row. Dirty files'
@@ -210,10 +201,10 @@ Changing the winner rule changes `recompute_canonical()` and
 `tool_uses.is_canonical` is the same rule keyed on `tool_use_id`, set in
 the same pass — a compaction sidecar (`agent-acompact-*`) replays the
 main file's tool_use blocks. NULL-`tool_use_id` rows are canonical.
-Every rollup and live read over `tool_uses` MUST filter
+Every rollup and live read over `tool_uses` must filter
 `tu.is_canonical`.
 
-A replayed copy that loses also ADOPTS the winner's model when the
+A replayed copy that loses also adopts the winner's model when the
 winner is an original — `adopt_original_models()`, the canonical pass's
 tail. The fork's first declaration is the model at the fork point, and
 only the parent's own copy carries the model the parent had in force for
@@ -229,7 +220,7 @@ the codex lane's record dedup (see SV-PARSER-SPEC).
 ## Foreign models are purged, not filtered (SV-SUPPRESSED-MODELS)
 
 `suppressed_models(pattern, note, added_at)` lists models whose records
-must not count. `ingest.purge_suppressed()` runs FIRST in
+must not count. `ingest.purge_suppressed()` runs first in
 `_rebuild_derived_state()`, before the canonical pass, and DELETEs
 matching `records` plus `tool_uses` whose own `model` matches (and, for
 rows predating `tool_uses.model`, those on a matching record's line).
@@ -244,7 +235,7 @@ incremental run checks only dirty files, since an unchanged suppression
 fingerprint means stored rows were already purged.
 
 Matching is `model ILIKE pattern`: `glm-%` covers a family, a bare id
-matches exactly. The table ships EMPTY in `schema.sql` and must stay so
+matches exactly. The table ships empty in `schema.sql` and must stay so
 — the same code runs as glmmeter over the `zai` bucket, where `glm-%`
 would suppress everything. Populate per deploy. Purpose: a lane switch
 interleaves another provider's entries into a transcript this bucket
@@ -260,7 +251,7 @@ An analysis that must skip mixed-lane sessions joins it against
 
 ## Project aliases fold identity at ingest (SV-PROJECT-ALIASES)
 
-`project_aliases(pattern, project_id, note, added_at)` ships EMPTY in
+`project_aliases(pattern, project_id, note, added_at)` ships empty in
 `schema.sql` and is populated per deploy. It and `suppressed_models`
 are bucket-external state the operator backs up and restores across a
 rebuild.
@@ -306,7 +297,7 @@ usage records is not listed (pinned by test).
 long_context_input_mult, long_context_output_mult,
 long_context_create_5m_mult, long_context_create_1h_mult,
 long_context_read_mult)`, rebuilt by
-`ingest.rebuild_rollup()` after every successful ingest, AFTER
+`ingest.rebuild_rollup()` after every successful ingest, after
 `recompute_canonical()` (it reads `is_canonical`).
 
 A run's derived scope is the dirty file keys, affected record UUIDs and
@@ -360,9 +351,9 @@ After an out-of-band mutation of `records`, `tool_uses` or `files`, run
 
 The grain is load-bearing; do not "simplify" it:
 
-- **HOUR, not session.** A range sums only in-range hours; a session
+- **Hour, not session.** A range sums only in-range hours; a session
   grain would count a boundary-straddling session whole.
-- **MODEL.** A session's dominant model is `argmax(SUM(requests))` over
+- **Model.** A session's dominant model is `argmax(SUM(requests))` over
   in-range rows — what `MODE() WITHIN GROUP` gave over raw records.
 - **`long_context` and the stored factors.** Each row prices by its own
   meter at the input/output pair and the three cache factors its records
@@ -401,7 +392,7 @@ per-call window size the x-axis needs. Its columns are pure sums.
 `total_tokens` drives the panel's tokens variant — the only measure a
 free lane has.
 
-A cost panel is HIDDEN when the range cost nothing, never drawn as
+A cost panel is hidden when the range cost nothing, never drawn as
 zeros: Cost by Model, Cost by Agent Type, Cost by Context Size, Token
 Breakdown's cost half, the total-cost card and the heatmap's cost
 metric. Their tokens counterparts always show.
@@ -417,7 +408,7 @@ table byte-identical.
 
 ## The first boot of this build over an existing DB re-keys every file (SV-REKEY-CUTOVER)
 
-The first boot of THIS BUILD over ANY database from an earlier build
+The first boot of this build over any database from an earlier build
 re-keys stored identity from the bare object key to
 `<bucket>/<object-key>`, whatever `CLAUDIT_R2_BUCKET` says, deleting and
 re-inserting each row. Adding a bucket on an already-migrated deploy

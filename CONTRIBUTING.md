@@ -35,9 +35,10 @@ was. That is fine in both directions.
 
 Read [`AGENTS.md`](AGENTS.md) first — it is the architecture and
 conventions brief, written for you. Then read
-[`.claude/rules/`](.claude/rules/),
-which holds the invariants as numbered rules (`SV-*`). The `AGENTS.md` brief
-and the `.claude/rules/` directory are authoritative; this one covers
+[`.claude/rules/claudit-doctrine.md`](.claude/rules/claudit-doctrine.md) and the
+domain file it names for your change under [`.claude/skills/`](.claude/skills/):
+together they hold the invariants as numbered rules (`SV-*`). The `AGENTS.md`
+brief and those files are authoritative; this one covers
 process, plus the per-file [Module map](#module-map).
 
 The rules that reject the most patches, in order:
@@ -721,8 +722,8 @@ fixtures/         — parser/, codex/, r2_mini/ (SV-FIXTURE-SIZE)
 
 examples/         — claudit.service
 
-.claude/rules/    — Doctrine — a cross-cutting core plus the
-                    path-scoped domain files (SV-* rules)
+.claude/rules/    — Doctrine — the cross-cutting core (SV-* rules)
+.claude/skills/   — Doctrine — one skill per domain (SV-* rules)
 ```
 
 ## House style

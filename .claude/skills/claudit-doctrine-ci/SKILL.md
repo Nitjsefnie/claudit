@@ -1,12 +1,6 @@
 ---
-paths:
-  - "**/.github/workflows/**"
-  - "**/.github/actions/**"
-  - "**/.github/scripts/**"
-  - "**/.github/ci-thresholds.json"
-  - "**/.gitleaks.toml"
-  - "**/scripts/ci/**"
-  - "**/tests/**"
+name: claudit-doctrine-ci
+description: Use before changing a workflow, a CI script or threshold, a test's data or a fixture.
 ---
 
 # claudit Doctrine — CI and tests
@@ -29,26 +23,26 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   narrowed to `src/**/*.js` (`javascript`) — the files node executes. `.jsx` panels are
   outside it: node parses no JSX, and an eval'd fragment has no file
   URL to map. Each language gates against its own floor in `report`.
-- **The gap sits ABOVE the measured value for every cost family, and
-  BELOW it for every quality family.** This is not a typo: coverage is
-  a QUALITY (higher is better, `floor = measured - 1.5`); a cost
-  family's `floor` is the CEILING the recorded value may be exceeded
-  by, `floor = measured + 1.5`, and only a run that got CHEAPER moves
+- **The gap sits above the measured value for every cost family, and
+  Below it for every quality family.** This is not a typo: coverage is
+  a quality (higher is better, `floor = measured - 1.5`); a cost
+  family's `floor` is the ceiling the recorded value may be exceeded
+  by, `floor = measured + 1.5`, and only a run that got cheaper moves
   it. Writing a cost family the coverage way round puts the ceiling
   below the measurement that recorded it, and every later run at that
   measurement fails a gate no change can satisfy.
 - Reparse (`reparse`): one record per phase of one reparse pass
   (`scripts/ci/reparse_bench.py`, called from `tests.yml` through
-  `.github/actions/reparse-bench`), each phase carrying TWO instruments
-  because each sees something the other cannot — and only ONE of them
+  `.github/actions/reparse-bench`), each phase carrying two instruments
+  because each sees something the other cannot — and only one of them
   gates:
   - `bytecodes` — hundreds of bytecode instructions per file, counted
-    with `sys.monitoring`'s INSTRUCTION event
+    with `sys.monitoring`'s instruction event
     (`scripts/ci/reparse_phases.py`). Exact: the same tree retires the
     same number on a loaded machine and an idle one, under any
     `PYTHONHASHSEED`. It catches the uniform per-file slowdown, and
     needs no amplification to be stable; its gap is sized for
-    interpreter drift, not for noise. This is the GATED instrument: the
+    interpreter drift, not for noise. This is the gated instrument: the
     enforced set is `thresholds.REPARSE_GATED_METRICS`, which the gate
     reads, and it fails closed — a count that was not taken fails the
     gate, because a gate whose only instrument is missing must not read
@@ -56,15 +50,15 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   - `share` — the phase's percent of that run's own CPU,
     `time.process_time()` (never wall). Scale-free inside one run; it
     shows where the pass spends its work, and it is still measured,
-    printed and recorded — but it is TELEMETRY: nothing compares it
+    printed and recorded — but it is telemetry: nothing compares it
     against the recorded share budgets and the ratchet never tightens
     them. A proportion of a timed run is not a count of work: its
     runner-to-runner spread measures 1.9-2.7 points against the 1.5-point
-    gap it would be judged against, and it moves when the corpus MIX
+    gap it would be judged against, and it moves when the corpus mix
     shifts between formats of different parse cost even with no code path
     slower and every count under its own ceiling.
     The measurement doctrine's own principle decides it: counters gate,
-    derived proportions do not. The share members STAY in
+    derived proportions do not. The share members stay in
     `.github/ci-thresholds.json`, carrying the reading they recorded, and
     the loader and the direction guard keep validating and defending them
     like any recorded number; nothing fails on them.
@@ -75,10 +69,10 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   residual — everything they do not account for — is a phase of its
   own, named and ratcheted, so an unmeasured phase cannot hide inside a
   measured one. `perf stat`'s machine-instruction count rides along as
-  a CROSS-CHECK and nothing more: it prices a whole process rather
+  a cross-check and nothing more: it prices a whole process rather
   than a phase, and needs a counter facility a hosted runner may
-  refuse. When an instrument is unavailable the bench prints NOT
-  MEASURED with the reason — an absent measurement must never read as
+  refuse. When an instrument is unavailable the bench prints not
+  Measured with the reason — an absent measurement must never read as
   a passing one. Budget raises require a judged feature commit under
   the direction guard's rule below. Every run that wrote its measurement
   uploads it as the `reparse-measurement` workflow artifact. An absent
@@ -102,13 +96,13 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   separate from `.github/ci-thresholds.json`.
 - Suite cost (`suite_cost`): per-phase instruction counts (millions of
   bytecode instructions, one decimal; phases `collection`, `run`,
-  `residual`) of ONE pytest pass over the pinned fixture
+  `residual`) of one pytest pass over the pinned fixture
   `scripts/ci/suite_bench_files.txt`, measured by
-  `scripts/ci/suite_bench.py` with `sys.monitoring`'s INSTRUCTION
+  `scripts/ci/suite_bench.py` with `sys.monitoring`'s instruction
   events (the `process_time` fallback is telemetry that fails closed
   at `--check`). This is the suite-cost gate's instrument — runner wall is void, and a
   count is exact within one environment state (the bench records its
-  across-state bound) — and the gap sits ABOVE the measured value because the number is a
+  across-state bound) — and the gap sits above the measured value because the number is a
   cost ceiling, not a quality floor. The measured workload loads the
   bounded `scripts/ci/suite_pricing_doc.json`, not the deployed
   document: the bench sets the tables from it, unread, before any
@@ -118,14 +112,14 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   `tests/test_suite_cost_pricing_growth.py` fails when the
   measurement moves with, or cannot run without, the deployed document
   (issue #840).
-  Seeded and tightened FROM A RUNNER MEASUREMENT by the master-push
+  Seeded and tightened from a runner measurement by the master-push
   bot (`suite_ratchet.py --tighten`, past the 1.5 hysteresis for existing
   budgets, both fields, never raised). The gate and the
   master-push record path share that environment; `residual` is
   environment-sensitive, so a non-runner seed would gate runners red.
   The interpreter micro is pinned in the
-  workflows that run the bench. The budgets are BOUND TO THE WORKLOAD
-  THEY MEASURED: the fixture's files, the conftest and the helpers they
+  workflows that run the bench. The budgets are bound to the workload
+  They measured: the fixture's files, the conftest and the helpers they
   import all live under ``tests/``, so a change to that tree's content
   can move the counts with no fixture-list, interpreter or machine
   change. Every
@@ -142,7 +136,7 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
      was deleted, renamed, split or merged. A successor is seeded fresh.
   2. The recorded number is wrong or no longer comparable: a fixed
      measurement bug, or a tool, tool-version or counting change that
-     redefines the metric. Show before and after numbers on the SAME tree.
+     redefines the metric. Show before and after numbers on the same tree.
 
   A breach is never a reason: over a cost budget, trim tests; under a
   coverage floor, add tests. The before/after numbers are review evidence
@@ -196,7 +190,7 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
 
 ## Tests never pin repository-managed data (SV-TEST-DATA)
 
-A test NEVER depends on data the repository changes by design — the
+A test never depends on data the repository changes by design — the
 rate rows in `src/pricing.json`, the committed `PARSER_VERSION` /
 `PRICING_VERSION` / `MARKER_READER_VERSION`, or the host/model set the
 refresh maintains (SV-RATE-REFRESH). Assert against synthetic data, or
@@ -207,7 +201,7 @@ otherwise tolerate one unit in the rounded place (plus the code's
 accumulated rounding).
 
 One more legitimate shape: a literal rate vector on a synthetic row pinned
-at a FIXED PAST instant inside an already-closed dated window, testing
+at a fixed past instant inside an already-closed dated window, testing
 end-exclusivity and promotion boundaries against known vectors. The
 perturbation leg only appends entries stamped after every real stamp, so
 closed-window pins stay perturbation-invariant. A live row never backs a
@@ -229,3 +223,15 @@ broken refresh. Reviewers read each test for the shapes the leg may
 miss: a literal assigned to one of the three constants, a read of the
 committed document (`pricing.PRICING_JSON`), or a rate call naming a
 live model or host.
+
+## Test fixtures stay small (SV-FIXTURE-SIZE)
+
+- `fixtures/parser/*.jsonl`: hand-crafted single-record samples, each
+  under 1 KB.
+- `fixtures/codex/`: exempt from the cap, but grep it clean of real
+  paths, ids and secrets before committing.
+- `fixtures/r2_mini/`: the end-to-end mini mirror (2 projects, 4
+  sessions, 1 sidecar, 1 cross-session shared uuid).
+
+Don't grow them. Larger samples stay in a local mirror outside the
+working tree, reached via `CLAUDIT_R2_ENDPOINT`.
