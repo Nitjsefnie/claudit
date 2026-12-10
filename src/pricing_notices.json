@@ -249,9 +249,6 @@
     "qwen3-6-27b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-6-35b-a3b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-6-35b-a3b via PrimeIntellect: rule-resolved (unique quantization): took the fp8 endpoint 'primeintellect/fp8' over service tiers",
-    "qwen3-7-flash via Alibaba (endpoint 0): cache 5m write is not representable by one input factor: base 0.038, band 0.125, implied factor x3.28947 (meter factor x3.33333); the host was left untouched",
-    "qwen3-7-plus via Alibaba (endpoint 0): cache read is not representable by one input factor: base 0.0448, band 0.1328, implied factor x2.96429 (meter factor x2.99275); the host was left untouched",
-    "qwen3-7-plus via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-8-27b via Nebius: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "qwen3-8-27b via PrimeIntellect: rule-resolved (unique quantization): took the fp8 endpoint 'primeintellect/fp8' over service tiers",
     "qwen3-8-flash via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
@@ -674,6 +671,9 @@
     "qwen3-6-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-7-flash": {
+      "Alibaba": "long-context band"
+    },
     "qwen3-7-max": {
       "Alibaba": "log series count mismatch"
     },
@@ -901,6 +901,7 @@
       "Morph",
       "NextBit",
       "Novita",
+      "OpenInference",
       "Phala",
       "PrimeIntellect",
       "StreamLake",

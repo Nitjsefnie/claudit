@@ -5470,7 +5470,8 @@
       ],
       "tests/test_sessions_read_canonical.py": [
         0.51,
-        2.24
+        2.24,
+        5.73
       ],
       "tests/test_short_model_name.py": [
         0.25
