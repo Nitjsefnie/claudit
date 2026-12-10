@@ -43,10 +43,12 @@ fetches refuse:
 - a weekly schedule combined with a long-context band: a window price
   cannot establish the meter's factors;
 - two long-context bands sharing a threshold, a threshold that is not
-  positive, missing input/output prices, an unsupported band kind, or UTC
-  fields. Each min_prompt_tokens band yields its factors from the listing,
-  folds into its threshold's long_context_meters group, and contributes no
-  rates.
+  positive, missing input/output prices, an unsupported band kind, UTC
+  fields, or a listed cache price no positive ten-decimal factor carries.
+  Each min_prompt_tokens band yields its factors from the listing (a cache
+  factor only where the input factor misses a listed cache price, or the 1h
+  write a listed 5m write sets), folds into its threshold's
+  long_context_meters group, and contributes no rates.
 
 The meter of a key with vendor_host follows the listing, one group per band;
 a key without one takes its meter from the provider pass. Bands add members

@@ -3,21 +3,28 @@ the provider pass a tracked key's without one (SV-VENDOR-RATES)."""
 from __future__ import annotations
 
 from backend import pricing
+from refresh_prices_rates import CACHE_FACTORS
 
 
 def meter_key(entry: str | dict) -> str:
     return entry if isinstance(entry, str) else next(iter(entry))
 
 
+def _band_text(band: dict) -> str:
+    parts = [f"threshold {band['threshold']}", f"input x{band['input_mult']:g}", f"output x{band['output_mult']:g}"]
+    parts += [f"{label} x{band[name]:g}" for _, _, label, name in CACHE_FACTORS if name in band]
+    return "[" + ", ".join(parts) + "]"
+
+
 def band_text(bands) -> str:
-    return " ".join(f"[threshold {band['threshold']}, input x{band['input_mult']:g}, "
-                    f"output x{band['output_mult']:g}]" for band in bands) or "no band"
+    return " ".join(map(_band_text, bands)) or "no band"
 
 
 def _entry(key: str, band: dict) -> str | dict:
     factors = {field: band[field] for field, default in (
         ("input_mult", pricing.LONG_CONTEXT_INPUT_MULT),
         ("output_mult", pricing.LONG_CONTEXT_OUTPUT_MULT)) if band[field] != default}
+    factors.update({name: band[name] for _, _, _, name in CACHE_FACTORS if name in band})
     return {key: factors} if factors else key
 
 

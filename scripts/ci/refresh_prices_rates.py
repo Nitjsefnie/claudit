@@ -20,10 +20,15 @@ _UTC_KEYS = frozenset({"utc_days", "utc_start", "utc_end"})
 MIN_PROMPT_TOKENS = "min_prompt_tokens"
 
 
+CACHE_FACTORS = (("input_cache_read", "read", "read", "read_mult"),
+                 ("input_cache_write", "create_5m", "5m write", "create_5m_mult"),
+                 ("input_cache_write_1h", "create_1h", "1h write", "create_1h_mult"))
+
+
 def meter_shape_ok(base: dict, band_rates: dict,
                    where: str = "long-context band",
-                   band: dict | None = None) -> tuple[float, float]:
-    """Ten-decimal ratios; fresh factor covers both writes and reads; valid nondefaults feed vendor factors."""
+                   band: dict | None = None) -> dict:
+    """Ten-decimal factors over effective rates; a listed cache price the input factor misses gets its own."""
     if base["fresh"] == 0:
         if band_rates["fresh"] != 0:
             raise Untracked(
@@ -34,29 +39,24 @@ def meter_shape_ok(base: dict, band_rates: dict,
     if not math.isfinite(input_mult) or input_mult <= 0:
         raise Untracked(f"{where}: input multiplier is not positive and finite")
 
-    # The meter applies one input factor to fresh tokens, cache writes, and
-    # cache reads. Preserve every cache price explicitly listed by the band
-    # only when that same factor represents it at the comparison precision.
-    cache_fields = (
-        ("input_cache_read", "read", "read"),
-        ("input_cache_write", "create_5m", "5m write"),
-        ("input_cache_write_1h", "create_1h", "1h write"),
-    )
-    if band is not None:
-        for key, field, label in cache_fields:
-            if key not in band:
-                continue
-            base_rate = base[field]
-            band_rate = band_rates[field]
-            expected = round(base_rate * input_mult, 10)
-            if round(band_rate, 10) == expected:
-                continue
-            implied = (f"x{round(band_rate / base_rate, 10):g}"
-                       if base_rate else "undefined (zero base rate)")
-            raise Untracked(
-                f"{where}: cache {label} is not representable by one input "
-                f"factor: base {base_rate:g}, band {band_rate:g}, implied "
-                f"factor {implied} (meter factor x{input_mult:g})")
+    factors = {"input_mult": input_mult}
+    # An unlisted 1h write is the band's 5m write, so a listed 5m write sets it.
+    listed = set(band or ())
+    if "input_cache_write" in listed:
+        listed.add("input_cache_write_1h")
+    for key, field, label, name in CACHE_FACTORS:
+        base_rate, band_rate = base[field], band_rates[field]
+        if key not in listed or round(band_rate, 10) == round(base_rate * input_mult, 10):
+            continue
+        rates = f"base {base_rate:g}, band {band_rate:g}"
+        if base_rate == 0:
+            raise Untracked(f"{where}: cache {label} factor cannot be inferred from a zero base rate: {rates}")
+        factor = round(band_rate / base_rate, 10)
+        if not math.isfinite(factor) or factor <= 0:
+            raise Untracked(f"{where}: cache {label} factor is not positive and finite: {rates}")
+        if round(base_rate * factor, 10) != round(band_rate, 10):
+            raise Untracked(f"{where}: cache {label} is not representable by a ten-decimal factor: {rates}, factor x{factor:g}")
+        factors[name] = factor
 
     if base["output"] == 0:
         if band_rates["output"] != 0:
@@ -67,7 +67,7 @@ def meter_shape_ok(base: dict, band_rates: dict,
         output_mult = round(band_rates["output"] / base["output"], 10)
     if not math.isfinite(output_mult) or output_mult <= 0:
         raise Untracked(f"{where}: output multiplier is not positive and finite")
-    return input_mult, output_mult
+    return {**factors, "output_mult": output_mult}
 
 
 def band_threshold(band: dict, where: str) -> int:
@@ -94,10 +94,8 @@ def metered_bands(price: dict, where: str, bands: list[dict]) -> list[dict]:
         threshold = band_threshold(band, where)
         if any(item["threshold"] == threshold for item in folded):
             raise Untracked(f"{where}: two long-context bands share threshold {threshold}: not modelled")
-        input_mult, output_mult = meter_shape_ok(
-            rates_of(price, where), rates_of(band, where), where, band)
-        folded.append({"threshold": threshold, "input_mult": input_mult,
-                       "output_mult": output_mult})
+        folded.append({"threshold": threshold, **meter_shape_ok(
+            rates_of(price, where), rates_of(band, where), where, band)})
     return sorted(folded, key=lambda item: item["threshold"])
 
 
