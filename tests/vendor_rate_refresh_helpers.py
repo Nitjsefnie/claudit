@@ -70,8 +70,7 @@ def _payload(*endpoints: dict) -> dict:
 
 
 def _catalog(*ids: str) -> dict:
-    return {"data": [{"id": i, "architecture": {
-        "output_modalities": ["text"]}} for i in ids]}
+    return {"data": [{"id": i, "architecture": {"output_modalities": ["text"]}} for i in ids]}
 
 
 def _band(fresh: float, output: float, read=None, write=None, write_1h=None, *, threshold=None, input_mult=None, output_mult=None) -> dict:
