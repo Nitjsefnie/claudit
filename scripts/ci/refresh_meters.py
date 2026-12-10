@@ -12,7 +12,8 @@ def meter_key(entry: str | dict) -> str:
 
 def _band_text(band: dict) -> str:
     parts = [f"threshold {band['threshold']}", f"input x{band['input_mult']:g}", f"output x{band['output_mult']:g}"]
-    parts += [f"{label} x{band[name]:g}" for _, _, label, name in CACHE_FACTORS if name in band]
+    # Rate-field order (5m write, 1h write, read); CACHE_FACTORS lists read first.
+    parts += [f"{label} x{band[name]:g}" for _, _, label, name in (*CACHE_FACTORS[1:], CACHE_FACTORS[0]) if name in band]
     return "[" + ", ".join(parts) + "]"
 
 
