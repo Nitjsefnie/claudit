@@ -662,6 +662,9 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-32b": {
+      "Tenstorrent": "log series count mismatch"
+    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
