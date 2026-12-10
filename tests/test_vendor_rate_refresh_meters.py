@@ -13,39 +13,42 @@ from tests.pricing_row_helpers import decoded_pricing_doc
 from tests.vendor_rate_refresh_helpers import STAMP
 
 
-@pytest.mark.parametrize(("field", "label", "base_rate", "band_rate"), [
-    ("input_cache_read", "read", 0.1, 0.7),
-    ("input_cache_write", "5m write", 1.25, 8.75),
-    ("input_cache_write_1h", "1h write", 2.0, 14.0),
+@pytest.mark.parametrize(("band", "factors"), [
+    pytest.param({}, {}, id="representable"),
+    pytest.param({"read": 0.7}, {"read_mult": 7.0}, id="read"),
+    pytest.param({"write": 8.75}, {"create_5m_mult": 7.0}, id="5m-write"),
+    pytest.param({"write_1h": 16.0}, {"create_1h_mult": 8.0}, id="1h-write"),
+    pytest.param({"read": 0.7, "write": 7.5, "write_1h": 16.0}, {"read_mult": 7.0, "create_5m_mult": 6.0, "create_1h_mult": 8.0}, id="all-three"),
+    pytest.param({"write": 8.75, "write_1h": None}, {"create_5m_mult": 7.0, "create_1h_mult": 4.375}, id="5m-write-sets-1h"),
 ])
-def test_band_with_inconsistent_cache_ratio_is_not_silently_folded(
-        field, label, base_rate, band_rate):
-    """A single input factor must represent every listed cache component."""
-    base = _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0)
-    band = _price(5.0, 25.0, read=0.5, write=6.25, write_1h=10.0, min_prompt_tokens=100_000)
-    band[field] = _per_token(band_rate)
-    base["overrides"] = [band]
+def test_each_listed_cache_price_off_the_input_factor_folds_as_its_own_factor(band, factors):
+    """Factors come from the effective rates: an unlisted 1h write is the band's 5m write."""
+    listed = _price(5.0, 25.0, **{"read": 0.5, "write": 6.25, "write_1h": 10.0, **band}, min_prompt_tokens=100_000)
+    base = _price(1.0, 5.0, read=0.1, write=1.25, write_1h=2.0, overrides=[listed])
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
-    assert len(out.refusals) == 1 and not out.notices
-    reason = out.refusals[0]
-    assert f"cache {label}" in reason
-    assert f"base {base_rate:g}" in reason and f"band {band_rate:g}" in reason
-    assert "implied factor x7" in reason
-    assert "meter factor x5" in reason
+    assert not out.refusals and not out.notices
+    assert _meter_for(doc, GPT_KEY) == {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0, **factors}
+
+
+@pytest.mark.parametrize(("field", "base_rate", "band_rate", "reason"), [
+    ("read", 0.0, 0.5, "cache read factor cannot be inferred from a zero base rate: base 0, band 0.5"),
+    ("read", 0.1, 0.0, "cache read factor is not positive and finite: base 0.1, band 0"),
+    ("write", 3.0, 10.0, "cache 5m write is not representable by a ten-decimal factor: base 3, band 10, factor x3.33333"),
+], ids=["zero-base", "zero-band", "ten-decimal"])
+def test_a_cache_price_without_a_valid_factor_refuses_its_band(field, base_rate, band_rate, reason):
+    price = _price(1.0, 5.0, **{field: base_rate}, overrides=[_price(5.0, 25.0, **{field: band_rate}, min_prompt_tokens=100_000)])
+    doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", price))})
+    assert len(out.refusals) == 1 and not out.notices and reason in out.refusals[0]
     assert _meter_for(doc, GPT_KEY) is None
 
 
-def test_main_unrepresentable_cache_band_refuses_the_refresh(
-        tmp_path, capsys):
-    base = _price(1.0, 5.0, read=0.1, overrides=[
-        {"min_prompt_tokens": 100_000, "prompt": _per_token(5.0),
-         "completion": _per_token(25.0), "input_cache_read": _per_token(0.7)}])
+def test_main_folds_a_cache_band_off_the_input_factor(tmp_path, capsys):
+    base = _price(1.0, 5.0, read=0.1, overrides=[_price(5.0, 25.0, read=0.7, min_prompt_tokens=100_000)])
     run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
-
-    rc, _out, err = run(capsys)
-
-    assert rc == 1
-    assert "cache read" in err and "implied factor x7" in err
+    rc, out, err = run(capsys)
+    assert rc == 0 and "[threshold 100000, input x5, output x5, read x7]" in out, err
+    assert decoded_pricing_doc(json.loads(run.pricing_path.read_text(encoding="utf-8")))["long_context_meters"] == [
+        {"threshold": 100_000, "models": [{GPT_KEY: {"input_mult": 5.0, "output_mult": 5.0, "read_mult": 7.0}}]}]
 
 
 def test_main_reprices_provider_row_when_its_band_factors_change(
