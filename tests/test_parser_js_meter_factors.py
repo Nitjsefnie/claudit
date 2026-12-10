@@ -99,10 +99,12 @@ def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path,
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_hourly_rows_price_at_their_stored_pair():
     """An hourly row sums records, so it prices at its stored pair (none: the
-    global defaults), never at a band its summed prompt would pick."""
+    global defaults), never at a band its summed prompt would pick; its
+    cache writes and reads take the stored input factor."""
     rows = [(250_000, 2.0, 1.0), (900_000, 5.0, 2.0), (300_000, None, None)]
     hourly = [{"hour": "2026-06-14T12:00:00+00:00", "model": "gpt-5-6-sol", "long_context": True,
                "input_tokens": fresh, "output_tokens": 1_000, "long_context_input_mult": in_mult,
+               "cache_5m_tokens": 3_000, "cache_1h_tokens": 4_000, "cache_unsplit_tokens": 5_000, "cache_read_tokens": 6_000,
                "long_context_output_mult": out_mult} for fresh, in_mult, out_mult in rows]
     got = _node(f"""
       window.modelRates['gpt-5-6-sol'] = {{fresh: 7, c5: 8.75, c1h: 14, read: 0.7, out: 35}}; delete window.datedRates['gpt-5-6-sol'];
@@ -111,6 +113,6 @@ def test_hourly_rows_price_at_their_stored_pair():
       console.log(JSON.stringify(window.computeTokenBreakdown(shaped.events).costTotal));
     """)
     assert got == pytest.approx(sum(
-        fresh * 7.0 * (in_mult or pricing.LONG_CONTEXT_INPUT_MULT)
-        + 1_000 * 35.0 * (out_mult or pricing.LONG_CONTEXT_OUTPUT_MULT)
+        (fresh * 7.0 + 3_000 * 8.75 + (4_000 + 5_000) * 14.0 + 6_000 * 0.7) * (in_mult or IN)
+        + 1_000 * 35.0 * (out_mult or OUT)
         for fresh, in_mult, out_mult in rows) / 1e6)
