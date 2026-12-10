@@ -125,7 +125,6 @@
     "glm-5-3 via Doubleword: rule-resolved (unique quantization): took the nvfp4 endpoint 'doubleword/nvfp4' over service tiers",
     "glm-5-3 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/fast', 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "glm-5-3 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
-    "glm-5-3 via Makora: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "glm-5-3 via Mistral: rule-resolved (unique quantization): took the nvfp4 endpoint 'mistral/nvfp4' over service tiers",
     "glm-5-3 via Parasail: rule-resolved (unique quantization): took the fp4 endpoint 'parasail/fp4' over service tiers",
     "glm-5-3 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp8'; dropped 'sail-research/us'",
@@ -746,8 +745,7 @@
       "Novita",
       "OpenInference",
       "Particle AI",
-      "Phala",
-      "PrimaLabs"
+      "Phala"
     ],
     "deepseek-v4-flash": [
       "Alibaba",
