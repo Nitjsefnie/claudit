@@ -70,8 +70,7 @@ def test_main_reprices_provider_row_when_its_band_factors_change(tmp_path, capsy
     history = updated["providers"][GPT_KEY]["Vendor"]
     assert len(history) == 2
     assert history[-1]["from"] == STAMP
-    assert {field: history[-1][field] for field in RATE_FIELDS} == {
-        "fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 10.0}
+    assert {field: history[-1][field] for field in RATE_FIELDS} == {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 10.0}
     assert updated["long_context_meters"] == [{"threshold": 100_000, "models": [{GPT_KEY: {"input_mult": 6.0, "output_mult": 3.0}}]}]
 
 
@@ -106,8 +105,7 @@ def test_threshold_move_preserves_source_and_destination_siblings():
     assert not out.refusals and not out.notices
     assert doc["long_context_meters"] == [
         {"threshold": 200_000, "models": [{source_sibling: {"input_mult": 3.0}}]},
-        {"threshold": 300_000,
-         "models": [
+        {"threshold": 300_000, "models": [
              {destination_sibling: {"output_mult": 2.5}},
              {GPT_KEY: {"input_mult": 5.0, "output_mult": 3.0}},
          ]},
