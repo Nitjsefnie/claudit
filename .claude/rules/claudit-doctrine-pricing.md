@@ -46,12 +46,14 @@ record by ITS OWN rate epochs — the instants where
 provider), listed by `rate_boundaries` — AND by `COALESCE(long_context,
 FALSE)` (the Codex meter multiplies the whole input side by 2 and output
 by 1.5; a fold ignoring it drifts from `SUM(cost_usd)`) AND by the
-stored long-context input/output factor pair. Reprice batches commit
-independently, so records can carry different pairs during an interrupted
-reprice; `records.long_context_input_mult` and
-`records.long_context_output_mult` preserve the pair that priced each
-record. A NULL pair on a metered row is a legacy row priced at the global
-defaults. Totals always come from stored `cost_usd`; never recompute them at read time. The
+stored long-context factors. Reprice batches commit independently, so
+records can carry different factors during an interrupted reprice;
+`records.long_context_input_mult` and `records.long_context_output_mult`
+preserve the input/output pair that priced each record, and
+`records.long_context_create_5m_mult`, `records.long_context_create_1h_mult`
+and `records.long_context_read_mult` the cache factors its band carried. A
+NULL pair on a metered row is a legacy row priced at the global defaults;
+a NULL cache factor is the row's stored input factor. Totals always come from stored `cost_usd`; never recompute them at read time. The
 bare first-party id of a tracked vendor row resolves through that row
 (SV-RATE-DATA), so its epochs are the vendor row's: dated-window ends
 plus the row's start when it has one.
@@ -102,14 +104,16 @@ and band source. Each group has exactly `threshold` and `models`:
 non-empty list. A model key appears at most once per group and may appear in
 several groups, one band per group; it names a models-table key or tracked
 key, and is either a bare string (global multipliers) or a one-key object
-mapping the key to an object with optional `input_mult` / `output_mult`.
+mapping the key to an object with optional `input_mult`, `output_mult`,
+`create_5m_mult`, `create_1h_mult` and `read_mult`.
 Unknown fields, malformed entries, invalid thresholds or multipliers,
 duplicate thresholds, empty groups, a key repeated within one group, and
 keys naming neither table are refused. A
 `long_context_models` field is refused if present. The loaders fold groups
-to the in-memory `key -> [{threshold, input_mult?, output_mult?}, ...]` map,
-each key's bands in ascending threshold order; membership is exactly its
-key set, so every member has at least one band.
+to the in-memory `key -> [{threshold, input_mult?, output_mult?,
+create_5m_mult?, create_1h_mult?, read_mult?}, ...]` map, each key's bands
+in ascending threshold order; membership is exactly its key set, so every
+member has at least one band.
 `backend/pricing.py` and `src/rates.js` hold logic only and both read
 it — the backend through `backend/pricing_load.py`, whose tables
 `pricing.py` binds on first use (importing the backend loads no rate data;
@@ -131,23 +135,30 @@ Beside the tables sits one grouped `long_context_meters` list. Each group
 has a positive integer `threshold` (unique across groups) and a non-empty
 `models` list. Each model entry is either its dashed string key, which uses
 global multipliers, or a one-key object mapping that key to an object with
-optional `input_mult` / `output_mult`. The key must name a models-table or
+optional `input_mult`, `output_mult`, `create_5m_mult`, `create_1h_mult`
+and `read_mult`. The key must name a models-table or
 tracked key; it may appear in several groups, at most once in each, and
 each group it appears in is one of its bands. Unknown fields, bad
 group/model shapes, duplicate thresholds, empty groups, a key repeated
 within one group, and invalid thresholds or multipliers are refused; a
-`long_context_models` field is refused if present. Optional multipliers must
-be finite positive numbers and override `pricing.LONG_CONTEXT_INPUT_MULT`
-and `LONG_CONTEXT_OUTPUT_MULT` independently in each band; a member's bands
-replace `pricing.LONG_CONTEXT_THRESHOLD`. Both loaders fold the list to
-`key -> [{threshold, input_mult?, output_mult?}, ...]` in ascending
+`long_context_models` field is refused if present. Every optional
+multiplier must be a finite positive number. `input_mult` and `output_mult`
+override `pricing.LONG_CONTEXT_INPUT_MULT` and `LONG_CONTEXT_OUTPUT_MULT`
+independently in each band; each cache factor, named after the rate it
+scales, defaults to its band's input factor (its `input_mult`, else the
+global); a member's bands replace `pricing.LONG_CONTEXT_THRESHOLD`. Both
+loaders fold the list to `key -> [{threshold, input_mult?, output_mult?,
+create_5m_mult?, create_1h_mult?, read_mult?}, ...]` in ascending
 threshold order, and membership is exactly the map's keys. A member's
 record is long-context when its billed input (fresh + cache_creation +
 cache_read) exceeds the member's lowest threshold, and the whole record is
 priced at the factors of the highest band whose threshold it exceeds, at
-every pricing site SV-COST-SPLIT names. Every band rides the reprice pass's
-rate_fingerprint; the browser exposes the bands as
-`window.longContextMeters`.
+every pricing site SV-COST-SPLIT names: fresh input at the input factor,
+5m cache writes at the 5m write factor, 1h and unsplit cache writes at the
+1h write factor, cache reads at the read factor, output at the output
+factor. Every band, cache factors included, rides the reprice pass's
+rate_fingerprint; the browser exposes the bands with every factor they
+list as `window.longContextMeters`.
 
 The stored document carries `_format: "pricing-rows/3"`. `models`
 histories retain object entries. Each `providers[model][host]` series is
@@ -524,7 +535,8 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   (`scripts/ci/refresh_meters.py`): every host it selects this run — in
   region, including one the timing or price-log guards then hold back —
   each list a band set, folded as SV-VENDOR-RATES folds a first-party
-  listing's (threshold plus both effective factors). An endpoint of such an entry listing both a weekly
+  listing's (threshold, input and output factors, and any cache factor
+  the band needs). An endpoint of such an entry listing both a weekly
   schedule and a band is an unmodelled host shape, since a window price
   cannot establish the factors: its host is left untouched with a notice.
   When every such host lists the same set, the key's grouped meter becomes
@@ -734,18 +746,27 @@ pass moved.
   writes nothing.
 - **Every long-context band folds to the meter at its own threshold and
   multipliers.** A listing may carry any number of `min_prompt_tokens`
-  overrides at distinct thresholds; each yields its input/output factors
-  from the band's fresh input and output prices. Every
-  cache read or cache write price explicitly listed in that band must also
-  equal its base component multiplied by the inferred input factor, rounded
-  to ten decimal places; an inconsistent component refuses the listing with
-  its base price, band price, and implied factor. A representable band
-  contributes NO rates:
+  overrides at distinct thresholds; each yields its input and output
+  factors from the band's fresh input and output prices, as ratios to the
+  base prices rounded to ten decimal places. Cache prices compare as the
+  effective rates `rates_of` reads (an unlisted read is the fresh price, an
+  unlisted or zero 5m write the fresh price, an unlisted or zero 1h write
+  the 5m write). Each cache price the band lists (a listed 5m write also
+  sets the 1h write when the band lists none) gets its own factor,
+  `round(band / base, 10)` over those effective rates, written as
+  `read_mult`, `create_5m_mult` or `create_1h_mult` only when the band
+  price is not the base price times the input factor at ten decimals AND
+  the factor differs from the input factor at ten decimals; a band whose
+  cache prices the input factor represents writes no cache key. A nonzero effective cache
+  price over a zero base component, or a cache factor that is not a finite
+  positive number, refuses the listing with the component, its base price
+  and its band price. A band contributes NO rates:
   a band's own rates never enter anything the pass writes. Each band's
   threshold and factors land in that threshold group's
   `long_context_meters.models` list, so a key sits in one group per band; a
-  key is a bare string when both factors equal the global defaults,
-  otherwise it is a one-key multiplier object. Membership, thresholds, and
+  key is a bare string when its input and output factors equal the global
+  defaults and it carries no cache factor, otherwise it is a one-key
+  multiplier object. Membership, thresholds, and
   factors follow the listing for keys carrying `vendor_host` (a member
   requires its tracked entry, which the same run adds); the meter of a
   tracked key without `vendor_host` belongs to the provider pass
@@ -760,8 +781,9 @@ pass moved.
   This includes scheduled meter bands, unknown override kinds or nonzero pricing
   keys (not the ignored modality prices or an output-priced
   `internal_reasoning`, as in SV-RATE-REFRESH), invalid web-search rates, two bands sharing a threshold, bands that do not restate input
-  and output, invalid thresholds, cache components that one input factor
-  cannot represent, and bands mixed with UTC fields. A catalog the pass
+  and output, invalid thresholds, a band cache price with no finite
+  positive factor (a nonzero effective price over a zero base component,
+  or a zero one over a nonzero base), and bands mixed with UTC fields. A catalog the pass
   cannot read is a notice. Malformed pins, residual multi-price ambiguity
   after selection, and broken or unrecognised endpoint fetches still refuse.
 - **A web-search price is a provider rate.** A first-party listing's
@@ -788,11 +810,13 @@ records whose `pricing_version` differs from `constants.PRICING_VERSION`
 (NULL is stale), from stored columns only — the same
 `pricing.compute_cost` the parser runs, over each row's own tokens,
 `web_search_requests`, and `ts` — so a rate change never refetches R2.
-Each long-context row stores its band's input/output factor pair beside its cost.
-The cost, flag, request-fee cleanup, and factor pair move together in one
-batch write. Rows update in batched transactions. Each batch recomputes
-its rows, writes rows whose cost or
-flag moved in one set-based UPDATE, and re-stamps the rest with the
+Each long-context row stores its band's factors beside its cost: the
+input/output pair and the band's own cache factors (NULL where the band
+omits one). The cost, flag, request-fee cleanup, and stored factors move
+together in one batch write. Rows update in batched transactions. Each
+batch recomputes its rows, writes rows whose cost, flag, request fee or
+any stored factor moved in one set-based UPDATE (a cache factor that
+moved alone takes this path, never a restamp), and re-stamps the rest with the
 current version in one set-based UPDATE — a restamp advances the
 staleness marker only, so the pass's count, and every gate that reads
 it (full-rebuild promotion, response-cache invalidation, ingest_done),
@@ -800,13 +824,13 @@ tracks rows whose rate-derived data actually changed. A stored version
 that parses as an int NEWER than the binary's is skipped, never
 overwritten. It runs in `_rebuild_derived_state` between suppression
 and the canonical pass; a reparse stamps the current version, so fresh
-rows never reprice. If it changes any row (a cost or a flag moved — a
-restamp changes none), the run takes a full derived rebuild, since
+rows never reprice. If it changes any row (a cost, flag or stored factor
+moved — a restamp changes none), the run takes a full derived rebuild, since
 repricing can move rollups outside the dirty files. No endpoint, panel
 or rollup reads `pricing_version`. The recomputed state is `cost_usd`
 (token cost plus `web_search_requests * web_search`, SV-RATE-DATA), the
-legacy `request_fee_usd` column set to NULL, and the long-context flag
-(`records.long_context` — membership-keyed: a MEMBER
+legacy `request_fee_usd` column set to NULL, the stored long-context
+factors, and the long-context flag (`records.long_context` — membership-keyed: a MEMBER
 row re-derives whatever its stored flag, so a refresh fold move
 converting the pre-fold NULL rows lands exactly what a reparse stores;
 a NON-MEMBER row keeps its stored flag — except a stored TRUE, which
@@ -826,9 +850,9 @@ plus the pricing modules' source (`backend/rate_fingerprint.py`), so an
 edited entry, a correction, a schedule change or a logic change all
 move it while an untouched pair's stands still; the recomputation for
 matching rows is the identity by construction and reads zero rows into
-Python. A meter multiplier change moves the fingerprint, so those rows
-take the reprice path and an interrupted run can leave mixed factor pairs
-without collapsing their read-time buckets. The SQL restamp set is exactly `{1-9-digit plain-digit
+Python. A meter multiplier change, cache factors included, moves the
+fingerprint, so those rows take the reprice path and an interrupted run
+can leave mixed stored factors without collapsing their read-time buckets. The SQL restamp set is exactly `{1-9-digit plain-digit
 versions <= V}`, a subset of the keyset path's (Python's `int()`
 parses spellings the SQL cast refuses), and the guard still protects
 newer-version rows on both paths. NULL fp is the conservative stale

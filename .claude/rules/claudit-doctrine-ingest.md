@@ -67,7 +67,8 @@ paths, not stored data. Guarded, idempotent widening exceptions are:
 
 - The DO blocks swapping `usage_rollup`'s primary key to widen the grain
   (`long_context`, then `provider`, then the stored long-context factor
-  pair, whose two columns default to 0): the table is derived,
+  pair, then the three stored cache factors, every factor column
+  defaulting to 0): the table is derived,
   DELETE+INSERT-rebuilt state, the swap only widens, and an older
   binary's named-column INSERT still satisfies it.
 - The int→bigint widening of `user_session.user_id`: not derived state,
@@ -154,8 +155,9 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
   web_search_requests,
   text_chars, reply_latency_s, stop_reason, effort, thinking_tokens,
   cli_version, turn_flags, turn_tool_results, long_context,
-  long_context_input_mult, long_context_output_mult, provider,
-  pricing_version, rate_fingerprint)`
+  long_context_input_mult, long_context_output_mult,
+  long_context_create_5m_mult, long_context_create_1h_mult,
+  long_context_read_mult, provider, pricing_version, rate_fingerprint)`
   PK `(file_key, line_num)` — one row per usage-bearing line after
   per-file Phase 1 max-merge on `request_id`.
 
@@ -299,7 +301,9 @@ usage records is not listed (pinned by test).
 
 `usage_rollup` holds pre-summed usage at grain
 `(session_id, hour, model, provider, is_main, long_context,
-long_context_input_mult, long_context_output_mult)`, rebuilt by
+long_context_input_mult, long_context_output_mult,
+long_context_create_5m_mult, long_context_create_1h_mult,
+long_context_read_mult)`, rebuilt by
 `ingest.rebuild_rollup()` after every successful ingest, AFTER
 `recompute_canonical()` (it reads `is_canonical`).
 
@@ -358,12 +362,16 @@ The grain is load-bearing; do not "simplify" it:
   grain would count a boundary-straddling session whole.
 - **MODEL.** A session's dominant model is `argmax(SUM(requests))` over
   in-range rows — what `MODE() WITHIN GROUP` gave over raw records.
-- **`long_context` and the factor pair.** Each row prices by its own
-  meter at the pair its records stored (0 for none: a flat row, or a
-  legacy long-context row that `/api/dashboard` serves as NULL and the
-  browser prices at the global defaults, as the read-time fold does), so a
-  re-derived breakdown reconciles with `cost_usd` (SV-DATED-RATES); a row
-  summed across both meters or across a model's bands could not.
+- **`long_context` and the stored factors.** Each row prices by its own
+  meter at the input/output pair and the three cache factors its records
+  stored, 0 standing for none. A flat row has none; a legacy long-context
+  row has no pair, which `/api/dashboard` serves as NULL and the browser
+  prices at the global defaults; a row whose band omits a cache factor has
+  none for it, which `/api/dashboard` leaves out and the browser prices at
+  the row's input factor, each as the read-time fold does. So a re-derived
+  breakdown reconciles with `cost_usd` (SV-DATED-RATES); a row summed
+  across both meters, a model's bands, or records stored at different
+  factors could not.
 - **`provider`** (`''` when none): one model prices differently per host
   (SV-PROVIDER-RATES).
 - **`first_ts`/`last_ts`.** Burn-rate span `MAX(last_ts) - MIN(first_ts)`

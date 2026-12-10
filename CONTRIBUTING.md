@@ -596,9 +596,9 @@ backend/          — FastAPI application
                     beacon retention window
   ingest_rollups.py — compatibility re-exports of the derived rebuilds (their order
                     lives in ingest.py)
-  ingest_reprice.py — the reprice pass: recomputes cost_usd and
-                    records.long_context in place, no R2 fetch
-                    (SV-REPRICE)
+  ingest_reprice.py — the reprice pass: recomputes cost_usd,
+                    records.long_context and the stored meter factors in
+                    place, no R2 fetch (SV-REPRICE)
   ingest_orphans.py — orphan sweeps: file rows whose R2 key is gone,
                     unreferenced projects
   ingest_scan.py  — the ingest's listing scan: transcripts paired with
