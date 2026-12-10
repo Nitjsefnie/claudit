@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 
-# Band factors; an absent cache one is input_mult.
+# A cache factor defaults to its band's input factor.
 METER_FACTORS = ("input_mult", "output_mult", "create_5m_mult",
                  "create_1h_mult", "read_mult")
 
