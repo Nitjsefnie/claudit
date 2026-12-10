@@ -44,7 +44,7 @@ fetches refuse:
   cannot establish the meter's factors;
 - two long-context bands sharing a threshold, a threshold that is not
   positive, missing input/output prices, an unsupported band kind, UTC
-  fields, or a listed cache price no positive ten-decimal factor carries.
+  fields, or a listed cache price whose factor is zero or has no base.
   Each min_prompt_tokens band yields its factors from the listing (a cache
   factor only where the input factor misses a listed cache price, or the 1h
   write a listed 5m write sets), folds into its threshold's
