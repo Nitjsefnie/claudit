@@ -116,8 +116,8 @@
     8882
   ],
   "backend/api_common.py": [
-    3575,
-    12295
+    3549,
+    12211
   ],
   "backend/api_ctx_growth.py": [
     909,
@@ -244,8 +244,8 @@
     1893
   ],
   "backend/dashboard_build.py": [
-    3077,
-    8718
+    3075,
+    8810
   ],
   "backend/db.py": [
     6550,
@@ -636,16 +636,16 @@
     15364
   ],
   "scripts/ci/refresh_prices.py": [
-    840,
-    2776
+    838,
+    2846
   ],
   "scripts/ci/refresh_provider_history.py": [
     1049,
     4178
   ],
   "scripts/ci/refresh_provider_rates.py": [
-    4773,
-    18157
+    4762,
+    18146
   ],
   "scripts/ci/refresh_selection.py": [
     4224,
@@ -824,8 +824,8 @@
     2692
   ],
   "src/dashboard-shape.js": [
-    1744,
-    8597
+    1740,
+    8823
   ],
   "src/dashboard-summary.jsx": [
     505,
@@ -920,8 +920,8 @@
     573
   ],
   "src/token-breakdown.js": [
-    530,
-    2713
+    528,
+    2742
   ],
   "src/tool-error-panel.jsx": [
     2434,
@@ -1080,8 +1080,8 @@
     4876
   ],
   "tests/test_cost_buckets.py": [
-    4154,
-    16074
+    4059,
+    15987
   ],
   "tests/test_crash_recovery.py": [
     2860,
@@ -1251,10 +1251,6 @@
     2264,
     13302
   ],
-  "tests/test_long_context_meters.py": [
-    1623,
-    8425
-  ],
   "tests/test_model_colors.py": [
     689,
     3553
@@ -1412,8 +1408,8 @@
     1733
   ],
   "tests/test_provider_pricing.py": [
-    3541,
-    20760
+    3496,
+    20717
   ],
   "tests/test_provider_rate_refresh_alternation.py": [
     738,
