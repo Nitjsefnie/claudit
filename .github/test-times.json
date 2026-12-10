@@ -2861,7 +2861,8 @@
       ],
       "tests/test_parser_js_pricing_loader.py": [
         2.85,
-        1.81
+        1.81,
+        3.96
       ],
       "tests/test_parser_js_user_prompt.py": [
         3.41,
@@ -6915,7 +6916,8 @@
         0.42
       ],
       "tests/test_blob_cache.py": [
-        0.07
+        0.07,
+        1.27
       ],
       "tests/test_branding.py": [
         10.67,
@@ -6927,7 +6929,8 @@
         8.28,
         5.82,
         3.91,
-        2.25
+        2.25,
+        18.45
       ],
       "tests/test_bucket_redact.py": [
         0.01
@@ -6988,7 +6991,8 @@
         0.09
       ],
       "tests/test_ci_suppression_baseline.py": [
-        0.78
+        0.78,
+        3.52
       ],
       "tests/test_ci_threshold_base.py": [
         6.48,
@@ -7002,7 +7006,8 @@
       ],
       "tests/test_ci_thresholds_guard.py": [
         7.04,
-        4.53
+        4.53,
+        10.74
       ],
       "tests/test_ci_thresholds_removed.py": [
         9.92,
