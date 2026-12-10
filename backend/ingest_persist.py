@@ -10,8 +10,8 @@ from typing import Any
 from psycopg.types.numeric import NumericDumper
 
 from backend.file_timelines import ctx_columns
-from backend import (constants, db, dims, ingest_identity, key_layout,
-                     parse, pricing, r2, rate_fingerprint, turn_flag_bits,
+from backend import (constants, db, dims, ingest_identity, ingest_rate_state,
+                     key_layout, parse, r2, rate_fingerprint, turn_flag_bits,
                      uuid_split)
 from backend.flags import CollectionPolicy
 from backend.flag_registry import COLLECTION_SPECS
@@ -263,11 +263,9 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             rec.update({k: rec.get(k) for k in (
                 "long_context", "provider", "web_search_requests",
                 "is_replay", "generation_s", "output_tokens_per_s")})
-            factors = (pricing.long_context_factors(rec["model"], (
+            rec.update(ingest_rate_state.stored_meter(rec["model"], (
                 rec["fresh_tokens"] + rec["cache_creation_tokens"]
-                + rec["cache_read_tokens"])) if rec.get("long_context") else None)
-            rec["long_context_input_mult"], rec["long_context_output_mult"] = (
-                (factors.fresh, factors.output) if factors else (None, None))
+                + rec["cache_read_tokens"]), rec.get("long_context")))
             for column in _RECORD_INT4:
                 rec[column] = _int4(rec[column], f"records.{column}")
             # The parser emits flag names; storage uses an INT4 mask. Disabled
@@ -389,6 +387,7 @@ def _write_facts(cur, parsed, file_id: int) -> None:
               long_context,
               long_context_input_mult,
               long_context_output_mult,
+              long_context_create_5m_mult, long_context_create_1h_mult, long_context_read_mult,
               pricing_version_id,
               rate_fingerprint_id) FROM STDIN
             """
@@ -400,6 +399,7 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                 "bool",
                 "float8",
                 "float8",
+                "float8", "float8", "float8",
                 "int2",
                 "int2"])
             for rec in parsed["records"]:
@@ -408,8 +408,7 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                     rec["line_num"],
                     rec["cost_usd"],
                     rec["long_context"],
-                    rec["long_context_input_mult"],
-                    rec["long_context_output_mult"],
+                    *(rec[column] for column in ingest_rate_state.METER_COLUMNS),
                     rec["pricing_version_id"],
                     rec["rate_fingerprint_id"]))
 

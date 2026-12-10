@@ -22,7 +22,7 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events) {
       // An event without its raw id is priced by the name it still carries (a Claude short name resolves to its family tier — an estimate); one without either lands on the default row.
       const res = window.resolveModelRate(e.model_id || e.model, e.ts, e.provider);
       const r = res.rates;
-      // An hourly row prices at its stored pair; one record at its band.
+      // Hourly rows price at stored factors; one record at its band.
       const [lcIn, lc5m, lc1h, lcRead, lcOut] = !e.long_context ? [1.0, 1.0, 1.0, 1.0, 1.0] : e.lc_factors
         || window.longContextFactorsFor(e.model_id || e.model,
           (e.input_tokens || 0) + (e.cache_create || 0) + (e.cache_read || 0));

@@ -166,7 +166,8 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
 
             # Rollups recreated with dim-FK grains (same semantic columns).
             assert "PRIMARY KEY (ses_id, hour, model_id, provider_id, is_main, long_context, " \
-                   "long_context_input_mult, long_context_output_mult)" == _pk_def(conn, "usage_rollup")
+                   "long_context_input_mult, long_context_output_mult, long_context_create_5m_mult, " \
+                   "long_context_create_1h_mult, long_context_read_mult)" == _pk_def(conn, "usage_rollup")
             usage_cols = _columns(conn, "usage_rollup")
             assert "session_id" not in usage_cols and "provider" not in usage_cols
             assert {"ses_id", "proj_id", "model_id", "provider_id"} <= usage_cols

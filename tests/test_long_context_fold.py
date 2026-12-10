@@ -247,8 +247,8 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
         fid = dims_seed.file_id(c, file_key)
         c.execute(
             "UPDATE records r SET model_id = %s, ts = %s, fresh_tokens = %s, "
-            "cache_creation_tokens = 0, cache_read_tokens = 0, "
-            "output_tokens = %s, eph5_tokens = 0, eph1h_tokens = 0, "
+            "cache_creation_tokens = 2000000, cache_read_tokens = 1000000, "
+            "output_tokens = %s, eph5_tokens = 1000000, eph1h_tokens = 1000000, "
             "provider_id = NULL "
             "FROM files f "
             "WHERE r.file_id = f.file_id AND f.file_key = %s "
@@ -262,19 +262,19 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "FROM records r JOIN files f ON f.file_id = r.file_id "
             "WHERE rp.file_id = r.file_id AND rp.line_num = r.line_num "
             "  AND f.file_key = %s AND r.line_num = %s",
-            (30.0, vid, fpid, file_key, line_num),
+            (63.5, vid, fpid, file_key, line_num),
         )
         c.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, "
-            "fresh_tokens, output_tokens) "
-            "VALUES (%s, %s, %s, %s, 1000000, 1000000)",
+            "fresh_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, eph5_tokens, eph1h_tokens) "
+            "VALUES (%s, %s, %s, %s, 1000000, 1000000, 2000000, 1000000, 1000000, 1000000)",
             (fid, line_num + 1, _BLOB_TS, mid),
         )
         c.execute(
             "INSERT INTO records_price (file_id, line_num, cost_usd, "
             "long_context, pricing_version_id, rate_fingerprint_id, "
             "long_context_input_mult, long_context_output_mult) "
-            "VALUES (%s, %s, 30.0, TRUE, %s, %s, 5.0, 5.0)",
+            "VALUES (%s, %s, 63.5, TRUE, %s, %s, 5.0, 5.0)",
             (fid, line_num + 1, vid, fpid),
         )
         c.commit()
@@ -285,9 +285,9 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
     """A committed partial reprice leaves old and new meter pairs together.
 
     The two synthetic records share model, provider, rate epoch, and flag.
-    Repricing one row's upper band (5, 5) -> (6, 5), then aborting before
-    the next batch, must leave per-record provenance for the /api/cache SQL
-    aggregation to split their stored total of 62 without drift.
+    Repricing one row's band to (6, 5) plus cache factors, then aborting
+    before the next batch, must leave per-record provenance for the
+    /api/cache aggregation to split their total of 152.9 without drift.
     """
     model = "synthetic-meter-reprice-878"
     rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 4.0}
@@ -302,7 +302,8 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
     _seed_meter_pair(model, old_fingerprint)
 
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: [lower, {
-        "threshold": 500_000, "input_mult": 6.0, "output_mult": 5.0}]})
+        "threshold": 500_000, "input_mult": 6.0, "output_mult": 5.0,
+        "create_5m_mult": 8.0, "create_1h_mult": 9.0, "read_mult": 7.0}]})
     rate_fingerprint.clear_fingerprint_cache()
     current_fingerprint = rate_fingerprint.pair_fingerprint(model, None)
     assert current_fingerprint != old_fingerprint, (
@@ -316,8 +317,8 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
 
     with db.viz_conn() as c:
         rows = c.execute(
-            "SELECT rp.cost_usd, rp.long_context_input_mult, "
-            "rp.long_context_output_mult, df.value, pv.value "
+            "SELECT rp.cost_usd, rp.long_context_input_mult, rp.long_context_output_mult, rp.long_context_create_5m_mult, "
+            "rp.long_context_create_1h_mult, rp.long_context_read_mult, df.value, pv.value "
             "FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num "
             "JOIN files f ON f.file_id = r.file_id "
             "LEFT JOIN dim_rate_fingerprint df "
@@ -328,16 +329,16 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
 
     body = codex_app.get("/api/cache?range=3650d").json()
     model_row = next(row for row in body["per_model"] if row["model"] == model)
-    assert model_row["cost_total"] == 62.0
+    assert model_row["cost_total"] == pytest.approx(152.9)
     assert "cost_buckets" not in model_row
     # The synthetic model is the sole one here, so the session total's
     # decomposition is its own.
     assert sum(body["session_total"]["cost_buckets"].values()) == \
-        pytest.approx(62.0)
-    assert [(float(cost), in_mult, out_mult) for cost, in_mult, out_mult,
-            _fingerprint, _version in rows] == [(32.0, 6.0, 5.0), (30.0, 5.0, 5.0)]
-    assert rows[0][3:] == (current_fingerprint, constants.PRICING_VERSION)
-    assert rows[1][3:] == (old_fingerprint, "0")
+        pytest.approx(152.9)
+    assert [(float(cost), *factors) for cost, *factors, _fingerprint, _version in rows] == [
+        (89.4, 6.0, 5.0, 8.0, 9.0, 7.0), (63.5, 5.0, 5.0, None, None, None)]
+    assert rows[0][6:] == (current_fingerprint, constants.PRICING_VERSION)
+    assert rows[1][6:] == (old_fingerprint, "0")
     ingest.rebuild_rollup()
     for span in ("3650d", "24h"):
         if span == "24h":
@@ -345,8 +346,8 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
                 c.execute("UPDATE records SET ts = now()")
                 c.commit()
         hourly = codex_app.get(f"/api/dashboard?range={span}&fresh=1").json()["hourly"]
-        assert sorted((h["long_context_input_mult"], h["long_context_output_mult"],
-                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, 30.0), (6.0, 5.0, 32.0)]
+        assert sorted((*(h.get(f"long_context_{c}_mult") for c in ("input", "output", "create_5m", "create_1h", "read")),
+                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, None, None, None, 63.5), (6.0, 5.0, 8.0, 9.0, 7.0, 89.4)]
 
 
 def test_dashboard_hourly_rows_carry_the_flag(codex_app):

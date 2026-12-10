@@ -127,11 +127,16 @@ def _cache_queries(c, ph: Phases, canon_src: str, canon_args: list) \
                                             AS web_search_requests,
                SUM(cost_usd)               AS cost_total,
                long_context_input_mult,
-               long_context_output_mult
+               long_context_output_mult,
+               long_context_create_5m_mult,
+               long_context_create_1h_mult,
+               long_context_read_mult
         {per_model_source}
         GROUP BY dm.value, dp.value, rate_epoch,
                  COALESCE(long_context, FALSE),
-                 long_context_input_mult, long_context_output_mult
+                 long_context_input_mult, long_context_output_mult,
+                 long_context_create_5m_mult, long_context_create_1h_mult,
+                 long_context_read_mult
         ORDER BY cost_total DESC
         """,
         [pair_inputs.models, pair_inputs.providers,

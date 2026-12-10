@@ -28,12 +28,10 @@ class _Tokens:
 
 def _row(model, epoch, tokens: _Tokens = _Tokens(), cost=0.0,
          long_context=False, input_mult=None, output_mult=None):
-    # (model, provider, rate_epoch, long_context, turns, fresh,
-    #  cache_create, cache_read, output, eph5, eph1h, cost_total,
-    #  long_context_input_mult, long_context_output_mult)
+    # A /api/cache fold row, in api_common._accumulate_model_row's shape.
     return (model, None, epoch, long_context, 1, tokens.fresh,
             tokens.cache_create, tokens.cache_read, tokens.output,
-            tokens.eph5, tokens.eph1h, cost, input_mult, output_mult)
+            tokens.eph5, tokens.eph1h, 0, cost, input_mult, output_mult)
 
 
 def test_null_timestamp_provider_fold_uses_provider_list_price(monkeypatch):
@@ -66,7 +64,7 @@ def test_null_timestamp_provider_fold_uses_provider_list_price(monkeypatch):
         res=pricing.resolve(model, None, host),
     )
     assert stored == provider_rates["fresh"]
-    row = (model, host, -1, False, 1, 1_000_000, 0, 0, 0, 0, 0, stored)
+    row = (model, host, -1, False, 1, 1_000_000, 0, 0, 0, 0, 0, 0, stored)
 
     folded = fold_per_model_provider(
         [row], pair_bounds={(model, host): []})[0]
@@ -386,7 +384,7 @@ def test_a_scheduled_rows_buckets_sum_to_its_stored_total(monkeypatch, schedule)
                                       res=pricing.resolve(model, ts, host))
                  for ts in (peak, off_peak))
     row = (model, host, 0, False, 2, 2 * tokens["fresh"], 0,
-           2 * tokens["read"], 2 * tokens["output"], 0, 0, stored)
+           2 * tokens["read"], 2 * tokens["output"], 0, 0, 0, stored)
     got = fold_per_model(
         [row], pair_bounds={(model, host): []})[0]["cost_buckets"]
     assert sum(got.values()) == pytest.approx(stored, abs=_SUM_TOL)

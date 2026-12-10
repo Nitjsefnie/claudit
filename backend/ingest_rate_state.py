@@ -14,7 +14,8 @@ SELECT_RATE_STATE = """
            r.eph5_tokens, r.eph1h_tokens, r.ts, rp.long_context,
            dp.value, rp.cost_usd, pv.value, df.value, rp.request_fee_usd,
            rp.long_context_input_mult, rp.long_context_output_mult,
-           r.web_search_requests
+           r.web_search_requests, rp.long_context_create_5m_mult,
+           rp.long_context_create_1h_mult, rp.long_context_read_mult
       FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
       JOIN dim_model dm ON dm.id = r.model_id
       LEFT JOIN dim_provider dp ON dp.id = r.provider_id
@@ -31,10 +32,15 @@ SQL_REPRICE = """
            request_fee_usd = NULL,
            long_context_input_mult = d.input_mult,
            long_context_output_mult = d.output_mult,
+           long_context_create_5m_mult = d.create_5m_mult,
+           long_context_create_1h_mult = d.create_1h_mult,
+           long_context_read_mult = d.read_mult,
            pricing_version_id = %s, rate_fingerprint_id = d.f
       FROM unnest(%s::bigint[], %s::bigint[], %s::float8[], %s::boolean[],
-                  %s::float8[], %s::float8[], %s::bigint[])
-           AS d(k, n, cost, flag, input_mult, output_mult, f)
+                  %s::float8[], %s::float8[], %s::float8[], %s::float8[],
+                  %s::float8[], %s::bigint[])
+           AS d(k, n, cost, flag, input_mult, output_mult, create_5m_mult,
+                create_1h_mult, read_mult, f)
      WHERE rp.file_id = d.k AND rp.line_num = d.n
 """
 
@@ -61,6 +67,24 @@ class RateRow(NamedTuple):
     long_context_input_mult: float | None = None
     long_context_output_mult: float | None = None
     web_search_requests: int | None = None
+    long_context_create_5m_mult: float | None = None
+    long_context_create_1h_mult: float | None = None
+    long_context_read_mult: float | None = None
+
+
+# The meter factors a record stores beside its cost, in SQL_REPRICE order.
+METER_COLUMNS = ("long_context_input_mult", "long_context_output_mult",
+                 "long_context_create_5m_mult", "long_context_create_1h_mult",
+                 "long_context_read_mult")
+
+
+def stored_meter(model: str, window: int, long_context: bool | None) -> dict:
+    """The band's pair and raw cache factors; all None for a flat record."""
+    if not long_context:
+        return dict.fromkeys(METER_COLUMNS)
+    factors = pricing.long_context_factors(model, window)
+    return dict(zip(METER_COLUMNS, (factors.fresh, factors.output,
+                                    *pricing.long_context_components(model, window))))
 
 
 def stored_pricing_version_is_newer(stored: str | None,
@@ -103,24 +127,22 @@ def record_updates(row: RateRow) -> dict:
         ),
         res=res,
     )
-    factors = pricing.long_context_factors(row.model, window) if long_context else None
     return {
         "cost_usd": round(cost, 6),
         "long_context": long_context,
-        "long_context_input_mult": factors.fresh if factors else None,
-        "long_context_output_mult": factors.output if factors else None,
+        **stored_meter(row.model, window, long_context),
         # Search fees are priced into cost_usd from search counts; no note-derived request fee is kept.
         "request_fee_usd": None,
         "pricing_version": constants.PRICING_VERSION,
     }
 
 
-def rate_update(row: RateRow, fingerprint_id: int) -> tuple:
-    """Derive one sidecar UPDATE tuple."""
-    updates = record_updates(row)
-    return (row.file_id, row.line_num, updates["cost_usd"],
-            updates["long_context"], updates["long_context_input_mult"],
-            updates["long_context_output_mult"], fingerprint_id)
+def rate_update(row: RateRow, fingerprint_id: int,
+                updates: dict | None = None) -> tuple:
+    """One sidecar UPDATE tuple, from `updates` when already derived."""
+    updates = updates or record_updates(row)
+    return (row.file_id, row.line_num, updates["cost_usd"], updates["long_context"],
+            *(updates[column] for column in METER_COLUMNS), fingerprint_id)
 
 
 def write_rate_updates(conn, version_id: int, updates: list[tuple]) -> int:

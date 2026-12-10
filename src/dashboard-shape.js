@@ -130,6 +130,14 @@ function backendAggregateRange(events, bucketS) {
   return { start: first, end: last + 1 };
 }
 
+// Stored factors: an absent cache one is the input factor, an absent
+// pair the global defaults (as the fold reads a legacy row).
+function hourlyLcFactors(h) {
+  const lcIn = h.long_context_input_mult ?? window.LONG_CONTEXT_INPUT_MULT;
+  return [lcIn, h.long_context_create_5m_mult ?? lcIn, h.long_context_create_1h_mult ?? lcIn,
+    h.long_context_read_mult ?? lcIn, h.long_context_output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT];
+}
+
 function backendDashToShape(b) {
   // Canonicalize backend snapshot ids with a -YYYYMMDD suffix to bare
   // model names ONCE here, so every downstream
@@ -156,11 +164,8 @@ function backendDashToShape(b) {
     cache_read: h.cache_read_tokens || 0,
     ephemeral_5m: h.cache_5m_tokens || 0,
     ephemeral_1h: h.cache_1h_tokens || 0,
-    // The hourly grain carries the meter flag and its records' stored
-    // pair (none: the global defaults, as the fold reads a legacy row).
     long_context: !!h.long_context,
-    lc_factors: h.long_context ? [...Array(4).fill(h.long_context_input_mult ?? window.LONG_CONTEXT_INPUT_MULT),
-      h.long_context_output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT] : null,
+    lc_factors: h.long_context ? hourlyLcFactors(h) : null,
     provider: h.provider || null,
     cost_usd: h.cost_usd || 0,
     lines_added: h.lines_added || 0,

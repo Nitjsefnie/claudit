@@ -18,6 +18,7 @@ import pytest
 
 from backend import parse, pricing, rate_fingerprint
 from backend.ingest_rate_state import record_updates, RateRow
+from backend.ingest_reprice import _row_is_unchanged
 from backend.parse_common import _to_dt
 
 FIXTURE = (Path(__file__).resolve().parents[1] / "fixtures" / "parser"
@@ -230,6 +231,7 @@ COMPONENT_METERS = {MEMBER: [
      "create_5m_mult": 3.5, "create_1h_mult": 4.5, "read_mult": 5.5},
     {"threshold": 800_000, "create_1h_mult": 9.0}]}
 IN, OUT = pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT
+STORED_METER = tuple(f"long_context_{name}_mult" for name in ("input", "output", "create_5m", "create_1h", "read"))
 
 
 @pytest.mark.parametrize("window,factors,components", [
@@ -253,3 +255,16 @@ def test_each_cost_component_prices_at_its_band_factor(monkeypatch, window, fact
             1_000_003 * RATES[rate] * factor / 1_000_000), tokens
     assert (pricing.long_context_factors(MEMBER, window),
             pricing.long_context_components(MEMBER, window)) == (factors, components)
+    stored = record_updates(_stale_row(MEMBER, window, None))
+    assert tuple(stored[column] for column in STORED_METER) == (factors[0], factors[4], *components)
+
+
+def test_a_stored_factor_move_alone_is_written_not_restamped(monkeypatch):
+    _install_tables(monkeypatch)
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", COMPONENT_METERS)
+    updates = record_updates(_stale_row(MEMBER, 400_001, True))
+    row = _stale_row(MEMBER, 400_001, True)._replace(
+        cost_usd=Decimal(str(updates["cost_usd"])), **{column: updates[column] for column in STORED_METER})
+    assert _row_is_unchanged(row, updates)
+    for column in STORED_METER:
+        assert not _row_is_unchanged(row._replace(**{column: 0.5}), updates), column
