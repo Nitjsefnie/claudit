@@ -69,8 +69,10 @@ paths, not stored data. Guarded, idempotent widening exceptions are:
   (`long_context`, then `provider`, then the stored long-context factor
   pair, then the three stored cache factors, every factor column
   defaulting to 0): the table is derived,
-  DELETE+INSERT-rebuilt state, the swap only widens, and an older
-  binary's named-column INSERT still satisfies it.
+  DELETE+INSERT-rebuilt state and the swap only widens. An older binary's
+  `schema_widths.sql` guard does not recognise the wider column signature,
+  so it drops the table and recreates it empty at its own width; its next
+  ingest rebuilds it from `records`.
 - The int→bigint widening of `user_session.user_id`: not derived state,
   but inert for older binaries — they only wrote INTEGER-sized values
   and read ids into Python ints.
