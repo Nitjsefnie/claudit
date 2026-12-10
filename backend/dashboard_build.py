@@ -3,10 +3,10 @@ from __future__ import annotations
 
 from backend import flags
 from backend.api_common import _iso
-from backend.feature_payloads import project_dashboard
+from backend.feature_payloads import HOURLY_CACHE_FACTORS, project_dashboard
 
 
-# The hourly SELECT's token columns, after its six grain columns. Named
+# The hourly SELECT's token columns, after its 9 grain columns. Named
 # here so the unpack does not spend one local per column.
 _HOURLY_TOKEN_KEYS = (
     "input_tokens",
@@ -25,13 +25,13 @@ _HOURLY_TOKEN_KEYS = (
 def _hourly_entry(row, seen_hours: set) -> dict:
     """One hourly panel entry. `session_count` is attributed to the first
     row of each hour only — the rows are per (hour, model, long_context,
-    provider, meter pair), so summing the column would double-count. A
-    long-context row is part of the same hour's data (its flag and stored
-    pair ride the entry for the browser breakdown to price by), and so is a provider
+    provider, meter factors), so summing the column would double-count. A
+    long-context row is part of the same hour's data (its flag and
+    factors ride the entry for the browser breakdown to price by), and so is a provider
     row: `provider` is None for a record that named no serving host."""
     hour, model, long_context, provider, in_mult, out_mult = row[:6]
-    tokens = row[6:6 + len(_HOURLY_TOKEN_KEYS)]
-    cost, reqs, sc = row[6 + len(_HOURLY_TOKEN_KEYS):]
+    tokens = row[9:9 + len(_HOURLY_TOKEN_KEYS)]
+    cost, reqs, sc = row[9 + len(_HOURLY_TOKEN_KEYS):]
     hour_iso = _iso(hour)
     is_first_for_hour = hour_iso not in seen_hours
     seen_hours.add(hour_iso)
@@ -39,6 +39,7 @@ def _hourly_entry(row, seen_hours: set) -> dict:
              "long_context": bool(long_context), "provider": provider or None}
     if long_context:
         entry.update(long_context_input_mult=in_mult, long_context_output_mult=out_mult)
+        entry.update((k, v) for k, v in zip(HOURLY_CACHE_FACTORS, row[6:9]) if v is not None)
     entry.update(dict(zip(_HOURLY_TOKEN_KEYS, (int(v or 0) for v in tokens))))
     entry["cost_usd"] = float(cost or 0)
     entry["requests"] = int(reqs or 0)

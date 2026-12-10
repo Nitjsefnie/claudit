@@ -10,8 +10,8 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
 # pylint: disable=wrong-import-position
 # The long-context band OpenRouter lists (a `min_prompt_tokens` override).
-# The band names its own threshold; its coherent price ratios yield the
-# model's input/output factors. `min_prompt_tokens` names the band; the
+# The band names its own threshold; its price ratios yield the model's
+# meter factors, cache ones too. `min_prompt_tokens` names the band; the
 # other three keys are the utc fields a weekly window carries.
 from refresh_prices_rates import (  # noqa: E402
     TOKEN_PRICED,

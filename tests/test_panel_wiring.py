@@ -361,7 +361,7 @@ def test_browser_prices_an_undeclared_ttl_at_the_1h_rate():
             (APP.parent / "token-breakdown.js").read_text(encoding="utf-8")),
     ))
     assert "(eph1h + unsplit) * r.c1h" in src
-    assert "c.ccUnsplit += unsplit                  * r.c1h * lcIn;" in src
+    assert "c.ccUnsplit += unsplit                  * r.c1h * lc1h;" in src
     assert "(eph5 + unsplit) * r.c5" not in src
     assert "unsplit                  * r.c5" not in src
 

@@ -50,7 +50,7 @@ ENDPOINTS = (
 def rich_rows() -> dict:
     hour = datetime(2025, 1, 2, 3, tzinfo=timezone.utc)
     return {
-        "hourly": [(hour, "sample-model", True, "sample-provider", 2.0, 1.5,
+        "hourly": [(hour, "sample-model", True, "sample-provider", 2.0, 1.5, 2.5, 3.25, 1.75,
                     11, 22, 33, 44, 9, 55, 6, 1.25, 2, 1)],
         "response_sizes": [(hour, "sample-model", 2, 100, 200)],
         "churn": [(hour, 7, 8)], "total_sessions_row": (1,),
@@ -65,7 +65,7 @@ def rich_rows() -> dict:
     }
 
 
-EXPECTED_DEFAULT = b'{"range":"all","project":null,"bucket_s":3600,"hourly":[{"hour":"2025-01-02T03:00:00+00:00","model":"sample-model","long_context":true,"provider":"sample-provider","long_context_input_mult":2.0,"long_context_output_mult":1.5,"input_tokens":11,"output_tokens":22,"cache_5m_tokens":33,"cache_1h_tokens":44,"cache_unsplit_tokens":9,"cache_read_tokens":55,"thinking_tokens":6,"cost_usd":1.25,"requests":2,"session_count":1,"lines_added":7,"lines_deleted":8}],"token_types":["input_tokens","output_tokens","thinking_tokens","cache_5m_tokens","cache_1h_tokens","cache_unsplit_tokens","cache_read_tokens"],"cost_by_model":[{"model":"sample-model","cost_usd":1.25}],"cost_by_model_provider":[{"model":"sample-model","provider":"sample-provider","cost_usd":1.25,"total_tokens":174}],"cost_by_project":[{"project":"sample-project","cost_usd":1.25}],"tokens_by_project":[{"project":"sample-project","total_tokens":165}],"rate_limit_hits":[{"session_id":"sample-session","ts":"2025-01-02T03:00:00Z","content":"limit reached"}],"hide_rate_limits":false,"sessions":[{"session_id":"sample-session","start_ts":100.0,"end_ts":200.0,"requests":2,"input_tokens":11,"output_tokens":22,"cache_create_tokens":77,"cache_read_tokens":55,"cost_usd":1.25,"model":"sample-model","models_used":["sample-model"],"ctx_at_end":123}],"total_sessions":1,"main_w_usage":1,"main_empty":2,"subagent_files":3,"subagent_only_sessions":4,"total_prompts":5,"total_turns":6,"response_sizes":[{"ts":"2025-01-02T03:00:00+00:00","model":"sample-model","n":2,"p50":100.0,"p90":200.0}]}'
+EXPECTED_DEFAULT = b'{"range":"all","project":null,"bucket_s":3600,"hourly":[{"hour":"2025-01-02T03:00:00+00:00","model":"sample-model","long_context":true,"provider":"sample-provider","long_context_input_mult":2.0,"long_context_output_mult":1.5,"long_context_create_5m_mult":2.5,"long_context_create_1h_mult":3.25,"long_context_read_mult":1.75,"input_tokens":11,"output_tokens":22,"cache_5m_tokens":33,"cache_1h_tokens":44,"cache_unsplit_tokens":9,"cache_read_tokens":55,"thinking_tokens":6,"cost_usd":1.25,"requests":2,"session_count":1,"lines_added":7,"lines_deleted":8}],"token_types":["input_tokens","output_tokens","thinking_tokens","cache_5m_tokens","cache_1h_tokens","cache_unsplit_tokens","cache_read_tokens"],"cost_by_model":[{"model":"sample-model","cost_usd":1.25}],"cost_by_model_provider":[{"model":"sample-model","provider":"sample-provider","cost_usd":1.25,"total_tokens":174}],"cost_by_project":[{"project":"sample-project","cost_usd":1.25}],"tokens_by_project":[{"project":"sample-project","total_tokens":165}],"rate_limit_hits":[{"session_id":"sample-session","ts":"2025-01-02T03:00:00Z","content":"limit reached"}],"hide_rate_limits":false,"sessions":[{"session_id":"sample-session","start_ts":100.0,"end_ts":200.0,"requests":2,"input_tokens":11,"output_tokens":22,"cache_create_tokens":77,"cache_read_tokens":55,"cost_usd":1.25,"model":"sample-model","models_used":["sample-model"],"ctx_at_end":123}],"total_sessions":1,"main_w_usage":1,"main_empty":2,"subagent_files":3,"subagent_only_sessions":4,"total_prompts":5,"total_turns":6,"response_sizes":[{"ts":"2025-01-02T03:00:00+00:00","model":"sample-model","n":2,"p50":100.0,"p90":200.0}]}'
 
 
 @pytest.fixture(name="policy")
@@ -388,7 +388,8 @@ def test_bootstrap_escapes_effective_object(policy):
 @pytest.mark.parametrize(("consumer", "fields"), [
     ("usage_timeseries", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cost_usd")),
     ("model_comparison", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cost_usd")),
-    ("token_breakdown", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "provider", "long_context", "long_context_input_mult", "long_context_output_mult")),
+    ("token_breakdown", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "provider", "long_context", "long_context_input_mult",
+                         "long_context_output_mult", "long_context_create_5m_mult", "long_context_create_1h_mult", "long_context_read_mult")),
     ("summary", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cost_usd", "requests", "session_count")),
     ("burn_rate", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cache_read_tokens")),
     ("cache_ttl", ("cache_5m_tokens", "cache_1h_tokens")),

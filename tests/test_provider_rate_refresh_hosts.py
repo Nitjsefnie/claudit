@@ -185,6 +185,22 @@ def test_a_key_without_vendor_host_meters_only_the_band_set_all_its_hosts_list(t
             f"Second: [threshold {second[0]}, input x{second[1]:g}, output x{second[2]:g}]); the host was left untouched" in out) != agree
 
 
+def test_a_key_without_vendor_host_takes_its_host_and_bands_that_price_cache_writes_off_the_input_factor(tmp_path, capsys):
+    run = Run(tmp_path)
+    run.edit(lambda doc: doc["providers"].pop(DS))
+    keys = ("prompt", "completion", "input_cache_read", "input_cache_write")
+    (_, base), *bands = [(t, dict(zip(keys, map(_per_token, rates)))) for t, *rates in (
+        (0, 0.02, 0.1, 0.004, 0.025), (32_000, 0.06, 0.3, 0.012, 0.1), (256_000, 0.12, 0.6, 0.024, 0.2))]
+    run.endpoint(DS, SAIL)["pricing"] = {**base, "discount": 0, "overrides": [{"min_prompt_tokens": t, **band} for t, band in bands]}
+    rc, out, err = run(capsys)
+    doc = run.doc()
+    assert rc == 0 and f"{DS} via {SAIL}" not in out, err
+    assert {field: doc["providers"][DS][SAIL][-1][field] for field in RATE_FIELDS} == {
+        "fresh": 0.02, "create_5m": 0.025, "create_1h": 0.025, "read": 0.004, "output": 0.1}
+    assert doc["long_context_meters"] == [{"threshold": t, "models": [{DS: {"input_mult": f, "output_mult": f, "create_5m_mult": w, "create_1h_mult": w}}]}
+                                          for t, f, w in ((32_000, 3.0, 4.0), (256_000, 6.0, 8.0))]
+
+
 def test_a_schedule_beside_a_band_leaves_the_host_and_the_stored_meter_untouched(tmp_path, capsys):
     run = Run(tmp_path)
     run.edit(lambda doc: doc["long_context_meters"].append({"threshold": 50_000, "models": [OPUS]}))

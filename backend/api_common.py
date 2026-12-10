@@ -144,12 +144,22 @@ def _empty_model_entry(model: str) -> dict:
     }
 
 
+def _stored_factors(in_mult: float | None = None, out_mult: float | None = None,
+                    create_5m: float | None = None, create_1h: float | None = None,
+                    read: float | None = None) -> pricing.LongContextFactors:
+    """A NULL cache factor is the stored input one; a NULL pair the globals."""
+    fresh = pricing.LONG_CONTEXT_INPUT_MULT if in_mult is None else float(in_mult)
+    return pricing.LongContextFactors._make([
+        fresh, *(fresh if f is None else float(f) for f in (create_5m, create_1h, read)),
+        pricing.LONG_CONTEXT_OUTPUT_MULT if out_mult is None else float(out_mult)])
+
+
 def _accumulate_buckets(entry: dict, rates: dict, tokens: dict,
                         long_context: bool = False,
-                        factors: tuple[float, float] | None = None) -> None:
+                        factors: pricing.LongContextFactors | None = None) -> None:
     """Price one row's tokens into the entry's per-epoch cost buckets.
 
-    `factors` is the pair recorded beside the row's stored cost. Legacy
+    `factors` are the ones recorded beside the row's stored cost. Legacy
     long-context rows with no pair used the global defaults, so their
     fallback remains independent of today's model meter.
     """
@@ -161,17 +171,15 @@ def _accumulate_buckets(entry: dict, rates: dict, tokens: dict,
     eph5 = tokens["eph5"]
     eph1h = tokens["eph1h"]
     unsplit = max(0, cc - eph5 - eph1h)
-    in_mult, out_mult = factors if long_context and factors is not None else (
-        (pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT)
-        if long_context else (1.0, 1.0))
-    b["fresh"] += fresh * rates["fresh"] * in_mult / 1_000_000
-    b["create_5m"] += eph5 * rates["create_5m"] * in_mult / 1_000_000
+    f = (factors or _stored_factors()) if long_context else pricing.LongContextFactors(1.0, 1.0, 1.0, 1.0, 1.0)
+    b["fresh"] += fresh * rates["fresh"] * f.fresh / 1_000_000
+    b["create_5m"] += eph5 * rates["create_5m"] * f.create_5m / 1_000_000
     # An undeclared TTL is priced as 1h, exactly as pricing.compute_cost
     # stores it, so the buckets keep summing to the stored total.
-    b["create_1h"] += ((eph1h + unsplit) * rates["create_1h"] * in_mult
+    b["create_1h"] += ((eph1h + unsplit) * rates["create_1h"] * f.create_1h
                        / 1_000_000)
-    b["read"] += cr * rates["read"] * in_mult / 1_000_000
-    b["output"] += output * rates["output"] * out_mult / 1_000_000
+    b["read"] += cr * rates["read"] * f.read / 1_000_000
+    b["output"] += output * rates["output"] * f.output / 1_000_000
 
 
 # The token columns of a fold row, in SELECT order after `turns`.
@@ -183,8 +191,8 @@ def _accumulate_model_row(
         pair_bounds: Mapping[tuple[str, str], list[datetime]]) -> None:
     """Fold one (model, provider, rate_epoch, long_context, turns, fresh,
     cache_create, cache_read, output, eph5, eph1h, web_search_requests,
-    cost_total, input_mult, output_mult) row. A prior test tuple without
-    the search-count column remains accepted.
+    cost_total, input_mult, output_mult, create_5m_mult, create_1h_mult,
+    read_mult) row.
 
     Each row is priced by its own provider whichever way the entries are
     keyed, so a per-model entry's buckets still reconcile with its stored
@@ -214,26 +222,10 @@ def _model_entry(acc: dict, model: str, provider: str | None,
 
 
 def _row_bucket_details(
-        row) -> tuple[int, float, bool, tuple[float, float] | None]:
-    # The API row has a nullable search-count sum between token totals and
-    # stored cost.
-    has_search_count = len(row) >= 15
-    search_requests = int(row[11] or 0) if has_search_count else 0
-    stored_index = 12 if has_search_count else 11
-    stored = float(row[stored_index] or 0)
+        row) -> tuple[int, float, bool, pricing.LongContextFactors | None]:
     long_context = bool(row[3])
-    factors = None
-    if long_context:
-        input_index = 13 if has_search_count else 12
-        input_mult = row[input_index] if len(row) > input_index else None
-        output_mult = row[input_index + 1] if len(row) > input_index + 1 else None
-        factors = (
-            float(input_mult) if input_mult is not None
-            else pricing.LONG_CONTEXT_INPUT_MULT,
-            float(output_mult) if output_mult is not None
-            else pricing.LONG_CONTEXT_OUTPUT_MULT,
-        )
-    return search_requests, stored, long_context, factors
+    return (int(row[11] or 0), float(row[12] or 0), long_context,
+            _stored_factors(*row[13:18]) if long_context else None)
 
 
 class _PricedRow(NamedTuple):
@@ -262,7 +254,7 @@ def _accumulate_row_buckets(entry: dict, res: pricing.Resolution, tokens: dict,
                             long_context: bool, stored: float,
                             search_requests: int = 0,
                             scaled: bool = False,
-                            factors: tuple[float, float] | None = None) -> None:
+                            factors: pricing.LongContextFactors | None = None) -> None:
     """Price one fold row's tokens into the entry's buckets.
 
     A scheduled row's token costs were priced by their own time of day,

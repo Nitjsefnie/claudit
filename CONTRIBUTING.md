@@ -596,9 +596,9 @@ backend/          — FastAPI application
                     beacon retention window
   ingest_rollups.py — compatibility re-exports of the derived rebuilds (their order
                     lives in ingest.py)
-  ingest_reprice.py — the reprice pass: recomputes cost_usd and
-                    records.long_context in place, no R2 fetch
-                    (SV-REPRICE)
+  ingest_reprice.py — the reprice pass: recomputes cost_usd,
+                    records.long_context and the stored meter factors in
+                    place, no R2 fetch (SV-REPRICE)
   ingest_orphans.py — orphan sweeps: file rows whose R2 key is gone,
                     unreferenced projects
   ingest_scan.py  — the ingest's listing scan: transcripts paired with
@@ -663,9 +663,10 @@ src/              — served at /src/* (in-browser Babel)
                     through; the Claude-path meter decision
                     (longContextFlagFor)
   pricing.json    — every rate table (SV-RATE-DATA)
-  parser-lanes.js — browser lane sniff + shared helpers + the Kimi
-                    parsers + window.LONG_CONTEXT_* +
-                    longContextThresholdFor
+  parser-lanes.js — browser lane sniff + shared helpers + the lane
+                    entry dispatching each format to parser-codex.js
+                    or parser-kimi.js + window.LONG_CONTEXT_* +
+                    longContextThresholdFor + longContextFactorsFor
                     (SV-PARSER-SPEC lockstep)
   ctx-input.js    — window.usageCtxInput, moved out of parser.js (the
                     browser half of backend/ctx_input.py)

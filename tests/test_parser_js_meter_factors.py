@@ -7,60 +7,58 @@ import shutil
 import pytest
 
 from backend import parse, pricing
+from tests.pricing_data_loader_helpers import _node_load
+from tests.refresh_fixture_builders import seed_doc
+from tests.test_long_context_meters import _claude_line
 from tests.test_parser_js_lanes import (
-    APP_JSX, CODEX_JS, CTX_INPUT_JS, LANES_JS, LOADER_JS, PARSER_JS, RATES_JS,
+    APP_JSX, CODEX_JS, CTX_INPUT_JS, LANES_JS, PARSER_JS, RATES_JS,
     TOKEN_BREAKDOWN_JS, _long_context_blob,
 )
 from tests.node_run import run_node
 from tests.test_breakdown_exact_rate import _node
 
-# Synthetic rates and bands (SV-TEST-DATA). The blob's 300k prompt is
-# 5k fresh, a 5k cache write and 290k read, with 2k output.
+# Synthetic rates and bands (SV-TEST-DATA); the second band's components
+# each differ from its input factor.
+MODEL_KEY = "gpt-5-6-sol"
 RATES = {"fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0, "read": 0.7, "output": 35.0}
-BAND_FACTORS = ({"input_mult": 6.0, "output_mult": 3.0}, {"output_mult": 4.0}, {"input_mult": 8.0})
+BAND_FACTORS = ({"input_mult": 6.0, "output_mult": 3.0},
+                {"output_mult": 4.0, "create_5m_mult": 2.5, "create_1h_mult": 4.5, "read_mult": 5.5}, {"input_mult": 8.0})
+IN, OUT = pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT
+# Each 300k record as (path, blob, (fresh, 5m write, 1h and unsplit write, read, output)).
+RECORDS = {"codex": ("codex/per_model_meter.jsonl", _long_context_blob(None, 5_000), (5_000, 0, 5_000, 290_000, 2_000)),
+           "claude": ("k/sess-1/sess-1.jsonl", _claude_line("gpt-5.6-sol", 5_000, 4_000, 15_000, 280_000, 6_000), (5_000, 4_000, 11_000, 280_000, 500))}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+@pytest.mark.parametrize("record", sorted(RECORDS))
 @pytest.mark.parametrize("thresholds,factors", [
     ((300_000, 400_000, 500_000), None),
-    ((299_999, 300_000, 400_000), (6.0, 3.0)),
-    ((200_000, 299_999, 300_000), (pricing.LONG_CONTEXT_INPUT_MULT, 4.0)),
-    ((100_000, 200_000, 299_999), (8.0, pricing.LONG_CONTEXT_OUTPUT_MULT)),
+    ((299_999, 300_000, 400_000), (6.0, 6.0, 6.0, 6.0, 3.0)),
+    ((200_000, 299_999, 300_000), (IN, 2.5, 4.5, 5.5, 4.0)),
+    ((100_000, 200_000, 299_999), (8.0, 8.0, 8.0, 8.0, OUT)),
 ], ids=["at-lowest", "at-second", "at-third", "above-all"])
-def test_meter_bands_match_backend_and_every_browser_site(  # live document: the backend side prices on the live tables
-        monkeypatch, thresholds, factors):
-    model_key = "gpt-5-6-sol"
-    meter = [{"threshold": threshold, **band} for threshold, band in zip(thresholds, BAND_FACTORS)]
-    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, model_key: RATES})
-    monkeypatch.setattr(
-        pricing, "DATED_RATES",
-        {key: value for key, value in pricing.DATED_RATES.items()
-         if key != model_key})
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({*pricing.LONG_CONTEXT_MODELS, model_key}))
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {**pricing.LONG_CONTEXT_METERS, model_key: meter})
-    backend = parse.parse_file("codex/per_model_meter.jsonl", _long_context_blob(None, 5_000))["records"][0]
-    in_mult, out_mult = factors or (1.0, 1.0)
-    assert (backend["long_context"], backend["cost_usd"]) == (
-        factors is not None, pytest.approx((
-            5_000 * (7.0 + 14.0) * in_mult + 290_000 * 0.7 * in_mult
-            + 2_000 * 35.0 * out_mult) / 1e6, abs=1e-6))
+def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path, thresholds, factors, record):
+    doc = seed_doc(models={MODEL_KEY: [{"from": None, **RATES}]})
+    doc["long_context_meters"] = [{"threshold": threshold, "models": [{MODEL_KEY: band}]} for threshold, band in zip(thresholds, BAND_FACTORS)]
+    for table in pricing.load_tables(doc).items():
+        monkeypatch.setattr(pricing, *table)
+    assert _node_load(tmp_path, doc) is None
+    path, blob, tokens = RECORDS[record]
+    backend = parse.parse_file(path, blob)["records"][0]
+    assert (backend["long_context"], backend["cost_usd"]) == (factors is not None, pytest.approx(sum(
+        count * rate * factor for count, rate, factor in zip(tokens, RATES.values(), factors or (1.0,) * 5)) / 1e6, abs=1e-6))
 
     script = f"""
       global.window = {{shortModelName: m => m, dashboardCol: {{inputTokens: '#1',
         outputTokens: '#2', cacheCreateTokens: '#3', cacheReadTokens: '#4'}}}};
       require({str(LANES_JS)!r});
       require({str(CODEX_JS)!r});
-      require({str(LOADER_JS)!r});
-      window.modelRates[{json.dumps(model_key)}] = {{
-        fresh: 7.0, c5: 8.75, c1h: 14.0, read: 0.7, out: 35.0 }};
-      delete window.datedRates[{json.dumps(model_key)}];
-      window.longContextModels = [{json.dumps(model_key)}];
-      window.longContextMeters = {{{json.dumps(model_key)}: {json.dumps(meter)}}};
+      require({str(tmp_path / "pricing-loader.js")!r});
       require({str(RATES_JS)!r});
       require({str(PARSER_JS)!r});
       require({str(TOKEN_BREAKDOWN_JS)!r});
       require({str(CTX_INPUT_JS)!r});
-      const text = {json.dumps(_long_context_blob(None, 5_000).decode())};
+      const text = {json.dumps(blob.decode())};
       const tx = window.parseTranscript(text);
       const {{ events, meta }} = tx;
       const record = meta.find(m => m.type === 'assistant_usage');
@@ -71,7 +69,8 @@ def test_meter_bands_match_backend_and_every_browser_site(  # live document: the
         output_tokens: usage.output_tokens,
         cache_create: usage.cache_creation_input_tokens,
         cache_read: usage.cache_read_input_tokens,
-        ephemeral_5m: 0, ephemeral_1h: 0,
+        ephemeral_5m: usage.cache_creation?.ephemeral_5m_input_tokens || 0,
+        ephemeral_1h: usage.cache_creation?.ephemeral_1h_input_tokens || 0,
         long_context: record.long_context,
       }};
       const source = require('fs').readFileSync({str(APP_JSX)!r}, 'utf8');
@@ -97,13 +96,18 @@ def test_meter_bands_match_backend_and_every_browser_site(  # live document: the
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_hourly_rows_price_at_their_stored_pair():
-    """An hourly row sums records, so it prices at its stored pair (none: the
-    global defaults), never at a band its summed prompt would pick."""
-    rows = [(250_000, 2.0, 1.0), (900_000, 5.0, 2.0), (300_000, None, None)]
+def test_hourly_rows_price_at_their_stored_factors():
+    """An hourly row sums records, so it prices at its stored factors (no
+    pair: the global defaults), never at a band its summed prompt would pick;
+    a cache write or read without its own stored factor takes the input one."""
+    rows = [(250_000, 2.5, 1.0, (None,) * 3), (900_000, 5.0, 2.0, (6.0, 7.0, 8.0)),
+            (300_000, None, None, (None,) * 3), (400_000, 3.0, 1.5, (None, 4.0, None))]
     hourly = [{"hour": "2026-06-14T12:00:00+00:00", "model": "gpt-5-6-sol", "long_context": True,
                "input_tokens": fresh, "output_tokens": 1_000, "long_context_input_mult": in_mult,
-               "long_context_output_mult": out_mult} for fresh, in_mult, out_mult in rows]
+               "cache_5m_tokens": 3_000, "cache_1h_tokens": 4_000, "cache_unsplit_tokens": 5_000, "cache_read_tokens": 6_000,
+               "long_context_output_mult": out_mult, **{f"long_context_{name}_mult": factor for name, factor in zip(
+                   ("create_5m", "create_1h", "read"), components) if factor is not None}}
+              for fresh, in_mult, out_mult, components in rows]
     got = _node(f"""
       window.modelRates['gpt-5-6-sol'] = {{fresh: 7, c5: 8.75, c1h: 14, read: 0.7, out: 35}}; delete window.datedRates['gpt-5-6-sol'];
       window.longContextMeters = {{'gpt-5-6-sol': [{{threshold: 100000, input_mult: 9}}]}};
@@ -111,6 +115,6 @@ def test_hourly_rows_price_at_their_stored_pair():
       console.log(JSON.stringify(window.computeTokenBreakdown(shaped.events).costTotal));
     """)
     assert got == pytest.approx(sum(
-        fresh * 7.0 * (in_mult or pricing.LONG_CONTEXT_INPUT_MULT)
-        + 1_000 * 35.0 * (out_mult or pricing.LONG_CONTEXT_OUTPUT_MULT)
-        for fresh, in_mult, out_mult in rows) / 1e6)
+        fresh * 7.0 * (in_mult or IN) + 3_000 * 8.75 * (c5 or in_mult or IN) + (4_000 + 5_000) * 14.0 * (c1h or in_mult or IN)
+        + 6_000 * 0.7 * (read or in_mult or IN) + 1_000 * 35.0 * (out_mult or OUT)
+        for fresh, in_mult, out_mult, (c5, c1h, read) in rows) / 1e6)

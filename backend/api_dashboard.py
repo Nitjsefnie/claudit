@@ -49,6 +49,9 @@ def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
                  u.first_ts, u.last_ts, dm.value AS model, u.long_context,
                  NULLIF(u.long_context_input_mult, 0) AS long_context_input_mult,
                  NULLIF(u.long_context_output_mult, 0) AS long_context_output_mult,
+                 NULLIF(u.long_context_create_5m_mult, 0) AS long_context_create_5m_mult,
+                 NULLIF(u.long_context_create_1h_mult, 0) AS long_context_create_1h_mult,
+                 NULLIF(u.long_context_read_mult, 0) AS long_context_read_mult,
                  dp.value AS provider, u.requests, u.fresh_tokens,
                  u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens,
                  u.eph5_tokens, u.eph1h_tokens, u.thinking_tokens, u.cost_usd
@@ -61,6 +64,8 @@ def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
                  r.ts AS hour, r.ts AS first_ts, r.ts AS last_ts,
                  dm.value AS model, COALESCE(rp.long_context, FALSE) AS long_context,
                  rp.long_context_input_mult, rp.long_context_output_mult,
+                 rp.long_context_create_5m_mult, rp.long_context_create_1h_mult,
+                 rp.long_context_read_mult,
                  COALESCE(dp.value, '') AS provider, 1::bigint AS requests,
                  r.fresh_tokens, r.output_tokens, r.cache_creation_tokens,
                  r.cache_read_tokens, r.eph5_tokens, r.eph1h_tokens,

@@ -83,9 +83,9 @@ function txToDashData(tx) {
       const unsplit = Math.max(0, cc - eph5 - eph1h);
       // Match pricing.compute_cost's per-model factors; lane meta records
       // carry the flag and the inspector must match stored cost.
-      const [lcIn, lcOut] = u.long_context
-        ? window.longContextFactorsFor(u.model, inp + cc + cr) : [1.0, 1.0];
-      const cost = (inp * r.fresh * lcIn + out * r.out * lcOut + eph5 * r.c5 * lcIn + (eph1h + unsplit) * r.c1h * lcIn + cr * r.read * lcIn) / 1_000_000 + (u.web_search_requests || 0) * (r.search || 0);
+      const [lcIn, lc5m, lc1h, lcRead, lcOut] = u.long_context
+        ? window.longContextFactorsFor(u.model, inp + cc + cr) : [1.0, 1.0, 1.0, 1.0, 1.0];
+      const cost = (inp * r.fresh * lcIn + out * r.out * lcOut + eph5 * r.c5 * lc5m + (eph1h + unsplit) * r.c1h * lc1h + cr * r.read * lcRead) / 1_000_000 + (u.web_search_requests || 0) * (r.search || 0);
       events.push({
         ts: t,
         session_id: sid,
@@ -130,6 +130,14 @@ function backendAggregateRange(events, bucketS) {
   return { start: first, end: last + 1 };
 }
 
+// Stored factors: an absent cache one is the input factor, an absent
+// pair the global defaults (as the fold reads a legacy row).
+function hourlyLcFactors(h) {
+  const lcIn = h.long_context_input_mult ?? window.LONG_CONTEXT_INPUT_MULT;
+  return [lcIn, h.long_context_create_5m_mult ?? lcIn, h.long_context_create_1h_mult ?? lcIn,
+    h.long_context_read_mult ?? lcIn, h.long_context_output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT];
+}
+
 function backendDashToShape(b) {
   // Canonicalize backend snapshot ids with a -YYYYMMDD suffix to bare
   // model names ONCE here, so every downstream
@@ -156,11 +164,8 @@ function backendDashToShape(b) {
     cache_read: h.cache_read_tokens || 0,
     ephemeral_5m: h.cache_5m_tokens || 0,
     ephemeral_1h: h.cache_1h_tokens || 0,
-    // The hourly grain carries the meter flag and its records' stored
-    // pair (none: the global defaults, as the fold reads a legacy row).
     long_context: !!h.long_context,
-    lc_factors: h.long_context ? [h.long_context_input_mult ?? window.LONG_CONTEXT_INPUT_MULT,
-      h.long_context_output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT] : null,
+    lc_factors: h.long_context ? hourlyLcFactors(h) : null,
     provider: h.provider || null,
     cost_usd: h.cost_usd || 0,
     lines_added: h.lines_added || 0,
