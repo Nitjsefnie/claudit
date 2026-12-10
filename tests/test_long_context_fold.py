@@ -44,10 +44,8 @@ _BLOB = b"".join(
          "payload": {"model": "gpt-5.6-sol"}},
         {"timestamp": "2026-06-14T12:00:03.000Z", "type": "event_msg",
          "payload": {"type": "token_count",
-                     "info": {"total_token_usage": _USAGE,
-                              "last_token_usage": _USAGE}}},
-    ]
-)
+                     "info": {"total_token_usage": _USAGE, "last_token_usage": _USAGE}}},
+    ])
 _SEARCH_MODEL = "gpt-5.6-sol"
 _SEARCH_HOST = "SearchHost"
 _OLD_SEARCH_RATE = 0.0137
@@ -102,13 +100,11 @@ def _seed_search_records(records: tuple[_SearchRecord, ...]) -> None:
                 "output_tokens, eph5_tokens, eph1h_tokens, "
                 "web_search_requests, provider_id) "
                 "VALUES (%s, %s, %s, %s, %s, 0, 0, 0, 0, 0, %s, %s)",
-                (fid, line_num, record.ts, mid,
-                 record.fresh_tokens, record.searches, provid),
+                (fid, line_num, record.ts, mid, record.fresh_tokens, record.searches, provid),
             )
             c.execute(
                 "INSERT INTO records_price (file_id, line_num, cost_usd, "
-                "pricing_version_id) VALUES (%s, %s, %s, %s)",
-                (fid, line_num, record.cost, vid),
+                "pricing_version_id) VALUES (%s, %s, %s, %s)", (fid, line_num, record.cost, vid),
             )
         c.commit()
 
@@ -160,8 +156,7 @@ def test_ingest_persists_the_long_context_flag(codex_app):
     assert (row[1], row[2]) == (factors.fresh, factors.output)
     assert rollup_row[0] is True, (
         "the rollup grain must carry the flag or the hourly breakdown "
-        "cannot price it"
-    )
+        "cannot price it")
 
 
 def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
@@ -184,21 +179,17 @@ def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
     # Read expected rates at the record's own timestamp, as the fold does.
     rates = pricing.rate_for("gpt-5.6-sol", _BLOB_TS)
     assert buckets["fresh"] == pytest.approx(
-        10_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000,
-        abs=1e-4,
+        10_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4,
     )
     assert buckets["read"] == pytest.approx(
-        290_000 * rates["read"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000,
-        abs=1e-4,
+        290_000 * rates["read"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4,
     )
     assert buckets["output"] == pytest.approx(
-        2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000,
-        abs=1e-4,
+        2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000, abs=1e-4,
     )
 
 
-def test_cache_fold_uses_stored_total_for_zero_token_search_rows(
-        codex_app, monkeypatch):
+def test_cache_fold_uses_stored_total_for_zero_token_search_rows(codex_app, monkeypatch):
     _install_search_rate_tables(monkeypatch, _ZERO_TOKEN_RATES)
     _seed_search_records((
         _SearchRecord(_SEARCH_CUTOVER - timedelta(seconds=1), 0.0274, 2),
@@ -211,15 +202,13 @@ def test_cache_fold_uses_stored_total_for_zero_token_search_rows(
     assert sum(session_total["cost_buckets"].values()) == pytest.approx(0.1624)
 
 
-def test_cache_fold_places_token_and_search_cost_in_each_rate_epoch(
-        codex_app, monkeypatch):
+def test_cache_fold_places_token_and_search_cost_in_each_rate_epoch(codex_app, monkeypatch):
     """The real SQL epoch grouping must price both nonzero token and search
     components at their own dated rates."""
     # sv-test-data: synthetic fresh/search rates and independently calculated totals.
     _install_search_rate_tables(monkeypatch, _FRESH_TOKEN_RATES)
     _seed_search_records((
-        _SearchRecord(_SEARCH_CUTOVER - timedelta(seconds=1), 2.0274, 2,
-                      fresh_tokens=1_000_000),
+        _SearchRecord(_SEARCH_CUTOVER - timedelta(seconds=1), 2.0274, 2, fresh_tokens=1_000_000),
         _SearchRecord(_SEARCH_CUTOVER, 4.135, 3, fresh_tokens=2_000_000),
     ))
 
@@ -238,8 +227,7 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
         file_key, line_num = c.execute(
             "SELECT f.file_key, r.line_num FROM records r "
             "JOIN files f ON f.file_id = r.file_id "
-            "ORDER BY f.file_key, r.line_num"
-        ).fetchone() or (None, None)
+            "ORDER BY f.file_key, r.line_num").fetchone() or (None, None)
         assert file_key is not None and line_num is not None
         mid = dims_seed.dim_id(c, "dim_model", model)
         vid = dims_seed.dim_id(c, "dim_pricing_version", "0")
@@ -252,8 +240,7 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "provider_id = NULL "
             "FROM files f "
             "WHERE r.file_id = f.file_id AND f.file_key = %s "
-            "  AND r.line_num = %s",
-            (mid, _BLOB_TS, 1_000_000, 1_000_000, file_key, line_num),
+            "  AND r.line_num = %s", (mid, _BLOB_TS, 1_000_000, 1_000_000, file_key, line_num),
         )
         c.execute(
             "UPDATE records_price rp SET cost_usd = %s, long_context = TRUE, "
@@ -261,8 +248,7 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "long_context_input_mult = 5.0, long_context_output_mult = 5.0 "
             "FROM records r JOIN files f ON f.file_id = r.file_id "
             "WHERE rp.file_id = r.file_id AND rp.line_num = r.line_num "
-            "  AND f.file_key = %s AND r.line_num = %s",
-            (63.5, vid, fpid, file_key, line_num),
+            "  AND f.file_key = %s AND r.line_num = %s", (63.5, vid, fpid, file_key, line_num),
         )
         c.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, "
@@ -274,14 +260,12 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "INSERT INTO records_price (file_id, line_num, cost_usd, "
             "long_context, pricing_version_id, rate_fingerprint_id, "
             "long_context_input_mult, long_context_output_mult) "
-            "VALUES (%s, %s, 63.5, TRUE, %s, %s, 5.0, 5.0)",
-            (fid, line_num + 1, vid, fpid),
+            "VALUES (%s, %s, 63.5, TRUE, %s, %s, 5.0, 5.0)", (fid, line_num + 1, vid, fpid),
         )
         c.commit()
 
 
-def test_mixed_stored_factor_pairs_decompose_stored_total(
-        codex_app, monkeypatch):
+def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch):
     """A committed partial reprice leaves old and new meter pairs together.
 
     The two synthetic records share model, provider, rate epoch, and flag.

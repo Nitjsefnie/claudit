@@ -38,12 +38,10 @@ def test_null_timestamp_provider_fold_uses_provider_list_price(monkeypatch):
     """A null timestamp uses the provider row's default on both sides."""
     model, host = "claude-sonnet-99", "SyntheticHost"
     model_rates = {
-        "fresh": 0.40, "create_5m": 0.50, "create_1h": 0.80,
-        "read": 0.04, "output": 2.00,
+        "fresh": 0.40, "create_5m": 0.50, "create_1h": 0.80, "read": 0.04, "output": 2.00,
     }
     provider_rates = {
-        "fresh": 8.25, "create_5m": 10.00, "create_1h": 16.50,
-        "read": 0.825, "output": 41.25,
+        "fresh": 8.25, "create_5m": 10.00, "create_1h": 16.50, "read": 0.825, "output": 41.25,
     }
     synthetic_boundary = datetime(2032, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [synthetic_boundary])
@@ -66,8 +64,7 @@ def test_null_timestamp_provider_fold_uses_provider_list_price(monkeypatch):
     assert stored == provider_rates["fresh"]
     row = (model, host, -1, False, 1, 1_000_000, 0, 0, 0, 0, 0, 0, stored)
 
-    folded = fold_per_model_provider(
-        [row], pair_bounds={(model, host): []})[0]
+    folded = fold_per_model_provider([row], pair_bounds={(model, host): []})[0]
     bucket_total = sum(folded["cost_buckets"].values())
     assert folded["cost_total"] == pytest.approx(stored)
     assert bucket_total == pytest.approx(stored)
@@ -202,10 +199,8 @@ def test_an_undeclared_ttl_lands_in_the_1h_bucket(synthetic_dated_rate):
         w.model, fresh=0, output=0, eph5=0, eph1h=0,
         unsplit_create=1_000_000, read=0, ts=ts,
     )
-    rows = [_row(w.model, 0,
-                 tokens=_Tokens(cache_create=1_000_000), cost=stored)]
-    m = fold_per_model(
-        rows, pair_bounds={(w.model, ""): [w.cutover]})[0]
+    rows = [_row(w.model, 0, tokens=_Tokens(cache_create=1_000_000), cost=stored)]
+    m = fold_per_model(rows, pair_bounds={(w.model, ""): [w.cutover]})[0]
     assert m["cost_buckets"]["create_1h"] == pytest.approx(
         round(w.before["create_1h"], 4), abs=1e-4 + 1e-12)
     assert m["cost_buckets"]["create_5m"] == pytest.approx(0.0)
@@ -246,11 +241,9 @@ def test_long_context_buckets_reconcile_with_the_stored_total(synthetic_dated_ra
     # is 6 * 5e-5 = 3e-4.
     assert abs(sum(m["cost_buckets"].values()) - m["cost_total"]) <= 3e-4
     assert m["cost_buckets"]["fresh"] == pytest.approx(
-        round(300_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, 4),
-        abs=1e-6)
+        round(300_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, 4), abs=1e-6)
     assert m["cost_buckets"]["output"] == pytest.approx(
-        round(2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000, 4),
-        abs=1e-6)
+        round(2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000, 4), abs=1e-6)
 
 
 def test_per_model_meter_factors_keep_buckets_reconciled(monkeypatch):
@@ -258,11 +251,9 @@ def test_per_model_meter_factors_keep_buckets_reconciled(monkeypatch):
     global factors would make these buckets diverge from the stored total."""
     model = "synthetic-meter-878"
     rates = {
-        "fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0,
-        "read": 0.7, "output": 35.0,
+        "fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0, "read": 0.7, "output": 35.0,
     }
-    meter = {"threshold": 100_000, "input_mult": 5.0,
-             "output_mult": 5.0}
+    meter = {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0}
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: [meter]})
@@ -313,8 +304,7 @@ def test_long_context_and_flat_rows_of_one_model_fold_into_one_entry(
     m = out[0]
     assert m["turns"] == 2
     assert m["fresh"] == 400_000
-    assert m["cost_total"] == pytest.approx(
-        round(stored_lc + stored_flat, 4), abs=1e-6)
+    assert m["cost_total"] == pytest.approx(round(stored_lc + stored_flat, 4), abs=1e-6)
     # Five rounded buckets against the rounded total: the safe-for-any-
     # data bound on their disagreement is 6 * 5e-5 = 3e-4.
     assert abs(sum(m["cost_buckets"].values()) - m["cost_total"]) <= 3e-4
