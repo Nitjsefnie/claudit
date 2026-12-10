@@ -15,6 +15,9 @@ from tests.vendor_rate_refresh_helpers import STAMP
 
 @pytest.mark.parametrize(("base_rates", "band", "factors"), [
     pytest.param({}, {}, {}, id="representable"),
+    pytest.param({"read": 0.07}, {"read": 0.35}, {}, id="representable-inexact"),
+    pytest.param({"read": 0.07}, {"read": 0.35000000003}, {}, id="representable-at-ten-decimals"),
+    pytest.param({"fresh": 3.0, "read": 3.0, "write": None, "write_1h": None}, {"fresh": 10.0, "read": 10.0, "write": None, "write_1h": None}, {"input_mult": 3.3333333333}, id="factor-equals-input"),
     pytest.param({}, {"read": 0.7}, {"read_mult": 7.0}, id="read"),
     pytest.param({}, {"write": 8.75}, {"create_5m_mult": 7.0}, id="5m-write"),
     pytest.param({}, {"write_1h": 16.0}, {"create_1h_mult": 8.0}, id="1h-write"),
@@ -24,8 +27,8 @@ from tests.vendor_rate_refresh_helpers import STAMP
 ])
 def test_each_listed_cache_price_off_the_input_factor_folds_as_its_own_factor(base_rates, band, factors):
     """Factors come from the effective rates: an unlisted 1h write is the band's 5m write."""
-    listed = _price(5.0, 25.0, **{"read": 0.5, "write": 6.25, "write_1h": 10.0, **band}, min_prompt_tokens=100_000)
-    base = _price(1.0, 5.0, **{"read": 0.1, "write": 1.25, "write_1h": 2.0, **base_rates}, overrides=[listed])
+    listed = _price(**{"fresh": 5.0, "output": 25.0, "read": 0.5, "write": 6.25, "write_1h": 10.0, **band}, min_prompt_tokens=100_000)
+    base = _price(**{"fresh": 1.0, "output": 5.0, "read": 0.1, "write": 1.25, "write_1h": 2.0, **base_rates}, overrides=[listed])
     doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", base))})
     assert not out.refusals and not out.notices
     assert _meter_for(doc, GPT_KEY) == {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0, **factors}
