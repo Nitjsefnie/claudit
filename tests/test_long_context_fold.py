@@ -100,11 +100,13 @@ def _seed_search_records(records: tuple[_SearchRecord, ...]) -> None:
                 "output_tokens, eph5_tokens, eph1h_tokens, "
                 "web_search_requests, provider_id) "
                 "VALUES (%s, %s, %s, %s, %s, 0, 0, 0, 0, 0, %s, %s)",
-                (fid, line_num, record.ts, mid, record.fresh_tokens, record.searches, provid),
+                (fid, line_num, record.ts, mid,
+                 record.fresh_tokens, record.searches, provid),
             )
             c.execute(
                 "INSERT INTO records_price (file_id, line_num, cost_usd, "
-                "pricing_version_id) VALUES (%s, %s, %s, %s)", (fid, line_num, record.cost, vid),
+                "pricing_version_id) VALUES (%s, %s, %s, %s)",
+                (fid, line_num, record.cost, vid),
             )
         c.commit()
 
@@ -240,7 +242,8 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "provider_id = NULL "
             "FROM files f "
             "WHERE r.file_id = f.file_id AND f.file_key = %s "
-            "  AND r.line_num = %s", (mid, _BLOB_TS, 1_000_000, 1_000_000, file_key, line_num),
+            "  AND r.line_num = %s",
+            (mid, _BLOB_TS, 1_000_000, 1_000_000, file_key, line_num),
         )
         c.execute(
             "UPDATE records_price rp SET cost_usd = %s, long_context = TRUE, "
@@ -248,7 +251,8 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "long_context_input_mult = 5.0, long_context_output_mult = 5.0 "
             "FROM records r JOIN files f ON f.file_id = r.file_id "
             "WHERE rp.file_id = r.file_id AND rp.line_num = r.line_num "
-            "  AND f.file_key = %s AND r.line_num = %s", (83.5, vid, fpid, file_key, line_num),
+            "  AND f.file_key = %s AND r.line_num = %s",
+            (83.5, vid, fpid, file_key, line_num),
         )
         c.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, "
@@ -260,7 +264,8 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "INSERT INTO records_price (file_id, line_num, cost_usd, "
             "long_context, pricing_version_id, rate_fingerprint_id, "
             "long_context_input_mult, long_context_output_mult) "
-            "VALUES (%s, %s, 83.5, TRUE, %s, %s, 5.0, 5.0)", (fid, line_num + 1, vid, fpid),
+            "VALUES (%s, %s, 83.5, TRUE, %s, %s, 5.0, 5.0)",
+            (fid, line_num + 1, vid, fpid),
         )
         c.commit()
 
