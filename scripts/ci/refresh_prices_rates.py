@@ -67,6 +67,8 @@ def _cache_factors(base: dict, band_rates: dict, band: dict, input_mult: float, 
         if base_rate == 0:
             raise Untracked(f"{where}: cache {label} factor cannot be inferred from a zero base rate: {rates}")
         factor = round(band_rate / base_rate, 10)
+        if factor == input_mult:  # only the ten-decimal product missed; the input factor already prices it
+            continue
         if not math.isfinite(factor) or factor <= 0:
             raise Untracked(f"{where}: cache {label} factor is not positive and finite: {rates}")
         factors[name] = factor
