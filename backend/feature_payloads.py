@@ -10,6 +10,8 @@ TOKEN_CONSUMERS = (
     "usage_timeseries", "model_comparison", "token_breakdown", "summary", "burn_rate",
 )
 HOURLY_CONSUMERS = TOKEN_CONSUMERS + ("cache_ttl", "thinking_output", "line_churn")
+# A long-context hourly row's stored cache factors; absent: its input factor.
+HOURLY_CACHE_FACTORS = ("long_context_create_5m_mult", "long_context_create_1h_mult", "long_context_read_mult")
 SUMMARY_FIELDS = (
     "total_sessions", "main_w_usage", "main_empty", "subagent_files",
     "subagent_only_sessions", "total_prompts", "total_turns",
@@ -33,8 +35,8 @@ def _hourly_fields(config: Config) -> set[str]:
     fields = {"hour", "model"}
     if any(on[key] for key in TOKEN_CONSUMERS):
         fields.update(("input_tokens", "output_tokens", "cache_5m_tokens",
-                       "cache_1h_tokens", "cache_read_tokens", "provider", "long_context",
-                       "long_context_input_mult", "long_context_output_mult"))
+                       "cache_1h_tokens", "cache_unsplit_tokens", "cache_read_tokens", "provider", "long_context",
+                       "long_context_input_mult", "long_context_output_mult", *HOURLY_CACHE_FACTORS))
     elif on["cache_ttl"]:
         fields.update(("cache_5m_tokens", "cache_1h_tokens"))
     if any(on[key] for key in ("usage_timeseries", "model_comparison", "summary")):

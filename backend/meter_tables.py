@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import math
 
+# A cache factor defaults to its band's input factor.
+METER_FACTORS = ("input_mult", "output_mult", "create_5m_mult",
+                 "create_1h_mult", "read_mult")
+
 
 def _long_context_meters(doc: dict) -> dict[str, list[dict]]:
     """Validate grouped meter data and fold it to key -> ascending bands."""
@@ -84,7 +88,7 @@ def _meter_entry(entry: object, where: str) -> tuple[str, dict]:
         if not isinstance(factors, dict):
             raise ValueError(
                 f"long_context_meters: {key!r} multipliers are not an object")
-        unknown = set(factors) - {"input_mult", "output_mult"}
+        unknown = set(factors) - set(METER_FACTORS)
         if unknown:
             raise ValueError(
                 f"long_context_meters: {key!r} unknown field "
@@ -111,7 +115,7 @@ def _validate_meter_key(key: str, in_group: set[str], models: dict,
 def _meter(key: str, threshold: int, factors: dict) -> dict:
     """Build one band after checking any non-default multipliers."""
     meter: dict[str, int | float] = {"threshold": threshold}
-    for field in ("input_mult", "output_mult"):
+    for field in METER_FACTORS:
         if field not in factors:
             continue
         multiplier = factors[field]

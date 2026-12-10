@@ -6,10 +6,10 @@
 # and pinning it separately is how the two end up in conflict. Its version
 # is whatever pip resolves under fastapi's `starlette>=0.46.0` floor, so it
 # moves with time; nothing here records a snapshot of it.
-fastapi==0.165.0
+fastapi==0.165.2
 uvicorn[standard]==0.55.0
 psycopg[pool,binary]==3.3.9
-boto3==1.44.13
+boto3==1.44.19
 orjson==3.13.0
 apscheduler==3.11.3
 # Not imported anywhere; FastAPI needs it to parse the login form

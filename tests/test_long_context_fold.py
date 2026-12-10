@@ -44,10 +44,8 @@ _BLOB = b"".join(
          "payload": {"model": "gpt-5.6-sol"}},
         {"timestamp": "2026-06-14T12:00:03.000Z", "type": "event_msg",
          "payload": {"type": "token_count",
-                     "info": {"total_token_usage": _USAGE,
-                              "last_token_usage": _USAGE}}},
-    ]
-)
+                     "info": {"total_token_usage": _USAGE, "last_token_usage": _USAGE}}},
+    ])
 _SEARCH_MODEL = "gpt-5.6-sol"
 _SEARCH_HOST = "SearchHost"
 _OLD_SEARCH_RATE = 0.0137
@@ -156,11 +154,11 @@ def test_ingest_persists_the_long_context_flag(codex_app):
         rollup_row = c.execute("SELECT long_context FROM usage_rollup").fetchone()
     assert row is not None and rollup_row is not None
     assert row[0] is True
-    assert (row[1], row[2]) == pricing.long_context_factors("gpt-5.6-sol", 300_000)
+    factors = pricing.long_context_factors("gpt-5.6-sol", 300_000)
+    assert (row[1], row[2]) == (factors.fresh, factors.output)
     assert rollup_row[0] is True, (
         "the rollup grain must carry the flag or the hourly breakdown "
-        "cannot price it"
-    )
+        "cannot price it")
 
 
 def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
@@ -183,21 +181,17 @@ def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
     # Read expected rates at the record's own timestamp, as the fold does.
     rates = pricing.rate_for("gpt-5.6-sol", _BLOB_TS)
     assert buckets["fresh"] == pytest.approx(
-        10_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000,
-        abs=1e-4,
+        10_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4,
     )
     assert buckets["read"] == pytest.approx(
-        290_000 * rates["read"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000,
-        abs=1e-4,
+        290_000 * rates["read"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4,
     )
     assert buckets["output"] == pytest.approx(
-        2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000,
-        abs=1e-4,
+        2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000, abs=1e-4,
     )
 
 
-def test_cache_fold_uses_stored_total_for_zero_token_search_rows(
-        codex_app, monkeypatch):
+def test_cache_fold_uses_stored_total_for_zero_token_search_rows(codex_app, monkeypatch):
     _install_search_rate_tables(monkeypatch, _ZERO_TOKEN_RATES)
     _seed_search_records((
         _SearchRecord(_SEARCH_CUTOVER - timedelta(seconds=1), 0.0274, 2),
@@ -210,15 +204,13 @@ def test_cache_fold_uses_stored_total_for_zero_token_search_rows(
     assert sum(session_total["cost_buckets"].values()) == pytest.approx(0.1624)
 
 
-def test_cache_fold_places_token_and_search_cost_in_each_rate_epoch(
-        codex_app, monkeypatch):
+def test_cache_fold_places_token_and_search_cost_in_each_rate_epoch(codex_app, monkeypatch):
     """The real SQL epoch grouping must price both nonzero token and search
     components at their own dated rates."""
     # sv-test-data: synthetic fresh/search rates and independently calculated totals.
     _install_search_rate_tables(monkeypatch, _FRESH_TOKEN_RATES)
     _seed_search_records((
-        _SearchRecord(_SEARCH_CUTOVER - timedelta(seconds=1), 2.0274, 2,
-                      fresh_tokens=1_000_000),
+        _SearchRecord(_SEARCH_CUTOVER - timedelta(seconds=1), 2.0274, 2, fresh_tokens=1_000_000),
         _SearchRecord(_SEARCH_CUTOVER, 4.135, 3, fresh_tokens=2_000_000),
     ))
 
@@ -237,8 +229,7 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
         file_key, line_num = c.execute(
             "SELECT f.file_key, r.line_num FROM records r "
             "JOIN files f ON f.file_id = r.file_id "
-            "ORDER BY f.file_key, r.line_num"
-        ).fetchone() or (None, None)
+            "ORDER BY f.file_key, r.line_num").fetchone() or (None, None)
         assert file_key is not None and line_num is not None
         mid = dims_seed.dim_id(c, "dim_model", model)
         vid = dims_seed.dim_id(c, "dim_pricing_version", "0")
@@ -246,8 +237,8 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
         fid = dims_seed.file_id(c, file_key)
         c.execute(
             "UPDATE records r SET model_id = %s, ts = %s, fresh_tokens = %s, "
-            "cache_creation_tokens = 0, cache_read_tokens = 0, "
-            "output_tokens = %s, eph5_tokens = 0, eph1h_tokens = 0, "
+            "cache_creation_tokens = 3000000, cache_read_tokens = 1000000, "
+            "output_tokens = %s, eph5_tokens = 1000000, eph1h_tokens = 1000000, "
             "provider_id = NULL "
             "FROM files f "
             "WHERE r.file_id = f.file_id AND f.file_key = %s "
@@ -261,32 +252,31 @@ def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
             "FROM records r JOIN files f ON f.file_id = r.file_id "
             "WHERE rp.file_id = r.file_id AND rp.line_num = r.line_num "
             "  AND f.file_key = %s AND r.line_num = %s",
-            (30.0, vid, fpid, file_key, line_num),
+            (83.5, vid, fpid, file_key, line_num),
         )
         c.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, "
-            "fresh_tokens, output_tokens) "
-            "VALUES (%s, %s, %s, %s, 1000000, 1000000)",
+            "fresh_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, eph5_tokens, eph1h_tokens) "
+            "VALUES (%s, %s, %s, %s, 1000000, 1000000, 3000000, 1000000, 1000000, 1000000)",
             (fid, line_num + 1, _BLOB_TS, mid),
         )
         c.execute(
             "INSERT INTO records_price (file_id, line_num, cost_usd, "
             "long_context, pricing_version_id, rate_fingerprint_id, "
             "long_context_input_mult, long_context_output_mult) "
-            "VALUES (%s, %s, 30.0, TRUE, %s, %s, 5.0, 5.0)",
+            "VALUES (%s, %s, 83.5, TRUE, %s, %s, 5.0, 5.0)",
             (fid, line_num + 1, vid, fpid),
         )
         c.commit()
 
 
-def test_mixed_stored_factor_pairs_decompose_stored_total(
-        codex_app, monkeypatch):
+def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch):
     """A committed partial reprice leaves old and new meter pairs together.
 
     The two synthetic records share model, provider, rate epoch, and flag.
-    Repricing one row's upper band (5, 5) -> (6, 5), then aborting before
-    the next batch, must leave per-record provenance for the /api/cache SQL
-    aggregation to split their stored total of 62 without drift.
+    Repricing one row's band to (6, 5) plus cache factors, then aborting
+    before the next batch, must leave per-record provenance for the
+    /api/cache aggregation to split their total of 208.9 without drift.
     """
     model = "synthetic-meter-reprice-878"
     rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 4.0}
@@ -301,7 +291,8 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
     _seed_meter_pair(model, old_fingerprint)
 
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {model: [lower, {
-        "threshold": 500_000, "input_mult": 6.0, "output_mult": 5.0}]})
+        "threshold": 500_000, "input_mult": 6.0, "output_mult": 5.0,
+        "create_5m_mult": 8.0, "create_1h_mult": 9.0, "read_mult": 7.0}]})
     rate_fingerprint.clear_fingerprint_cache()
     current_fingerprint = rate_fingerprint.pair_fingerprint(model, None)
     assert current_fingerprint != old_fingerprint, (
@@ -315,8 +306,8 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
 
     with db.viz_conn() as c:
         rows = c.execute(
-            "SELECT rp.cost_usd, rp.long_context_input_mult, "
-            "rp.long_context_output_mult, df.value, pv.value "
+            "SELECT rp.cost_usd, rp.long_context_input_mult, rp.long_context_output_mult, rp.long_context_create_5m_mult, "
+            "rp.long_context_create_1h_mult, rp.long_context_read_mult, df.value, pv.value "
             "FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num "
             "JOIN files f ON f.file_id = r.file_id "
             "LEFT JOIN dim_rate_fingerprint df "
@@ -327,16 +318,16 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
 
     body = codex_app.get("/api/cache?range=3650d").json()
     model_row = next(row for row in body["per_model"] if row["model"] == model)
-    assert model_row["cost_total"] == 62.0
+    assert model_row["cost_total"] == pytest.approx(208.9)
     assert "cost_buckets" not in model_row
     # The synthetic model is the sole one here, so the session total's
     # decomposition is its own.
     assert sum(body["session_total"]["cost_buckets"].values()) == \
-        pytest.approx(62.0)
-    assert [(float(cost), in_mult, out_mult) for cost, in_mult, out_mult,
-            _fingerprint, _version in rows] == [(32.0, 6.0, 5.0), (30.0, 5.0, 5.0)]
-    assert rows[0][3:] == (current_fingerprint, constants.PRICING_VERSION)
-    assert rows[1][3:] == (old_fingerprint, "0")
+        pytest.approx(208.9)
+    assert [(float(cost), *factors) for cost, *factors, _fingerprint, _version in rows] == [
+        (125.4, 6.0, 5.0, 8.0, 9.0, 7.0), (83.5, 5.0, 5.0, None, None, None)]
+    assert rows[0][6:] == (current_fingerprint, constants.PRICING_VERSION)
+    assert rows[1][6:] == (old_fingerprint, "0")
     ingest.rebuild_rollup()
     for span in ("3650d", "24h"):
         if span == "24h":
@@ -344,8 +335,8 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(
                 c.execute("UPDATE records SET ts = now()")
                 c.commit()
         hourly = codex_app.get(f"/api/dashboard?range={span}&fresh=1").json()["hourly"]
-        assert sorted((h["long_context_input_mult"], h["long_context_output_mult"],
-                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, 30.0), (6.0, 5.0, 32.0)]
+        assert sorted((*(h.get(f"long_context_{c}_mult") for c in ("input", "output", "create_5m", "create_1h", "read")),
+                       h["cost_usd"]) for h in hourly) == [(5.0, 5.0, None, None, None, 83.5), (6.0, 5.0, 8.0, 9.0, 7.0, 125.4)]
 
 
 def test_dashboard_hourly_rows_carry_the_flag(codex_app):

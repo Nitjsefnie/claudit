@@ -100,7 +100,7 @@ def test_cached_base_image_is_the_dockerfiles_from_reference():
     reference = base["env"]["CLAUDIT_BASE_IMAGE"]
     assert reference == froms[0][0]
     assert base["env"]["CLAUDIT_BASE_FALLBACK_IMAGE"] == (
-        "mirror.gcr.io/library/" + reference.rpartition("/library/")[2])
+        "public.ecr.aws/docker/library/" + reference.rpartition("/library/")[2])
     consumed = {ref for key in ("ref", "tag", "fallback-ref", "key")
                 for ref in output_references(cached[key], steps)}
     emitted = {(step["id"], name) for step in steps

@@ -49,6 +49,9 @@ def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
                  u.first_ts, u.last_ts, dm.value AS model, u.long_context,
                  NULLIF(u.long_context_input_mult, 0) AS long_context_input_mult,
                  NULLIF(u.long_context_output_mult, 0) AS long_context_output_mult,
+                 NULLIF(u.long_context_create_5m_mult, 0) AS long_context_create_5m_mult,
+                 NULLIF(u.long_context_create_1h_mult, 0) AS long_context_create_1h_mult,
+                 NULLIF(u.long_context_read_mult, 0) AS long_context_read_mult,
                  dp.value AS provider, u.requests, u.fresh_tokens,
                  u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens,
                  u.eph5_tokens, u.eph1h_tokens, u.thinking_tokens, u.cost_usd
@@ -61,6 +64,8 @@ def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
                  r.ts AS hour, r.ts AS first_ts, r.ts AS last_ts,
                  dm.value AS model, COALESCE(rp.long_context, FALSE) AS long_context,
                  rp.long_context_input_mult, rp.long_context_output_mult,
+                 rp.long_context_create_5m_mult, rp.long_context_create_1h_mult,
+                 rp.long_context_read_mult,
                  COALESCE(dp.value, '') AS provider, 1::bigint AS requests,
                  r.fresh_tokens, r.output_tokens, r.cache_creation_tokens,
                  r.cache_read_tokens, r.eph5_tokens, r.eph1h_tokens,
@@ -159,13 +164,10 @@ def _response_size_source(project: str | None, model: str | None,
 
 def _dashboard_sources(project: str | None, model: str | None,
                        since: datetime, bucket_s: int) -> dict:
-    proj_filter = ""
-    # `file_args` feeds the later per-FILE queries, which filter on
-    # f.r2_last_modified + project only — never on model. Keep it free of
-    # the model argument or every one of them mis-binds its placeholders.
+    # `file_args` feeds counted_files and the per-FILE timestamp tests:
+    # range + project only, never model, or their placeholders mis-bind.
     file_args: list[Any] = [since]
     if project:
-        proj_filter = "AND f.project_id = %s"
         file_args.append(project)
 
     roll_proj = "AND u.project_id = %s" if project else ""
@@ -185,7 +187,6 @@ def _dashboard_sources(project: str | None, model: str | None,
         "churn_src": churn["sql"],
         "churn_args": churn["args"],
         "churn_ts": churn["ts"],
-        "proj_filter": proj_filter,
         "file_args": file_args,
         **_response_size_source(project, model, since, bucket_s,
                                 bucket_s in LATENCY_BUCKETS),

@@ -10,22 +10,17 @@ from fastapi import APIRouter, HTTPException, Query
 from starlette.responses import Response
 
 from backend import cache, db, r2
-from backend.api_common import _iso
+from backend.api_common import _iso, main_file_sql, unsplit_cache_sql
 
 router = APIRouter()
 
 
 @router.get("/sessions/{session_id}/transcript")
 def get_transcript(session_id: str) -> Response:
-    """Stream raw jsonl from R2 via 20-min idle LRU. The MAIN file of the
-    session is what's returned (the agent peers are visible only via the
-    Inspector's per-file dropdown, future work)."""
+    """Stream the session's resolved main jsonl from R2 via 20-min idle LRU."""
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT file_key, r2_etag FROM files "
-            "WHERE session_id = %s AND is_main = TRUE LIMIT 1",
-            (session_id,),
-        ).fetchone()
+        row = c.execute(main_file_sql("f.file_key, f.r2_etag", "%s"),
+                        (session_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "session not found")
     file_key, etag = row
@@ -51,11 +46,8 @@ def get_sidecar(
 ) -> Response:
     """Path-validated sidecar fetch from R2 under the session's prefix."""
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT file_key FROM files "
-            "WHERE session_id = %s AND is_main = TRUE LIMIT 1",
-            (session_id,),
-        ).fetchone()
+        row = c.execute(main_file_sql("f.file_key", "%s"),
+                        (session_id,)).fetchone()
     if row is None:
         raise HTTPException(404, "session not found")
     file_key = row[0]
@@ -108,7 +100,7 @@ def _models_dict(models_raw) -> dict:
 def _aggregate_session_row(row) -> dict:
     (
         session_id, project_id, first_at, last_at, dur_s, req_count,
-        input_t, output_t, c5, c1h, cr, cost, models_raw,
+        input_t, output_t, c5, c1h, unsplit, cr, cost, models_raw,
     ) = row
     return {
         "session_id": session_id,
@@ -121,11 +113,51 @@ def _aggregate_session_row(row) -> dict:
         "output_tokens": int(output_t or 0),
         "cache_create_5m_tokens": int(c5 or 0),
         "cache_create_1h_tokens": int(c1h or 0),
+        "cache_create_unsplit_tokens": int(unsplit or 0),
         "cache_read_tokens": int(cr or 0),
         "cost_usd": float(cost or 0),
         "models": _models_dict(models_raw),
         "limit_hits": 0,
     }
+
+
+def _per_session_sql(scope: str) -> str:
+    """List and detail aggregate (``scope`` filters ``f``): main and
+    subagent files by session_id, so subagent usage rolls into the parent.
+    Ingest resolves cross-file uuid dedup into is_canonical
+    (SV-CANONICAL-FLAG; NULL uuids canonical): no per-request sort."""
+    return f"""
+    per_session AS (
+      SELECT f.session_id,
+             min(f.project_id) AS project_id,
+             min(r.ts) AS first_event_at,
+             max(r.ts) AS last_event_at,
+             EXTRACT(EPOCH FROM (max(r.ts) - min(r.ts)))::bigint AS duration_s,
+             COUNT(*) AS request_count,
+             SUM(r.fresh_tokens)         AS input_tokens,
+             SUM(r.output_tokens)        AS output_tokens,
+             SUM(r.eph5_tokens)          AS cache_create_5m_tokens,
+             SUM(r.eph1h_tokens)         AS cache_create_1h_tokens,
+             SUM({unsplit_cache_sql('r')}) AS cache_create_unsplit_tokens,
+             SUM(r.cache_read_tokens)    AS cache_read_tokens,
+             SUM(rp.cost_usd)            AS cost_usd,
+             (SELECT json_agg(json_build_object('model', model, 'count', c))
+              FROM (
+                SELECT dm2.value AS model, COUNT(*) AS c
+                FROM records r2
+                JOIN files f2 ON f2.file_id = r2.file_id
+                JOIN dim_model dm2 ON dm2.id = r2.model_id
+                WHERE f2.session_id = f.session_id AND dm2.value <> ''
+                  AND r2.is_canonical
+                GROUP BY dm2.value
+              ) sub) AS models_raw
+      FROM records r
+      JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
+      JOIN files f ON f.file_id = r.file_id
+      WHERE r.is_canonical {scope}
+      GROUP BY f.session_id
+    )
+    """
 
 
 @router.get("/sessions")
@@ -134,7 +166,7 @@ def list_sessions(
     limit: int = Query(50, ge=1, le=500),
     cursor: str | None = Query(None),
 ) -> dict:
-    """Paginated main-file sessions with records-table aggregates.
+    """Paginated sessions with records-table aggregates.
 
     Cursor is descending first_event_at ISO timestamp; use next_cursor
     for the next page. models comes from a sub-aggregation. limit_hits is
@@ -156,40 +188,8 @@ def list_sessions(
     else:
         cursor_arg = []
 
-    # Aggregate main and subagent files by their shared session_id, so
-    # subagent usage rolls into the parent. Ingest resolves cross-file uuid
-    # dedup into is_canonical (SV-CANONICAL-FLAG); NULL uuids are always
-    # canonical, so this flag alone avoids a per-request table sort.
     sql = f"""
-    WITH per_session AS (
-      SELECT f.session_id,
-             min(f.project_id) AS project_id,
-             min(r.ts) AS first_event_at,
-             max(r.ts) AS last_event_at,
-             EXTRACT(EPOCH FROM (max(r.ts) - min(r.ts)))::bigint AS duration_s,
-             COUNT(*) AS request_count,
-             SUM(r.fresh_tokens)         AS input_tokens,
-             SUM(r.output_tokens)        AS output_tokens,
-             SUM(r.eph5_tokens)          AS cache_create_5m_tokens,
-             SUM(r.eph1h_tokens)         AS cache_create_1h_tokens,
-             SUM(r.cache_read_tokens)    AS cache_read_tokens,
-             SUM(rp.cost_usd)            AS cost_usd,
-             (SELECT json_agg(json_build_object('model', model, 'count', c))
-              FROM (
-                SELECT dm2.value AS model, COUNT(*) AS c
-                FROM records r2
-                JOIN files f2 ON f2.file_id = r2.file_id
-                JOIN dim_model dm2 ON dm2.id = r2.model_id
-                WHERE f2.session_id = f.session_id AND dm2.value <> ''
-                  AND r2.is_canonical
-                GROUP BY dm2.value
-              ) sub) AS models_raw
-      FROM records r
-      JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
-      JOIN files f ON f.file_id = r.file_id
-      WHERE r.is_canonical {proj_filter}
-      GROUP BY f.session_id
-    )
+    WITH {_per_session_sql(proj_filter)}
     SELECT * FROM per_session
     {cursor_clause}
     ORDER BY first_event_at DESC NULLS LAST
@@ -216,72 +216,25 @@ def _ctx_trace(timestamps: list[datetime | None], inputs: list[int]) -> list:
 
 @router.get("/sessions/{session_id}")
 def session_detail(session_id: str) -> dict:
-    """Single-session totals, context timeline and burn rate.
-
-    ctx_trace reshapes the typed file timeline to [{t: epoch_seconds,
-    ctx: int}] for the chart. burn is {tps, model} from records; r2_key is
-    the main file_key. limit_hits is 0: no per-session hit count is stored."""
+    """The list's totals and burn, with the resolved main file's r2_key
+    and ctx_trace ({t: epoch seconds, ctx} points)."""
     with db.viz_conn() as c:
-        row = c.execute(
-            """
-            WITH per_session AS (
-              SELECT f.session_id,
-                     f.project_id,
-                     f.file_key,
-                     f.ctx_ts, f.ctx_input,
-                     min(r.ts) AS first_event_at,
-                     max(r.ts) AS last_event_at,
-                     EXTRACT(EPOCH FROM (max(r.ts) - min(r.ts)))::bigint AS duration_s,
-                     COUNT(r.file_id) AS request_count,
-                     SUM(r.fresh_tokens)         AS input_tokens,
-                     SUM(r.output_tokens)        AS output_tokens,
-                     SUM(r.eph5_tokens)          AS cache_create_5m_tokens,
-                     SUM(r.eph1h_tokens)         AS cache_create_1h_tokens,
-                     SUM(r.cache_read_tokens)    AS cache_read_tokens,
-                     SUM(rp.cost_usd)            AS cost_usd,
-                     (SELECT json_agg(json_build_object('model', model, 'count', c))
-                      FROM (
-                        SELECT dm2.value AS model, COUNT(*) AS c
-                        FROM records r2
-                        JOIN dim_model dm2 ON dm2.id = r2.model_id
-                        WHERE r2.file_id = f.file_id AND dm2.value <> ''
-                          AND r2.is_canonical
-                        GROUP BY dm2.value
-                      ) sub) AS models_raw,
-                     (SELECT dm3.value FROM records r3
-                      JOIN dim_model dm3 ON dm3.id = r3.model_id
-                      WHERE r3.file_id = f.file_id AND dm3.value <> ''
-                        AND r3.is_canonical
-                      GROUP BY dm3.value ORDER BY count(*) DESC LIMIT 1
-                     ) AS dom_model
-              FROM files f
-              LEFT JOIN records r
-                ON r.file_id = f.file_id AND r.is_canonical
-              LEFT JOIN records_price rp
-                ON rp.file_id = r.file_id AND rp.line_num = r.line_num
-              WHERE f.session_id = %s AND f.is_main = TRUE
-              GROUP BY f.session_id, f.project_id, f.file_key, f.file_id
-              LIMIT 1
-            )
-            SELECT * FROM per_session
-            """,
-            (session_id,),
-        ).fetchone()
+        main = c.execute(
+            main_file_sql("f.project_id, f.file_key, f.ctx_ts, f.ctx_input", "%s"),
+            (session_id,)).fetchone()
+        if main is None:
+            raise HTTPException(404, "session not found")
+        row = c.execute(db.sql_text(
+            f"WITH {_per_session_sql('AND f.session_id = %s')} SELECT * FROM per_session"),
+            (session_id,)).fetchone()
 
-    if row is None:
-        raise HTTPException(404, "session not found")
-
-    base = _aggregate_session_row((row[0], row[1], *row[5:16]))
-
-    write_tokens = (
-        base["input_tokens"]
-        + base["cache_create_5m_tokens"]
-        + base["cache_create_1h_tokens"]
-    )
-    span_s = max(base["duration_s"], 1)
+    base = _aggregate_session_row(row or (session_id, main[0], *[None] * 12))
+    write_tokens = (base["input_tokens"] + base["cache_create_5m_tokens"]
+                    + base["cache_create_1h_tokens"] + base["cache_create_unsplit_tokens"])
+    models = base["models"]
     burn = {
-        "tps": float(write_tokens) / span_s,
-        "model": row[16] or "",
+        "tps": float(write_tokens) / max(base["duration_s"], 1),
+        "model": min(models, key=lambda m: (-models[m], m), default=""),
         "hit_5h_limit": False,
     }
 
@@ -289,7 +242,7 @@ def session_detail(session_id: str) -> dict:
         **base,
         # Public form: the bucket segment never leaves the server
         # (SV-FILES-RECORDS).
-        "r2_key": r2.public_key(row[2]),
-        "ctx_trace": _ctx_trace(row[3], row[4]),
+        "r2_key": r2.public_key(main[1]),
+        "ctx_trace": _ctx_trace(main[2], main[3]),
         "burn": burn,
     }

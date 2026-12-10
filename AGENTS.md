@@ -230,8 +230,8 @@ Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
   `FLAG_*` constants); attribute a prompt-cache miss with a GROUP BY over
   them instead of re-reading the raw file.
 - **Rollup grains** (SV-ROLLUP): `usage_rollup` (session × hour × model ×
-  provider × is_main × long_context × the stored long-context factor
-  pair), `tool_rollup` (hour × project × model
+  provider × is_main × long_context × the stored long-context factors:
+  the input/output pair and three cache factors), `tool_rollup` (hour × project × model
   × tool), `tool_error_rollup` (+ error_kind), `dispatch_rollup` (hour ×
   project × agent_type × agent_model), `dispatch_brief_rollup` (hour ×
   project × agent_type × brief_ref, with summed prompt length),
@@ -247,9 +247,10 @@ Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
   (pricing.json's `long_context_meters`, one band per threshold group a key
   sits in; a model without bands keeps the Codex meter's one band above
   272k), the record bills at the factors of the highest band its prompt
-  exceeds, a Claude-format row of a meter member carries the flag too, and
-  the flag persists on `records.long_context` beside its band's factor pair
-  (SV-DATED-RATES).
+  exceeds (a band may give cache writes and reads their own factors, each
+  defaulting to the band's input factor), a Claude-format row of a meter member
+  carries the flag too, and the flag persists on `records.long_context`
+  beside its band's stored factors (SV-DATED-RATES).
 - **The rest is doctrine**; read the rule before touching its area: cost
   split (SV-COST-SPLIT), canonical dedup (SV-CANONICAL-FLAG), suppression
   (SV-SUPPRESSED-MODELS), incremental rollups (SV-ROLLUP), context intake

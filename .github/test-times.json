@@ -569,7 +569,9 @@
       ],
       "tests/test_parser_js_meter_factors.py": [
         0.86,
-        1.87
+        1.87,
+        5.44,
+        7.26
       ],
       "tests/test_parser_js_mirror.py": [
         17.23,
@@ -1329,7 +1331,8 @@
         2.36
       ],
       "tests/test_ci_workflows.py": [
-        0.56
+        0.56,
+        2.03
       ],
       "tests/test_classic_script_scope.py": [
         7.99,
@@ -1721,7 +1724,9 @@
       ],
       "tests/test_parser_js_meter_factors.py": [
         0.58,
-        2.42
+        2.42,
+        6.99,
+        10.49
       ],
       "tests/test_parser_js_mirror.py": [
         15.29,
@@ -2465,7 +2470,8 @@
         0.42
       ],
       "tests/test_ci_thresholds_removed.py": [
-        0.54
+        0.54,
+        2.09
       ],
       "tests/test_ci_thresholds_reparse.py": [
         0.62
@@ -2843,7 +2849,9 @@
         7.07
       ],
       "tests/test_parser_js_meter_factors.py": [
-        0.84
+        0.84,
+        5.19,
+        6.77
       ],
       "tests/test_parser_js_mirror.py": [
         24.01,
@@ -3926,7 +3934,8 @@
         7.13
       ],
       "tests/test_parser_js_meter_factors.py": [
-        0.86
+        0.86,
+        8.46
       ],
       "tests/test_parser_js_mirror.py": [
         23.82,
@@ -4979,7 +4988,8 @@
       ],
       "tests/test_model_demask_api.py": [
         0.94,
-        2.27
+        2.27,
+        4.71
       ],
       "tests/test_model_group_wiring.py": [
         0.2
@@ -5088,7 +5098,8 @@
       ],
       "tests/test_parser_js_meter_factors.py": [
         0.65,
-        1.68
+        1.68,
+        6.63
       ],
       "tests/test_parser_js_mirror.py": [
         14.25,
@@ -5458,7 +5469,8 @@
         8.84
       ],
       "tests/test_sessions_read_canonical.py": [
-        0.51
+        0.51,
+        2.24
       ],
       "tests/test_short_model_name.py": [
         0.25
@@ -5561,7 +5573,8 @@
       ],
       "tests/test_uuid_split.py": [
         1.7,
-        3.22
+        3.22,
+        5.45
       ],
       "tests/test_vbar_label_geometry.py": [
         0.02
@@ -6243,7 +6256,9 @@
         11.16
       ],
       "tests/test_parser_js_meter_factors.py": [
-        1.04
+        1.04,
+        5.78,
+        10.49
       ],
       "tests/test_parser_js_mirror.py": [
         29.18,
@@ -6443,7 +6458,8 @@
         9.42
       ],
       "tests/test_provider_rate_refresh_more.py": [
-        0.73
+        0.73,
+        1.99
       ],
       "tests/test_provider_rate_refresh_notices.py": [
         0.26,
@@ -7371,7 +7387,8 @@
       ],
       "tests/test_parser_js_meter_factors.py": [
         1.03,
-        2.08
+        2.08,
+        10.41
       ],
       "tests/test_parser_js_mirror.py": [
         29.34,

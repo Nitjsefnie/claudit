@@ -18,8 +18,7 @@ from tests.test_ingest import _fresh_db_fixture  # pylint: disable=unused-import
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
 
 
-@pytest.mark.parametrize("name", [
-    "codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
+@pytest.mark.parametrize("name", ["codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
 def test_lane_prompt_ts_matches_prompt_count(name):
     """The lane parsers emit prompt_ts with one entry per counted prompt
     (== the source of files.prompt_count), a real isoformat timestamp or
@@ -46,8 +45,7 @@ def _app_with_prompt_range_data_fixture(monkeypatch):
     new_ts = (now - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def _user(uid, ts, text):
-        line = {"type": "user", "uuid": uid,
-                "message": {"role": "user", "content": text}}
+        line = {"type": "user", "uuid": uid, "message": {"role": "user", "content": text}}
         if ts is not None:
             line["timestamp"] = ts
         return json.dumps(line)
@@ -78,10 +76,7 @@ def _app_with_prompt_range_data_fixture(monkeypatch):
         _user("ra-u3", None, "unstamped prompt"),
     ])
     # sess-RB: entirely inside the range.
-    _write("claude/projA/sess-RB/sess-RB.jsonl", [
-        _user("rb-u1", new_ts, "b prompt"),
-        _reply("rb-a1", "rb-r1", new_ts),
-    ])
+    _write("claude/projA/sess-RB/sess-RB.jsonl", [_user("rb-u1", new_ts, "b prompt"), _reply("rb-a1", "rb-r1", new_ts)])
 
     db.reset_viz_pool()
 
@@ -97,21 +92,18 @@ def _app_with_prompt_range_data_fixture(monkeypatch):
     scratch_db.drop_database(test_db)
 
 
-def test_dashboard_counts_prompts_and_turns_by_own_timestamp(
-        app_with_prompt_range_data):
+def test_dashboard_counts_prompts_and_turns_by_own_timestamp(app_with_prompt_range_data):
     """The range's prompts/turns count per own timestamp, not whole
     files' totals. sess-RA was modified now but carries a prompt and a
     turn dated 45 days ago; a 30d view must not count those, while its
     unstamped prompt still counts (an unstamped ts cannot prove out of
     range). Over the all-range the totals stay exactly the whole-file
     SUMs."""
-    body_30d = app_with_prompt_range_data.get(
-        "/api/dashboard?range=30d&fresh=1").json()
+    body_30d = app_with_prompt_range_data.get("/api/dashboard?range=30d&fresh=1").json()
     assert body_30d["total_prompts"] == 3  # RA: new + unstamped; RB: 1
     assert body_30d["total_turns"] == 2    # RA: 1 in-range; RB: 1
 
-    body_all = app_with_prompt_range_data.get(
-        "/api/dashboard?range=3650d&fresh=1").json()
+    body_all = app_with_prompt_range_data.get("/api/dashboard?range=3650d&fresh=1").json()
     assert body_all["total_prompts"] == 4  # == the old SUM(prompt_count)
     assert body_all["total_turns"] == 3    # == the old SUM(turn_count)
 
@@ -178,8 +170,7 @@ def _seed_old_timelines(conn):
             (f"claude/timeline-project/{sid}/{sid}.jsonl", sid,
              _TIMELINE_NOW, _TIMELINE_NOW, dims_seed.Jsonb(turns),
              dims_seed.Jsonb(prompts), len(turns), len(prompts)))
-    dims_seed.seed_usage_rollup(conn, "timeline-project", "timeline",
-                                _TIMELINE_NOW, model="timeline-model")
+    dims_seed.seed_usage_rollup(conn, "timeline-project", "timeline", _TIMELINE_NOW, model="timeline-model")
     conn.commit()
 
 
@@ -210,8 +201,7 @@ def _seed_distinguishable_timelines(conn):
             "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (fid, idx, f"parity-{idx}", _TIMELINE_NOW + timedelta(seconds=idx * 30),
              mid, 11 * idx, 13 * idx, 17 * idx, 19 * idx, 23 * idx))
-        conn.execute("INSERT INTO records_price (file_id, line_num) VALUES (%s, %s)",
-                     (fid, idx))
+        conn.execute("INSERT INTO records_price (file_id, line_num) VALUES (%s, %s)", (fid, idx))
     conn.commit()
 
 
@@ -317,10 +307,8 @@ def test_persist_refuses_non_derivable_ctx_turns(fresh_db, field):
     """Dropping a non-derived idx/delta must not silently change a trace."""
     turns = [dict(t) for t in _TIMELINE_TURNS]
     turns[1][field] += 1
-    parsed = {"ctx_turns": turns, "turn_count": 3, "prompt_count": 0,
-              "records": [], "tool_uses": []}
-    obj = r2.R2Object("claude/timeline-project/timeline/timeline.jsonl",
-                      "e", 1, _TIMELINE_NOW)
+    parsed = {"ctx_turns": turns, "turn_count": 3, "prompt_count": 0, "records": [], "tool_uses": []}
+    obj = r2.R2Object("claude/timeline-project/timeline/timeline.jsonl", "e", 1, _TIMELINE_NOW)
     proj = {"project_id": "timeline-project", "display_name": "timeline-project",
             "first_seen_at": _TIMELINE_NOW, "last_seen_at": _TIMELINE_NOW}
     with pytest.raises(ValueError, match="ctx turn.*idx/delta"):
@@ -336,8 +324,8 @@ _LEGACY_TIMELINE_RESPONSES = [
         'del":"","turns":[303,707]},{"model":"","turns":[909,4000]}]}'
     ),
     (
-        '{"range":"30d","project":null,"per_turn":{"n":9,"mean":894,"p50":707,"p90":1527,"p99":3752,"max":400'
-        '0},"per_session_final":{"n":3,"mean":1595,"p50":707,"p90":3341,"p99":3934,"max":4000}}'
+        '{"range":"30d","project":null,"per_turn":{"n":7,"mean":448,"p50":303,"p90":840,"p99":894,"max":901},'
+        '"per_session_final":{"n":2,"mean":393,"p50":393,"p90":644,"p99":700,"max":707}}'
     ),
     (
         '{"session_id":"timeline","file_key":"timeline-project/timeline/timeline.jsonl","turns":[{"ts":"","id'
@@ -352,10 +340,10 @@ _LEGACY_TIMELINE_RESPONSES = [
     (
         '{"session_id":"timeline","project_id":"timeline-project","first_event_at":"2026-06-23T12:00:30+00:00'
         '","last_event_at":"2026-06-23T12:01:00+00:00","duration_s":30,"request_count":2,"input_tokens":33,"o'
-        'utput_tokens":39,"cache_create_5m_tokens":51,"cache_create_1h_tokens":57,"cache_read_tokens":69,"cos'
-        't_usd":0.0,"models":{"synthetic-wire-model":2},"limit_hits":0,"r2_key":"timeline-project/timeline/ti'
-        'meline.jsonl","ctx_trace":[{"t":1777629600,"ctx":250},{"t":1782208800,"ctx":80}],"burn":{"tps":4.7,"'
-        'model":"synthetic-wire-model","hit_5h_limit":false}}'
+        'utput_tokens":39,"cache_create_5m_tokens":51,"cache_create_1h_tokens":57,"cache_create_unsplit_token'
+        's":0,"cache_read_tokens":69,"cost_usd":0.0,"models":{"synthetic-wire-model":2},"limit_hits":0,"r2_ke'
+        'y":"timeline-project/timeline/timeline.jsonl","ctx_trace":[{"t":1777629600,"ctx":250},{"t":178220880'
+        '0,"ctx":80}],"burn":{"tps":4.7,"model":"synthetic-wire-model","hit_5h_limit":false}}'
     ),
     (
         '{"range":"30d","project":null,"bucket_s":21600,"hourly":[{"hour":"2026-06-23T15:00:00+00:00","model"'
@@ -364,8 +352,8 @@ _LEGACY_TIMELINE_RESPONSES = [
         ',"cost_by_project":[],"tokens_by_project":[],"rate_limit_hits":[],"hide_rate_limits":false,"sessions'
         '":[{"session_id":"timeline","start_ts":1782216000.0,"end_ts":1782216000.0,"requests":1,"input_tokens'
         '":0,"output_tokens":0,"cache_create_tokens":0,"cache_read_tokens":0,"cost_usd":0.0,"model":"timeline'
-        '-model","models_used":["timeline-model"],"ctx_at_end":4000}],"total_sessions":1,"main_w_usage":1,"ma'
-        'in_empty":3,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":6,"total_turns":8,"respons'
-        'e_sizes":[]}'
+        '-model","models_used":["timeline-model"],"ctx_at_end":80}],"total_sessions":1,"main_w_usage":1,"main'
+        '_empty":2,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":5,"total_turns":6,"response_'
+        'sizes":[]}'
     ),
 ]

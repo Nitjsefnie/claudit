@@ -5,9 +5,9 @@ resolveModelRate matches only as a family tier — the family's NEWEST
 rate — so pricing by it would charge claude-opus-4-8 at Opus 5.5 rates
 and the per-type cost bars would stop summing to the stored total beside
 them (SV-DATED-RATES). These drive the real adapter and breakdown
-out of src/app.jsx through node (which cannot parse the file's JSX, so
-the plain functions are sliced out of it) against backend.pricing and,
-end to end, against /api/dashboard over an ingested fixture.
+through node (a JSX file is sliced to its plain functions) against
+backend.pricing and, end to end, against /api/dashboard over an
+ingested fixture.
 """
 from __future__ import annotations
 
@@ -39,8 +39,7 @@ def _harness(pricing_dir: Path | None = None) -> str:
     """parser.js plus the plain (JSX-free) functions the breakdown path
     runs, evaluated in one node global scope."""
     parts = [
-        _slice("src/dashboard-charts-extra.jsx", "function shortModelName",
-               "\nfunction ContextGrowthPanel"),
+        _slice("src/dashboard-charts-extra.jsx", "function shortModelName", "\nfunction ContextGrowthPanel"),
         (ROOT / "src" / "dashboard-shape.js").read_text(encoding="utf-8"),
         Path("src/token-breakdown.js").read_text(encoding="utf-8"),
     ]
@@ -75,7 +74,7 @@ def _breakdown_of_dashboard(body: dict, pricing_dir: Path | None = None) -> dict
       const bd = window.computeTokenBreakdown(shaped.events);
       console.log(JSON.stringify({{
         costTotal: bd.costTotal,
-        models: shaped.events.map(e => e.model),
+        models: shaped.events.map(e => e.model), unsplit: bd.rows.find(r => r.label === 'Cache Create (unsplit)')?.value,
       }}));
     """, pricing_dir)
 
@@ -87,12 +86,10 @@ _TS = datetime(2026, 9, 20, 12, 0, tzinfo=UTC)
 def _synthetic_pricing_fixture(monkeypatch, tmp_path):
     doc = gpt56_cuts.document()
     for key, fresh in (("claude-opus-9", 1), ("claude-opus-99", 10), ("claude-sonnet-9", 3)):
-        doc["models"][key] = [{"from": None, "fresh": fresh,
-                               "read": fresh / 10, "output": fresh * 2}]
+        doc["models"][key] = [{"from": None, "fresh": fresh, "read": fresh / 10, "output": fresh * 2}]
     for key in ("acme/glm-fixture-9", "deepseek/acme-v4-flash-0731"):
         doc["openrouter"]["models"][key] = {"id": key}
-        doc["providers"][key] = {"SyntheticHost": [
-            {"from": None, "fresh": 2, "read": 0.2, "output": 20}]}
+        doc["providers"][key] = {"SyntheticHost": [{"from": None, "fresh": 2, "read": 0.2, "output": 20}]}
     for name, value in pricing.load_tables(doc).items():
         monkeypatch.setattr(pricing, name, value)
     (tmp_path / "pricing.json").write_text(serialize_pricing_doc(doc), encoding="utf-8")
@@ -119,9 +116,7 @@ def test_breakdown_prices_an_older_claude_model_at_its_own_rate(model, synthetic
         f"fixture live only while {model}'s exact row differs from the "
         "default row")
     fresh, out, eph5, eph1h, read = 12_000, 3_000, 4_000, 20_000, 500_000
-    stored = pricing.compute_cost(
-        model, fresh=fresh, output=out, eph5=eph5, eph1h=eph1h,
-        unsplit_create=0, read=read, ts=_TS)
+    stored = pricing.compute_cost(model, fresh=fresh, output=out, eph5=eph5, eph1h=eph1h, unsplit_create=0, read=read, ts=_TS)
     got = _breakdown_of_dashboard({"bucket_s": 3600, "sessions": [], "hourly": [{
         "hour": _TS.isoformat(), "model": model, "provider": None,
         "input_tokens": fresh, "output_tokens": out,
@@ -222,47 +217,37 @@ def test_transcript_turns_price_at_the_rate_in_force_at_their_own_time(synthetic
       console.log(JSON.stringify(dash.events.map(e => e.cost_usd)));
     """, synthetic_pricing)
     assert len(got) == 2
-    dated = pricing.compute_cost(
-        model, fresh=1000, output=700, eph5=1000, eph1h=4000,
-        unsplit_create=0, read=90000, ts=ts_in)
-    listed = pricing.compute_cost(
-        model, fresh=1000, output=700, eph5=1000, eph1h=4000,
-        unsplit_create=0, read=90000, ts=ts_out)
+    dated = pricing.compute_cost(model, fresh=1000, output=700, eph5=1000, eph1h=4000, unsplit_create=0, read=90000, ts=ts_in)
+    listed = pricing.compute_cost(model, fresh=1000, output=700, eph5=1000, eph1h=4000, unsplit_create=0, read=90000, ts=ts_out)
     # The fixture means something only while the window reprices it.
     assert dated != listed
     assert got[0] == pytest.approx(dated, rel=1e-12)
     assert got[1] == pytest.approx(listed, rel=1e-12)
 
 
-# (provider or None, model, fresh, 5m write, 1h write, cache read, output):
+# (provider or None, model, fresh, 5m/1h/unsplit write, read, output):
 # two older Claude models whose short names resolve to a newer tier, a
 # current one, an OpenRouter record priced by its serving host, and a
 # dated permaslug priced only through that host (no provider row, no rate).
 _RECORDS = [
-    (None, "claude-opus-9", 1200, 3000, 15000, 400_000, 2500),
-    (None, "claude-sonnet-9", 800, 0, 9000, 150_000, 1800),
-    (None, "claude-opus-99", 500, 1000, 5000, 90_000, 900),
-    ("SyntheticHost", "acme/glm-fixture-9", 7000, 0, 0, 3000, 1100),
-    ("SyntheticHost", "deepseek/acme-v4-flash-20260731", 7000, 0, 0, 3000,
-     1100),
+    (None, "claude-opus-9", 1200, 3000, 15000, 2000, 400_000, 2500),
+    (None, "claude-sonnet-9", 800, 0, 9000, 0, 150_000, 1800),
+    (None, "claude-opus-99", 500, 1000, 5000, -500, 90_000, 900),
+    ("SyntheticHost", "acme/glm-fixture-9", 7000, 0, 0, 0, 3000, 1100),
+    ("SyntheticHost", "deepseek/acme-v4-flash-20260731", 7000, 0, 0, 0, 3000, 1100),
 ]
 
 
 def _transcript(start: datetime) -> str:
-    out = [{"type": "user", "timestamp": start.isoformat(), "uuid": "u0",
-            "message": {"role": "user", "content": "hi"}}]
-    for i, (provider, model, fresh, e5, e1h, read, output) in enumerate(
+    out = [{"type": "user", "timestamp": start.isoformat(), "uuid": "u0", "message": {"role": "user", "content": "hi"}}]
+    for i, (provider, model, fresh, e5, e1h, unsplit, read, output) in enumerate(
             _RECORDS, 1):
         msg = {"id": f"msg-{i}", "type": "message", "role": "assistant",
-               "model": model, "content": [{"type": "text", "text": "ok"}],
-               "stop_reason": "end_turn",
+               "model": model, "content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn",
                "usage": {"input_tokens": fresh,
-                         "cache_creation_input_tokens": e5 + e1h,
-                         "cache_creation": {
-                             "ephemeral_5m_input_tokens": e5,
-                             "ephemeral_1h_input_tokens": e1h},
-                         "cache_read_input_tokens": read,
-                         "output_tokens": output}}
+                         "cache_creation_input_tokens": e5 + e1h + unsplit,
+                         "cache_creation": {"ephemeral_5m_input_tokens": e5, "ephemeral_1h_input_tokens": e1h},
+                         "cache_read_input_tokens": read, "output_tokens": output}}
         if provider:
             msg["provider"] = provider
         out.append({"type": "assistant", "uuid": f"a{i}",
@@ -298,21 +283,18 @@ def _dashboard_body_fixture(synthetic_pricing):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_breakdown_total_equals_the_stored_cost_for_mixed_models(
-        dashboard_body, synthetic_pricing):
+def test_breakdown_total_equals_the_stored_cost_for_mixed_models(dashboard_body, synthetic_pricing):
     """Parity end to end: records ingested and priced by the backend,
     served by /api/dashboard, shaped and priced by the browser. The
     breakdown's bars must sum to the stored cost_usd of every row."""
     hourly = dashboard_body["hourly"]
-    assert {(h["model"], h["provider"]) for h in hourly} == {
-        (m, p) for p, m, *_ in _RECORDS}
+    assert {(h["model"], h["provider"]) for h in hourly} == {(m, p) for p, m, *_ in _RECORDS}
     stored = sum(h["cost_usd"] for h in hourly)
-    assert stored > 0
+    assert stored > 0 and sum(h.get("cache_unsplit_tokens", 0) for h in hourly) == sum(max(r[5], 0) for r in _RECORDS) > 0
     # Liveness: the dated permaslug must travel the provider path — exact
     # row, folded key, nonzero rate — or the parity assertion below would
     # pass with both sides on the default row.
-    hour = next(h["hour"] for h in hourly
-                if h["model"] == "deepseek/acme-v4-flash-20260731")
+    hour = next(h["hour"] for h in hourly if h["model"] == "deepseek/acme-v4-flash-20260731")
     live = _node(
         "console.log(JSON.stringify(window.resolveModelRate("
         "'deepseek/acme-v4-flash-20260731', "
@@ -324,12 +306,12 @@ def test_breakdown_total_equals_the_stored_cost_for_mixed_models(
     expected_key = pricing.VENDOR_BARE.get(dated_slug.partition("/")[2], dated_slug)
     assert (expected_key, "SyntheticHost") in pricing.PROVIDER_RATES
     assert live["key"] == expected_key
-    assert live["rates"]["fresh"], (
-        "fixture live only while the folded row's rates are nonzero")
+    assert live["rates"]["fresh"], ("fixture live only while the folded row's rates are nonzero")
     got = _breakdown_of_dashboard(dashboard_body, synthetic_pricing)
     # The stored per-record cost is rounded to 6 places; the breakdown
     # prices the summed tokens unrounded.
     assert got["costTotal"] == pytest.approx(stored, abs=1e-5)
+    assert got["unsplit"] == sum(max(r[5], 0) for r in _RECORDS)  # own row: in 1h it costs the same
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -387,3 +369,22 @@ def test_breakdown_keeps_search_cost_separate_from_token_buckets():
     assert got["input"] == pytest.approx(2.0)
     assert got["searches"] == pytest.approx(3 * 0.0137)
     assert got["sum"] == pytest.approx(2.0 + 3 * 0.0137)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_cache_create_panel_draws_for_any_cache_write_and_ttl_only_for_a_split():
+    rows = {"cache_unsplit_tokens": [True, False], "cache_5m_tokens": [True, True], "cache_1h_tokens": [True, True], "input_tokens": [False, False]}
+    got = _node(f"""
+      const out = {{}};
+      for (const field of {json.dumps(list(rows))}) {{
+        const body = {{bucket_s: 3600, sessions: [], token_types: [field],
+          hourly: [{{hour: '2026-09-20T12:00:00Z', model: 'm', [field]: 9}}]}};
+        const {{token_types: _, ...bare}} = body;
+        out[field] = [body, bare].map(b => backendDashToShape(b)).map(s => {{
+          const p = window.tokenPanels(s.events, s.tokenTypes);
+          return [s.tokenTypes, p.cacheCreate, p.cacheTtl];
+        }});
+      }}
+      console.log(JSON.stringify(out));
+    """)
+    assert got == {f: [[[f], *want], [None, *want]] for f, want in rows.items()}

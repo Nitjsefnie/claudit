@@ -26,7 +26,7 @@ from collections.abc import Callable
 from backend import constants, db, dims, ingest_vacuum, rate_fingerprint, timing
 from backend.ingest_abort import IngestAborted
 from backend.ingest_rate_state import (
-    RateRow, SELECT_RATE_STATE, record_updates,
+    METER_COLUMNS, RateRow, SELECT_RATE_STATE, rate_update, record_updates,
     stored_pricing_version_is_newer, write_rate_updates,
 )
 
@@ -105,10 +105,8 @@ def _row_is_unchanged(row: RateRow, updates: dict) -> bool:
     produces the same double, so equality is exact for persisted values."""
     return (float(row.cost_usd) == updates["cost_usd"]
             and row.long_context == updates["long_context"]
-            and row.long_context_input_mult
-            == updates["long_context_input_mult"]
-            and row.long_context_output_mult
-            == updates["long_context_output_mult"]
+            and all(getattr(row, column) == updates[column]
+                    for column in METER_COLUMNS)
             and (row.request_fee_usd is None)
             == (updates["request_fee_usd"] is None))
 
@@ -229,8 +227,7 @@ def reprice_stale(should_stop: Callable[[], bool | None] | None = None  # pylint
                     [rate_fingerprint.pair_fingerprint(row.model, row.provider)
                      for row in rows])
                 restamp_keys: list[tuple[int, int, int]] = []
-                moved: list[tuple[int, int, float, bool | None,
-                                  float | None, float | None, int]] = []
+                moved: list[tuple] = []
                 for row in rows:
                     if stored_pricing_version_is_newer(
                             row.pricing_version, constants.PRICING_VERSION):
@@ -243,12 +240,7 @@ def reprice_stale(should_stop: Callable[[], bool | None] | None = None  # pylint
                         restamp_keys.append((row.file_id, row.line_num,
                                              fp_map[row_fp]))
                     else:
-                        moved.append((row.file_id, row.line_num,
-                                      updates["cost_usd"],
-                                      updates["long_context"],
-                                      updates["long_context_input_mult"],
-                                      updates["long_context_output_mult"],
-                                      fp_map[row_fp]))
+                        moved.append(rate_update(row, fp_map[row_fp], updates))
                 if ph is not None:
                     marks["recompute"] = (marks.get("recompute", 0.0)
                                           + time.perf_counter() - t0)

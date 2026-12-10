@@ -1,10 +1,8 @@
 """Dashboard SQL queries under the effective startup policy."""
 from __future__ import annotations
 
-import time
-
 from backend import api_ctx_growth, flags
-from backend.api_common import Phases
+from backend.api_common import counted_files, Phases, unsplit_cache_sql
 from backend.feature_payloads import hourly_enabled
 
 
@@ -19,18 +17,21 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                    u.model,
                    COALESCE(u.long_context, FALSE) AS long_context,
                    u.provider, u.long_context_input_mult, u.long_context_output_mult,
+                   u.long_context_create_5m_mult, u.long_context_create_1h_mult,
+                   u.long_context_read_mult,
                    SUM(u.fresh_tokens)      AS input_tokens,
                    SUM(u.output_tokens)     AS output_tokens,
                    SUM(u.eph5_tokens)       AS cache_5m_tokens,
                    SUM(u.eph1h_tokens)      AS cache_1h_tokens,
+                   SUM({unsplit_cache_sql('u')}) AS cache_unsplit_tokens,
                    SUM(u.cache_read_tokens) AS cache_read_tokens,
                    SUM(u.thinking_tokens)   AS thinking_tokens,
                    SUM(u.cost_usd)          AS cost_usd,
                    SUM(u.requests)          AS requests,
                    COUNT(DISTINCT u.session_id) AS session_count
             {src["roll_src"]}
-            GROUP BY 1, 2, 3, 4, 5, 6
-            ORDER BY 1, 2, 3, 4, 5, 6
+            GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
+            ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9
             """,
             src["roll_args"],
         ).fetchall()
@@ -113,6 +114,9 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             src["roll_args"],
         ).fetchall()
 
+    with ph.step("counted_files"):
+        counted = counted_files(c, *src["file_args"])
+
     file_counts_row = None
     if flags.CONFIG.features["summary"]:
         file_counts_row = ph.execute(
@@ -128,7 +132,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               -- A prompt is substantive user text (instrumentation and
               -- interrupts excluded at parse time); a turn is a ctx_turn
               -- boundary with a usage-bearing reply. Both are counted PER
-              -- OWN TIMESTAMP across every file in scope (main + subagent):
+              -- OWN TIMESTAMP across every counted file (main + subagent):
               -- a file modified in range can carry prompts sent before it
               -- (issue #214), and a missing or junk ts cannot be proven
               -- out of range, so it counts (all-range totals stay exactly
@@ -143,9 +147,9 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             FROM files f
             LEFT JOIN files_with_records fr ON fr.file_id = f.file_id
             LEFT JOIN sessions_with_main   sm ON sm.session_id = f.session_id
-            WHERE f.r2_last_modified >= %s {src["proj_filter"]}
+            WHERE {counted.where}
             """,
-            [src["file_args"][0]] * 2 + list(src["file_args"]),
+            [src["file_args"][0]] * 2 + counted.args,
         ).fetchone()
 
     # The rollup already carries per-(session, hour, model) sums, so the
@@ -201,15 +205,12 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             src["roll_args"],
         ).fetchall()
 
-    # Per-session context-at-end for the session fold below. This is NOT
-    # the panel's trace query: the panel fetches
-    # /api/context-growth/traces itself, so the dashboard
-    # runs only the last turn of each main file — all ctx_at_end needs —
-    # instead of the full per-file trace SQL.
-    _t_ctx = time.perf_counter()
-    ctx_end = (api_ctx_growth.ctx_end_rows(c, *src["file_args"])
-               if flags.CONFIG.features["burn_rate"] else {})
-    ph.mark("ctx_end", time.perf_counter() - _t_ctx)
+    # The session fold's context-at-end needs only each session's last
+    # turn, not the per-file trace SQL the panel runs on its own via
+    # /api/context-growth/traces.
+    with ph.step("ctx_end"):
+        ctx_end = (api_ctx_growth.ctx_end_rows(c, counted)
+                   if flags.CONFIG.features["burn_rate"] else {})
 
     rl_rows = []
     if flags.CONFIG.features["rate_limits"]:
@@ -217,7 +218,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             "rate_limit_hits", c, f"""
             SELECT f.session_id, hit
             FROM files f, jsonb_array_elements(f.rate_limit_hits) AS hit
-            WHERE f.r2_last_modified >= %s {src["proj_filter"]}
+            WHERE {counted.where}
               AND jsonb_array_length(f.rate_limit_hits) > 0
               -- r2_last_modified is the file's mtime, not the hit's time:
               -- a file touched within range can still carry hits older
@@ -239,7 +240,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               AND (CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
                         THEN (hit->>'ts')::timestamptz END) >= %s
             """,
-            list(src["file_args"]) + [src["file_args"][0]],
+            counted.args + [src["file_args"][0]],
         ).fetchall()
 
     return {

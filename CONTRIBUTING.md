@@ -386,8 +386,8 @@ runs only on master and restores even when rates are unchanged, warming
 master's entry for PR reads and keeping it active within the cache's
 seven-day unused-entry expiry. Its dependency installs still use no cache.
 `docker-smoke` restores that same Postgres entry. It also caches the
-Dockerfile's base — its `FROM` reference on public ECR, with
-`mirror.gcr.io/library/python` at the same tag as fallback — saved under
+Dockerfile's base — its `FROM` reference on `mirror.gcr.io`, with
+`public.ecr.aws/docker/library/python` at the same tag as fallback — saved under
 the Dockerfile's exact reference. That base is tag-pinned, so its key adds
 the ISO week (UTC): an entry is restored only in the week it was saved, so
 the build never uses a base more than seven days old. The leg runs on pull
@@ -473,7 +473,12 @@ backend/          — FastAPI application
                     /api/context-growth/{agg,session}); includes the
                     sub-routers below
   api_common.py   — shared endpoint helpers: dated-rate fold,
-                    _parse_range/_bucket_seconds/_iso, HEATMAP_TZ
+                    _parse_range/_bucket_seconds/_iso, HEATMAP_TZ,
+                    main_file_sql/copy_sql/counted_files/unsplit_cache_sql
+                    (the one resolver of a session's main file and file
+                    copies, the files each session counts in summaries
+                    and distributions, and the one unsplit cache-write
+                    SQL expression)
   rate_boundaries.py — per-(model, provider) rate-change instants, in
                     pricing.resolve's order (SV-DATED-RATES)
   timing.py       — CLAUDIT_TIMING flag, logger setup, Phases collector
@@ -591,9 +596,9 @@ backend/          — FastAPI application
                     beacon retention window
   ingest_rollups.py — compatibility re-exports of the derived rebuilds (their order
                     lives in ingest.py)
-  ingest_reprice.py — the reprice pass: recomputes cost_usd and
-                    records.long_context in place, no R2 fetch
-                    (SV-REPRICE)
+  ingest_reprice.py — the reprice pass: recomputes cost_usd,
+                    records.long_context and the stored meter factors in
+                    place, no R2 fetch (SV-REPRICE)
   ingest_orphans.py — orphan sweeps: file rows whose R2 key is gone,
                     unreferenced projects
   ingest_scan.py  — the ingest's listing scan: transcripts paired with
@@ -658,9 +663,10 @@ src/              — served at /src/* (in-browser Babel)
                     through; the Claude-path meter decision
                     (longContextFlagFor)
   pricing.json    — every rate table (SV-RATE-DATA)
-  parser-lanes.js — browser lane sniff + shared helpers + the Kimi
-                    parsers + window.LONG_CONTEXT_* +
-                    longContextThresholdFor
+  parser-lanes.js — browser lane sniff + shared helpers + the lane
+                    entry dispatching each format to parser-codex.js
+                    or parser-kimi.js + window.LONG_CONTEXT_* +
+                    longContextThresholdFor + longContextFactorsFor
                     (SV-PARSER-SPEC lockstep)
   ctx-input.js    — window.usageCtxInput, moved out of parser.js (the
                     browser half of backend/ctx_input.py)

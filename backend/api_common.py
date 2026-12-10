@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import NamedTuple
+from typing import Any, LiteralString, NamedTuple
 
 from fastapi import HTTPException
 
@@ -17,20 +17,19 @@ from backend.timing import Phases, TIMING_ON  # noqa: F401  (re-export)  # pylin
 log = logging.getLogger("claudit.api")
 
 
-# cost_total always comes from SUM(cost_usd) — the per-record cost computed
-# at ingest against that record's own timestamp. cost_buckets, by contrast,
-# is re-derived from summed tokens, so each record must be grouped by the
-# boundaries of its own (model, provider) rate row. The global RATE_EPOCHS
-# array is used only when a pair is missing from the rollup boundary map.
+# cost_total is SUM(cost_usd), each record priced at ingest at its
+# timestamp. cost_buckets re-derive from summed tokens, so each record must
+# group by its own (model, provider) rate row's boundaries; the global
+# RATE_EPOCHS serves only a pair missing from the rollup boundary map.
 
 
 def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
     """Yield a pair-specific rate epoch and a global fallback array.
 
     The per-model query LEFT JOINs pair boundaries as ``rate_bounds``.
-    Missing pairs use the global array. Epoch -1 is the LIST-price epoch:
-    ``epoch_ts(-1)`` is None, so ``pricing.resolve(model, None, provider)``
-    uses the same rates persist and reprice used for a NULL-ts record.
+    Epoch -1 is the LIST-price epoch: ``epoch_ts(-1)`` is None, so
+    ``pricing.resolve(model, None, provider)`` uses the same rates persist
+    and reprice used for a NULL-ts record.
     """
     return (
         f"(CASE WHEN {ts_column} IS NULL THEN -1 "
@@ -39,6 +38,62 @@ def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
         f"ELSE width_bucket({ts_column}, %s::timestamptz[]) END)",
         [pricing.RATE_EPOCHS],
     )
+
+
+def unsplit_cache_sql(alias: str) -> str:
+    return (f"GREATEST({alias}.cache_creation_tokens - {alias}.eph5_tokens"
+            f" - {alias}.eph1h_tokens, 0)")
+
+
+def copy_sql(alias: LiteralString) -> LiteralString:
+    """'' for a main file, else its key below the key_layout session
+    directory, sans .xz: one value in every bucket."""
+    return (f"CASE WHEN {alias}.is_main THEN '' ELSE "
+            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/|[.]xz$', '', 'g') END")
+
+
+def main_file_sql(columns: LiteralString, sessions: LiteralString, files: LiteralString = "f.is_main") -> LiteralString:
+    """One per session and copy: most canonical records, then fewest '/'
+    (rollouts/ loses to its root), then lowest file_key."""
+    return f"""
+    SELECT DISTINCT ON (f.session_id, f.copy) {columns}
+    FROM (SELECT f.*, {copy_sql('f')} AS copy, count(*) OVER (PARTITION BY f.session_id, {copy_sql('f')}) AS copies
+          FROM files f WHERE {files} AND f.session_id IN ({sessions})) f
+    ORDER BY f.session_id, f.copy,
+      CASE WHEN f.copies > 1 THEN (SELECT count(*) FROM records r
+        WHERE r.file_id = f.file_id AND r.is_canonical) END DESC,
+      length(f.file_key) - length(replace(f.file_key, '/', '')), f.file_key
+    """
+
+
+class CountedFiles(NamedTuple):
+    where: LiteralString
+    args: list
+
+
+def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:
+    """In-range files, but a session with several main files counts one
+    per copy_sql with a file in range: main_file_sql's, wherever it is.
+    JIT is off for main_file_sql: it bills its subplan per row."""
+    in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
+    scope = [since, *([project] if project else [])]
+    files = c.execute(f"""
+        SELECT session_id, file_id, copy, inside FROM (
+          SELECT f.session_id, f.file_id, {copy_sql('f')} AS copy, ({in_range}) AS inside,
+                 count(*) FILTER (WHERE f.is_main) OVER (PARTITION BY f.session_id) AS mains
+          FROM files f WHERE f.session_id IN (SELECT f.session_id FROM files f WHERE {in_range})) m
+        WHERE mains > 1""", scope * 2).fetchall()
+    first: set[int] = set()
+    if files:
+        jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
+        shared = sorted({sid for sid, _fid, _copy, _in in files})
+        first = {fid for (fid,) in c.execute(main_file_sql("f.file_id", "SELECT unnest(%s::text[])", "TRUE"), (shared,)).fetchall()}
+        c.execute("SELECT set_config('jit', %s, true)", (jit,))
+    reached = {(sid, copy) for sid, _fid, copy, inside in files if inside}
+    return CountedFiles(
+        f"({in_range} OR f.file_id = ANY(%s::int[])) AND f.file_id NOT IN (SELECT unnest(%s::int[]))",
+        [*scope, [fid for sid, fid, copy, inside in files if fid in first and not inside and (sid, copy) in reached],
+         [fid for _sid, fid, _copy, _in in files if fid not in first]])
 
 
 def epoch_ts(index: int) -> datetime | None:
@@ -89,12 +144,22 @@ def _empty_model_entry(model: str) -> dict:
     }
 
 
+def _stored_factors(in_mult: float | None = None, out_mult: float | None = None,
+                    create_5m: float | None = None, create_1h: float | None = None,
+                    read: float | None = None) -> pricing.LongContextFactors:
+    """A NULL cache factor is the stored input one; a NULL pair the globals."""
+    fresh = pricing.LONG_CONTEXT_INPUT_MULT if in_mult is None else float(in_mult)
+    return pricing.LongContextFactors._make([
+        fresh, *(fresh if f is None else float(f) for f in (create_5m, create_1h, read)),
+        pricing.LONG_CONTEXT_OUTPUT_MULT if out_mult is None else float(out_mult)])
+
+
 def _accumulate_buckets(entry: dict, rates: dict, tokens: dict,
                         long_context: bool = False,
-                        factors: tuple[float, float] | None = None) -> None:
+                        factors: pricing.LongContextFactors | None = None) -> None:
     """Price one row's tokens into the entry's per-epoch cost buckets.
 
-    `factors` is the pair recorded beside the row's stored cost. Legacy
+    `factors` are the ones recorded beside the row's stored cost. Legacy
     long-context rows with no pair used the global defaults, so their
     fallback remains independent of today's model meter.
     """
@@ -106,17 +171,15 @@ def _accumulate_buckets(entry: dict, rates: dict, tokens: dict,
     eph5 = tokens["eph5"]
     eph1h = tokens["eph1h"]
     unsplit = max(0, cc - eph5 - eph1h)
-    in_mult, out_mult = factors if long_context and factors is not None else (
-        (pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT)
-        if long_context else (1.0, 1.0))
-    b["fresh"] += fresh * rates["fresh"] * in_mult / 1_000_000
-    b["create_5m"] += eph5 * rates["create_5m"] * in_mult / 1_000_000
+    f = (factors or _stored_factors()) if long_context else pricing.LongContextFactors(1.0, 1.0, 1.0, 1.0, 1.0)
+    b["fresh"] += fresh * rates["fresh"] * f.fresh / 1_000_000
+    b["create_5m"] += eph5 * rates["create_5m"] * f.create_5m / 1_000_000
     # An undeclared TTL is priced as 1h, exactly as pricing.compute_cost
     # stores it, so the buckets keep summing to the stored total.
-    b["create_1h"] += ((eph1h + unsplit) * rates["create_1h"] * in_mult
+    b["create_1h"] += ((eph1h + unsplit) * rates["create_1h"] * f.create_1h
                        / 1_000_000)
-    b["read"] += cr * rates["read"] * in_mult / 1_000_000
-    b["output"] += output * rates["output"] * out_mult / 1_000_000
+    b["read"] += cr * rates["read"] * f.read / 1_000_000
+    b["output"] += output * rates["output"] * f.output / 1_000_000
 
 
 # The token columns of a fold row, in SELECT order after `turns`.
@@ -128,8 +191,8 @@ def _accumulate_model_row(
         pair_bounds: Mapping[tuple[str, str], list[datetime]]) -> None:
     """Fold one (model, provider, rate_epoch, long_context, turns, fresh,
     cache_create, cache_read, output, eph5, eph1h, web_search_requests,
-    cost_total, input_mult, output_mult) row. A prior test tuple without
-    the search-count column remains accepted.
+    cost_total, input_mult, output_mult, create_5m_mult, create_1h_mult,
+    read_mult) row.
 
     Each row is priced by its own provider whichever way the entries are
     keyed, so a per-model entry's buckets still reconcile with its stored
@@ -159,26 +222,10 @@ def _model_entry(acc: dict, model: str, provider: str | None,
 
 
 def _row_bucket_details(
-        row) -> tuple[int, float, bool, tuple[float, float] | None]:
-    # The API query includes the nullable search-count sum between token
-    # totals and stored cost. Accept the prior in-memory test tuple shape.
-    has_search_count = len(row) >= 15
-    search_requests = int(row[11] or 0) if has_search_count else 0
-    stored_index = 12 if has_search_count else 11
-    stored = float(row[stored_index] or 0)
+        row) -> tuple[int, float, bool, pricing.LongContextFactors | None]:
     long_context = bool(row[3])
-    factors = None
-    if long_context:
-        input_index = 13 if has_search_count else 12
-        input_mult = row[input_index] if len(row) > input_index else None
-        output_mult = row[input_index + 1] if len(row) > input_index + 1 else None
-        factors = (
-            float(input_mult) if input_mult is not None
-            else pricing.LONG_CONTEXT_INPUT_MULT,
-            float(output_mult) if output_mult is not None
-            else pricing.LONG_CONTEXT_OUTPUT_MULT,
-        )
-    return search_requests, stored, long_context, factors
+    return (int(row[11] or 0), float(row[12] or 0), long_context,
+            _stored_factors(*row[13:18]) if long_context else None)
 
 
 class _PricedRow(NamedTuple):
@@ -191,10 +238,9 @@ class _PricedRow(NamedTuple):
 def _model_row_pricing(
         row, pair_bounds: Mapping[tuple[str, str], list[datetime]]) \
         -> _PricedRow:
-    # NULL is not masked here: a stored model is never the
-    # string `unknown`, and a NULL would mean ingest's refusal missed a
-    # file — passing it through prices at the fallback rates, flagged
-    # estimated, instead of renaming the hole.
+    # NULL is not masked: a stored model is never `unknown`, and a NULL
+    # means ingest's refusal missed a file; passed through, it prices at
+    # the fallback rates, flagged estimated, instead of renaming the hole.
     model = row[0]
     provider = row[1] or None
     tokens = dict(zip(_FOLD_TOKENS, (int(v or 0) for v in row[5:11])))
@@ -208,7 +254,7 @@ def _accumulate_row_buckets(entry: dict, res: pricing.Resolution, tokens: dict,
                             long_context: bool, stored: float,
                             search_requests: int = 0,
                             scaled: bool = False,
-                            factors: tuple[float, float] | None = None) -> None:
+                            factors: pricing.LongContextFactors | None = None) -> None:
     """Price one fold row's tokens into the entry's buckets.
 
     A scheduled row's token costs were priced by their own time of day,
@@ -276,8 +322,8 @@ def fold_per_model_provider(
     return _fold(rows, by_provider=True, pair_bounds=pair_bounds)
 
 
-# Activity-heatmap timezone. Bound as a SQL parameter (never interpolated);
-# Postgres tzdata makes AT TIME ZONE fully DST-aware (CET/CEST transitions).
+# Activity-heatmap timezone, bound as a SQL parameter; Postgres tzdata
+# makes AT TIME ZONE DST-aware (CET/CEST transitions).
 HEATMAP_TZ = "Europe/Prague"
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
@@ -287,8 +333,8 @@ _BUCKET_CANDIDATES_S = (60, 5*60, 15*60, 30*60, 3600, 6*3600, 12*3600, 86400)
 
 
 def _bucket_seconds(delta: timedelta) -> int:
-    """Pick the LARGEST bucket size in [60s, 86400s] (≤ 1 day) that
-    still produces ≥100 bins across the range. Mirrors the frontend's
+    """Pick the LARGEST bucket size in [60s, 86400s] that produces
+    ≥100 bins across the range. Mirrors the frontend's
     dashboard binMs picker; applied to every server-side bucketed
     query so 24h ranges don't get hardcoded-hourly 24 buckets."""
     span_s = max(1, int(delta.total_seconds()))
@@ -304,15 +350,13 @@ def _bucket_seconds(delta: timedelta) -> int:
 
 def _parse_range(s: str) -> timedelta:
     """`Nd` / `Nh` parse normally. `all` returns now-epoch so callers
-    that compute `since = now - delta` end up at the unix epoch — i.e.
-    every row in the DB, not an arbitrary 100-year window.
+    that compute `since = now - delta` end up at the unix epoch — every
+    row, not an arbitrary 100-year window.
 
-    A non-integer count (`1e5d`), an empty value (`?range=`), or one that
-    overflows the caller's `since = now - delta` (`999999999d` — timedelta
-    accepts the day count, the subtraction then runs past datetime.min)
-    raises the same 400 the unknown-suffix branch raises, naming the bad
-    parameter, so a malformed query value cannot escape any endpoint as a
-    500.
+    A non-integer count (`1e5d`), an empty value (`?range=`), or a day
+    count timedelta accepts but whose `now - delta` runs past datetime.min
+    (`999999999d`) raises the unknown-suffix branch's 400, naming the bad
+    value, so a malformed range cannot escape any endpoint as a 500.
     """
     if s == "all":
         return datetime.now(timezone.utc) - _EPOCH
@@ -323,8 +367,6 @@ def _parse_range(s: str) -> timedelta:
         try:
             delta = (timedelta(days=int(count)) if unit == "d"
                      else timedelta(hours=int(count)))
-            # Trial subtraction: guards the arithmetic every caller is
-            # about to do, HERE, so no endpoint needs its own try/except.
             _ = datetime.now(timezone.utc) - delta
         except (ValueError, OverflowError):
             raise HTTPException(400, f"bad range: {s!r}") from None

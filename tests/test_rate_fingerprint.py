@@ -452,7 +452,7 @@ def test_lazy_tier_table_skips_empty_families_and_forgets_on_clear(monkeypatch):
     try:
         monkeypatch.setattr(pricing, "MODEL_RATES",
                             {"suite-synth-model": dict(_FAMILY_RATES)})
-        assert pricing._tier_fallbacks() == ()  # pylint: disable=protected-access
+        assert not pricing._tier_fallbacks()  # pylint: disable=protected-access
         pricing.clear_tier_fallbacks()
         monkeypatch.setattr(pricing, "MODEL_RATES",
                             {"claude-opus-9": dict(_FAMILY_RATES)})
@@ -461,6 +461,6 @@ def test_lazy_tier_table_skips_empty_families_and_forgets_on_clear(monkeypatch):
         pricing.clear_tier_fallbacks()
         monkeypatch.setattr(pricing, "MODEL_RATES",
                             {"suite-synth-model": dict(_FAMILY_RATES)})
-        assert pricing._tier_fallbacks() == ()  # pylint: disable=protected-access
+        assert not pricing._tier_fallbacks()  # pylint: disable=protected-access
     finally:
         pricing.clear_tier_fallbacks()

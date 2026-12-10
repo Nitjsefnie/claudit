@@ -40,8 +40,8 @@
     3281
   ],
   ".github/workflows/docker-smoke.yml": [
-    3776,
-    8253
+    3774,
+    8255
   ],
   ".github/workflows/eslint.yml": [
     962,
@@ -116,16 +116,16 @@
     8882
   ],
   "backend/api_common.py": [
-    3597,
-    10277
+    3549,
+    12211
   ],
   "backend/api_ctx_growth.py": [
-    1123,
-    5669
+    909,
+    5150
   ],
   "backend/api_dashboard.py": [
-    2486,
-    8310
+    2432,
+    8363
   ],
   "backend/api_export.py": [
     3657,
@@ -140,8 +140,8 @@
     2054
   ],
   "backend/api_sessions.py": [
-    1885,
-    7963
+    1650,
+    7034
   ],
   "backend/api_tool_panels.py": [
     1437,
@@ -244,12 +244,8 @@
     1893
   ],
   "backend/dashboard_build.py": [
-    3083,
-    8655
-  ],
-  "backend/dashboard_queries.py": [
-    1196,
-    7806
+    3075,
+    8810
   ],
   "backend/db.py": [
     6550,
@@ -640,16 +636,16 @@
     15364
   ],
   "scripts/ci/refresh_prices.py": [
-    840,
-    2776
+    838,
+    2846
   ],
   "scripts/ci/refresh_provider_history.py": [
     1049,
     4178
   ],
   "scripts/ci/refresh_provider_rates.py": [
-    4773,
-    18157
+    4762,
+    18146
   ],
   "scripts/ci/refresh_selection.py": [
     4224,
@@ -760,8 +756,8 @@
     2238
   ],
   "scripts/uuid_gate.py": [
-    3538,
-    11811
+    3520,
+    11822
   ],
   "src/agent-list-caps.js": [
     210,
@@ -828,8 +824,8 @@
     2692
   ],
   "src/dashboard-shape.js": [
-    1744,
-    8597
+    1740,
+    8823
   ],
   "src/dashboard-summary.jsx": [
     505,
@@ -860,8 +856,8 @@
     1258
   ],
   "src/panel-gating.js": [
-    712,
-    2200
+    664,
+    2382
   ],
   "src/panel-layout.js": [
     2525,
@@ -924,8 +920,8 @@
     573
   ],
   "src/token-breakdown.js": [
-    530,
-    2713
+    528,
+    2742
   ],
   "src/tool-error-panel.jsx": [
     2434,
@@ -1032,8 +1028,8 @@
     19104
   ],
   "tests/test_breakdown_exact_rate.py": [
-    2467,
-    14540
+    2446,
+    15616
   ],
   "tests/test_bucket_redact.py": [
     3120,
@@ -1084,8 +1080,8 @@
     4876
   ],
   "tests/test_cost_buckets.py": [
-    4154,
-    16074
+    4059,
+    15987
   ],
   "tests/test_crash_recovery.py": [
     2860,
@@ -1112,8 +1108,8 @@
     3231
   ],
   "tests/test_dashboard_open_budget.py": [
-    4300,
-    9758
+    4283,
+    9739
   ],
   "tests/test_database_url_viz_default.py": [
     758,
@@ -1255,10 +1251,6 @@
     2264,
     13302
   ],
-  "tests/test_long_context_meters.py": [
-    1623,
-    8425
-  ],
   "tests/test_model_colors.py": [
     689,
     3553
@@ -1300,8 +1292,8 @@
     19695
   ],
   "tests/test_panel_wiring.py": [
-    10210,
-    28110
+    10140,
+    28041
   ],
   "tests/test_parse.py": [
     6216,
@@ -1416,8 +1408,8 @@
     1733
   ],
   "tests/test_provider_pricing.py": [
-    3541,
-    20760
+    3496,
+    20717
   ],
   "tests/test_provider_rate_refresh_alternation.py": [
     738,
@@ -1524,8 +1516,8 @@
     7521
   ],
   "tests/test_sessions_read_canonical.py": [
-    2853,
-    4909
+    2823,
+    10371
   ],
   "tests/test_short_model_name.py": [
     398,

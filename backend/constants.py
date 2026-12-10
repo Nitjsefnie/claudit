@@ -77,11 +77,11 @@ VERSION = _read_version()
 # web-search cost at the row's rate; clear request_fee_usd to NULL.
 # Stored-flag changes also trigger repricing. PARSER_VERSION is only for
 # parser-semantics changes.
-PRICING_VERSION = "1769"
+PRICING_VERSION = "1795"
 
 # Stored rollup semantics version. Bump whenever any rollup SQL semantics
 # change; it forces one complete rebuild without reparsing files.
-DERIVED_STATE_VERSION = "8"
+DERIVED_STATE_VERSION = "9"
 
 #: How ingest._fetch_marker turns a project.json body into a path. Each
 #: lane_markers row records the version it was read under, and a row from

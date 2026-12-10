@@ -4,11 +4,10 @@ After the dashboard payload stopped carrying the per-file ctx
 traces — the Per-Session Context Growth panel fetches
 /api/context-growth/traces itself — but /api/dashboard still ran the FULL
 per-file trace query (api_ctx_growth.ctx_traces_rows, with its file_models
-CTE over records) only to fold each session's ctx_at_end, and then threw
-away every trace but the last turn. Nothing in the suite bounded the
-dashboard's query count or its payload size, so the trace query could come
-back — or the traces could quietly re-enter the payload — with no test
-failing.
+CTE over records) only to fold each session's ctx_at_end. Nothing in the
+suite bounded the dashboard's query count or its payload size, so the trace
+query could come back — or the traces could quietly re-enter the payload —
+with no test failing.
 
 This pins both, from the outside (a statement-counting cursor proxy and
 the raw response bytes), so neither can regress unnoticed. It also pins
@@ -26,9 +25,9 @@ from pathlib import Path
 
 import psycopg
 
-# Reuses the API suite's fresh-DB + mini-R2 fixtures rather than standing
-# up a second one; having the function objects in this module's globals is
-# what registers them here. Imported under their private function names —
+# Reuses the API suite's fresh-DB + mini-R2 fixtures; having the function
+# objects in this module's globals is what registers them here. Imported
+# under their private function names —
 # the registered names stay "app_with_data" / "app_with_fresh_data" — and
 # listed in __all__ so the re-export is explicit, not an unused import.
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture
@@ -45,11 +44,12 @@ _EXTRA_JSX = _ROOT / "src" / "dashboard-charts-extra.jsx"
 # endpoint's SHAPE, not a tuned number: 1 `SET LOCAL work_mem` + the eight
 # panel queries (hourly, response_sizes, churn, total_sessions,
 # cost_by_project, tokens_by_project, file_counts, sessions) + the
-# ctx-end query + the rate-limit query. The trace query is deliberately
-# NOT among them. The count pin fails if a panel query is
-# added without a thought; the file_models pin below fails specifically if
-# the trace query comes back.
-_DASHBOARD_STATEMENT_BUDGET = 11
+# counted-files, ctx-end and rate-limit queries; counted-files adds 3
+# when a session in range has several main files (none in the mini mirror).
+# The trace query is deliberately NOT among them. The count pin fails if a
+# panel query is added without a thought; the file_models pin below fails
+# specifically if the trace query comes back.
+_DASHBOARD_STATEMENT_BUDGET = 12
 
 # The payload budget fits the mini fixture but rejects the trace-bearing
 # body seeded by test_dashboard_payload_stays_within_budget.
@@ -84,9 +84,9 @@ def _log_statements(monkeypatch):
     database — so registering it in db_marker.DB_FIXTURES would over-mark
     (every fixture there creates a database).
 
-    The proxy logs the SQL text and delegates. Patching the `db` name as
-    seen by api_dashboard and api_ctx_growth too is belt-and-braces (they
-    are the same module object), so a future refactor to a module-level
+    Patching the `db` name as seen by api_dashboard and api_ctx_growth
+    too is belt-and-braces (they are the same module object), so a future
+    refactor to a module-level
     ``from backend.db import viz_conn`` cannot slip past the count.
     """
     log: list[str] = []
@@ -116,30 +116,27 @@ def test_dashboard_runs_no_context_trace_query(app_with_data, monkeypatch):
     traces = [s for s in statement_log if "file_models" in s]
     assert not traces, (
         "the dashboard ran the context-growth trace query "
-        f"({len(traces)} statement(s)); it needs only each main file's "
+        f"({len(traces)} statement(s)); it needs only each session's "
         "last turn (api_ctx_growth.ctx_end_rows)")
     assert len(statement_log) <= _DASHBOARD_STATEMENT_BUDGET, (
         f"the dashboard ran {len(statement_log)} statements, over the "
         f"budget of {_DASHBOARD_STATEMENT_BUDGET}")
 
 
-def test_opening_the_dashboard_runs_the_trace_query_at_most_once(
-        app_with_data, monkeypatch):
+def test_opening_the_dashboard_runs_the_trace_query_at_most_once(app_with_data, monkeypatch):
     """A dashboard open plus a panel open runs the trace query ONCE — the
     panel's own fetch. The dashboard contributes none."""
     statement_log = _log_statements(monkeypatch)
     cache.response_cache.clear()
     app_with_data.get("/api/dashboard?range=all")
     after_dashboard = len(statement_log)
-    dash_traces = [s for s in statement_log[:after_dashboard]
-                   if "file_models" in s]
+    dash_traces = [s for s in statement_log[:after_dashboard] if "file_models" in s]
     assert not dash_traces, "the dashboard ran the trace query"
 
     cache.response_cache.clear()
     r = app_with_data.get("/api/context-growth/traces?range=all")
     assert r.status_code == 200
-    panel_traces = [s for s in statement_log[after_dashboard:]
-                    if "file_models" in s]
+    panel_traces = [s for s in statement_log[after_dashboard:] if "file_models" in s]
     assert len(panel_traces) == 1, (
         "the panel endpoint must run the trace query exactly once, ran "
         f"{len(panel_traces)}")
@@ -153,8 +150,7 @@ def _seed_large_ctx_turns(turns: int = 400) -> None:
     typed values that the traces reader projects, so its response size
     would exceed the dashboard's budget.
     """
-    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, \
-            conn.cursor() as cur:
+    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE files SET (ctx_ts, ctx_line, ctx_input, ctx_output) = ("
             "  SELECT array_agg(NULL::timestamptz ORDER BY i),"
@@ -181,8 +177,7 @@ def test_dashboard_payload_stays_within_budget(app_with_fresh_data):
     r = app_with_fresh_data.get("/api/dashboard?range=all")
     assert r.status_code == 200
     body = r.content
-    assert b'"turns"' not in body, (
-        "the dashboard payload carries per-file ctx turns again")
+    assert b'"turns"' not in body, ("the dashboard payload carries per-file ctx turns again")
     assert len(body) < _PAYLOAD_BUDGET_BYTES, (
         f"dashboard payload is {len(body)} bytes, over the "
         f"{_PAYLOAD_BUDGET_BYTES}-byte budget")
@@ -236,8 +231,7 @@ def test_ctx_at_end_is_the_last_turn_not_the_first(app_with_fresh_data):
     assert entries[sid]["ctx_at_end"] == 333, (
         "ctx_at_end is not the LAST ctx turn's input (333); the jsonb "
         "projection may have become `-> 0`")
-    assert entries[sid]["ctx_at_end"] != 11, (
-        "ctx_at_end reported the FIRST ctx turn's input")
+    assert entries[sid]["ctx_at_end"] != 11, ("ctx_at_end reported the FIRST ctx turn's input")
 
 
 def _strip_comments(src: str) -> str:
@@ -258,8 +252,7 @@ def _traces_effect_src() -> str:
     """The Context Growth panel's traces-fetch effect, comment-stripped."""
     src = _strip_comments(_EXTRA_JSX.read_text(encoding="utf-8"))
     m = re.search(
-        r"fetch\(`/api/context-growth/traces.*?\}, \[project, range, nonce\]\);",
-        src, re.S)
+        r"fetch\(`/api/context-growth/traces.*?\}, \[project, range, nonce\]\);", src, re.S)
     assert m, "could not locate the traces-fetch effect in the panel source"
     return m.group(0)
 

@@ -19,7 +19,7 @@ import sys
 import threading
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, NamedTuple
 
 from backend.long_context import (  # noqa: F401  (re-export)  # pylint: disable=unused-import
     LONG_CONTEXT_INPUT_MULT, LONG_CONTEXT_OUTPUT_MULT, LONG_CONTEXT_THRESHOLD)
@@ -381,16 +381,41 @@ def long_context_threshold(model: str | None) -> int:
         "threshold", LONG_CONTEXT_THRESHOLD)
 
 
-def long_context_factors(model: str | None, window: int) -> tuple[float, float]:
-    """The highest band the window exceeds, else the lowest; sides default."""
+class LongContextFactors(NamedTuple):
+    """A band's factor for each cost term compute_cost prices."""
+    fresh: float
+    create_5m: float
+    create_1h: float
+    read: float
+    output: float
+
+
+def _long_context_band(model: str | None, window: int) -> dict:
+    """The highest band the window exceeds, else the lowest."""
     bands = _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), _NO_BANDS)
     band = bands[0]
     for higher in bands[1:]:
         if window <= higher["threshold"]:
             break
         band = higher
-    return (band.get("input_mult", LONG_CONTEXT_INPUT_MULT),
-            band.get("output_mult", LONG_CONTEXT_OUTPUT_MULT))
+    return band
+
+
+def long_context_factors(model: str | None, window: int) -> LongContextFactors:
+    """That band's factors; a cache component defaults to its input factor."""
+    band = _long_context_band(model, window)
+    fresh = band.get("input_mult", LONG_CONTEXT_INPUT_MULT)
+    return LongContextFactors(
+        fresh, band.get("create_5m_mult", fresh), band.get("create_1h_mult", fresh),
+        band.get("read_mult", fresh), band.get("output_mult", LONG_CONTEXT_OUTPUT_MULT))
+
+
+def long_context_components(
+        model: str | None, window: int) -> tuple[float | None, float | None, float | None]:
+    """That band's own 5m write, 1h write and read factors, None if omitted."""
+    band = _long_context_band(model, window)
+    return (band.get("create_5m_mult"), band.get("create_1h_mult"),
+            band.get("read_mult"))
 
 
 def meter_flag(model: str | None, window: int) -> bool | None:
@@ -445,15 +470,15 @@ def compute_cost(
     if res is None:
         res = resolve(model, ts)
     r = res.rates
-    in_mult, out_mult = (long_context_factors(model, (
+    factors = (long_context_factors(model, (
         fresh + eph5 + eph1h + unsplit_create + read
         if adjustments.meter_window is None else adjustments.meter_window))
-        if adjustments.long_context else (1.0, 1.0))
+        if adjustments.long_context else LongContextFactors(1.0, 1.0, 1.0, 1.0, 1.0))
     return (
-        fresh * r["fresh"] * in_mult / 1_000_000
-        + eph5 * r["create_5m"] * in_mult / 1_000_000
-        + (eph1h + unsplit_create) * r["create_1h"] * in_mult / 1_000_000
-        + read * r["read"] * in_mult / 1_000_000
-        + output * r["output"] * out_mult / 1_000_000
+        fresh * r["fresh"] * factors.fresh / 1_000_000
+        + eph5 * r["create_5m"] * factors.create_5m / 1_000_000
+        + (eph1h + unsplit_create) * r["create_1h"] * factors.create_1h / 1_000_000
+        + read * r["read"] * factors.read / 1_000_000
+        + output * r["output"] * factors.output / 1_000_000
         + (adjustments.web_search_requests or 0) * r.get("web_search", 0.0)
     )

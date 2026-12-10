@@ -14,8 +14,11 @@ from tests import dims_seed
 def persist_fact_fixture(monkeypatch):
     ts = datetime(2026, 5, 7, 12, 34, 56, 123456, tzinfo=timezone.utc)
     uid = "01234567-89ab-4cde-8fab-0123456789ab"
-    monkeypatch.setattr(pricing, "long_context_factors",  # 606 = the row's billed input
-                        lambda _model, window: (2.25 if window == 606 else 0.0, 1.75))
+    # 606 = the row's billed input; every factor differs, so a stored column reading the wrong one fails.
+    monkeypatch.setattr(pricing, "long_context_factors", lambda _model, window: pricing.LongContextFactors._make(
+        [2.25, 3.25, 4.25, 5.25, 1.75] if window == 606 else [0.0] * 5))
+    monkeypatch.setattr(pricing, "long_context_components",
+                        lambda _model, window: (3.25, None, 5.25) if window == 606 else (0.0,) * 3)
     dim_values = {
         "model": "copy-model-雪", "provider": "copy-host-ž",
         "stop_reason": "end_turn", "effort": "high", "cli_version": "copy-cli",
@@ -109,6 +112,8 @@ def _fact_expectations(records, tools, ids, no_provider_fp, uid):
             "long_context": [True, False, None][i],
             "long_context_input_mult": 2.25 if i == 0 else None,
             "long_context_output_mult": 1.75 if i == 0 else None,
+            "long_context_create_5m_mult": 3.25 if i == 0 else None,
+            "long_context_create_1h_mult": None, "long_context_read_mult": 5.25 if i == 0 else None,
             "request_fee_usd": None, "pricing_version_id": ids["pricing_version_id"],
             "rate_fingerprint_id": ids["rate_fingerprint_id"] if i < 2 else no_provider_fp,
         })
@@ -138,5 +143,6 @@ def _fact_expectations(records, tools, ids, no_provider_fp, uid):
             "output_tokens_per_s": Decimal(metric)})
         expected["records_price"].append({
             **expected["records_price"][0], "line_num": line, "cost_usd": Decimal(cost), "long_context": False,
-            "long_context_input_mult": None, "long_context_output_mult": None})
+            "long_context_input_mult": None, "long_context_output_mult": None,
+            "long_context_create_5m_mult": None, "long_context_read_mult": None})
     return expected

@@ -290,13 +290,13 @@ def test_the_browser_load_folds_grouped_meters_to_ascending_bands(tmp_path):
         {"threshold": 200_000, "models": ["claude-opus-4-8"]},
         {"threshold": 100_000, "models": [
             {"claude-opus-4-7": {"input_mult": 5.0, "output_mult": 5.0}},
-            {"claude-opus-4-8": {"output_mult": 3.0}}]},
+            {"claude-opus-4-8": {"output_mult": 3.0, "read_mult": 4.0}}]},
     ])
     got = _loaded_long_context(tmp_path, doc)
     assert got == {
         "models": ["claude-opus-4-8", "claude-opus-4-7"],
         "meters": {
-            "claude-opus-4-8": [{"threshold": 100_000, "output_mult": 3.0},
+            "claude-opus-4-8": [{"threshold": 100_000, "output_mult": 3.0, "read_mult": 4.0},
                                 {"threshold": 200_000}],
             "claude-opus-4-7": [{
                 "threshold": 100_000,
@@ -361,46 +361,38 @@ def _refused_documents():
     nonfinite = _render(_grouped_doc([{"threshold": 200_000, "models": [
         {"claude-opus-4-8": {"input_mult": 5.0}}]}])).replace(
             '"input_mult": 5.0', '"input_mult": 1e309')
+    nonfinite_read = nonfinite.replace('"input_mult": 1e309', '"read_mult": 1e309')
     cases = [
         pytest.param(_render(negative), ["web_search not a finite non-negative number"], id="negative-search"),
         pytest.param(_render(empty_key), ["pricing.json", 'models key ""'], id="empty-model-key"),
         pytest.param(_render(removed), ["long_context_models"], id="removed-membership"),
         pytest.param(nonfinite, ["long_context_meters"], id="nonfinite-factor"),
+        pytest.param(nonfinite_read, ["long_context_meters", "invalid read_mult"], id="nonfinite-read-factor"),
     ]
     groups = [
-        ([{'threshold': 200000, 'models': ['claude-opus-4-8']},
-          {'threshold': 200000, 'models': ['claude-opus-4-7']}],
-         'duplicate threshold'),
+        ([{'threshold': 200000, 'models': ['claude-opus-4-8']}, {'threshold': 200000, 'models': ['claude-opus-4-7']}], 'duplicate threshold'),
         ([{'threshold': 200000, 'models': []}], 'models is empty'),
-        ([{'threshold': 200000, 'models': [
-            'claude-opus-4-8', {'claude-opus-4-8': {'input_mult': 3.0}}]}],
-         'more than once'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': 0}}]}],
-         'invalid input_mult'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'output_mult': -1}}]}],
-         'invalid output_mult'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': True}}]}],
-         'invalid input_mult'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': '5'}}]}],
-         'invalid input_mult'),
+        ([{'threshold': 200000, 'models': ['claude-opus-4-8', {'claude-opus-4-8': {'input_mult': 3.0}}]}], 'more than once'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': 0}}]}], 'invalid input_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'output_mult': -1}}]}], 'invalid output_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': True}}]}], 'invalid input_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'input_mult': '5'}}]}], 'invalid input_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'create_5m_mult': 0}}]}], 'invalid create_5m_mult'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'create_1h_mult': -1}}]}], 'invalid create_1h_mult'),
         ([{'threshold': 200000, 'models': [42]}], 'each model is a key or a one-key'),
         ([{'threshold': 200000, 'models': [[]]}], 'each model is a key or a one-key'),
         ([{'threshold': 200000, 'models': [{}]}], 'each model is a key or a one-key'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {}, 'claude-opus-4-7': {}}]}],
-         'each model is a key or a one-key'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': 5.0}]}],
-         'multipliers are not an object'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {}, 'claude-opus-4-7': {}}]}], 'each model is a key or a one-key'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': 5.0}]}], 'multipliers are not an object'),
         ([{'threshold': 200000, 'models': [{'claude-opus-4-8': []}]}], 'multipliers are not an object'),
-        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'mult': 2.0}}]}], 'unknown field'),
+        ([{'threshold': 200000, 'models': [{'claude-opus-4-8': {'cache_write_mult': 2.0}}]}], 'unknown field cache_write_mult'),
         ([{'threshold': 200000, 'models': ['claude-opus-4-8'], 'extra': True}], 'unknown field'),
         ([{'models': ['claude-opus-4-8']}], 'positive integer threshold'),
         ({'claude-opus-4-8': {'threshold': 200000}}, 'list of groups'),
     ]
-    ids = ["duplicate-threshold", "empty-models", "duplicate-model", "zero-input-factor",
-           "negative-output-factor", "boolean-factor", "string-factor", "numeric-model",
-           "array-model", "empty-object-model", "multi-key-model", "numeric-factors",
-           "array-factors", "unknown-factor", "unknown-group-field", "missing-threshold",
-           "object-instead-of-groups"]
+    ids = ["duplicate-threshold", "empty-models", "duplicate-model", "zero-input-factor", "negative-output-factor", "boolean-factor",
+           "string-factor", "zero-5m-write-factor", "negative-1h-write-factor", "numeric-model", "array-model", "empty-object-model",
+           "multi-key-model", "numeric-factors", "array-factors", "unknown-factor", "unknown-group-field", "missing-threshold", "object-instead-of-groups"]
     for (group, reason), case_id in zip(groups, ids, strict=True):
         cases.append(pytest.param(_render(_grouped_doc(group)), [reason], id=case_id))
     return cases

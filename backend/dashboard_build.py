@@ -3,16 +3,17 @@ from __future__ import annotations
 
 from backend import flags
 from backend.api_common import _iso
-from backend.feature_payloads import project_dashboard
+from backend.feature_payloads import HOURLY_CACHE_FACTORS, project_dashboard
 
 
-# The hourly SELECT's token columns, after its six grain columns. Named
+# The hourly SELECT's token columns, after its 9 grain columns. Named
 # here so the unpack does not spend one local per column.
 _HOURLY_TOKEN_KEYS = (
     "input_tokens",
     "output_tokens",
     "cache_5m_tokens",
     "cache_1h_tokens",
+    "cache_unsplit_tokens",
     "cache_read_tokens",
     # A SUBSET of output_tokens (the API reports it under
     # usage.output_tokens_details), so it is declared as a token type for
@@ -24,13 +25,13 @@ _HOURLY_TOKEN_KEYS = (
 def _hourly_entry(row, seen_hours: set) -> dict:
     """One hourly panel entry. `session_count` is attributed to the first
     row of each hour only — the rows are per (hour, model, long_context,
-    provider, meter pair), so summing the column would double-count. A
-    long-context row is part of the same hour's data (its flag and stored
-    pair ride the entry for the browser breakdown to price by), and so is a provider
+    provider, meter factors), so summing the column would double-count. A
+    long-context row is part of the same hour's data (its flag and
+    factors ride the entry for the browser breakdown to price by), and so is a provider
     row: `provider` is None for a record that named no serving host."""
     hour, model, long_context, provider, in_mult, out_mult = row[:6]
-    tokens = row[6:6 + len(_HOURLY_TOKEN_KEYS)]
-    cost, reqs, sc = row[6 + len(_HOURLY_TOKEN_KEYS):]
+    tokens = row[9:9 + len(_HOURLY_TOKEN_KEYS)]
+    cost, reqs, sc = row[9 + len(_HOURLY_TOKEN_KEYS):]
     hour_iso = _iso(hour)
     is_first_for_hour = hour_iso not in seen_hours
     seen_hours.add(hour_iso)
@@ -38,6 +39,7 @@ def _hourly_entry(row, seen_hours: set) -> dict:
              "long_context": bool(long_context), "provider": provider or None}
     if long_context:
         entry.update(long_context_input_mult=in_mult, long_context_output_mult=out_mult)
+        entry.update((k, v) for k, v in zip(HOURLY_CACHE_FACTORS, row[6:9]) if v is not None)
     entry.update(dict(zip(_HOURLY_TOKEN_KEYS, (int(v or 0) for v in tokens))))
     entry["cost_usd"] = float(cost or 0)
     entry["requests"] = int(reqs or 0)
@@ -56,6 +58,7 @@ TOKEN_TYPE_FIELDS = (
     "thinking_tokens",
     "cache_5m_tokens",
     "cache_1h_tokens",
+    "cache_unsplit_tokens",
     "cache_read_tokens",
 )
 
@@ -86,9 +89,9 @@ def surviving_token_types(entries: list[dict]) -> list[str]:
     """The token fields still present after suppression, in render order.
 
     Field NAMES only, deliberately: claudit's panel set is fixed and one
-    of its panels (Cache Create) plots two of these summed, so a label or
+    of its panels (Cache Create) plots three of these summed, so a label or
     an is-additive flag would be sent and never read. The frontend needs
-    exactly one thing from this -- which panels to draw.
+    one thing from this -- which panels to draw.
     """
     present = {k for entry in entries for k in entry}
     return [f for f in TOKEN_TYPE_FIELDS if f in present]
@@ -97,7 +100,7 @@ def surviving_token_types(entries: list[dict]) -> list[str]:
 # The billed partition (SV-SUBSET-TOKENS: thinking_tokens is inside
 # output_tokens and never added).
 _BILLED_TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_5m_tokens",
-                      "cache_1h_tokens", "cache_read_tokens")
+                      "cache_1h_tokens", "cache_unsplit_tokens", "cache_read_tokens")
 
 
 def _fold_hourly(hourly_rows) -> tuple[list, list, list]:
@@ -271,7 +274,7 @@ def _dashboard_build(rows: dict, rng: str, project: str | None,
         # turns is a positionally indexed flat array; timestamps add no
         # information. session_id/is_main are server-only fold inputs. Full
         # traces belong to /api/context-growth/traces, keeping the shared
-        # payload small. This fold needs only each main file's last turn and
+        # payload small. This fold needs only each session's last turn and
         # reads api_ctx_growth.ctx_end_rows without running full trace SQL.
         "response_sizes": [
             {

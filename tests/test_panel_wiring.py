@@ -125,8 +125,7 @@ def test_cost_by_context_replicates_the_reference_mark_treatment():
     assert float(rest.group(1)) <= 0.35, (
         f"bars at {rest.group(1)} are too bright a field for a same-hue "
         f"line to read over")
-    assert float(hover.group(1)) > float(rest.group(1)), (
-        "hover must brighten the bar, as the reference does")
+    assert float(hover.group(1)) > float(rest.group(1)), "hover must brighten the bar, as the reference does"
 
     assert 'stroke="#fff" strokeOpacity="0.15" strokeWidth="4"' in src, (
         "the cumulative line lost its white halo -- it is what makes a "
@@ -145,8 +144,7 @@ def test_cost_by_context_hover_matches_the_reference():
     assert ("svgRef.current.getBoundingClientRect()" in body
             and "sy < padT || sy > padT + plotH" in body), (
         "hover must hit-test and guard in the svg frame (#645)")
-    assert "ref.current.getBoundingClientRect()" in body, (
-        "the tooltip must still position in container coordinates")
+    assert "ref.current.getBoundingClientRect()" in body, "the tooltip must still position in container coordinates"
     assert "ref={svgRef}" in src, "the svg must carry the hit-test frame's ref"
     assert "onMouseMove={onMove}" in src and "onMouseLeave" in src
 
@@ -198,13 +196,12 @@ _GATED_PANELS = {
     "Lines Deleted": "hasSeries(events, 'lines_deleted')",
 }
 
-# Panels outside the dash-grid that plot the SAME cache-create tokens, so
-# they go dark for exactly the datasets the grid's Cache Create panel does.
-# CacheTTLPanel splits cache_create into its 5m/1h tiers: with no cache
-# creation at all it draws two empty series and a 5m-share strip over
-# nothing, which is what glmmeter renders today.
+# Panels outside the dash-grid and their guards. CacheTTLPanel plots only
+# the 5m/1h tiers: with no TTL-split write it draws two empty series and a
+# 5m-share strip over nothing, so it stays hidden for an unsplit-only
+# range, which still draws Cache Create.
 _GATED_ELEMENTS = {
-    "window.CacheTTLPanel": "panels.cacheCreate",
+    "window.CacheTTLPanel": "panels.cacheTtl",
 }
 
 
@@ -222,22 +219,22 @@ def test_every_dash_grid_panel_is_gated_on_having_data():
 
 
 def test_backend_token_key_sums_are_absent_safe():
-    """cache_create is derived by ADDING two optional wire fields. Once
+    """cache_create is derived by ADDING optional wire fields. Once
     the backend suppresses them, `undefined + undefined` is NaN, which
     poisons the panel rather than zeroing it."""
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
-    assert "(h.cache_5m_tokens || 0) + (h.cache_1h_tokens || 0)" in src
+    assert "(h.cache_5m_tokens || 0) + (h.cache_1h_tokens || 0) + (h.cache_unsplit_tokens || 0)" in src
     assert "cache_create: h.cache_5m_tokens + h.cache_1h_tokens" not in src
 
 
-def test_cache_ttl_panel_is_gated_on_cache_create_data():
+def test_cache_ttl_panel_is_gated_on_ttl_split_data():
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
     for element, guard in _GATED_ELEMENTS.items():
         idx = src.index(element)
         window = src[max(0, idx - 220):idx]
         assert guard in window, (
-            f"{element} is not gated on {guard!r} -- it plots cache-create "
-            f"tiers and renders empty when there is no cache creation"
+            f"{element} is not gated on {guard!r} -- it plots the 5m/1h "
+            f"tiers and renders empty when no cache write carries them"
         )
 
 
@@ -347,8 +344,7 @@ def test_thinking_panel_is_gated_and_never_enters_a_total():
     assert "t.thinking" not in src.split("t.total =")[1][:200]
     # The breakdown fold lives in its own module (extracted from app.jsx
     # for the size ratchet); the whole module must stay thinking-free.
-    breakdown = _strip_line_comments(
-        (APP.parent / "token-breakdown.js").read_text(encoding="utf-8"))
+    breakdown = _strip_line_comments((APP.parent / "token-breakdown.js").read_text(encoding="utf-8"))
     assert "thinking" not in breakdown
 
 
@@ -365,7 +361,7 @@ def test_browser_prices_an_undeclared_ttl_at_the_1h_rate():
             (APP.parent / "token-breakdown.js").read_text(encoding="utf-8")),
     ))
     assert "(eph1h + unsplit) * r.c1h" in src
-    assert "c.ccUnsplit += unsplit                  * r.c1h * lcIn;" in src
+    assert "c.ccUnsplit += unsplit                  * r.c1h * lc1h;" in src
     assert "(eph5 + unsplit) * r.c5" not in src
     assert "unsplit                  * r.c5" not in src
 
@@ -495,8 +491,7 @@ def _app() -> str:
 def _dashboard_effect(src: str) -> str:
     """The /api/dashboard effect's body: the four statements that own the
     Overview's fetch state and the supersede guard in each handler."""
-    assert "window.dashboardFetch.load(" in src, (
-        "app.jsx no longer drives the Overview's state through the module")
+    assert "window.dashboardFetch.load(" in src, "app.jsx no longer drives the Overview's state through the module"
     i = src.index("window.dashboardFetch.load(url")
     return src[src.rindex("useEffect(", 0, i):src.index(
         "}, [backendOn, activeProject, activeRange, dashNonce]);", i)]
@@ -524,8 +519,7 @@ def test_dashboard_fetch_state_is_written_at_every_outcome():
         "a landed response is not recorded as ready, so an empty range "
         "keeps the placeholder it was opened with")
     failed = body.find("setDashFetch(window.dashboardFetch.failed(")
-    assert failed > landed, (
-        "a failed request is not recorded as an error")
+    assert failed > landed, "a failed request is not recorded as an error"
     # Membership in the handler that PRODUCES the outcome, not merely
     # presence somewhere in the effect: an error write parked in the
     # success handler never runs, so a failed request records nothing and
@@ -542,8 +536,7 @@ def test_every_dashboard_handler_respects_the_supersede_guard():
     """A run superseded by a newer range change writes nothing -- neither
     its data nor its state. Both handlers must carry the guard."""
     then_part, catch_part = _dashboard_effect(_app()).split(".catch(", 1)
-    for name, part in (("the success handler", then_part),
-                       ("the failure handler", catch_part)):
+    for name, part in (("the success handler", then_part), ("the failure handler", catch_part)):
         assert "if (!run.isCurrent()) return;" in part, (
             f"{name} writes state without checking isCurrent(), so a "
             f"superseded run overwrites the newer range's state")
@@ -572,8 +565,7 @@ def test_dashboard_summary_renders_every_non_data_state():
         "the stat block is no longer gated on the resolved state, so an "
         "empty range renders it exactly like a full one")
     status = _strip_line_comments(SUMMARY.read_text(encoding="utf-8"))
-    assert "if (summary.kind !== 'data')" in status, (
-        "the status block no longer covers the states that carry no data")
+    assert "if (summary.kind !== 'data')" in status, "the status block no longer covers the states that carry no data"
     # The four kinds and their wording live with the transitions, which
     # node executes (test_dashboard_fetch_js.py); this module only has to
     # branch on "not data" and "an error over data".
@@ -592,8 +584,7 @@ def test_dashboard_error_state_names_its_status():
     """An error the user cannot see is the failure mode: the status is
     rendered, and so is the detail naming it."""
     status = _strip_line_comments(SUMMARY.read_text(encoding="utf-8"))
-    assert 'label="status" value="error"' in status, (
-        "the error state shows no status line")
+    assert 'label="status" value="error"' in status, "the error state shows no status line"
     assert re.search(r'label="detail"\s+value=\{summary\.detail\}', status), (
         "the error state names no detail, so a 503 and a 500 look alike")
 
@@ -655,10 +646,8 @@ def test_the_comparison_panel_measures_its_advance_off_a_fixed_probe():
     src = _strip_line_comments(COMPARISON.read_text(encoding="utf-8"))
     assert "getComputedTextLength() / PROBE_CHARS.length" in src, (
         "the advance is not measured off the fixed probe string")
-    assert src.count('x="-9999"') == 2, (
-        "both probes must be parked off-canvas, or they draw")
-    assert "querySelector('text')" not in src, (
-        "the advance is measured off the laid-out text, which is circular")
+    assert src.count('x="-9999"') == 2, "both probes must be parked off-canvas, or they draw"
+    assert "querySelector('text')" not in src, "the advance is measured off the laid-out text, which is circular"
 
 
 def test_the_legend_packing_lives_in_a_plain_js_module():
@@ -675,8 +664,7 @@ def test_the_legend_packing_lives_in_a_plain_js_module():
     assert '/src/panel-layout.js' in index, (
         "panel-layout.js is not loaded by the page, so window.panelLayout "
         "is undefined at render and the panel throws")
-    assert '/src/context-growth-comparison.jsx' in index, (
-        "the comparison module is not loaded by the page")
+    assert '/src/context-growth-comparison.jsx' in index, "the comparison module is not loaded by the page"
 
 
 def test_the_burn_rate_module_is_loaded_by_the_page():

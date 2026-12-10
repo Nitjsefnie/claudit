@@ -17,7 +17,7 @@ function _longContextBandsFor(model) {
 window.longContextThresholdFor = function (model) {
   return _longContextBandsFor(model)[0].threshold;
 };
-// Mirrors pricing.long_context_factors.
+// Mirrors pricing.long_context_factors: [fresh, 5m write, 1h write, read, output].
 window.longContextFactorsFor = function (model, billedInput) {
   const bands = _longContextBandsFor(model);
   let band = bands[0];
@@ -25,10 +25,9 @@ window.longContextFactorsFor = function (model, billedInput) {
     if (!(billedInput > higher.threshold)) break;
     band = higher;
   }
-  return [
-    band.input_mult ?? window.LONG_CONTEXT_INPUT_MULT,
-    band.output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT,
-  ];
+  const fresh = band.input_mult ?? window.LONG_CONTEXT_INPUT_MULT;
+  return [fresh, band.create_5m_mult ?? fresh, band.create_1h_mult ?? fresh,
+    band.read_mult ?? fresh, band.output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT];
 };
 
 // Context Growth drops cumulative counters above this derived-series bound.
