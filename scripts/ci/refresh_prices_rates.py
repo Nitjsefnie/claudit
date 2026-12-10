@@ -39,11 +39,26 @@ def meter_shape_ok(base: dict, band_rates: dict,
     if not math.isfinite(input_mult) or input_mult <= 0:
         raise Untracked(f"{where}: input multiplier is not positive and finite")
 
-    factors = {"input_mult": input_mult}
+    factors = {"input_mult": input_mult, **_cache_factors(base, band_rates, band or {}, input_mult, where)}
+    if base["output"] == 0:
+        if band_rates["output"] != 0:
+            raise Untracked(
+                f"{where}: output factor cannot be inferred from a zero base rate")
+        output_mult = pricing.LONG_CONTEXT_OUTPUT_MULT
+    else:
+        output_mult = round(band_rates["output"] / base["output"], 10)
+    if not math.isfinite(output_mult) or output_mult <= 0:
+        raise Untracked(f"{where}: output multiplier is not positive and finite")
+    return {**factors, "output_mult": output_mult}
+
+
+def _cache_factors(base: dict, band_rates: dict, band: dict, input_mult: float, where: str) -> dict:
+    """A factor per listed cache price the input factor misses, over effective rates."""
+    listed: set[str] = set(band)
     # An unlisted 1h write is the band's 5m write, so a listed 5m write sets it.
-    listed = set(band or ())
     if "input_cache_write" in listed:
         listed.add("input_cache_write_1h")
+    factors = {}
     for key, field, label, name in CACHE_FACTORS:
         base_rate, band_rate = base[field], band_rates[field]
         if key not in listed or round(band_rate, 10) == round(base_rate * input_mult, 10):
@@ -57,17 +72,7 @@ def meter_shape_ok(base: dict, band_rates: dict,
         if round(base_rate * factor, 10) != round(band_rate, 10):
             raise Untracked(f"{where}: cache {label} is not representable by a ten-decimal factor: {rates}, factor x{factor:g}")
         factors[name] = factor
-
-    if base["output"] == 0:
-        if band_rates["output"] != 0:
-            raise Untracked(
-                f"{where}: output factor cannot be inferred from a zero base rate")
-        output_mult = pricing.LONG_CONTEXT_OUTPUT_MULT
-    else:
-        output_mult = round(band_rates["output"] / base["output"], 10)
-    if not math.isfinite(output_mult) or output_mult <= 0:
-        raise Untracked(f"{where}: output multiplier is not positive and finite")
-    return {**factors, "output_mult": output_mult}
+    return factors
 
 
 def band_threshold(band: dict, where: str) -> int:
