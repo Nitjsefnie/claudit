@@ -70,17 +70,31 @@ static int encode_error(const char *msg)
 
 /* ---- scalars ------------------------------------------------------------- */
 
-/* Decimal digits of v into out (room for 21); returns the length. */
+static const char digit_pairs[] =
+    "00010203040506070809101112131415161718192021222324252627282930313233343536373839"
+    "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
+    "8081828384858687888990919293949596979899";
+
+/* Decimal digits of v into out (room for 21); returns the length. Two
+   digits a step, from the end. */
 static int utoa(uint64_t v, char *out)
 {
-    char tmp[24];
-    int n = 0, i;
-    do {
-        tmp[n++] = (char)('0' + v % 10);
-        v /= 10;
-    } while (v);
-    for (i = 0; i < n; i++)
-        out[i] = tmp[n - 1 - i];
+    char tmp[24], *p = tmp + sizeof(tmp);
+    int n;
+    while (v >= 100) {
+        unsigned r = (unsigned)(v % 100);
+        v /= 100;
+        p -= 2;
+        memcpy(p, digit_pairs + 2 * r, 2);
+    }
+    if (v >= 10) {
+        p -= 2;
+        memcpy(p, digit_pairs + 2 * v, 2);
+    }
+    else
+        *--p = (char)('0' + v);
+    n = (int)(tmp + sizeof(tmp) - p);
+    memcpy(out, p, (size_t)n);
     return n;
 }
 
