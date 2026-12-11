@@ -56,12 +56,14 @@ static inline int reserve(enc *e, Py_ssize_t need)
 
 static inline int put(enc *e, const char *s, Py_ssize_t n)
 {
+    Py_ssize_t len;
     if (n == 0)
         return 0;
     if (reserve(e, n) < 0)
         return -1;
-    memcpy(e->buf + e->len, s, n);
-    e->len += n;
+    len = e->len;  /* read before the copy, which may alias it */
+    memcpy(e->buf + len, s, n);
+    e->len = len + n;
     return 0;
 }
 
@@ -366,6 +368,54 @@ static inline uint64_t stops16(uint8x16_t b)
 }
 #endif
 
+#if CJ_SSE2 || CJ_NEON
+/* A bit (CJ_LANE bits) per byte of the 16 at p that is '"', '\\', below 0x20
+   or 0x80 and above. */
+static inline uint64_t specials16(const char *p)
+{
+#if CJ_SSE2
+    return stops16(_mm_loadu_si128((const __m128i *)p));
+#else
+    return stops16(vld1q_u8((const uint8_t *)p));
+#endif
+}
+#endif
+
+/* The data of a compact ASCII str: right after its header, which is at
+   least the 16 bytes clean_str_copy reads before a short str's end. */
+typedef char cj_header_holds_a_block[sizeof(PyASCIIObject) >= 16 ? 1 : -1];
+static inline const char *ascii_data(PyObject *o)
+{
+    return (const char *)((PyASCIIObject *)o + 1);
+}
+
+/* As clean_copy, for the data s of a compact ASCII str (n up to SHORT_STR),
+   tested 16 bytes at a time. Below 16 the block ending at s + n starts in the
+   str's header, which precedes its data in the same object, and the header's
+   lanes are shifted out. */
+static inline int clean_str_copy(char *w, const char *s, Py_ssize_t n)
+{
+#if CJ_SSE2 || CJ_NEON
+    uint64_t m = 0;
+    Py_ssize_t i;
+    if (n >= 16) {
+        for (i = 0; i + 16 < n; i += 16) {
+            m |= specials16(s + i);
+            memcpy(w + i, s + i, 16);
+        }
+        memcpy(w + n - 16, s + n - 16, 16);
+        return (m | specials16(s + n - 16)) == 0;
+    }
+    if (n == 0)
+        return 1;
+    m = specials16(s + n - 16) >> ((16 - n) * CJ_LANE);
+    copy15(w, s, n);
+    return m == 0;
+#else
+    return clean_copy(w, s, n);
+#endif
+}
+
 /* UTF-8 of c (0x80 and above) at o; NULL for a surrogate. */
 static inline char *utf8_cp(char *o, Py_UCS4 c)
 {
@@ -587,16 +637,17 @@ static CJ_NOINLINE int put_str_slow(enc *e, PyObject *o)
 
 CJ_INLINE int put_str(enc *e, PyObject *o)
 {
-    Py_ssize_t n = PyUnicode_GET_LENGTH(o);
-    if (PyUnicode_IS_ASCII(o) && n <= SHORT_STR) {
+    Py_ssize_t n = PyUnicode_GET_LENGTH(o), len;
+    if (PyUnicode_IS_COMPACT_ASCII(o) && n <= SHORT_STR) {
         char *w;
         if (reserve(e, n + 2) < 0)
             return -1;
-        w = e->buf + e->len;
-        if (clean_copy(w + 1, (const char *)PyUnicode_1BYTE_DATA(o), n)) {
+        len = e->len;
+        w = e->buf + len;
+        if (clean_str_copy(w + 1, ascii_data(o), n)) {
             w[0] = '"';
             w[n + 1] = '"';
-            e->len += n + 2;
+            e->len = len + n + 2;
             return 0;
         }
     }
@@ -738,19 +789,22 @@ static void merge_sort(sort_item *a, sort_item *tmp, Py_ssize_t n)
         memcpy(a, src, (size_t)n * sizeof(sort_item));
 }
 
-/* "key": with the key's raw UTF-8 escaped; one reservation for a short key. */
-static CJ_NOINLINE int put_key_slow(enc *e, const char *k, Py_ssize_t n)
+/* sep, then "key": with the key's raw UTF-8 escaped; one reservation for a
+   short key. */
+static CJ_NOINLINE int put_key_slow(enc *e, char sep, const char *k, Py_ssize_t n)
 {
     Py_ssize_t i;
     char *w;
     if (n > SHORT_STR) {
-        if (put(e, "\"", 1) < 0 || put_utf8_body(e, (cj_ptr)k, n) < 0)
+        char open[2] = {sep, '"'};
+        if (put(e, open, 2) < 0 || put_utf8_body(e, (cj_ptr)k, n) < 0)
             return -1;
         return put(e, "\":", 2);
     }
-    if (reserve(e, n * 6 + 3) < 0)
+    if (reserve(e, n * 6 + 4) < 0)
         return -1;
     w = e->buf + e->len;
+    *w++ = sep;
     *w++ = '"';
     for (i = 0; i < n; i++) {
         unsigned char c = (unsigned char)k[i];
@@ -765,22 +819,27 @@ static CJ_NOINLINE int put_key_slow(enc *e, const char *k, Py_ssize_t n)
     return 0;
 }
 
-CJ_INLINE int put_key_bytes(enc *e, const char *k, Py_ssize_t n)
+/* sep ('{' or ','), then "key": for the n bytes at k, which are a compact
+   ASCII str's data when str is set (see clean_str_copy). */
+CJ_INLINE int put_key(enc *e, char sep, const char *k, Py_ssize_t n, int str)
 {
     if (n <= SHORT_STR) {
+        Py_ssize_t len;
         char *w;
-        if (reserve(e, n + 3) < 0)
+        if (reserve(e, n + 4) < 0)
             return -1;
-        w = e->buf + e->len;
-        if (clean_copy(w + 1, k, n)) {
-            w[0] = '"';
-            w[n + 1] = '"';
-            w[n + 2] = ':';
-            e->len += n + 3;
+        len = e->len;
+        w = e->buf + len;
+        if (str ? clean_str_copy(w + 2, k, n) : clean_copy(w + 2, k, n)) {
+            w[0] = sep;
+            w[1] = '"';
+            w[n + 2] = '"';
+            w[n + 3] = ':';
+            e->len = len + n + 4;
             return 0;
         }
     }
-    return put_key_slow(e, k, n);
+    return put_key_slow(e, sep, k, n);
 }
 
 #define SMALL_DICT 8
@@ -789,7 +848,7 @@ static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
 {
     Py_ssize_t n = PyDict_GET_SIZE(o), pos = 0, i = 0;
     sort_item local[SMALL_DICT], *items = n <= SMALL_DICT ? local : PyMem_Malloc(2 * n * sizeof(sort_item));
-    enc keys = {NULL, 0, 0, 0, NULL, NULL};  /* arena for keys that are not ASCII str */
+    enc keys = {NULL, 0, 0, 0, NULL, NULL};  /* arena for keys that are not compact ASCII str */
     PyObject *k, *v;
     int rc = -1;
     if (items == NULL) {
@@ -802,8 +861,8 @@ static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
         it->prefix = (uint64_t)keys.len;  /* the key's arena offset, until the arena stops moving */
         it->val = v;
         if (PyUnicode_CheckExact(k) || ((e->opts & CJ_OPT_NON_STR_KEYS) && PyUnicode_Check(k))) {
-            if (PyUnicode_IS_ASCII(k)) {
-                it->key = (const char *)PyUnicode_1BYTE_DATA(k);
+            if (PyUnicode_IS_COMPACT_ASCII(k)) {
+                it->key = ascii_data(k);
                 it->len = PyUnicode_GET_LENGTH(k);
             }
             else if (put_raw_utf8(&keys, k) < 0)
@@ -834,14 +893,15 @@ static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
         insertion_sort(items, n);
     else
         merge_sort(items, items + n, n);
-    if (put(e, "{", 1) < 0)
-        goto done;
+    /* A key outside the arena is a compact ASCII str's data (no str's data
+       starts at or just past the arena's end: its header lies before it). */
     for (i = 0; i < n; i++) {
-        if ((i && put(e, ",", 1) < 0) || put_key_bytes(e, items[i].key, items[i].len) < 0
+        const char *key = items[i].key;
+        if (put_key(e, i ? ',' : '{', key, items[i].len, (uintptr_t)key - (uintptr_t)keys.buf > (uintptr_t)keys.len) < 0
             || put_value(e, items[i].val, depth + 1) < 0)
             goto done;
     }
-    rc = put(e, "}", 1);
+    rc = n ? put(e, "}", 1) : put(e, "{}", 2);
 done:
     if (items != local)
         PyMem_Free(items);
@@ -854,21 +914,16 @@ static int put_dict(enc *e, PyObject *o, int depth)
 {
     Py_ssize_t pos = 0;
     PyObject *k, *v;
-    int first = 1;
+    char sep = '{';
     if (e->opts & CJ_OPT_SORT_KEYS)
         return put_sorted_dict(e, o, depth);
-    if (put(e, "{", 1) < 0)
-        return -1;
     while (PyDict_Next(o, &pos, &k, &v)) {
-        if (!first && put(e, ",", 1) < 0)
-            return -1;
-        first = 0;
         if (PyUnicode_CheckExact(k) || ((e->opts & CJ_OPT_NON_STR_KEYS) && PyUnicode_Check(k))) {
             if (PyUnicode_IS_ASCII(k)) {
-                if (put_key_bytes(e, (const char *)PyUnicode_1BYTE_DATA(k), PyUnicode_GET_LENGTH(k)) < 0)
+                if (put_key(e, sep, (const char *)PyUnicode_1BYTE_DATA(k), PyUnicode_GET_LENGTH(k), PyUnicode_IS_COMPACT(k)) < 0)
                     return -1;
             }
-            else if (put_str(e, k) < 0 || put(e, ":", 1) < 0)
+            else if (put(e, &sep, 1) < 0 || put_str(e, k) < 0 || put(e, ":", 1) < 0)
                 return -1;
         }
         else if (!(e->opts & CJ_OPT_NON_STR_KEYS))
@@ -876,13 +931,14 @@ static int put_dict(enc *e, PyObject *o, int depth)
         else {
             char t[40];
             int tn = key_text(k, t);
-            if (tn < 0 || put_key_bytes(e, t, tn) < 0)
+            if (tn < 0 || put_key(e, sep, t, tn, 0) < 0)
                 return -1;
         }
+        sep = ',';
         if (put_value(e, v, depth + 1) < 0)
             return -1;
     }
-    return put(e, "}", 1);
+    return sep == '{' ? put(e, "{}", 2) : put(e, "}", 1);
 }
 
 static int put_seq(enc *e, PyObject *o, int depth)
