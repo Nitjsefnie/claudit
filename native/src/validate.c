@@ -9,7 +9,7 @@ static int utf8_ok(cj_ptr s, cj_ptr end)
     while (s < end) {
         unsigned char c = *s;
         if (c < 0x80) {
-            s++;
+            s = cj_skip_ascii(s, end);
             continue;
         }
         if (c >= 0xC2 && c <= 0xDF) {
