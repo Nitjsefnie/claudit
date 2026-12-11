@@ -9,14 +9,18 @@ fresh cache.
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import shlex
+import subprocess
 from pathlib import Path
 from typing import Iterator
 
 import yaml
 import pytest
+
+from tests import git_meta
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND_REQUIREMENTS = "backend/requirements.txt"
@@ -303,3 +307,15 @@ def test_every_backend_install_builds_the_extension_and_keys_its_cache_on_the_bu
             assert all("'requirements-build.txt'" in key for key in keys if "hashFiles(" in key), (workflow, job)
     assert {"tests.yml:test-portable", "tests.yml:codec", "types.yml:pyright"} <= set(built), built
     assert all(built.values()), sorted(site for site, ok in built.items() if not ok)
+
+
+def test_every_script_a_windows_cell_runs_is_checked_out_with_lf_endings():
+    # Git for Windows checks text out as CRLF by default, which breaks a bash script's shebang.
+    git_meta.require_own_git_metadata(ROOT)
+    docs = [yaml.safe_load(path.read_text(encoding="utf-8")) for path in sorted((ROOT / ".github" / "workflows").glob("*.yml"))]
+    scripts = sorted({script for doc in docs for job in (doc.get("jobs") or {}).values()
+                      if "windows" in json.dumps([job.get("runs-on"), (job.get("strategy") or {}).get("matrix")])
+                      for step in job.get("steps") or [] for script in re.findall(r"[\w./-]+\.sh\b", step.get("run") or "")})
+    attributes = subprocess.run(["git", "check-attr", "eol", "--", *scripts], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert {"scripts/ci/retry.sh", NATIVE_BUILD} <= set(scripts), scripts
+    assert attributes.stdout.splitlines() == [f"{script}: eol: lf" for script in scripts], attributes.stdout
