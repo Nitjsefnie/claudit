@@ -12,8 +12,7 @@ def _parse_codex_wire(blob: bytes) -> dict:
     """A synthetic codex wire through the lane parse and projection,
     minus parse_file's model-declaration refusal: this module's latency fixtures
     declare no model, which the entry point refuses."""
-    return parse.to_claudit(
-        parse_codex.parse("sessions/p/s/wire.jsonl", blob), "codex")
+    return parse.to_claudit(parse_codex.parse("sessions/p/s/wire.jsonl", blob), "codex")
 
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
@@ -38,8 +37,7 @@ def test_each_lane_format_is_sniffed(blob, fmt):
     assert parse.sniff_format(blob) == fmt
 
 
-@pytest.mark.parametrize("name", [
-    "codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
+@pytest.mark.parametrize("name", ["codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
 def test_lane_records_carry_every_column_claudit_persists(name):
     out = parse.parse_file(f"sessions/p/s/{name}", (FIX / name).read_bytes())
     assert out["records"], "fixture must hold at least one usage record"
@@ -51,8 +49,7 @@ def test_lane_records_carry_every_column_claudit_persists(name):
 
 
 def test_codex_reasoning_lands_in_thinking_tokens():
-    out = parse.parse_file("sessions/p/s/wire.jsonl",
-                           (FIX / "codex_min.jsonl").read_bytes())
+    out = parse.parse_file("sessions/p/s/wire.jsonl", (FIX / "codex_min.jsonl").read_bytes())
     r = out["records"][0]
     assert 0 < r["thinking_tokens"] <= r["output_tokens"]
     assert "reasoning_output_tokens" not in r
@@ -92,8 +89,7 @@ def _fresh_db_fixture(monkeypatch):
     # file key before ingest groups tool_uses by the id ACROSS files.
     ("kimi_legacy_min.jsonl", "sessions/p/s/wire.jsonl:tc1", 1, ["kimi-k3"]),
 ])
-def test_a_lane_transcript_persists_through_ingest(
-        fresh_db, name, tool_use_id, prompt_count, models):
+def test_a_lane_transcript_persists_through_ingest(fresh_db, name, tool_use_id, prompt_count, models):
     """Round trip: parse_file -> ingest._persist must land rows in files,
     records and tool_uses. Guards the schema's NOT NULLs -- request_id is
     NOT NULL DEFAULT '' and files.agent_type is NOT NULL -- which None
@@ -197,14 +193,12 @@ def test_codex_replayed_parent_session_meta_does_not_lend_its_role():
 def test_codex_later_session_meta_of_the_same_thread_still_names_the_role():
     """Restricting the role to the file's own thread keeps first-non-empty
     within it: a later session_meta with the same id may declare it."""
-    out = parse.parse_file("sessions/p/s/wire.jsonl", _codex_meta(
-        ',"id":"k"', ',"id":"k","agent_role":"explorer"'))
+    out = parse.parse_file("sessions/p/s/wire.jsonl", _codex_meta(',"id":"k"', ',"id":"k","agent_role":"explorer"'))
     assert out["agent_type"] == "Explore"
 
 
 def _dispatch_cols(tu: dict) -> tuple:
-    return (tu["agent_type"], tu["agent_model"],
-            tu["dispatch_prompt_chars"], tu["dispatch_brief_ref"])
+    return (tu["agent_type"], tu["agent_model"], tu["dispatch_prompt_chars"], tu["dispatch_brief_ref"])
 
 
 def test_codex_spawn_agent_calls_record_what_they_asked_for():
@@ -212,12 +206,9 @@ def test_codex_spawn_agent_calls_record_what_they_asked_for():
     unparseable arguments yield nothing, and the encrypted `message`
     gives no prompt shape. A non-dispatch call stays unattributed even
     when its arguments happen to carry an agent_type."""
-    by_id = {tu["tool_use_id"]: tu
-             for tu in _lane("codex_spawn_agent.jsonl")["tool_uses"]}
-    assert _dispatch_cols(by_id["call_spawn01"]) == (
-        "implementer", "gpt-6-astra", None, None)
-    assert _dispatch_cols(by_id["call_spawn02"]) == (
-        "Explore", None, None, None)
+    by_id = {tu["tool_use_id"]: tu for tu in _lane("codex_spawn_agent.jsonl")["tool_uses"]}
+    assert _dispatch_cols(by_id["call_spawn01"]) == ("implementer", "gpt-6-astra", None, None)
+    assert _dispatch_cols(by_id["call_spawn02"]) == ("Explore", None, None, None)
     assert _dispatch_cols(by_id["call_spawn03"]) == (None, None, None, None)
     assert _dispatch_cols(by_id["call_wait01"]) == (None, None, None, None)
 
@@ -241,19 +232,16 @@ def test_kimi_code_default_or_empty_profile_is_the_default_agent_type(blob):
 def test_kimi_code_empty_profile_does_not_shadow_a_later_one():
     blob = _kc_profile('""') + (b'{"type":"config.update",'
                                 b'"profileName":"implementer"}\n')
-    assert parse.parse_file("sessions/p/s/wire.jsonl", blob)[
-        "agent_type"] == "implementer"
+    assert parse.parse_file("sessions/p/s/wire.jsonl", blob)["agent_type"] == "implementer"
 
 
 def test_kimi_code_agent_call_records_subagent_type_and_prompt_shape():
     """The prompt is plain text on this lane, so its shape is measured
     the same way the Claude path measures it. AgentSwarm stays
     unattributed."""
-    by_id = {tu["tool_use_id"]: tu
-             for tu in _lane("kimi_code_agent_dispatch.jsonl")["tool_uses"]}
+    by_id = {tu["tool_use_id"]: tu for tu in _lane("kimi_code_agent_dispatch.jsonl")["tool_uses"]}
     prompt = "Read /tmp/briefs/task-1.md IN FULL and execute it."
-    assert _dispatch_cols(by_id["tool_Agent01"]) == (
-        "Explore", None, len(prompt), True)
+    assert _dispatch_cols(by_id["tool_Agent01"]) == ("Explore", None, len(prompt), True)
     assert _dispatch_cols(by_id["tool_Swarm01"]) == (None, None, None, None)
 
 
@@ -267,8 +255,7 @@ def test_kimi_code_message_tool_call_agent_carries_a_model():
             b'\\"coder\\",\\"model\\":\\"k3\\",\\"prompt\\":\\"do it\\"}"}}]},'
             b'"time":1782740973431}\n')
     tu = parse.parse_file("sessions/p/s/wire.jsonl", blob)["tool_uses"][0]
-    assert _dispatch_cols(tu) == (
-        "implementer", "k3", 5, False)
+    assert _dispatch_cols(tu) == ("implementer", "k3", 5, False)
 
 
 def test_legacy_has_no_role_and_its_agent_call_is_shaped():
@@ -277,8 +264,7 @@ def test_legacy_has_no_role_and_its_agent_call_is_shaped():
     out = _lane("kimi_legacy_agent.jsonl")
     assert out["agent_type"] == constants.DEFAULT_AGENT_TYPE
     prompt = "Implement the wiring inline."
-    assert _dispatch_cols(out["tool_uses"][0]) == (
-        None, None, len(prompt), False)
+    assert _dispatch_cols(out["tool_uses"][0]) == (None, None, len(prompt), False)
 
 
 def test_lane_parse_output_does_not_leak_the_raw_role():
@@ -301,8 +287,7 @@ def test_lane_roles_and_dispatches_persist_through_ingest(fresh_db):
     )
     ingest.rebuild_dispatch_rollup()
     with db.viz_conn() as c:
-        role = c.execute("SELECT agent_type FROM files WHERE file_key = %s",
-                         (key,)).fetchone()
+        role = c.execute("SELECT agent_type FROM files WHERE file_key = %s", (key,)).fetchone()
         calls = c.execute(
             "SELECT dat.value, dam.value FROM tool_uses t JOIN files f ON f.file_id = t.file_id LEFT JOIN dim_agent_type dat ON dat.id = t.agent_type_id LEFT JOIN dim_agent_model dam ON dam.id = t.agent_model_id WHERE f.file_key = %s AND t.agent_type_id IS NOT NULL ORDER BY t.idx",
             (key,)).fetchall()
@@ -331,14 +316,12 @@ def _codex_line(sec: int, rtype: str, body: str) -> bytes:
     """One rollout line sec seconds after the sample base instant."""
     ts = datetime.fromtimestamp(1_789_027_200 + sec, tz=timezone.utc)
     stamp = ts.strftime("%Y-%m-%dT%H:%M:%SZ").encode()
-    return (b'{"timestamp":"%s","type":"%s","payload":{%s}}\n'
-            % (stamp, rtype.encode(), body.encode()))
+    return (b'{"timestamp":"%s","type":"%s","payload":{%s}}\n' % (stamp, rtype.encode(), body.encode()))
 
 
 def _codex_tokens(sec: int, total_in: int) -> bytes:
     info = _CODEX_TOKENS % (total_in, total_in + 5, total_in, total_in + 5)
-    return _codex_line(sec, "event_msg",
-                       '"type":"token_count",' + info.decode())
+    return _codex_line(sec, "event_msg", '"type":"token_count",' + info.decode())
 
 
 def _codex_turn_rollout(*middle: bytes) -> bytes:
@@ -387,8 +370,7 @@ def test_codex_latency_ends_at_the_first_assistant_item(item):
 
 
 def test_codex_latency_without_an_assistant_item_still_ends_at_the_record():
-    out = _parse_codex_wire(_codex_turn_rollout(
-        _codex_tokens(25, 100)))
+    out = _parse_codex_wire(_codex_turn_rollout(_codex_tokens(25, 100)))
     assert [r["reply_latency_s"] for r in out["records"]] == [15.0]
 
 
@@ -462,8 +444,7 @@ _KC_META = _kc_line(0, '"type":"metadata","protocol_version":"1.4",'
 
 
 def _kc_event(ms: int, event: str) -> bytes:
-    return _kc_line(ms, '"type":"context.append_loop_event","event":{%s}'
-                    % event)
+    return _kc_line(ms, '"type":"context.append_loop_event","event":{%s}' % event)
 
 
 def _kc_user(ms: int, text: str) -> bytes:
@@ -474,8 +455,7 @@ def _kc_user(ms: int, text: str) -> bytes:
 
 
 def _kc_input(ms: int, typ: str, text: str) -> bytes:
-    return _kc_line(ms, '"type":"%s","input":[{"type":"text","text":"%s"}]'
-                    % (typ, text))
+    return _kc_line(ms, '"type":"%s","input":[{"type":"text","text":"%s"}]' % (typ, text))
 
 
 def test_kimi_code_new_turn_id_keeps_the_seen_assistant_event():
@@ -515,8 +495,7 @@ def _kc_step_output(ms: int, turn_id: str) -> bytes:
 
 
 def _kc_step_end(ms: int, turn_id: str) -> bytes:
-    return (_kc_event(ms, f'"type":"step.end","turnId":"{turn_id}"')
-            + _kc_line(ms, _KC_USAGE))
+    return (_kc_event(ms, f'"type":"step.end","turnId":"{turn_id}"') + _kc_line(ms, _KC_USAGE))
 
 
 def _kc_prompted_turn() -> bytes:
@@ -643,5 +622,4 @@ def test_legacy_kimi_latency_without_an_assistant_event_ends_at_the_record():
 ])
 def test_kimi_generation_fixtures(name, expected):
     records = _lane(name)["records"]
-    assert [(r["generation_s"], r["output_tokens_per_s"])
-            for r in records] == expected
+    assert [(r["generation_s"], r["output_tokens_per_s"]) for r in records] == expected

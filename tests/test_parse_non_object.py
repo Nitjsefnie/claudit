@@ -52,8 +52,7 @@ def _backend_prompt_lines(text: str, parsed: dict[str, Any]) -> list[int]:
         elif record.get("type") in ("turn.prompt", "turn.steer"):
             timestamp = record.get("time")
             milliseconds = True
-        elif (isinstance(record.get("message"), dict)
-              and record["message"].get("type") == "TurnBegin"):
+        elif (isinstance(record.get("message"), dict) and record["message"].get("type") == "TurnBegin"):
             timestamp = record.get("timestamp")
             milliseconds = False
         else:
@@ -77,9 +76,7 @@ def _timestamp_key(value: object, milliseconds: bool = False) -> int | None:
     if isinstance(value, (int, float)):
         seconds = value / 1000 if milliseconds else value
     elif isinstance(value, str) and value:
-        seconds = datetime.fromisoformat(
-            value.replace("Z", "+00:00")
-        ).timestamp()
+        seconds = datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
     else:
         return None
     return round(seconds * 1_000_000)
@@ -97,9 +94,7 @@ def test_backend_skips_non_object_lines_without_renumbering(name):
     text = (FIX / name).read_text(encoding="ascii")
     file_key = f"sessions/p/s/{name}"
     actual = parse.parse_file(file_key, text.encode("ascii"))
-    expected = parse.parse_file(
-        file_key, _without_lines(text, LINE_FIXTURES[name])
-    )
+    expected = parse.parse_file(file_key, _without_lines(text, LINE_FIXTURES[name]))
 
     assert expected["records"]
     assert expected["tool_uses"]
@@ -107,10 +102,8 @@ def test_backend_skips_non_object_lines_without_renumbering(name):
     prompt_lines = _backend_prompt_lines(text, expected)
     assert any(line < LINE_FIXTURES[name][0] for line in prompt_lines)
     assert any(line > LINE_FIXTURES[name][-1] for line in prompt_lines)
-    assert any(row["line_num"] < LINE_FIXTURES[name][0]
-               for row in expected["records"])
-    assert any(row["line_num"] > LINE_FIXTURES[name][-1]
-               for row in expected["records"])
+    assert any(row["line_num"] < LINE_FIXTURES[name][0] for row in expected["records"])
+    assert any(row["line_num"] > LINE_FIXTURES[name][-1] for row in expected["records"])
     assert actual == expected
 
 
@@ -124,9 +117,7 @@ def test_backend_kimi_code_skips_a_non_object_content_part():
     part_line = json.loads(lines[9])
     part_line["event"]["part"] = {}
     lines[9] = json.dumps(part_line, separators=(",", ":"))
-    expected = parse.parse_file(
-        f"sessions/p/s/{name}", "\n".join(lines).encode("ascii")
-    )
+    expected = parse.parse_file(f"sessions/p/s/{name}", "\n".join(lines).encode("ascii"))
 
     assert expected["records"]
     assert expected["tool_uses"]
@@ -138,9 +129,7 @@ def test_backend_nested_non_object_maps_match_empty_lines(name):
     text = (FIX / name).read_text(encoding="ascii")
     file_key = f"sessions/p/s/{name}"
     actual = parse.parse_file(file_key, text.encode("ascii"))
-    expected = parse.parse_file(
-        file_key, _without_lines(text, NESTED_FIXTURES[name])
-    )
+    expected = parse.parse_file(file_key, _without_lines(text, NESTED_FIXTURES[name]))
 
     assert expected["records"]
     assert expected["tool_uses"]
@@ -166,9 +155,7 @@ def test_backend_kimi_code_non_object_loop_event_matches_empty_line():
     message_line["message"] = {}
     lines[2] = json.dumps(message_line, separators=(",", ":"))
     event_text = "\n".join(lines)
-    actual = parse.parse_file(
-        f"sessions/p/s/{name}", event_text.encode("ascii")
-    )
+    actual = parse.parse_file(f"sessions/p/s/{name}", event_text.encode("ascii"))
     expected = parse.parse_file(
         f"sessions/p/s/{name}",
         _without_lines(event_text, [4]),
@@ -236,10 +223,7 @@ def _node_parse(transcripts: dict[str, str]) -> dict[str, Any]:
 
 
 def test_browser_skips_non_object_lines_and_matches_backend():
-    texts = {
-        name: (FIX / name).read_text(encoding="ascii")
-        for name in LINE_FIXTURES
-    }
+    texts = {name: (FIX / name).read_text(encoding="ascii") for name in LINE_FIXTURES}
     got = _node_parse(texts)
 
     for name, text in texts.items():
@@ -252,15 +236,11 @@ def test_browser_skips_non_object_lines_and_matches_backend():
         assert got[name]["userMsgs"] == parsed["prompt_count"], name
         assert got[name]["usageCount"] == len(parsed["records"]), name
         assert got[name]["parseErrors"] == 0, name
-        assert not (set(got[name]["parsedLines"])
-                    & set(LINE_FIXTURES[name])), name
+        assert not (set(got[name]["parsedLines"]) & set(LINE_FIXTURES[name])), name
 
 
 def test_browser_nested_non_object_maps_match_backend_prompts():
-    texts = {
-        name: (FIX / name).read_text(encoding="ascii")
-        for name in NESTED_FIXTURES
-    }
+    texts = {name: (FIX / name).read_text(encoding="ascii") for name in NESTED_FIXTURES}
     got = _node_parse(texts)
 
     for name, text in texts.items():
@@ -277,8 +257,7 @@ def test_browser_nested_non_object_maps_match_backend_prompts():
         assert got[name]["parseErrors"] == 0, name
         if name == "non_object_nested_kimi_code.jsonl":
             assert got[name]["toolCalls"] == len(parsed["tool_uses"]), name
-        assert not (set(got[name]["parsedLines"])
-                    & set(NESTED_FIXTURES[name])), name
+        assert not (set(got[name]["parsedLines"]) & set(NESTED_FIXTURES[name])), name
 
 
 def test_browser_null_user_content_blocks_match_backend():
@@ -360,17 +339,14 @@ def _parse_codex_file(file_key: str, blob: bytes) -> dict:
     """parse_file minus the model-declaration refusal: this module's codex
     fixture carries no model declaration, which the entry point refuses;
     these tests pin shape guards, not attribution."""
-    return parse.to_claudit(
-        parse.LANE_PARSERS["codex"](file_key, blob), "codex")
+    return parse.to_claudit(parse.LANE_PARSERS["codex"](file_key, blob), "codex")
 
 
 def test_backend_codex_nested_shape_guards_match_empty_lines():
     name = "non_object_codex_item_content.jsonl"
     text = (FIX / name).read_text(encoding="ascii")
     actual = _parse_codex_file(f"sessions/p/s/{name}", text.encode("ascii"))
-    expected = _parse_codex_file(
-        f"sessions/p/s/{name}", _without_lines(text, CODEX_JUNK_LINES)
-    )
+    expected = _parse_codex_file(f"sessions/p/s/{name}", _without_lines(text, CODEX_JUNK_LINES))
 
     assert expected["records"]
     assert [row["line_num"] for row in expected["records"]] == [4, 6]
@@ -391,9 +367,7 @@ def test_browser_codex_non_array_item_content_matches_backend():
     got = _node_parse(variants)
 
     for variant, variant_text in variants.items():
-        parsed = _parse_codex_file(
-            f"sessions/p/s/{name}", variant_text.encode("ascii")
-        )
+        parsed = _parse_codex_file(f"sessions/p/s/{name}", variant_text.encode("ascii"))
         expected = _parse_codex_file(
             f"sessions/p/s/{name}",
             _without_lines(variant_text, CODEX_JUNK_LINES),
@@ -422,12 +396,8 @@ def test_codex_non_object_rate_limit_primary_matches_empty_map():
     lines[2] = json.dumps(empty_primary_record, separators=(",", ":"))
     empty_primary = "\n".join(lines)
 
-    actual = _parse_codex_file(
-        f"sessions/p/s/{name}", malformed_primary.encode("ascii")
-    )
-    expected = _parse_codex_file(
-        f"sessions/p/s/{name}", empty_primary.encode("ascii")
-    )
+    actual = _parse_codex_file(f"sessions/p/s/{name}", malformed_primary.encode("ascii"))
+    expected = _parse_codex_file(f"sessions/p/s/{name}", empty_primary.encode("ascii"))
     got = _node_parse({name: malformed_primary})[name]
 
     assert actual["rate_limit_hits"]
@@ -466,12 +436,8 @@ def test_kimi_code_non_object_usage_matches_empty_usage(name, line_index, usage_
     lines[line_index] = json.dumps(record, separators=(",", ":"))
     empty_usage = "\n".join(lines)
 
-    actual = parse.parse_file(
-        f"sessions/p/s/{name}", malformed_usage.encode("ascii")
-    )
-    expected = parse.parse_file(
-        f"sessions/p/s/{name}", empty_usage.encode("ascii")
-    )
+    actual = parse.parse_file(f"sessions/p/s/{name}", malformed_usage.encode("ascii"))
+    expected = parse.parse_file(f"sessions/p/s/{name}", empty_usage.encode("ascii"))
     got = _node_parse({name: malformed_usage})[name]
 
     assert actual["records"]

@@ -19,8 +19,7 @@ FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
     "injected_list_message_anchors_latency.jsonl",
 ], ids=["text", "list-text"])
 def test_injected_message_anchors_latency(fixture):
-    out = parse.parse_file(
-        "k/sess/sess.jsonl", (FIX / fixture).read_bytes())
+    out = parse.parse_file("k/sess/sess.jsonl", (FIX / fixture).read_bytes())
     assert out["records"][0]["reply_latency_s"] == pytest.approx(10.0)
     assert out["prompt_count"] == 1
     assert out["prompt_ts"] == ["2026-06-23T10:00:00+00:00"]
@@ -32,8 +31,7 @@ def test_injected_message_anchors_latency(fixture):
 
 
 def test_api_error_nulls_reply_latency():
-    out = parse.parse_file(
-        "k/sess/sess.jsonl", (FIX / "api_error_nulls_reply_latency.jsonl").read_bytes())
+    out = parse.parse_file("k/sess/sess.jsonl", (FIX / "api_error_nulls_reply_latency.jsonl").read_bytes())
     first, second = out["records"]
     assert first["reply_latency_s"] is None
     assert second["reply_latency_s"] == pytest.approx(10.0)
@@ -42,13 +40,11 @@ def test_api_error_nulls_reply_latency():
 
 
 def test_other_system_preserves_reply_latency():
-    out = parse.parse_file(
-        "k/sess/sess.jsonl", (FIX / "other_system_preserves_reply_latency.jsonl").read_bytes())
+    out = parse.parse_file("k/sess/sess.jsonl", (FIX / "other_system_preserves_reply_latency.jsonl").read_bytes())
     assert out["records"][0]["reply_latency_s"] == pytest.approx(10.0)
 
 
-def _parse_fixture(name: str, *, list_text: bool = False,
-                   collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
+def _parse_fixture(name: str, *, list_text: bool = False, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
     blob = (FIX / f"{name}.jsonl").read_bytes()
     if list_text:
         rows = [loads(line) for line in blob.splitlines()]
