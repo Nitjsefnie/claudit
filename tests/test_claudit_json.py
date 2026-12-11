@@ -5,9 +5,11 @@ codec this module replaces (kept as literals, so the suite needs no orjson); the
 pins claudit_json's own shape contract."""
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import json
 import math
+import sys
 from typing import Any, cast
 
 from claudit_json import OPT_NON_STR_KEYS, OPT_SORT_KEYS, Decoder, JSONDecodeError, JSONEncodeError, dumps, loads
@@ -195,7 +197,11 @@ def test_loads_keeps_escaped_strings_inside_the_scratch_room():
 @pytest.mark.parametrize("value", DECODE_LANES)
 def test_loads_matches_its_input_in_every_block_lane(value):
     raw = json.dumps({"x": value, "y": value}, ensure_ascii=False).encode()
-    assert loads(raw) == {"x": value, "y": value} and Decoder({"x": False}).loads(raw) == {"y": value}
+    got = loads(raw)
+    assert got == {"x": value, "y": value} and Decoder({"x": False}).loads(raw) == {"y": value}
+    for s in got.values():  # the unit after a str's last stays 0, as CPython requires: no write runs past the string
+        k = 4 if max(s) > "\uffff" else 2 if max(s) > "\xff" else 1
+        assert ctypes.string_at(id(s) + sys.getsizeof(s) - k, k) == bytes(k)
 
 
 def nested(depth: int) -> list:
