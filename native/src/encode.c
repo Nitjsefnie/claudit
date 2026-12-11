@@ -312,6 +312,22 @@ static inline int clean_copy(char *w, const char *s, Py_ssize_t n)
     return 1;
 }
 
+#if CJ_SSE2
+/* The bytes of x that are '"', '\\', below 0x20 or 0x80 and above (a signed
+   compare below 0x20 takes both), one bit each. */
+static inline uint64_t stops16(__m128i x)
+{
+    __m128i m = _mm_or_si128(_mm_cmpeq_epi8(x, CJ_BYTES16(CJ_QUOTE)), _mm_cmpeq_epi8(x, CJ_BYTES16(CJ_BSLASH)));
+    return (unsigned)_mm_movemask_epi8(_mm_or_si128(m, _mm_cmplt_epi8(x, CJ_BYTES16(CJ_C20))));
+}
+#elif CJ_NEON
+static inline uint64_t stops16(uint8x16_t b)
+{
+    uint8x16_t m = vorrq_u8(vceqq_u8(b, vdupq_n_u8('"')), vceqq_u8(b, vdupq_n_u8('\\')));
+    return cj_nmask(vorrq_u8(m, vcltq_s8(vreinterpretq_s8_u8(b), vdupq_n_s8(0x20))));
+}
+#endif
+
 /* UTF-8 of c (0x80 and above) at o; NULL for a surrogate. */
 static inline char *utf8_cp(char *o, Py_UCS4 c)
 {
@@ -347,24 +363,14 @@ static inline char *put_unit(char *o, Py_UCS4 c)
     return o + 1;
 }
 
-#if CJ_SSE2
-/* The leading units of a 16-unit block (as 16-bit lanes in lo, hi) that are
-   ASCII needing no escape: the block's units narrowed to bytes are stored
-   whole at o and the count of those units returned (16 when all are). The
+/* A 16-unit block (as 16-bit lanes in lo, hi) narrowed to bytes. The
    narrowing saturates, so a unit of 0x80 or above becomes a byte of 0x80 or
-   above, or 0 (a control byte) from a lane of 0x8000 or above read as
-   negative: every such unit is flagged. */
-static inline int clean_prefix16(__m128i lo, __m128i hi, char *o)
-{
-    const __m128i c1f = _mm_set1_epi8(0x1f);
-    __m128i b = _mm_packus_epi16(lo, hi), m;
-    unsigned bad;
-    m = _mm_or_si128(_mm_cmpeq_epi8(b, _mm_set1_epi8('"')), _mm_cmpeq_epi8(b, _mm_set1_epi8('\\')));
-    m = _mm_or_si128(m, _mm_cmpeq_epi8(_mm_max_epu8(b, c1f), c1f));
-    bad = (unsigned)_mm_movemask_epi8(_mm_or_si128(m, b));
-    _mm_storeu_si128((__m128i *)o, b);
-    return bad ? cj_ctz64(bad) : 16;
-}
+   above, or 0 (a control byte) from an SSE2 lane of 0x8000 or above read as
+   negative: stops16 flags every such byte. */
+#if CJ_SSE2
+typedef __m128i block_t;
+#define narrow16(lo, hi) _mm_packus_epi16(lo, hi)
+#define store16(p, b) _mm_storeu_si128((__m128i *)(p), b)
 
 /* 8 UCS-4 units at u as 16-bit lanes: signed saturation keeps ASCII exact
    and leaves every other unit above 0x7f. */
@@ -373,18 +379,9 @@ static inline __m128i ucs4_lanes(const Py_UCS4 *u)
     return _mm_packs_epi32(_mm_loadu_si128((const __m128i *)u), _mm_loadu_si128((const __m128i *)u + 1));
 }
 #elif CJ_NEON
-/* As the SSE2 form: unsigned saturating narrowing leaves every unit of 0x80
-   or above a byte of 0x80 or above. */
-static inline int clean_prefix16(uint16x8_t lo, uint16x8_t hi, char *o)
-{
-    uint8x16_t b = vcombine_u8(vqmovn_u16(lo), vqmovn_u16(hi));
-    uint8x16_t m = vorrq_u8(vceqq_u8(b, vdupq_n_u8('"')), vceqq_u8(b, vdupq_n_u8('\\')));
-    uint64_t bad;
-    m = vorrq_u8(m, vcltq_u8(b, vdupq_n_u8(0x20)));
-    bad = cj_nmask(vorrq_u8(m, vcgeq_u8(b, vdupq_n_u8(0x80))));
-    vst1q_u8((uint8_t *)o, b);
-    return bad ? cj_ctz64(bad) / 4 : 16;
-}
+typedef uint8x16_t block_t;
+#define narrow16(lo, hi) vcombine_u8(vqmovn_u16(lo), vqmovn_u16(hi))
+#define store16(p, b) vst1q_u8((uint8_t *)(p), b)
 
 static inline uint16x8_t ucs4_lanes(const Py_UCS4 *u)
 {
@@ -393,27 +390,45 @@ static inline uint16x8_t ucs4_lanes(const Py_UCS4 *u)
 #endif
 
 /* The escaped UTF-8 of UCS-2 / UCS-4 units [j, end) at o; NULL at a
-   surrogate. A block's clean ASCII prefix is stored whole, then the unit that
-   ended it and any non-ASCII run after it are written one at a time. */
+   surrogate. A block is stored whole; when it holds stops, each is written in
+   place and the block's next lanes are stored again after it from tmp (its 16
+   bytes, then 16 zeros), so the caller leaves 16 bytes of room past the 6 a
+   unit may need. Units after the last whole block go one at a time. */
 #define DEFINE_UNITS_BODY(K, T, VEC, LANES)                                         \
 static char *units_body_##K(char *o, const T *u, Py_ssize_t j, Py_ssize_t end)   \
 {                                                                                \
-    while (j < end) {                                                            \
-        if (VEC && end - j >= 16) {                                              \
-            int k = clean_prefix16(LANES(u + j), LANES(u + j + 8), o);           \
-            o += k;                                                              \
-            j += k;                                                              \
-            if (k == 16)                                                         \
-                continue;                                                        \
+    unsigned char tmp[32] = {0};                                                 \
+    Py_ssize_t last = end - 16;                                                  \
+    while (VEC && j <= last) {                                                   \
+        block_t b = narrow16(LANES(u + j), LANES(u + j + 8));                    \
+        uint64_t bad = stops16(b);                                               \
+        int p = 0;                                                               \
+        store16(o, b);                                                           \
+        if (bad == 0) {                                                          \
+            o += 16;                                                             \
+            j += 16;                                                             \
+            continue;                                                            \
         }                                                                        \
+        store16(tmp, b);                                                         \
         do {                                                                     \
-            if ((o = put_unit(o, u[j++])) == NULL)                               \
+            int i = cj_ctz64(bad) / BLOCK_LANE;                                  \
+            o += i - p;                                                          \
+            if ((o = put_unit(o, u[j + i])) == NULL)                             \
                 return NULL;                                                     \
-        } while (j < end && u[j] >= 0x80);                                       \
+            p = i + 1;                                                           \
+            memcpy(o, tmp + p, 16);                                              \
+            bad &= ~((((uint64_t)1 << BLOCK_LANE) - 1) << (i * BLOCK_LANE));     \
+        } while (bad);                                                           \
+        o += 16 - p;                                                             \
+        j += 16;                                                                 \
     }                                                                            \
+    for (; j < end; j++)                                                         \
+        if ((o = put_unit(o, u[j])) == NULL)                                     \
+            return NULL;                                                         \
     return o;                                                                    \
 }
 #if CJ_SSE2 || CJ_NEON
+#define BLOCK_LANE CJ_LANE
 #if CJ_SSE2
 #define ucs2_lanes(p) _mm_loadu_si128((const __m128i *)(p))
 #else
@@ -422,7 +437,11 @@ static char *units_body_##K(char *o, const T *u, Py_ssize_t j, Py_ssize_t end)  
 DEFINE_UNITS_BODY(2, Py_UCS2, 1, ucs2_lanes)
 DEFINE_UNITS_BODY(4, Py_UCS4, 1, ucs4_lanes)
 #else
-#define clean_prefix16(lo, hi, o) 0
+typedef int block_t;
+#define BLOCK_LANE 1
+#define narrow16(lo, hi) 0
+#define stops16(b) 0
+#define store16(p, b) ((void)(b))
 #define no_lanes(p) 0
 DEFINE_UNITS_BODY(2, Py_UCS2, 0, no_lanes)
 DEFINE_UNITS_BODY(4, Py_UCS4, 0, no_lanes)
@@ -430,14 +449,14 @@ DEFINE_UNITS_BODY(4, Py_UCS4, 0, no_lanes)
 
 /* Escaped UTF-8 body of a non-ASCII str, encoded from its code units (no
    UTF-8 copy is made or kept). Each unit writes at most 6 bytes, and every
-   chunk reserves 6 per unit before writing. */
+   chunk reserves 6 per unit, and 16 for the block stores, before writing. */
 static int put_unicode_body(enc *e, int kind, const void *data, Py_ssize_t n)
 {
     Py_ssize_t i = 0;
     while (i < n) {
         Py_ssize_t m = n - i < CHUNK ? n - i : CHUNK;
         char *o;
-        if (reserve(e, m * 6) < 0)
+        if (reserve(e, m * 6 + 16) < 0)
             return -1;
         o = e->buf + e->len;
         if (kind == PyUnicode_1BYTE_KIND) {
