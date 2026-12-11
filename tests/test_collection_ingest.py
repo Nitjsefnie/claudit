@@ -108,8 +108,7 @@ def _rows(table: str, key: str) -> list[dict]:
                 if marker in row:
                     row[field] = values.get(row[marker])
                     del row[marker]
-    return [{name: value for name, value in row.items()
-             if name != "file_id"} for row in rows]
+    return [{name: value for name, value in row.items() if name != "file_id"} for row in rows]
 
 
 def _counts(tables: tuple[str, ...]) -> dict[str, int]:
@@ -124,9 +123,7 @@ def _counts(tables: tuple[str, ...]) -> dict[str, int]:
 
 def _marker() -> tuple:
     with db.viz_conn() as conn:
-        row = conn.execute(
-            'SELECT fingerprint, complete, last_full_at FROM ingest_derived_state'
-        ).fetchone()
+        row = conn.execute('SELECT fingerprint, complete, last_full_at FROM ingest_derived_state').fetchone()
     assert row is not None
     return row
 
@@ -165,15 +162,13 @@ def test_null_stamp_equals_default_without_reparse(fresh_db, mirror):
             assert _run()['reparsed'] == 0
             assert spy.call_count == 0
         with db.viz_conn() as conn:
-            conn.execute('UPDATE files SET parser_version = %s',
-                         (str(int(parser_version.PARSER_VERSION) - 1),))
+            conn.execute('UPDATE files SET parser_version = %s', (str(int(parser_version.PARSER_VERSION) - 1),))
             conn.commit()
         assert _run()['reparsed'] == 1
         assert spy.call_count == 1
 
 
-def test_newer_parser_version_protects_rows_even_when_policy_differs(
-        fresh_db, mirror, monkeypatch):
+def test_newer_parser_version_protects_rows_even_when_policy_differs(fresh_db, mirror, monkeypatch):
     key = _put(mirror, CLAUDE_KEY, _blob())
     _run()
     assert _rows('records', key)[0]['turn_flags']
@@ -183,8 +178,7 @@ def test_newer_parser_version_protects_rows_even_when_policy_differs(
     _config(monkeypatch)
     _run()
     with db.viz_conn() as conn:
-        conn.execute('UPDATE files SET parser_version = %s',
-                     (str(int(parser_version.PARSER_VERSION) + 1),))
+        conn.execute('UPDATE files SET parser_version = %s', (str(int(parser_version.PARSER_VERSION) + 1),))
         conn.commit()
     before = _rows('files', key), _rows('records', key)
     _config(monkeypatch, 'turn_context')
