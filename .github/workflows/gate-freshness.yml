@@ -44,6 +44,7 @@ jobs:
             requirements-dev.txt
             requirements-test.txt
             requirements-pyyaml.txt
+            requirements-build.txt
             requirements-pip-audit.txt
             requirements-zizmor.txt
             package-lock.json

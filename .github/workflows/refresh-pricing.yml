@@ -202,7 +202,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt
+          scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt && scripts/ci/build_native.sh
 
       - name: Download the fetched data
         uses: $/.github/actions/artifact-download

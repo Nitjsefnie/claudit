@@ -210,6 +210,7 @@
 !/scripts/ci/*.txt
 !/scripts/ci/*.json
 !/scripts/ci/retry.sh
+!/scripts/ci/build_native.sh
 # panel_layout.mjs drives the rendered-layout guard (issue #631) in its
 # own CI job; it is node, not python, and nothing else under scripts/ci
 # is.
