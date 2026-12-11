@@ -96,7 +96,8 @@ static PyTypeObject DecoderType = {
     .tp_doc = "Decoder(shape): loads() that validates every byte but builds only what\n"
               "shape keeps. A shape is True (build the value), False (validate it and\n"
               "leave its member out), a dict mapping member names (None: every other\n"
-              "member) to shapes, or a one-element list giving every element's shape.\n"
+              "member) to shapes, or a one-element list giving every element's shape\n"
+              "(not False: an element cannot be left out).\n"
               "Decoder(False).loads validates a document and returns None.",
     .tp_methods = decoder_methods,
     .tp_new = decoder_new,
