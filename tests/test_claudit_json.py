@@ -176,7 +176,16 @@ def test_dumps_matches_orjson_in_every_block_lane(value, digest):
 
 # after an escape, a stop in every lane, non-ASCII bytes before stops and filling blocks, and strings past the scratch buffer
 DECODE_LANES = [lanes('"\\\x01\n'), *("\n" + "a" * k + "\u00e9\t" for k in range(14)), "\n" + "\u00e9" * 8 + "\n", "\u00e9" * 8 + "a",
-                "a" * 600 + "\n", lanes("\n") * 40, ("\u00e9" + "a" * 20) * 2]
+                "a" * 600 + "\n", lanes("\n") * 40, ("\u00e9" + "a" * 20) * 2,
+                "\u4e2d" + "a" * 20 + "\u00e9\u07ff" + "b" * 9, "\U0001f600" + "a" * 20 + "\u4e2d\U0010ffff" + "b" * 9]
+# escaped strings whose 16-byte copy runs end at, just before and just past the scratch room limit, local and grown: r escapes set the
+# block alignment, and a 3-byte \u escape right after a stop writes past the room a looser bound would leave
+EDGES = [b'"' + b"\\n" * r + b"a" * (base - r + k) + b"\\u4e2d" * u + b"a" * 40 + b'"'
+         for base in (990, 2014) for r in range(1, 17) for k in range(40) for u in (0, 1)]
+
+
+def test_loads_keeps_escaped_strings_inside_the_scratch_room():
+    assert [loads(raw) for raw in EDGES] == [json.loads(raw) for raw in EDGES]
 
 
 @pytest.mark.parametrize("value", DECODE_LANES)
