@@ -15,24 +15,29 @@ if TYPE_CHECKING:
 __all__ = ["JSONDecodeError", "claude_loads", "codex_loads", "kimi_code_loads", "legacy_loads"]
 
 CLAUDE: Shape = {
-    "attachment": {"toolUseID": False}, "cacheControl": False,
+    "agentId": False, "cacheControl": False, "entrypoint": False, "gitBranch": False, "hash": False,
+    "isSidechain": False, "lastPrompt": False, "params": False, "parentUuid": False,
+    "permissionDecision": False, "promptId": False, "rendered": False, "requestDigest": False,
+    "requestRef": False, "shape": False, "shapeHash": False, "snapshot": False,
+    "sourceToolAssistantUUID": False, "toolUseResult": False, "userType": False, "wireToolInputs": False,
+    "attachment": {"addedLines": False, "entries": False, "hookEvent": False, "hookName": False,
+                   "names": False, "toolUseID": False, "turnReminder": False},
     "message": {"content": [{"signature": False, "thinking": False}]},
-    "params": False, "parentUuid": False, "rendered": False, "shape": False,
-    "toolUseResult": False, "wireToolInputs": False,
 }
 CODEX: Shape = {"payload": {
-    "base_instructions": False, "encrypted_content": False,
+    "base_instructions": False, "encrypted_content": False, "replacement_history": False,
+    "thread_id": False, "thread_token_usage": False, "turn_token_usage": False,
     "item": {"aggregated_output": False, "formatted_output": False, "parsed_cmd": False},
-    "replacement_history": False, "state": {"agents_md": False, "host_skills": False},
+    "rate_limits": {"credits": False}, "state": {"agents_md": False, "host_skills": False},
 }}
 KIMI_CODE: Shape = {
-    "event": {"display": False, "parentUuid": False, "part": {"think": False},
-              "stepUuid": False, "traceId": False},
-    "systemPromptHash": False, "toolsHash": False,
-    "tools": [{"inputSchema": False, "parameters": {"properties": False}}],
+    "modelAlias": False, "systemPromptHash": False, "toolsHash": False,
+    "event": {"args": {"todos": False}, "display": False, "messageId": False, "parentUuid": False,
+              "part": {"think": False}, "stepUuid": False, "traceId": False},
+    "tools": [{"inputSchema": False, "parameters": {"$schema": False, "properties": False}}],
 }
 LEGACY: Shape = {"message": {"payload": {
-    "arguments_part": False, "return_value": {"display": False},
+    "arguments_part": False, "context_usage": False, "return_value": {"display": False},
     "think": False, "user_input": False,
 }}}
 SHAPES = (CLAUDE, CODEX, KIMI_CODE, LEGACY)
