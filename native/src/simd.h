@@ -125,4 +125,34 @@ static inline cj_ptr cj_scan(cj_ptr s, cj_ptr end, int high, int *nonascii)
     return s;
 }
 
+/* First byte in [s, end) of 0x80 or above; end if none. */
+static inline cj_ptr cj_skip_ascii(cj_ptr s, cj_ptr end)
+{
+#if CJ_SSE2
+    while (end - s >= 16) {
+        unsigned m = (unsigned)_mm_movemask_epi8(_mm_loadu_si128((const __m128i *)s));
+        if (m)
+            return s + cj_ctz64(m);
+        s += 16;
+    }
+#elif CJ_NEON
+    while (end - s >= 16) {
+        uint64_t m = cj_nmask(vcgeq_u8(vld1q_u8(s), vdupq_n_u8(0x80)));
+        if (m)
+            return s + cj_ctz64(m) / 4;
+        s += 16;
+    }
+#endif
+    while (end - s >= 8) {
+        uint64_t w;
+        memcpy(&w, s, 8);
+        if (w & 0x8080808080808080ull)
+            break;
+        s += 8;
+    }
+    while (s < end && *s < 0x80)
+        s++;
+    return s;
+}
+
 #endif
