@@ -37,7 +37,7 @@ REJECTS = [
     ("truncated", b'"\xe2\x82"', b'"\xe2\x82\xac"', "\u20ac"), ("stray continuation", b'"a\x80"', b'"a\xc2\x80"', "a\x80"),
     ("byte outside string", b"[1]\xff", b"[1] ", [1]), ("lone high", b'"\\ud800"', b'"\\ud800\\udc00"', "\U00010000"),
     ("lone low", b'"\\udc00"', b'"\\uffff"', "\uffff"), ("misordered", b'"\\udc00\\ud800"', b'"\\ud83d\\ude00"', "\U0001f600"),
-    ("high then other", b'"\\ud800\\u0041"', b'"\\u0041"', "A"), ("bad escape", b'"\\x41"', b'"\\/"', "/"),
+    ("high then other", b'"\\ud800\\u0041"', b'"\\u0041"', "A"), ("bad escape", b'"\\x0041"', b'"\\/"', "/"),
     ("raw control", b'"a\x1fb"', b'"a\x7fb"', "a\x7fb"), ("raw tab", b'"\t"', b'"\\t"', "\t"),
     ("leading zero", b"01", b"0", 0), ("leading zero neg", b"-01", b"-0.1", -0.1),
     ("trailing comma array", b"[1,]", b"[1]", [1]), ("trailing comma object", b'{"a":1,}', b'{"a":1}', {"a": 1}),
