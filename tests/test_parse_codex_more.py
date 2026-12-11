@@ -301,7 +301,7 @@ def test_parse_file_returns_the_same_shape_it_does_for_a_kimi_wire():
         assert rec["file_key"] == "codex/rollout_model_switch.jsonl"
         # This fixture is a mid-file window, so it declares no session_meta
         # and falls back to the per-file identity — see _codex_record_uuid.
-        assert rec["uuid"] == (f"codex/rollout_model_switch.jsonl:{rec['line_num']}")
+        assert rec["uuid"] == f"codex/rollout_model_switch.jsonl:{rec['line_num']}"
     for turn in out["ctx_turns"]:
         assert set(turn) == {"idx", "ts", "line", "input", "output", "delta"}
 
