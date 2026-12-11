@@ -227,10 +227,8 @@ class TestNodeDrivenLaneParsers:
             assert got["create"] == want["cache_creation_tokens"], f"{label}: create"
             assert got["read"] == want["cache_read_tokens"], f"{label}: read"
             assert got["output"] == want["output_tokens"], f"{label}: output"
-            assert got["thinking_tokens"] == want["thinking_tokens"], (
-                f"{label}: thinking_tokens")
-            assert got["cache_write"] == want["cache_write_tokens"], (
-                f"{label}: cache_write")
+            assert got["thinking_tokens"] == want["thinking_tokens"], (f"{label}: thinking_tokens")
+            assert got["cache_write"] == want["cache_write_tokens"], (f"{label}: cache_write")
             # Match the backend's term order and per-record rounding.
             assert got["cost"] == want["cost_usd"], f"{label}: cost"
 
@@ -286,8 +284,7 @@ class TestNodeDrivenLaneParsers:
     def test_model_ids_survive_verbatim_in_both_parsers(self):
         """Model switches keep their normalized id in both parsers."""
         def _turn(second: int, model: str) -> dict:
-            return {"timestamp": f"2026-06-14T12:00:{second:02d}.000Z",
-                    "type": "turn_context", "payload": {"model": model}}
+            return {"timestamp": f"2026-06-14T12:00:{second:02d}.000Z", "type": "turn_context", "payload": {"model": model}}
 
         def _usage(n_in: int, n_cached: int, n_out: int, n_reason: int) -> dict:
             return {"input_tokens": n_in, "cached_input_tokens": n_cached,
@@ -296,8 +293,7 @@ class TestNodeDrivenLaneParsers:
                     "total_tokens": n_in + 500}
 
         def _snapshot(second: int, n_in: int) -> dict:
-            u = _usage(n_in, n_in - 500, 400 + n_in // 1000 * 100,
-                       300 + n_in // 1000 * 50)
+            u = _usage(n_in, n_in - 500, 400 + n_in // 1000 * 100, 300 + n_in // 1000 * 50)
             return {"timestamp": f"2026-06-14T12:00:{second:02d}.000Z",
                     "type": "event_msg",
                     "payload": {"type": "token_count",
@@ -305,8 +301,7 @@ class TestNodeDrivenLaneParsers:
                                          "last_token_usage": u,
                                          "model_context_window": 258400}}}
 
-        models = ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt5.6-sol",
-                  "gpt\u0665.6-sol"]
+        models = ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt5.6-sol", "gpt\u0665.6-sol"]
         lines: list[dict] = [_turn(1, models[0])]
         for i in range(len(models)):
             lines.append(_snapshot(2 * i + 2, 1_000 * (i + 1)))
@@ -316,8 +311,7 @@ class TestNodeDrivenLaneParsers:
         out = parse.parse_file("codex/model_ids_verbatim.jsonl", blob)
         backend = out["records"]
         got = [r["model"] for r in backend]
-        assert got == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol",
-                       "gpt\u0665.6-sol"]
+        assert got == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol", "gpt\u0665.6-sol"]
 
         script = f"""
           {BOUNDED_PRICING}global.window = {{}};
@@ -335,8 +329,7 @@ class TestNodeDrivenLaneParsers:
         )
         assert proc.returncode == 0, proc.stderr
         got_browser = json.loads(proc.stdout)
-        assert got_browser == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol",
-                               "gpt\u0665.6-sol"]
+        assert got_browser == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol", "gpt\u0665.6-sol"]
 
     @pytest.mark.parametrize("plan_type", [None, "pro"])
     def test_browser_costs_a_long_context_request_exactly_like_the_backend(self, plan_type):
@@ -345,13 +338,11 @@ class TestNodeDrivenLaneParsers:
         backend = parse.parse_file("codex/long_context.jsonl", blob)["records"]
         assert len(backend) == 1
         rec = backend[0]
-        assert (rec["fresh_tokens"] + rec["cache_creation_tokens"]
-                + rec["cache_read_tokens"]) > pricing.LONG_CONTEXT_THRESHOLD
+        assert (rec["fresh_tokens"] + rec["cache_creation_tokens"] + rec["cache_read_tokens"]) > pricing.LONG_CONTEXT_THRESHOLD
 
         got = _node_long_context(plan_type)
         assert got["long_context"] is True
-        assert got["total_in"] == (rec["fresh_tokens"] + rec["cache_creation_tokens"]
-                                   + rec["cache_read_tokens"])
+        assert got["total_in"] == (rec["fresh_tokens"] + rec["cache_creation_tokens"] + rec["cache_read_tokens"])
         assert got["cost"] == pytest.approx(rec["cost_usd"], rel=1e-5)
 
     def test_browser_long_context_threshold_equals_backend(self):
@@ -408,15 +399,13 @@ class TestNodeDrivenLaneParsers:
         usage = {"input_tokens": 250_000, "cached_input_tokens": 0,
                  "cache_write_input_tokens": 0, "output_tokens": 1_000,
                  "reasoning_output_tokens": 0, "total_tokens": 251_000}
-        info = {"total_token_usage": usage, "last_token_usage": usage,
-                "model_context_window": 400000}
+        info = {"total_token_usage": usage, "last_token_usage": usage, "model_context_window": 400000}
         blob = "".join(json.dumps(line) + "\n" for line in [
             {"timestamp": "2026-07-01T00:00:00.000Z", "type": "turn_context",
              "payload": {"model": "gpt-5.6-sol"}},
             {"timestamp": "2026-07-01T00:00:01.000Z", "type": "event_msg",
              "payload": {"type": "token_count", "info": info}}])
-        got = _node_long_context_shape(
-            blob, {"gpt-5-6-sol": [{"threshold": 200000}]})
+        got = _node_long_context_shape(blob, {"gpt-5-6-sol": [{"threshold": 200000}]})
         assert got == [True]
 
     @pytest.mark.parametrize(
@@ -426,16 +415,14 @@ class TestNodeDrivenLaneParsers:
     )
     def test_browser_sniff_agrees_with_backend(self, label):
         blobs = [p.read_bytes() for p in LANE_FIXTURES] + list(TRICKY_BLOBS)
-        labels = [p.name for p in LANE_FIXTURES] + [
-            f"tricky[{i}]" for i in range(len(TRICKY_BLOBS))]
+        labels = [p.name for p in LANE_FIXTURES] + [f"tricky[{i}]" for i in range(len(TRICKY_BLOBS))]
         idx = labels.index(label)
         assert _node_sniff([blobs[idx]])[0] == parse.sniff_format(blobs[idx])
 
     @pytest.mark.parametrize("name", [p.name for p in LANE_FIXTURES])
     def test_lane_output_carries_the_fields_the_inspector_renders(self, name):
         """Pin the event shapes consumed by Inspector components."""
-        fixtures = {p.name: p.read_text(encoding="utf-8") for p in [next(
-            p for p in LANE_FIXTURES if p.name == name)]}
+        fixtures = {p.name: p.read_text(encoding="utf-8") for p in [next(p for p in LANE_FIXTURES if p.name == name)]}
         script = f"""
           {BOUNDED_PRICING}global.window = {{}};
           require({str(LANES_JS)!r});

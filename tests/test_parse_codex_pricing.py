@@ -19,8 +19,7 @@ def _rate_limits(plan: str) -> dict:
             "spend_control_reached": None}
 
 
-def _codex_usage_lines(*, snapshots, model="gpt-5.6-sol",
-                       plan: str | None = "pro"):
+def _codex_usage_lines(*, snapshots, model="gpt-5.6-sol", plan: str | None = "pro"):
     """A minimal rollout: one turn_context plus one token_count per snapshot.
 
     Each snapshot is (timestamp, total_input, total_output, last_input,
@@ -28,8 +27,7 @@ def _codex_usage_lines(*, snapshots, model="gpt-5.6-sol",
     for the API-key shape, which carries no rate_limits at all.
     """
     rate_limits = None if plan is None else _rate_limits(plan)
-    lines = [{"timestamp": "2026-07-01T00:00:00.000Z", "type": "turn_context",
-              "payload": {"model": model}}]
+    lines = [{"timestamp": "2026-07-01T00:00:00.000Z", "type": "turn_context", "payload": {"model": model}}]
     for ts, tot_in, tot_out, last_in, last_out in snapshots:
         payload = {"type": "token_count", "info": {
             "total_token_usage": {
@@ -45,13 +43,11 @@ def _codex_usage_lines(*, snapshots, model="gpt-5.6-sol",
             "model_context_window": 400000}}
         if rate_limits is not None:
             payload["rate_limits"] = rate_limits
-        lines.append({"timestamp": ts, "type": "event_msg",
-                      "payload": payload})
+        lines.append({"timestamp": ts, "type": "event_msg", "payload": payload})
     return b"".join(json.dumps(line).encode() + b"\n" for line in lines)
 
 
-def test_a_codex_record_is_priced_at_the_rate_of_its_own_timestamp(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_codex_record_is_priced_at_the_rate_of_its_own_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:
     """A corpus spanning a synthetic rate boundary uses both windows.
     Controlled rows isolate timestamp selection from the live rate table."""
     dated_rates = {"fresh": 5.00, "create_5m": 6.25, "create_1h": 6.25,
