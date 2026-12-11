@@ -74,17 +74,17 @@ static int scr_room(dec *d, Py_ssize_t used, Py_ssize_t need)
         }
         ncap *= 2;
     }
-    if (d->scr == d->scr_local) {
-        n = PyMem_Malloc(ncap);
-        if (n != NULL)
-            memcpy(n, d->scr, used);
-    }
-    else
-        n = PyMem_Realloc(d->scr, ncap);
+    /* A fresh buffer takes exactly the old one's capacity: a write past the
+       room the copy loops keep would lose its bytes here (a wrong string),
+       never live on in an allocator's slack. */
+    n = PyMem_Malloc(ncap);
     if (n == NULL) {
         PyErr_NoMemory();
         return -1;
     }
+    memcpy(n, d->scr, d->scr_cap);
+    if (d->scr != d->scr_local)
+        PyMem_Free(d->scr);
     d->scr = n;
     d->scr_cap = ncap;
     return 0;
