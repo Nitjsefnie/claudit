@@ -151,8 +151,7 @@ def test_decoder_shape_validates_what_it_does_not_build():
     raw = b'{"a":{"x":[1]},"b":[{"c":"\\u00e9","d":1},2],"e":3}'
     assert shaped.loads(raw) == {"b": [{"d": 1}, 2], "e": 3}
     assert Decoder({None: False, "e": True}).loads(raw) == {"e": 3}
-    for bad in (b'{"a":NaN}', b'{"a":"\\ud800"}', b'{"a":"\xff"}', b'{"a":1e400}', b'{"a":[1,]}',
-                b'{"a":' + nest(NEST, "array") + b"}"):
+    for bad in (b'{"a":NaN}', b'{"a":"\\ud800"}', b'{"a":"\xff"}', b'{"a":1e400}', b'{"a":[1,]}', b'{"a":' + nest(NEST, "array") + b"}"):
         with pytest.raises(JSONDecodeError):
             shaped.loads(bad)
     with pytest.raises(TypeError):

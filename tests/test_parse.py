@@ -136,9 +136,7 @@ def test_ttl_split_charges_each_bucket(monkeypatch):
     # charged at its own table (SV-COST-SPLIT).
     assert r["eph5_tokens"] == 1_000_000
     assert r["eph1h_tokens"] == 1_000_000
-    assert r["cost_usd"] == pytest.approx(
-        1_000_000 / 1e6 * SPLIT_RATES["create_5m"]
-        + 1_000_000 / 1e6 * SPLIT_RATES["create_1h"], rel=1e-9)
+    assert r["cost_usd"] == pytest.approx(1_000_000 / 1e6 * SPLIT_RATES["create_5m"] + 1_000_000 / 1e6 * SPLIT_RATES["create_1h"], rel=1e-9)
 
 
 def test_ctx_turns_match_canonical_shape():
