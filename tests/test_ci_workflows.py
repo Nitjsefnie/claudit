@@ -108,8 +108,7 @@ def test_codeql_action_pin_comments_are_immutable_release_tags() -> None:
 
 def test_dependabot_groups_action_updates_into_one_pr() -> None:
     doc = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8")) or {}
-    entries = [entry for entry in doc.get("updates") or []
-               if (entry or {}).get("package-ecosystem") == "github-actions"]
+    entries = [entry for entry in doc.get("updates") or [] if (entry or {}).get("package-ecosystem") == "github-actions"]
     assert len(entries) == 1, f"expected exactly one github-actions update entry, found {len(entries)}"
     # Every directory holding a `uses:` pin needs a lane: "/" reads only the workflows.
     homes = {"/"} | {"/" + p.parent.relative_to(REPO_ROOT).as_posix() for p in (REPO_ROOT / ".github").rglob("action.y*ml")}
@@ -212,8 +211,7 @@ def test_every_postgres_job_uses_the_cached_action() -> None:
     for path in _workflow_files():
         doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         for job in (doc.get("jobs") or {}).values():
-            callers.extend(path.name for step in job.get("steps", [])
-                           if step.get("uses") == "$/.github/actions/postgres")
+            callers.extend(path.name for step in job.get("steps", []) if step.get("uses") == "$/.github/actions/postgres")
     assert sorted(callers) == sorted([
         "tests.yml", "tests.yml", "test-data.yml", "test-data-explore.yml",
         "smoke.yml", "refresh-pricing.yml"]), callers
@@ -233,8 +231,7 @@ def _dependabot_dockerfiles() -> list[Path]:
     for entry in (e for e in doc["updates"] if e["package-ecosystem"] == "docker"):
         for pattern in entry.get("directories") or [entry.get("directory")]:
             dirs = [d for d in REPO_ROOT.glob(pattern.strip("/")) if d.is_dir()] if pattern.strip("/") else [REPO_ROOT]
-            files = [f for d in dirs for f in d.iterdir()
-                     if f.is_file() and re.search("(?i)dockerfile|containerfile", f.name)]
+            files = [f for d in dirs for f in d.iterdir() if f.is_file() and re.search("(?i)dockerfile|containerfile", f.name)]
             assert files, f"Dependabot finds no Dockerfile in {pattern}"
             found += files
     return sorted(found)
@@ -290,13 +287,10 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
     steps = [step for step in (job.get("steps") or []) if isinstance(step, dict)]
     init = [s for s in steps if (s.get("uses") or "").partition("@")[0].rstrip("/") == "github/codeql-action/init"]
     analyze = [s for s in steps if (s.get("uses") or "").partition("@")[0].rstrip("/") == "github/codeql-action/analyze"]
-    assert len(init) == 1 and len(analyze) == 1, (
-        f"expected one init and one analyze step, found {len(init)} and {len(analyze)}")
+    assert len(init) == 1 and len(analyze) == 1, (f"expected one init and one analyze step, found {len(init)} and {len(analyze)}")
     with_ = init[0].get("with") or {}
     category = (analyze[0].get("with") or {}).get("category")
-    for value, key in ((with_.get("languages"), "language"),
-                       (with_.get("build-mode"), "build-mode"),
-                       (category, "language")):
+    for value, key in ((with_.get("languages"), "language"), (with_.get("build-mode"), "build-mode"), (category, "language")):
         refs = references(value or "", "matrix")
         assert (key,) in refs, f"missing matrix.{key} reference: {value!r}"
         assert all(len(ref) == 1 and all(ref[0] in entry for entry in entries) for ref in refs), (value, entries)
@@ -335,8 +329,7 @@ def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
             logical.append(entry)
     requirements = logical
     assert requirements, f"{ZIZMOR_MANIFEST.name} names no requirement"
-    unpinned = [entry for entry in requirements
-                if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry) or "--hash=sha256:" not in entry]
+    unpinned = [entry for entry in requirements if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry) or "--hash=sha256:" not in entry]
     assert not unpinned, (
         "a requirement in the zizmor manifest lacks a == pin with a hash, "
         "so --require-hashes would reject the install — every line needs "
@@ -427,9 +420,7 @@ class TestRefreshPricingShards:
             (refresh_jobs, ["refresh", "suite"]),
             (explorer, ["perturbed-suite-explore"]),
         ]:
-            setups = {name: [step for step in job["steps"]
-                             if "python-version" in step.get("with", {})]
-                      for name, job in jobs.items()}
+            setups = {name: [step for step in job["steps"] if "python-version" in step.get("with", {})] for name, job in jobs.items()}
             assert all(setups[name] for name in required)
             versions.extend(step["with"]["python-version"] for steps in setups.values() for step in steps)
         assert versions[0] and len(set(versions)) == 1
@@ -467,8 +458,7 @@ class TestRefreshPricingShards:
                     assert len(starts) == 1 and starts[0] < min(tests)
                     assert "uses" in steps[starts[0]] and "if" not in steps[starts[0]]
             assert consumers
-        assert not any(step.get("name") == "Start cached Postgres"
-                       for step in refresh_jobs["refresh"]["steps"])
+        assert not any(step.get("name") == "Start cached Postgres" for step in refresh_jobs["refresh"]["steps"])
 
     def test_artifact_names_connect_producers_to_consumers(self) -> None:
         refresh_jobs = _workflow_jobs("refresh-pricing.yml")

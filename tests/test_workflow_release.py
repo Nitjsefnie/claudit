@@ -304,8 +304,7 @@ REFUSAL_STUB = (
 
 
 def _refusal_env(tag_rc: int, tag_out: str, release_rc: int, release_out: str) -> dict[str, str]:
-    return {"STUB_TAG_RC": str(tag_rc), "STUB_TAG_OUT": tag_out,
-            "STUB_RELEASE_RC": str(release_rc), "STUB_RELEASE_OUT": release_out}
+    return {"STUB_TAG_RC": str(tag_rc), "STUB_TAG_OUT": tag_out, "STUB_RELEASE_RC": str(release_rc), "STUB_RELEASE_OUT": release_out}
 
 
 TAG_404 = "gh: HTTP 404: Not Found (https://api.github.com/repos/Nitjsefnie/claudit/git/ref/tags/v9.9.9)"
@@ -340,8 +339,7 @@ def test_wait_times_out_without_an_aggregate_verdict(tmp_path):
 def test_wait_times_out_when_the_aggregate_conclusion_is_skipped(tmp_path):
     # `skipped` sits inside the wait's allowed set — without the verdict
     # rule the wait proceeds over an aggregate that skipped.
-    checks = _checks(_row("completed", "success", "version-guard", run_id="37138486016"),
-                     _row("completed", "skipped", "aggregate"))
+    checks = _checks(_row("completed", "success", "version-guard", run_id="37138486016"), _row("completed", "skipped", "aggregate"))
     proc = _run_step(_step_run(WAIT_STEP), WAIT_STUB,
                      _short_wait() | {"STUB_CHECKS": checks, "STUB_RUNS": _runs(_run(PUSH_RUN)), "RUNNER_TEMP": str(tmp_path)})
     assert proc.returncode == 1
@@ -366,8 +364,7 @@ def test_wait_times_out_when_the_aggregate_is_a_foreign_app(tmp_path):
 @ubuntu_step_body
 def test_wait_proceeds_once_the_aggregate_reports(tmp_path):
     first = _checks(_row("completed", "success", "version-guard", run_id="37138486016"), _row("queued", "-", "aggregate"))
-    later = _checks(_row("completed", "success", "version-guard", run_id="37138486016"),
-                    _row("completed", "success", "aggregate"))
+    later = _checks(_row("completed", "success", "version-guard", run_id="37138486016"), _row("completed", "success", "aggregate"))
     env = _short_wait() | {
         "STUB_CALLFILE": str(tmp_path / "gh-calls"),
         "STUB_CHECKS_FIRST": first,
@@ -467,9 +464,7 @@ def test_wait_refuses_a_non_tip_re_cut_without_the_workflow_ref(tmp_path):
 @ubuntu_step_body
 def test_wait_ignores_a_red_pr_gate_row_from_a_pull_request_target_run(tmp_path):
     # A pull_request_target run's verdict concerns the PR, not the tip commit.
-    checks = _checks(_row("completed", "failure", "gate",
-                          run_id="37171291293"),
-                     _row("completed", "success", "aggregate"))
+    checks = _checks(_row("completed", "failure", "gate", run_id="37171291293"), _row("completed", "success", "aggregate"))
     runs = _runs(_run(PUSH_RUN, head_sha=TIP_SHA),
                  _run("37171291293", event="pull_request_target",
                       head_sha=TIP_SHA,
@@ -493,9 +488,7 @@ def test_wait_falls_back_to_the_listing_when_the_derived_path_is_not_under_workf
     # predecessor's red row is dropped; without the guard the derived value
     # keeps a prefix nothing matches, and the row is judged and refused.
     # A fixture with no self run in the listing cannot tell them apart.
-    checks = _checks(_row("completed", "failure", "release",
-                          run_id="37138518000"),
-                     _row("completed", "success", "aggregate"))
+    checks = _checks(_row("completed", "failure", "release", run_id="37138518000"), _row("completed", "success", "aggregate"))
     runs = _runs(_run(PUSH_RUN),
                  _run(SELF_RUN, path=".github/workflows/release.yml"),
                  _run("37138518000",
@@ -538,9 +531,7 @@ def test_wait_ignores_a_release_row_whose_own_run_is_stamped_with_the_tip(tmp_pa
     # earlier failed release PUSH run on that same commit is present. With
     # --self-path supplied from workflow_ref the re-cut proceeds; without
     # it, self_path is unknown and the row is judged.
-    checks = _checks(_row("completed", "failure", "release",
-                          run_id="37138518000"),
-                     _row("completed", "success", "aggregate"))
+    checks = _checks(_row("completed", "failure", "release", run_id="37138518000"), _row("completed", "success", "aggregate"))
     runs = _runs(_run(PUSH_RUN, head_sha=NON_TIP_SHA),
                  _run("37138518000", head_sha=NON_TIP_SHA,
                       path=".github/workflows/release.yml"))
@@ -601,8 +592,7 @@ def test_refusal_proceeds_when_both_probes_answer_404():
 
 @ubuntu_step_body
 def test_refusal_refuses_when_the_tag_probe_succeeds():
-    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB,
-                     _refusal_env(0, '{"ref": "refs/tags/v9.9.9"}', 1, ""))
+    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB, _refusal_env(0, '{"ref": "refs/tags/v9.9.9"}', 1, ""))
     assert proc.returncode == 1
     assert "Tag v9.9.9 already exists" in proc.stderr
 
@@ -622,12 +612,10 @@ def test_refusal_refuses_when_the_release_probe_succeeds():
      1, "", "tag"),
     (1, TAG_404, 1, "gh: HTTP 403: Forbidden", "release"),
 ], ids=["tag-403", "tag-503", "tag-network", "release-403"])
-def test_refusal_fails_closed_when_the_tag_probe_answers_403(
-        tag_rc, tag_output, release_rc, release_output, probe):
+def test_refusal_fails_closed_when_the_tag_probe_answers_403(tag_rc, tag_output, release_rc, release_output, probe):
     # A 403 says nothing about the tag's existence; proceeding on it
     # would green-light a version collision the step exists to catch.
-    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB,
-                     _refusal_env(tag_rc, tag_output, release_rc, release_output))
+    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB, _refusal_env(tag_rc, tag_output, release_rc, release_output))
     assert proc.returncode == 1
     assert f"could not verify the {probe} probe for v9.9.9" in proc.stderr
 
@@ -657,6 +645,5 @@ def test_create_names_repository_without_checkout(tmp_path):
                       "GITHUB_STEP_SUMMARY": str(tmp_path / "summary")})
     assert proc.returncode == 0, proc.stderr
     assert calls.read_text().split()[3:5] == ["--repo", "Nitjsefnie/claudit"]
-    create, = [step for step in _release()["jobs"]["release"]["steps"]
-               if step.get("name") == "Create the release"]
+    create, = [step for step in _release()["jobs"]["release"]["steps"] if step.get("name") == "Create the release"]
     assert create["env"].get("CLAUDIT_REPO") == "${{ github.repository }}"
