@@ -397,14 +397,14 @@ def test_a_run_that_wrote_little_skips_the_vacuum(fresh_db, mini_r2_env, monkeyp
     first = ingest.run_ingest(trigger="manual")
     second = ingest.run_ingest(trigger="manual")
     assert first["error"] is None and second["error"] is None
-    assert not executed, ("runs this small must skip under the default threshold")
+    assert not executed, "runs this small must skip under the default threshold"
     with db.viz_conn() as conn:
         vacuumed = conn.execute(
             "SELECT relname FROM pg_stat_user_tables "
             "WHERE relname = ANY(%s) AND last_vacuum IS NOT NULL",
             (["records", "tool_uses", "records_price", "files",
               "usage_rollup"],)).fetchall()
-    assert vacuumed == [], (f"manual vacuum ran on {[row[0] for row in vacuumed]}")
+    assert vacuumed == [], f"manual vacuum ran on {[row[0] for row in vacuumed]}"
 
 
 def test_the_run_vacuums_and_analyzes_what_it_rewrote(fresh_db, mini_r2_env, monkeypatch, caplog):
@@ -442,7 +442,7 @@ def test_the_batch_vacuum_waits_for_its_cadence(monkeypatch):
     plain VACUUM (never ANALYZE there) at it, nothing until the cadence
     has accrued again from the last firing — and never after a single
     file."""
-    assert ingest_vacuum.VACUUM_BATCH_FILES >= 2, ("the cadence must not be one file")
+    assert ingest_vacuum.VACUUM_BATCH_FILES >= 2, "the cadence must not be one file"
     executed = _spy_executes(monkeypatch)
     cadence = ingest_vacuum.VACUUM_BATCH_FILES
     batch = ingest_vacuum.BatchVacuum(enabled=True)
