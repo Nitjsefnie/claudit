@@ -66,6 +66,9 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
   (SV-PARSER-SPEC lockstep, SV-CANONICAL-FLAG); `pricing.json` every rate
   table (SV-RATE-DATA); `dashboard-*`, `views/` and the other `.jsx` files
   the panels.
+- `native/`: `claudit_json`, the backend's C JSON extension (C sources,
+  `.pyi` stub, libFuzzer harness), not in `backend/requirements.txt`:
+  installed after it from `requirements-build.txt` and `./native`.
 - `scripts/plots/` DB-backed usage plot; `scripts/ci/` CI entry points;
   `tests/` pytest (conftest.py forces file-mode R2 and test-safe env
   defaults); `fixtures/` parser/, codex/, r2_mini/ (SV-FIXTURE-SIZE);
@@ -89,6 +92,8 @@ config JSONB NOT NULL DEFAULT '{}'::jsonb)"
 cp backend/.env.example .env              # edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT_DATABASE_URL_AUTH, CLAUDIT_R2_*, CLAUDIT_ADMIN_TOKEN
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
+pip install --require-hashes --only-binary=:all: -r requirements-build.txt
+pip install --no-build-isolation ./native  # claudit_json (needs a C compiler)
 
 python3 -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
@@ -143,6 +148,8 @@ shutdown and restart settings). A restart mid-ingest aborts the run
 cooperatively (`ingest_runs` says "aborted"); the next successful run
 rebuilds derived state. Schema applies at every startup
 (SV-SCHEMA-AUTOAPPLY), so a restart suffices after editing `schema.sql`.
+A change under `native/` needs `pip install --no-build-isolation ./native`
+in the service's venv before the restart.
 Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
 `backend/constants.VERSION` reads the tree `VERSION`; `/health` reports it.
 
