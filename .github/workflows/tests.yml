@@ -337,10 +337,11 @@ jobs:
         with: {packages: "${{ steps.clang.outputs.package }}"}
       # The default build survives a write a few bytes past a buffer; the suite under the sanitizers does not.
       - name: Test the codec under ASan and UBSan
+        timeout-minutes: 10
         run: |
           cp -R native "$RUNNER_TEMP/asan-src" && rm -rf "$RUNNER_TEMP/asan-src/build"
           CC=clang CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" LDFLAGS="-fsanitize=address,undefined" scripts/ci/retry.sh python -m pip install --no-build-isolation --no-cache-dir --target "$RUNNER_TEMP/asan" "$RUNNER_TEMP/asan-src"
-          PYTHONPATH="$RUNNER_TEMP/asan" ASAN_OPTIONS=detect_leaks=0 PYTHONMALLOC=malloc LD_PRELOAD="$(clang -print-file-name=libclang_rt.asan-x86_64.so)" python -m pytest tests/test_claudit_json.py -q --tb=short -ra -o faulthandler_timeout=240 --durations=20
+          PYTHONPATH="$RUNNER_TEMP/asan" ASAN_OPTIONS=detect_leaks=0 PYTHONMALLOC=malloc LD_PRELOAD="$(clang -print-file-name=libclang_rt.asan-x86_64.so)" python -m pytest tests/test_claudit_json.py -q --capture=sys --tb=short -ra -o faulthandler_timeout=240 --durations=20
       - name: Fuzz the decoder and encoder under ASan and UBSan
         id: fuzz
         timeout-minutes: 10
