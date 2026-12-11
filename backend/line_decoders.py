@@ -42,7 +42,4 @@ LEGACY: Shape = {"message": {"payload": {
 }}}
 SHAPES = (CLAUDE, CODEX, KIMI_CODE, LEGACY)
 
-claude_loads = Decoder(CLAUDE).loads
-codex_loads = Decoder(CODEX).loads
-kimi_code_loads = Decoder(KIMI_CODE).loads
-legacy_loads = Decoder(LEGACY).loads
+claude_loads, codex_loads, kimi_code_loads, legacy_loads = (Decoder(shape).loads for shape in SHAPES)
