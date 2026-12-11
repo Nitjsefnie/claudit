@@ -10,7 +10,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
-from claudit_json import JSONDecodeError, loads
+from backend.line_decoders import JSONDecodeError, kimi_code_loads, legacy_loads
 
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.kimi_tool_rows import (  # pylint: disable=unused-import
@@ -190,7 +190,7 @@ def parse_legacy(file_key: str, blob: bytes, *, collection: CollectionPolicy = A
         if not raw:
             continue
         try:
-            obj = loads(raw)
+            obj = legacy_loads(raw)
         except JSONDecodeError:
             continue
         if not isinstance(obj, dict):
@@ -452,7 +452,7 @@ def parse_kimi_code(file_key: str, blob: bytes, *, collection: CollectionPolicy 
         if not raw:
             continue
         try:
-            obj = loads(raw)
+            obj = kimi_code_loads(raw)
         except JSONDecodeError:
             continue
         if not isinstance(obj, dict):
