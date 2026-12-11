@@ -160,36 +160,14 @@ static int bcd16(uint64_t hi, uint64_t lo, uint64_t *w0, uint64_t *w1)
     return 64 - cj_clz64((uint64_t)mask);
 }
 #else
-static uint64_t bcd8(uint64_t v)
-{
-    uint64_t abcdefgh = (v / 10000) | ((v % 10000) << 32);
-    uint64_t ab_cd = ((abcdefgh * 10486) >> 20) & 0x0000007F0000007Full;
-    uint64_t pairs = ab_cd | ((abcdefgh - ab_cd * 100) << 16);
-    uint64_t tens = ((pairs * 103) >> 10) & 0x000F000F000F000Full;
-    return tens | ((pairs - tens * 10) << 8);
-}
-
 static int bcd16(uint64_t hi, uint64_t lo, uint64_t *w0, uint64_t *w1)
 {
-    *w0 = bcd8(hi);
-    *w1 = bcd8(lo);
+    *w0 = cj_bcd8(hi);
+    *w1 = cj_bcd8(lo);
     return *w1 ? 16 - cj_clz64(*w1) / 8 : 8 - cj_clz64(*w0) / 8;
 }
 #endif
 
-/* w's bytes at p, its low byte first. */
-static void store8(char *p, uint64_t w)
-{
-#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || defined(_MSC_VER)
-    memcpy(p, &w, 8);
-#else
-    int i;
-    for (i = 0; i < 8; i++)
-        p[i] = (char)(w >> (8 * i));
-#endif
-}
-
-#define ZEROS 0x3030303030303030ull
 
 /* orjson's float text for finite v into out (room for 40): fixed notation
    for decimal exponents -5..15 with ".0" on integral values, otherwise
@@ -231,8 +209,8 @@ int cj_float_text(double v, char *out)
     e = d.exp + 16 - start;
     nd = bcd16(d.sig / 100000000, d.sig % 100000000, &w0, &w1);
     nd = (d.has_last ? 17 : nd) - start;
-    w0 |= ZEROS;
-    w1 |= ZEROS;
+    w0 |= CJ_ZEROS;
+    w1 |= CJ_ZEROS;
     last = d.has_last ? (uint64_t)('0' + d.last) : '0';
     if (start) {
         w0 = (w0 >> 8) | (w1 << 56);
@@ -244,41 +222,41 @@ int cj_float_text(double v, char *out)
         int j = e + 1;
         if (e >= nd - 1) {
             /* integral: the digits, '0' padding to e + 1 places, ".0" */
-            store8(p, w0);
-            store8(p + 8, w1);
+            cj_store8(p, w0);
+            cj_store8(p + 8, w1);
             p[j] = '.';
             p[j + 1] = '0';
             return n + j + 2;
         }
         if (e >= 0) {
             /* j integral digits, '.', the rest moved up one place */
-            store8(p, w0);
-            store8(p + 8, w1);
+            cj_store8(p, w0);
+            cj_store8(p + 8, w1);
             if (j < 8) {
-                store8(p + j + 1, (w0 >> (8 * j)) | (w1 << (64 - 8 * j)));
-                store8(p + j + 9, (w1 >> (8 * j)) | (last << (64 - 8 * j)));
+                cj_store8(p + j + 1, (w0 >> (8 * j)) | (w1 << (64 - 8 * j)));
+                cj_store8(p + j + 9, (w1 >> (8 * j)) | (last << (64 - 8 * j)));
             }
             else if (j == 8) {
-                store8(p + 9, w1);
+                cj_store8(p + 9, w1);
                 p[17] = (char)last;
             }
             else if (j < 16)
-                store8(p + j + 1, (w1 >> (8 * (j - 8))) | (last << (64 - 8 * (j - 8))));
+                cj_store8(p + j + 1, (w1 >> (8 * (j - 8))) | (last << (64 - 8 * (j - 8))));
             else
                 p[17] = (char)last;
             p[j] = '.';
             return n + nd + 1;
         }
         /* "0." and -e - 1 zeros, then the digits */
-        store8(p, 0x3030303030302e30ull);
+        cj_store8(p, 0x3030303030302e30ull);
         p += 1 - e;
-        store8(p, w0);
-        store8(p + 8, w1);
+        cj_store8(p, w0);
+        cj_store8(p + 8, w1);
         p[16] = (char)last;
         return n + 1 - e + nd;
     }
-    store8(p + 1, w0);
-    store8(p + 9, w1);
+    cj_store8(p + 1, w0);
+    cj_store8(p + 9, w1);
     p[17] = (char)last;
     p[0] = (char)w0;
     p[1] = '.';

@@ -15,12 +15,10 @@ typedef struct {
     PyObject *out;
 } enc;
 
-static int reserve(enc *e, Py_ssize_t need)
+static CJ_NOINLINE int grow(enc *e, Py_ssize_t need)
 {
     Py_ssize_t ncap;
     char *n;
-    if (need <= e->cap - e->len)
-        return 0;
     if (need > PY_SSIZE_T_MAX / 2 - e->len) {
         PyErr_NoMemory();
         return -1;
@@ -51,6 +49,11 @@ static int reserve(enc *e, Py_ssize_t need)
     return 0;
 }
 
+static inline int reserve(enc *e, Py_ssize_t need)
+{
+    return need <= e->cap - e->len ? 0 : grow(e, need);
+}
+
 static inline int put(enc *e, const char *s, Py_ssize_t n)
 {
     if (n == 0)
@@ -75,12 +78,34 @@ static const char digit_pairs[] =
     "40414243444546474849505152535455565758596061626364656667686970717273747576777879"
     "8081828384858687888990919293949596979899";
 
-/* Decimal digits of v into out (room for 21); returns the length. Two
-   digits a step, from the end. */
+/* The digits of v (1 to 10^8 - 1) at out, written as one 8-byte word
+   (room for 8); returns how many. Its leading zeros are its low bytes. */
+static inline int upto8(uint64_t v, char *out)
+{
+    uint64_t d = cj_bcd8(v);
+    int zeros = cj_ctz64(d) / 8;
+    cj_store8(out, (d | CJ_ZEROS) >> (8 * zeros));
+    return 8 - zeros;
+}
+
+/* Decimal digits of v into out (room for 24: whole words are stored);
+   returns the length. */
 static int utoa(uint64_t v, char *out)
 {
     char tmp[24], *p = tmp + sizeof(tmp);
     int n;
+    if (v < 10) {
+        out[0] = (char)('0' + v);
+        return 1;
+    }
+    if (v < 100000000)
+        return upto8(v, out);
+    if (v < 10000000000000000ull) {
+        uint64_t hi = v / 100000000;
+        n = upto8(hi, out);
+        cj_store8(out + n, cj_bcd8(v - hi * 100000000) | CJ_ZEROS);
+        return n + 8;
+    }
     while (v >= 100) {
         unsigned r = (unsigned)(v % 100);
         v /= 100;
@@ -98,7 +123,7 @@ static int utoa(uint64_t v, char *out)
     return n;
 }
 
-/* The integer text of o (an int) into out (room for 21); -1 out of range. */
+/* The integer text of o (an int) into out (room for 25); -1 out of range. */
 static int int_text(PyObject *o, char *out)
 {
     int overflow;
@@ -132,6 +157,38 @@ static int int_text(PyObject *o, char *out)
         return utoa(u, out);
     }
     return -1;
+}
+
+CJ_INLINE int put_int(enc *e, PyObject *o)
+{
+    int n;
+    char *w;
+    if (reserve(e, 40) < 0)
+        return -1;
+    w = e->buf + e->len;
+    if (PyLong_CheckExact(o) && PyUnstable_Long_IsCompact((PyLongObject *)o)) {
+        /* a single digit: below 2^PyLong_SHIFT in size */
+        Py_ssize_t c = PyUnstable_Long_CompactValue((PyLongObject *)o);
+        if (c < 0) {
+            *w++ = '-';
+            e->len++;
+            c = -c;
+        }
+        if (c < 10) {
+            *w = (char)('0' + c);
+            e->len++;
+        }
+        else
+            e->len += c < 100000000 ? upto8((uint64_t)c, w) : utoa((uint64_t)c, w);
+        return 0;
+    }
+    n = int_text(o, w);
+    if (n == -1)
+        return encode_error("Integer exceeds 64-bit range");
+    if (n < 0)
+        return -1;
+    e->len += n;
+    return 0;
 }
 
 /* ---- strings ------------------------------------------------------------- */
@@ -212,6 +269,48 @@ static const unsigned char needs_escape[256] = {
     1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0};
+
+/* A high bit set in the result's bytes when a byte of x is '"', '\\' or
+   below 0x20 (a borrow may flag bytes above it as well): zero only when
+   no byte is. Bytes of 0x80 and above are never flagged. */
+static inline uint64_t specials8(uint64_t x)
+{
+    const uint64_t ones = 0x0101010101010101ull;
+    uint64_t q = x ^ (ones * '"'), b = x ^ (ones * '\\');
+    return (((q - ones) & ~q) | ((b - ones) & ~b) | ((x - ones * 0x20) & ~x)) & (ones * 0x80);
+}
+
+/* s[0..n) copied to w when no byte needs an escape; 0 otherwise (w then
+   holds bytes the caller overwrites). Whole words, the last overlapping. */
+static inline int clean_copy(char *w, const char *s, Py_ssize_t n)
+{
+    uint64_t x, acc = 0;
+    uint32_t a, b;
+    Py_ssize_t i;
+    if (n >= 8) {
+        for (i = 0; i + 8 < n; i += 8) {
+            memcpy(&x, s + i, 8);
+            acc |= specials8(x);
+            memcpy(w + i, &x, 8);
+        }
+        memcpy(&x, s + n - 8, 8);
+        memcpy(w + n - 8, &x, 8);
+        return (acc | specials8(x)) == 0;
+    }
+    if (n >= 4) {
+        memcpy(&a, s, 4);
+        memcpy(&b, s + n - 4, 4);
+        memcpy(w, &a, 4);
+        memcpy(w + n - 4, &b, 4);
+        return specials8(((uint64_t)b << 32) | a) == 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (needs_escape[(unsigned char)s[i]])
+            return 0;
+        w[i] = s[i];
+    }
+    return 1;
+}
 
 /* UTF-8 of c (0x80 and above) at o; NULL for a surrogate. */
 static inline char *utf8_cp(char *o, Py_UCS4 c)
@@ -348,7 +447,9 @@ static int put_raw_utf8(enc *e, PyObject *o)
 
 #define SHORT_STR 64
 
-static int put_str(enc *e, PyObject *o)
+/* Every str put_str does not copy whole: non-ASCII, longer than SHORT_STR,
+   or needing an escape. The body escaped, from its UTF-8 or code units. */
+static CJ_NOINLINE int put_str_slow(enc *e, PyObject *o)
 {
     Py_ssize_t n, i;
     const char *u;
@@ -383,9 +484,28 @@ static int put_str(enc *e, PyObject *o)
     return 0;
 }
 
+CJ_INLINE int put_str(enc *e, PyObject *o)
+{
+    Py_ssize_t n = PyUnicode_GET_LENGTH(o);
+    if (PyUnicode_IS_ASCII(o) && n <= SHORT_STR) {
+        char *w;
+        if (reserve(e, n + 2) < 0)
+            return -1;
+        w = e->buf + e->len;
+        if (clean_copy(w + 1, (const char *)PyUnicode_1BYTE_DATA(o), n)) {
+            w[0] = '"';
+            w[n + 1] = '"';
+            e->len += n + 2;
+            return 0;
+        }
+    }
+    return put_str_slow(e, o);
+}
+
 /* ---- containers ---------------------------------------------------------- */
 
-static int put_value(enc *e, PyObject *o, int depth);
+static CJ_NOINLINE int put_container(enc *e, PyObject *o, int depth);
+CJ_INLINE int put_value(enc *e, PyObject *o, int depth);
 
 /* The text of a non-str key under OPT_NON_STR_KEYS into out (room 40);
    the length, or -1 with the error set. */
@@ -496,7 +616,7 @@ static void merge_sort(sort_item *a, sort_item *tmp, Py_ssize_t n)
 }
 
 /* "key": with the key's raw UTF-8 escaped; one reservation for a short key. */
-static int put_key_bytes(enc *e, const char *k, Py_ssize_t n)
+static CJ_NOINLINE int put_key_slow(enc *e, const char *k, Py_ssize_t n)
 {
     Py_ssize_t i;
     char *w;
@@ -522,9 +642,27 @@ static int put_key_bytes(enc *e, const char *k, Py_ssize_t n)
     return 0;
 }
 
+CJ_INLINE int put_key_bytes(enc *e, const char *k, Py_ssize_t n)
+{
+    if (n <= SHORT_STR) {
+        char *w;
+        if (reserve(e, n + 3) < 0)
+            return -1;
+        w = e->buf + e->len;
+        if (clean_copy(w + 1, k, n)) {
+            w[0] = '"';
+            w[n + 1] = '"';
+            w[n + 2] = ':';
+            e->len += n + 3;
+            return 0;
+        }
+    }
+    return put_key_slow(e, k, n);
+}
+
 #define SMALL_DICT 8
 
-static int put_sorted_dict(enc *e, PyObject *o, int depth)
+static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
 {
     Py_ssize_t n = PyDict_GET_SIZE(o), pos = 0, i = 0;
     sort_item local[SMALL_DICT], *items = n <= SMALL_DICT ? local : PyMem_Malloc(2 * n * sizeof(sort_item));
@@ -638,10 +776,11 @@ static int put_seq(enc *e, PyObject *o, int depth)
     return put(e, "]", 1);
 }
 
-static int put_value(enc *e, PyObject *o, int depth)
+/* Inlined into each container loop: the scalars a document is mostly made
+   of cost no call, and a container one out-of-line call. */
+CJ_INLINE int put_value(enc *e, PyObject *o, int depth)
 {
     PyTypeObject *t = Py_TYPE(o);
-    int n;
     if (t == &PyUnicode_Type)
         return put_str(e, o);
     if (o == Py_None)
@@ -660,29 +799,24 @@ static int put_value(enc *e, PyObject *o, int depth)
         e->len += cj_float_text(v, e->buf + e->len);
         return 0;
     }
-    if (t == &PyLong_Type || (t != &PyBool_Type && PyLong_Check(o))) {
-        if (reserve(e, 40) < 0)
-            return -1;
-        n = int_text(o, e->buf + e->len);
-        if (n == -1)
-            return encode_error("Integer exceeds 64-bit range");
-        if (n < 0)
-            return -1;
-        e->len += n;
-        return 0;
-    }
+    if (t == &PyLong_Type || (t != &PyBool_Type && PyLong_Check(o)))
+        return put_int(e, o);
     if (t == &PyDict_Type || t == &PyList_Type || t == &PyTuple_Type
-        || PyDict_Check(o) || PyList_Check(o)) {
-        if (depth >= CJ_ENC_MAX_DEPTH)
-            return encode_error("Recursion limit reached");
-        if (PyDict_Check(o))
-            return put_dict(e, o, depth);
-        return put_seq(e, o, depth);
-    }
+        || PyDict_Check(o) || PyList_Check(o))
+        return put_container(e, o, depth);
     if (PyUnicode_Check(o))
         return put_str(e, o);
     PyErr_Format(PyExc_TypeError, "Type is not JSON serializable: %s", t->tp_name);
     return -1;
+}
+
+static int put_container(enc *e, PyObject *o, int depth)
+{
+    if (depth >= CJ_ENC_MAX_DEPTH)
+        return encode_error("Recursion limit reached");
+    if (PyDict_Check(o))
+        return put_dict(e, o, depth);
+    return put_seq(e, o, depth);
 }
 
 PyObject *cj_dumps(PyObject *obj, long opts)

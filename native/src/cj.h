@@ -11,6 +11,39 @@
 #define CJ_DEC_MAX_DEPTH 1024
 #define CJ_ENC_MAX_DEPTH 254
 
+#if defined(_MSC_VER)
+#define CJ_NOINLINE __declspec(noinline)
+#define CJ_INLINE static __forceinline
+#else
+#define CJ_NOINLINE __attribute__((noinline))
+#define CJ_INLINE static inline __attribute__((always_inline))
+#endif
+
+/* v (below 10^8) as 8 decimal digits, one per byte, first digit in the
+   low byte: 4+4 digits, then 2-digit pairs, then digits, in one word. */
+static inline uint64_t cj_bcd8(uint64_t v)
+{
+    uint64_t abcdefgh = (v / 10000) | ((v % 10000) << 32);
+    uint64_t ab_cd = ((abcdefgh * 10486) >> 20) & 0x0000007F0000007Full;
+    uint64_t pairs = ab_cd | ((abcdefgh - ab_cd * 100) << 16);
+    uint64_t tens = ((pairs * 103) >> 10) & 0x000F000F000F000Full;
+    return tens | ((pairs - tens * 10) << 8);
+}
+
+#define CJ_ZEROS 0x3030303030303030ull
+
+/* w's bytes at p, its low byte first. */
+static inline void cj_store8(char *p, uint64_t w)
+{
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || defined(_MSC_VER)
+    memcpy(p, &w, 8);
+#else
+    int i;
+    for (i = 0; i < 8; i++)
+        p[i] = (char)(w >> (8 * i));
+#endif
+}
+
 #define CJ_OPT_NON_STR_KEYS 4
 #define CJ_OPT_SORT_KEYS 32
 
