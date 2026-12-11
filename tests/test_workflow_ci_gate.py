@@ -386,7 +386,7 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     assert "x-access-token" not in tests_raw
     assert set(_tests_workflow()["jobs"]) == {
         "plan", "test", "baselines", "reparse-gate", "suite-bench",
-        "pytest-thresholds", "ratchet", "test-portable"}
+        "pytest-thresholds", "ratchet", "test-portable", "codec"}
 
 
 def test_the_tests_callee_is_capped_at_what_its_jobs_use():

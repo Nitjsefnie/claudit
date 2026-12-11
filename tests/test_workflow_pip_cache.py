@@ -307,5 +307,5 @@ def test_every_backend_install_builds_the_extension_and_keys_its_cache_on_the_bu
             built[f"{workflow}:{job}"] = all(verdicts)
             keys = [(step.get("with") or {}).get("key") or "" for step in steps if _action(step).startswith("actions/cache/")]
             assert all("'requirements-build.txt'" in key for key in keys if "hashFiles(" in key), (workflow, job)
-    assert {"tests.yml:test-portable", "types.yml:pyright"} <= set(built), built
+    assert {"tests.yml:test-portable", "tests.yml:codec", "types.yml:pyright"} <= set(built), built
     assert all(built.values()), sorted(site for site, ok in built.items() if not ok)
