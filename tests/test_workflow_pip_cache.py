@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import json
 import math
+import posixpath
 import re
 import shlex
 import subprocess
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator
 
 import yaml
 import pytest
@@ -25,6 +26,8 @@ from tests import git_meta
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND_REQUIREMENTS = "backend/requirements.txt"
 NATIVE_BUILD = "scripts/ci/build_native.sh"
+OPERATORS = {"&&", "||", ";", "|", "&", ";;", "|&"}
+BEFORE, AFTER = {"&&", ";", "\n"}, {";", "\n"}  # bash -e stops on a failure only as the last command of an && list
 HASHED_FLAGS = ("--require-hashes", "--only-binary=:all:", "--no-binary=PyYAML")
 PIP_INSTALL = re.compile(r"(?:RUN )?(?:scripts/ci/retry\.sh )?(?:python3? -m )?pip (?:install|wheel) ")
 RUNNER_TEMP = re.compile(r"\$RUNNER_TEMP(?!\w)|\$\{RUNNER_TEMP\}")
@@ -215,11 +218,24 @@ def test_types_installs_and_caches_the_full_import_toolchain():
     assert len(caches) == 2
 
 
+def _shell_commands(script: str, keep: Callable[[str], object]) -> list[tuple[str, list[str]]]:
+    """(the operator before it, its words) for each command on the lines `keep` selects, comments dropped."""
+    commands: list[tuple[str, list[str]]] = []
+    for line in filter(keep, script.replace("\\\n", "").splitlines()):
+        lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        commands.append(("\n", []))
+        for token in lexer:
+            if token in OPERATORS:
+                commands.append((token, []))
+            else:
+                commands[-1][1].append(token)
+    return commands
+
+
 def _commands(script: str, links: object = None) -> list[list[str]]:
-    segments = re.split(r"&&|\n", script.replace("\\\n", ""))
-    commands = [[RUNNER_TEMP.sub("${{ runner.temp }}", word) for word in shlex.split(segment, comments=True)]
-                for segment in segments
-                if PIP_INSTALL.match(segment.strip())]
+    commands = [[RUNNER_TEMP.sub("${{ runner.temp }}", word) for word in words]
+                for _, words in _shell_commands(script, PIP_INSTALL.search) if PIP_INSTALL.match(" ".join(words))]
     return commands if links is None else [[f"PIP_FIND_LINKS={links}", *words] for words in commands]
 
 
@@ -251,7 +267,7 @@ def _install_sites() -> dict[str, list[tuple[bool, list[list[str]]]]]:
 
 
 def _installs_backend(words: list[str]) -> bool:
-    return BACKEND_REQUIREMENTS in words
+    return any(posixpath.normpath(re.sub(r"^(?:--requirement=|-r)", "", word)) == BACKEND_REQUIREMENTS for word in words)
 
 
 def _is_hashed_pyyaml(words: list[str]) -> bool:
@@ -288,12 +304,14 @@ def test_every_backend_requirements_install_follows_the_hashed_pyyaml_install():
 
 
 def _builds_after_the_backend(script: str) -> bool | None:
-    """None when the script installs no backend; else whether a later command runs the native build."""
-    commands = [shlex.split(segment, comments=True) if BACKEND_REQUIREMENTS in segment or NATIVE_BUILD in segment else []
-                for segment in re.split(r"&&|\n", script.replace("\\\n", ""))]
-    first = next((index for index, words in enumerate(commands) if _installs_backend(words)), None)
+    """None when the script installs no backend; else whether a later command runs the native build, its failure fatal."""
+    commands = _shell_commands(script, lambda line: "requirements.txt" in line or NATIVE_BUILD in line)
+    first = next((index for index, (_, words) in enumerate(commands)
+                  if PIP_INSTALL.match(" ".join(words)) and _installs_backend(words)), None)
+    after = [operator for operator, _ in commands[1:]] + ["\n"]
     return None if first is None else any(
-        [word for word in words if not re.match(r"\w+=", word)][:1] == [NATIVE_BUILD] for words in commands[first + 1:])
+        [word for word in words if not re.match(r"\w+=", word)][:1] == [NATIVE_BUILD] and operator in BEFORE and after[index] in AFTER
+        for index, (operator, words) in enumerate(commands) if index > first)
 
 
 def test_every_backend_install_builds_the_extension_and_keys_its_cache_on_the_build_manifest():
