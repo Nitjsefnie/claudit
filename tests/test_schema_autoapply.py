@@ -59,8 +59,7 @@ def test_apply_schema_repairs_dropped_objects(app_with_fresh_data, damage):
         assert "error_text" in _columns("tool_uses")
     elif damage == "rollup":
         with db.viz_conn() as c:
-            row = c.execute(
-                "SELECT to_regclass('public.dispatch_rollup')").fetchone()
+            row = c.execute("SELECT to_regclass('public.dispatch_rollup')").fetchone()
         assert row is not None and row[0] is not None
     else:
         with db.viz_conn() as c:
@@ -84,8 +83,7 @@ def test_apply_schema_creates_user_session(app_with_fresh_data):
     db.apply_schema()
 
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT secret FROM user_session WHERE user_id = 7").fetchone()
+        row = c.execute("SELECT secret FROM user_session WHERE user_id = 7").fetchone()
     assert row is not None and row[0] == "pre-existing"
 
 
@@ -144,8 +142,7 @@ def test_apply_schema_widens_an_integer_user_id(app_with_fresh_data, table, wide
         assert indexed, "web_metrics lost its indexes across the widening"
 
 
-def test_apply_schema_does_not_block_behind_an_open_reader(
-        app_with_fresh_data):
+def test_apply_schema_does_not_block_behind_an_open_reader(app_with_fresh_data):
     """a start whose schema is already current must neither
     wait behind nor make others wait behind an open reader of `records`.
 
@@ -204,14 +201,12 @@ def test_apply_schema_blocked_migration_fails_fast_and_atomic(
 
     with db.viz_conn() as c:
         row = c.execute("SELECT count(*) FROM schema_stamp").fetchone()
-    assert row is not None and row[0] == 0, (
-        "a failed migration must not leave the stamp behind")
+    assert row is not None and row[0] == 0, ("a failed migration must not leave the stamp behind")
     with closing(psycopg.connect(url)) as other, other.cursor() as cur:
         free = cur.execute(
             "SELECT pg_try_advisory_lock(%s)",
             (db._SCHEMA_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
-    assert free is not None and free[0] is True, (
-        "the advisory lock leaked past the failed boot")
+    assert free is not None and free[0] is True, ("the advisory lock leaked past the failed boot")
     db.apply_schema()
     with db.viz_conn() as c:
         row = c.execute("SELECT count(*) FROM schema_stamp").fetchone()
@@ -256,8 +251,7 @@ def test_the_stamp_covers_every_schema_file(monkeypatch):
         "the split must be real, not vestigial"
     whole = schema_files.read_schema()
     tail = schema_files.SCHEMA_PATHS[1]
-    monkeypatch.setattr(schema_files, "SCHEMA_PATHS",
-                        schema_files.SCHEMA_PATHS[:1])
+    monkeypatch.setattr(schema_files, "SCHEMA_PATHS", schema_files.SCHEMA_PATHS[:1])
     first_only = schema_files.read_schema()
     assert first_only == db.SCHEMA_PATH.read_text(encoding="utf-8")
     assert whole.startswith(first_only)
@@ -271,10 +265,8 @@ def test_startup_applies_the_schema_before_checking_it(monkeypatch):
     was about to repair.
     """
     calls = []
-    monkeypatch.setattr(app_mod.db, "apply_schema",
-                        lambda: calls.append("apply"))
-    monkeypatch.setattr(app_mod.db, "schema_check",
-                        lambda: calls.append("check"))
+    monkeypatch.setattr(app_mod.db, "apply_schema", lambda: calls.append("apply"))
+    monkeypatch.setattr(app_mod.db, "schema_check", lambda: calls.append("check"))
     monkeypatch.setattr(app_mod.events, "set_loop", lambda _loop: None)
 
     class _Sched:
@@ -355,8 +347,7 @@ def test_apply_schema_unlock_failure_does_not_mask_the_ddl_error(monkeypatch):
         "the unlock must still be attempted")
 
 
-def test_apply_schema_swallows_unlock_failure_after_success(
-        monkeypatch, caplog):
+def test_apply_schema_swallows_unlock_failure_after_success(monkeypatch, caplog):
     """A clean migration with a failed unlock must not fail the boot: the
     migration committed, and the unlock failure's causes — a dead session,
     whose lock died with it, or the aborted transaction of a failed DDL,
@@ -370,7 +361,6 @@ def test_apply_schema_swallows_unlock_failure_after_success(
 
     assert [s for s in conn.sqls if s.startswith("SELECT pg_advisory_unlock")], (
         "the unlock must still be attempted")
-    logged = [r for r in caplog.records
-              if r.name == "claudit.db" and r.levelno >= logging.WARNING]
+    logged = [r for r in caplog.records if r.name == "claudit.db" and r.levelno >= logging.WARNING]
     assert logged, "a swallowed unlock failure must be logged, not silent"
     assert "connection lost" in logged[0].getMessage()

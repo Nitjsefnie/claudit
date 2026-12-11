@@ -83,9 +83,7 @@ _RANDOM_TOKENS = _EXHAUSTIVE_TOKENS + (
 )
 _RANDOM_INPUT_COUNT = 3_000
 _INVALID_SUFFIX_INPUT_COUNT = 300
-_INVALID_PREFIX_TOKENS = tuple(
-    token for token in _RANDOM_TOKENS
-    if not any(char in token for char in "'\"\\"))
+_INVALID_PREFIX_TOKENS = tuple(token for token in _RANDOM_TOKENS if not any(char in token for char in "'\"\\"))
 _SCRIPT_SPAN_LIMIT = 1_000_000
 
 
@@ -97,13 +95,9 @@ def _differential_inputs():
 
     rng = random.Random(25_529_729)
     for _ in range(_RANDOM_INPUT_COUNT):
-        yield "".join(
-            rng.choice(_RANDOM_TOKENS)
-            for _ in range(rng.randrange(41)))
+        yield "".join(rng.choice(_RANDOM_TOKENS) for _ in range(rng.randrange(41)))
     for _ in range(_INVALID_SUFFIX_INPUT_COUNT):
-        prefix = "".join(
-            rng.choice(_INVALID_PREFIX_TOKENS)
-            for _ in range(rng.randrange(41)))
+        prefix = "".join(rng.choice(_INVALID_PREFIX_TOKENS) for _ in range(rng.randrange(41)))
         yield prefix + rng.choice(("'", '"', "\\"))
 
 
@@ -231,15 +225,12 @@ def test_over_budget_inputs_match_budgeted_prechange_oracle():
         ("python\u3000-c\u3000x\u3000" * 100) + ("''" * 10_000),
     )
     for text in inputs:
-        expected, kept_span_chars = _budgeted_reference(
-            text, _SCRIPT_SPAN_LIMIT)
+        expected, kept_span_chars = _budgeted_reference(text, _SCRIPT_SPAN_LIMIT)
         assert kept_span_chars <= _SCRIPT_SPAN_LIMIT
         assert bash_churn._dash_c_sources(text) == expected  # pylint: disable=protected-access
 
 
-def _timed_source_case(
-        name: str, text_expression: str, expected_count: int,
-        quote_tail_chars: int = 0):
+def _timed_source_case(name: str, text_expression: str, expected_count: int, quote_tail_chars: int = 0):
     program = (
         "import json\n"
         "from time import process_time\n"
@@ -258,8 +249,7 @@ def _timed_source_case(
         raise AssertionError(f"{name}: 120-second hang guard tripped")
     assert completed.returncode == 0, f"{name} failed: {completed.stderr}"
     measurement = json.loads(completed.stdout)
-    assert measurement["cpu"] < 5.0, (
-        f"{name} used {measurement['cpu']:.3f}s CPU")
+    assert measurement["cpu"] < 5.0, (f"{name} used {measurement['cpu']:.3f}s CPU")
     assert measurement["span_chars"] <= _SCRIPT_SPAN_LIMIT, (
         f"{name} kept {measurement['span_chars']} script-text characters")
     assert measurement["script_chars"] <= _SCRIPT_SPAN_LIMIT, (
@@ -331,5 +321,4 @@ print(json.dumps({'cpu': cpu, 'stored': stored}))
         raise AssertionError("parse_file stored churn: 120-second hang guard tripped")
     assert completed.returncode == 0, completed.stderr
     measurement = json.loads(completed.stdout)
-    assert measurement["cpu"] < 5.0, (
-        f"parse_file used {measurement['cpu']:.3f}s CPU")
+    assert measurement["cpu"] < 5.0, (f"parse_file used {measurement['cpu']:.3f}s CPU")

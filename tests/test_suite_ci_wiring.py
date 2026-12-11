@@ -33,8 +33,7 @@ def test_the_bench_action_measures_and_gates():
     assert MEASURE_CMD in _run_lines(measure)
     # The action's output is declared, so the callers' steps.*.outputs
     # plumbing reads a real value.
-    assert action["outputs"]["measured"]["value"] == (
-        "${{ steps.measure.outputs.measured }}")
+    assert action["outputs"]["measured"]["value"] == ("${{ steps.measure.outputs.measured }}")
     gate = steps[1]
     # The canary must always gate after measuring; no alternate mode may skip it.
     assert "if" not in gate
@@ -85,9 +84,7 @@ def test_tests_job_measures_and_gates_on_every_event():
         "|| needs.pytest-thresholds.result == 'success') }}")
     # A fresh job is part of the workload: no earlier pytest session may
     # warm imports or collection before the bench action measures it.
-    pytest_steps = [step for step in _steps(job)
-                    if "pytest" in step.get("run", "")
-                    or step.get("uses") == "$/.github/actions/suite-bench"]
+    pytest_steps = [step for step in _steps(job) if "pytest" in step.get("run", "") or step.get("uses") == "$/.github/actions/suite-bench"]
     assert pytest_steps == [bench]
     upload, = [step for step in _steps(job) if step.get("with", {}).get("name") == "suite-measurement"]
     assert upload["if"] == "${{ !cancelled() && steps.suite_bench.outcome != 'skipped' }}"
@@ -141,9 +138,7 @@ def test_the_suite_measurement_upload_is_unique_repo_wide():
                 if (step.get("uses") or "").startswith(
                         ("actions/upload-artifact", "$/.github/actions/artifact-upload")) and name in download_names:
                     uploaders.append(f"{path.name}:{job_id}:{name}")
-    expected = {
-        "ratchet-push": "tests.yml:ratchet:ratchet-push",
-        "suite-measurement": "tests.yml:suite-bench:suite-measurement"}
+    expected = {"ratchet-push": "tests.yml:ratchet:ratchet-push", "suite-measurement": "tests.yml:suite-bench:suite-measurement"}
     assert download_names == sorted(expected)
     assert sorted(uploaders) == sorted(expected.values()), sorted(uploaders)
 
@@ -158,8 +153,7 @@ def test_every_cross_run_download_names_the_triggering_run():
             continue
         for job_id, job in (doc.get("jobs") or {}).items():
             for step in (job or {}).get("steps") or []:
-                if not (step.get("uses") or "").startswith(
-                        ("actions/download-artifact", "$/.github/actions/artifact-download")):
+                if not (step.get("uses") or "").startswith(("actions/download-artifact", "$/.github/actions/artifact-download")):
                     continue
                 swept += 1
                 assert (step.get("with") or {}).get("run-id") == (
@@ -175,8 +169,7 @@ def test_the_canary_never_compares_two_checkouts():
     action = ROOT / ".github" / "actions" / "suite-bench" / "action.yml"
     for name in (WORKFLOWS / "tests.yml", action):
         text = name.read_text(encoding="utf-8")
-        for gone in ("compare_durations", "merge_base", "MAX_REGRESSION",
-                     "ROUNDS", "venv-base", "venv-head", "releases/latest"):
+        for gone in ("compare_durations", "merge_base", "MAX_REGRESSION", "ROUNDS", "venv-base", "venv-head", "releases/latest"):
             assert gone not in text, (name, gone)
     for flag in junit:
         assert flag not in action.read_text(encoding="utf-8"), (action, flag)
@@ -219,8 +212,7 @@ def test_ratchet_push_commits_only_when_something_changed():
     # alone.
     tighten_index = lines.index(TIGHTEN_CMD)
     guard_index = next(index for index, line in enumerate(lines) if "status --porcelain" in line)
-    commit_index = next(index for index, line in enumerate(lines)
-                        if line.startswith("git -C \"$RUNNER_TEMP/ratchet-repo\" commit"))
+    commit_index = next(index for index, line in enumerate(lines) if line.startswith("git -C \"$RUNNER_TEMP/ratchet-repo\" commit"))
     assert tighten_index < guard_index < commit_index
     nothing_index = next(index for index, line in enumerate(lines) if "nothing to commit" in line)
     assert lines[nothing_index + 1] == "exit 0"
@@ -248,8 +240,7 @@ def test_ratchet_push_classifies_the_fetched_tip_before_merging():
     assert checkout < fetched < stale < classify < ancestor < merge < validate
     assert validate < lines.index(TIGHTEN_CMD)
     assert not any("ls-remote" in line for line in lines[:stale])
-    for start, stop in ((classify, ancestor), (merge, validate),
-                        (validate, lines.index(TIGHTEN_CMD))):
+    for start, stop in ((classify, ancestor), (merge, validate), (validate, lines.index(TIGHTEN_CMD))):
         branch = lines[start:stop]
         assert any("::notice::" in line for line in branch)
         assert any('>> "$GITHUB_STEP_SUMMARY"' in line for line in branch)
@@ -268,10 +259,8 @@ def test_ratchet_push_drops_an_unreadable_ancestor_before_commit_or_push():
     assert any('>> "$GITHUB_STEP_SUMMARY"' in line for line in branch)
     assert branch[-1] == "exit 0"
     merge = next(index for index, line in enumerate(lines) if "merge-file" in line)
-    commit = next(index for index, line in enumerate(lines)
-                  if line.startswith('git -C "$RUNNER_TEMP/ratchet-repo" commit'))
-    push = lines.index(
-        'if ! "$RUNNER_TEMP/retry.sh" git -C "$RUNNER_TEMP/ratchet-repo" push origin HEAD:master; then')
+    commit = next(index for index, line in enumerate(lines) if line.startswith('git -C "$RUNNER_TEMP/ratchet-repo" commit'))
+    push = lines.index('if ! "$RUNNER_TEMP/retry.sh" git -C "$RUNNER_TEMP/ratchet-repo" push origin HEAD:master; then')
     assert ancestor < end < merge < lines.index(TIGHTEN_CMD) < commit < push
 
 
@@ -322,8 +311,7 @@ def test_ratchet_push_validates_every_stale_path_before_tightening():
 def test_ratchet_push_rejected_push_handler_stays_guarded():
     job = _job(_load("ratchet-push.yml"), "push")
     lines = _run_lines(_find_step(job, 'suite_ratchet.py" --tighten'))
-    rejected = lines.index(
-        'if ! "$RUNNER_TEMP/retry.sh" git -C "$RUNNER_TEMP/ratchet-repo" push origin HEAD:master; then')
+    rejected = lines.index('if ! "$RUNNER_TEMP/retry.sh" git -C "$RUNNER_TEMP/ratchet-repo" push origin HEAD:master; then')
     assert lines[rejected:] == [
         'if ! "$RUNNER_TEMP/retry.sh" git -C "$RUNNER_TEMP/ratchet-repo" push origin HEAD:master; then',
         '"$RUNNER_TEMP/retry.sh" git -C "$RUNNER_TEMP/ratchet-repo" fetch --quiet origin master',
@@ -360,10 +348,8 @@ def test_ratchet_data_reads_are_guarded_on_artifact_presence():
     lines = _run_lines(push)
     guard = 'if [ -f "$RUNNER_TEMP/ratchet-data/base.txt" ]; then'
     guard_index = lines.index(guard)
-    cat_index = next(index for index, line in enumerate(lines)
-                     if 'cat "$RUNNER_TEMP/ratchet-data/base.txt"' in line)
-    assert guard_index < cat_index, (
-        "the ratchet-data read is not behind its presence guard")
+    cat_index = next(index for index, line in enumerate(lines) if 'cat "$RUNNER_TEMP/ratchet-data/base.txt"' in line)
+    assert guard_index < cat_index, ("the ratchet-data read is not behind its presence guard")
     # The guarded block is closed, and the tighten comes after it: the
     # absence path degrades to the BASE_FALLBACK base (the triggering
     # run's head) rather than dropping the run.
@@ -373,8 +359,7 @@ def test_ratchet_data_reads_are_guarded_on_artifact_presence():
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the drive runs POSIX Bash")
-@pytest.mark.parametrize("artifact,fetched", [
-    ("ratchet", "0" * 40), ("suite", "0" * 40), ("none", "0" * 40), ("suite", "1" * 40)])
+@pytest.mark.parametrize("artifact,fetched", [("ratchet", "0" * 40), ("suite", "0" * 40), ("none", "0" * 40), ("suite", "1" * 40)])
 @pytest.mark.parametrize("flaky", [False, True])
 def test_ratchet_push_executes_surviving_artifact_paths(tmp_path, artifact, fetched, flaky):
     job = _job(_load("ratchet-push.yml"), "push")
@@ -408,8 +393,7 @@ def test_ratchet_push_executes_surviving_artifact_paths(tmp_path, artifact, fetc
                HOME=str(tmp_path), RUNNER_TEMP=str(runner), CLAUDIT_MASTER_PUSH_DEPLOY_KEY="key",
                CLAUDIT_REPO="o/r", CLAUDIT_BASE_FALLBACK="0" * 40, GITHUB_STEP_SUMMARY=str(tmp_path / "summary"),
                FLAKY="1" if flaky else "")
-    result = subprocess.run(["bash", "-e", "-c", step["run"]], env=env,
-                            capture_output=True, text=True, check=False, timeout=60)
+    result = subprocess.run(["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, check=False, timeout=60)
     if artifact == "none":
         assert result.returncode != 0
         assert "no ratchet data or suite measurement to push" in result.stderr
