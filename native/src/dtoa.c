@@ -3,10 +3,8 @@
    The digits come from the scaling step of Victor Zverovich's Zmij
    (https://github.com/vitaut/zmij), which orjson's printer also runs:
    one 64x128-bit multiplication by 10^(-k-1) yields the shorter candidate
-   and the fraction its extra digit is read from.
-   Copyright (c) 2025 - present, Victor Zverovich. Used under the MIT
-   license: the above copyright notice and this permission notice shall be
-   included in all copies or substantial portions of the Software. */
+   and the fraction its extra digit is read from. Copyright (c) 2025
+   Victor Zverovich, MIT licensed; its full notice is in NOTICE. */
 #include "cj.h"
 #include "simd.h"
 #if !defined(CJ_DTOA_SSE2) && (defined(__x86_64__) || defined(_M_X64))
