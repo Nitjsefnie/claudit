@@ -824,6 +824,7 @@
     ],
     "gemma-4-26b-a4b-it": [
       "Ambient",
+      "Darkbloom",
       "Novita",
       "Venice"
     ],
@@ -900,6 +901,7 @@
     "glm-5-3-flash": [
       "AtlasCloud",
       "Cloudflare",
+      "Darkbloom",
       "Decart",
       "DekaLLM",
       "GMICloud",
@@ -929,6 +931,9 @@
       "Mancer 2",
       "Venice"
     ],
+    "gpt-oss-20b": [
+      "Darkbloom"
+    ],
     "hy4": [
       "AtlasCloud"
     ],
@@ -943,6 +948,7 @@
       "Together"
     ],
     "inkling-2-mini": [
+      "Darkbloom",
       "Relace"
     ],
     "kimi-k2-5": [
@@ -1036,9 +1042,11 @@
       "Wafer"
     ],
     "nemotron-3-5-lightning": [
+      "Darkbloom",
       "Venice"
     ],
     "nemotron-3-5-super-vl": [
+      "Darkbloom",
       "PrimeIntellect",
       "Venice"
     ],
@@ -1057,15 +1065,20 @@
       "Novita"
     ],
     "qwen3-5-35b-a3b": [
+      "Darkbloom",
       "Venice"
     ],
     "qwen3-5-397b-a17b": [
       "Venice"
     ],
+    "qwen3-5-9b": [
+      "Darkbloom"
+    ],
     "qwen3-6-27b": [
       "Venice"
     ],
     "qwen3-6-35b-a3b": [
+      "Darkbloom",
       "Venice"
     ],
     "qwen3-8-2-4t-a95b": [
@@ -1075,6 +1088,7 @@
     ],
     "qwen3-8-27b": [
       "AtlasCloud",
+      "Darkbloom",
       "Ionstream",
       "Mancer 2",
       "Novita",
@@ -1088,6 +1102,9 @@
     ],
     "qwen3-vl-30b-a3b-instruct": [
       "Novita"
+    ],
+    "qwen4-35b-a3b": [
+      "Darkbloom"
     ],
     "step-3-7-flash": [
       "Novita"
