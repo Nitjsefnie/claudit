@@ -201,12 +201,12 @@ def test_apply_schema_blocked_migration_fails_fast_and_atomic(
 
     with db.viz_conn() as c:
         row = c.execute("SELECT count(*) FROM schema_stamp").fetchone()
-    assert row is not None and row[0] == 0, ("a failed migration must not leave the stamp behind")
+    assert row is not None and row[0] == 0, "a failed migration must not leave the stamp behind"
     with closing(psycopg.connect(url)) as other, other.cursor() as cur:
         free = cur.execute(
             "SELECT pg_try_advisory_lock(%s)",
             (db._SCHEMA_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
-    assert free is not None and free[0] is True, ("the advisory lock leaked past the failed boot")
+    assert free is not None and free[0] is True, "the advisory lock leaked past the failed boot"
     db.apply_schema()
     with db.viz_conn() as c:
         row = c.execute("SELECT count(*) FROM schema_stamp").fetchone()

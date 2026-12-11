@@ -249,7 +249,7 @@ def _timed_source_case(name: str, text_expression: str, expected_count: int, quo
         raise AssertionError(f"{name}: 120-second hang guard tripped")
     assert completed.returncode == 0, f"{name} failed: {completed.stderr}"
     measurement = json.loads(completed.stdout)
-    assert measurement["cpu"] < 5.0, (f"{name} used {measurement['cpu']:.3f}s CPU")
+    assert measurement["cpu"] < 5.0, f"{name} used {measurement['cpu']:.3f}s CPU"
     assert measurement["span_chars"] <= _SCRIPT_SPAN_LIMIT, (
         f"{name} kept {measurement['span_chars']} script-text characters")
     assert measurement["script_chars"] <= _SCRIPT_SPAN_LIMIT, (
@@ -321,4 +321,4 @@ print(json.dumps({'cpu': cpu, 'stored': stored}))
         raise AssertionError("parse_file stored churn: 120-second hang guard tripped")
     assert completed.returncode == 0, completed.stderr
     measurement = json.loads(completed.stdout)
-    assert measurement["cpu"] < 5.0, (f"parse_file used {measurement['cpu']:.3f}s CPU")
+    assert measurement["cpu"] < 5.0, f"parse_file used {measurement['cpu']:.3f}s CPU"
