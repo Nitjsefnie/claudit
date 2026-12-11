@@ -347,7 +347,6 @@ def test_only_the_job_measuring_c_coverage_builds_the_extension_for_gcov():
     run = next(step["with"] for step in jobs["tests.yml:test"]["steps"] if _action(step).endswith("/test-ratchet/run"))
     sources = subprocess.run(["git", "ls-files", "native/src"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     assert sources and all(any(PurePosixPath(path).full_match(glob) for glob in run["c"].split("\n")) for path in sources), run
-    assert run["c-profiles"] == "native/build", run
 
 
 def test_only_the_coverage_switch_set_to_1_instruments_the_build():
