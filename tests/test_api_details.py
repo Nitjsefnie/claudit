@@ -67,26 +67,20 @@ def test_dashboard_hourly_carries_line_churn(app_with_fresh_data):
         return (sum(h["lines_added"] for h in body["hourly"]),
                 sum(h["lines_deleted"] for h in body["hourly"]))
 
-    body = app_with_fresh_data.get(
-        "/api/dashboard?range=3650d&fresh=1"
-    ).json()
+    body = app_with_fresh_data.get("/api/dashboard?range=3650d&fresh=1").json()
     assert "lines_added" in body["hourly"][0]
     assert "lines_deleted" in body["hourly"][0]
     assert churn(body) == (10, 4)
 
-    body_a = app_with_fresh_data.get(
-        "/api/dashboard?range=3650d&project=projA&fresh=1").json()
+    body_a = app_with_fresh_data.get("/api/dashboard?range=3650d&project=projA&fresh=1").json()
     assert churn(body_a) == (10, 4)
-    body_b = app_with_fresh_data.get(
-        "/api/dashboard?range=3650d&project=projB&fresh=1").json()
+    body_b = app_with_fresh_data.get("/api/dashboard?range=3650d&project=projB&fresh=1").json()
     assert churn(body_b) == (0, 0)
 
     # The rolled model dimension and the live path both read tu.model.
-    body_m = app_with_fresh_data.get(
-        "/api/dashboard?range=3650d&model=sonnet&fresh=1").json()
+    body_m = app_with_fresh_data.get("/api/dashboard?range=3650d&model=sonnet&fresh=1").json()
     assert churn(body_m) == (10, 4)
-    body_x = app_with_fresh_data.get(
-        "/api/dashboard?range=3650d&model=no-such-model&fresh=1").json()
+    body_x = app_with_fresh_data.get("/api/dashboard?range=3650d&model=no-such-model&fresh=1").json()
     assert churn(body_x) == (0, 0)
 
 
@@ -145,12 +139,8 @@ def test_dashboard_churn_uses_rollup_only_at_hourly_grain(
             )
         conn.commit()
 
-    rolled = app_with_fresh_data.get(
-        "/api/dashboard?range=30d&fresh=1"
-    ).json()
-    live = app_with_fresh_data.get(
-        "/api/dashboard?range=1d&fresh=1"
-    ).json()
+    rolled = app_with_fresh_data.get("/api/dashboard?range=30d&fresh=1").json()
+    live = app_with_fresh_data.get("/api/dashboard?range=1d&fresh=1").json()
     assert sum(h["lines_added"] for h in rolled["hourly"]) == 7
     assert sum(h["lines_deleted"] for h in rolled["hourly"]) == 3
     assert sum(h["lines_added"] for h in live["hourly"]) == 70
@@ -160,15 +150,13 @@ def test_dashboard_churn_uses_rollup_only_at_hourly_grain(
 def test_dashboard_excludes_rate_limit_hits_older_than_range(app_with_rl_data):
     client, in_range, out_range = app_with_rl_data
 
-    hits_30d = [h["ts"] for h in
-                client.get("/api/dashboard?range=30d").json()["rate_limit_hits"]]
+    hits_30d = [h["ts"] for h in client.get("/api/dashboard?range=30d").json()["rate_limit_hits"]]
     assert in_range in hits_30d
     # The 45-day-old hit must not appear: it sits outside the 30d window
     # even though its file's r2_last_modified (mtime) is current.
     assert out_range not in hits_30d
 
-    hits_all = [h["ts"] for h in
-                client.get("/api/dashboard?range=3650d").json()["rate_limit_hits"]]
+    hits_all = [h["ts"] for h in client.get("/api/dashboard?range=3650d").json()["rate_limit_hits"]]
     assert in_range in hits_all
     assert out_range in hits_all
 
@@ -329,8 +317,7 @@ def test_cost_by_agent_live_path_agrees_with_rollup(app_with_data):
     live = app_with_data.get("/api/cost-by-agent?range=1d").json()
     assert isinstance(live["agents"], list)
     for a in live["agents"]:
-        assert set(a) == {
-            "agent_type", "requests", "output_tokens", "cost_usd", "share"}
+        assert set(a) == {"agent_type", "requests", "output_tokens", "cost_usd", "share"}
 
 
 def test_admin_ingest_runs_off_the_event_loop():
