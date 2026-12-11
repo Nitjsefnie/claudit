@@ -1,10 +1,10 @@
 #!/bin/sh
 # ASan+UBSan libFuzzer run of claudit_json seeded from fixtures/; from the
-# repo root: native/fuzz/run.sh [SECONDS] [WORKDIR] (env PYTHON, clang).
+# repo root: native/fuzz/run.sh [SECONDS] [WORKDIR] (env CLAUDIT_PYTHON, clang).
 set -eu
 seconds=${1:-60}
 work=${2:-$(mktemp -d)}
-python=${PYTHON:-python3}
+python=${CLAUDIT_PYTHON:-python3}
 here=$(dirname "$0")
 
 inc=$("$python" -c 'import sysconfig; print(sysconfig.get_paths()["include"])')
