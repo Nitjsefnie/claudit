@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from claudit_json import JSONDecodeError, loads
+from backend.line_decoders import JSONDecodeError, claude_loads
 
 from backend import parse_collection, parse_lanes, parse_tool_rows
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
@@ -436,7 +436,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         if not raw:
             continue
         try:
-            obj = loads(raw)
+            obj = claude_loads(raw)
         except JSONDecodeError:
             continue
         if not isinstance(obj, dict):

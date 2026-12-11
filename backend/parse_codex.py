@@ -16,7 +16,7 @@ from datetime import datetime
 from operator import sub
 from typing import TYPE_CHECKING
 
-from claudit_json import JSONDecodeError, loads
+from backend.line_decoders import JSONDecodeError, codex_loads
 
 from backend import pricing
 from backend.codex_fork import head_scan, mark_replay
@@ -338,7 +338,7 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
         if not raw:
             continue
         try:
-            obj = loads(raw)
+            obj = codex_loads(raw)
         except JSONDecodeError:
             continue
         if not isinstance(obj, dict):
