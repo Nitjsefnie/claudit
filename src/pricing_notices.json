@@ -187,6 +187,7 @@
     "kimi-k3-1-pro via InferenceNet: rule-resolved (unique quantization): took the mxfp4 endpoint 'inference-net/mxfp4' over service tiers",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (unique quantization): took the mxfp4 endpoint 'moonshotai/mxfp4' over service tiers",
     "kimi-k3-1-pro via Particle AI: rule-resolved (tier variant base): took the base endpoint 'particle-ai/mxfp4' over tier variants 'particle-ai/mxfp4/fast'",
+    "kimi-k3-1-pro via PrimaLabs: rule-resolved (unique quantization): took the mxfp4 endpoint 'primalabs/mxfp4' over service tiers",
     "kimi-k3-1-pro via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "kimi-k3-1-pro via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
     "llama-4-scout via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -306,8 +307,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-1-flash-1017 via Doubleword; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -416,7 +416,6 @@
     "deepseek-v4-1-flash-1017": {
       "Alibaba": "endpoint schedule",
       "DeepSeek": "endpoint schedule",
-      "Doubleword": "listing lags log",
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
