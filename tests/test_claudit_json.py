@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import json
 import math
+from typing import Any, cast
 
-import claudit_json as cj
+from claudit_json import OPT_NON_STR_KEYS, OPT_SORT_KEYS, Decoder, JSONDecodeError, JSONEncodeError, dumps, loads
 import pytest
 
 NEST = 1024  # the deepest nesting loads accepts
@@ -20,8 +21,7 @@ def nest(depth: int, kind: str) -> bytes:
     opens = {"array": [b"["], "object": [b'{"a":'], "mixed": [b"[", b'{"a":']}[kind]
     closes = {b"[": b"]", b'{"a":': b"}"}
     seq = [opens[i % len(opens)] for i in range(depth)]
-    inner = b"0" if seq[-1] != b"[" else b""
-    return b"".join(seq) + inner + b"".join(closes[o] for o in reversed(seq))
+    return b"".join(seq) + (b"0" if seq[-1] != b"[" else b"") + b"".join(closes[o] for o in reversed(seq))
 
 
 # (class, rejected input, accepted near miss, the near miss's value)
@@ -51,12 +51,12 @@ REJECTS = [
 
 @pytest.mark.parametrize("bad,near,value", [r[1:] for r in REJECTS], ids=[r[0] for r in REJECTS])
 def test_rejects_where_orjson_rejects_and_accepts_the_near_miss(bad, near, value):
-    for decode in (cj.loads, cj.Decoder(False).loads, cj.Decoder({"x": False}).loads):
-        with pytest.raises(cj.JSONDecodeError):
+    for decode in (loads, Decoder(False).loads, Decoder({"x": False}).loads):
+        with pytest.raises(JSONDecodeError):
             decode(bad)
-    got = cj.loads(near)
+    got = loads(near)
     assert value is DEEP or got == value
-    assert cj.Decoder(False).loads(near) is None
+    assert Decoder(False).loads(near) is None
 
 
 # (input, value, its type); the type is compared exactly
@@ -69,24 +69,24 @@ ACCEPTS = [(b"-0", 0, int), (b"-0.0", -0.0, float), (b"0e0", 0.0, float), (b"1E+
 
 @pytest.mark.parametrize("raw,value,kind", ACCEPTS)
 def test_accepted_values_keep_orjsons_types(raw, value, kind):
-    for got in (cj.loads(raw), cj.loads(bytearray(raw)), cj.loads(memoryview(raw)), cj.loads(raw.decode())):
-        assert type(got) is kind and got == value and repr(got) == repr(value)
+    for got in (loads(raw), loads(bytearray(raw)), loads(memoryview(raw)), loads(raw.decode())):
+        assert got.__class__ is kind and got == value and repr(got) == repr(value)
 
 
 def test_keys_never_stand_in_for_each_other():
     keys = [f"{i:05d}" for i in range(5000)]  # more same-length keys than the key cache has slots
-    assert [list(cj.loads(cj.dumps(dict.fromkeys(keys, 0)))) for _ in "12"] == [keys, keys]
+    assert [list(loads(dumps(dict.fromkeys(keys, 0)))) for _ in "12"] == [keys, keys]
 
 
 def test_input_types_and_error_classes():
-    for bad in (type("B", (bytes,), {})(b"[1]"), memoryview(b"[1, 2]")[::2], 1, None, '"\ud800"'):
-        with pytest.raises(cj.JSONDecodeError) as caught:
-            cj.loads(bad)
+    for bad in cast(tuple[Any, ...], (type("B", (bytes,), {})(b"[1]"), memoryview(b"[1, 2]")[::2], 1, None, '"\ud800"')):
+        with pytest.raises(JSONDecodeError) as caught:
+            loads(bad)
         assert isinstance(caught.value, json.JSONDecodeError) and isinstance(caught.value, ValueError)
-    assert cj.JSONEncodeError is TypeError
+    assert JSONEncodeError is TypeError
 
 
-SORT, NSK = cj.OPT_SORT_KEYS, cj.OPT_NON_STR_KEYS
+SORT, NSK = OPT_SORT_KEYS, OPT_NON_STR_KEYS
 # (value, option, bytes orjson.dumps wrote)
 ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.00001"), (1e-6, 0, b"1e-6"),
            (1.2345e-5, 0, b"0.000012345"), (100.0, 0, b"100.0"), (-0.0, 0, b"-0.0"), (0.1, 0, b"0.1"),
@@ -99,15 +99,15 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ({"b": 1, "a": {"d": 2, "c": 3}}, SORT, b'{"a":{"c":3,"d":2},"b":1}'),
            ({"\uffff": 1, "\U0001f600": 2, "é": 3, "Z": 4, "": 5}, SORT,
             b'{"":5,"Z":4,"\xc3\xa9":3,"\xef\xbf\xbf":1,"\xf0\x9f\x98\x80":2}'),
-           ({1: 0, 1.5: 1, True: 2, None: 3, -0.0: 4, math.nan: 5, 1e16: 6, -2**63: 7}, NSK,
-            b'{"1":2,"1.5":1,"null":3,"-0.0":4,"null":5,"1e+16":6,"-9223372036854775808":7}'),
+           ({1: 0, 1.5: 1, None: 3, -0.0: 4, math.nan: 5, 1e16: 6, -2**63: 7}, NSK,
+            b'{"1":0,"1.5":1,"null":3,"-0.0":4,"null":5,"1e+16":6,"-9223372036854775808":7}'),
            ({"b": 0, 2: 1, "10": 2}, NSK | SORT, b'{"10":2,"2":1,"b":0}'),
            ({False: 0, True: 1, None: 2}, NSK, b'{"false":0,"true":1,"null":2}')]
 
 
 @pytest.mark.parametrize("value,option,raw", ENCODES)
 def test_dumps_writes_orjsons_bytes(value, option, raw):
-    assert cj.dumps(value, option=option) == raw
+    assert dumps(value, option=option) == raw
 
 
 def nested(depth: int) -> list:
@@ -127,19 +127,19 @@ ENCODE_ERRORS = [(2**64, 0), (-2**63 - 1, 0), ("\ud800", 0), ({"\udfff": 0}, SOR
 
 @pytest.mark.parametrize("value,option", ENCODE_ERRORS)
 def test_dumps_raises_where_orjson_raises(value, option):
-    with pytest.raises(cj.JSONEncodeError):
-        cj.dumps(value, option=option)
-    assert cj.dumps(nested(254)) == b"[" * 254 + b"]" * 254
+    with pytest.raises(JSONEncodeError):
+        dumps(value, option=option)
+    assert dumps(nested(254)) == b"[" * 254 + b"]" * 254
 
 
 def test_decoder_shape_validates_what_it_does_not_build():
-    shaped = cj.Decoder({"a": False, "b": [{"c": False}], None: True})
+    shaped = Decoder({"a": False, "b": [{"c": False}], None: True})
     raw = b'{"a":{"x":[1]},"b":[{"c":"\\u00e9","d":1},2],"e":3}'
     assert shaped.loads(raw) == {"b": [{"d": 1}, 2], "e": 3}
-    assert cj.Decoder({None: False, "e": True}).loads(raw) == {"e": 3}
+    assert Decoder({None: False, "e": True}).loads(raw) == {"e": 3}
     for bad in (b'{"a":NaN}', b'{"a":"\\ud800"}', b'{"a":"\xff"}', b'{"a":1e400}', b'{"a":[1,]}',
                 b'{"a":' + nest(NEST, "array") + b"}"):
-        with pytest.raises(cj.JSONDecodeError):
+        with pytest.raises(JSONDecodeError):
             shaped.loads(bad)
     with pytest.raises(TypeError):
-        cj.Decoder({1: False})
+        Decoder(cast(Any, {1: False}))
