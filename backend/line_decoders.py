@@ -1,7 +1,9 @@
 """Per-format line decoders: every byte validated, unread members not built.
 
-A shape leaves out (False) only a member no other backend module names and no
-parser reaches by iterating its object; members it does not list are built.
+A shape leaves out (False) only a member that no other backend module names
+(tests/test_line_decoders.py) and whose object no parser was seen to iterate,
+copy or size in a trace over the fixtures and an archive sample; members it
+does not list are built.
 """
 from __future__ import annotations
 
