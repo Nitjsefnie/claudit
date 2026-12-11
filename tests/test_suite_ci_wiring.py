@@ -33,7 +33,7 @@ def test_the_bench_action_measures_and_gates():
     assert MEASURE_CMD in _run_lines(measure)
     # The action's output is declared, so the callers' steps.*.outputs
     # plumbing reads a real value.
-    assert action["outputs"]["measured"]["value"] == ("${{ steps.measure.outputs.measured }}")
+    assert action["outputs"]["measured"]["value"] == "${{ steps.measure.outputs.measured }}"
     gate = steps[1]
     # The canary must always gate after measuring; no alternate mode may skip it.
     assert "if" not in gate
@@ -349,7 +349,7 @@ def test_ratchet_data_reads_are_guarded_on_artifact_presence():
     guard = 'if [ -f "$RUNNER_TEMP/ratchet-data/base.txt" ]; then'
     guard_index = lines.index(guard)
     cat_index = next(index for index, line in enumerate(lines) if 'cat "$RUNNER_TEMP/ratchet-data/base.txt"' in line)
-    assert guard_index < cat_index, ("the ratchet-data read is not behind its presence guard")
+    assert guard_index < cat_index, "the ratchet-data read is not behind its presence guard"
     # The guarded block is closed, and the tighten comes after it: the
     # absence path degrades to the BASE_FALLBACK base (the triggering
     # run's head) rather than dropping the run.

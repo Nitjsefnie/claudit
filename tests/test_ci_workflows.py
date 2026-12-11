@@ -287,7 +287,7 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
     steps = [step for step in (job.get("steps") or []) if isinstance(step, dict)]
     init = [s for s in steps if (s.get("uses") or "").partition("@")[0].rstrip("/") == "github/codeql-action/init"]
     analyze = [s for s in steps if (s.get("uses") or "").partition("@")[0].rstrip("/") == "github/codeql-action/analyze"]
-    assert len(init) == 1 and len(analyze) == 1, (f"expected one init and one analyze step, found {len(init)} and {len(analyze)}")
+    assert len(init) == 1 and len(analyze) == 1, f"expected one init and one analyze step, found {len(init)} and {len(analyze)}"
     with_ = init[0].get("with") or {}
     category = (analyze[0].get("with") or {}).get("category")
     for value, key in ((with_.get("languages"), "language"), (with_.get("build-mode"), "build-mode"), (category, "language")):

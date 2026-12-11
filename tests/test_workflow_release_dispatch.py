@@ -192,7 +192,7 @@ def test_dispatch_shape():
     assert jobs["successor"]["needs"] == ["validate", "bump", "decide"]
     for name in ("validate", "bump"):
         assert jobs[name]["if"] == "github.event_name == 'workflow_dispatch'"
-    assert jobs["successor"]["if"] == ("always() && github.event_name == 'workflow_run' && needs.decide.result == 'success'")
+    assert jobs["successor"]["if"] == "always() && github.event_name == 'workflow_run' && needs.decide.result == 'success'"
     assert jobs["decide"]["if"] == "always() && github.event_name == 'workflow_run'"
     assert "needs" not in jobs["decide"]
     assert "environment" not in jobs["decide"]
@@ -227,8 +227,8 @@ def test_dispatch_shape():
         "CLAUDIT_SUCCESSOR": "${{ needs.decide.outputs.successor }}",
     }
     assert jobs["bump"]["steps"][1]["id"] == "push"
-    assert jobs["validate"]["steps"][0]["name"] == ("Refuse a dispatch that is not on master")
-    assert jobs["validate"]["steps"][0]["if"] == ("${{ github.ref != 'refs/heads/master' }}")
+    assert jobs["validate"]["steps"][0]["name"] == "Refuse a dispatch that is not on master"
+    assert jobs["validate"]["steps"][0]["if"] == "${{ github.ref != 'refs/heads/master' }}"
 
 
 def test_key_jobs_and_checkout_boundary():
@@ -244,7 +244,7 @@ def test_key_jobs_and_checkout_boundary():
         assert "gh " not in step["run"]
         content = "CLAUDIT_VERSION" if name == "bump" else "CLAUDIT_SUCCESSOR"
         assert f"printf '%s\\n' \"${content}\" > VERSION" in step["run"]
-        assert step["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == ("${{ secrets.MASTER_PUSH_DEPLOY_KEY }}")
+        assert step["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == "${{ secrets.MASTER_PUSH_DEPLOY_KEY }}"
         assert step["env"]["CLAUDIT_REPO"] == "${{ github.repository }}"
         if name == "bump":
             assert step["env"]["CLAUDIT_VERSION"] == "${{ inputs.version }}"
@@ -493,7 +493,7 @@ def test_decide_walks_candidates_newest_first(decide_env):
     env = decide_env | {"CANDIDATES": "newer-head\nrelease-head"}
     proc = _run_step(POST_RELEASE, POST_RELEASE_STUB, env)
     assert proc.returncode == 0, proc.stderr
-    assert Path(env["GITHUB_OUTPUT"]).read_text(encoding="utf-8") == ("version=9.9.9\nsuccessor=9.9.10-dev\n")
+    assert Path(env["GITHUB_OUTPUT"]).read_text(encoding="utf-8") == "version=9.9.9\nsuccessor=9.9.10-dev\n"
     assert Path(env["STUB_CALLFILE"]).read_text(encoding="utf-8") == "8"
 
 
@@ -530,7 +530,7 @@ def test_successor_bumps_patch_after_release(tmp_path):
     assert proc.returncode == 0, proc.stderr
     assert _git(remote, "rev-parse", "master^") == before
     assert subprocess.check_output(["git", "-C", str(remote), "show", "master:VERSION"]) == b"9.9.10-dev\n"
-    assert _git(remote, "log", "-1", "--format=%s", "master") == ("chore(version): Bump VERSION to 9.9.10-dev after the 9.9.9 release")
+    assert _git(remote, "log", "-1", "--format=%s", "master") == "chore(version): Bump VERSION to 9.9.10-dev after the 9.9.9 release"
 
 
 @ubuntu_step_body
