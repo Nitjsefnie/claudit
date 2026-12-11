@@ -14,12 +14,12 @@ from tests.test_ci_thresholds_guard import (
 BASELINE_VALUES = {
     "pylint_suppression_baseline": 2,
 }
-REMOVED_ENTRIES = ["coverage.python", "coverage.javascript", "suite_cost",
+REMOVED_ENTRIES = ["coverage.python", "coverage.javascript", "coverage.c", "suite_cost",
                    "reparse", *BASELINE_VALUES]
 
 
 def _removal(entry):
-    base = _document()
+    base = _document(c=entry == "coverage.c")
     if entry in BASELINE_VALUES:
         base[entry] = dict.fromkeys(("backend/kept.py", "backend/second.py"), BASELINE_VALUES[entry])
     head = copy.deepcopy(base)
