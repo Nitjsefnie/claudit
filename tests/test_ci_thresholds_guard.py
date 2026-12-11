@@ -99,14 +99,15 @@ def _reparse(shares=None):
 
 
 @cache
-def _document_bytes():
+def _document_bytes(c=False):
     """An immutable synthetic seed; every caller gets independent objects."""
     return pickle.dumps({
         "schema_version": 1,
         "coverage": {
             "python": {"measured": 92.6, "floor": 91.1},
             "javascript": {"measured": 50.0, "floor": 48.5},
-            "c": {"measured": 80.0, "floor": 78.5, "cell": "ubuntu-latest-3.15.2"},
+            **({"c": {"measured": 80.0, "floor": 78.5, "cell": "ubuntu-latest-3.15.2"}}
+               if c else {}),
         },
         "reparse": _reparse(),
         "pylint_suppression_baseline": {},
@@ -114,8 +115,8 @@ def _document_bytes():
     }, protocol=5)
 
 
-def _document(suppression=None, reparse=None, suite=None):
-    doc = pickle.loads(_document_bytes())
+def _document(suppression=None, reparse=None, suite=None, c=False):
+    doc = pickle.loads(_document_bytes(c))
     for family, value in [("pylint_suppression_baseline", suppression), ("reparse", reparse)]:
         if value is not None:
             doc[family] = value
@@ -144,32 +145,21 @@ def test_committed_document_against_itself_is_clean(tmp_path, committed_threshol
         tmp_path, committed, pickle.loads(pickle.dumps(committed, protocol=5))) == 0
 
 
-def test_coverage_lowered_fails(tmp_path):
+def test_coverage_lowered_or_removed_fails(tmp_path, capsys):
     # The loader pins floor = measured - 1.5, so a lowering always moves
     # both; the guard refuses the move either way.
-    base = _document()
-    for language in ("python", "c"):
-        head = _document()
-        head["coverage"][language] = {"measured": 70.0, "floor": 68.5}
-        assert _guard_result(tmp_path, base, head) == 1
-
-
-def test_removed_coverage_entry_fails(tmp_path, capsys):
-    for missing in [
-        "python",
-        "javascript",
-        "c",
-        "coverage",
+    lowered = dict.fromkeys(("python", "c"), {"measured": 70.0, "floor": 68.5})
+    removed = "removed without a reason: coverage.{}\n".format
+    for coverage, refusals in [
+        (lowered, ["coverage.python.measured", "coverage.c.measured", removed("javascript")]),
+        (None, [removed(language) for language in ("python", "javascript", "c")]),
     ]:
-        base = _document()
-        head = _document()
-        if missing == "coverage":
+        head = {**_document(c=True), "coverage": coverage}
+        if coverage is None:
             del head["coverage"]
-        else:
-            del head["coverage"][missing]
-
-        assert _guard_result(tmp_path, base, head) == 1
-        assert "removed without a reason: coverage." in capsys.readouterr().err
+        assert _guard_result(tmp_path, _document(c=True), head) == 1
+        err = capsys.readouterr().err
+        assert all(refusal in err for refusal in refusals), err
 
 
 def test_coverage_raised_is_clean(tmp_path):
@@ -233,7 +223,7 @@ def test_bot_shaped_raise_is_clean(tmp_path):
     # ratchet.py's raise, measured and floor moving up together — must
     # keep passing the guard. A complete synthetic document supplies the
     # calibrations independently of which languages are recorded today.
-    base = _document()
+    base = _document(c=True)
     head = pickle.loads(pickle.dumps(base, protocol=5))
     for lang in ("python", "javascript", "c"):
         measured = min(round(float(base["coverage"][lang]["measured"]) + 0.5, 1), 100.0)
