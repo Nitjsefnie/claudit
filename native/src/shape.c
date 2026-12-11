@@ -99,6 +99,12 @@ cj_node *cj_shape_compile(PyObject *spec, int depth)
             n->names[n->nkeys] = Py_NewRef(k);
             PyUnicode_InternInPlace(&n->names[n->nkeys]);
             n->kids[n->nkeys++] = kid;
+            /* Interning fails silently (out of memory only); an uninterned
+               name would never match a cached key by identity. */
+            if (!PyUnicode_CHECK_INTERNED(n->names[n->nkeys - 1])) {
+                PyErr_NoMemory();
+                goto error;
+            }
         }
         /* At most half full, so a probe always meets an empty slot. */
         n->mask = 3;
