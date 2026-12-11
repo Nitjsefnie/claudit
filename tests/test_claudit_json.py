@@ -153,7 +153,7 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            (type("D", (dict,), {})(a=type("L", (list,), {})([1])), 0, b'{"a":[1]}'), ("ab\n" * 2000, 0, b'"' + b"ab\\n" * 2000 + b'"'),
            ({"\x00": 1, "": 2}, SORT, b'{"":2,"\\u0000":1}'), ({type("S", (str,), {})("b"): 1, "a": 2}, NSK | SORT, b'{"a":2,"b":1}'),
            ("\u00e9\n", 0, b'"\xc3\xa9\\n"'), ("\u00e9" + "a" * 20, 0, b'"\xc3\xa9' + b"a" * 20 + b'"'), ("\u00e9abcdefghij", 0, b'"\xc3\xa9abcdefghij"'),
-           ("\U0001f600\u00e9", 0, b'"\xf0\x9f\x98\x80\xc3\xa9"'),
+           ("\U0001f600\u00e9", 0, b'"\xf0\x9f\x98\x80\xc3\xa9"'), ({}, SORT, b"{}"), ({"a": {}, "b": [{}]}, 0, b'{"a":{},"b":[{}]}'),
            ({f"k{i:02d}": i for i in reversed(range(40))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(40)) + b"}")]
 
 
