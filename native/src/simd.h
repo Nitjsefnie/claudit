@@ -1,0 +1,128 @@
+/* Byte scans: SSE2 on x86-64, NEON on AArch64, 8-byte words elsewhere. */
+#ifndef CJ_SIMD_H
+#define CJ_SIMD_H
+
+#include <stdint.h>
+#include <string.h>
+
+#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#include <emmintrin.h>
+#define CJ_SSE2 1
+#elif defined(__aarch64__) || defined(_M_ARM64)
+#include <arm_neon.h>
+#define CJ_NEON 1
+#endif
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+static inline int cj_ctz64(uint64_t x)
+{
+    unsigned long i;
+    _BitScanForward64(&i, x);
+    return (int)i;
+}
+#else
+static inline int cj_ctz64(uint64_t x) { return __builtin_ctzll(x); }
+#endif
+
+typedef const unsigned char *cj_ptr;
+
+#if CJ_SSE2
+/* Bit i set where byte i of the 16 at s is '"', '\\' or below 0x20; with
+   high set also where it is 0x80 or above. *hi gets the high-bit mask. */
+static inline uint64_t cj_block(cj_ptr s, int high, uint64_t *hi)
+{
+    __m128i x = _mm_loadu_si128((const __m128i *)s);
+    __m128i c1f = _mm_set1_epi8(0x1f);
+    __m128i m = _mm_or_si128(_mm_cmpeq_epi8(x, _mm_set1_epi8('"')),
+                             _mm_cmpeq_epi8(x, _mm_set1_epi8('\\')));
+    m = _mm_or_si128(m, _mm_cmpeq_epi8(_mm_max_epu8(x, c1f), c1f));
+    *hi = (uint64_t)(unsigned)_mm_movemask_epi8(x);
+    return (uint64_t)(unsigned)_mm_movemask_epi8(m) | (high ? *hi : 0);
+}
+#define CJ_LANE 1
+#elif CJ_NEON
+static inline uint64_t cj_nmask(uint8x16_t v)
+{
+    uint8x8_t n = vshrn_n_u16(vreinterpretq_u16_u8(v), 4);
+    return vget_lane_u64(vreinterpret_u64_u8(n), 0);
+}
+static inline uint64_t cj_block(cj_ptr s, int high, uint64_t *hi)
+{
+    uint8x16_t x = vld1q_u8(s);
+    uint8x16_t m = vorrq_u8(vceqq_u8(x, vdupq_n_u8('"')), vceqq_u8(x, vdupq_n_u8('\\')));
+    m = vorrq_u8(m, vcltq_u8(x, vdupq_n_u8(0x20)));
+    *hi = cj_nmask(vcgeq_u8(x, vdupq_n_u8(0x80)));
+    return cj_nmask(m) | (high ? *hi : 0);
+}
+#define CJ_LANE 4
+#endif
+
+static inline int cj_special(unsigned char c, int high)
+{
+    return c == '"' || c == '\\' || c < 0x20 || (high && c >= 0x80);
+}
+
+/* First byte in [s, end) that is '"', '\\' or a control character (or, with
+   high, 0x80 and above); end if none. *nonascii is set when a byte of 0x80
+   or above precedes the returned position. */
+static inline cj_ptr cj_scan(cj_ptr s, cj_ptr end, int high, int *nonascii)
+{
+#if defined(CJ_LANE)
+    cj_ptr s0 = s;
+    while (end - s >= 16) {
+        uint64_t hi;
+        uint64_t m = cj_block(s, high, &hi);
+        if (m) {
+            int i = cj_ctz64(m) / CJ_LANE;
+            if (hi & ((((uint64_t)1) << (i * CJ_LANE)) - 1))
+                *nonascii = 1;
+            return s + i;
+        }
+        if (hi)
+            *nonascii = 1;
+        s += 16;
+    }
+    /* A tail of a span of 16 or more: re-read the last 16 bytes, dropping
+       the lanes already seen, rather than finish byte by byte. */
+    if (s < end && end - s0 >= 16) {
+        uint64_t hi;
+        int seen = (16 - (int)(end - s)) * CJ_LANE;
+        uint64_t m = cj_block(end - 16, high, &hi) >> seen;
+        hi >>= seen;
+        if (m) {
+            int i = cj_ctz64(m) / CJ_LANE;
+            if (hi & ((((uint64_t)1) << (i * CJ_LANE)) - 1))
+                *nonascii = 1;
+            return s + i;
+        }
+        if (hi)
+            *nonascii = 1;
+        return end;
+    }
+#endif
+    /* 8 bytes at a time (no false negatives; a flagged word is re-read
+       byte by byte below). */
+    while (end - s >= 8) {
+        const uint64_t ones = 0x0101010101010101ull, highs = 0x8080808080808080ull;
+        uint64_t w, q, b, c;
+        memcpy(&w, s, 8);
+        q = w ^ (ones * '"');
+        b = w ^ (ones * '\\');
+        c = ((q - ones) & ~q) | ((b - ones) & ~b) | ((w - ones * 0x20) & ~w);
+        if ((c | (high ? w : 0)) & highs)
+            break;
+        if (w & highs)
+            *nonascii = 1;
+        s += 8;
+    }
+    for (; s < end; s++) {
+        if (cj_special(*s, high))
+            return s;
+        if (*s >= 0x80)
+            *nonascii = 1;
+    }
+    return s;
+}
+
+#endif

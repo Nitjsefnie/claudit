@@ -45,6 +45,7 @@
 !/package-lock.json
 !/package.json
 !/pyrightconfig.json
+!/requirements-build.txt
 !/requirements-dev.txt
 !/requirements-pip-audit.txt
 !/requirements-test.txt
@@ -166,6 +167,24 @@
 !/fixtures/layout/
 /fixtures/layout/*
 !/fixtures/layout/*.json
+
+# ---- native/ — claudit_json, the backend's C JSON extension ---------------
+# Sources, the setuptools project, the type stub and the libFuzzer target;
+# build/ and *.egg-info/ that a build leaves here stay denied.
+!/native/
+/native/*
+!/native/pyproject.toml
+!/native/src/
+/native/src/*
+!/native/src/*.c
+!/native/src/*.h
+!/native/claudit_json-stubs/
+/native/claudit_json-stubs/*
+!/native/claudit_json-stubs/__init__.pyi
+!/native/fuzz/
+/native/fuzz/*
+!/native/fuzz/*.c
+!/native/fuzz/run.sh
 
 # ---- public/ — static assets served at / -----------------------------------
 !/public/

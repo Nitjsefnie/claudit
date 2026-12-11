@@ -38,6 +38,7 @@ CONFIG_PATH = REPO_ROOT / ".github" / "dependabot.yml"
 # The files is about. Discovery is a `git ls-files` glob, so
 # this equality also proves discovery did not silently come back empty.
 EXPECTED_REQUIREMENTS_FILES = {
+    "requirements-build.txt",
     "requirements-dev.txt",
     "requirements-test.txt",
     "requirements-pyyaml.txt",
