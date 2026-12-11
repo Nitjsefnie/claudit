@@ -1,7 +1,12 @@
-/* libFuzzer target for claudit_json: every input is decoded in each mode
-   (loads on bytes, bytearray, memoryview and str; Decoder(False); a shaped
-   Decoder), the modes must agree, and an accepted value must survive
-   dumps under every option and decode back equal. Any disagreement aborts. */
+/* libFuzzer target for claudit_json. An input whose first byte is below 64
+   is a recipe for a Python value (ints past 64 bits, any float bits, str
+   of every storage kind with surrogates, bools, None, subclasses, nested
+   lists, tuples and dicts with non-str keys): dumps under every option must
+   return bytes that decode, or raise TypeError. Any other input is decoded
+   in each mode (loads on bytes, bytearray, memoryview and str;
+   Decoder(False); a shaped Decoder), the modes must agree, and an accepted
+   value must survive dumps under every option and decode back equal. Any
+   disagreement aborts. */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <stdint.h>
@@ -12,6 +17,7 @@ PyMODINIT_FUNC PyInit_claudit_json(void);
 static PyObject *check;
 
 static const char harness[] =
+    "import struct\n"
     "import sys\n"
     "import claudit_json as cj\n"
     "sys.setrecursionlimit(20000)\n"
@@ -50,7 +56,50 @@ static const char harness[] =
     "        return True, fn(x)\n"
     "    except cj.JSONDecodeError:\n"
     "        return False, None\n"
+    "class S(str): pass\n"
+    "class I(int): pass\n"
+    "def build(data):\n"
+    "    stack, i = [], 1\n"
+    "    while i < len(data):\n"
+    "        op, i = data[i] % 12, i + 1\n"
+    "        arg, i = data[i:i + 9], i + 9\n"
+    "        n = int.from_bytes(arg, 'little', signed=True) if arg else 0\n"
+    "        if op == 0: stack.append(n >> (arg[0] % 8 * 8) if arg else 0)\n"
+    "        elif op == 1: stack.append(n)\n"
+    "        elif op == 2: stack.append(struct.unpack('<d', arg[:8].ljust(8, b'\\0'))[0])\n"
+    "        elif op == 3: stack.append(arg.decode('latin-1'))\n"
+    "        elif op == 4: stack.append(arg[:8].ljust(8, b'\\0').decode('utf-16-le', 'surrogatepass'))\n"
+    "        elif op == 5: stack.append(''.join(chr(b * 4421 % 0x110000) for b in arg))\n"
+    "        elif op == 6: stack.append((True, False, None)[n % 3])\n"
+    "        elif op == 7: stack.append(S(arg.decode('latin-1')) if n % 2 else I(n))\n"
+    "        elif op in (8, 9) and stack:\n"
+    "            k = (n % len(stack)) + 1\n"
+    "            items, stack[-k:] = stack[-k:], []\n"
+    "            stack.append(items if op == 8 else tuple(items))\n"
+    "        elif op == 10 and len(stack) >= 2:\n"
+    "            k = min(len(stack) // 2, (n % 8) + 1)\n"
+    "            flat, stack[-2 * k:] = stack[-2 * k:], []\n"
+    "            d = {}\n"
+    "            for key, val in zip(flat[::2], flat[1::2]):\n"
+    "                try:\n"
+    "                    d[key] = val\n"
+    "                except TypeError:\n"
+    "                    d[len(d)] = val\n"
+    "            stack.append(d)\n"
+    "        elif op == 11: stack.append(stack[-1] if stack else 0)\n"
+    "    return stack\n"
+    "def check_encode(data):\n"
+    "    value = build(data)\n"
+    "    for opt in OPTS:\n"
+    "        try:\n"
+    "            out = cj.dumps(value, option=opt)\n"
+    "        except TypeError:\n"
+    "            continue\n"
+    "        assert out == cj.dumps(value, option=opt), 'dumps is not deterministic'\n"
+    "        cj.loads(out)\n"
     "def check(data):\n"
+    "    if data and data[0] < 64:\n"
+    "        return check_encode(data)\n"
     "    ok, v = run(cj.loads, data)\n"
     "    forms = [bytearray(data), memoryview(data)]\n"
     "    try:\n"
