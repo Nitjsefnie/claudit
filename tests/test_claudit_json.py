@@ -111,7 +111,8 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ({"b": 0, 2: 1, "10": 2}, NSK | SORT, b'{"10":2,"2":1,"b":0}'),
            ({False: 0, True: 1, None: 2}, NSK, b'{"false":0,"true":1,"null":2}'), ("caf\u00e9", 0, b'"caf\xc3\xa9"'),
            ("a" * 70 + '"' + "b" * 30 + "\n", 0, b'"' + b"a" * 70 + b'\\"' + b"b" * 30 + b'\\n"'), ("\u4e2d" + "abcdefgh" * 2, 0, b'"\xe4\xb8\xadabcdefghabcdefgh"'),
-           ({f"k{i:02d}": i for i in reversed(range(20))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}")]
+           ({f"k{i:02d}": i for i in reversed(range(20))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}"),
+           ({"abcdefgh_b": 1, "abcdefgh_a_long": 2}, SORT, b'{"abcdefgh_a_long":2,"abcdefgh_b":1}'), ({'k"\\\n\x01': 1}, 0, b'{"k\\"\\\\\\n\\u0001":1}')]
 
 
 @pytest.mark.parametrize("value,option,raw", ENCODES)
