@@ -24,4 +24,4 @@ def test_no_backend_module_names_a_member_its_decoder_leaves_out():
         if path.name != "line_decoders.py":
             tokens = tokenize.generate_tokens(io.StringIO(path.read_text(encoding="utf-8")).readline)
             named |= {ast.literal_eval(t.string) for t in tokens if t.type == tokenize.STRING}
-    assert left_out and not left_out & named, sorted(left_out & named)
+    assert left_out and {"message", "payload"} <= named and not left_out & named, sorted(left_out & named)
