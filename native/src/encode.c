@@ -232,18 +232,18 @@ static int put_utf8_body(enc *e, cj_ptr s, Py_ssize_t n)
         if (reserve(e, (ce - s) * 6 + 16) < 0)
             return -1;
         o = e->buf + e->len;
-#if CJ_SSE2
+#if defined(CJ_LANE)
         /* Copy while scanning: store each block whole, keep its clean
            prefix, escape the byte that stopped it. */
         while (ce - s >= 16) {
             uint64_t hi, m = cj_block(s, 0, &hi);
-            _mm_storeu_si128((__m128i *)o, _mm_loadu_si128((const __m128i *)s));
+            memcpy(o, s, 16);
             if (m == 0) {
                 s += 16;
                 o += 16;
                 continue;
             }
-            m = (uint64_t)cj_ctz64(m);
+            m = (uint64_t)(cj_ctz64(m) / CJ_LANE);
             s += m;
             o = escape(o + m, *s++);
         }
@@ -349,18 +349,19 @@ static inline char *put_unit(char *o, Py_UCS4 c)
 
 #if CJ_SSE2
 /* The leading units of a 16-unit block (as 16-bit lanes in lo, hi) that are
-   ASCII needing no escape: the block's low bytes are stored whole at o and
-   the count of those units returned (16 when all are). */
+   ASCII needing no escape: the block's units narrowed to bytes are stored
+   whole at o and the count of those units returned (16 when all are). The
+   narrowing saturates, so a unit of 0x80 or above becomes a byte of 0x80 or
+   above, or 0 (a control byte) from a lane of 0x8000 or above read as
+   negative: every such unit is flagged. */
 static inline int clean_prefix16(__m128i lo, __m128i hi, char *o)
 {
-    const __m128i c1f = _mm_set1_epi8(0x1f), top = _mm_set1_epi16((short)0xff80), z = _mm_setzero_si128();
-    __m128i asc = _mm_packs_epi16(_mm_cmpeq_epi16(_mm_and_si128(lo, top), z),
-                                  _mm_cmpeq_epi16(_mm_and_si128(hi, top), z));
+    const __m128i c1f = _mm_set1_epi8(0x1f);
     __m128i b = _mm_packus_epi16(lo, hi), m;
     unsigned bad;
     m = _mm_or_si128(_mm_cmpeq_epi8(b, _mm_set1_epi8('"')), _mm_cmpeq_epi8(b, _mm_set1_epi8('\\')));
     m = _mm_or_si128(m, _mm_cmpeq_epi8(_mm_max_epu8(b, c1f), c1f));
-    bad = ((unsigned)_mm_movemask_epi8(m) | ~(unsigned)_mm_movemask_epi8(asc)) & 0xffffu;
+    bad = (unsigned)_mm_movemask_epi8(_mm_or_si128(m, b));
     _mm_storeu_si128((__m128i *)o, b);
     return bad ? cj_ctz64(bad) : 16;
 }
@@ -370,6 +371,24 @@ static inline int clean_prefix16(__m128i lo, __m128i hi, char *o)
 static inline __m128i ucs4_lanes(const Py_UCS4 *u)
 {
     return _mm_packs_epi32(_mm_loadu_si128((const __m128i *)u), _mm_loadu_si128((const __m128i *)u + 1));
+}
+#elif CJ_NEON
+/* As the SSE2 form: unsigned saturating narrowing leaves every unit of 0x80
+   or above a byte of 0x80 or above. */
+static inline int clean_prefix16(uint16x8_t lo, uint16x8_t hi, char *o)
+{
+    uint8x16_t b = vcombine_u8(vqmovn_u16(lo), vqmovn_u16(hi));
+    uint8x16_t m = vorrq_u8(vceqq_u8(b, vdupq_n_u8('"')), vceqq_u8(b, vdupq_n_u8('\\')));
+    uint64_t bad;
+    m = vorrq_u8(m, vcltq_u8(b, vdupq_n_u8(0x20)));
+    bad = cj_nmask(vorrq_u8(m, vcgeq_u8(b, vdupq_n_u8(0x80))));
+    vst1q_u8((uint8_t *)o, b);
+    return bad ? cj_ctz64(bad) / 4 : 16;
+}
+
+static inline uint16x8_t ucs4_lanes(const Py_UCS4 *u)
+{
+    return vcombine_u16(vqmovn_u32(vld1q_u32(u)), vqmovn_u32(vld1q_u32(u + 4)));
 }
 #endif
 
@@ -394,8 +413,12 @@ static char *units_body_##K(char *o, const T *u, Py_ssize_t j, Py_ssize_t end)  
     }                                                                            \
     return o;                                                                    \
 }
+#if CJ_SSE2 || CJ_NEON
 #if CJ_SSE2
 #define ucs2_lanes(p) _mm_loadu_si128((const __m128i *)(p))
+#else
+#define ucs2_lanes(p) vld1q_u16(p)
+#endif
 DEFINE_UNITS_BODY(2, Py_UCS2, 1, ucs2_lanes)
 DEFINE_UNITS_BODY(4, Py_UCS4, 1, ucs4_lanes)
 #else
@@ -563,24 +586,48 @@ static int key_text(PyObject *k, char *out)
 }
 
 typedef struct {
-    const char *key;  /* the key's raw UTF-8: str data, or (off) the arena */
-    Py_ssize_t off, len, idx;
-    uint64_t prefix;  /* its first 8 bytes, big-endian, zero-padded */
+    uint64_t prefix;  /* the key's first 8 bytes, big-endian, zero-padded */
+    const char *key;  /* its raw UTF-8: str data, or the arena */
+    Py_ssize_t len;
     PyObject *val;
 } sort_item;
 
 static uint64_t key_prefix(const char *k, Py_ssize_t n)
 {
     uint64_t p = 0;
-    Py_ssize_t i;
-    for (i = 0; i < 8; i++)
-        p = (p << 8) | (i < n ? (unsigned char)k[i] : 0);
-    return p;
+    if (n >= 8)
+        memcpy(&p, k, 8);
+    else if (n >= 4) {
+        /* Two overlapping words: the bytes they share are the same. */
+        uint32_t lo, hi;
+        memcpy(&lo, k, 4);
+        memcpy(&hi, k + n - 4, 4);
+        p = lo | (uint64_t)hi << (8 * (n - 4));
+    }
+    else {
+        Py_ssize_t i;
+        for (i = 0; i < n; i++)
+            p |= (uint64_t)(unsigned char)k[i] << (8 * i);
+    }
+#if defined(_MSC_VER) && !defined(__clang__)
+    return _byteswap_uint64(p);
+#elif defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return __builtin_bswap64(p);
+#else
+    {
+        uint64_t be = 0;
+        Py_ssize_t i;
+        for (i = 0; i < 8; i++)
+            be = (be << 8) | (i < n ? (unsigned char)k[i] : 0);
+        return be;
+    }
+#endif
 }
 
-/* Byte order of the keys, then their dict order (a stable sort). The
-   prefix settles most pairs; equal prefixes (a zero pad included) fall
-   back to the whole bytes. */
+/* Byte order of the keys. The prefix settles most pairs; equal prefixes (a
+   zero pad included) fall back to the whole bytes. Equal keys (under
+   OPT_NON_STR_KEYS, 1 and "1") are never less, so the stable sorts below
+   keep them in dict order. */
 static inline int item_less(const sort_item *x, const sort_item *y)
 {
     Py_ssize_t n;
@@ -591,9 +638,7 @@ static inline int item_less(const sort_item *x, const sort_item *y)
     c = n ? memcmp(x->key, y->key, n) : 0;
     if (c)
         return c < 0;
-    if (x->len != y->len)
-        return x->len < y->len;
-    return x->idx < y->idx;
+    return x->len < y->len;
 }
 
 #define SMALL_SORT 16
@@ -697,8 +742,7 @@ static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
     while (i < n && PyDict_Next(o, &pos, &k, &v)) {
         sort_item *it = &items[i];
         it->key = NULL;
-        it->off = keys.len;
-        it->idx = i;
+        it->prefix = (uint64_t)keys.len;  /* the key's arena offset, until the arena stops moving */
         it->val = v;
         if (PyUnicode_CheckExact(k) || ((e->opts & CJ_OPT_NON_STR_KEYS) && PyUnicode_Check(k))) {
             if (PyUnicode_IS_ASCII(k)) {
@@ -719,14 +763,14 @@ static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
                 goto done;
         }
         if (it->key == NULL)
-            it->len = keys.len - it->off;
+            it->len = keys.len - (Py_ssize_t)it->prefix;
         i++;
     }
     n = i;
     /* The arena has stopped moving: point its keys into it. */
     for (i = 0; i < n; i++) {
         if (items[i].key == NULL)
-            items[i].key = keys.buf + items[i].off;
+            items[i].key = keys.buf + items[i].prefix;
         items[i].prefix = key_prefix(items[i].key, items[i].len);
     }
     if (n <= SMALL_SORT)
@@ -744,7 +788,8 @@ static CJ_NOINLINE int put_sorted_dict(enc *e, PyObject *o, int depth)
 done:
     if (items != local)
         PyMem_Free(items);
-    PyMem_Free(keys.buf);
+    if (keys.buf != NULL)
+        PyMem_Free(keys.buf);
     return rc;
 }
 
