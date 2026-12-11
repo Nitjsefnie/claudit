@@ -33,6 +33,8 @@ int cj_skip_value(dec *d, int depth);
    follow wherever this is called). */
 static inline int skip_ws(dec *d)
 {
+    if (d->p < d->end && *d->p > ' ')
+        return 0;
     while (d->p < d->end && (*d->p == ' ' || *d->p == '\n' || *d->p == '\r' || *d->p == '\t'))
         d->p++;
     if (d->p == d->end) {
@@ -80,6 +82,11 @@ static inline long hex4(cj_ptr s, cj_ptr end)
         return -1;
     return (long)((a << 12) | (b << 8) | (c << 4) | e);
 }
+
+/* The byte each two-character escape (backslash, then the index) stands
+   for; 0 where the escape is \\u or invalid. */
+static const unsigned char cj_esc[256] = {
+    ['"'] = '"', ['\\'] = '\\', ['/'] = '/', ['b'] = '\b', ['f'] = '\f', ['n'] = '\n', ['r'] = '\r', ['t'] = '\t'};
 
 /* Decode one escape at p (p[0] == '\\') into out (room for 4 bytes).
    Returns the bytes written and advances *pp, or -1 after cj_fail(). */

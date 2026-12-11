@@ -58,7 +58,9 @@ static int skip_str(dec *d)
             cj_fail(d, p, "unexpected control character in string");
             return -1;
         }
-        if (unescape(d, &p, tmp) < 0)
+        if (d->end - p >= 2 && cj_esc[p[1]])
+            p += 2;
+        else if (unescape(d, &p, tmp) < 0)
             return -1;
         s = p;
     }
