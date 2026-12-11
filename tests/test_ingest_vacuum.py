@@ -93,9 +93,9 @@ def test_each_family_vacuums_exactly_the_tables_it_rewrote(monkeypatch, case_id,
         ingest_vacuum.note_phase(phase, rows)
     ingest_vacuum.vacuum_after_run()
     if expected:
-        assert len(executed) == 1, (f"family case vacuumed {executed}, expected {expected}")
+        assert len(executed) == 1, f"family case vacuumed {executed}, expected {expected}"
         tables, analyze = executed[0]
-        assert set(tables) == expected, (f"family case vacuumed {tables}, expected {expected}")
+        assert set(tables) == expected, f"family case vacuumed {tables}, expected {expected}"
         assert analyze is True, "the tail statement must carry ANALYZE"
     else:
         assert not executed, "a run that touched nothing must vacuum nothing"
@@ -118,7 +118,7 @@ def test_the_rebuild_records_every_phase_row_count(fresh_db, mini_r2_env, monkey
         "response_size_rollup", "ctx_cost_rollup", "agent_rollup",
         "web_metrics_rollup",
     }
-    assert rows["usage_rollup"] > 0, ("a populated corpus must produce usage_rollup rows")
+    assert rows["usage_rollup"] > 0, "a populated corpus must produce usage_rollup rows"
 
 
 def test_the_reprice_pass_notes_its_restatement_writes(fresh_db):
@@ -153,7 +153,7 @@ def test_the_threshold_skips_just_below_and_vacuums_at_it(monkeypatch):
     ingest_vacuum.begin_run()
     ingest_vacuum.note_phase("reprice", minimum)
     ingest_vacuum.vacuum_after_run()
-    assert executed == [(("records_price",), True)], ("at the threshold the run must vacuum")
+    assert executed == [(("records_price",), True)], "at the threshold the run must vacuum"
 
     # The spy's length is CUMULATIVE across these cases — each case
     # asserts its own delta, never an absolute count.
@@ -161,13 +161,13 @@ def test_the_threshold_skips_just_below_and_vacuums_at_it(monkeypatch):
     ingest_vacuum.begin_run()
     ingest_vacuum.note_files(1)
     ingest_vacuum.vacuum_after_run()
-    assert len(executed) == before, ("one reparsed file alone must still skip")
+    assert len(executed) == before, "one reparsed file alone must still skip"
 
     before = len(executed)
     ingest_vacuum.begin_run()
     ingest_vacuum.note_files(-(-minimum // per_file))
     ingest_vacuum.vacuum_after_run()
-    assert len(executed) == before + 1, ("enough reparsed files must cross it")
+    assert len(executed) == before + 1, "enough reparsed files must cross it"
 
 
 @pytest.mark.parametrize("constant", ["VACUUM_MIN_WRITTEN", "REPARSE_ROWS_PER_FILE", "VACUUM_BATCH_FILES"])
@@ -183,8 +183,8 @@ def test_every_vacuum_constant_carries_a_written_rationale(constant):
         comment.insert(0, lines[cursor])
         cursor -= 1
     prose = " ".join(part.lstrip("#").strip() for part in comment)
-    assert "rationale" in prose.lower(), (f"{constant} has no rationale comment above it")
-    assert len(prose) >= 60, (f"{constant}'s rationale is too thin to be one: {prose!r}")
+    assert "rationale" in prose.lower(), f"{constant} has no rationale comment above it"
+    assert len(prose) >= 60, f"{constant}'s rationale is too thin to be one: {prose!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +219,7 @@ def test_no_ingest_source_issues_the_relocating_vacuum():
             for token in tokenize.generate_tokens(handle.readline):
                 if token.type != tokenize.COMMENT:
                     kept.append(token.string)
-        assert not pattern.search(" ".join(kept)), (f"{path.name} carries a relocating VACUUM statement")
+        assert not pattern.search(" ".join(kept)), f"{path.name} carries a relocating VACUUM statement"
 
 
 # ---------------------------------------------------------------------------
@@ -292,7 +292,7 @@ def test_a_failing_vacuum_keeps_the_run_green(fresh_db, mini_r2_env, monkeypatch
     assert broadcasts, "a rewriting run must broadcast ingest_done"
     event_name, payload = broadcasts[0]
     assert event_name == "ingest_done"
-    assert "vacuum_warning" not in payload, (f"the SSE payload must stay byte-identical, got {payload}")
+    assert "vacuum_warning" not in payload, f"the SSE payload must stay byte-identical, got {payload}"
     assert any("vacuum exploded" in record.getMessage()
                for record in caplog.records
                if record.name == "claudit.ingest"), (
@@ -339,7 +339,7 @@ def test_a_cancelled_mid_statement_vacuum_ends_promptly_and_stays_green(fresh_db
     else:
         pytest.fail("the vacuum statement never reached the server")
     db.cancel_viz_queries()
-    assert done.wait(timeout=30), ("a cancelled vacuum must end the run's wait promptly")
+    assert done.wait(timeout=30), "a cancelled vacuum must end the run's wait promptly"
     assert "error" not in outcome, outcome
     summary = outcome["summary"]
     assert summary["error"] is None, summary
@@ -397,20 +397,17 @@ def test_a_run_that_wrote_little_skips_the_vacuum(fresh_db, mini_r2_env, monkeyp
     first = ingest.run_ingest(trigger="manual")
     second = ingest.run_ingest(trigger="manual")
     assert first["error"] is None and second["error"] is None
-    assert not executed, (
-        "runs this small must skip under the default threshold")
+    assert not executed, ("runs this small must skip under the default threshold")
     with db.viz_conn() as conn:
         vacuumed = conn.execute(
             "SELECT relname FROM pg_stat_user_tables "
             "WHERE relname = ANY(%s) AND last_vacuum IS NOT NULL",
             (["records", "tool_uses", "records_price", "files",
               "usage_rollup"],)).fetchall()
-    assert vacuumed == [], (
-        f"manual vacuum ran on {[row[0] for row in vacuumed]}")
+    assert vacuumed == [], (f"manual vacuum ran on {[row[0] for row in vacuumed]}")
 
 
-def test_the_run_vacuums_and_analyzes_what_it_rewrote(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_the_run_vacuums_and_analyzes_what_it_rewrote(fresh_db, mini_r2_env, monkeypatch, caplog):
     """Above the threshold the run vacuums (ANALYZE) every table its own
     counts say were rewritten — persist's five plus the rollup it wrote
     — and the logged count comes from the run's tracked file counts, not
@@ -445,8 +442,7 @@ def test_the_batch_vacuum_waits_for_its_cadence(monkeypatch):
     plain VACUUM (never ANALYZE there) at it, nothing until the cadence
     has accrued again from the last firing — and never after a single
     file."""
-    assert ingest_vacuum.VACUUM_BATCH_FILES >= 2, (
-        "the cadence must not be one file")
+    assert ingest_vacuum.VACUUM_BATCH_FILES >= 2, ("the cadence must not be one file")
     executed = _spy_executes(monkeypatch)
     cadence = ingest_vacuum.VACUUM_BATCH_FILES
     batch = ingest_vacuum.BatchVacuum(enabled=True)

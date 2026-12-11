@@ -413,7 +413,7 @@ def test_the_canary_job_is_named_for_what_it_is():
                 for step in pytest_job["steps"]
                 if step.get("uses", "").startswith("actions/setup-python@")]
     assert version, "the canary job sets up no interpreter"
-    assert pytest_job.get("name") == (f"pytest shard ${{{{ matrix.shard }}}} (canary, pinned {version})")
+    assert pytest_job.get("name") == f"pytest shard ${{{{ matrix.shard }}}} (canary, pinned {version})"
     portable = _tests_workflow()["jobs"]["test-portable"]
     assert portable.get("name") == (
         "pytest (${{ matrix.os }}, ${{ matrix.python-version }}, shard ${{ matrix.shard }})")
