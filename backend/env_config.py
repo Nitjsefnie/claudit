@@ -1,12 +1,12 @@
-"""Prefixed configuration and deprecated names retained for one release."""
+"""Prefixed configuration and the deprecated names kept as fallbacks."""
 from __future__ import annotations
 
 import logging
 import os
 from typing import overload
 
-# Only names read by the v0.4.0 release belong here. Remove these fallbacks
-# after the first release shipping the prefixed names.
+# Only names read by the v0.4.0 release belong here. These fallbacks stay:
+# a renamed variable keeps its old name, no deadline.
 DEPRECATED_ENV_FALLBACKS = {
     "ADMIN_TOKEN": "CLAUDIT_ADMIN_TOKEN",
     "COOKIE_SECURE": "CLAUDIT_COOKIE_SECURE",
