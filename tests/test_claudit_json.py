@@ -73,6 +73,11 @@ def test_accepted_values_keep_orjsons_types(raw, value, kind):
         assert type(got) is kind and got == value and repr(got) == repr(value)
 
 
+def test_keys_never_stand_in_for_each_other():
+    keys = [f"{i:05d}" for i in range(5000)]  # more same-length keys than the key cache has slots
+    assert [list(cj.loads(cj.dumps(dict.fromkeys(keys, 0)))) for _ in "12"] == [keys, keys]
+
+
 def test_input_types_and_error_classes():
     for bad in (type("B", (bytes,), {})(b"[1]"), memoryview(b"[1, 2]")[::2], 1, None, '"\ud800"'):
         with pytest.raises(cj.JSONDecodeError) as caught:
@@ -96,7 +101,8 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
             b'{"":5,"Z":4,"\xc3\xa9":3,"\xef\xbf\xbf":1,"\xf0\x9f\x98\x80":2}'),
            ({1: 0, 1.5: 1, True: 2, None: 3, -0.0: 4, math.nan: 5, 1e16: 6, -2**63: 7}, NSK,
             b'{"1":2,"1.5":1,"null":3,"-0.0":4,"null":5,"1e+16":6,"-9223372036854775808":7}'),
-           ({"b": 0, 2: 1, "10": 2}, NSK | SORT, b'{"10":2,"2":1,"b":0}')]
+           ({"b": 0, 2: 1, "10": 2}, NSK | SORT, b'{"10":2,"2":1,"b":0}'),
+           ({False: 0, True: 1, None: 2}, NSK, b'{"false":0,"true":1,"null":2}')]
 
 
 @pytest.mark.parametrize("value,option,raw", ENCODES)
