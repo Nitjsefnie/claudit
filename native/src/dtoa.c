@@ -1,23 +1,29 @@
-/* Shortest round-trip float text (Raffaello Giulietti's Schubfach, after
-   Alexander Bolz's C++ rendering), laid out as orjson 3.13.0 writes it. */
+/* Shortest round-trip float text, laid out as orjson 3.13.0 writes it.
+
+   The digits come from the scaling step of Victor Zverovich's Zmij
+   (https://github.com/vitaut/zmij), which orjson's printer also runs:
+   one 64x128-bit multiplication by 10^(-k-1) yields the shorter candidate
+   and the fraction its extra digit is read from.
+   Copyright (c) 2025 - present, Victor Zverovich. Used under the MIT
+   license: the above copyright notice and this permission notice shall be
+   included in all copies or substantial portions of the Software. */
 #include "cj.h"
-#if defined(_MSC_VER) && !defined(__clang__)
-#include <intrin.h>
+#include "simd.h"
+#if !defined(CJ_DTOA_SSE2) && (defined(__x86_64__) || defined(_M_X64))
+#define CJ_DTOA_SSE2 1
 #endif
 
 typedef struct {
     uint64_t hi, lo;
 } u128;
 
-#define KMIN (-292)
-#define KMAX 326
-/* g[k - KMIN] = ceil(10^k / 2^e) with e = floor(log2(10^k)) + 1 - 128, so
-   2^127 <= g < 2^128; built exactly with Python ints at import. */
+#define KMIN (-293)
+#define KMAX 324
+/* pow10_table[k - KMIN] = floor(10^k * 2^(127 - floor(log2(10^k)))), so
+   2^127 <= entry < 2^128; built exactly with Python ints at import. */
 static u128 pow10_table[KMAX - KMIN + 1];
 
 static int floor_log2_pow10(int e) { return (e * 1741647) >> 19; }
-static int floor_log10_pow2(int e) { return (e * 315653) >> 20; }
-static int floor_log10_three_quarters_pow2(int e) { return (e * 315653 - 131237) >> 20; }
 
 int cj_dtoa_init(void)
 {
@@ -30,32 +36,26 @@ int cj_dtoa_init(void)
     if (mask == NULL)
         goto done;
     for (k = KMIN; k <= KMAX; k++) {
-        int e = floor_log2_pow10(k) + 1 - 128;
-        PyObject *exp = PyLong_FromLong(k < 0 ? -k : k), *p = NULL, *shift = NULL, *num = NULL,
-                 *den = NULL, *neg = NULL, *q = NULL, *val = NULL, *hi = NULL, *lo = NULL;
+        int s = 127 - floor_log2_pow10(k);
+        PyObject *exp = PyLong_FromLong(k < 0 ? -k : k), *p = NULL, *shift = NULL, *val = NULL,
+                 *num = NULL, *hi = NULL, *lo = NULL;
         int ok = 0;
         if (exp != NULL && (p = PyNumber_Power(ten, exp, Py_None)) != NULL
-            && (shift = PyLong_FromLong(e < 0 ? -e : e)) != NULL) {
-            if (k >= 0) {
-                num = e < 0 ? PyNumber_Lshift(p, shift) : Py_NewRef(p);
-                den = e < 0 ? Py_NewRef(one) : PyNumber_Lshift(one, shift);
-            }
-            else {
-                num = PyNumber_Lshift(one, shift);
-                den = Py_NewRef(p);
-            }
-            /* ceil(num / den) as -((-num) // den) */
-            if (num != NULL && den != NULL && (neg = PyNumber_Negative(num)) != NULL
-                && (q = PyNumber_FloorDivide(neg, den)) != NULL && (val = PyNumber_Negative(q)) != NULL
-                && (hi = PyNumber_Rshift(val, sixty_four)) != NULL && (lo = PyNumber_And(val, mask)) != NULL) {
+            && (shift = PyLong_FromLong(s < 0 ? -s : s)) != NULL) {
+            if (k >= 0)
+                val = s < 0 ? PyNumber_Rshift(p, shift) : PyNumber_Lshift(p, shift);
+            else if ((num = PyNumber_Lshift(one, shift)) != NULL)
+                val = PyNumber_FloorDivide(num, p);
+            if (val != NULL && (hi = PyNumber_Rshift(val, sixty_four)) != NULL
+                && (lo = PyNumber_And(val, mask)) != NULL) {
                 u128 *g = &pow10_table[k - KMIN];
                 g->hi = PyLong_AsUnsignedLongLong(hi);
                 g->lo = PyLong_AsUnsignedLongLong(lo);
                 ok = !PyErr_Occurred() && (g->hi >> 63) == 1;
             }
         }
-        Py_XDECREF(exp); Py_XDECREF(p); Py_XDECREF(shift); Py_XDECREF(num); Py_XDECREF(den);
-        Py_XDECREF(neg); Py_XDECREF(q); Py_XDECREF(val); Py_XDECREF(hi); Py_XDECREF(lo);
+        Py_XDECREF(exp); Py_XDECREF(p); Py_XDECREF(shift); Py_XDECREF(val);
+        Py_XDECREF(num); Py_XDECREF(hi); Py_XDECREF(lo);
         if (!ok) {
             if (!PyErr_Occurred())
                 PyErr_SetString(PyExc_RuntimeError, "claudit_json: power-of-ten table out of range");
@@ -89,162 +89,199 @@ static u128 mul64(uint64_t a, uint64_t b)
     return r;
 }
 
-static uint64_t round_to_odd(u128 g, uint64_t cp)
+/* (x * 10 + c) >> 64 */
+static int times10_hi(uint64_t x, uint64_t c)
 {
-    u128 x = mul64(g.lo, cp), y = mul64(g.hi, cp);
-    uint64_t lo = y.lo + x.hi, hi = y.hi + (lo < y.lo);
-    return hi | (lo > 1);
+    u128 p = mul64(x, 10);
+    return (int)(p.hi + (p.lo + c < p.lo));
 }
 
-/* The shortest decimal digits * 10^exp10 that reads back as the finite,
-   positive double whose bits are given; ties go to the even neighbour. */
-static void shortest(uint64_t bits, uint64_t *digits, int *exp10)
+/* sig (15 or 16 digits) * 10^(exp + 1), then the 17th digit when
+   has_last: the shortest correctly rounded decimal of bin_sig * 2^bin_exp. */
+typedef struct {
+    uint64_t sig;
+    int exp, last, has_last;
+} decimal;
+
+static decimal to_decimal(uint64_t bin_sig, int bin_exp, int regular)
 {
-    uint64_t ieee_m = bits & ((((uint64_t)1) << 52) - 1), c, cbl, cb, cbr, vbl, vb, vbr, lower, upper, s;
-    int ieee_e = (int)((bits >> 52) & 0x7ff), q, k, h, is_even, lower_closer, u_in, w_in;
-    if (ieee_e != 0) {
-        c = ieee_m | (((uint64_t)1) << 52);
-        q = ieee_e - 1075;
+    decimal r;
+    int dec_exp = (bin_exp * 315653 - (regular ? 0 : 131072)) >> 20;
+    int shift = bin_exp + ((-(dec_exp + 1) * 217707) >> 16) + 1 + 6;
+    u128 pow10 = pow10_table[-dec_exp - 1 - KMIN];
+    uint64_t y = bin_sig << shift;
+    u128 p = mul64(pow10.hi, y);
+    uint64_t lo = p.lo + mul64(pow10.lo, y).hi, hi = p.hi + (lo < p.lo);
+    uint64_t fractional = (hi << 58) | (lo >> 6), half_ulp = pow10.hi >> (7 - shift);
+    int round_up, round_down;
+    r.sig = hi >> 6;
+    r.exp = dec_exp;
+    if (!regular) {
+        int low;
+        round_up = half_ulp > ~(uint64_t)0 - fractional;
+        round_down = (half_ulp >> 1) > fractional;
+        r.last = times10_hi(fractional, (((uint64_t)1) << 63) - 1);
+        low = times10_hi(fractional - (half_ulp >> 1), ~(uint64_t)0);
+        if (r.last < low)
+            r.last = low;
     }
     else {
-        c = ieee_m;
-        q = 1 - 1075;
+        half_ulp += 1 - (bin_sig & 1);
+        round_up = fractional + half_ulp < fractional;
+        round_down = half_ulp > fractional;
+        /* the bias covers the fraction's truncated low bits */
+        r.last = fractional == ((uint64_t)1) << 62 ? 2 : times10_hi(fractional, (((uint64_t)1) << 63) + 6);
     }
-    is_even = (c % 2) == 0;
-    lower_closer = ieee_m == 0 && ieee_e > 1;
-    cbl = 4 * c - 2 + (uint64_t)lower_closer;
-    cb = 4 * c;
-    cbr = 4 * c + 2;
-    k = lower_closer ? floor_log10_three_quarters_pow2(q) : floor_log10_pow2(q);
-    h = q + floor_log2_pow10(-k) + 1;
-    {
-        u128 g = pow10_table[-k - KMIN];
-        vbl = round_to_odd(g, cbl << h);
-        vb = round_to_odd(g, cb << h);
-        vbr = round_to_odd(g, cbr << h);
-    }
-    lower = vbl + (uint64_t)!is_even;
-    upper = vbr - (uint64_t)!is_even;
-    s = vb / 4;
-    if (s >= 10) {
-        uint64_t sp = s / 10;
-        int up_in = lower <= 40 * sp, wp_in = 40 * sp + 40 <= upper;
-        if (up_in != wp_in) {
-            *digits = sp + (uint64_t)wp_in;
-            *exp10 = k + 1;
-            return;
-        }
-    }
-    u_in = lower <= 4 * s;
-    w_in = 4 * s + 4 <= upper;
-    if (u_in != w_in) {
-        *digits = s + (uint64_t)w_in;
-        *exp10 = k;
-        return;
-    }
-    *digits = s + (uint64_t)(vb > 4 * s + 2 || (vb == 4 * s + 2 && (s & 1) != 0));
-    *exp10 = k;
+    r.sig += (uint64_t)round_up;
+    r.has_last = !(round_up || round_down);
+    return r;
 }
 
-/* v (below 10^8) as exactly 8 ASCII digits at p, computed in one 64-bit
-   word (lanes: 4+4 digits, then 2-digit pairs, then digits) and stored
-   whole, so no byte-sized store is read back by a wider load. */
-static void eight_digits(char *p, uint32_t v)
+/* The digits of hi and lo (each below 10^8) as 16 bytes, one digit a
+   byte, first digit lowest: w0 holds hi's, w1 lo's. Returns how many lead
+   up to the last nonzero one (hi is never 0). Both halves split into
+   4-digit groups, then pairs, then digits. */
+#if CJ_DTOA_SSE2
+static int bcd16(uint64_t hi, uint64_t lo, uint64_t *w0, uint64_t *w1)
 {
-    uint64_t abcdefgh = (uint64_t)(v / 10000) | ((uint64_t)(v % 10000) << 32);
+    __m128i x = _mm_set_epi64x((long long)hi, (long long)lo), q, y, d100, z, bcd;
+    int mask;
+    /* (v / 10000) << 32 | v % 10000 in each 64-bit lane, then lanes reversed */
+    q = _mm_srli_epi64(_mm_mul_epu32(x, _mm_set1_epi64x(109951163)), 40);
+    y = _mm_add_epi64(x, _mm_mul_epu32(q, _mm_set1_epi64x(4294957296ll)));
+    y = _mm_shuffle_epi32(y, _MM_SHUFFLE(0, 1, 2, 3));
+    d100 = _mm_srli_epi16(_mm_mulhi_epu16(y, _mm_set1_epi32(5243)), 3);
+    z = _mm_or_si128(_mm_slli_epi32(_mm_sub_epi16(y, _mm_mullo_epi16(d100, _mm_set1_epi32(100))), 16), d100);
+    bcd = _mm_sub_epi16(_mm_slli_epi16(z, 8),
+                        _mm_mullo_epi16(_mm_set1_epi16(2559), _mm_mulhi_epu16(z, _mm_set1_epi16(6554))));
+    mask = _mm_movemask_epi8(_mm_cmpgt_epi8(bcd, _mm_setzero_si128()));
+    *w0 = (uint64_t)_mm_cvtsi128_si64(bcd);
+    *w1 = (uint64_t)_mm_cvtsi128_si64(_mm_unpackhi_epi64(bcd, bcd));
+    return 64 - cj_clz64((uint64_t)mask);
+}
+#else
+static uint64_t bcd8(uint64_t v)
+{
+    uint64_t abcdefgh = (v / 10000) | ((v % 10000) << 32);
     uint64_t ab_cd = ((abcdefgh * 10486) >> 20) & 0x0000007F0000007Full;
     uint64_t pairs = ab_cd | ((abcdefgh - ab_cd * 100) << 16);
     uint64_t tens = ((pairs * 103) >> 10) & 0x000F000F000F000Full;
-    uint64_t digits = tens | ((pairs - tens * 10) << 8);
-    digits |= 0x3030303030303030ull;
-#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || defined(_MSC_VER)
-    memcpy(p, &digits, 8);  /* first digit in the low byte */
-#else
-    {
-        int i;
-        for (i = 0; i < 8; i++)
-            p[i] = (char)(digits >> (8 * i));
-    }
-#endif
+    return tens | ((pairs - tens * 10) << 8);
 }
 
-/* Decimal digits in v, 1 <= v < 10^17. */
-static const uint64_t pow10_u64[18] = {
-    1ull, 10ull, 100ull, 1000ull, 10000ull, 100000ull, 1000000ull, 10000000ull, 100000000ull,
-    1000000000ull, 10000000000ull, 100000000000ull, 1000000000000ull, 10000000000000ull,
-    100000000000000ull, 1000000000000000ull, 10000000000000000ull, 100000000000000000ull};
-
-static int decimal_length(uint64_t v)
+static int bcd16(uint64_t hi, uint64_t lo, uint64_t *w0, uint64_t *w1)
 {
-    int bits;
-#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_X64) || defined(_M_ARM64))
-    unsigned long i;
-    _BitScanReverse64(&i, v);
-    bits = (int)i + 1;
-#elif defined(__GNUC__) || defined(__clang__)
-    bits = 64 - __builtin_clzll(v);
-#else
-    for (bits = 0; (v >> bits) != 0 && bits < 64; bits++)
-        ;
-#endif
-    bits = (bits * 1233) >> 12;
-    return bits + (v >= pow10_u64[bits]);
+    *w0 = bcd8(hi);
+    *w1 = bcd8(lo);
+    return *w1 ? 16 - cj_clz64(*w1) / 8 : 8 - cj_clz64(*w0) / 8;
 }
+#endif
+
+/* w's bytes at p, its low byte first. */
+static void store8(char *p, uint64_t w)
+{
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || defined(_MSC_VER)
+    memcpy(p, &w, 8);
+#else
+    int i;
+    for (i = 0; i < 8; i++)
+        p[i] = (char)(w >> (8 * i));
+#endif
+}
+
+#define ZEROS 0x3030303030303030ull
 
 /* orjson's float text for finite v into out (room for 40): fixed notation
    for decimal exponents -5..15 with ".0" on integral values, otherwise
-   d[.ddd]e+x / d[.ddd]e-x. Returns the length. Copies move a fixed 17
-   bytes (the most digits there are) and the length keeps what counts. */
+   d[.ddd]e+x / d[.ddd]e-x. Returns the length. The up to 17 digits stay in
+   registers (w0, w1, last) and are stored whole, '0'-padded, at the place
+   each layout needs them; nothing written is read back. */
 int cj_float_text(double v, char *out)
 {
-    uint64_t bits, digits, rest;
-    char buf[40], *d;
-    int exp10, nd, e, n = 0;
+    uint64_t bits, mant, w0, w1, last;
+    int raw_exp, n, e, nd, start;
+    decimal d;
+    char *p;
     memcpy(&bits, &v, 8);
-    if (bits >> 63)
-        out[n++] = '-';
+    out[0] = '-';
+    n = (int)(bits >> 63);
     bits &= ~(((uint64_t)1) << 63);
     if (bits == 0) {
         memcpy(out + n, "0.0", 3);
         return n + 3;
     }
-    shortest(bits, &digits, &exp10);
-    while (digits % 10 == 0) {
-        digits /= 10;
-        exp10++;
+    mant = bits & ((((uint64_t)1) << 52) - 1);
+    raw_exp = (int)(bits >> 52);
+    if (raw_exp == 0) {
+        /* subnormal: renormalise the digits to 16 or 17 places */
+        uint64_t s;
+        d = to_decimal(mant, 1 - 1075, 1);
+        s = d.sig * 10 + (uint64_t)(d.has_last ? d.last : 0);
+        while (s < 1000000000000000ull) {
+            s *= 10;
+            d.exp--;
+        }
+        d.sig = s / 10;
+        d.last = (int)(s % 10);
+        d.has_last = d.last != 0;
     }
-    nd = decimal_length(digits);
-    /* All 17 digit places (leading zeros included, then '0' padding for an
-       integral value's zeros): one, then two independent runs of eight. */
-    memset(buf + 17, '0', sizeof(buf) - 17);
-    buf[0] = (char)('0' + digits / 10000000000000000ull);
-    rest = digits % 10000000000000000ull;
-    eight_digits(buf + 1, (uint32_t)(rest / 100000000));
-    eight_digits(buf + 9, (uint32_t)(rest % 100000000));
-    d = buf + 17 - nd;
-    e = nd - 1 + exp10;
+    else
+        d = to_decimal(mant | (((uint64_t)1) << 52), raw_exp - 1075, mant != 0);
+    start = d.sig < 1000000000000000ull;  /* 15 digits: a leading '0' to drop */
+    e = d.exp + 16 - start;
+    nd = bcd16(d.sig / 100000000, d.sig % 100000000, &w0, &w1);
+    nd = (d.has_last ? 17 : nd) - start;
+    w0 |= ZEROS;
+    w1 |= ZEROS;
+    last = d.has_last ? (uint64_t)('0' + d.last) : '0';
+    if (start) {
+        w0 = (w0 >> 8) | (w1 << 56);
+        w1 = (w1 >> 8) | (last << 56);
+        last = '0';
+    }
+    p = out + n;
     if (e >= -5 && e < 16) {
-        if (exp10 >= 0) {
-            /* integral: the digits, exp10 zeros (buf is '0'-filled), ".0" */
-            memcpy(out + n, d, 17);
-            n += e + 1;
-            out[n] = '.';
-            out[n + 1] = '0';
-            return n + 2;
+        int j = e + 1;
+        if (e >= nd - 1) {
+            /* integral: the digits, '0' padding to e + 1 places, ".0" */
+            store8(p, w0);
+            store8(p + 8, w1);
+            p[j] = '.';
+            p[j + 1] = '0';
+            return n + j + 2;
         }
         if (e >= 0) {
-            memcpy(out + n, d, 17);
-            out[n + e + 1] = '.';
-            memcpy(out + n + e + 2, d + e + 1, 17);
+            /* j integral digits, '.', the rest moved up one place */
+            store8(p, w0);
+            store8(p + 8, w1);
+            if (j < 8) {
+                store8(p + j + 1, (w0 >> (8 * j)) | (w1 << (64 - 8 * j)));
+                store8(p + j + 9, (w1 >> (8 * j)) | (last << (64 - 8 * j)));
+            }
+            else if (j == 8) {
+                store8(p + 9, w1);
+                p[17] = (char)last;
+            }
+            else if (j < 16)
+                store8(p + j + 1, (w1 >> (8 * (j - 8))) | (last << (64 - 8 * (j - 8))));
+            else
+                p[17] = (char)last;
+            p[j] = '.';
             return n + nd + 1;
         }
-        memcpy(out + n, "0.00000", 7);
-        memcpy(out + n + 1 - e, d, 17);
+        /* "0." and -e - 1 zeros, then the digits */
+        store8(p, 0x3030303030302e30ull);
+        p += 1 - e;
+        store8(p, w0);
+        store8(p + 8, w1);
+        p[16] = (char)last;
         return n + 1 - e + nd;
     }
-    out[n] = d[0];
-    out[n + 1] = '.';
-    memcpy(out + n + 2, d + 1, 16);
+    store8(p + 1, w0);
+    store8(p + 9, w1);
+    p[17] = (char)last;
+    p[0] = (char)w0;
+    p[1] = '.';
     n += nd > 1 ? nd + 1 : 1;
     out[n++] = 'e';
     out[n++] = e < 0 ? '-' : '+';
