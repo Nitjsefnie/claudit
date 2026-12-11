@@ -26,8 +26,7 @@ def test_live_model_resolves_exact_with_all_five_fields(model):
     assert pricing.resolve(model).kind == "exact"
 
 
-def test_fable_5_suffixes_fold_to_its_own_row(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_fable_5_suffixes_fold_to_its_own_row(monkeypatch: pytest.MonkeyPatch) -> None:
     key = "claude-acme-fable-5"
     rates = dict(zip(pricing.RATE_FIELDS, (1, 2, 3, 4, 5)))
     monkeypatch.setattr(pricing, "MODEL_RATES", {key: rates})
@@ -58,8 +57,7 @@ def test_live_versioned_model_resolves_exact_to_its_own_row(model):
     ("claude-acme-opus-4", "claude-acme-opus-4-8", "claude-acme-opus-4-8", 1),
     ("claude-acme-opus-4", "claude-acme-opus-4-7", "claude-acme-opus-4-7", 1),
 ])
-def test_synthetic_versioned_rows_resolve_separately(
-        monkeypatch, base, version, probe, first_rate):
+def test_synthetic_versioned_rows_resolve_separately(monkeypatch, base, version, probe, first_rate):
     rows = {
         base: dict(zip(pricing.RATE_FIELDS, range(first_rate, first_rate + 5))),
         version: dict(zip(pricing.RATE_FIELDS, range(first_rate + 5, first_rate + 10))),
@@ -104,8 +102,7 @@ def test_compute_cost_prices_fresh_at_the_fresh_rate():
     assert cost == pytest.approx(fresh / 1_000_000, rel=1e-12)
 
 
-def test_compute_cost_applies_grouped_adjustments(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_compute_cost_applies_grouped_adjustments(monkeypatch: pytest.MonkeyPatch) -> None:
     model = "acme/adjustments-9"
     rates: dict[str, float] = dict.fromkeys(pricing.RATE_FIELDS, 0.0)
     rates.update({"fresh": 1.0, "output": 2.0, "web_search": 0.25})
@@ -125,8 +122,7 @@ def test_compute_cost_applies_grouped_adjustments(
     assert cost == pytest.approx(8.5)
 
 
-def test_unsplit_cache_charges_at_1h_rate(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unsplit_cache_charges_at_1h_rate(monkeypatch: pytest.MonkeyPatch) -> None:
     """A cache write with no declared TTL is priced as the 1h tier.
 
     Measured over the corpus: main sessions write 98.7% of their cache at
@@ -185,8 +181,7 @@ def test_rate_epochs_match_the_dated_windows():
     (datetime(2026, 8, 31, 23, 59, 59, tzinfo=UTC), "before"),
     (datetime(2026, 9, 1, tzinfo=UTC), "after"),
 ])
-def test_dated_window_boundary_is_exclusive_at_the_cutover(
-        synthetic_dated_rate, ts, expected):
+def test_dated_window_boundary_is_exclusive_at_the_cutover(synthetic_dated_rate, ts, expected):
     w = synthetic_dated_rate
     assert pricing.rate_for(w.model, ts=ts) == getattr(w, expected)
 
@@ -197,15 +192,13 @@ def test_omitting_ts_yields_list_price_never_the_discount(synthetic_dated_rate):
 
 
 def test_dated_window_does_not_leak_to_other_models(synthetic_dated_rate):
-    assert synthetic_dated_rate.model not in ("claude-opus-4-8", "claude-fable-5",
-                                              "claude-haiku-4-5")
+    assert synthetic_dated_rate.model not in ("claude-opus-4-8", "claude-fable-5", "claude-haiku-4-5")
     for m in ("claude-opus-4-8", "claude-fable-5", "claude-haiku-4-5"):
         # The expectation is computed by the same algorithm over the same
         # tables at the same instant (SV-TEST-DATA): m prices from m's OWN
         # row alone — the fixture's window prices its model, never these —
         # which holds whatever the rows' appended history looks like.
-        for ts in (datetime(2026, 7, 21, tzinfo=UTC),
-                   datetime(2026, 9, 1, tzinfo=UTC), None):
+        for ts in (datetime(2026, 7, 21, tzinfo=UTC), datetime(2026, 9, 1, tzinfo=UTC), None):
             expected = pricing._in_window(pricing._key_windows(m), ts,  # pylint: disable=protected-access
                                           pricing._list_rates(m))  # pylint: disable=protected-access
             assert pricing.rate_for(m, ts=ts) == expected
