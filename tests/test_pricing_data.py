@@ -33,12 +33,9 @@ PARSER_USAGE_JS = ROOT / "src" / "parser-usage.js"
 PARSER_JS = ROOT / "src" / "parser.js"
 PRICING_PY = ROOT / "backend" / "pricing.py"
 RATE_FIELDS = ("fresh", "create_5m", "create_1h", "read", "output")
-JS_FIELDS = {"fresh": "fresh", "c5": "create_5m", "c1h": "create_1h",
-             "read": "read", "out": "output"}
+JS_FIELDS = {"fresh": "fresh", "c5": "create_5m", "c1h": "create_1h", "read": "read", "out": "output"}
 
-needs_node = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available"
-)
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
 
 def _pricing_json() -> Path:
@@ -82,9 +79,7 @@ def _bare_forms(doc: dict) -> dict[str, str]:
                 return key[len(prefix) + 1:]
         return key
 
-    return {key: bare(key)
-            for key, entry in (doc.get("openrouter") or {}).get("models", {}).items()
-            if entry.get("vendor_host")}
+    return {key: bare(key) for key, entry in (doc.get("openrouter") or {}).get("models", {}).items() if entry.get("vendor_host")}
 
 
 def _histories(doc: dict):
@@ -105,14 +100,12 @@ def _histories(doc: dict):
 
 def _latest_document_stamp(doc: dict) -> datetime:
     """Latest rate or fetch stamp, so synthetic rows follow the whole file."""
-    stamps = [_at(entry["from"]) for _, _, history in _histories(doc)
-              for entry in history if entry["from"]]
+    stamps = [_at(entry["from"]) for _, _, history in _histories(doc) for entry in history if entry["from"]]
     stamps.append(_at(doc["provider_rates_fetched"]))
     return max(stamps, default=datetime.min.replace(tzinfo=timezone.utc))
 
 
-def _in_force(model: str, history: list[dict], stamp: str | None,
-              provider: str | None = None) -> dict:
+def _in_force(model: str, history: list[dict], stamp: str | None, provider: str | None = None) -> dict:
     """Rates at `stamp`; only a request through a host takes its schedule."""
     if pricing._is_free(model, pricing._normalise(model)):  # pylint: disable=protected-access
         return dict(pricing.FREE_RATES)
@@ -126,9 +119,7 @@ def _in_force(model: str, history: list[dict], stamp: str | None,
         day, hhmm = utc.strftime("%A").lower(), utc.hour * 100 + utc.minute
         for window in current.get("schedule", []):
             start, end = window.get("start"), window.get("end")
-            if day in window.get("days", [day]) and (
-                    start is None or (start <= hhmm < end if start < end
-                                      else hhmm >= start or hhmm < end)):
+            if day in window.get("days", [day]) and (start is None or (start <= hhmm < end if start < end else hhmm >= start or hhmm < end)):
                 return {**_rates(current), **window["rates"]}
     return _rates(current)
 
@@ -191,9 +182,7 @@ def test_the_file_has_every_cutover_the_backend_prices_by():
     for _, _, history in _histories(doc):
         previous = None
         for entry in history:
-            state = (tuple(entry.get(field, entry["fresh"])
-                           for field in RATE_FIELDS),
-                     entry.get("web_search", 0), entry.get("schedule"))
+            state = (tuple(entry.get(field, entry["fresh"]) for field in RATE_FIELDS), entry.get("web_search", 0), entry.get("schedule"))
             if entry["from"]:
                 cutovers = (context_only_cutovers if state == previous
                             else priced_cutovers)

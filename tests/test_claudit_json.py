@@ -1,8 +1,8 @@
 """claudit_json: orjson 3.13.0's reject set, value types and output bytes.
 
 Every loads and dumps expectation below was measured from orjson 3.13.0, the
-codec this module replaces (kept as literals, so the suite needs no orjson); the Decoder test
-pins claudit_json's own shape contract."""
+codec this module replaces (kept as literals, so the suite needs no orjson), or is stdlib json's
+where it agrees with orjson on every value given; the Decoder test pins claudit_json's own shape contract."""
 from __future__ import annotations
 
 import ctypes
@@ -176,6 +176,17 @@ LANE_DIGESTS = [("\u4e2d" + lanes('\u00e9\u2192\x80\ua000"\\\x01\x1f'), "a855f0e
 @pytest.mark.parametrize("value,digest", LANE_DIGESTS)
 def test_dumps_matches_orjson_in_every_block_lane(value, digest):
     assert hashlib.sha256(dumps(value)).hexdigest() == digest
+
+
+# each stop at every byte of every length to 80; wide strings that fill their reservation, end a chunk on a stop or are all non-ASCII
+STRS = ["a" * i + c + "a" * (n - 1 - i) for n in range(1, 81) for i in range(n) for c in '"\\\x01\x1f\u00e9'] + [
+    "", "\u4e2d" + "\x01" * 1007, "\U0001f600" + "\x1f" * 1007, "\u4e2d" + "a" * 4094 + '"' + "a" * 20, "\u00e9" * 40, "\u4e2d" * 40]
+
+
+def test_dumps_matches_stdlib_json_on_strings_and_keys():  # json writes orjson's bytes for these values
+    for s in STRS:
+        for v, sort in ((s, 0), ([s, s], 0), ({"b": s, s: s}, 0), ({"b": s, s: s, "\u00e9" * 9: 0, "\u00e9" * 40: 1}, SORT)):
+            assert dumps(v, option=sort) == json.dumps(v, ensure_ascii=False, separators=(",", ":"), sort_keys=sort > 0).encode(), (s, sort)
 
 
 # after an escape, a stop in every lane, non-ASCII bytes before stops and filling blocks, and strings past the scratch buffer
