@@ -16,7 +16,7 @@ from datetime import datetime
 from operator import sub
 from typing import TYPE_CHECKING
 
-from orjson import JSONDecodeError, loads
+from claudit_json import JSONDecodeError, loads
 
 from backend import pricing
 from backend.codex_fork import head_scan, mark_replay

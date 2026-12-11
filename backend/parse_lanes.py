@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Callable, Literal
 
-from orjson import JSONDecodeError, loads
+from claudit_json import JSONDecodeError, loads
 
 from backend import parse_codex, parse_kimi, parse_collection
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy

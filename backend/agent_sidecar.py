@@ -4,7 +4,7 @@ Owns role, teammate marking and teammate_name for the ingest-time dispatch join.
 """
 from __future__ import annotations
 
-from orjson import JSONDecodeError, loads
+from claudit_json import JSONDecodeError, loads
 
 from backend import key_layout
 from backend.agent_types import canonical_agent_type

@@ -7,7 +7,7 @@ head_scan then mark_replay; src/parser-codex.js mirrors it (SV-PARSER-SPEC).
 """
 from __future__ import annotations
 
-from orjson import JSONDecodeError, loads
+from claudit_json import JSONDecodeError, loads
 
 from backend.json_shape import as_dict
 from backend.parse_common import _nonempty_str

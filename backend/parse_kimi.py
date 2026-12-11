@@ -10,7 +10,7 @@ from __future__ import annotations
 from bisect import bisect_right
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
-from orjson import JSONDecodeError, loads
+from claudit_json import JSONDecodeError, loads
 
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.kimi_tool_rows import (  # pylint: disable=unused-import

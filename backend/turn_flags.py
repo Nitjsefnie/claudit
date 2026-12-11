@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import hashlib
 
-from orjson import OPT_SORT_KEYS, dumps
+from claudit_json import OPT_SORT_KEYS, dumps
 
 from backend.constants import INTERRUPT_MARKER
 from backend.prompt_gate import _is_prompt_text
