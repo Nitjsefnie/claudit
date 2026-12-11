@@ -44,7 +44,7 @@ services:
       retries: 10
       start_period: 60s
     ports:
-      - "${POSTGRES_HOST_PORT:-5432}:5432"
+      - "${CLAUDIT_POSTGRES_HOST_PORT-${POSTGRES_HOST_PORT:-5432}}:5432"
 
   app:
     build: .
