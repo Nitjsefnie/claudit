@@ -92,7 +92,7 @@ def test_cached_base_image_is_the_dockerfiles_from_reference():
     froms = [line.split()[1:] for line in
              (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines()
              if line.startswith("FROM ")]
-    assert len(froms) == 1 and len(froms[0]) == 1
+    assert len({words[0] for words in froms}) == 1  # every stage starts from the one cached base
     steps = _steps()
     cached = next(step for step in steps if step.get("uses") == CACHED)["with"]
     producer_ids = {producer for producer, _ in output_references(cached["ref"], steps)}
@@ -121,18 +121,18 @@ def test_cached_base_image_is_the_dockerfiles_from_reference():
     assert cached["archive"] != postgres["archive"]
 
 
-def test_base_guard_rejects_a_dockerfile_that_names_another_base():
+@pytest.mark.skipif(os.name == "nt", reason="the step runs under ubuntu-latest's bash")
+@pytest.mark.parametrize("dockerfile, passes", [
+    ("FROM {0}\n", True), ("FROM {0} AS build\nRUN true\nFROM {0}\n", True), ("FROM {0}-other\n", False),
+    ("FROM {0} AS build\nFROM other/python:3\n", False), ("FROM other/python:3 AS build\nFROM {0}\n", False),
+    ("RUN true\n", False)])
+def test_base_guard_rejects_a_dockerfile_that_names_another_base(tmp_path, dockerfile, passes):
     base = next(step for step in _steps() if step.get("id") == "base")
-    guard = (
-        "if [ \"$(grep -c '^FROM ' Dockerfile)\" != 1 ] || "
-        "! grep -Fxq \"FROM $CLAUDIT_BASE_IMAGE\" Dockerfile; then\n"
-        "  echo \"::error::Dockerfile's FROM is not $CLAUDIT_BASE_IMAGE; "
-        "update docker-smoke.yml with it\"\n"
-        "  exit 1\n"
-        "fi\n")
-    assert guard in base["run"]
+    (tmp_path / "Dockerfile").write_text(dockerfile.format(base["env"]["CLAUDIT_BASE_IMAGE"]), encoding="utf-8")
+    env = {**os.environ, **base["env"], "GITHUB_OUTPUT": str(tmp_path / "out"), "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64"}
+    run = subprocess.run(["bash", "-c", base["run"]], cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
     # Failing after the outputs were written would still cache the base.
-    assert base["run"].index(guard) < base["run"].index("GITHUB_OUTPUT")
+    assert (run.returncode == 0, (tmp_path / "out").exists()) == (passes, passes), run.stderr
 
 
 def _acquire_run() -> str:
