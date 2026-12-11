@@ -408,10 +408,14 @@ def test_coverage_value_bounds():
 
 def _published(raw, doc, tmp_path):
     """raw is what write() publishes for doc, or what test-ratchet's report
-    writes: json.dumps(indent=2) in the file's own key order."""
+    writes: the same with coverage languages and record keys in raw's order."""
     target = tmp_path / "canonical.json"
     thresholds.write(target, doc)
-    return raw in (target.read_bytes(), (json.dumps(json.loads(raw), indent=2) + "\n").encode())
+    report = json.loads(target.read_bytes())
+    order = json.loads(raw).get("coverage", {})
+    report["coverage"] = {language: {key: report["coverage"][language][key] for key in record}
+                          for language, record in order.items()}
+    return raw in (target.read_bytes(), (json.dumps(report, indent=2) + "\n").encode())
 
 
 def test_committed_document_bytes_are_canonical(tmp_path, committed_thresholds_document):
@@ -435,6 +439,8 @@ def test_c_record_as_test_ratchet_seeds_it(tmp_path):
     assert seeded["coverage"]["c"]["cell"] == "ubuntu-latest-3.15.2"
     assert _published(raw, seeded, tmp_path)
     assert not _published(raw.replace(b"\n  ", b"\n "), seeded, tmp_path)
+    reordered = (json.dumps(dict(reversed(payload.items())), indent=2) + "\n").encode()
+    assert not _published(reordered, seeded, tmp_path)
     thresholds.write(tmp_path / "doc.json", seeded)
     assert thresholds.load(tmp_path / "doc.json") == seeded
 
