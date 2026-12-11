@@ -152,8 +152,8 @@
     11288
   ],
   "backend/app.py": [
-    7314,
-    13686
+    7259,
+    13800
   ],
   "backend/auth.py": [
     2757,
@@ -408,8 +408,8 @@
     11903
   ],
   "backend/parse_codex_churn.py": [
-    1079,
-    2060
+    1066,
+    2047
   ],
   "backend/parse_collection.py": [
     452,
