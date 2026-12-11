@@ -2,7 +2,9 @@
    above (no JSON document can start with it) is a recipe for a Python value (ints past 64 bits, any float bits, str
    of every storage kind with surrogates, bools, None, subclasses, nested
    lists, tuples and dicts with non-str keys): dumps under every option must
-   return bytes that decode, or raise TypeError. Any other input is decoded
+   return bytes that decode, or raise TypeError; a recipe whose shared
+   references write out past 100,000 containers and values is skipped, its
+   text being exponentially long. Any other input is decoded
    in each mode (loads on bytes, bytearray, memoryview and str;
    Decoder(False); a shaped Decoder), the modes must agree, and an accepted
    value must survive dumps under every option and decode back equal. Any
@@ -88,8 +90,16 @@ static const char harness[] =
     "            stack.append(d)\n"
     "        elif op == 11: stack.append(stack[-1] if stack else 0)\n"
     "    return stack\n"
+    "def expanded(v, seen):\n"
+    "    if not isinstance(v, (list, tuple, dict)):\n"
+    "        return 1\n"
+    "    if id(v) not in seen:\n"
+    "        seen[id(v)] = 1 + sum(expanded(x, seen) for x in (v.values() if isinstance(v, dict) else v))\n"
+    "    return seen[id(v)]\n"
     "def check_encode(data):\n"
     "    value = build(data)\n"
+    "    if expanded(value, {}) > 100000:\n"
+    "        return  # shared references written out: text exponentially long\n"
     "    for opt in OPTS:\n"
     "        try:\n"
     "            out = cj.dumps(value, option=opt)\n"
