@@ -1,5 +1,5 @@
-/* libFuzzer target for claudit_json. An input whose first byte is below 64
-   is a recipe for a Python value (ints past 64 bits, any float bits, str
+/* libFuzzer target for claudit_json. An input whose first byte is 0xF8 or
+   above (no JSON document can start with it) is a recipe for a Python value (ints past 64 bits, any float bits, str
    of every storage kind with surrogates, bools, None, subclasses, nested
    lists, tuples and dicts with non-str keys): dumps under every option must
    return bytes that decode, or raise TypeError. Any other input is decoded
@@ -98,7 +98,7 @@ static const char harness[] =
     "        assert out == cj.dumps(value, option=opt), 'dumps is not deterministic'\n"
     "        cj.loads(out)\n"
     "def check(data):\n"
-    "    if data and data[0] < 64:\n"
+    "    if data and data[0] >= 0xF8:\n"
     "        return check_encode(data)\n"
     "    ok, v = run(cj.loads, data)\n"
     "    forms = [bytearray(data), memoryview(data)]\n"
