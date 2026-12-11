@@ -57,6 +57,7 @@ REJECTS = [
     ("unterminated at a block's end", b'"' + b"\xc3\xa9" * 8, b'"' + b"\xc3\xa9" * 8 + b'"', "\u00e9" * 8), ("sign at end", b"-", b"-0", 0),
     ("point at end", b"1.", b"1.0", 1.0), ("no fraction digit", b"1.x", b"1.5", 1.5), ("exponent at end", b"1e", b"1e0", 1.0),
     ("exponent sign at end", b"1e+", b"1e+0", 1.0), ("no exponent digit", b"1ex", b"1e5", 100000.0), ("exponent past 10^5", b"1E10000000", b"1E-10000000", 0.0),
+    ("exponent past 2^64", b"1e18446744073709551621", b"1e-18446744073709551621", 0.0),
     ("missing colon", b'{"a" 1}', b'{"a":1}', {"a": 1}), ("end after key", b'{"a"', b'{"a":0}', {"a": 0}), ("missing comma", b"[1 2]", b"[1,2]", [1, 2]),
     ("missing member comma", b'{"a":1 "b":2}', b'{"a":1,"b":2}', {"a": 1, "b": 2}), ("end in array", b"[1", b"[1]", [1]), ("end after [", b"[", b"[]", []),
     ("end after {", b"{", b"{}", {}), ("end before key", b'{"a":1,', b'{"a":1}', {"a": 1}), ("bad key escape", b'{"\\x":1}', b'{"\\/":1}', {"/": 1}),
@@ -90,7 +91,8 @@ ACCEPTS = [(b'"' + b"a" * 20 + b'"', "a" * 20, str), (b"-0", 0, int), (b"-0.0", 
            (b"2.5e-324", 5e-324, float), (b"1.7976931348623157e308", 1.7976931348623157e308, float),
            (b'"\\u0000\x7f"', "\x00\x7f", str), (b'{"a":1,"b":2,"a":3}', {"a": 3, "b": 2}, dict),
            (b'"\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9"', '"\\/\b\f\n\r\t\u00e9', str), (b"[true,false,null]", [True, False, None], list),
-           (b"1234567890123456789.5", 1.2345678901234568e18, float), (b"-10000000000000000000", -1e19, float)]
+           (b"1234567890123456789.5", 1.2345678901234568e18, float), (b"-10000000000000000000", -1e19, float),
+           (b"1.8446744073709551628345", 1.8446744073709551, float)]
 
 
 @pytest.mark.parametrize("raw,value,kind", ACCEPTS)
