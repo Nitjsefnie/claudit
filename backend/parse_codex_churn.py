@@ -48,9 +48,9 @@ def _codex_program_churn(src: str) -> tuple[int, int]:
     raw_decode reads them back exactly — escapes, embedded quotes and
     all — rather than a regex guessing where the literal ends.
 
-    stdlib json, not orjson, because only JSONDecoder.raw_decode can
-    start at an offset inside a larger document and report where the
-    value ended — orjson parses whole documents only.
+    stdlib json: only JSONDecoder.raw_decode can start at an offset
+    inside a larger document and report where the value ended;
+    claudit_json parses whole documents only.
 
     Backtick templates (3% of cmd values) are skipped: JS interpolation
     means the text is not the command, and a template is not JSON.

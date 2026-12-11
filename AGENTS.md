@@ -25,7 +25,8 @@ counts are readable off the command text (SV-BASH-CHURN).
 
 - Backend: Python 3.14+ (the deployed service runs CPython 3.15.1),
   FastAPI, Uvicorn, psycopg3 (pooled), APScheduler
-  (BackgroundScheduler, hourly ingest), orjson.
+  (BackgroundScheduler, hourly ingest), the repository's own C JSON
+  extension `claudit_json`.
 - Frontend: vendored React 18, in-browser Babel, vanilla JS/JSX; no webpack,
   vite or npm install. The root `package.json` is the **CI toolchain only**
   (eslint, eslint-plugin-react, AST coverage, globals; devDependencies,
@@ -115,7 +116,7 @@ Authoritative in CONTRIBUTING.md (House style): `from __future__ import
 annotations` and type hints; raw parameterised (`%s`) psycopg3 SQL, never
 interpolated, no ORM; ES2020-ish functional React with `window.` globals;
 `snake_case` / `camelCase` / singular SQL table names; style opinions off.
-Parsers skip malformed JSON lines silently (`orjson.JSONDecodeError` →
+Parsers skip malformed JSON lines silently (`claudit_json.JSONDecodeError` →
 `continue`); ingest catches broad exceptions, logs to `ingest_runs.error`,
 never crashes the scheduler.
 

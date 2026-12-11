@@ -11,14 +11,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from apscheduler.schedulers.background import BackgroundScheduler
+from claudit_json import OPT_NON_STR_KEYS, dumps
 from fastapi import FastAPI
-from fastapi.responses import ORJSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import (
     FileResponse,
     HTMLResponse,
+    JSONResponse,
     Response,
 )
 from starlette.datastructures import MutableHeaders
@@ -137,14 +138,18 @@ async def lifespan(fastapi_app: FastAPI):
     events.clear_loop()
 
 
+class _JSONBytesResponse(JSONResponse):
+    # Large dashboard payloads skip the stdlib encoder; keys may be ints.
+    def render(self, content: object) -> bytes:
+        return dumps(content, option=OPT_NON_STR_KEYS)
+
+
 app = FastAPI(
     title=branding.brand_name(),
     docs_url=None,
     redoc_url=None,
     lifespan=lifespan,
-    # Use orjson for large dashboard payloads to avoid JSONResponse's
-    # recursive jsonable_encoder pass and stdlib serialization cost.
-    default_response_class=ORJSONResponse,
+    default_response_class=_JSONBytesResponse,
 )
 
 

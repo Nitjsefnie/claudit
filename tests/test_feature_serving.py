@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 
-from orjson import dumps
+from claudit_json import dumps
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient

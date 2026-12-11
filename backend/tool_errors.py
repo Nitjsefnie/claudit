@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 
-from orjson import dumps
+from claudit_json import dumps
 
 # Maximum characters of a failed tool_result kept in tool_uses.error_text.
 # Enough to identify the failure by GROUP BY; short enough that the column

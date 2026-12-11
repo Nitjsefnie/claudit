@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from orjson import JSONDecodeError, loads
+from claudit_json import JSONDecodeError, loads
 
 from backend import parse_collection, parse_lanes, parse_tool_rows
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy

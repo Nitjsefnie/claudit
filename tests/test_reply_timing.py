@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
-from orjson import dumps, loads
+from claudit_json import dumps, loads
 import pytest
 
 from backend import db, flags, ingest, parse, parser_version, r2
