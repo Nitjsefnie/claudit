@@ -306,7 +306,9 @@ static inline const cj_node *member_shape(const cj_node *obj, PyObject *key)
     const char *k;
     if (obj == NULL || obj->kind != CJ_OBJ)
         return NULL;
-    /* Interned, the key is the shape's own interned name when they are equal. */
+    /* Interned, the key is the shape's own interned name when they are equal
+       (speed only: no test sees this branch go, the byte compare below gives
+       the same answer). */
     if (PyUnicode_CHECK_INTERNED(key)) {
         size_t j;
         for (j = cj_name_hash(key) & (size_t)obj->mask; obj->table[j].name != NULL; j = (j + 1) & (size_t)obj->mask)
