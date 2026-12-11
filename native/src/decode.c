@@ -29,25 +29,31 @@ void cj_fail(dec *d, cj_ptr at, const char *msg)
 
 /* ---- buffers ------------------------------------------------------------- */
 
-static int push(dec *d, PyObject *v)
+static CJ_NOINLINE int grow_stack(dec *d)
 {
-    if (d->sp == d->cap) {
-        Py_ssize_t ncap = d->cap * 2;
-        PyObject **n;
-        if (d->stk == d->stk_local) {
-            n = PyMem_Malloc(ncap * sizeof(PyObject *));
-            if (n != NULL)
-                memcpy(n, d->stk, d->sp * sizeof(PyObject *));
-        }
-        else
-            n = PyMem_Realloc(d->stk, ncap * sizeof(PyObject *));
-        if (n == NULL) {
-            Py_DECREF(v);
-            PyErr_NoMemory();
-            return -1;
-        }
-        d->stk = n;
-        d->cap = ncap;
+    Py_ssize_t ncap = d->cap * 2;
+    PyObject **n;
+    if (d->stk == d->stk_local) {
+        n = PyMem_Malloc(ncap * sizeof(PyObject *));
+        if (n != NULL)
+            memcpy(n, d->stk, d->sp * sizeof(PyObject *));
+    }
+    else
+        n = PyMem_Realloc(d->stk, ncap * sizeof(PyObject *));
+    if (n == NULL) {
+        PyErr_NoMemory();
+        return -1;
+    }
+    d->stk = n;
+    d->cap = ncap;
+    return 0;
+}
+
+static inline int push(dec *d, PyObject *v)
+{
+    if (d->sp == d->cap && grow_stack(d) < 0) {
+        Py_DECREF(v);
+        return -1;
     }
     d->stk[d->sp++] = v;
     return 0;
@@ -103,31 +109,42 @@ static PyObject *utf8_str(dec *d, cj_ptr at, cj_ptr s, Py_ssize_t n)
 }
 
 /* Keys up to 64 ASCII bytes are interned once and cached: the dict lookups
-   the callers make with literal keys then compare by identity. A hit
+   the callers make with literal keys then compare by identity. A slot keeps
+   its key's length and two words that hold every byte of a key of 16 or
+   fewer (its first and last 8, 4 or 1 bytes, overlapping), and a hit
    compares every byte, so two keys sharing a slot never stand in for each
    other. */
-#define KEY_CACHE 2048
-static PyObject *key_cache[KEY_CACHE];
+#define KEY_CACHE_BITS 12
+#define KEY_CACHE (1 << KEY_CACHE_BITS)
+static struct {
+    PyObject *key;
+    uint64_t a, b;
+    Py_ssize_t n;
+} key_cache[KEY_CACHE];
 
 static PyObject *cached_key(cj_ptr s, Py_ssize_t n)
 {
     uint64_t a = 0, b = 0, h;
-    PyObject *k, **slot;
+    PyObject *k;
     if (n > 64)
         return ascii_str(s, n);
-    /* The first and last 8 bytes (all of a shorter key) pick the slot. */
     if (n >= 8) {
         memcpy(&a, s, 8);
         memcpy(&b, s + n - 8, 8);
     }
-    else
-        memcpy(&a, s, (size_t)n);
+    else if (n >= 4) {
+        uint32_t lo, hi;
+        memcpy(&lo, s, 4);
+        memcpy(&hi, s + n - 4, 4);
+        a = lo | (uint64_t)hi << 32;
+    }
+    else if (n > 0)
+        a = s[0] | (uint64_t)s[n / 2] << 8 | (uint64_t)s[n - 1] << 16;
     h = (a ^ (b << 7) ^ (b >> 57) ^ (uint64_t)n) * 0x9E3779B97F4A7C15ull;
-    h >>= 53;
-    slot = &key_cache[h & (KEY_CACHE - 1)];
-    k = *slot;
-    if (k != NULL && PyUnicode_GET_LENGTH(k) == n && memcmp(PyUnicode_1BYTE_DATA(k), s, n) == 0)
-        return Py_NewRef(k);
+    h >>= 64 - KEY_CACHE_BITS;
+    if (key_cache[h].key != NULL && key_cache[h].n == n && key_cache[h].a == a && key_cache[h].b == b
+        && (n <= 16 || memcmp(PyUnicode_1BYTE_DATA(key_cache[h].key) + 8, s + 8, n - 16) == 0))
+        return Py_NewRef(key_cache[h].key);
     k = ascii_str(s, n);
     if (k == NULL)
         return NULL;
@@ -136,16 +153,101 @@ static PyObject *cached_key(cj_ptr s, Py_ssize_t n)
         Py_DECREF(k);
         return NULL;
     }
-    Py_XSETREF(*slot, Py_NewRef(k));
+    Py_XSETREF(key_cache[h].key, Py_NewRef(k));
+    key_cache[h].a = a;
+    key_cache[h].b = b;
+    key_cache[h].n = n;
     return k;
+}
+
+/* The rest of a string whose first escape (or an error) is at p: the text
+   from s copied into the scratch buffer with its escapes decoded, a 16-byte
+   block at a time, each block stored whole and its clean prefix kept. */
+static CJ_NOINLINE PyObject *parse_escaped(dec *d, cj_ptr open, cj_ptr s, cj_ptr p, int nonascii)
+{
+    cj_ptr end = d->end;
+    Py_ssize_t used = p - s;
+    int w;
+    if (scr_room(d, 0, used + 32) < 0)
+        return NULL;
+    memcpy(d->scr, s, used);
+    s = p;
+    /* Room for 32 more bytes holds at the top of the loop: an escape writes
+       at most 4, a block 16. */
+    for (;;) {
+        if (s == end) {
+            cj_fail(d, end, EOD);
+            return NULL;
+        }
+        if (*s == '"')
+            break;
+        if (*s != '\\') {
+            cj_fail(d, s, "unexpected control character in string");
+            return NULL;
+        }
+        if (end - s >= 2 && cj_esc[s[1]]) {
+            d->scr[used++] = cj_esc[s[1]];
+            s += 2;
+        }
+        else {
+            w = unescape(d, &s, d->scr + used);
+            if (w < 0)
+                return NULL;
+            if (d->scr[used] >= 0x80)  /* a lead byte when the escape wrote more than one */
+                nonascii = 1;
+            used += w;
+        }
+#if defined(CJ_LANE)
+        for (;;) {
+            /* The last block the input holds, or the scratch has room for
+               while keeping 32 bytes free after it. */
+            cj_ptr last = end - 16;
+            uint64_t hi, m, seen_hi = 0;
+            if (last - s > d->scr_cap - used - 32)
+                last = s + (d->scr_cap - used - 32);
+            while (s <= last) {
+                m = cj_block(s, 0, &hi);
+                memcpy(d->scr + used, s, 16);
+                if (m == 0) {
+                    seen_hi |= hi;
+                    s += 16;
+                    used += 16;
+                    continue;
+                }
+                m = (uint64_t)(cj_ctz64(m) / CJ_LANE);
+                nonascii |= (seen_hi | (hi & ((((uint64_t)1) << (m * CJ_LANE)) - 1))) != 0;
+                s += m;
+                used += (Py_ssize_t)m;
+                goto special;
+            }
+            nonascii |= seen_hi != 0;
+            if (end - s < 16)
+                break;
+            if (scr_room(d, used, 48) < 0)
+                return NULL;
+        }
+#endif
+        p = cj_scan(s, end, 0, &nonascii);
+        if (scr_room(d, used, (p - s) + 32) < 0)
+            return NULL;
+        memcpy(d->scr + used, s, p - s);
+        used += p - s;
+        s = p;
+#if defined(CJ_LANE)
+    special:;
+#endif
+    }
+    d->p = s + 1;
+    if (nonascii)
+        return utf8_str(d, open, d->scr, used);
+    return ascii_str(d->scr, used);
 }
 
 /* The string whose opening quote is at d->p. */
 static PyObject *parse_str(dec *d, int is_key)
 {
-    cj_ptr open = d->p, s = open + 1, q, p;
-    int nonascii = 0, w;
-    Py_ssize_t used;
+    cj_ptr open = d->p, s = open + 1, q;
+    int nonascii = 0;
     q = cj_scan(s, d->end, 0, &nonascii);
     if (q < d->end && *q == '"') {
         d->p = q + 1;
@@ -153,40 +255,7 @@ static PyObject *parse_str(dec *d, int is_key)
             return utf8_str(d, open, s, q - s);
         return is_key ? cached_key(s, q - s) : ascii_str(s, q - s);
     }
-    used = 0;
-    p = q;
-    for (;;) {
-        if (p == d->end) {
-            cj_fail(d, d->end, EOD);
-            return NULL;
-        }
-        if (*p == '"')
-            break;
-        if (*p != '\\') {
-            cj_fail(d, p, "unexpected control character in string");
-            return NULL;
-        }
-        if (scr_room(d, used, (p - s) + 4) < 0)
-            return NULL;
-        memcpy(d->scr + used, s, p - s);
-        used += p - s;
-        w = unescape(d, &p, d->scr + used);
-        if (w < 0)
-            return NULL;
-        if (w > 1 || d->scr[used] >= 0x80)
-            nonascii = 1;
-        used += w;
-        s = p;
-        p = cj_scan(s, d->end, 0, &nonascii);
-    }
-    if (scr_room(d, used, p - s) < 0)
-        return NULL;
-    memcpy(d->scr + used, s, p - s);
-    used += p - s;
-    d->p = p + 1;
-    if (nonascii)
-        return utf8_str(d, open, d->scr, used);
-    return ascii_str(d->scr, used);
+    return parse_escaped(d, open, s, q, nonascii);
 }
 
 /* ---- numbers ------------------------------------------------------------- */
@@ -231,12 +300,20 @@ static PyObject *parse_num(dec *d)
 
 /* ---- the document -------------------------------------------------------- */
 
-static const cj_node *member_shape(const cj_node *obj, PyObject *key)
+static inline const cj_node *member_shape(const cj_node *obj, PyObject *key)
 {
     Py_ssize_t i, n;
     const char *k;
     if (obj == NULL || obj->kind != CJ_OBJ)
         return NULL;
+    /* Interned, the key is the shape's own interned name when they are equal. */
+    if (PyUnicode_CHECK_INTERNED(key)) {
+        size_t j;
+        for (j = cj_name_hash(key) & (size_t)obj->mask; obj->table[j].name != NULL; j = (j + 1) & (size_t)obj->mask)
+            if (obj->table[j].name == key)
+                return obj->table[j].kid;
+        return obj->other;
+    }
     if (PyUnicode_IS_ASCII(key)) {
         k = (const char *)PyUnicode_1BYTE_DATA(key);
         n = PyUnicode_GET_LENGTH(key);

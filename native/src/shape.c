@@ -1,7 +1,7 @@
 /* Decoder shapes: compiled from the Python spec into a tree of cj_node. */
 #include "cj.h"
 
-cj_node cj_skip_node = {CJ_SKIP, 0, NULL, NULL, NULL, NULL, NULL};
+cj_node cj_skip_node = {CJ_SKIP, 0, NULL, NULL, NULL, NULL, 0, NULL, NULL, NULL};
 
 void cj_shape_free(cj_node *n)
 {
@@ -10,10 +10,13 @@ void cj_shape_free(cj_node *n)
         return;
     for (i = 0; i < n->nkeys; i++) {
         PyMem_Free(n->keys[i]);
+        Py_XDECREF(n->names[i]);
         cj_shape_free(n->kids[i]);
     }
     PyMem_Free(n->keys);
     PyMem_Free(n->klens);
+    PyMem_Free(n->names);
+    PyMem_Free(n->table);
     PyMem_Free(n->kids);
     cj_shape_free(n->other);
     cj_shape_free(n->elem);
@@ -63,7 +66,8 @@ cj_node *cj_shape_compile(PyObject *spec, int depth)
         n->keys = PyMem_Calloc(size ? size : 1, sizeof(char *));
         n->klens = PyMem_Calloc(size ? size : 1, sizeof(Py_ssize_t));
         n->kids = PyMem_Calloc(size ? size : 1, sizeof(cj_node *));
-        if (n->keys == NULL || n->klens == NULL || n->kids == NULL) {
+        n->names = PyMem_Calloc(size ? size : 1, sizeof(PyObject *));
+        if (n->keys == NULL || n->klens == NULL || n->kids == NULL || n->names == NULL) {
             PyErr_NoMemory();
             goto error;
         }
@@ -92,7 +96,25 @@ cj_node *cj_shape_compile(PyObject *spec, int depth)
             }
             memcpy(n->keys[n->nkeys], u, ulen);
             n->klens[n->nkeys] = ulen;
+            n->names[n->nkeys] = Py_NewRef(k);
+            PyUnicode_InternInPlace(&n->names[n->nkeys]);
             n->kids[n->nkeys++] = kid;
+        }
+        /* At most half full, so a probe always meets an empty slot. */
+        n->mask = 3;
+        while (n->mask + 1 < 2 * n->nkeys)
+            n->mask = 2 * n->mask + 1;
+        n->table = PyMem_Calloc((size_t)n->mask + 1, sizeof(cj_slot));
+        if (n->table == NULL) {
+            PyErr_NoMemory();
+            goto error;
+        }
+        for (pos = 0; pos < n->nkeys; pos++) {
+            size_t i = cj_name_hash(n->names[pos]) & (size_t)n->mask;
+            while (n->table[i].name != NULL)
+                i = (i + 1) & (size_t)n->mask;
+            n->table[i].name = n->names[pos];
+            n->table[i].kid = n->kids[pos];
         }
     }
     return n;

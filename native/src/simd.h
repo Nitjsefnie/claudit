@@ -91,36 +91,29 @@ static inline cj_ptr cj_scan(cj_ptr s, cj_ptr end, int high, int *nonascii)
 {
 #if defined(CJ_LANE)
     cj_ptr s0 = s;
+    uint64_t seen_hi = 0, hi, m;  /* the high-bit lanes of the blocks passed */
+    int i;
     while (end - s >= 16) {
-        uint64_t hi;
-        uint64_t m = cj_block(s, high, &hi);
-        if (m) {
-            int i = cj_ctz64(m) / CJ_LANE;
-            if (hi & ((((uint64_t)1) << (i * CJ_LANE)) - 1))
-                *nonascii = 1;
-            return s + i;
-        }
-        if (hi)
-            *nonascii = 1;
+        m = cj_block(s, high, &hi);
+        if (m)
+            goto found;
+        seen_hi |= hi;
         s += 16;
     }
     /* A tail of a span of 16 or more: re-read the last 16 bytes, dropping
        the lanes already seen, rather than finish byte by byte. */
     if (s < end && end - s0 >= 16) {
-        uint64_t hi;
         int seen = (16 - (int)(end - s)) * CJ_LANE;
-        uint64_t m = cj_block(end - 16, high, &hi) >> seen;
+        m = cj_block(end - 16, high, &hi) >> seen;
         hi >>= seen;
-        if (m) {
-            int i = cj_ctz64(m) / CJ_LANE;
-            if (hi & ((((uint64_t)1) << (i * CJ_LANE)) - 1))
-                *nonascii = 1;
-            return s + i;
-        }
-        if (hi)
+        if (m)
+            goto found;
+        if (seen_hi | hi)
             *nonascii = 1;
         return end;
     }
+    if (seen_hi)
+        *nonascii = 1;
 #endif
     /* 8 bytes at a time (no false negatives; a flagged word is re-read
        byte by byte below). */
@@ -144,6 +137,13 @@ static inline cj_ptr cj_scan(cj_ptr s, cj_ptr end, int high, int *nonascii)
             *nonascii = 1;
     }
     return s;
+#if defined(CJ_LANE)
+found:
+    i = cj_ctz64(m) / CJ_LANE;
+    if (seen_hi | (hi & ((((uint64_t)1) << (i * CJ_LANE)) - 1)))
+        *nonascii = 1;
+    return s + i;
+#endif
 }
 
 /* First byte in [s, end) of 0x80 or above; end if none. */

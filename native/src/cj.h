@@ -50,17 +50,30 @@ static inline void cj_store8(char *p, uint64_t w)
 /* A compiled Decoder shape. NULL materialises a value whole; cj_skip_node
    validates it and leaves it out of its object. */
 typedef struct cj_node cj_node;
+typedef struct {
+    PyObject *name;  /* NULL marks an empty slot */
+    cj_node *kid;
+} cj_slot;
 struct cj_node {
     int kind;
     Py_ssize_t nkeys;
     char **keys;
     Py_ssize_t *klens;
+    PyObject **names;  /* each key interned, for an identity match */
+    cj_slot *table;    /* names hashed by address, open addressing */
+    Py_ssize_t mask;   /* the table's size less one */
     cj_node **kids;
     cj_node *other;
     cj_node *elem;
 };
 enum { CJ_SKIP = 1, CJ_OBJ = 2, CJ_ARR = 3 };
 extern cj_node cj_skip_node;
+
+static inline size_t cj_name_hash(const PyObject *name)
+{
+    uintptr_t a = (uintptr_t)name;
+    return (size_t)((a >> 4) ^ (a >> 12));
+}
 
 extern PyObject *cj_JSONDecodeError;
 
