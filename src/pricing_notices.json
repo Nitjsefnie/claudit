@@ -28,10 +28,13 @@
     "openai/gpt-3.5-turbo-instruct",
     "openai/gpt-4",
     "openai/gpt-4-turbo",
+    "openai/gpt-5-pro",
     "openai/o1",
     "openai/o1-pro",
+    "openai/o3",
     "openai/o3-mini",
     "openai/o3-mini-high",
+    "openai/o3-pro",
     "openai/o4-mini",
     "openai/o4-mini-high",
     "qwen/qwen3-235b-a22b-thinking-2507",
@@ -47,6 +50,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
+    "alternating price: qwen3-6-35b-a3b via PrimeIntellect: the listed rates equal the entry from 2026-12-04T14:35:50Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (bare namespace): took the bare namespace endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -83,7 +87,7 @@
     "deepseek-v4-pro-0813 via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "deepseek-v4-pro-0813 via Parasail: rule-resolved (unique quantization): took the fp8 endpoint 'parasail/fp8' over service tiers",
     "deepseek-v4-pro-0813 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
-    "delisted from OpenRouter's catalog; row kept, not fetched: claude-3-5-haiku- (anthropic/claude-3-5-haiku), claude-3-5-sonnet- (anthropic/claude-3-5-sonnet), claude-3-7-sonnet- (anthropic/claude-3-7-sonnet), claude-3-haiku- (anthropic/claude-3-haiku), claude-3-opus- (anthropic/claude-3-opus), claude-mythos-5-1 (anthropic/claude-mythos-5-1), claude-opus-4 (anthropic/claude-opus-4), claude-sonnet-4 (anthropic/claude-sonnet-4), gemini-2-5-flash (google/gemini-2.5-flash), gemini-2-5-pro (google/gemini-2.5-pro), gpt-3-5-turbo (openai/gpt-3.5-turbo), gpt-3-5-turbo-0613 (openai/gpt-3.5-turbo-0613), gpt-3-5-turbo-16k (openai/gpt-3.5-turbo-16k), gpt-3-5-turbo-instruct (openai/gpt-3.5-turbo-instruct), gpt-4 (openai/gpt-4), gpt-4-turbo (openai/gpt-4-turbo), hy3 (tencent/hy3), hy4-preview (tencent/hy4-preview), kimi-k2 (moonshotai/kimi-k2), kimi-k2-0905 (moonshotai/kimi-k2-0905), kimi-k2-thinking (moonshotai/kimi-k2-thinking), mimo-v2-5 (xiaomi/mimo-v2.5), mimo-v2-5-pro (xiaomi/mimo-v2.5-pro), minimax-01 (minimax/minimax-01), minimax-m1 (minimax/minimax-m1), minimax-m2 (minimax/minimax-m2), minimax-m2-1 (minimax/minimax-m2.1), minimax-m2-her (minimax/minimax-m2-her), nemotron-3-5-content-safety (nvidia/nemotron-3.5-content-safety), nex-n2-5-mini (nex-agi/nex-n2.5-mini), nex-n2-5-pro (nex-agi/nex-n2.5-pro), nex-n2-6 (nex-agi/nex-n2.6), o1 (openai/o1), o1-pro (openai/o1-pro), o3-mini (openai/o3-mini), o3-mini-high (openai/o3-mini-high), o4-mini (openai/o4-mini), o4-mini-high (openai/o4-mini-high), qwen3-235b-a22b-thinking-2507 (qwen/qwen3-235b-a22b-thinking-2507), solar-mini4 (upstage/solar-mini4), solar-pro-3 (upstage/solar-pro-3), stealth/space-bunny-alpha (stealth/space-bunny-alpha), step-5-preview (stepfun/step-5-preview)",
+    "delisted from OpenRouter's catalog; row kept, not fetched: claude-3-5-haiku- (anthropic/claude-3-5-haiku), claude-3-5-sonnet- (anthropic/claude-3-5-sonnet), claude-3-7-sonnet- (anthropic/claude-3-7-sonnet), claude-3-haiku- (anthropic/claude-3-haiku), claude-3-opus- (anthropic/claude-3-opus), claude-mythos-5-1 (anthropic/claude-mythos-5-1), claude-opus-4 (anthropic/claude-opus-4), claude-sonnet-4 (anthropic/claude-sonnet-4), gemini-2-5-flash (google/gemini-2.5-flash), gemini-2-5-pro (google/gemini-2.5-pro), gpt-3-5-turbo (openai/gpt-3.5-turbo), gpt-3-5-turbo-0613 (openai/gpt-3.5-turbo-0613), gpt-3-5-turbo-16k (openai/gpt-3.5-turbo-16k), gpt-3-5-turbo-instruct (openai/gpt-3.5-turbo-instruct), gpt-4 (openai/gpt-4), gpt-4-turbo (openai/gpt-4-turbo), gpt-5-pro (openai/gpt-5-pro), hy3 (tencent/hy3), hy4-preview (tencent/hy4-preview), kimi-k2 (moonshotai/kimi-k2), kimi-k2-0905 (moonshotai/kimi-k2-0905), kimi-k2-thinking (moonshotai/kimi-k2-thinking), mimo-v2-5 (xiaomi/mimo-v2.5), mimo-v2-5-pro (xiaomi/mimo-v2.5-pro), minimax-01 (minimax/minimax-01), minimax-m1 (minimax/minimax-m1), minimax-m2 (minimax/minimax-m2), minimax-m2-1 (minimax/minimax-m2.1), minimax-m2-her (minimax/minimax-m2-her), nemotron-3-5-content-safety (nvidia/nemotron-3.5-content-safety), nex-n2-5-mini (nex-agi/nex-n2.5-mini), nex-n2-5-pro (nex-agi/nex-n2.5-pro), nex-n2-6 (nex-agi/nex-n2.6), o1 (openai/o1), o1-pro (openai/o1-pro), o3 (openai/o3), o3-mini (openai/o3-mini), o3-mini-high (openai/o3-mini-high), o3-pro (openai/o3-pro), o4-mini (openai/o4-mini), o4-mini-high (openai/o4-mini-high), qwen3-235b-a22b-thinking-2507 (qwen/qwen3-235b-a22b-thinking-2507), solar-mini4 (upstage/solar-mini4), solar-pro-3 (upstage/solar-pro-3), stealth/space-bunny-alpha (stealth/space-bunny-alpha), step-5-preview (stepfun/step-5-preview)",
     "gemini-2-5-flash-lite via Google AI Studio: rule-resolved (tier variant base): took the base endpoint 'google-ai-studio' over tier variants 'google-ai-studio/flex', 'google-ai-studio/priority'",
     "gemini-3-1-flash-lite via Google AI Studio: rule-resolved (tier variant base): took the base endpoint 'google-ai-studio' over tier variants 'google-ai-studio/flex', 'google-ai-studio/priority'",
     "gemini-3-1-flash-lite via Google: rule-resolved (tier variant base): took the base endpoint 'google-vertex/global' over tier variants 'google-vertex/global/flex', 'google-vertex/global/priority'",
@@ -153,8 +157,6 @@
     "gpt-5-6-sol-pro via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
     "gpt-5-6-terra via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
     "gpt-5-6-terra-pro via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
-    "gpt-5-mini via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/flex'",
-    "gpt-5-nano via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/flex'",
     "gpt-6-1-sol via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/fast', 'openai/flex', 'openai/ultrafast'",
     "gpt-6-1-sol-pro via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/fast', 'openai/flex', 'openai/ultrafast'",
     "gpt-6-1-terra via OpenAI: rule-resolved (bare namespace): took the bare namespace endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
@@ -291,9 +293,8 @@
     "tag 'modal/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Modal",
     "tag 'moonshotai/highspeed' names neither a known region nor a quantization: kimi-k2-7-code via Moonshot AI, kimi-k3-1-pro via Moonshot AI",
     "tag 'morph/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Morph",
-    "tag 'openai/default' names neither a known region nor a quantization: gpt-5 via OpenAI",
     "tag 'openai/fast' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-3-codex via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-2-astra via OpenAI, gpt-6-2-astra-pro via OpenAI, gpt-6-2-sol via OpenAI, gpt-6-2-sol-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
-    "tag 'openai/flex' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-4-nano via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-5-mini via OpenAI, gpt-5-nano via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
+    "tag 'openai/flex' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-4-nano via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
     "tag 'openai/ultrafast' names neither a known region nor a quantization: gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-2-astra via OpenAI, gpt-6-2-astra-pro via OpenAI, gpt-6-2-sol via OpenAI, gpt-6-2-sol-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI",
     "tag 'parasail/fast' names neither a known region nor a quantization: deepseek-v4-1-flash via Parasail, deepseek-v4-pro-0813 via Parasail, glm-5-3 via Parasail, glm-5-3-flash via Parasail, gpt-oss-120b via Parasail, kimi-k3 via Parasail, minimax-m3 via Parasail",
     "tag 'particle-ai/mxfp4/fast' names neither a known region nor a quantization: kimi-k3-1-pro via Particle AI",
@@ -308,7 +309,9 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for glm-5-3-flash via Inceptron; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -478,6 +481,7 @@
     },
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
+      "Inceptron": "listing lags log",
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -669,6 +673,9 @@
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
     },
+    "qwen3-6-35b-a3b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
     },
@@ -824,7 +831,6 @@
     ],
     "gemma-4-26b-a4b-it": [
       "Ambient",
-      "Darkbloom",
       "Novita",
       "Venice"
     ],
@@ -901,7 +907,6 @@
     "glm-5-3-flash": [
       "AtlasCloud",
       "Cloudflare",
-      "Darkbloom",
       "Decart",
       "DekaLLM",
       "GMICloud",
@@ -923,6 +928,15 @@
     "gpt-4o-2024-05-13": [
       "OpenAI"
     ],
+    "gpt-5": [
+      "OpenAI"
+    ],
+    "gpt-5-mini": [
+      "OpenAI"
+    ],
+    "gpt-5-nano": [
+      "OpenAI"
+    ],
     "gpt-6-1-sol": [
       "Google"
     ],
@@ -930,9 +944,6 @@
       "Fireworks",
       "Mancer 2",
       "Venice"
-    ],
-    "gpt-oss-20b": [
-      "Darkbloom"
     ],
     "hy4": [
       "AtlasCloud"
@@ -948,7 +959,6 @@
       "Together"
     ],
     "inkling-2-mini": [
-      "Darkbloom",
       "Relace"
     ],
     "kimi-k2-5": [
@@ -1042,11 +1052,9 @@
       "Wafer"
     ],
     "nemotron-3-5-lightning": [
-      "Darkbloom",
       "Venice"
     ],
     "nemotron-3-5-super-vl": [
-      "Darkbloom",
       "PrimeIntellect",
       "Venice"
     ],
@@ -1065,20 +1073,15 @@
       "Novita"
     ],
     "qwen3-5-35b-a3b": [
-      "Darkbloom",
       "Venice"
     ],
     "qwen3-5-397b-a17b": [
       "Venice"
     ],
-    "qwen3-5-9b": [
-      "Darkbloom"
-    ],
     "qwen3-6-27b": [
       "Venice"
     ],
     "qwen3-6-35b-a3b": [
-      "Darkbloom",
       "Venice"
     ],
     "qwen3-8-2-4t-a95b": [
@@ -1088,7 +1091,6 @@
     ],
     "qwen3-8-27b": [
       "AtlasCloud",
-      "Darkbloom",
       "Ionstream",
       "Mancer 2",
       "Novita",
@@ -1102,9 +1104,6 @@
     ],
     "qwen3-vl-30b-a3b-instruct": [
       "Novita"
-    ],
-    "qwen4-35b-a3b": [
-      "Darkbloom"
     ],
     "step-3-7-flash": [
       "Novita"
