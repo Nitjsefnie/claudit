@@ -1,7 +1,7 @@
 """claudit_json: orjson 3.13.0's reject set, value types and output bytes.
 
 Every loads and dumps expectation below was measured from orjson 3.13.0, the
-codec this module replaces (orjson is not installed here); the Decoder test
+codec this module replaces (kept as literals, so the suite needs no orjson); the Decoder test
 pins claudit_json's own shape contract."""
 from __future__ import annotations
 
@@ -46,21 +46,28 @@ REJECTS = [
     ("array depth", nest(NEST + 1, "array"), nest(NEST, "array"), DEEP),
     ("object depth", nest(NEST + 1, "object"), nest(NEST, "object"), DEEP),
     ("mixed depth", nest(NEST + 1, "mixed"), nest(NEST, "mixed"), DEEP),
+    ("4-byte overlong", b'"\xf0\x80\x80\x80"', b'"\xf0\x90\x80\x80"', "\U00010000"), ("lead F5", b'"\xf5\x80\x80\x80"', b'"\xf4\x80\x80\x80"', "\U00100000"),
+    ("bad third byte", b'"\xe2\x82A"', b'"\xe2\x82\xac"', "\u20ac"), ("bad fourth byte", b'"\xf0\x9f\x98A"', b'"\xf0\x9f\x98\x80"', "\U0001f600"),
 ]
+
+
+def inside(doc: bytes, deep: bool) -> bytes:
+    """doc as the member a Decoder skips; a nest loses its outer level so the depth stays."""
+    return b'{"x":' + ((doc[1:-1] if doc[:1] == b"[" else doc[5:-1]) if deep else doc) + b"}"
 
 
 @pytest.mark.parametrize("bad,near,value", [r[1:] for r in REJECTS], ids=[r[0] for r in REJECTS])
 def test_rejects_where_orjson_rejects_and_accepts_the_near_miss(bad, near, value):
-    for decode in (loads, Decoder(False).loads, Decoder({"x": False}).loads):
+    for decode, doc in ((loads, bad), (Decoder(False).loads, bad), (Decoder({"x": False}).loads, inside(bad, value is DEEP))):
         with pytest.raises(JSONDecodeError):
-            decode(bad)
+            decode(doc)
     got = loads(near)
     assert value is DEEP or got == value
-    assert Decoder(False).loads(near) is None
+    assert Decoder(False).loads(near) is None and Decoder({"x": False}).loads(inside(near, value is DEEP)) == {}
 
 
 # (input, value, its type); the type is compared exactly
-ACCEPTS = [(b"-0", 0, int), (b"-0.0", -0.0, float), (b"0e0", 0.0, float), (b"1E+2", 100.0, float),
+ACCEPTS = [(b'"' + b"a" * 20 + b'"', "a" * 20, str), (b"-0", 0, int), (b"-0.0", -0.0, float), (b"0e0", 0.0, float), (b"1E+2", 100.0, float),
            (b"18446744073709551615", 2**64 - 1, int), (b"18446744073709551616", 1.8446744073709552e19, float),
            (b"-9223372036854775808", -2**63, int), (b"-9223372036854775809", -9.223372036854776e18, float),
            (b"2.5e-324", 5e-324, float), (b"1.7976931348623157e308", 1.7976931348623157e308, float),
@@ -102,7 +109,9 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ({1: 0, 1.5: 1, None: 3, -0.0: 4, math.nan: 5, 1e16: 6, -2**63: 7}, NSK,
             b'{"1":0,"1.5":1,"null":3,"-0.0":4,"null":5,"1e+16":6,"-9223372036854775808":7}'),
            ({"b": 0, 2: 1, "10": 2}, NSK | SORT, b'{"10":2,"2":1,"b":0}'),
-           ({False: 0, True: 1, None: 2}, NSK, b'{"false":0,"true":1,"null":2}')]
+           ({False: 0, True: 1, None: 2}, NSK, b'{"false":0,"true":1,"null":2}'), ("caf\u00e9", 0, b'"caf\xc3\xa9"'),
+           ("a" * 70 + '"' + "b" * 30 + "\n", 0, b'"' + b"a" * 70 + b'\\"' + b"b" * 30 + b'\\n"'), ("\u4e2d" + "abcdefgh" * 2, 0, b'"\xe4\xb8\xadabcdefghabcdefgh"'),
+           ({f"k{i:02d}": i for i in reversed(range(20))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}")]
 
 
 @pytest.mark.parametrize("value,option,raw", ENCODES)
@@ -143,3 +152,6 @@ def test_decoder_shape_validates_what_it_does_not_build():
             shaped.loads(bad)
     with pytest.raises(TypeError):
         Decoder(cast(Any, {1: False}))
+    with pytest.raises(ValueError):
+        Decoder([False])
+    assert Decoder({"\u00e9": False}).loads('{"\u00e9":1,"a":2}'.encode()) == {"a": 2}
