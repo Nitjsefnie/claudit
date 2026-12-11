@@ -194,6 +194,8 @@ def test_invalid_document_shape_refused(tmp_path):
         (lambda doc: doc["coverage"].update(
                 ruby={"measured": 50.0, "floor": 48.5}), "unknown coverage language"),
         (lambda doc: doc["coverage"]["python"].pop("floor"), "missing"),
+        (lambda doc: doc["coverage"]["python"].update(cell=1), "cell must be a non-empty string"),
+        (lambda doc: doc["coverage"]["python"].update(cell=""), "cell must be a non-empty string"),
         (lambda doc: doc.update(schema_version=2), "unsupported schema_version"),
         (lambda doc: doc.update(
                 pylint_suppression_baseline={"backend/api.py": 0}), "positive integer"),
@@ -404,16 +406,37 @@ def test_coverage_value_bounds():
         thresholds.coverage_value(Decimal("92"), "m")
 
 
+def _published(raw, doc, tmp_path):
+    """raw is what write() publishes for doc, or what test-ratchet's report
+    writes: json.dumps(indent=2) in the file's own key order."""
+    target = tmp_path / "canonical.json"
+    thresholds.write(target, doc)
+    return raw in (target.read_bytes(), (json.dumps(json.loads(raw), indent=2) + "\n").encode())
+
+
 def test_committed_document_bytes_are_canonical(tmp_path, committed_thresholds_document):
-    # The COMMITTED bytes must be byte-identical to what write()
-    # publishes for the same document — no hand-edited formatting
+    # The COMMITTED bytes must be byte-identical to what one of the
+    # document's writers publishes — no hand-edited formatting
     # drift. The bytes come from git, not the working-tree file: a
     # Windows autocrlf checkout delivers CRLF on disk, and the pin has
     # to hold on every platform's checkout.
-    doc = committed_thresholds_document
-    target = tmp_path / "canonical.json"
-    thresholds.write(target, doc)
-    assert subprocess_committed_bytes() == target.read_bytes()
+    assert _published(subprocess_committed_bytes(), committed_thresholds_document, tmp_path)
+
+
+def test_c_record_as_test_ratchet_seeds_it(tmp_path):
+    # report appends a language it seeds, naming the cell it measured
+    thresholds.write(tmp_path / "doc.json", _document())
+    payload = json.loads((tmp_path / "doc.json").read_text(encoding="utf-8"))
+    payload["coverage"]["c"] = {"floor": 85.8, "measured": 87.3, "cell": "ubuntu-latest-3.15.2"}
+    raw = (json.dumps(payload, indent=2) + "\n").encode()
+    (tmp_path / "doc.json").write_bytes(raw)
+    seeded = thresholds.load(tmp_path / "doc.json")
+    assert thresholds.coverage(seeded, "c") == (Decimal("87.3"), Decimal("85.8"))
+    assert seeded["coverage"]["c"]["cell"] == "ubuntu-latest-3.15.2"
+    assert _published(raw, seeded, tmp_path)
+    assert not _published(raw.replace(b"\n  ", b"\n "), seeded, tmp_path)
+    thresholds.write(tmp_path / "doc.json", seeded)
+    assert thresholds.load(tmp_path / "doc.json") == seeded
 
 
 def test_coverage_floor_cli_prints_floor(tmp_path, capsys, committed_thresholds_document):
