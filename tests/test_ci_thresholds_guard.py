@@ -106,6 +106,7 @@ def _document_bytes():
         "coverage": {
             "python": {"measured": 92.6, "floor": 91.1},
             "javascript": {"measured": 50.0, "floor": 48.5},
+            "c": {"measured": 80.0, "floor": 78.5, "cell": "ubuntu-latest-3.15.2"},
         },
         "reparse": _reparse(),
         "pylint_suppression_baseline": {},
@@ -147,15 +148,17 @@ def test_coverage_lowered_fails(tmp_path):
     # The loader pins floor = measured - 1.5, so a lowering always moves
     # both; the guard refuses the move either way.
     base = _document()
-    head = _document()
-    head["coverage"]["python"] = {"measured": 90.0, "floor": 88.5}
-    assert _guard_result(tmp_path, base, head) == 1
+    for language in ("python", "c"):
+        head = _document()
+        head["coverage"][language] = {"measured": 70.0, "floor": 68.5}
+        assert _guard_result(tmp_path, base, head) == 1
 
 
 def test_removed_coverage_entry_fails(tmp_path, capsys):
     for missing in [
         "python",
         "javascript",
+        "c",
         "coverage",
     ]:
         base = _document()
@@ -232,16 +235,16 @@ def test_bot_shaped_raise_is_clean(tmp_path):
     # calibrations independently of which languages are recorded today.
     base = _document()
     head = pickle.loads(pickle.dumps(base, protocol=5))
-    for lang in ("python", "javascript"):
+    for lang in ("python", "javascript", "c"):
         measured = min(round(float(base["coverage"][lang]["measured"]) + 0.5, 1), 100.0)
         # A raise must stay inside the loader's domain (values above 100.0
         # are refused) and stay a raise: the assertion rejects a vacuous
         # no-op if the synthetic measurement reaches the ceiling.
         assert measured > float(base["coverage"][lang]["measured"])
-        head["coverage"][lang] = {
+        head["coverage"][lang].update({
             "measured": measured,
             "floor": round(measured - float(GAP), 1),
-        }
+        })
     assert _guard_result(tmp_path, base, head) == 0
 
 

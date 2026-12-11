@@ -50,9 +50,9 @@ THRESHOLDS = (Path(__file__).resolve().parents[2]
 CALIBRATION_GAP = Decimal('1.5')
 _SCHEMA_VERSION = 1
 # Every coverage language the ratchet gates: python from the pytest run
-# over backend/, javascript from the node-executing tests over the src
-# files they load (src/**/*.js; node parses no JSX).
-COVERAGE_LANGUAGES = ('python', 'javascript')
+# over backend/, javascript from the src/**/*.js node runs (no JSX), c
+# from gcov over native/src.
+COVERAGE_LANGUAGES = ('python', 'javascript', 'c')
 # The unit the reparse bench records for a phase share (scripts/ci/
 # reparse_bench.py): the phase's percent of one reparse pass's own CPU
 # work. Telemetry: measured and stored, never compared against anything
@@ -160,7 +160,7 @@ def normalise(data: dict) -> dict:
         normalised_coverage = {}
         for language, record in coverage_data.items():
             prefix = f'coverage.{language}'
-            _required_fields(record, _COVERAGE_FIELDS, prefix)
+            _required_fields(record, _COVERAGE_FIELDS, prefix, ('cell',))
             measured = coverage_value(
                 record['measured'], f'{prefix}.measured')
             floor = coverage_value(record['floor'], f'{prefix}.floor')
@@ -172,6 +172,10 @@ def normalise(data: dict) -> dict:
                 'measured': measured,
                 'floor': floor,
             }
+            if 'cell' in record:
+                if not isinstance(record['cell'], str) or not record['cell']:
+                    raise ValueError(f'{prefix}.cell must be a non-empty string')
+                normalised_coverage[language]['cell'] = record['cell']
         normalised['coverage'] = normalised_coverage
 
     for family in (SUITE_COST_FAMILY, REPARSE_FAMILY):
