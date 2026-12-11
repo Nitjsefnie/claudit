@@ -113,7 +113,9 @@ static PyMethodDef methods[] = {
 
 static struct PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT, "claudit_json",
-    "claudit's JSON codec: orjson 3.13.0's accept/reject rules and output bytes.",
+    "claudit's JSON codec: orjson 3.13.0's accept/reject rules and output bytes for the JSON\n"
+    "types. dumps raises TypeError on datetime, date, time, UUID, dataclass and non-int/str\n"
+    "Enum values, which orjson serialises.",
     -1, methods, NULL, NULL, NULL, NULL};
 
 PyMODINIT_FUNC PyInit_claudit_json(void)
