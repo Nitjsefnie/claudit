@@ -5,6 +5,7 @@ codec this module replaces (kept as literals, so the suite needs no orjson); the
 pins claudit_json's own shape contract."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from typing import Any, cast
@@ -122,6 +123,22 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
 @pytest.mark.parametrize("value,option,raw", ENCODES)
 def test_dumps_writes_orjsons_bytes(value, option, raw):
     assert dumps(value, option=option) == raw
+
+
+def lanes(stops: str) -> str:
+    """Each stopping unit after 0..15 clean ones: every lane of a 16-unit block."""
+    return "".join("a" * k + c for c in stops for k in range(16)) + "z" * 16
+
+
+# (value, sha256 of the bytes orjson.dumps wrote); the last crosses the 4096-unit chunk edge mid-block
+LANE_DIGESTS = [("\u4e2d" + lanes('\u00e9\u2192\x80"\\\x01\x1f'), "4428ab6e4f1f102b9ef87932647cb70a2c78da77ca3177ad157b34766785b480"),
+                ("\U0001f600" + lanes('\U00010041\u00e9\x80"\\\x01\x1f'), "ba747779551c74815e9bb5e4039a180a1c93b64951efaba160701370f820054d"),
+                ("\u4e2d" + "a" * 4100, "e1884bb377829fa655e7d36c4ff9eb892d8609279341177a0f42da65b275037d")]
+
+
+@pytest.mark.parametrize("value,digest", LANE_DIGESTS)
+def test_dumps_matches_orjson_in_every_block_lane(value, digest):
+    assert hashlib.sha256(dumps(value)).hexdigest() == digest
 
 
 def nested(depth: int) -> list:
