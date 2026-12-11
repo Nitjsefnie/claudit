@@ -513,8 +513,7 @@ def _assert_interleave_fires(monkeypatch):
     return summary, executed
 
 
-def test_the_between_batch_vacuum_respects_the_cadence(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_the_between_batch_vacuum_respects_the_cadence(fresh_db, mini_r2_env, monkeypatch):
     """The default-side pair: at a cadence above the run's reparsed
     count, no interleave fires — only the tail's ANALYZE statement
     (forced to run here) appears."""
@@ -539,8 +538,7 @@ def _parse_with_pid(key, sidecar_key, etag=None, size=None, *, collection=None):
 
 
 @pytest.mark.parametrize("processes", [pytest.param(1, id="threads"), pytest.param(2, id="process-pool", marks=requires_forkserver)])
-def test_both_pipelines_vacuum_between_batches(
-        fresh_db, mini_r2_env, monkeypatch, processes):
+def test_both_pipelines_vacuum_between_batches(fresh_db, mini_r2_env, monkeypatch, processes):
     """Both pipelines interleave plain VACUUM over the reparse tables."""
     transcripts = mini_mirror.counts()["transcripts"]
     monkeypatch.setenv("CLAUDIT_INGEST_PARSE_PROCESSES", str(processes))

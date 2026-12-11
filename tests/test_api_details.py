@@ -65,8 +65,7 @@ def test_dashboard_hourly_carries_line_churn(app_with_fresh_data):
     ingest.rebuild_tool_rollup()
 
     def churn(body):
-        return (sum(h["lines_added"] for h in body["hourly"]),
-                sum(h["lines_deleted"] for h in body["hourly"]))
+        return (sum(h["lines_added"] for h in body["hourly"]), sum(h["lines_deleted"] for h in body["hourly"]))
 
     body = app_with_fresh_data.get("/api/dashboard?range=3650d&fresh=1").json()
     assert "lines_added" in body["hourly"][0]
@@ -85,9 +84,7 @@ def test_dashboard_hourly_carries_line_churn(app_with_fresh_data):
     assert churn(body_x) == (0, 0)
 
 
-def test_dashboard_churn_uses_rollup_only_at_hourly_grain(
-    app_with_fresh_data,
-):
+def test_dashboard_churn_uses_rollup_only_at_hourly_grain(app_with_fresh_data):
     """Hourly-or-coarser ranges read the ingest snapshot; sub-hour ranges
     retain exact live tool-call values."""
     file_key = "claude/projA/sess-A/sess-A.jsonl"
@@ -281,8 +278,7 @@ def test_activity_heatmap_dst_awareness(app_with_fresh_data):
 def test_activity_heatmap_project_filter(app_with_data):
     both = app_with_data.get("/api/activity-heatmap?range=3650d").json()
     one = app_with_data.get("/api/activity-heatmap?range=3650d&project=projA").json()
-    assert sum(c["requests"] for c in one["cells"]) < \
-           sum(c["requests"] for c in both["cells"])
+    assert sum(c["requests"] for c in one["cells"]) < sum(c["requests"] for c in both["cells"])
 
 
 def test_cost_by_agent_splits_types_and_shares_sum(app_with_data):
@@ -330,10 +326,7 @@ def test_admin_ingest_runs_off_the_event_loop():
     moves a plain `def` handler to its threadpool, which is the only thing
     that keeps the loop free while the ingest blocks a worker.
     """
-    matches = [
-        r for r in app_mod.app.routes
-        if isinstance(r, APIRoute) and r.path == "/admin/ingest"
-    ]
+    matches = [r for r in app_mod.app.routes if isinstance(r, APIRoute) and r.path == "/admin/ingest"]
     assert matches, "no /admin/ingest route is registered"
     assert all(not inspect.iscoroutinefunction(m.endpoint) for m in matches)
 
