@@ -188,6 +188,7 @@ def test_write_publishes_canonical_bytes(tmp_path):
 
 
 def test_invalid_document_shape_refused(tmp_path):
+    text = (target := _written_document(tmp_path)).read_text(encoding="utf-8")
     for mutate, match in [
         (lambda doc: doc.update(surprise={}), "unknown field: surprise"),
         (lambda doc: doc["coverage"].update(
@@ -203,8 +204,7 @@ def test_invalid_document_shape_refused(tmp_path):
         (lambda doc: doc.update(
                 comment_share_baseline={}), "unknown field: comment_share_baseline"),
     ]:
-        target = _written_document(tmp_path)
-        payload = json.loads(target.read_text(encoding="utf-8"))
+        payload = json.loads(text)
         mutate(payload)
         target.write_text(json.dumps(payload), encoding="utf-8")
         with pytest.raises(ValueError, match=match):
@@ -404,14 +404,14 @@ def test_coverage_value_bounds():
         thresholds.coverage_value(Decimal("92"), "m")
 
 
-def _published(raw, doc, tmp_path):
-    """raw is what write() publishes for doc, or the same with c's language last and each record's floor, measured, cell (test-ratchet's report)."""
+def _publishable(doc, tmp_path):
+    """write()'s bytes for doc, kept in canonical.json, or with c's language last, each record's floor, measured, cell (test-ratchet's report)."""
     thresholds.write(tmp_path / "canonical.json", doc)
     written = (tmp_path / "canonical.json").read_bytes()
     cov = (report := json.loads(written))["coverage"]
     report["coverage"] = {lang: {key: cov[lang][key] for key in ("floor", "measured", "cell") if key in cov[lang]}
                           for lang in sorted(cov, key=lambda lang: lang == "c")}
-    return raw in (written, (json.dumps(report, indent=2) + "\n").encode())
+    return written, (json.dumps(report, indent=2) + "\n").encode()
 
 
 def test_committed_document_bytes_are_canonical(tmp_path, committed_thresholds_document):
@@ -420,27 +420,21 @@ def test_committed_document_bytes_are_canonical(tmp_path, committed_thresholds_d
     # drift. The bytes come from git, not the working-tree file: a
     # Windows autocrlf checkout delivers CRLF on disk, and the pin has
     # to hold on every platform's checkout.
-    assert _published(subprocess_committed_bytes(), committed_thresholds_document, tmp_path)
-
-
-def test_c_record_as_test_ratchet_seeds_it(tmp_path):
+    assert subprocess_committed_bytes() in _publishable(committed_thresholds_document, tmp_path)
     # report appends a language it seeds, naming the cell it measured
-    thresholds.write(tmp_path / "doc.json", _document())
-    payload = json.loads((tmp_path / "doc.json").read_text(encoding="utf-8"))
-    payload["coverage"]["c"] = {"floor": 85.8, "measured": 87.3, "cell": "ubuntu-latest-3.15.2"}
+    payload = {"coverage": {"javascript": {"floor": 48.5, "measured": 50.0}, "python": {"floor": 91.1, "measured": 92.6},
+                            "c": {"floor": 85.8, "measured": 87.3, "cell": "ubuntu-latest-3.15.2"}}, "schema_version": 1}
     raw = (json.dumps(payload, indent=2) + "\n").encode()
     (tmp_path / "doc.json").write_bytes(raw)
     seeded = thresholds.load(tmp_path / "doc.json")
-    assert thresholds.coverage(seeded, "c") == (Decimal("87.3"), Decimal("85.8"))
-    assert seeded["coverage"]["c"]["cell"] == "ubuntu-latest-3.15.2"
-    assert _published(raw, seeded, tmp_path)
-    assert not _published(raw.replace(b"\n  ", b"\n "), seeded, tmp_path)
+    assert seeded["coverage"]["c"] == {"measured": Decimal("87.3"), "floor": Decimal("85.8"), "cell": "ubuntu-latest-3.15.2"}
+    assert raw in (publishable := _publishable(seeded, tmp_path))
+    assert raw.replace(b"\n  ", b"\n ") not in publishable
     coverage = payload["coverage"]
-    assert not any(_published((json.dumps(other, indent=2) + "\n").encode(), seeded, tmp_path) for other in (
+    assert not any((json.dumps(other, indent=2) + "\n").encode() in publishable for other in (
         dict(reversed(payload.items())), {**payload, "coverage": {key: coverage[key] for key in ("python", "c", "javascript")}},
         {**payload, "coverage": {**coverage, "python": dict(reversed(coverage["python"].items()))}}))
-    thresholds.write(tmp_path / "doc.json", seeded)
-    assert thresholds.load(tmp_path / "doc.json") == seeded
+    assert thresholds.load(tmp_path / "canonical.json") == seeded
 
 
 def test_coverage_floor_cli_prints_floor(tmp_path, capsys, committed_thresholds_document):
