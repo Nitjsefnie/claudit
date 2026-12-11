@@ -1,0 +1,10 @@
+# Build backend for native/, claudit's JSON extension (claudit_json). The
+# module is not listed in backend/requirements.txt: it is built from the
+# tree wherever the backend is installed, after this file, with
+#
+#   pip install --require-hashes --only-binary=:all: -r requirements-build.txt
+#   pip install --no-build-isolation ./native
+#
+# --no-build-isolation builds with the setuptools installed here, so the
+# hash below pins the build backend too.
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2

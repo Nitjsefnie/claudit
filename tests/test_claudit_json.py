@@ -1,0 +1,139 @@
+"""claudit_json: orjson 3.13.0's reject set, value types and output bytes.
+
+Every loads and dumps expectation below was measured from orjson 3.13.0, the
+codec this module replaces (orjson is not installed here); the Decoder test
+pins claudit_json's own shape contract."""
+from __future__ import annotations
+
+import json
+import math
+
+import claudit_json as cj
+import pytest
+
+NEST = 1024  # the deepest nesting loads accepts
+DEEP = object()  # a near miss only checked for acceptance
+
+
+def nest(depth: int, kind: str) -> bytes:
+    """depth levels of arrays, objects, or both alternating."""
+    opens = {"array": [b"["], "object": [b'{"a":'], "mixed": [b"[", b'{"a":']}[kind]
+    closes = {b"[": b"]", b'{"a":': b"}"}
+    seq = [opens[i % len(opens)] for i in range(depth)]
+    inner = b"0" if seq[-1] != b"[" else b""
+    return b"".join(seq) + inner + b"".join(closes[o] for o in reversed(seq))
+
+
+# (class, rejected input, accepted near miss, the near miss's value)
+REJECTS = [
+    ("NaN", b"NaN", b'"NaN"', "NaN"), ("-NaN", b"[-NaN]", b"[-0]", [0]), ("nan", b"nan", b"null", None),
+    ("Infinity", b"Infinity", b"1e308", 1e308), ("-Infinity", b"-Infinity", b"-1e308", -1e308),
+    ("inf", b"[inf]", b"[1]", [1]), ("overflow", b"1e400", b"1e-400", 0.0),
+    ("overflow digits", b"1" * 310, b"1" * 309, 1.1111111111111112e308),
+    ("overlong", b'"\xc0\xaf"', b'"\x2f"', "/"), ("overlong 3", b'"\xe0\x80\xaf"', b'"\xe0\xa0\x80"', "\u0800"),
+    ("UTF-8 surrogate", b'"\xed\xa0\x80"', b'"\xed\x9f\xbf"', "\ud7ff"),
+    ("past U+10FFFF", b'"\xf4\x90\x80\x80"', b'"\xf4\x8f\xbf\xbf"', "\U0010ffff"),
+    ("truncated", b'"\xe2\x82"', b'"\xe2\x82\xac"', "\u20ac"), ("stray continuation", b'"a\x80"', b'"a\xc2\x80"', "a\x80"),
+    ("byte outside string", b"[1]\xff", b"[1] ", [1]), ("lone high", b'"\\ud800"', b'"\\ud800\\udc00"', "\U00010000"),
+    ("lone low", b'"\\udc00"', b'"\\uffff"', "\uffff"), ("misordered", b'"\\udc00\\ud800"', b'"\\ud83d\\ude00"', "\U0001f600"),
+    ("high then other", b'"\\ud800\\u0041"', b'"\\u0041"', "A"), ("bad escape", b'"\\x41"', b'"\\/"', "/"),
+    ("raw control", b'"a\x1fb"', b'"a\x7fb"', "a\x7fb"), ("raw tab", b'"\t"', b'"\\t"', "\t"),
+    ("leading zero", b"01", b"0", 0), ("leading zero neg", b"-01", b"-0.1", -0.1),
+    ("trailing comma array", b"[1,]", b"[1]", [1]), ("trailing comma object", b'{"a":1,}', b'{"a":1}', {"a": 1}),
+    ("trailing garbage", b"[1] x", b"[1]\r\n\t ", [1]), ("NUL after", b"[1]\x00", b"[1]", [1]),
+    ("BOM", b"\xef\xbb\xbf[1]", b'"\xef\xbb\xbf"', "\ufeff"), ("empty", b"", b"0", 0), ("blank", b" \n", b" 0\n", 0),
+    ("form feed", b"\x0c[]", b"\n[]", []), ("truncated doc", b'{"a":', b'{"a":0}', {"a": 0}),
+    ("array depth", nest(NEST + 1, "array"), nest(NEST, "array"), DEEP),
+    ("object depth", nest(NEST + 1, "object"), nest(NEST, "object"), DEEP),
+    ("mixed depth", nest(NEST + 1, "mixed"), nest(NEST, "mixed"), DEEP),
+]
+
+
+@pytest.mark.parametrize("bad,near,value", [r[1:] for r in REJECTS], ids=[r[0] for r in REJECTS])
+def test_rejects_where_orjson_rejects_and_accepts_the_near_miss(bad, near, value):
+    for decode in (cj.loads, cj.Decoder(False).loads, cj.Decoder({"x": False}).loads):
+        with pytest.raises(cj.JSONDecodeError):
+            decode(bad)
+    got = cj.loads(near)
+    assert value is DEEP or got == value
+    assert cj.Decoder(False).loads(near) is None
+
+
+# (input, value, its type); the type is compared exactly
+ACCEPTS = [(b"-0", 0, int), (b"-0.0", -0.0, float), (b"0e0", 0.0, float), (b"1E+2", 100.0, float),
+           (b"18446744073709551615", 2**64 - 1, int), (b"18446744073709551616", 1.8446744073709552e19, float),
+           (b"-9223372036854775808", -2**63, int), (b"-9223372036854775809", -9.223372036854776e18, float),
+           (b"2.5e-324", 5e-324, float), (b"1.7976931348623157e308", 1.7976931348623157e308, float),
+           (b'"\\u0000\x7f"', "\x00\x7f", str), (b'{"a":1,"b":2,"a":3}', {"a": 3, "b": 2}, dict)]
+
+
+@pytest.mark.parametrize("raw,value,kind", ACCEPTS)
+def test_accepted_values_keep_orjsons_types(raw, value, kind):
+    for got in (cj.loads(raw), cj.loads(bytearray(raw)), cj.loads(memoryview(raw)), cj.loads(raw.decode())):
+        assert type(got) is kind and got == value and repr(got) == repr(value)
+
+
+def test_input_types_and_error_classes():
+    for bad in (type("B", (bytes,), {})(b"[1]"), memoryview(b"[1, 2]")[::2], 1, None, '"\ud800"'):
+        with pytest.raises(cj.JSONDecodeError) as caught:
+            cj.loads(bad)
+        assert isinstance(caught.value, json.JSONDecodeError) and isinstance(caught.value, ValueError)
+    assert cj.JSONEncodeError is TypeError
+
+
+SORT, NSK = cj.OPT_SORT_KEYS, cj.OPT_NON_STR_KEYS
+# (value, option, bytes orjson.dumps wrote)
+ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.00001"), (1e-6, 0, b"1e-6"),
+           (1.2345e-5, 0, b"0.000012345"), (100.0, 0, b"100.0"), (-0.0, 0, b"-0.0"), (0.1, 0, b"0.1"),
+           (5e-324, 0, b"5e-324"), (1.7976931348623157e308, 0, b"1.7976931348623157e+308"),
+           ([math.nan, math.inf, -math.inf], 0, b"[null,null,null]"), (2**64 - 1, 0, b"18446744073709551615"),
+           (-2**63, 0, b"-9223372036854775808"), ((1, [True, None]), 0, b"[1,[true,null]]"),
+           ('"\\/\b\f\n\r\t\x0b\x00\x1f\x7f\u2028é\U0001f600', 0,
+            b'"\\"\\\\/\\b\\f\\n\\r\\t\\u000b\\u0000\\u001f\x7f\xe2\x80\xa8\xc3\xa9\xf0\x9f\x98\x80"'),
+           ({"b": 1, "a": {"d": 2, "c": 3}}, 0, b'{"b":1,"a":{"d":2,"c":3}}'),
+           ({"b": 1, "a": {"d": 2, "c": 3}}, SORT, b'{"a":{"c":3,"d":2},"b":1}'),
+           ({"\uffff": 1, "\U0001f600": 2, "é": 3, "Z": 4, "": 5}, SORT,
+            b'{"":5,"Z":4,"\xc3\xa9":3,"\xef\xbf\xbf":1,"\xf0\x9f\x98\x80":2}'),
+           ({1: 0, 1.5: 1, True: 2, None: 3, -0.0: 4, math.nan: 5, 1e16: 6, -2**63: 7}, NSK,
+            b'{"1":2,"1.5":1,"null":3,"-0.0":4,"null":5,"1e+16":6,"-9223372036854775808":7}'),
+           ({"b": 0, 2: 1, "10": 2}, NSK | SORT, b'{"10":2,"2":1,"b":0}')]
+
+
+@pytest.mark.parametrize("value,option,raw", ENCODES)
+def test_dumps_writes_orjsons_bytes(value, option, raw):
+    assert cj.dumps(value, option=option) == raw
+
+
+def nested(depth: int) -> list:
+    out: list = []
+    for _ in range(depth - 1):
+        out = [out]
+    return out
+
+
+circular: list = []
+circular.append(circular)
+# (value, option): orjson.dumps raised TypeError for each
+ENCODE_ERRORS = [(2**64, 0), (-2**63 - 1, 0), ("\ud800", 0), ({"\udfff": 0}, SORT), ({1: 0}, 0), ({2**64: 0}, NSK),
+                 ({(1,): 0}, NSK), ({type("S", (str,), {})("k"): 0}, 0), (b"x", 0), (type("F", (float,), {})(1.0), 0),
+                 (type("T", (tuple,), {})(), 0), ({1, 2}, 0), (nested(255), 0), (circular, 0), (1, 1 << 12)]
+
+
+@pytest.mark.parametrize("value,option", ENCODE_ERRORS)
+def test_dumps_raises_where_orjson_raises(value, option):
+    with pytest.raises(cj.JSONEncodeError):
+        cj.dumps(value, option=option)
+    assert cj.dumps(nested(254)) == b"[" * 254 + b"]" * 254
+
+
+def test_decoder_shape_validates_what_it_does_not_build():
+    shaped = cj.Decoder({"a": False, "b": [{"c": False}], None: True})
+    raw = b'{"a":{"x":[1]},"b":[{"c":"\\u00e9","d":1},2],"e":3}'
+    assert shaped.loads(raw) == {"b": [{"d": 1}, 2], "e": 3}
+    assert cj.Decoder({None: False, "e": True}).loads(raw) == {"e": 3}
+    for bad in (b'{"a":NaN}', b'{"a":"\\ud800"}', b'{"a":"\xff"}', b'{"a":1e400}', b'{"a":[1,]}',
+                b'{"a":' + nest(NEST, "array") + b"}"):
+        with pytest.raises(cj.JSONDecodeError):
+            shaped.loads(bad)
+    with pytest.raises(TypeError):
+        cj.Decoder({1: False})

@@ -1,0 +1,23 @@
+# claudit's own JSON codec, a CPython extension. Built without isolation
+# from the hash-pinned setuptools in requirements-build.txt:
+#   python -m pip install --require-hashes --only-binary=:all: -r requirements-build.txt
+#   python -m pip install --no-build-isolation ./native
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claudit-json"
+version = "1.0.0"
+description = "claudit's JSON codec"
+requires-python = ">=3.14"
+license = "MIT"
+
+[tool.setuptools]
+packages = ["claudit_json-stubs"]
+ext-modules = [
+  {name = "claudit_json", sources = ["src/module.c", "src/decode.c", "src/validate.c", "src/shape.c", "src/encode.c", "src/dtoa.c"], depends = ["src/cj.h", "src/dec.h", "src/simd.h"]},
+]
+
+[tool.setuptools.package-data]
+"claudit_json-stubs" = ["__init__.pyi"]
