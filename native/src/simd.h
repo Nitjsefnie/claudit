@@ -5,7 +5,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#if defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#if defined(__SSE2__) || defined(_M_X64)
 #include <emmintrin.h>
 #define CJ_SSE2 1
 #elif defined(__aarch64__) || defined(_M_ARM64)
@@ -18,7 +18,14 @@
 static inline int cj_ctz64(uint64_t x)
 {
     unsigned long i;
+#if defined(_M_X64) || defined(_M_ARM64)
     _BitScanForward64(&i, x);
+#else
+    if (_BitScanForward(&i, (unsigned long)x))
+        return (int)i;
+    _BitScanForward(&i, (unsigned long)(x >> 32));
+    i += 32;
+#endif
     return (int)i;
 }
 #else

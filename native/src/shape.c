@@ -48,6 +48,12 @@ cj_node *cj_shape_compile(PyObject *spec, int depth)
         n->elem = cj_shape_compile(PyList_GET_ITEM(spec, 0), depth + 1);
         if (n->elem == NULL && PyErr_Occurred())
             goto error;
+        if (n->elem == &cj_skip_node) {
+            /* An array keeps every element; skip the member holding it. */
+            n->elem = NULL;
+            PyErr_SetString(PyExc_ValueError, "Decoder shape [False]: an array element cannot be left out");
+            goto error;
+        }
         return n;
     }
     {
