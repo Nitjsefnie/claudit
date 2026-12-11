@@ -1,5 +1,14 @@
 /* claudit_json: the module, its functions and the Decoder type. */
 #include "cj.h"
+#include "simd.h"
+
+#if CJ_SSE2
+CJ_ALIGN16 const unsigned char cj_bytes16[4][16] = {
+    {34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34, 34},
+    {92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92, 92},
+    {31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31},
+    {32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32}};
+#endif
 
 static PyObject *m_loads(PyObject *module, PyObject *data)
 {
