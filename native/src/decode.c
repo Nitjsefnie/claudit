@@ -255,7 +255,7 @@ static PyObject *utf8_str(dec *d, cj_ptr at, cj_ptr s, Py_ssize_t n)
             Py_ssize_t k = widen_ascii2(p, end, o);
             p += k;
             o += k;
-            if (p == end)
+            if (p >= end)
                 break;
             *o++ = (Py_UCS2)(*p < 0x80 ? *p++ : utf8_next(&p));
         }
@@ -266,7 +266,7 @@ static PyObject *utf8_str(dec *d, cj_ptr at, cj_ptr s, Py_ssize_t n)
             Py_ssize_t k = widen_ascii4(p, end, o);
             p += k;
             o += k;
-            if (p == end)
+            if (p >= end)
                 break;
             *o++ = *p < 0x80 ? *p++ : utf8_next(&p);
         }
