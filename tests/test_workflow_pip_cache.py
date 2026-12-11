@@ -13,6 +13,7 @@ import json
 import math
 import posixpath
 import re
+import runpy
 import shlex
 import subprocess
 from pathlib import Path
@@ -342,6 +343,17 @@ def test_only_the_job_measuring_c_coverage_builds_the_extension_for_gcov():
               for _, words in _shell_commands(step.get("run") or "", lambda line: NATIVE_BUILD in line) if NATIVE_BUILD in words]
     assert measured == switched == {"tests.yml:test"}, (measured, switched)
     assert builds == [["CLAUDIT_NATIVE_COVERAGE=1", NATIVE_BUILD]], builds
+    git_meta.require_own_git_metadata(ROOT)  # the c patterns match every tracked source and header the build compiles
+    run = next(step["with"] for step in jobs["tests.yml:test"]["steps"] if _action(step).endswith("/test-ratchet/run"))
+    sources = subprocess.run(["git", "ls-files", "native/src"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    assert sources and all(any(Path(path).match(glob) for glob in run["c"].split("\n")) for path in sources), run
+    assert run["c-profiles"] == "native/build", run
+
+
+def test_only_the_coverage_switch_set_to_1_instruments_the_build():
+    flags = runpy.run_path(str(ROOT / "native" / "setup.py"))["coverage_flags"]
+    switch = [{}, {"CLAUDIT_NATIVE_COVERAGE": "0"}, {"CLAUDIT_NATIVE_COVERAGE": "1"}]
+    assert [flags(environ) for environ in switch] == [([], []), ([], []), (["--coverage", "-O0"], ["--coverage"])]
 
 
 def test_every_script_a_windows_cell_runs_is_checked_out_with_lf_endings():
