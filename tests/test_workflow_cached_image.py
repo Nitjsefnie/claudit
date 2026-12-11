@@ -40,8 +40,7 @@ def _compose_calls() -> list[tuple[int, list[str], str, str]]:
 
 def test_both_images_are_acquired_before_any_compose_call():
     steps = _steps()
-    postgres = [i for i, step in enumerate(steps)
-                if step.get("uses") == "$/.github/actions/postgres-image"]
+    postgres = [i for i, step in enumerate(steps) if step.get("uses") == "$/.github/actions/postgres-image"]
     base = [i for i, step in enumerate(steps) if step.get("uses") == CACHED]
     assert len(postgres) == 1 and len(base) == 1
     for i in postgres + base:
@@ -79,8 +78,7 @@ def test_override_pins_only_the_cached_postgres_tag_and_no_pull():
     assert str(override).count(TAG_VARIABLE) == 1
     # The workflow feeds the variable on every step that interpolates it.
     steps = _steps()
-    postgres, = [step for step in steps
-                 if step.get("uses") == "$/.github/actions/postgres-image"]
+    postgres, = [step for step in steps if step.get("uses") == "$/.github/actions/postgres-image"]
     feed = f"${{{{ steps.{postgres['id']}.outputs.tag }}}}"
     for index, step in enumerate(steps):
         if COMPOSE.search(step.get("run", "")):
@@ -101,23 +99,20 @@ def test_cached_base_image_is_the_dockerfiles_from_reference():
     assert reference == froms[0][0]
     assert base["env"]["CLAUDIT_BASE_FALLBACK_IMAGE"] == (
         "public.ecr.aws/docker/library/" + reference.rpartition("/library/")[2])
-    consumed = {ref for key in ("ref", "tag", "fallback-ref", "key")
-                for ref in output_references(cached[key], steps)}
+    consumed = {ref for key in ("ref", "tag", "fallback-ref", "key") for ref in output_references(cached[key], steps)}
     emitted = {(step["id"], name) for step in steps
                if step.get("id") in {producer for producer, _ in consumed}
                for name in written_outputs(step.get("run", ""))}
     assert consumed == emitted
     assert 'echo "ref=${CLAUDIT_BASE_IMAGE}"' in base["run"]
-    assert re.findall(r'(?m)^ *echo "(fallback=[^"]*)"$', base["run"]) == [
-        "fallback=${CLAUDIT_BASE_FALLBACK_IMAGE}"]
+    assert re.findall(r'(?m)^ *echo "(fallback=[^"]*)"$', base["run"]) == ["fallback=${CLAUDIT_BASE_FALLBACK_IMAGE}"]
     # A weekly bucket bounds how stale a cached tag-pinned base can get.
     assert "week=\"$(date -u +%G-W%V)\"" in base["run"]
     assert ("key=python-base-${RUNNER_OS}-${RUNNER_ARCH}-${CLAUDIT_BASE_IMAGE}-${week}"
             in base["run"])
     # One job restores both archives; one path would let a save overwrite
     # the other image's archive and share its cache version.
-    postgres = next(step for step in _load(POSTGRES_IMAGE)["runs"]["steps"]
-                    if step.get("uses") == CACHED)["with"]
+    postgres = next(step for step in _load(POSTGRES_IMAGE)["runs"]["steps"] if step.get("uses") == CACHED)["with"]
     assert cached["archive"] != postgres["archive"]
 
 
@@ -136,8 +131,7 @@ def test_base_guard_rejects_a_dockerfile_that_names_another_base(tmp_path, docke
 
 
 def _acquire_run() -> str:
-    return next(step for step in _load(CACHED_ACTION)["runs"]["steps"]
-                if step.get("id") == "acquire")["run"]
+    return next(step for step in _load(CACHED_ACTION)["runs"]["steps"] if step.get("id") == "acquire")["run"]
 
 
 @pytest.fixture(scope="module", name="acquire_runner")
@@ -146,8 +140,7 @@ def _acquire_runner(tmp_path_factory):
     bash = shutil.which("bash")
     if os.name == "nt" or bash is None:
         pytest.skip("acquire script requires POSIX Bash")
-    step = next(step for step in _load(CACHED_ACTION)["runs"]["steps"]
-                if step.get("id") == "acquire")
+    step = next(step for step in _load(CACHED_ACTION)["runs"]["steps"] if step.get("id") == "acquire")
     bin_dir = tmp_path_factory.mktemp("acquire-bin")
     stubs = {
         "docker": '''#!/bin/sh
@@ -201,8 +194,7 @@ esac
             [bash, "--noprofile", "--norc", "-e", "-o", "pipefail", str(script)],
             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10,
             check=False)
-        calls = [line.rstrip("\t").split("\t")
-                 for line in log.read_text(encoding="utf-8").splitlines()]
+        calls = [line.rstrip("\t").split("\t") for line in log.read_text(encoding="utf-8").splitlines()]
         return result, calls, output.read_text(encoding="utf-8")
 
     return run
@@ -212,8 +204,7 @@ esac
     ("refusal", 1, 1, ""), ("primary", 0, 1, ""),
     ("mirror", 1, 0, ""), ("hit", 1, 1, "true"),
 ])
-def test_acquire_execution(case, primary_rc, mirror_rc, cache_hit,
-                           tmp_path, acquire_runner):
+def test_acquire_execution(case, primary_rc, mirror_rc, cache_hit, tmp_path, acquire_runner):
     """Exercise Bash control flow; skip only Windows or unavailable Bash."""
     result, calls, output = acquire_runner(tmp_path, primary_rc, mirror_rc, cache_hit)
     archive = str(tmp_path / "image.tar")
@@ -223,8 +214,7 @@ def test_acquire_execution(case, primary_rc, mirror_rc, cache_hit,
         assert "pulled=true" not in output, output
         assert "image cache had no entry" in result.stderr, result.stderr
         assert "toomanyrequests: Data limit exceeded" in result.stderr, result.stderr
-        assert calls == ([["pull", "primary/image:test"]] * 3
-                         + [["pull", "mirror/image:test"]] * 3)
+        assert calls == ([["pull", "primary/image:test"]] * 3 + [["pull", "mirror/image:test"]] * 3)
     elif case == "hit":
         assert result.returncode == 0, result.stderr
         assert calls == [["load", "--input", archive]], calls

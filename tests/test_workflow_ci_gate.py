@@ -85,8 +85,7 @@ def test_every_reusable_call_points_at_an_existing_callable_workflow():
         name = uses.removeprefix("$/.github/workflows/")
         target = WORKFLOWS / name
         assert target.exists(), (job_id, uses)
-        assert "workflow_call" in (_load(target).get("on") or {}), (
-            job_id, uses)
+        assert "workflow_call" in (_load(target).get("on") or {}), (job_id, uses)
 
 
 def test_aggregate_always_runs_and_needs_every_leg():
@@ -268,8 +267,7 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     assert listing["name"] == "List the triggering run's artifacts"
     listing_run = listing.get("run") or ""
     assert listing["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert listing["env"]["CLAUDIT_RUN_ID"] == (
-        "${{ github.event.workflow_run.id }}")
+    assert listing["env"]["CLAUDIT_RUN_ID"] == ("${{ github.event.workflow_run.id }}")
     assert "actions/runs/$CLAUDIT_RUN_ID/artifacts" in listing_run
     assert "grep -qx 'ratchet-push'" in listing_run
     assert "grep -qx 'suite-measurement'" in listing_run
@@ -290,11 +288,9 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     # The push step admits only when at least one artifact was staged.
     assert push["name"] == "Push the ratchet commit to master"
     assert push["if"] == "steps.list.outputs.any == 'true'"
-    assert push["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == (
-        "${{ secrets.MASTER_PUSH_DEPLOY_KEY }}")
+    assert push["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == ("${{ secrets.MASTER_PUSH_DEPLOY_KEY }}")
     assert push["env"]["CLAUDIT_REPO"] == "${{ github.repository }}"
-    assert push["env"]["CLAUDIT_BASE_FALLBACK"] == (
-        "${{ github.event.workflow_run.head_sha }}")
+    assert push["env"]["CLAUDIT_BASE_FALLBACK"] == ("${{ github.event.workflow_run.head_sha }}")
     assert "GH_TOKEN" not in (push.get("env") or {})
     assert "CLAUDIT_PUSH_REMOTE" not in push["env"]
 
@@ -357,8 +353,7 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     # and `if ! git...` does not begin with `git`, so any boundary
     # wide enough to catch the commit also catches the comment beside
     # it. A `#` inside a quoted string would read as a comment here.
-    _code = "\n".join(line for line in run.split("\n")
-                      if not line.lstrip().startswith("#"))
+    _code = "\n".join(line for line in run.split("\n") if not line.lstrip().startswith("#"))
     assert "co-authored-by" not in _code.lower()
     # The suite-cost tighten: a downward-only data operation, then the
     # no-change guard that lets a no-op tighten end the job quietly.
@@ -418,8 +413,7 @@ def test_the_canary_job_is_named_for_what_it_is():
                 for step in pytest_job["steps"]
                 if step.get("uses", "").startswith("actions/setup-python@")]
     assert version, "the canary job sets up no interpreter"
-    assert pytest_job.get("name") == (
-        f"pytest shard ${{{{ matrix.shard }}}} (canary, pinned {version})")
+    assert pytest_job.get("name") == (f"pytest shard ${{{{ matrix.shard }}}} (canary, pinned {version})")
     portable = _tests_workflow()["jobs"]["test-portable"]
     assert portable.get("name") == (
         "pytest (${{ matrix.os }}, ${{ matrix.python-version }}, shard ${{ matrix.shard }})")
@@ -523,8 +517,7 @@ def test_no_setup_python_step_owns_the_cache_anywhere():
                 uses = (step.get("uses") or "").split("@", 1)[0]
                 if uses != "actions/setup-python":
                     continue
-                assert "cache" not in (step.get("with") or {}), (
-                    path.name, job_id)
+                assert "cache" not in (step.get("with") or {}), (path.name, job_id)
 
 
 def test_every_step_running_job_declares_timeout_minutes():

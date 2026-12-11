@@ -77,8 +77,7 @@ def test_every_cache_save_directly_follows_the_dependency_install():
             if _action(step) != "actions/cache/save":
                 continue
             predecessor = steps[index - 1] if index else {}
-            assert "pip install" in (predecessor.get("run") or ""), (
-                workflow, job, index)
+            assert "pip install" in (predecessor.get("run") or ""), (workflow, job, index)
 
 
 def _github_number(value: str | int | float | bool | None) -> float:
@@ -136,11 +135,9 @@ def _planned(doc: dict, matrix: dict) -> dict:
         match = re.fullmatch(r"\$\{\{ fromJSON\(needs\.plan\.outputs\.([\w-]+)\)\.shard \}\}", str(value))
         if match:
             plan = doc["jobs"]["plan"]
-            output = re.fullmatch(r"\$\{\{ steps\.([\w-]+)\.outputs\.matrix \}\}",
-                                  plan["outputs"][match.group(1)])
+            output = re.fullmatch(r"\$\{\{ steps\.([\w-]+)\.outputs\.matrix \}\}", plan["outputs"][match.group(1)])
             assert output, plan["outputs"]
-            shards, = [int(step["with"]["shards"]) for step in plan["steps"]
-                       if step.get("id") == output.group(1)]
+            shards, = [int(step["with"]["shards"]) for step in plan["steps"] if step.get("id") == output.group(1)]
             expanded[axis] = [f"{index}/{shards}" for index in range(1, shards + 1)]
     return expanded
 
@@ -157,9 +154,7 @@ def test_a_matrix_job_saving_under_a_shared_key_saves_from_one_value():
         for step in steps:
             if _action(step) != "actions/cache/save":
                 continue
-            doc = yaml.safe_load(
-                (ROOT / ".github" / "workflows" / workflow).read_text(
-                    encoding="utf-8")) or {}
+            doc = yaml.safe_load((ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")) or {}
             strategy = (doc["jobs"][job_id] or {}).get("strategy") or {}
             if "matrix" not in strategy:
                 continue
@@ -274,8 +269,7 @@ def _sites_without_hashed_pyyaml_first(sites: dict[str, list[tuple[bool, list[li
     for site in _backend_sites(sites):
         earlier: list[list[str]] = []
         for skippable, installs in sites[site]:
-            first = next((index for index, words in enumerate(installs)
-                          if _installs_backend(words)), None)
+            first = next((index for index, words in enumerate(installs) if _installs_backend(words)), None)
             if first is not None and _lacks_hashed_pyyaml(earlier + installs, len(earlier) + first):
                 violations.append(site)
                 break
