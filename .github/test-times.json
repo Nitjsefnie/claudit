@@ -1077,7 +1077,8 @@
       ],
       "tests/test_workflow_apt_sanitizer.py": [
         2.46,
-        3.51
+        3.51,
+        4.64
       ],
       "tests/test_workflow_cached_image.py": [
         0.43
@@ -1100,7 +1101,8 @@
         0.14
       ],
       "tests/test_workflow_pip_cache.py": [
-        1.11
+        1.11,
+        2.64
       ],
       "tests/test_workflow_portable_pghost.py": [
         0.02
@@ -1175,7 +1177,8 @@
         2.04
       ],
       "tests/test_agent_sidecar.py": [
-        0.01
+        0.01,
+        1.13
       ],
       "tests/test_agent_type_names.py": [
         0.01
@@ -3407,7 +3410,8 @@
         0.54
       ],
       "tests/test_workflow_rerun_abandoned.py": [
-        4.75
+        4.75,
+        2.77
       ],
       "tests/test_workflow_retried_reads.py": [
         2.37
@@ -3972,7 +3976,8 @@
       ],
       "tests/test_parser_js_pricing_loader.py": [
         1.89,
-        2.92
+        2.92,
+        3.94
       ],
       "tests/test_parser_js_user_prompt.py": [
         2.01,
@@ -6166,7 +6171,8 @@
         0.52
       ],
       "tests/test_layout_waits_js.py": [
-        1.09
+        1.09,
+        3.43
       ],
       "tests/test_line_decoders.py": [
         0.16
