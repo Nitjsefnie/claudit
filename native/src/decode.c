@@ -370,12 +370,13 @@ static CJ_NOINLINE PyObject *parse_escaped(dec *d, cj_ptr open, cj_ptr s, cj_ptr
 #if defined(CJ_LANE)
         for (;;) {
             /* The last block the input holds, or the scratch has room for
-               while keeping 32 bytes free after it. */
-            cj_ptr last = end - 16;
+               while keeping 32 bytes free after it. An address, not a pointer:
+               when no block fits it lies before s, perhaps before the input. */
+            uintptr_t last = (uintptr_t)end - 16;
             uint64_t hi, m, seen_hi = 0;
-            if (last - s > d->scr_cap - used - 32)
-                last = s + (d->scr_cap - used - 32);
-            while (s <= last) {
+            if ((Py_ssize_t)(last - (uintptr_t)s) > d->scr_cap - used - 32)
+                last = (uintptr_t)s + (uintptr_t)(d->scr_cap - used - 32);
+            while ((uintptr_t)s <= last) {
                 m = cj_block(s, 0, &hi);
                 memcpy(d->scr + used, s, 16);
                 if (m == 0) {
