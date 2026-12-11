@@ -339,7 +339,7 @@ def test_comment_only_keeps_the_parallel_canary_gates():
     assert set(jobs) == {
         "plan", "test", "reparse-gate",
         "suite-bench", "pytest-thresholds", "baselines",
-        "ratchet", "test-portable"}
+        "ratchet", "test-portable", "codec"}
     for name, job in jobs.items():
         if name != "test-portable":
             assert "comment_only" not in job.get("if", ""), name

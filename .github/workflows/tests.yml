@@ -307,3 +307,30 @@ jobs:
         timeout-minutes: 15
         uses: Nitjsefnie-Actions/test-ratchet/run@354168e8c20173a302f443d91beab146594b5c78 # v2.5.2
         with: {runner: pytest, tests: "tests/**/test_*.py", times: .github/test-times.json, cell: "${{ matrix.os }}-${{ matrix.python-version }}", shard: "${{ matrix.shard }}", source: backend, args: "-n 0 -q --tb=short -ra -m \"not db\" -o faulthandler_timeout=240 --durations=20"}
+
+  codec:
+    # claudit_json built without SSE2 or __int128 (the scalar scans, and the portable multiply MSVC compiles) runs its suite; libFuzzer then drives its decoder and encoder, default paths, under ASan and UBSan.
+    if: inputs.thresholds_only != 'true'
+    name: claudit_json (portable build, sanitizer fuzz)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: {python-version: "3.15.2"}
+      - name: Install dependencies
+        run: |
+          scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt && CFLAGS="-U__SSE2__ -DCJ_NO_INT128 -DCJ_DTOA_SSE2=0" scripts/ci/build_native.sh
+      - name: Test the portable build
+        run: python -m pytest tests/test_claudit_json.py -q --tb=short -ra -o faulthandler_timeout=240 --durations=20
+      - name: Name the default clang's sanitizer runtime
+        id: clang
+        run: echo "package=libclang-rt-$(clang -dumpversion | cut -d . -f 1)-dev" >> "$GITHUB_OUTPUT"
+      - name: Install the sanitizer runtime
+        uses: $/.github/actions/apt-install
+        timeout-minutes: 15
+        with: {packages: "${{ steps.clang.outputs.package }}"}
+      - name: Fuzz the decoder and encoder under ASan and UBSan
+        timeout-minutes: 10
+        run: native/fuzz/run.sh 300 "$RUNNER_TEMP/fuzz"
