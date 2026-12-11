@@ -150,14 +150,15 @@ def test_coverage_lowered_or_removed_fails(tmp_path, capsys):
     # both; the guard refuses the move either way.
     lowered = dict.fromkeys(("python", "c"), {"measured": 70.0, "floor": 68.5})
     removed = "removed without a reason: coverage.{}\n".format
+    base = {"schema_version": 1, "coverage": _document(c=True)["coverage"]}
     for coverage, refusals in [
         (lowered, ["coverage.python.measured", "coverage.c.measured", removed("javascript")]),
         (None, [removed(language) for language in ("python", "javascript", "c")]),
     ]:
-        head = {**_document(c=True), "coverage": coverage}
+        head = {**base, "coverage": coverage}
         if coverage is None:
             del head["coverage"]
-        assert _guard_result(tmp_path, _document(c=True), head) == 1
+        assert _guard_result(tmp_path, base, head) == 1
         err = capsys.readouterr().err
         assert all(refusal in err for refusal in refusals), err
 
