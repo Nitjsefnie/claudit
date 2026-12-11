@@ -18,8 +18,7 @@ from tests import scratch_db
 
 def _vocabulary() -> set[str]:
     """Every FLAG_* constant turn_flags.py declares (the source of truth)."""
-    return {value for name, value in vars(turn_flags).items()
-            if name.startswith("FLAG_") and isinstance(value, str)}
+    return {value for name, value in vars(turn_flags).items() if name.startswith("FLAG_") and isinstance(value, str)}
 
 
 def test_the_bit_table_covers_the_vocabulary_exactly():
@@ -44,8 +43,7 @@ def test_round_trip_flags(flags, expected):
 
 def test_round_trip_the_whole_vocabulary_and_the_empty_set():
     flags = list(turn_flag_bits.FLAG_BITS)
-    assert turn_flag_bits.mask_to_flags(
-        turn_flag_bits.flags_to_mask(flags)) == flags
+    assert turn_flag_bits.mask_to_flags(turn_flag_bits.flags_to_mask(flags)) == flags
     assert turn_flag_bits.flags_to_mask([]) == 0
     assert turn_flag_bits.flags_to_mask(None) == 0
     assert turn_flag_bits.mask_to_flags(0) == []
@@ -128,8 +126,7 @@ def test_persist_stores_the_mask_and_the_column_is_int4():
                 ingest_persist._write_facts(cur, parsed, file_id)  # pylint: disable=protected-access
             conn.commit()
 
-            stored = conn.execute(
-                "SELECT turn_flags FROM records").fetchone()
+            stored = conn.execute("SELECT turn_flags FROM records").fetchone()
             assert stored is not None
             assert isinstance(stored[0], int), type(stored[0])
             assert turn_flag_bits.mask_to_flags(stored[0]) == flags
@@ -138,8 +135,7 @@ def test_persist_stores_the_mask_and_the_column_is_int4():
 
 
 @pytest.mark.db
-@pytest.mark.parametrize("field", ["fresh_tokens", "lines_added"],
-                         ids=["record-measure", "tool-churn"])
+@pytest.mark.parametrize("field", ["fresh_tokens", "lines_added"], ids=["record-measure", "tool-churn"])
 def test_persist_refuses_a_measure_that_cannot_fit_int4(field):
     name = scratch_db.create_database("tf_overflow")
     try:

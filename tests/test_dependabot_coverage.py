@@ -124,25 +124,21 @@ def _read_entries() -> list[dict[str, str]]:
                     "outside any entry")
             current[match.group(1)] = _unquote(match.group(2))
             continue
-        raise AssertionError(
-            f"{CONFIG_PATH}: line outside the pinned shape: {raw!r}")
+        raise AssertionError(f"{CONFIG_PATH}: line outside the pinned shape: {raw!r}")
     _validate_shape(entries, saw_version, saw_updates)
     return entries
 
 
-def _validate_shape(entries: list[dict[str, str]],
-                    saw_version: bool, saw_updates: bool) -> None:
+def _validate_shape(entries: list[dict[str, str]], saw_version: bool, saw_updates: bool) -> None:
     """The reader must have seen the pinned header and complete entries."""
     if not (saw_version and saw_updates and entries):
         raise AssertionError(
             f"{CONFIG_PATH}: expected `version: 2`, `updates:` and at "
             f"least one entry; saw version={saw_version}, "
             f"updates={saw_updates}, entries={len(entries)}")
-    missing = [e["package-ecosystem"] for e in entries
-               if not (e.get("directory") or e.get("directories"))]
+    missing = [e["package-ecosystem"] for e in entries if not (e.get("directory") or e.get("directories"))]
     if missing:
-        raise AssertionError(
-            f"{CONFIG_PATH}: entries without a directory: {missing}")
+        raise AssertionError(f"{CONFIG_PATH}: entries without a directory: {missing}")
 
 
 def _tracked_requirements() -> list[str]:
@@ -155,11 +151,8 @@ def _tracked_requirements() -> list[str]:
 
 def _tracked_files() -> list[str]:
     """Every tracked path, the directory walk's raw material."""
-    result = subprocess.run(
-        ["git", "ls-files", "-z"],
-        cwd=REPO_ROOT, capture_output=True, check=True)
-    return sorted(line for line in result.stdout.decode("utf-8").split("\0")
-                  if line)
+    result = subprocess.run(["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True)
+    return sorted(line for line in result.stdout.decode("utf-8").split("\0") if line)
 
 
 def _is_requirements_file(path: Path) -> bool:
@@ -222,8 +215,7 @@ def _walk_coverage(tracked: list[str], directory: str) -> set[str]:
 def _include_targets(including: str) -> list[str]:
     """Tracked files an `-r`/`-c` line names, relative to the includer."""
     try:
-        text = (REPO_ROOT / including).read_text(
-            encoding="utf-8", errors="replace")
+        text = (REPO_ROOT / including).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return []
     targets: list[str] = []
@@ -237,8 +229,7 @@ def _include_targets(including: str) -> list[str]:
         named = next(group for group in match.groups() if group)
         resolved = (REPO_ROOT / including).parent / named
         try:
-            relative = resolved.resolve().relative_to(
-                REPO_ROOT.resolve())
+            relative = resolved.resolve().relative_to(REPO_ROOT.resolve())
         except ValueError:
             continue  # an include escaping the repo names nothing here
         targets.append(relative.as_posix())
@@ -286,8 +277,7 @@ def test_no_requirements_file_has_two_owners():
     which would open the same package update twice."""
     git_meta.require_own_git_metadata(REPO_ROOT)
     owners = _pip_coverage_owners()
-    duplicates = {path: labels for path, labels in owners.items()
-                  if len(labels) > 1}
+    duplicates = {path: labels for path, labels in owners.items() if len(labels) > 1}
     assert not duplicates, (
         "requirements files with more than one Dependabot owner — the "
         "second entry opens a duplicate PR for every bump: "
@@ -315,5 +305,4 @@ def test_every_requirements_file_is_covered():
         if entry["package-ecosystem"] == "pip":
             covered |= _entry_coverage(_tracked_files(), entry["directory"])
     uncovered = sorted(set(requirements) - covered)
-    assert not uncovered, (
-        f"no Dependabot pip entry covers: {uncovered}")
+    assert not uncovered, (f"no Dependabot pip entry covers: {uncovered}")

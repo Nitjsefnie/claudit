@@ -25,8 +25,7 @@ from tests.test_parse import (
                   {"input_tokens": 4, "cache_read_input_tokens": 45}],
                  49, id="multiple-valid-iterations"),
 ])
-def test_projection_context_preserves_iteration_fallback_and_peak(
-        iterations: object, expected: int) -> None:
+def test_projection_context_preserves_iteration_fallback_and_peak(iterations: object, expected: int) -> None:
     """Context uses the single-call peak only when two valid calls survive."""
     usage = {"input_tokens": 11, "cache_creation_input_tokens": 7,
              "cache_read_input_tokens": 3, "iterations": iterations}
@@ -47,9 +46,7 @@ def test_error_text_carries_no_nul_byte():
     derived rollup unbuilt. The classification and the
     readable part of the message must survive the stripping.
     """
-    out = parse.parse_file(
-        "k/sess-nul/sess-nul.jsonl", _read("nul_in_error_text.jsonl")
-    )
+    out = parse.parse_file("k/sess-nul/sess-nul.jsonl", _read("nul_in_error_text.jsonl"))
     tu = out["tool_uses"][0]
     assert tu["error_kind"] is not None
     assert "\x00" not in tu["error_text"]
@@ -66,9 +63,7 @@ def test_dispatch_briefing_shape_captured():
     happens to cite a file, which is not the same thing as delegating
     to one.
     """
-    out = parse.parse_file(
-        "k/sess-b/sess-b.jsonl", _read("dispatch_brief_shape.jsonl")
-    )
+    out = parse.parse_file("k/sess-b/sess-b.jsonl", _read("dispatch_brief_shape.jsonl"))
     by_idx = {tu["idx"]: tu for tu in out["tool_uses"]}
 
     assert by_idx[0]["dispatch_brief_ref"] is True
@@ -136,8 +131,7 @@ def test_the_file_agent_type_folds_in_band_names(tmp_path):
     ]) + "\n"
     path = tmp_path / "fold.jsonl"
     path.write_text(blob)
-    out = parse.parse_file("k/sess-fold/sess-fold.jsonl",
-                           path.read_bytes())
+    out = parse.parse_file("k/sess-fold/sess-fold.jsonl", path.read_bytes())
     assert out["agent_type"] == "Explore"
     assert out["agent_type_in_band"] is True
 
@@ -145,17 +139,13 @@ def test_the_file_agent_type_folds_in_band_names(tmp_path):
 def test_reread_flag_marks_only_the_redundant_whole_read():
     """cat, cat again, grep, edit, cat: only the second call added
     nothing new to the context."""
-    out = parse.parse_file(
-        "k/sess-reread/sess-reread.jsonl", _read("reread.jsonl")
-    )
+    out = parse.parse_file("k/sess-reread/sess-reread.jsonl", _read("reread.jsonl"))
     tus = out["tool_uses"]
     assert [tu["is_reread"] for tu in tus] == [False, True, None, None, False]
 
 
 def test_reread_records_read_kind_and_targets():
-    out = parse.parse_file(
-        "k/sess-reread/sess-reread.jsonl", _read("reread.jsonl")
-    )
+    out = parse.parse_file("k/sess-reread/sess-reread.jsonl", _read("reread.jsonl"))
     tus = out["tool_uses"]
     first, sliced, edited = tus[0], tus[2], tus[3]
     assert first["read_kind"] == "whole"
@@ -169,9 +159,7 @@ def test_reread_records_read_kind_and_targets():
 
 
 def test_result_chars_counts_every_settled_call():
-    out = parse.parse_file(
-        "k/sess-reread/sess-reread.jsonl", _read("reread.jsonl")
-    )
+    out = parse.parse_file("k/sess-reread/sess-reread.jsonl", _read("reread.jsonl"))
     assert [tu["result_chars"] for tu in out["tool_uses"]] == [
         len("alpha"), len("alpha"), len("1:alpha"), len("ok"), len("delta"),
     ]
@@ -212,9 +200,7 @@ def test_errored_compound_bash_keeps_the_heredoc_write():
     result is an error, but the exit status is the LAST stage's and the
     heredoc landed on disk before it ran. Zeroing here hides the write
     that most editing under bypass permissions goes through."""
-    out = parse.parse_file(
-        "k/sess-hd/sess-hd.jsonl", _read("bash_heredoc_error.jsonl")
-    )
+    out = parse.parse_file("k/sess-hd/sess-hd.jsonl", _read("bash_heredoc_error.jsonl"))
     tu = out["tool_uses"][0]
     assert tu["is_error"] is True
     assert tu["lines_added"] == 2
@@ -228,9 +214,7 @@ def test_a_call_that_never_ran_wrote_nothing():
     """A hook denial or a user rejection stops the call before the
     shell sees it: its write targets must not invalidate a later
     re-read, because the bytes did not change."""
-    out = parse.parse_file(
-        "k/sess-exit/sess-exit.jsonl", _read("bash_exit_kinds.jsonl")
-    )
+    out = parse.parse_file("k/sess-exit/sess-exit.jsonl", _read("bash_exit_kinds.jsonl"))
     by_idx = {tu["idx"]: tu for tu in out["tool_uses"]}
     assert by_idx[1]["write_targets"] == []
     assert by_idx[2]["write_targets"] == []
@@ -288,8 +272,7 @@ def test_bash_write_estimate_fixtures(fixture, expected, paths, is_error):
                  id="exit-marker-hook-denied"),
 ])
 def test_bash_write_estimates_remain_zero_on_error(fixture, result):
-    data = _read(fixture).replace(
-        b'"content":"ok"', ('"content":"' + result + '","is_error":true').encode())
+    data = _read(fixture).replace(b'"content":"ok"', ('"content":"' + result + '","is_error":true').encode())
     tool = parse.parse_file("k/s/s.jsonl", data)["tool_uses"][0]
     assert tool["is_error"] is True
     assert (tool["lines_added"], tool["lines_deleted"]) == (0, 0)
@@ -350,9 +333,7 @@ def test_stop_reason_effort_thinking_merge_per_request():
     record per requestId keeps the closing stop_reason, the first
     effort, and the max thinking_tokens. A request that never closes
     keeps stop_reason NULL, which is how the output undercount is found."""
-    out = parse.parse_file(
-        "k/sess-sr/sess-sr.jsonl", _read("stop_reason_merge.jsonl")
-    )
+    out = parse.parse_file("k/sess-sr/sess-sr.jsonl", _read("stop_reason_merge.jsonl"))
     assert len(out["records"]) == 2
     closed, unclosed = out["records"]
     assert closed["stop_reason"] == "end_turn"
@@ -367,9 +348,7 @@ def test_stop_reason_effort_thinking_merge_per_request():
 def test_tool_use_id_kept_on_tool_uses():
     """tool_use_id survives error resolution: ingest dedups sidecar
     replays on it (tool_uses.is_canonical)."""
-    out = parse.parse_file(
-        "k/sess-err/sess-err.jsonl", _read("tool_error.jsonl")
-    )
+    out = parse.parse_file("k/sess-err/sess-err.jsonl", _read("tool_error.jsonl"))
     assert out["tool_uses"][0]["tool_use_id"] == "toolu_01"
 
 
@@ -452,21 +431,17 @@ def test_search_requests_fold_into_parse_cost_without_a_fee_column(monkeypatch):
     explicit per-search rate, while an uncounted record stays NULL."""
     search_rate = 0.0137
     pair = ("acme/acme-9", "SearchHost")
-    token_rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0,
-                   "read": 0.2, "output": 10.0}
+    token_rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 10.0}
     monkeypatch.setitem(pricing.PROVIDER_RATES, pair, {
         **token_rates, "web_search": search_rate,
     })
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    out = parse.parse_file("k/s/request_fee.jsonl",
-                           _read("request_fee.jsonl"))
+    out = parse.parse_file("k/s/request_fee.jsonl", _read("request_fee.jsonl"))
     search_rec, bare = out["records"]
     assert search_rec["provider"] == "SearchHost"
     assert search_rec["web_search_requests"] == 3
     assert bare["web_search_requests"] is None
-    tokens: dict[str, Any] = {"fresh": 1000, "eph5": 0, "eph1h": 0,
-                              "unsplit_create": 0, "read": 2000,
-                              "output": 300}
+    tokens: dict[str, Any] = {"fresh": 1000, "eph5": 0, "eph1h": 0, "unsplit_create": 0, "read": 2000, "output": 300}
     assert search_rec["cost_usd"] == round(pricing.compute_cost(
         search_rec["model"], ts=search_rec["ts"], **tokens,
         adjustments=pricing.CostAdjustments(web_search_requests=3),
@@ -484,9 +459,7 @@ def test_provider_merges_across_streaming_chunks_first_non_null_wins():
     message.provider — often not the first. The merged record keeps the
     FIRST non-null provider: a later chunk fills an empty one, and an
     absent one never wipes it — while usage max-merges."""
-    out = parse.parse_file(
-        "k/sess-pm/sess-pm.jsonl", _read("provider_merge.jsonl")
-    )
+    out = parse.parse_file("k/sess-pm/sess-pm.jsonl", _read("provider_merge.jsonl"))
     assert len(out["records"]) == 2
     carried, kept = out["records"]
     assert carried["request_id"] == "req-1"
@@ -507,9 +480,7 @@ def test_provider_merge_conflicting_providers_first_wins():
     naming DIFFERENT non-null hosts. The merged record keeps the FIRST
     provider it saw — a later chunk never overwrites an already-named
     host — while usage still max-merges across the conflicting lines."""
-    out = parse.parse_file(
-        "k/sess-pmc/sess-pmc.jsonl", _read("provider_merge_conflict.jsonl")
-    )
+    out = parse.parse_file("k/sess-pmc/sess-pmc.jsonl", _read("provider_merge_conflict.jsonl"))
     assert len(out["records"]) == 1
     merged = out["records"][0]
     assert merged["request_id"] == "req-1"
