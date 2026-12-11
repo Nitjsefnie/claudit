@@ -49,6 +49,7 @@ REJECTS = [
     ("mixed depth", nest(NEST + 1, "mixed"), nest(NEST, "mixed"), DEEP),
     ("4-byte overlong", b'"\xf0\x80\x80\x80"', b'"\xf0\x90\x80\x80"', "\U00010000"), ("lead F5", b'"\xf5\x80\x80\x80"', b'"\xf4\x80\x80\x80"', "\U00100000"),
     ("bad third byte", b'"\xe2\x82A"', b'"\xe2\x82\xac"', "\u20ac"), ("bad fourth byte", b'"\xf0\x9f\x98A"', b'"\xf0\x9f\x98\x80"', "\U0001f600"),
+    ("bad byte in a passed block", b'"' + b"\xff" * 16 + b'a"', b'"' + b"\xc3\xa9" * 8 + b'a"', "\u00e9" * 8 + "a"),
 ]
 
 
@@ -72,7 +73,8 @@ ACCEPTS = [(b'"' + b"a" * 20 + b'"', "a" * 20, str), (b"-0", 0, int), (b"-0.0", 
            (b"18446744073709551615", 2**64 - 1, int), (b"18446744073709551616", 1.8446744073709552e19, float),
            (b"-9223372036854775808", -2**63, int), (b"-9223372036854775809", -9.223372036854776e18, float),
            (b"2.5e-324", 5e-324, float), (b"1.7976931348623157e308", 1.7976931348623157e308, float),
-           (b'"\\u0000\x7f"', "\x00\x7f", str), (b'{"a":1,"b":2,"a":3}', {"a": 3, "b": 2}, dict)]
+           (b'"\\u0000\x7f"', "\x00\x7f", str), (b'{"a":1,"b":2,"a":3}', {"a": 3, "b": 2}, dict),
+           (b'"\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9"', '"\\/\b\f\n\r\t\u00e9', str)]
 
 
 @pytest.mark.parametrize("raw,value,kind", ACCEPTS)
@@ -82,7 +84,7 @@ def test_accepted_values_keep_orjsons_types(raw, value, kind):
 
 
 def test_keys_never_stand_in_for_each_other():
-    keys = [f"{i:05d}" for i in range(5000)]  # more same-length keys than the key cache has slots
+    keys = [f"{i:0{w}d}" for w in (3, 5, 12) for i in range(5000)] + [f"{i:05d}".center(21, "x") for i in range(5000)]  # per width, more than the cache holds
     assert [list(loads(dumps(dict.fromkeys(keys, 0)))) for _ in "12"] == [keys, keys]
 
 
@@ -117,7 +119,10 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ("\u4e2d" + "a" * 16 + 'q"rs\\tu\u00e9\x01' + "w" * 16, 0, b'"\xe4\xb8\xad' + b"a" * 16 + b'q\\"rs\\\\tu\xc3\xa9\\u0001' + b"w" * 16 + b'"'),
            ("\U0001f600" + "abcdefghijklmnop" + 'q"rs\\tu\U00010041\x01' + "w" * 16, 0,
             b'"\xf0\x9f\x98\x80abcdefghijklmnop' + b'q\\"rs\\\\tu\xf0\x90\x81\x81\\u0001' + b"w" * 16 + b'"'),
-           ({"abcdefgh_b": 1, "abcdefgh_a_long": 2}, SORT, b'{"abcdefgh_a_long":2,"abcdefgh_b":1}'), ({'k"\\\n\x01': 1}, 0, b'{"k\\"\\\\\\n\\u0001":1}')]
+           ({"abcdefgh_b": 1, "abcdefgh_a_long": 2}, SORT, b'{"abcdefgh_a_long":2,"abcdefgh_b":1}'), ({'k"\\\n\x01': 1}, 0, b'{"k\\"\\\\\\n\\u0001":1}'),
+           ({"abcdz": 1, "abcdea": 2, "abcd": 3, "abc": 4}, SORT, b'{"abc":4,"abcd":3,"abcdea":2,"abcdz":1}'), ({"1": 0, 1: 1}, NSK | SORT, b'{"1":0,"1":1}'),
+           ({1: 1, "1": 0}, NSK | SORT, b'{"1":1,"1":0}'), ({"5": 1, **{f"k{i:02d}": i for i in range(20)}, 5: 0}, NSK | SORT,
+                                                            b'{"5":1,"5":0,' + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}")]
 
 
 @pytest.mark.parametrize("value,option,raw", ENCODES)
@@ -131,14 +136,25 @@ def lanes(stops: str) -> str:
 
 
 # (value, sha256 of the bytes orjson.dumps wrote); the last crosses the 4096-unit chunk edge mid-block
-LANE_DIGESTS = [("\u4e2d" + lanes('\u00e9\u2192\x80"\\\x01\x1f'), "4428ab6e4f1f102b9ef87932647cb70a2c78da77ca3177ad157b34766785b480"),
-                ("\U0001f600" + lanes('\U00010041\u00e9\x80"\\\x01\x1f'), "ba747779551c74815e9bb5e4039a180a1c93b64951efaba160701370f820054d"),
+LANE_DIGESTS = [("\u4e2d" + lanes('\u00e9\u2192\x80\ua000"\\\x01\x1f'), "a855f0e53902ed99705ec22f3669d17384783d4bd76897ea62d37febca9f7263"),
+                ("\U0001f600" + lanes('\U00010041\u00e9\x80\ua000"\\\x01\x1f'), "22cf640004511b802ecc53935b34d017f82c168fb5ade33fb66bc82944b3bf16"),
                 ("\u4e2d" + "a" * 4100, "e1884bb377829fa655e7d36c4ff9eb892d8609279341177a0f42da65b275037d")]
 
 
 @pytest.mark.parametrize("value,digest", LANE_DIGESTS)
 def test_dumps_matches_orjson_in_every_block_lane(value, digest):
     assert hashlib.sha256(dumps(value)).hexdigest() == digest
+
+
+# after an escape, a stop in every lane, non-ASCII bytes before stops and filling blocks, and strings past the scratch buffer
+DECODE_LANES = [lanes('"\\\x01\n'), "\n" + "".join("a" * k + "\u00e9\t" for k in range(16)), "\n" + "\u00e9" * 8 + "\n", "\u00e9" * 8 + "a",
+                "a" * 600 + "\n", lanes("\n") * 40]
+
+
+@pytest.mark.parametrize("value", DECODE_LANES)
+def test_loads_matches_its_input_in_every_block_lane(value):
+    raw = json.dumps({"x": value, "y": value}, ensure_ascii=False).encode()
+    assert loads(raw) == {"x": value, "y": value} and Decoder({"x": False}).loads(raw) == {"y": value}
 
 
 def nested(depth: int) -> list:
@@ -176,3 +192,6 @@ def test_decoder_shape_validates_what_it_does_not_build():
     with pytest.raises(ValueError):
         Decoder([False])
     assert Decoder({"\u00e9": False}).loads('{"\u00e9":1,"a":2}'.encode()) == {"a": 2}
+    assert Decoder({"k" * 70: False}).loads(b'{"' + b"k" * 70 + b'":1,"a":2}') == {"a": 2}  # a key too long to cache: compared by bytes
+    for many in ([f"k{j}_{i}" for i in range(1000)] for j in range(20)):  # member tables long enough that some probe wraps around the end
+        assert Decoder(dict.fromkeys(many, False)).loads(dumps({**dict.fromkeys(many, 0), "z": 1})) == {"z": 1}
