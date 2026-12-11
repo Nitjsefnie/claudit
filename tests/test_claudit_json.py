@@ -141,7 +141,7 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ({f"k{i:02d}": i for i in reversed(range(20))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}"),
            ("\u4e2d" + "a" * 16 + 'q"rs\\tu\u00e9\x01' + "w" * 16, 0, b'"\xe4\xb8\xad' + b"a" * 16 + b'q\\"rs\\\\tu\xc3\xa9\\u0001' + b"w" * 16 + b'"'),
            ("\U0001f600" + "abcdefghijklmnop" + 'q"rs\\tu\U00010041\x01' + "w" * 16, 0,
-            b'"\xf0\x9f\x98\x80abcdefghijklmnop' + b'q\\"rs\\\\tu\xf0\x90\x81\x81\\u0001' + b"w" * 16 + b'"'),
+            b'"\xf0\x9f\x98\x80abcdefghijklmnop' + b'q\\"rs\\\\tu\xf0\x90\x81\x81\\u0001' + b"w" * 16 + b'"'), (type("T", (str,), {"__slots__": ()})("a" * 40), 0, b'"' + b"a" * 40 + b'"'),
            ({"abcdefgh_b": 1, "abcdefgh_a_long": 2}, SORT, b'{"abcdefgh_a_long":2,"abcdefgh_b":1}'), ({'k"\\\n\x01': 1}, 0, b'{"k\\"\\\\\\n\\u0001":1}'),
            ({"abcdz": 1, "abcdea": 2, "abcd": 3, "abc": 4}, SORT, b'{"abc":4,"abcd":3,"abcdea":2,"abcdz":1}'), ({"1": 0, 1: 1}, NSK | SORT, b'{"1":0,"1":1}'),
            ({1: 1, "1": 0}, NSK | SORT, b'{"1":1,"1":0}'), ({"5": 1, **{f"k{i:02d}": i for i in range(20)}, 5: 0}, NSK | SORT,
@@ -183,7 +183,7 @@ STRS = ["a" * i + c + "a" * (n - 1 - i) for n in range(1, 81) for i in range(n) 
     "", "\u4e2d" + "\x01" * 1007, "\U0001f600" + "\x1f" * 1007, "\u4e2d" + "a" * 4094 + '"' + "a" * 20, "\u00e9" * 40, "\u4e2d" * 40]
 
 
-def test_dumps_matches_stdlib_json_on_strings_and_keys():  # json writes orjson's bytes for these values
+def test_dumps_matches_stdlib_json_on_strings_and_keys():  # on str-only values json escapes, keeps raw and orders keys as orjson does
     for s in STRS:
         for v, sort in ((s, 0), ([s, s], 0), ({"b": s, s: s}, 0), ({"b": s, s: s, "\u00e9" * 9: 0, "\u00e9" * 40: 1}, SORT)):
             assert dumps(v, option=sort) == json.dumps(v, ensure_ascii=False, separators=(",", ":"), sort_keys=sort > 0).encode(), (s, sort)
