@@ -428,6 +428,7 @@ def test_committed_document_bytes_are_canonical(tmp_path, committed_thresholds_d
     (tmp_path / "doc.json").write_bytes(raw)
     seeded = thresholds.load(tmp_path / "doc.json")
     assert seeded["coverage"]["c"] == {"measured": Decimal("87.3"), "floor": Decimal("85.8"), "cell": "ubuntu-latest-3.15.2"}
+    assert thresholds.coverage(seeded, "c") == (Decimal("87.3"), Decimal("85.8"))
     assert raw in (publishable := _publishable(seeded, tmp_path))
     assert raw.replace(b"\n  ", b"\n ") not in publishable
     coverage = payload["coverage"]
