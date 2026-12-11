@@ -335,35 +335,74 @@ static inline char *utf8_cp(char *o, Py_UCS4 c)
     return o;
 }
 
-#if CJ_SSE2
-/* Copy 8 UCS-2 / UCS-4 units at src to o when all are ASCII that needs no
-   escape. */
-static inline int ascii8(int kind, const void *src, char *o)
+/* One code unit c at o: escaped if ASCII that needs it, else UTF-8; NULL for
+   a surrogate. */
+static inline char *put_unit(char *o, Py_UCS4 c)
 {
-    __m128i x, b, c1f = _mm_set1_epi8(0x1f), m;
-    if (kind == PyUnicode_2BYTE_KIND) {
-        x = _mm_loadu_si128((const __m128i *)src);
-        if (_mm_movemask_epi8(_mm_cmpeq_epi16(_mm_and_si128(x, _mm_set1_epi16((short)0xff80)),
-                                              _mm_setzero_si128())) != 0xffff)
-            return 0;
-    }
-    else {
-        __m128i lo = _mm_loadu_si128((const __m128i *)src);
-        __m128i hi = _mm_loadu_si128((const __m128i *)src + 1);
-        if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_and_si128(_mm_or_si128(lo, hi),
-                                                            _mm_set1_epi32((int)0xffffff80)),
-                                              _mm_setzero_si128())) != 0xffff)
-            return 0;
-        x = _mm_packs_epi32(lo, hi);
-    }
-    b = _mm_packus_epi16(x, x);
+    if (c >= 0x80)
+        return utf8_cp(o, c);
+    if (needs_escape[c])
+        return escape(o, c);
+    *o = (char)c;
+    return o + 1;
+}
+
+#if CJ_SSE2
+/* The leading units of a 16-unit block (as 16-bit lanes in lo, hi) that are
+   ASCII needing no escape: the block's low bytes are stored whole at o and
+   the count of those units returned (16 when all are). */
+static inline int clean_prefix16(__m128i lo, __m128i hi, char *o)
+{
+    const __m128i c1f = _mm_set1_epi8(0x1f), top = _mm_set1_epi16((short)0xff80), z = _mm_setzero_si128();
+    __m128i asc = _mm_packs_epi16(_mm_cmpeq_epi16(_mm_and_si128(lo, top), z),
+                                  _mm_cmpeq_epi16(_mm_and_si128(hi, top), z));
+    __m128i b = _mm_packus_epi16(lo, hi), m;
+    unsigned bad;
     m = _mm_or_si128(_mm_cmpeq_epi8(b, _mm_set1_epi8('"')), _mm_cmpeq_epi8(b, _mm_set1_epi8('\\')));
     m = _mm_or_si128(m, _mm_cmpeq_epi8(_mm_max_epu8(b, c1f), c1f));
-    if (_mm_movemask_epi8(m) & 0xff)
-        return 0;
-    _mm_storel_epi64((__m128i *)o, b);
-    return 1;
+    bad = ((unsigned)_mm_movemask_epi8(m) | ~(unsigned)_mm_movemask_epi8(asc)) & 0xffffu;
+    _mm_storeu_si128((__m128i *)o, b);
+    return bad ? cj_ctz64(bad) : 16;
 }
+
+/* 8 UCS-4 units at u as 16-bit lanes: signed saturation keeps ASCII exact
+   and leaves every other unit above 0x7f. */
+static inline __m128i ucs4_lanes(const Py_UCS4 *u)
+{
+    return _mm_packs_epi32(_mm_loadu_si128((const __m128i *)u), _mm_loadu_si128((const __m128i *)u + 1));
+}
+#endif
+
+/* The escaped UTF-8 of UCS-2 / UCS-4 units [j, end) at o; NULL at a
+   surrogate. A block's clean ASCII prefix is stored whole, then the unit that
+   ended it and any non-ASCII run after it are written one at a time. */
+#define DEFINE_UNITS_BODY(K, T, VEC, LANES)                                         \
+static char *units_body_##K(char *o, const T *u, Py_ssize_t j, Py_ssize_t end)   \
+{                                                                                \
+    while (j < end) {                                                            \
+        if (VEC && end - j >= 16) {                                              \
+            int k = clean_prefix16(LANES(u + j), LANES(u + j + 8), o);           \
+            o += k;                                                              \
+            j += k;                                                              \
+            if (k == 16)                                                         \
+                continue;                                                        \
+        }                                                                        \
+        do {                                                                     \
+            if ((o = put_unit(o, u[j++])) == NULL)                               \
+                return NULL;                                                     \
+        } while (j < end && u[j] >= 0x80);                                       \
+    }                                                                            \
+    return o;                                                                    \
+}
+#if CJ_SSE2
+#define ucs2_lanes(p) _mm_loadu_si128((const __m128i *)(p))
+DEFINE_UNITS_BODY(2, Py_UCS2, 1, ucs2_lanes)
+DEFINE_UNITS_BODY(4, Py_UCS4, 1, ucs4_lanes)
+#else
+#define clean_prefix16(lo, hi, o) 0
+#define no_lanes(p) 0
+DEFINE_UNITS_BODY(2, Py_UCS2, 0, no_lanes)
+DEFINE_UNITS_BODY(4, Py_UCS4, 0, no_lanes)
 #endif
 
 /* Escaped UTF-8 body of a non-ASCII str, encoded from its code units (no
@@ -373,7 +412,7 @@ static int put_unicode_body(enc *e, int kind, const void *data, Py_ssize_t n)
 {
     Py_ssize_t i = 0;
     while (i < n) {
-        Py_ssize_t m = n - i < CHUNK ? n - i : CHUNK, j, stop;
+        Py_ssize_t m = n - i < CHUNK ? n - i : CHUNK;
         char *o;
         if (reserve(e, m * 6) < 0)
             return -1;
@@ -391,30 +430,12 @@ static int put_unicode_body(enc *e, int kind, const void *data, Py_ssize_t n)
                 s = r + 1;
             }
         }
-        else {
-            for (j = i; j < i + m; j = stop) {
-#if CJ_SSE2
-                if (i + m - j >= 8 && ascii8(kind, (const char *)data + j * kind, o)) {
-                    o += 8;
-                    stop = j + 8;
-                    continue;
-                }
-#endif
-                stop = i + m - j >= 8 ? j + 8 : i + m;
-                for (; j < stop; j++) {
-                    Py_UCS4 c = PyUnicode_READ(kind, data, j);
-                    if (c >= 0x80) {
-                        o = utf8_cp(o, c);
-                        if (o == NULL)
-                            return encode_error("str is not valid UTF-8: surrogates not allowed");
-                    }
-                    else if (needs_escape[c])
-                        o = escape(o, c);
-                    else
-                        *o++ = (char)c;
-                }
-            }
-        }
+        else if (kind == PyUnicode_2BYTE_KIND)
+            o = units_body_2(o, (const Py_UCS2 *)data + i, 0, m);
+        else
+            o = units_body_4(o, (const Py_UCS4 *)data + i, 0, m);
+        if (o == NULL)
+            return encode_error("str is not valid UTF-8: surrogates not allowed");
         e->len = o - e->buf;
         i += m;
     }

@@ -113,6 +113,9 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ({False: 0, True: 1, None: 2}, NSK, b'{"false":0,"true":1,"null":2}'), ("caf\u00e9", 0, b'"caf\xc3\xa9"'), (1234567890123, 0, b"1234567890123"),
            ("a" * 70 + '"' + "b" * 30 + "\n", 0, b'"' + b"a" * 70 + b'\\"' + b"b" * 30 + b'\\n"'), ("\u4e2d" + "abcdefgh" * 2, 0, b'"\xe4\xb8\xadabcdefghabcdefgh"'),
            ({f"k{i:02d}": i for i in reversed(range(20))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}"),
+           ("\u4e2d" + "a" * 16 + 'q"rs\\tu\u00e9\x01' + "w" * 16, 0, b'"\xe4\xb8\xad' + b"a" * 16 + b'q\\"rs\\\\tu\xc3\xa9\\u0001' + b"w" * 16 + b'"'),
+           ("\U0001f600" + "abcdefghijklmnop" + 'q"rs\\tu\U00010041\x01' + "w" * 16, 0,
+            b'"\xf0\x9f\x98\x80abcdefghijklmnop' + b'q\\"rs\\\\tu\xf0\x90\x81\x81\\u0001' + b"w" * 16 + b'"'),
            ({"abcdefgh_b": 1, "abcdefgh_a_long": 2}, SORT, b'{"abcdefgh_a_long":2,"abcdefgh_b":1}'), ({'k"\\\n\x01': 1}, 0, b'{"k\\"\\\\\\n\\u0001":1}')]
 
 
