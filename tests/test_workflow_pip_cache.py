@@ -16,7 +16,7 @@ import re
 import runpy
 import shlex
 import subprocess
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Callable, Iterator
 
 import yaml
@@ -346,7 +346,7 @@ def test_only_the_job_measuring_c_coverage_builds_the_extension_for_gcov():
     git_meta.require_own_git_metadata(ROOT)  # the c patterns match every tracked source and header the build compiles
     run = next(step["with"] for step in jobs["tests.yml:test"]["steps"] if _action(step).endswith("/test-ratchet/run"))
     sources = subprocess.run(["git", "ls-files", "native/src"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
-    assert sources and all(any(Path(path).match(glob) for glob in run["c"].split("\n")) for path in sources), run
+    assert sources and all(any(PurePosixPath(path).full_match(glob) for glob in run["c"].split("\n")) for path in sources), run
     assert run["c-profiles"] == "native/build", run
 
 
