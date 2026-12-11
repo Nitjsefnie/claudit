@@ -3,7 +3,7 @@
 #   python -m pip install --require-hashes --only-binary=:all: -r requirements-build.txt
 #   python -m pip install --no-build-isolation ./native
 [build-system]
-requires = ["setuptools==84.2.1"]
+requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [project]
