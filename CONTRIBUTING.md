@@ -715,7 +715,8 @@ native/           — claudit_json, the backend's C JSON extension, built
                     (shortest float digits), simd.h (SSE2, NEON or
                     SWAR and scalar scans)
   claudit_json-stubs/ — the .pyi stub pyright reads
-  fuzz/           — the libFuzzer harness and run.sh, which CI's codec
+  fuzz/           — the libFuzzer harness and run.sh (interpreter:
+                    `CLAUDIT_PYTHON`, default python3), which CI's codec
                     job runs under ASan and UBSan
 
 scripts/ci/build_native.sh — installs requirements-build.txt, then builds
