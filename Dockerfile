@@ -8,7 +8,22 @@
 # the service.
 
 # Patch-pinned, no digest: docker-smoke retags the cached base under this
-# FROM name, and Docker refuses a tag carrying a digest.
+# FROM name, and Docker refuses a tag carrying a digest. Both stages start
+# from it, so the one cached base serves the whole build.
+FROM mirror.gcr.io/library/python:3.15.2-slim AS build
+
+# The compiler lives in this stage only: it builds claudit_json, the
+# backend's C JSON extension (native/), into a wheel for this interpreter,
+# and the final stage installs the wheel without gcc or the libc headers.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY requirements-build.txt requirements-build.txt
+COPY native/ native/
+RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-build.txt \
+    && pip wheel --no-cache-dir --no-build-isolation --no-deps --wheel-dir /wheels ./native
+
 FROM mirror.gcr.io/library/python:3.15.2-slim
 
 # Logs reach the container runtime unbuffered (the unit's journal equivalent)
@@ -34,6 +49,11 @@ RUN pip install --no-cache-dir --require-hashes --only-binary=:all: --no-binary=
 RUN useradd --system --user-group --home /opt/claudit \
         --shell /usr/sbin/nologin claudit \
     && chown -R claudit:claudit /opt/claudit
+
+# The extension's wheel arrives through a bind mount of the build stage, so
+# no copy of it stays in a layer; a native/ change rebuilds from here down.
+RUN --mount=type=bind,from=build,source=/wheels,target=/wheels \
+    pip install --no-cache-dir --no-index --no-deps /wheels/claudit_json-*.whl
 
 # Exactly what the service serves and reads: the app, the browser modules,
 # the static assets, the root VERSION that constants.VERSION reads, and the

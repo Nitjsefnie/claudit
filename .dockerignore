@@ -13,6 +13,7 @@
 # ---- repository root ------------------------------------------------------
 !/VERSION
 !/requirements-pyyaml.txt
+!/requirements-build.txt
 
 # ---- backend/ — the app, its requirements and the schema files ------------
 !backend/
@@ -20,6 +21,19 @@ backend/*
 !backend/*.py
 !backend/*.sql
 !backend/requirements.txt
+
+# ---- native/ — claudit_json's sources, which the build stage compiles -------
+# The fuzz harness and any local build output stay out.
+!native/
+native/*
+!native/pyproject.toml
+!native/src/
+native/src/*
+!native/src/*.c
+!native/src/*.h
+!native/claudit_json-stubs/
+native/claudit_json-stubs/*
+!native/claudit_json-stubs/__init__.pyi
 
 # ---- public/ — static assets served at / -----------------------------------
 !public/
