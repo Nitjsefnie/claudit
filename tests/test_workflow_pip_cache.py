@@ -234,8 +234,12 @@ def _shell_commands(script: str, keep: Callable[[str], object]) -> list[tuple[st
 
 
 def _commands(script: str, links: object = None) -> list[list[str]]:
+    """Each pip install's words, then any operator that lets a later command run after it failed."""
+    found = _shell_commands(script, PIP_INSTALL.search)
+    after = [operator for operator, _ in found[1:]] + ["\n"]
     commands = [[RUNNER_TEMP.sub("${{ runner.temp }}", word) for word in words]
-                for _, words in _shell_commands(script, PIP_INSTALL.search) if PIP_INSTALL.match(" ".join(words))]
+                + [operator] * (operator == "||") + [after[index]] * (after[index] not in {"&&", "\n"})
+                for index, (operator, words) in enumerate(found) if PIP_INSTALL.match(" ".join(words))]
     return commands if links is None else [[f"PIP_FIND_LINKS={links}", *words] for words in commands]
 
 
@@ -272,7 +276,7 @@ def _installs_backend(words: list[str]) -> bool:
 
 def _is_hashed_pyyaml(words: list[str]) -> bool:
     return ("install" in words and all(flag in words for flag in HASHED_FLAGS)
-            and "requirements-pyyaml.txt" in words and "||" not in words)
+            and "requirements-pyyaml.txt" in words and not OPERATORS & set(words))
 
 
 def _backend_sites(sites: dict[str, list[tuple[bool, list[list[str]]]]]) -> list[str]:
