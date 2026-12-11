@@ -2,7 +2,6 @@
    types. Every write is preceded by a reserve that covers it. */
 #include "cj.h"
 #include <math.h>
-#include <stdlib.h>
 #include "simd.h"
 
 typedef struct {
@@ -411,28 +410,110 @@ static int key_text(PyObject *k, char *out)
 typedef struct {
     const char *key;  /* the key's raw UTF-8: str data, or (off) the arena */
     Py_ssize_t off, len, idx;
+    uint64_t prefix;  /* its first 8 bytes, big-endian, zero-padded */
     PyObject *val;
 } sort_item;
 
-/* Byte order of the keys, then their dict order (a stable sort). */
-static int sort_cmp(const void *a, const void *b)
+static uint64_t key_prefix(const char *k, Py_ssize_t n)
 {
-    const sort_item *x = a, *y = b;
-    Py_ssize_t n = x->len < y->len ? x->len : y->len;
-    int c = n ? memcmp(x->key, y->key, n) : 0;
+    uint64_t p = 0;
+    Py_ssize_t i;
+    for (i = 0; i < 8; i++)
+        p = (p << 8) | (i < n ? (unsigned char)k[i] : 0);
+    return p;
+}
+
+/* Byte order of the keys, then their dict order (a stable sort). The
+   prefix settles most pairs; equal prefixes (a zero pad included) fall
+   back to the whole bytes. */
+static inline int item_less(const sort_item *x, const sort_item *y)
+{
+    Py_ssize_t n;
+    int c;
+    if (x->prefix != y->prefix)
+        return x->prefix < y->prefix;
+    n = x->len < y->len ? x->len : y->len;
+    c = n ? memcmp(x->key, y->key, n) : 0;
     if (c)
-        return c;
+        return c < 0;
     if (x->len != y->len)
-        return x->len < y->len ? -1 : 1;
-    return x->idx < y->idx ? -1 : (x->idx > y->idx);
+        return x->len < y->len;
+    return x->idx < y->idx;
+}
+
+#define SMALL_SORT 16
+
+static void insertion_sort(sort_item *a, Py_ssize_t n)
+{
+    Py_ssize_t i, j;
+    for (i = 1; i < n; i++) {
+        sort_item t = a[i];
+        for (j = i; j > 0 && item_less(&t, &a[j - 1]); j--)
+            a[j] = a[j - 1];
+        a[j] = t;
+    }
+}
+
+/* Bottom-up merge sort of a (n items) using tmp (n items): runs of
+   SMALL_SORT sorted by insertion, then merged pairwise. */
+static void merge_sort(sort_item *a, sort_item *tmp, Py_ssize_t n)
+{
+    Py_ssize_t w, i;
+    sort_item *src = a, *dst = tmp, *t;
+    for (i = 0; i < n; i += SMALL_SORT)
+        insertion_sort(a + i, n - i < SMALL_SORT ? n - i : SMALL_SORT);
+    for (w = SMALL_SORT; w < n; w *= 2) {
+        for (i = 0; i < n; i += 2 * w) {
+            Py_ssize_t l = i, m = i + w < n ? i + w : n, r = i + 2 * w < n ? i + 2 * w : n;
+            Py_ssize_t x = l, y = m, k = l;
+            while (x < m && y < r)
+                dst[k++] = item_less(&src[y], &src[x]) ? src[y++] : src[x++];
+            while (x < m)
+                dst[k++] = src[x++];
+            while (y < r)
+                dst[k++] = src[y++];
+        }
+        t = src;
+        src = dst;
+        dst = t;
+    }
+    if (src != a)
+        memcpy(a, src, (size_t)n * sizeof(sort_item));
+}
+
+/* "key": with the key's raw UTF-8 escaped; one reservation for a short key. */
+static int put_key_bytes(enc *e, const char *k, Py_ssize_t n)
+{
+    Py_ssize_t i;
+    char *w;
+    if (n > SHORT_STR) {
+        if (put(e, "\"", 1) < 0 || put_utf8_body(e, (cj_ptr)k, n) < 0)
+            return -1;
+        return put(e, "\":", 2);
+    }
+    if (reserve(e, n * 6 + 3) < 0)
+        return -1;
+    w = e->buf + e->len;
+    *w++ = '"';
+    for (i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)k[i];
+        if (needs_escape[c])
+            w = escape(w, c);
+        else
+            *w++ = (char)c;
+    }
+    *w++ = '"';
+    *w++ = ':';
+    e->len = w - e->buf;
+    return 0;
 }
 
 #define SMALL_DICT 8
 
 static int put_sorted_dict(enc *e, PyObject *o, int depth)
 {
-    Py_ssize_t n = PyDict_GET_SIZE(o), pos = 0, i = 0, j;
-    sort_item local[SMALL_DICT], *items = n <= SMALL_DICT ? local : PyMem_Malloc(n * sizeof(sort_item));
+    Py_ssize_t n = PyDict_GET_SIZE(o), pos = 0, i = 0;
+    sort_item local[SMALL_DICT], *items = n <= SMALL_DICT ? local : PyMem_Malloc(2 * n * sizeof(sort_item));
     enc keys = {NULL, 0, 0, 0, NULL, NULL};  /* arena for keys that are not ASCII str */
     PyObject *k, *v;
     int rc = -1;
@@ -470,25 +551,20 @@ static int put_sorted_dict(enc *e, PyObject *o, int depth)
     }
     n = i;
     /* The arena has stopped moving: point its keys into it. */
-    for (i = 0; i < n; i++)
+    for (i = 0; i < n; i++) {
         if (items[i].key == NULL)
             items[i].key = keys.buf + items[i].off;
-    if (n <= SMALL_DICT) {
-        for (i = 1; i < n; i++) {
-            sort_item t = items[i];
-            for (j = i; j > 0 && sort_cmp(&items[j - 1], &t) > 0; j--)
-                items[j] = items[j - 1];
-            items[j] = t;
-        }
+        items[i].prefix = key_prefix(items[i].key, items[i].len);
     }
+    if (n <= SMALL_SORT)
+        insertion_sort(items, n);
     else
-        qsort(items, n, sizeof(sort_item), sort_cmp);
+        merge_sort(items, items + n, n);
     if (put(e, "{", 1) < 0)
         goto done;
     for (i = 0; i < n; i++) {
-        if ((i && put(e, ",", 1) < 0) || put(e, "\"", 1) < 0
-            || put_utf8_body(e, (cj_ptr)items[i].key, items[i].len) < 0
-            || put(e, "\":", 2) < 0 || put_value(e, items[i].val, depth + 1) < 0)
+        if ((i && put(e, ",", 1) < 0) || put_key_bytes(e, items[i].key, items[i].len) < 0
+            || put_value(e, items[i].val, depth + 1) < 0)
             goto done;
     }
     rc = put(e, "}", 1);
@@ -513,7 +589,11 @@ static int put_dict(enc *e, PyObject *o, int depth)
             return -1;
         first = 0;
         if (PyUnicode_CheckExact(k) || ((e->opts & CJ_OPT_NON_STR_KEYS) && PyUnicode_Check(k))) {
-            if (put_str(e, k) < 0)
+            if (PyUnicode_IS_ASCII(k)) {
+                if (put_key_bytes(e, (const char *)PyUnicode_1BYTE_DATA(k), PyUnicode_GET_LENGTH(k)) < 0)
+                    return -1;
+            }
+            else if (put_str(e, k) < 0 || put(e, ":", 1) < 0)
                 return -1;
         }
         else if (!(e->opts & CJ_OPT_NON_STR_KEYS))
@@ -521,10 +601,10 @@ static int put_dict(enc *e, PyObject *o, int depth)
         else {
             char t[40];
             int tn = key_text(k, t);
-            if (tn < 0 || put(e, "\"", 1) < 0 || put(e, t, tn) < 0 || put(e, "\"", 1) < 0)
+            if (tn < 0 || put_key_bytes(e, t, tn) < 0)
                 return -1;
         }
-        if (put(e, ":", 1) < 0 || put_value(e, v, depth + 1) < 0)
+        if (put_value(e, v, depth + 1) < 0)
             return -1;
     }
     return put(e, "}", 1);

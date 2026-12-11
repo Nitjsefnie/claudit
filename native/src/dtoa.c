@@ -1,6 +1,9 @@
 /* Shortest round-trip float text (Raffaello Giulietti's Schubfach, after
    Alexander Bolz's C++ rendering), laid out as orjson 3.13.0 writes it. */
 #include "cj.h"
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
 
 typedef struct {
     uint64_t hi, lo;
@@ -153,12 +156,39 @@ static void eight_digits(char *p, uint32_t v)
     uint64_t pairs = ab_cd | ((abcdefgh - ab_cd * 100) << 16);
     uint64_t tens = ((pairs * 103) >> 10) & 0x000F000F000F000Full;
     uint64_t digits = tens | ((pairs - tens * 10) << 8);
-    unsigned char b[8];
-    int i;
     digits |= 0x3030303030303030ull;
-    for (i = 0; i < 8; i++)
-        b[i] = (unsigned char)(digits >> (8 * i));
-    memcpy(p, b, 8);
+#if (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__) || defined(_MSC_VER)
+    memcpy(p, &digits, 8);  /* first digit in the low byte */
+#else
+    {
+        int i;
+        for (i = 0; i < 8; i++)
+            p[i] = (char)(digits >> (8 * i));
+    }
+#endif
+}
+
+/* Decimal digits in v, 1 <= v < 10^17. */
+static const uint64_t pow10_u64[18] = {
+    1ull, 10ull, 100ull, 1000ull, 10000ull, 100000ull, 1000000ull, 10000000ull, 100000000ull,
+    1000000000ull, 10000000000ull, 100000000000ull, 1000000000000ull, 10000000000000ull,
+    100000000000000ull, 1000000000000000ull, 10000000000000000ull, 100000000000000000ull};
+
+static int decimal_length(uint64_t v)
+{
+    int bits;
+#if defined(_MSC_VER) && !defined(__clang__) && (defined(_M_X64) || defined(_M_ARM64))
+    unsigned long i;
+    _BitScanReverse64(&i, v);
+    bits = (int)i + 1;
+#elif defined(__GNUC__) || defined(__clang__)
+    bits = 64 - __builtin_clzll(v);
+#else
+    for (bits = 0; (v >> bits) != 0 && bits < 64; bits++)
+        ;
+#endif
+    bits = (bits * 1233) >> 12;
+    return bits + (v >= pow10_u64[bits]);
 }
 
 /* orjson's float text for finite v into out (room for 40): fixed notation
@@ -179,18 +209,19 @@ int cj_float_text(double v, char *out)
         return n + 3;
     }
     shortest(bits, &digits, &exp10);
-    memset(buf, '0', sizeof(buf));
-    /* At most 17 digits: one, then two independent runs of eight. */
+    while (digits % 10 == 0) {
+        digits /= 10;
+        exp10++;
+    }
+    nd = decimal_length(digits);
+    /* All 17 digit places (leading zeros included, then '0' padding for an
+       integral value's zeros): one, then two independent runs of eight. */
+    memset(buf + 17, '0', sizeof(buf) - 17);
     buf[0] = (char)('0' + digits / 10000000000000000ull);
     rest = digits % 10000000000000000ull;
     eight_digits(buf + 1, (uint32_t)(rest / 100000000));
     eight_digits(buf + 9, (uint32_t)(rest % 100000000));
-    for (d = buf, nd = 17; *d == '0'; d++, nd--)
-        ;
-    while (d[nd - 1] == '0') {
-        nd--;
-        exp10++;
-    }
+    d = buf + 17 - nd;
     e = nd - 1 + exp10;
     if (e >= -5 && e < 16) {
         if (exp10 >= 0) {
