@@ -1,9 +1,10 @@
 """Compare single-file parser CPU work with a baseline checkout, without ingest.
 
 Example: .venv/bin/python scripts/bench_parser.py --baseline /tmp/baseline \
+    --baseline-python /tmp/baseline/.venv/bin/python \
     --repeat 7 --json /tmp/parser-times.json /path/to/archive/*.jsonl
 
---baseline-python: the baseline side's interpreter (a venv with its dependencies).
+--baseline-python: an interpreter with the baseline's dependencies.
 
 Workers run sequentially. File reads, imports, rate loading, hashing and process startup are
 outside the parse timer; parser caches are cleared before every file. Complete
