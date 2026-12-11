@@ -146,7 +146,7 @@ Both published ports are overridable, so a box already running Postgres or
 a meter composes up without colliding:
 
 ```bash
-POSTGRES_HOST_PORT=15432 CLAUDIT_HOST_PORT=18000 docker compose up -d
+CLAUDIT_POSTGRES_HOST_PORT=15432 CLAUDIT_HOST_PORT=18000 docker compose up -d
 ```
 
 In-container `/api/export` needs `CLAUDIT_EXPORT_PYTHON` pointed at an interpreter with
@@ -824,5 +824,7 @@ caught early is cheaper than a correct fix to the wrong problem.
 
 Configuration uses `CLAUDIT_` names (SV-ENV-PREFIX). Unprefixed names shipped
 in v0.4.0 remain deprecated fallbacks for one release; a prefixed value wins.
-Rename old `.env` keys to avoid startup warnings. Unreleased settings such as
-`GUEST_LOGIN` and the blob-cache settings have no fallback.
+`compose.yaml` does the same for the earlier unprefixed name of
+`CLAUDIT_POSTGRES_HOST_PORT`, shipped in v0.5.0, which gives no startup
+warning. Rename old `.env` keys to avoid startup warnings. Unreleased settings
+such as `GUEST_LOGIN` and the blob-cache settings have no fallback.
