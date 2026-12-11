@@ -193,6 +193,9 @@
         2.94,
         1.86
       ],
+      "tests/test_claudit_json.py": [
+        0.45
+      ],
       "tests/test_cold_load_legs.py": [
         0.01
       ],
@@ -439,6 +442,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         0.79
+      ],
+      "tests/test_line_decoders.py": [
+        0.35
       ],
       "tests/test_login.py": [
         6.08,
@@ -1341,6 +1347,9 @@
         3.4,
         2.23
       ],
+      "tests/test_claudit_json.py": [
+        0.49
+      ],
       "tests/test_cold_load_legs.py": [
         0.0
       ],
@@ -1593,6 +1602,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         0.64
+      ],
+      "tests/test_line_decoders.py": [
+        0.11
       ],
       "tests/test_login.py": [
         5.68,
@@ -2254,7 +2266,8 @@
         0.12
       ],
       "tests/test_workflow_pip_cache.py": [
-        0.97
+        0.97,
+        2.04
       ],
       "tests/test_workflow_portable_pghost.py": [
         0.03
@@ -2484,6 +2497,9 @@
         7.27,
         2.68,
         1.57
+      ],
+      "tests/test_claudit_json.py": [
+        0.6
       ],
       "tests/test_cold_load_legs.py": [
         0.01
@@ -2723,6 +2739,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         0.38
+      ],
+      "tests/test_line_decoders.py": [
+        0.13
       ],
       "tests/test_login.py": [
         8.29,
@@ -3574,6 +3593,9 @@
         10.4,
         2.19
       ],
+      "tests/test_claudit_json.py": [
+        0.32
+      ],
       "tests/test_cold_load_legs.py": [
         0.01
       ],
@@ -3813,6 +3835,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         0.57
+      ],
+      "tests/test_line_decoders.py": [
+        0.11
       ],
       "tests/test_login.py": [
         8.32,
@@ -4109,7 +4134,8 @@
         0.11
       ],
       "tests/test_provider_rate_refresh_hosts.py": [
-        1.44
+        1.44,
+        4.53
       ],
       "tests/test_provider_rate_refresh_more.py": [
         0.36
@@ -4536,7 +4562,8 @@
         0.65
       ],
       "tests/test_bash_churn.py": [
-        0.16
+        0.16,
+        2.04
       ],
       "tests/test_bash_churn_loops.py": [
         0.02
@@ -4678,6 +4705,9 @@
         10.18,
         2.69,
         1.64
+      ],
+      "tests/test_claudit_json.py": [
+        0.31
       ],
       "tests/test_cold_load_legs.py": [
         0.0
@@ -4963,6 +4993,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         0.33
+      ],
+      "tests/test_line_decoders.py": [
+        0.09
       ],
       "tests/test_login.py": [
         6.78,
@@ -5653,7 +5686,8 @@
         0.23
       ],
       "tests/test_workflow_pip_cache.py": [
-        1.34
+        1.34,
+        2.58
       ],
       "tests/test_workflow_portable_pghost.py": [
         0.01
@@ -5885,6 +5919,9 @@
         9.71,
         6.76,
         2.2
+      ],
+      "tests/test_claudit_json.py": [
+        0.58
       ],
       "tests/test_cold_load_legs.py": [
         0.01
@@ -6130,6 +6167,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         1.09
+      ],
+      "tests/test_line_decoders.py": [
+        0.16
       ],
       "tests/test_login.py": [
         11.42,
@@ -7028,6 +7068,9 @@
         16.0,
         2.06
       ],
+      "tests/test_claudit_json.py": [
+        0.57
+      ],
       "tests/test_cold_load_legs.py": [
         0.01
       ],
@@ -7130,7 +7173,8 @@
         14.94,
         10.96,
         26.02,
-        42.59
+        42.59,
+        57.89
       ],
       "tests/test_env_prefix_scripts.py": [
         0.64,
@@ -7270,6 +7314,9 @@
       ],
       "tests/test_layout_waits_js.py": [
         1.03
+      ],
+      "tests/test_line_decoders.py": [
+        0.15
       ],
       "tests/test_login.py": [
         11.23,

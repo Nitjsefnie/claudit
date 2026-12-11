@@ -7,6 +7,11 @@
     "python": {
       "floor": 94.1,
       "measured": 95.6
+    },
+    "c": {
+      "floor": 94.0,
+      "measured": 95.5,
+      "cell": "ubuntu-latest-3.15.2"
     }
   },
   "pylint_suppression_baseline": {
