@@ -52,7 +52,8 @@ def _backend_prompt_lines(text: str, parsed: dict[str, Any]) -> list[int]:
         elif record.get("type") in ("turn.prompt", "turn.steer"):
             timestamp = record.get("time")
             milliseconds = True
-        elif (isinstance(record.get("message"), dict) and record["message"].get("type") == "TurnBegin"):
+        elif (isinstance(record.get("message"), dict)
+              and record["message"].get("type") == "TurnBegin"):
             timestamp = record.get("timestamp")
             milliseconds = False
         else:
@@ -346,7 +347,9 @@ def test_backend_codex_nested_shape_guards_match_empty_lines():
     name = "non_object_codex_item_content.jsonl"
     text = (FIX / name).read_text(encoding="ascii")
     actual = _parse_codex_file(f"sessions/p/s/{name}", text.encode("ascii"))
-    expected = _parse_codex_file(f"sessions/p/s/{name}", _without_lines(text, CODEX_JUNK_LINES))
+    expected = _parse_codex_file(
+        f"sessions/p/s/{name}", _without_lines(text, CODEX_JUNK_LINES)
+    )
 
     assert expected["records"]
     assert [row["line_num"] for row in expected["records"]] == [4, 6]

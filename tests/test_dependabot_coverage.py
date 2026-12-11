@@ -305,4 +305,4 @@ def test_every_requirements_file_is_covered():
         if entry["package-ecosystem"] == "pip":
             covered |= _entry_coverage(_tracked_files(), entry["directory"])
     uncovered = sorted(set(requirements) - covered)
-    assert not uncovered, (f"no Dependabot pip entry covers: {uncovered}")
+    assert not uncovered, f"no Dependabot pip entry covers: {uncovered}"

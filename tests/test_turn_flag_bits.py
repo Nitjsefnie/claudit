@@ -18,7 +18,8 @@ from tests import scratch_db
 
 def _vocabulary() -> set[str]:
     """Every FLAG_* constant turn_flags.py declares (the source of truth)."""
-    return {value for name, value in vars(turn_flags).items() if name.startswith("FLAG_") and isinstance(value, str)}
+    return {value for name, value in vars(turn_flags).items()
+            if name.startswith("FLAG_") and isinstance(value, str)}
 
 
 def test_the_bit_table_covers_the_vocabulary_exactly():
@@ -135,7 +136,8 @@ def test_persist_stores_the_mask_and_the_column_is_int4():
 
 
 @pytest.mark.db
-@pytest.mark.parametrize("field", ["fresh_tokens", "lines_added"], ids=["record-measure", "tool-churn"])
+@pytest.mark.parametrize("field", ["fresh_tokens", "lines_added"],
+                         ids=["record-measure", "tool-churn"])
 def test_persist_refuses_a_measure_that_cannot_fit_int4(field):
     name = scratch_db.create_database("tf_overflow")
     try:

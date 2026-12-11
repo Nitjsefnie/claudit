@@ -27,9 +27,7 @@ def _read(name):
 
 
 def _status_update_at(epoch: float) -> bytes:
-    ts = datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat().replace(
-        "+00:00", "Z"
-    )
+    ts = datetime.fromtimestamp(epoch, tz=timezone.utc).isoformat().replace("+00:00", "Z")
     return (
         '{"timestamp": "%s", "message": {"type": "StatusUpdate", "payload": '
         '{"message_id": "m1", "token_usage": {"input_other": 400, '
@@ -71,9 +69,7 @@ def test_multiple_status_updates_within_turn_keep_last_as_representative():
     parse.py keeps every record, but ctx_turns uses the LAST StatusUpdate
     in the turn as the turn's representative.
     """
-    out = parse.parse_file(
-        "sessions/projA/sess-B/wire.jsonl", _read("kimi_streaming_merge.jsonl")
-    )
+    out = parse.parse_file("sessions/projA/sess-B/wire.jsonl", _read("kimi_streaming_merge.jsonl"))
     assert len(out["records"]) == 2
     assert out["records"][0]["output_tokens"] == 50
     assert out["records"][1]["output_tokens"] == 200
@@ -87,9 +83,7 @@ def test_cache_creation_and_read_are_flat_rate_billed():
     """Kimi wire format has no TTL split; cache_creation is billed at a
     flat rate and cache_read is billed at the model's read rate.
     """
-    out = parse.parse_file(
-        "sessions/projA/sess-C/wire.jsonl", _read("kimi_unsplit_cache.jsonl")
-    )
+    out = parse.parse_file("sessions/projA/sess-C/wire.jsonl", _read("kimi_unsplit_cache.jsonl"))
     r = out["records"][0]
     assert r["fresh_tokens"] == 400
     assert r["cache_creation_tokens"] == 100
@@ -106,9 +100,7 @@ def test_pre_cutoff_timestamp_labels_k2_6():
     """Sessions whose first event is strictly before MODEL_CUTOFF_EPOCH are
     labelled kimi-k2-6; newer sessions are kimi-k2-7-code.
     """
-    out = parse.parse_file(
-        "sessions/projA/sess-D/wire.jsonl", _read("kimi_ttl_split.jsonl")
-    )
+    out = parse.parse_file("sessions/projA/sess-D/wire.jsonl", _read("kimi_ttl_split.jsonl"))
     r = out["records"][0]
     assert r["model"] == "kimi-k2-6"
     expected_cost = pricing.compute_cost(
@@ -226,9 +218,7 @@ def test_kimi_code_post_k3_cutoff_kimi_for_coding_stays_k2_7_code():
 
 
 def test_ctx_turns_match_canonical_shape():
-    out = parse.parse_file(
-        "sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl")
-    )
+    out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
     t = out["ctx_turns"][0]
     assert set(t.keys()) == {"idx", "ts", "line", "input", "output", "delta"}
 
@@ -248,9 +238,7 @@ def test_two_records_without_message_id_both_kept():
 
 def test_kimi_code_usage_record_drives_record_and_turn():
     """kimi-code usage.record is the primary cost/turn signal."""
-    out = parse.parse_file(
-        "sessions/projKC/sess-kc/wire.jsonl", _read("kimi_code.jsonl")
-    )
+    out = parse.parse_file("sessions/projKC/sess-kc/wire.jsonl", _read("kimi_code.jsonl"))
     assert len(out["records"]) == 1
     r = out["records"][0]
     assert r["uuid"] == "sessions/projKC/sess-kc/wire.jsonl:5"
@@ -280,9 +268,7 @@ def test_kimi_code_usage_record_drives_record_and_turn():
 def test_kimi_code_ambiguous_wire_id_falls_through_to_the_date():
     """kimi-for-coding spans both k2 generations, so provider id alone is ambiguous.
     The fixture timestamp is after MODEL_CUTOFF and resolves to kimi-k2-7-code."""
-    out = parse.parse_file(
-        "sessions/projKC/sess-kc/wire.jsonl", _read("kimi_code_raw_model.jsonl")
-    )
+    out = parse.parse_file("sessions/projKC/sess-kc/wire.jsonl", _read("kimi_code_raw_model.jsonl"))
     assert len(out["records"]) == 1
     r = out["records"][0]
     assert r["model"] == "kimi-k2-7-code"
@@ -363,16 +349,13 @@ def _kc_blob(rows):
 VALID_MODELS = {"kimi-k3", "kimi-k2-7-code", "kimi-k2-6"}
 
 
-def test_kimi_code_k3_record_is_priced_at_k3_rates(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_kimi_code_k3_record_is_priced_at_k3_rates(monkeypatch: pytest.MonkeyPatch) -> None:
     """Guards the rate_for substring trap directly: a raw "kimi-code/k3"
     reaching compute_cost would match no key and bill at DEFAULT_RATES
     (k2-6) — a ~3x undercount that no label assertion would catch.
     """
-    k3_rates = {"fresh": 7.0, "create_5m": 8.0, "create_1h": 9.0,
-                "read": 0.7, "output": 70.0}
-    k26_rates = {"fresh": 1.0, "create_5m": 2.0, "create_1h": 3.0,
-                 "read": 0.1, "output": 10.0}
+    k3_rates = {"fresh": 7.0, "create_5m": 8.0, "create_1h": 9.0, "read": 0.7, "output": 70.0}
+    k26_rates = {"fresh": 1.0, "create_5m": 2.0, "create_1h": 3.0, "read": 0.1, "output": 10.0}
     rows = dict(pricing.MODEL_RATES)
     rows.update({"kimi-k3": k3_rates, "kimi-k2-6": k26_rates})
     monkeypatch.setattr(pricing, "MODEL_RATES", rows)
@@ -458,10 +441,7 @@ _LEGACY_CHURN_BLOB = b"".join(json.dumps({
 
 
 def _churn_by_tool(out):
-    return [
-        (tu["tool_name"], tu["is_error"], tu["lines_added"], tu["lines_deleted"])
-        for tu in out["tool_uses"]
-    ]
+    return [(tu["tool_name"], tu["is_error"], tu["lines_added"], tu["lines_deleted"]) for tu in out["tool_uses"]]
 
 
 # --- Claude Code transcripts ------------------------------------------------

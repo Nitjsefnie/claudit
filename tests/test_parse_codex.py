@@ -162,7 +162,10 @@ def test_cached_tokens_are_subtracted_from_fresh_not_added_to_it():
     out = _parse("rollout_fork_prefix.jsonl")
     first = out["records"][0]
     assert first["cache_read_tokens"] == FORK_FIRST_REQUEST["cached_input_tokens"]
-    assert first["fresh_tokens"] == (FORK_FIRST_REQUEST["input_tokens"] - FORK_FIRST_REQUEST["cached_input_tokens"])
+    assert first["fresh_tokens"] == (
+        FORK_FIRST_REQUEST["input_tokens"]
+        - FORK_FIRST_REQUEST["cached_input_tokens"]
+    )
     assert first["fresh_tokens"] == 2000
 
 
@@ -248,7 +251,8 @@ def test_first_declaration_backfills_the_prefix(name, columns, expected):
     assert _codex_first_declared_model(blob) == "gpt-5.6-sol"
     if expected is not None:
         out = _parse(name)
-        assert [tuple(r[column] for column in columns) for r in out["records"]] == expected
+        assert [tuple(r[column] for column in columns)
+                for r in out["records"]] == expected
 
 
 def test_a_file_declaring_no_model_is_refused_not_stored_as_unknown():
@@ -343,7 +347,8 @@ def test_a_kimi_wire_reports_a_truthful_zero_rather_than_an_invented_count():
 def test_cache_write_tokens_are_billed_on_their_own_meter(monkeypatch):
     """No corpus record has a cache write; synthetic rows pin its meter.
     Cache writes bill at 1.25x fresh and use the 1h bucket."""
-    assert all(r["cache_creation_tokens"] == 0 for r in _parse("rollout_fork_prefix.jsonl")["records"])
+    assert all(r["cache_creation_tokens"] == 0
+               for r in _parse("rollout_fork_prefix.jsonl")["records"])
     model, cutover = "acme/cache-write-9", datetime(2030, 1, 1, tzinfo=timezone.utc)
     rates = dict(zip(pricing.RATE_FIELDS, (8, 10, 10, 0.8, 40)))
     old_rates = dict(zip(pricing.RATE_FIELDS, (4, 5, 5, 0.4, 20)))
@@ -351,7 +356,9 @@ def test_cache_write_tokens_are_billed_on_their_own_meter(monkeypatch):
     monkeypatch.setitem(pricing.DATED_RATES, model, [(cutover, old_rates)])
     assert rates["create_1h"] == pytest.approx(rates["fresh"] * 1.25)
     assert rates["create_1h"] > rates["fresh"] > rates["read"]
-    write_only = pricing.compute_cost(model, fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=1_000_000, read=0)
+    write_only = pricing.compute_cost(
+        model, fresh=0, output=0,
+        eph5=0, eph1h=0, unsplit_create=1_000_000, read=0)
     assert write_only == pytest.approx(rates["create_1h"], rel=1e-9)
     old = pricing.rate_for(model, cutover - timedelta(seconds=1))
     assert old["create_1h"] == pytest.approx(old["fresh"] * 1.25)
@@ -412,7 +419,9 @@ def test_cache_writes_come_out_of_fresh_input_not_on_top_of_it():
     rec = out["records"][-1]
     assert rec["cache_creation_tokens"] == written
     # The prompt is unchanged: the write came out of it, not on top.
-    assert rec["ctx_input"] == (rec["fresh_tokens"] + rec["cache_creation_tokens"] + rec["cache_read_tokens"])
+    assert rec["ctx_input"] == (
+        rec["fresh_tokens"] + rec["cache_creation_tokens"]
+        + rec["cache_read_tokens"])
     plain = _parse("rollout_fork_prefix.jsonl")["records"][-1]
     assert rec["ctx_input"] == plain["ctx_input"]
     assert rec["fresh_tokens"] == plain["fresh_tokens"] - written

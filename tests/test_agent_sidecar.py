@@ -113,7 +113,8 @@ def test_a_sidecar_role_goes_through_the_lanes_normalisation():
     parsed = parse.parse_file(_LANE_KEY, blob)
     assert parse.sniff_format(blob) == "kimi-code"
     assert parsed["agent_type_in_band"] is False
-    out = agent_sidecar.apply_agent_sidecar(parsed, b'{"subagent_type":"agent"}', _LANE_KEY)
+    out = agent_sidecar.apply_agent_sidecar(
+        parsed, b'{"subagent_type":"agent"}', _LANE_KEY)
     assert out["agent_type"] == DEFAULT
 
 
@@ -122,7 +123,9 @@ def test_lane_normalisation_follows_the_key_layout_not_the_sniff():
     sidecar is still a lane sidecar: Kimi's default-profile name maps to
     DEFAULT. The same value beside a Claude-layout transcript is kept."""
     assert parse.sniff_format(b"") == "claude"
-    lane = agent_sidecar.apply_agent_sidecar(parse.parse_file(_LANE_KEY, b""), b'{"subagent_type":"agent"}', _LANE_KEY)
+    lane = agent_sidecar.apply_agent_sidecar(
+        parse.parse_file(_LANE_KEY, b""), b'{"subagent_type":"agent"}',
+        _LANE_KEY)
     assert lane["agent_type"] == DEFAULT
     claude = agent_sidecar.apply_agent_sidecar(
         parse.parse_file(_CLAUDE_KEY, b""), b'{"agentType":"agent"}',
@@ -153,8 +156,10 @@ _WORKFLOW_KEY = ("-root-x/s/data/subagents/workflows/wf_x/"
                  {"agentType": "code-reviewer"}, "implementer",
                  id="in-band-over-sidecar"),
 ])
-def test_claude_subagent_without_attribution_takes_the_sidecar_agent_type(fixture, key, sidecar, expected):
-    out = agent_sidecar.apply_agent_sidecar(_parsed(fixture, key), json.dumps(sidecar).encode(), key)
+def test_claude_subagent_without_attribution_takes_the_sidecar_agent_type(
+        fixture, key, sidecar, expected):
+    out = agent_sidecar.apply_agent_sidecar(
+        _parsed(fixture, key), json.dumps(sidecar).encode(), key)
     assert out["agent_type"] == expected
 
 
@@ -165,7 +170,8 @@ def test_claude_subagent_without_attribution_takes_the_sidecar_agent_type(fixtur
     b"\xff\xfe",
 ])
 def test_an_unusable_sidecar_leaves_the_default(sidecar):
-    out = agent_sidecar.apply_agent_sidecar(_parsed("kimi_legacy_min.jsonl", _LANE_KEY), sidecar, _LANE_KEY)
+    out = agent_sidecar.apply_agent_sidecar(
+        _parsed("kimi_legacy_min.jsonl", _LANE_KEY), sidecar, _LANE_KEY)
     assert out["agent_type"] == DEFAULT
 
 
@@ -189,7 +195,8 @@ def _fixture(name: str) -> bytes:
 
 def _agent_types() -> dict[str, str]:
     with db.viz_conn() as c:
-        return dict(c.execute("SELECT file_key, agent_type FROM files").fetchall())
+        return dict(c.execute(
+            "SELECT file_key, agent_type FROM files").fetchall())
 
 
 _SUB = "sessions/p1/s1/subagents"
@@ -197,22 +204,29 @@ _SUB = "sessions/p1/s1/subagents"
 
 def test_ingest_attributes_subagents_from_their_sidecars(fresh_db, lane_mirror):
     # Legacy wire + xz sidecar -> the sidecar's role.
-    _put(lane_mirror / _SUB / "a1" / "wire.jsonl.xz", _fixture("kimi_legacy_min.jsonl"))
+    _put(lane_mirror / _SUB / "a1" / "wire.jsonl.xz",
+         _fixture("kimi_legacy_min.jsonl"))
     _put(lane_mirror / _SUB / "a1" / "meta.json.xz", json.dumps(
         {"agent_id": "a1", "subagent_type": "coder", "status": "killed",
          "launch_spec": {"subagent_type": "coder"}}).encode())
     # Legacy wire, no sidecar -> DEFAULT.
-    _put(lane_mirror / _SUB / "a2" / "wire.jsonl", _fixture("kimi_legacy_min.jsonl"))
+    _put(lane_mirror / _SUB / "a2" / "wire.jsonl",
+         _fixture("kimi_legacy_min.jsonl"))
     # kimi-code wire naming its profile in-band -> the in-band profile.
-    _put(lane_mirror / _SUB / "a3" / "wire.jsonl", _fixture("kimi_code_agent_dispatch.jsonl"))
-    _put(lane_mirror / _SUB / "a3" / "meta.json", b'{"subagent_type":"implementer"}')
+    _put(lane_mirror / _SUB / "a3" / "wire.jsonl",
+         _fixture("kimi_code_agent_dispatch.jsonl"))
+    _put(lane_mirror / _SUB / "a3" / "meta.json",
+         b'{"subagent_type":"implementer"}')
     # Claude subagent without attributionAgent + sidecar -> agentType.
-    _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b1.jsonl.xz", _fixture("cross_file_agent.jsonl"))
+    _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b1.jsonl.xz",
+         _fixture("cross_file_agent.jsonl"))
     _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b1.meta.json.xz",
          b'{"agentType":"code-reviewer","spawnDepth":1}')
     # Claude subagent WITH attributionAgent + a disagreeing sidecar.
-    _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b2.jsonl", _fixture("agent_attribution.jsonl"))
-    _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b2.meta.json", b'{"agentType":"code-reviewer"}')
+    _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b2.jsonl",
+         _fixture("agent_attribution.jsonl"))
+    _put(lane_mirror / "-root-x" / "s2" / "subagents" / "agent-b2.meta.json",
+         b'{"agentType":"code-reviewer"}')
 
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
@@ -226,9 +240,12 @@ def test_ingest_attributes_subagents_from_their_sidecars(fresh_db, lane_mirror):
     }
 
 
-@pytest.mark.parametrize("failure", ["corrupt-xz", "vanished"], ids=["corrupt-xz", "vanished"])
-def test_a_sidecar_read_failure_keeps_the_default_without_failing_ingest(fresh_db, lane_mirror, monkeypatch, failure):
-    _put(lane_mirror / _SUB / "a1" / "wire.jsonl", _fixture("kimi_legacy_min.jsonl"))
+@pytest.mark.parametrize("failure", ["corrupt-xz", "vanished"],
+                         ids=["corrupt-xz", "vanished"])
+def test_a_sidecar_read_failure_keeps_the_default_without_failing_ingest(
+        fresh_db, lane_mirror, monkeypatch, failure):
+    _put(lane_mirror / _SUB / "a1" / "wire.jsonl",
+         _fixture("kimi_legacy_min.jsonl"))
     if failure == "corrupt-xz":
         (lane_mirror / _SUB / "a1" / "meta.json.xz").write_bytes(b"not xz")
     else:
@@ -248,8 +265,10 @@ def test_a_sidecar_read_failure_keeps_the_default_without_failing_ingest(fresh_d
     assert _agent_types() == {f"claude/{_SUB}/a1/wire.jsonl": DEFAULT}
 
 
-def test_a_sidecar_is_not_fetched_when_the_role_is_in_band(fresh_db, lane_mirror, monkeypatch):
-    _put(lane_mirror / _SUB / "a3" / "wire.jsonl", _fixture("kimi_code_agent_dispatch.jsonl"))
+def test_a_sidecar_is_not_fetched_when_the_role_is_in_band(
+        fresh_db, lane_mirror, monkeypatch):
+    _put(lane_mirror / _SUB / "a3" / "wire.jsonl",
+         _fixture("kimi_code_agent_dispatch.jsonl"))
     _put(lane_mirror / _SUB / "a3" / "meta.json", b'{"subagent_type":"x"}')
     fetched: list[str] = []
     real_fetch = ingest._fetch_with_retry  # pylint: disable=protected-access
@@ -263,11 +282,13 @@ def test_a_sidecar_is_not_fetched_when_the_role_is_in_band(fresh_db, lane_mirror
     assert fetched == [f"claude/{_SUB}/a3/wire.jsonl"]
 
 
-def test_a_sidecar_written_after_its_wire_triggers_a_reparse(fresh_db, lane_mirror):
+def test_a_sidecar_written_after_its_wire_triggers_a_reparse(
+        fresh_db, lane_mirror):
     """The sidecar's etag joins the wire's in the reparse decision, so a
     sidecar that lands (or changes) after the wire was ingested is picked
     up on the next run without a PARSER_VERSION bump."""
-    _put(lane_mirror / _SUB / "a1" / "wire.jsonl", _fixture("kimi_legacy_min.jsonl"))
+    _put(lane_mirror / _SUB / "a1" / "wire.jsonl",
+         _fixture("kimi_legacy_min.jsonl"))
     ingest.run_ingest(trigger="manual")
     assert _agent_types() == {f"claude/{_SUB}/a1/wire.jsonl": DEFAULT}
 
@@ -307,11 +328,13 @@ def _fail_sidecar_gets(monkeypatch, exc: Exception) -> list[str]:
     return calls
 
 
-def test_a_transient_sidecar_failure_fails_the_file_and_is_retried(fresh_db, lane_mirror, monkeypatch):
+def test_a_transient_sidecar_failure_fails_the_file_and_is_retried(
+        fresh_db, lane_mirror, monkeypatch):
     """A sidecar GET that keeps failing transiently must NOT persist the
     file: persisting it would store the pair etag with the default role,
     and the next healthy run would see nothing changed and never retry."""
-    _put(lane_mirror / _SUB / "a1" / "wire.jsonl", _fixture("kimi_legacy_min.jsonl"))
+    _put(lane_mirror / _SUB / "a1" / "wire.jsonl",
+         _fixture("kimi_legacy_min.jsonl"))
     _put(lane_mirror / _SUB / "a1" / "meta.json", b'{"subagent_type":"coder"}')
     healthy_get = ingest.r2.get_object
     calls = _fail_sidecar_gets(monkeypatch, ConnectionResetError("reset"))
@@ -327,10 +350,12 @@ def test_a_transient_sidecar_failure_fails_the_file_and_is_retried(fresh_db, lan
     assert _agent_types() == {f"claude/{_SUB}/a1/wire.jsonl": "implementer"}
 
 
-def test_a_fatal_sidecar_fetch_error_escapes_to_the_run(fresh_db, lane_mirror, monkeypatch):
+def test_a_fatal_sidecar_fetch_error_escapes_to_the_run(
+        fresh_db, lane_mirror, monkeypatch):
     """A bug in the fetch is FatalFetchError on the sidecar path too: it
     reaches the run-level handler instead of being absorbed per file."""
-    _put(lane_mirror / _SUB / "a1" / "wire.jsonl", _fixture("kimi_legacy_min.jsonl"))
+    _put(lane_mirror / _SUB / "a1" / "wire.jsonl",
+         _fixture("kimi_legacy_min.jsonl"))
     _put(lane_mirror / _SUB / "a1" / "meta.json", b'{"subagent_type":"coder"}')
     calls = _fail_sidecar_gets(monkeypatch, TypeError("bug"))
     result = ingest.run_ingest(trigger="manual")
