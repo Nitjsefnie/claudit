@@ -28,8 +28,22 @@ static inline int cj_ctz64(uint64_t x)
 #endif
     return (int)i;
 }
+/* x is never 0 */
+static inline int cj_clz64(uint64_t x)
+{
+    unsigned long i;
+#if defined(_M_X64) || defined(_M_ARM64)
+    _BitScanReverse64(&i, x);
+#else
+    if (_BitScanReverse(&i, (unsigned long)(x >> 32)))
+        return 31 - (int)i;
+    _BitScanReverse(&i, (unsigned long)x);
+#endif
+    return 63 - (int)i;
+}
 #else
 static inline int cj_ctz64(uint64_t x) { return __builtin_ctzll(x); }
+static inline int cj_clz64(uint64_t x) { return __builtin_clzll(x); }
 #endif
 
 typedef const unsigned char *cj_ptr;
