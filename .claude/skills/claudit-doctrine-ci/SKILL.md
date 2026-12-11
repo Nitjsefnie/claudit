@@ -184,8 +184,9 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   legal.
 - Coverage numbers carry exactly one decimal (`92.0`, never `92` or
   `92.00`) — what `report` writes, a total as `coverage report
-  --precision=1` shows it. The document is
-  always the loader's canonical bytes; never hand-edit it.
+  --precision=1` shows it. The document is always the bytes one of its
+  writers publishes: the loader's canonical form, or `report`'s, which
+  appends a language it seeds; never hand-edit it.
 - The bots' raise/tighten commits on master touch only records files:
   `.github/ci-thresholds.json`, `.github/comment-share.json`,
   `.github/size-baseline.json` or `.github/test-times.json` (`report`
