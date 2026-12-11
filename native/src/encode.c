@@ -218,12 +218,32 @@ static inline char *escape(char *o, unsigned c)
 
 #define CHUNK 4096
 
-/* Escaped string body from UTF-8: only ASCII bytes ever need an escape,
-   and each writes at most 6 bytes, so every chunk reserves 6 per byte. */
+#if defined(CJ_LANE)
+/* n (below 16) bytes from s to w, in whole words that overlap. */
+static inline void copy15(char *w, const char *s, Py_ssize_t n)
+{
+    if (n >= 8) {
+        memcpy(w, s, 8);
+        memcpy(w + n - 8, s + n - 8, 8);
+    }
+    else if (n >= 4) {
+        memcpy(w, s, 4);
+        memcpy(w + n - 4, s + n - 4, 4);
+    }
+    else if (n > 0) {
+        w[0] = s[0];
+        w[n / 2] = s[n / 2];
+        w[n - 1] = s[n - 1];
+    }
+}
+#endif
+
+/* Escaped string body from UTF-8 (at least 16 bytes): only ASCII bytes ever
+   need an escape, and each writes at most 6 bytes, so every chunk reserves 6
+   per byte. */
 static int put_utf8_body(enc *e, cj_ptr s, Py_ssize_t n)
 {
     cj_ptr end = s + n;
-    int na = 0;
     while (s < end) {
         cj_ptr ce = end - s < CHUNK ? end : s + CHUNK;
         char *o;
@@ -247,8 +267,25 @@ static int put_utf8_body(enc *e, cj_ptr s, Py_ssize_t n)
             s += m;
             o = escape(o + m, *s++);
         }
-#endif
+        if (s < ce) {
+            /* The rest of the chunk is the end of the block ending at ce,
+               which the string holds whole: its lanes before s are shifted
+               out, then each stop is escaped and the bytes between copied. */
+            uint64_t hi, m = cj_block(ce - 16, 0, &hi) >> ((16 - (ce - s)) * CJ_LANE);
+            for (;;) {
+                Py_ssize_t k = m ? cj_ctz64(m) / CJ_LANE : ce - s;
+                copy15(o, (const char *)s, k);
+                o += k;
+                s += k;
+                if (s == ce)
+                    break;
+                o = escape(o, *s++);
+                m >>= (k + 1) * CJ_LANE;
+            }
+        }
+#else
         while (s < ce) {
+            int na = 0;
             cj_ptr r = cj_scan(s, ce, 0, &na);
             memcpy(o, s, r - s);
             o += r - s;
@@ -259,6 +296,7 @@ static int put_utf8_body(enc *e, cj_ptr s, Py_ssize_t n)
             o = escape(o, *r);
             s = r + 1;
         }
+#endif
         e->len = o - e->buf;
     }
     return 0;
