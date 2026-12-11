@@ -43,8 +43,7 @@ def test_purge_suppressed_is_idempotent(fresh_db, mini_r2_env):
     assert ingest.purge_suppressed() == 0
 
 
-def test_parser_version_ignores_the_environment(fresh_db, mini_r2_env,
-                                                monkeypatch):
+def test_parser_version_ignores_the_environment(fresh_db, mini_r2_env, monkeypatch):
     """PARSER_VERSION is code-owned; an environment setting must not trigger reparse.
     A shipped parser change must invalidate stored semantics without operator edits."""
     ingest.run_ingest(trigger="manual")
@@ -53,8 +52,7 @@ def test_parser_version_ignores_the_environment(fresh_db, mini_r2_env,
     assert result["reparsed"] == 0
 
     with db.viz_conn() as c:
-        stored = {r[0] for r in c.execute(
-            "SELECT DISTINCT parser_version FROM files").fetchall()}
+        stored = {r[0] for r in c.execute("SELECT DISTINCT parser_version FROM files").fetchall()}
     assert stored == {parser_version.PARSER_VERSION}
 
 
@@ -85,9 +83,7 @@ def test_web_search_request_counts_persist_nullable(fresh_db, mini_r2_env):
             "FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num JOIN files f ON f.file_id = r.file_id "
             "WHERE f.project_id = %s ORDER BY f.session_id",
             ("projSearch",)).fetchall()
-    assert rows == [("sess-no-search", None, None),
-                    ("sess-search", 2, None),
-                    ("sess-search", 4, None)]
+    assert rows == [("sess-no-search", None, None), ("sess-search", 2, None), ("sess-search", 4, None)]
 
 
 def test_agent_dispatch_columns_persist(fresh_db, mini_r2_env):
@@ -178,8 +174,7 @@ def test_dispatch_brief_rollup_totals_match_raw(fresh_db, mini_r2_env):
     assert dict((r[0], r[1]) for r in rolled) == {False: 2, True: 1}
 
 
-def test_lane_layout_ingests_with_marker_display_name(
-        fresh_db, tmp_path, monkeypatch):
+def test_lane_layout_ingests_with_marker_display_name(fresh_db, tmp_path, monkeypatch):
     """A lane bucket's sessions/ tree: wire.jsonl[.xz] under
     sessions/<project>/<session>/, a project.json marker carrying the
     project's directory, and a subagent wire under subagents/. Main and
@@ -192,14 +187,12 @@ def test_lane_layout_ingests_with_marker_display_name(
     bucket = tmp_path / "r2" / "claude"
     lane = bucket / "sessions" / proj / sess
     (lane / "subagents" / "019f-child").mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
     shutil.copy(
         _FIX_ROOT / "parser" / "kimi_code_min.jsonl",
         lane / "subagents" / "019f-child" / "wire.jsonl",
     )
-    (bucket / "sessions" / proj / "project.json").write_text(
-        json.dumps({"path": "/home/me/lanework"}))
+    (bucket / "sessions" / proj / "project.json").write_text(json.dumps({"path": "/home/me/lanework"}))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
     result = ingest.run_ingest(trigger="manual")
@@ -211,25 +204,18 @@ def test_lane_layout_ingests_with_marker_display_name(
             "SELECT file_key, project_id, session_id, is_main FROM files "
             "ORDER BY is_main DESC"
         ).fetchall()
-        display = _scalar(
-            c, "SELECT display_name FROM projects WHERE project_id = %s",
-            (slug,))
-        hash_projects = _scalar(
-            c, "SELECT COUNT(*) FROM projects WHERE project_id = %s",
-            (proj,))
+        display = _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s", (slug,))
+        hash_projects = _scalar(c, "SELECT COUNT(*) FROM projects WHERE project_id = %s", (proj,))
         n_records = _scalar(c, "SELECT COUNT(*) FROM records")
     assert [(r[2], r[3]) for r in rows] == [(sess, True), (sess, False)]
     assert all(r[0].startswith(f"claude/sessions/{proj}/{sess}/") for r in rows)
-    assert all(r[1] == slug for r in rows), (
-        "a marker path read this run keys the project by its slug")
+    assert all(r[1] == slug for r in rows), ("a marker path read this run keys the project by its slug")
     assert display == "/home/me/lanework"
-    assert hash_projects == 0, (
-        "no project row may be keyed by the bare hash when a marker was read")
+    assert hash_projects == 0, ("no project row may be keyed by the bare hash when a marker was read")
     assert n_records > 0, "both wire files parsed into records"
 
 
-def test_lane_layout_without_project_marker_displays_the_project_id(
-        fresh_db, tmp_path, monkeypatch):
+def test_lane_layout_without_project_marker_displays_the_project_id(fresh_db, tmp_path, monkeypatch):
     """Same lane tree with the sessions/<project>/project.json marker
     ABSENT: ingest still succeeds and the project's display_name falls
     back to the project id, exactly as for a malformed marker."""
@@ -237,8 +223,7 @@ def test_lane_layout_without_project_marker_displays_the_project_id(
     bucket = tmp_path / "r2" / "claude"
     lane = bucket / "sessions" / proj / sess
     lane.mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
     result = ingest.run_ingest(trigger="manual")
@@ -246,16 +231,13 @@ def test_lane_layout_without_project_marker_displays_the_project_id(
     assert result["inserted"] == 1
     assert result["r2_listed"] == 1
     with db.viz_conn() as c:
-        display = _scalar(
-            c, "SELECT display_name FROM projects WHERE project_id = %s",
-            (proj,))
+        display = _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s", (proj,))
         n_records = _scalar(c, "SELECT COUNT(*) FROM records")
     assert display == proj, "no marker: the project id is the display name"
     assert n_records > 0, "the wire file parsed into records"
 
 
-def test_transient_marker_failure_keeps_the_stored_display_name(
-        fresh_db, tmp_path, monkeypatch):
+def test_transient_marker_failure_keeps_the_stored_display_name(fresh_db, tmp_path, monkeypatch):
     """A run that reparses a lane project's files while its project.json
     marker fetch fails (marker gone, GET error) must keep the stored
     display_name AND the slug-keyed project id. Flipping an existing
@@ -266,10 +248,8 @@ def test_transient_marker_failure_keeps_the_stored_display_name(
     bucket = tmp_path / "r2" / "claude"
     lane = bucket / "sessions" / proj / sess
     lane.mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
-    (bucket / "sessions" / proj / "project.json").write_text(
-        json.dumps({"path": "/home/me/lanework"}))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (bucket / "sessions" / proj / "project.json").write_text(json.dumps({"path": "/home/me/lanework"}))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
     ingest.run_ingest(trigger="manual")
@@ -283,22 +263,16 @@ def test_transient_marker_failure_keeps_the_stored_display_name(
     assert result["reparsed"] == 1
 
     with db.viz_conn() as c:
-        display = _scalar(
-            c, "SELECT display_name FROM projects WHERE project_id = %s",
-            (slug,))
-        hash_files = _scalar(
-            c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (proj,))
-    assert display == "/home/me/lanework", (
-        "a run that read no marker must preserve the stored display name"
-    )
+        display = _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s", (slug,))
+        hash_files = _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (proj,))
+    assert display == "/home/me/lanework", ("a run that read no marker must preserve the stored display name")
     assert hash_files == 0, (
         "no file may flip back to the hash id: the stored hash→slug "
         "mapping keeps one directory ONE project across a marker miss"
     )
 
 
-def test_marker_ok_run_rekeys_a_hash_stalled_by_a_failed_marker(
-        fresh_db, tmp_path, monkeypatch):
+def test_marker_ok_run_rekeys_a_hash_stalled_by_a_failed_marker(fresh_db, tmp_path, monkeypatch):
     """Run 1's marker GET fails (a per-object failure, not fatal): the
     files persist under the hash. Run 2 reads the marker fine but NO
     etag changed, so nothing reparses — the stored rows are re-keyed to
@@ -311,10 +285,8 @@ def test_marker_ok_run_rekeys_a_hash_stalled_by_a_failed_marker(
     bucket = tmp_path / "r2" / "claude"
     lane = bucket / "sessions" / proj / "01a0-uuid"
     lane.mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
-    (bucket / "sessions" / proj / "project.json").write_text(
-        json.dumps({"path": "/home/me/lanework"}))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (bucket / "sessions" / proj / "project.json").write_text(json.dumps({"path": "/home/me/lanework"}))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
     # Run 1: the marker GET fails after retries - a per-object failure.
@@ -333,8 +305,7 @@ def test_marker_ok_run_rekeys_a_hash_stalled_by_a_failed_marker(
     assert r1["error"] is not None
     assert r1["failed"] == 1
     with db.viz_conn() as c:
-        pids = [r[0] for r in c.execute(
-            "SELECT DISTINCT project_id FROM files")]
+        pids = [r[0] for r in c.execute("SELECT DISTINCT project_id FROM files")]
     assert pids == [proj], "a marker-failed run keeps the hash"
 
     # Run 2: the marker reads fine and NOTHING was touched - no etag
@@ -343,14 +314,9 @@ def test_marker_ok_run_rekeys_a_hash_stalled_by_a_failed_marker(
     assert r2res["error"] is None
     assert r2res["reparsed"] == 0
     with db.viz_conn() as c:
-        pids = [r[0] for r in c.execute(
-            "SELECT DISTINCT project_id FROM files")]
-        display = _scalar(
-            c, "SELECT display_name FROM projects WHERE project_id = %s",
-            (slug,))
-        hash_rows = _scalar(
-            c, "SELECT COUNT(*) FROM projects WHERE project_id = %s",
-            (proj,))
+        pids = [r[0] for r in c.execute("SELECT DISTINCT project_id FROM files")]
+        display = _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s", (slug,))
+        hash_rows = _scalar(c, "SELECT COUNT(*) FROM projects WHERE project_id = %s", (proj,))
     assert pids == [slug], (
         "a marker-OK run re-keys the stalled files onto the slug even "
         "with nothing reparsed")
@@ -358,8 +324,7 @@ def test_marker_ok_run_rekeys_a_hash_stalled_by_a_failed_marker(
     assert hash_rows == 0, "the orphan hash project row must be gone"
 
 
-def test_stored_lane_mapping_prefers_slug_then_the_larger_side(
-        fresh_db, monkeypatch):
+def test_stored_lane_mapping_prefers_slug_then_the_larger_side(fresh_db, monkeypatch):
     """If a crash ever left one hash's files split across two ids, the
     stored hash->project mapping must resolve deterministically: prefer
     the slug form, else the id holding more files, ties by id. The
@@ -397,8 +362,7 @@ def test_stored_lane_mapping_prefers_slug_then_the_larger_side(
     assert mapping["hy"] == "aaa-hash"
 
 
-def test_finished_at_lands_after_the_derived_state_rebuild(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_finished_at_lands_after_the_derived_state_rebuild(fresh_db, mini_r2_env, monkeypatch):
     """A reader that waits on ingest_runs.finished_at and then reads a
     rollup must not land on the PREVIOUS run's aggregates — the rebuild
     has to run while finished_at is still NULL."""
@@ -413,14 +377,11 @@ def test_finished_at_lands_after_the_derived_state_rebuild(
     summary = ingest.run_ingest_locked("manual")
 
     assert summary["error"] is None
-    assert seen["finished_at"] is None, (
-        "the rebuild ran on a run already marked finished")
-    assert _last_run_finished_at() is not None, (
-        "run_ingest_locked must return with finished_at set")
+    assert seen["finished_at"] is None, ("the rebuild ran on a run already marked finished")
+    assert _last_run_finished_at() is not None, ("run_ingest_locked must return with finished_at set")
 
 
-def test_a_failed_rebuild_still_closes_the_run(fresh_db, mini_r2_env,
-                                               monkeypatch):
+def test_a_failed_rebuild_still_closes_the_run(fresh_db, mini_r2_env, monkeypatch):
     """A derived-state rebuild that raises is more severe than any
     per-object failure summary, so it becomes the run's error — and the
     run still gets its finished_at. Being fatal, it also gates the
@@ -431,8 +392,7 @@ def test_a_failed_rebuild_still_closes_the_run(fresh_db, mini_r2_env,
 
     monkeypatch.setattr(ingest, "_rebuild_derived_state", boom)
     broadcasts = []
-    monkeypatch.setattr(ingest.events, "broadcast_threadsafe",
-                        lambda *args, **kwargs: broadcasts.append(args))
+    monkeypatch.setattr(ingest.events, "broadcast_threadsafe", lambda *args, **kwargs: broadcasts.append(args))
     cache.response_cache.put("rebuild-fatal-key", {"v": "old"})
 
     summary = ingest.run_ingest_locked("manual")

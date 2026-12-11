@@ -40,11 +40,13 @@ def test_api_error_nulls_reply_latency():
 
 
 def test_other_system_preserves_reply_latency():
-    out = parse.parse_file("k/sess/sess.jsonl", (FIX / "other_system_preserves_reply_latency.jsonl").read_bytes())
+    out = parse.parse_file(
+        "k/sess/sess.jsonl", (FIX / "other_system_preserves_reply_latency.jsonl").read_bytes())
     assert out["records"][0]["reply_latency_s"] == pytest.approx(10.0)
 
 
-def _parse_fixture(name: str, *, list_text: bool = False, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
+def _parse_fixture(name: str, *, list_text: bool = False,
+                   collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
     blob = (FIX / f"{name}.jsonl").read_bytes()
     if list_text:
         rows = [loads(line) for line in blob.splitlines()]

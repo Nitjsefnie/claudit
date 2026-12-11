@@ -107,9 +107,13 @@ def test_edit_write_churn_from_call_args(blob, expected):
 def test_no_edit_tools_means_zero_churn_everywhere():
     """The empty/no-churn case: a file with no file-mutating calls parses
     with explicit zeros, not missing keys, so ingest can insert blindly."""
-    out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
+    out = parse.parse_file(
+        "sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl")
+    )
     assert out["tool_uses"] == []
-    out = parse.parse_file("sessions/projErr/sess-err/wire.jsonl", _read("kimi_tool_error.jsonl"))
+    out = parse.parse_file(
+        "sessions/projErr/sess-err/wire.jsonl", _read("kimi_tool_error.jsonl")
+    )
     assert len(out["tool_uses"]) == 1
     tu = out["tool_uses"][0]
     assert tu["lines_added"] == 0

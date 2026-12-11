@@ -302,7 +302,8 @@ def test_wrapped_targets_discover_nested_real_calls():
     row = _parse_program(
         'tools.exec_command({other:await tools.monitor({command:["bash","-lc","cat inner.py"]}),'
         'cmd:"cat outer.py"});')
-    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["outer.py", "inner.py"], [])
+    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (
+        "whole", ["outer.py", "inner.py"], [])
 
 
 @pytest.mark.parametrize("prefix", [
@@ -330,7 +331,8 @@ def test_wrapped_targets_preserve_regex_after_control_parentheses(prefix):
 
 
 def test_wrapped_targets_preserve_control_regex_in_sibling_body():
-    row = _parse_program('tools.exec_command({other:(()=>{if (ready) /}/.test(value);})(),cmd:"cat real.py"});')
+    row = _parse_program(
+        'tools.exec_command({other:(()=>{if (ready) /}/.test(value);})(),cmd:"cat real.py"});')
     assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["real.py"], [])
 
 
@@ -354,7 +356,8 @@ def test_wrapped_targets_preserve_control_regex_in_sibling_body():
         "restore-cwd"])
 def test_wrapped_targets_respect_uncertain_overwrites(fields, reads):
     row = _parse_program('tools.exec_command({' + fields + '});')
-    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole" if reads else None, reads, [])
+    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (
+        "whole" if reads else None, reads, [])
 
 
 @pytest.mark.parametrize("fields,reads", [
