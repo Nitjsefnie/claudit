@@ -27,6 +27,7 @@ backend/*
 !native/
 native/*
 !native/pyproject.toml
+!native/setup.py
 !native/src/
 native/src/*
 !native/src/*.c

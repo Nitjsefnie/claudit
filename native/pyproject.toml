@@ -2,6 +2,7 @@
 # from the hash-pinned setuptools in requirements-build.txt:
 #   python -m pip install --require-hashes --only-binary=:all: -r requirements-build.txt
 #   python -m pip install --no-build-isolation ./native
+# With CLAUDIT_NATIVE_COVERAGE=1 set, setup.py builds it with gcc --coverage, unoptimised.
 [build-system]
 requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
