@@ -393,7 +393,7 @@ def script_violations(source: str, path: str) -> list[str]:
             if (path, line) not in SCRIPT_DYNAMIC_SITES:
                 failures.append(f"{path}:{line}: unresolved env name")
         elif not (name.startswith("CLAUDIT_") or name in SCRIPT_PLATFORM_NAMES
-                  or any(name.startswith(prefix) for prefix in SCRIPT_PLATFORM_PREFIXES)):
+                  or any(name.startswith(prefix) and name != prefix for prefix in SCRIPT_PLATFORM_PREFIXES)):
             failures.append(f"{path}:{line}: unprefixed env name {name}")
     return failures
 
@@ -452,9 +452,7 @@ def test_javascript_scanner_preserves_lines_and_ignores_literal_text() -> None:
     assert scan_script_reads(source, "synthetic.mjs") == [
         (5, "CLAUDIT_CHILD"), (7, "CLAUDIT_X"), (8, "BAD_SECOND"), (8, "CLAUDIT_Y"),
     ]
-    assert script_violations(source, "synthetic.mjs") == [
-        "synthetic.mjs:8: unprefixed env name BAD_SECOND",
-    ]
+    assert script_violations(source, "synthetic.mjs") == ["synthetic.mjs:8: unprefixed env name BAD_SECOND"]
 
 
 @pytest.mark.parametrize("path, source", [
@@ -536,12 +534,8 @@ def test_shell_scanner_distinguishes_locals_from_external_configuration() -> Non
         'LATE_BINDING=local',
         'echo "$LATE_BINDING"',
     ])
-    assert scan_script_reads(source, "synthetic.sh") == [
-        (5, "CLAUDIT_X"), (12, "LATE_BINDING"),
-    ]
-    assert script_violations(source, "synthetic.sh") == [
-        "synthetic.sh:12: unprefixed env name LATE_BINDING",
-    ]
+    assert scan_script_reads(source, "synthetic.sh") == [(5, "CLAUDIT_X"), (12, "LATE_BINDING")]
+    assert script_violations(source, "synthetic.sh") == ["synthetic.sh:12: unprefixed env name LATE_BINDING"]
 
 
 @pytest.mark.parametrize("message", ['"UNPREFIXED_X=1"', 'UNPREFIXED_X=1'])
@@ -587,12 +581,16 @@ def test_panel_seed_resolves_only_the_prefixed_configuration() -> None:
 
 @pytest.mark.parametrize("name", [
     "HOME", "PATH", "GITHUB_OUTPUT", "RUNNER_TEMP", "PGHOST", "CI", "SKIP_SECRECY_CHECK",
+    "PYTHONPATH", "PYTHON_GIL",
 ])
 def test_platform_and_documented_tool_overrides_remain_allowed(name: str) -> None:
     for source, path in [(f'process.env.{name}', "synthetic.mjs"),
                          (f'echo "${{{name}}}"', "scripts/pre-push")]:
         assert scan_script_reads(source, path) == [(1, name)]
         assert not script_violations(source, path)
+        # A platform prefix names a family: the bare prefix is no member of it.
+        assert [script_violations(source.replace(name, bare), path) for bare in ("PYTHON", "PG")] == [
+            [f"{path}:1: unprefixed env name {bare}"] for bare in ("PYTHON", "PG")]
         _assert_live_controls(source.replace(name, "UNPREFIXED_X"), path)
 
 

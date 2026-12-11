@@ -239,7 +239,7 @@ def violations(source: str, path: str = "synthetic.py") -> list[str]:
             if (path, line) not in DYNAMIC_SITES:
                 failures.append(f"{path}:{line}: unresolved env name")
         elif not (name.startswith("CLAUDIT_") or name in PLATFORM_NAMES
-                  or any(name.startswith(prefix) for prefix in PLATFORM_PREFIXES)):
+                  or any(name.startswith(prefix) and name != prefix for prefix in PLATFORM_PREFIXES)):
             failures.append(f"{path}:{line}: unprefixed env name {name}")
     return failures
 
@@ -254,6 +254,8 @@ def test_scanner_finds_and_rejects_unprefixed_reads() -> None:
         'os.getenv("BAD_GETENV")',
         'environ.get("BAD_ALIAS")',
         'os.environ.setdefault("BAD_DEFAULT", "1")',
+        'os.environ.get("PYTHON")',
+        'os.environ.get("PYTHONPATH")', 'os.environ["PYTHON_GIL"]',
         '"BAD_MEMBER" in os.environ',
         'config("BAD_RESOLVER")',
         'settings["BAD_IMPORT"]',
@@ -264,14 +266,14 @@ def test_scanner_finds_and_rejects_unprefixed_reads() -> None:
     assert (4, "CLAUDIT_KNOWN") in reads
     assert (5, "BAD_GET") in reads
     failures = violations(source)
-    assert len(failures) == 9
-    assert "unresolved" in failures[-1]
+    assert len(failures) == 10 and "unresolved" in failures[-1]
     assert all("CLAUDIT_KNOWN" not in failure for failure in failures)
+    assert {failure.rsplit(" ", 1)[1] for failure in failures[:-1]} >= {"PYTHON"}
 
 
-def test_backend_and_scripts_use_prefixed_configuration() -> None:
+def test_backend_scripts_and_native_use_prefixed_configuration() -> None:
     tracked = subprocess.check_output(
-        ["git", "ls-files", "backend", "scripts"], cwd=ROOT, text=True,
+        ["git", "ls-files", "backend", "scripts", "native"], cwd=ROOT, text=True,
     ).splitlines()
     assert "backend/timing.py" in tracked
     assert any(name == "CLAUDIT_TIMING" for _, name in
