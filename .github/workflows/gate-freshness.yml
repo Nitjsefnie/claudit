@@ -66,6 +66,7 @@ jobs:
             tests  # the pytest path argument; test code is production source's sibling here — a head's verdict is computed from its own tree, and only files that move the RULES strand it
             tests/test_docs_setup.py  # the setup-only pytest path argument; like the full tests path, the guard is test code judged from the head's own tree
             tests/test_claudit_json.py  # the codec suite the portable-build job runs; like the full tests path, test code judged from the head's own tree
+            native  # the codec's source directory the codec job copies and builds; production source judged from the head's own tree, like backend — native/fuzz/run.sh, which defines the fuzz run, stays a gate path
             fixtures  # the fixture mirror's path argument in the test-data legs; fixture content is not a rule definition
             compose  # the docker compose subcommand token, which prefix-matches the compose/ directory as it appears in the container leg's commands (issue #941); like fixtures, the stack files are the subject that leg builds and runs, judged from the head's own tree — only files that move the RULES strand it
             compose.yaml  # the stack file the container leg names with -f beside its CI override (issue #981); the stack is the subject that leg builds and runs, judged from the head's own tree
