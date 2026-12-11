@@ -32,8 +32,7 @@ def test_a_cache_write_is_billed_at_its_own_rate_not_at_fresh_input_rates():
     # leg scales fields independently, so the sign itself is not the pin.
     rates = pricing.rate_for(_codex_model(None), rec["ts"])
     expected_delta = written * (rates["create_1h"] - rates["fresh"]) / 1_000_000
-    assert rec["cost_usd"] - plain["cost_usd"] == pytest.approx(
-        expected_delta, abs=1e-6)
+    assert rec["cost_usd"] - plain["cost_usd"] == pytest.approx(expected_delta, abs=1e-6)
 
 
 def test_every_codex_label_lives_in_the_browser_mirrored_table():
@@ -50,28 +49,22 @@ def test_every_codex_label_lives_in_the_browser_mirrored_table():
     } <= set(pricing.VENDOR_BARE)
 
 
-def test_the_long_context_meter_doubles_input_and_multiplies_output_by_1_5(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_long_context_meter_doubles_input_and_multiplies_output_by_1_5(monkeypatch: pytest.MonkeyPatch) -> None:
     """Unexercised by the fixtures — the largest request they carry is
     230,000 input tokens against a 272,000 threshold, matching a corpus
     whose largest measured request is 243,093 — so it is asserted on the
     rate function directly rather than on a fixture."""
     model = "gpt-5.6-sol"
-    rates = {"fresh": 2.0, "create_5m": 3.0, "create_1h": 4.0,
-             "read": 5.0, "output": 6.0}
+    rates = {"fresh": 2.0, "create_5m": 3.0, "create_1h": 4.0, "read": 5.0, "output": 6.0}
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
-    base = pricing.compute_cost(
-        model, fresh=1, output=0,
-        eph5=0, eph1h=0, unsplit_create=0, read=0)
+    base = pricing.compute_cost(model, fresh=1, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0)
     long_in = pricing.compute_cost(
         model, fresh=1, output=0,
         eph5=0, eph1h=0, unsplit_create=0, read=0,
         adjustments=pricing.CostAdjustments(long_context=True))
     assert long_in == pytest.approx(base * 2.0, rel=1e-9)
-    base_out = pricing.compute_cost(
-        model, fresh=0, output=1,
-        eph5=0, eph1h=0, unsplit_create=0, read=0)
+    base_out = pricing.compute_cost(model, fresh=0, output=1, eph5=0, eph1h=0, unsplit_create=0, read=0)
     long_out = pricing.compute_cost(
         model, fresh=0, output=1,
         eph5=0, eph1h=0, unsplit_create=0, read=0,
@@ -257,8 +250,7 @@ def test_an_agentmessage_item_is_counted_as_assistant_text():
     ({"type": "update", "unified_diff": None, "move_path": "/b"}, (0, 0)),
     ({}, (0, 0)),
 ])
-def test_change_churn_reads_whichever_field_the_change_type_carries(
-        change, expected):
+def test_change_churn_reads_whichever_field_the_change_type_carries(change, expected):
     assert _change_churn(change) == expected
 
 
@@ -272,8 +264,7 @@ def test_turns_are_bounded_by_task_started_and_task_complete():
 
 def test_reply_latency_is_measured_once_per_turn_and_is_never_negative():
     out = _parse("rollout_model_switch.jsonl")
-    latencies = [r["reply_latency_s"] for r in out["records"]
-                 if r["reply_latency_s"] is not None]
+    latencies = [r["reply_latency_s"] for r in out["records"] if r["reply_latency_s"] is not None]
     assert latencies, "a turn with a billing record should time its reply"
     assert all(value >= 0 for value in latencies)
     assert len(latencies) <= out["turn_count"] + 1
@@ -296,8 +287,7 @@ def test_no_rate_limit_hit_is_invented_from_ordinary_utilisation():
     """rate_limits rides every token_count. A hit is only the explicit
     rate_limit_reached_type / spend_control_reached fields — never a
     used_percent reading."""
-    for name in ("rollout_fork_prefix.jsonl", "rollout_model_switch.jsonl",
-                 "rollout_patch_linked.jsonl"):
+    for name in ("rollout_fork_prefix.jsonl", "rollout_model_switch.jsonl", "rollout_patch_linked.jsonl"):
         assert _parse(name)["rate_limit_hits"] == []
 
 
@@ -311,8 +301,7 @@ def test_parse_file_returns_the_same_shape_it_does_for_a_kimi_wire():
         assert rec["file_key"] == "codex/rollout_model_switch.jsonl"
         # This fixture is a mid-file window, so it declares no session_meta
         # and falls back to the per-file identity — see _codex_record_uuid.
-        assert rec["uuid"] == (
-            f"codex/rollout_model_switch.jsonl:{rec['line_num']}")
+        assert rec["uuid"] == (f"codex/rollout_model_switch.jsonl:{rec['line_num']}")
     for turn in out["ctx_turns"]:
         assert set(turn) == {"idx", "ts", "line", "input", "output", "delta"}
 
@@ -352,8 +341,7 @@ def test_an_empty_file_parses_to_an_empty_result():
 def test_exec_command_heredoc_churn_is_counted(index, expected):
     """Shell text and monitor argv count writes; running tests adds no churn."""
     out = _parse("rollout_shell_churn.jsonl")
-    by_name = [(t["tool_name"], t["lines_added"], t["lines_deleted"])
-               for t in out["tool_uses"]]
+    by_name = [(t["tool_name"], t["lines_added"], t["lines_deleted"]) for t in out["tool_uses"]]
     assert by_name[index] == expected
 
 
@@ -386,8 +374,7 @@ def test_monitor_command_text_is_not_scanned_as_a_second_argv():
     ("exec_command", "cmd", '"ignored\\q"', False),
     ("monitor", "command", '["bash",]', True),
 ])
-def test_malformed_command_json_does_not_hide_a_later_write(
-        api, field, malformed, argv):
+def test_malformed_command_json_does_not_hide_a_later_write(api, field, malformed, argv):
     shell = "cat > notes.txt <<'EOF'\nfirst\nsecond\nEOF\n"
     value = ["bash", "-lc", shell] if argv else shell
     program = (f"await tools.{api}({{{field}: {malformed}}});\n"
@@ -395,5 +382,4 @@ def test_malformed_command_json_does_not_hide_a_later_write(
 
     out = _parse_shell_program(program)
 
-    assert [(tool["tool_name"], tool["lines_added"], tool["lines_deleted"])
-            for tool in out["tool_uses"]] == [(api, 2, 0)]
+    assert [(tool["tool_name"], tool["lines_added"], tool["lines_deleted"]) for tool in out["tool_uses"]] == [(api, 2, 0)]
