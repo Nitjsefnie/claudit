@@ -49,14 +49,29 @@ static inline int cj_clz64(uint64_t x) { return __builtin_clzll(x); }
 typedef const unsigned char *cj_ptr;
 
 #if CJ_SSE2
+#if defined(_MSC_VER) && !defined(__clang__)
+#define CJ_ALIGN16 __declspec(align(16))
+#else
+#define CJ_ALIGN16 __attribute__((aligned(16)))
+#endif
+/* '"', '\\', 0x1f and 0x20 in each of 16 bytes. Defined in module.c, so no
+   other unit knows the values: each use loads them, one instruction, where a
+   known constant is rebuilt from an immediate in three after every call. */
+enum { CJ_QUOTE, CJ_BSLASH, CJ_C1F, CJ_C20 };
+#if defined(__GNUC__) && !defined(_WIN32)
+__attribute__((visibility("hidden")))  /* addressed directly, not through the GOT */
+#endif
+extern const unsigned char cj_bytes16[4][16];
+#define CJ_BYTES16(i) _mm_load_si128((const __m128i *)cj_bytes16[i])
+
 /* Bit i set where byte i of the 16 at s is '"', '\\' or below 0x20; with
    high set also where it is 0x80 or above. *hi gets the high-bit mask. */
 static inline uint64_t cj_block(cj_ptr s, int high, uint64_t *hi)
 {
     __m128i x = _mm_loadu_si128((const __m128i *)s);
-    __m128i c1f = _mm_set1_epi8(0x1f);
-    __m128i m = _mm_or_si128(_mm_cmpeq_epi8(x, _mm_set1_epi8('"')),
-                             _mm_cmpeq_epi8(x, _mm_set1_epi8('\\')));
+    __m128i c1f = CJ_BYTES16(CJ_C1F);
+    __m128i m = _mm_or_si128(_mm_cmpeq_epi8(x, CJ_BYTES16(CJ_QUOTE)),
+                             _mm_cmpeq_epi8(x, CJ_BYTES16(CJ_BSLASH)));
     m = _mm_or_si128(m, _mm_cmpeq_epi8(_mm_max_epu8(x, c1f), c1f));
     *hi = (uint64_t)(unsigned)_mm_movemask_epi8(x);
     return (uint64_t)(unsigned)_mm_movemask_epi8(m) | (high ? *hi : 0);
