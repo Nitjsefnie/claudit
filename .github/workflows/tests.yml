@@ -326,11 +326,20 @@ jobs:
         run: python -m pytest tests/test_claudit_json.py -q --tb=short -ra -o faulthandler_timeout=240 --durations=20
       - name: Name the default clang's sanitizer runtime
         id: clang
-        run: echo "package=libclang-rt-$(clang -dumpversion | cut -d . -f 1)-dev" >> "$GITHUB_OUTPUT"
+        shell: bash
+        run: |
+          major="$(clang -dumpversion | cut -d . -f 1)"
+          case "$major" in ''|*[!0-9]*) echo "::error::clang -dumpversion gave no major version: '$major'"; exit 1 ;; esac
+          echo "package=libclang-rt-$major-dev" >> "$GITHUB_OUTPUT"
       - name: Install the sanitizer runtime
         uses: $/.github/actions/apt-install
         timeout-minutes: 15
         with: {packages: "${{ steps.clang.outputs.package }}"}
       - name: Fuzz the decoder and encoder under ASan and UBSan
+        id: fuzz
         timeout-minutes: 10
         run: native/fuzz/run.sh 300 "$RUNNER_TEMP/fuzz"
+      - name: Upload the inputs the fuzzer failed on
+        if: failure() && steps.fuzz.outcome == 'failure'
+        uses: $/.github/actions/artifact-upload
+        with: {"name": "fuzz-findings", "path": "${{ runner.temp }}/fuzz/crash-*\n${{ runner.temp }}/fuzz/leak-*\n${{ runner.temp }}/fuzz/timeout-*\n${{ runner.temp }}/fuzz/oom-*\n", "retention-days": "14"}
