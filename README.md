@@ -371,6 +371,8 @@ config JSONB NOT NULL DEFAULT '{}'::jsonb)"
 cp backend/.env.example .env  # edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT_DATABASE_URL_AUTH, CLAUDIT_R2_*, CLAUDIT_ADMIN_TOKEN
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
+pip install --require-hashes --only-binary=:all: -r requirements-build.txt
+pip install --no-build-isolation ./native  # claudit_json, the backend's C JSON extension: needs a C compiler
 python3 -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
@@ -541,6 +543,8 @@ data is an operator procedure, documented in [`PRIVACY.md`](PRIVACY.md).
 
 - `backend/` — FastAPI app, auth, ingest, parser (Claude + Codex +
   Kimi), R2 client, pricing, caches, schema, SSE broadcaster.
+- `native/` — `claudit_json`, the backend's own C JSON extension (the
+  Quick start builds it), with its type stub and fuzz harness.
 - `public/` — `index.html`, `app.css`. Served at `/`.
 - `src/` — React JSX modules. Served at `/src/*` with mtime-based
   cache-bust.

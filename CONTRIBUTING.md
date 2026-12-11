@@ -68,8 +68,10 @@ it is built; it is a different product. Numbers in, numbers out.
 
 ## Getting it running
 
-Requires **Python 3.14+** (the deployed service runs CPython 3.15.1) and
-a local **PostgreSQL** you can create databases in.
+Requires **Python 3.14+** (the deployed service runs CPython 3.15.1),
+a C compiler for the backend's own JSON extension (`native/`, built below;
+gcc or clang, MSVC on Windows) and a local **PostgreSQL** you can create
+databases in.
 
 ```bash
 createdb claudit
@@ -87,6 +89,8 @@ cp backend/.env.example .env      # then edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT
                                   # postgresql:///users, names a database this block does not create)
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
+pip install --require-hashes --only-binary=:all: -r requirements-build.txt
+pip install --no-build-isolation ./native   # claudit_json; rerun after a change under native/
 
 python3 -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
@@ -116,7 +120,9 @@ boots from a clean checkout:
 docker compose up
 ```
 
-That builds the root `Dockerfile` and starts two services:
+That builds the root `Dockerfile` (a build stage compiles `claudit_json`
+with gcc; the final image installs the wheel and carries no compiler) and
+starts two services:
 
 - **db** — PostgreSQL 16, built locally from the one-line Dockerfile CI
   pins (`compose/postgres/Dockerfile`; the same image CI's smoke leg
@@ -328,7 +334,8 @@ declares `timeout-minutes`, so a hung step loses its runner in minutes
 rather than at GitHub's 360-minute default.
 
 Run these against an environment with the **pinned** runtime deps
-installed too (`pip install -r backend/requirements.txt`). `pyright`
+installed too (`pip install -r backend/requirements.txt`, then the
+`claudit_json` build from [Getting it running](#getting-it-running)). `pyright`
 resolves third-party types from the installed packages, so a stale local
 psycopg makes it disagree with CI — that is how a psycopg 3.3 typing
 change once passed locally and turned `types` red on the push. If you
@@ -340,7 +347,7 @@ The rest need GitHub and run on their own:
 | Workflow | What it does |
 | --- | --- |
 | `ci-gate` | The aggregate gate. Starts on every push to `master` and pull request, classifies the changed paths (docs-only changes skip every leg; changes only to pinned setup facts in README.md, CONTRIBUTING.md or AGENTS.md run the inline `setup-docs` guard alone; unreadable setup sections or code changes run the full gate set, with the guard inside the tests leg; every check still reports), runs the eleven gate workflows as reusable legs plus test-ratchet's `report` job, which gates coverage after the `tests` leg, and folds them into one `ci gate / aggregate` verdict. The aggregate job also carries the two gate-integrity checks on every run, docs-only changes included: the merge-conflict-marker scan over the tracked tree, and `scripts/ci/commit_scopes.py`, which refuses a commit subject outside the [Commit subjects](#commit-subjects) format or one whose scope names a workflow under a non-`ci` type. On pull requests and `master` runs it also runs `Nitjsefnie-Actions/freshness`, which fails a pull request whose head lacks a commit of the default branch that touches a file a required check reads. Master-push runs are grouped per commit SHA, so a newer push never cancels an older run; a deliberate cancel reads never-green. |
-| `tests` | The `ci-gate` pytest leg runs the suite through test-ratchet's `plan` and `run` (the Linux canary cell with coverage, and the portable cells), gates and ratchets the reparse hot path's per-phase bytecode counts — the per-phase CPU shares ride along as telemetry, not a gate (`.github/actions/reparse-bench`, `scripts/ci/reparse_bench.py`; the bench itself is documented in its own docstring) — measures ONE pytest pass over a pinned test-file fixture in bytecode instructions and fails the canary job if any phase exceeds its committed ceiling in `.github/ci-thresholds.json` (`.github/actions/suite-bench`, `scripts/ci/suite_bench.py`; a ratchet-down-only budget the tighten bot lowers when a cheaper run justifies it, never a wall-clock number: runner speed varies ~2x between jobs, but an instruction count is exact), and tightens the pylint-suppression baseline when the measurements justify it. The `Threshold direction guard` refuses lowered coverage, raised baselines, moved workload identity, hand-added core entries, and cost-budget raises without a `feat` commit (`feat:` or `feat(scope):`, either with `!` before the colon). Entries or families may be removed only when their subject is gone or their number is wrong/no longer comparable, with same-tree before/after evidence for the latter. A `Thresholds-Removed: <entry>=<bug\|definition>` trailer in the judged range is required unless a path-typed baseline's file is gone; master seeds absent calibrations from its measurements. The ratchet data (the measured thresholds file and the suite-cost measurement) is staged and uploaded here; the push lives in `ratchet-push.yml`, a top-level `workflow_run` workflow keyed on the ci-gate run's completion (the `master-push` deploy key's secret resolves empty inside a `workflow_call` callee, and a `GITHUB_TOKEN` push is rejected by the ruleset's required `aggregate` check). |
+| `tests` | The `ci-gate` pytest leg runs the suite through test-ratchet's `plan` and `run` (the Linux canary cell with coverage, and the portable cells), gates and ratchets the reparse hot path's per-phase bytecode counts — the per-phase CPU shares ride along as telemetry, not a gate (`.github/actions/reparse-bench`, `scripts/ci/reparse_bench.py`; the bench itself is documented in its own docstring) — measures ONE pytest pass over a pinned test-file fixture in bytecode instructions and fails the canary job if any phase exceeds its committed ceiling in `.github/ci-thresholds.json` (`.github/actions/suite-bench`, `scripts/ci/suite_bench.py`; a ratchet-down-only budget the tighten bot lowers when a cheaper run justifies it, never a wall-clock number: runner speed varies ~2x between jobs, but an instruction count is exact), and tightens the pylint-suppression baseline when the measurements justify it. The `Threshold direction guard` refuses lowered coverage, raised baselines, moved workload identity, hand-added core entries, and cost-budget raises without a `feat` commit (`feat:` or `feat(scope):`, either with `!` before the colon). Entries or families may be removed only when their subject is gone or their number is wrong/no longer comparable, with same-tree before/after evidence for the latter. A `Thresholds-Removed: <entry>=<bug\|definition>` trailer in the judged range is required unless a path-typed baseline's file is gone; master seeds absent calibrations from its measurements. The ratchet data (the measured thresholds file and the suite-cost measurement) is staged and uploaded here; the push lives in `ratchet-push.yml`, a top-level `workflow_run` workflow keyed on the ci-gate run's completion (the `master-push` deploy key's secret resolves empty inside a `workflow_call` callee, and a `GITHUB_TOKEN` push is rejected by the ruleset's required `aggregate` check). The leg's `codec` job builds `claudit_json` (`native/`) without SSE2 or `__int128` (the scalar scans no default CI build takes, and the portable multiply MSVC compiles) and runs `tests/test_claudit_json.py` on that build; then `native/fuzz/run.sh` fuzzes the decoder and encoder for 300 seconds with libFuzzer under AddressSanitizer and UndefinedBehaviorSanitizer, seeded from every line of `fixtures/**/*.jsonl`, and any sanitizer report or crash fails the job. Every job that installs `backend/requirements.txt` builds the extension right after it with `scripts/ci/build_native.sh`, the portable cells included, so Windows builds it with MSVC and the arm64 macOS runner takes the NEON path. |
 | `ratchet-push` | The data-only push half of the ratchets: fires on completed `ci gate` runs, and only from successful master pushes. Its job takes the deploy key from the `master-push` GitHub environment, lists the triggering run's artifacts, downloads the measured thresholds file and suite-cost measurement independently when present, tightens the suite-cost budgets from the measurement (a downward-only data operation; never raises), and pushes the ratchet commit. It runs no test, dependency or upstream code and stops its ssh-agent after the push. A push refused because master moved is dropped with a notice — the next master run measures and raises instead. Like the pricing bot's deploy-key push, the ratchet commit starts workflow runs, but a `.github/ci-thresholds.json`-only change stays silent in ci-gate by its paths-ignore. |
 | `rerun-abandoned` | Re-runs the failed jobs of a completed `ci gate` run (`gh run rerun --failed`) when every failure is a job that never got a hosted runner — `cancelled` with no runner and no steps — and the aggregate failed only at its fold step; at most three attempts in all, and only the newest run for its branch and event: a superseded pull-request run shares the newer one's cancelling concurrency group, and on a push the tests, lint, types, eslint, panel-layout, smoke, docker-smoke, actionlint and codeql legs keep per-branch groups that hold at most one pending run, so an older master run's re-run legs can displace a newer master run's queued leg (`scripts/ci/rerun_abandoned.py` decides). Any other failure is left alone. A re-run that turns a master run green completes it again, so `ratchet-push` still publishes its data. |
 | `size-baseline` | Checks size records on pull requests, which need not carry tightened records: a loose one is a notice. On a master push it tightens the records and commits them itself (`ci: tighten size-ratchet records`) with the `master-push` deploy key. |
@@ -396,7 +403,8 @@ requests and master pushes alike, except for a change that is docs-only or
 bot-data-only; the first master push in a week that runs it saves that
 week's entry for PR reads, and a week with no such push leaves each PR to
 pull and cache its own on its first run. A test keeps the workflow's base
-reference equal to the Dockerfile's `FROM`. A cold cache needs access to at
+reference equal to the Dockerfile's `FROM` lines, the build stage's and the
+final image's alike. A cold cache needs access to at
 least one registry; if both sources fail, the job reports the cache miss
 and each registry's answers in the log.
 
@@ -409,8 +417,8 @@ cache a later master run installs from.
 `tests/test_workflow_pip_cache.py` pins the shape.
 
 If you are changing dependencies, run `pip-audit -r backend/requirements.txt
--r requirements-test.txt`, then `pip-audit -r requirements-dev.txt` and
-`pip-audit -r requirements-pyyaml.txt`, too.
+-r requirements-test.txt`, then `pip-audit -r requirements-dev.txt`,
+`pip-audit -r requirements-pyyaml.txt` and `pip-audit -r requirements-build.txt`, too.
 
 The suite creates and drops its own `claudit_test_run_*` databases, so it
 needs a Postgres your user can `createdb` on. For a private cluster, run
@@ -698,6 +706,21 @@ src/              — served at /src/* (in-browser Babel)
 scripts/plots/    — DB-backed usage plot (ccusage_plot_db.py, _render.py,
                     _timeline.py) over `records`; visual parity with
                     upstream nhz-io/ccusage-plot
+
+native/           — claudit_json, the backend's C JSON extension, built
+                    by setuptools (pyproject.toml) from the hash-pinned
+                    requirements-build.txt
+  src/            — module.c (loads, dumps, Decoder), decode.c,
+                    validate.c, shape.c (decoding), encode.c, dtoa.c
+                    (shortest float digits), simd.h (SSE2, NEON or
+                    SWAR and scalar scans)
+  claudit_json-stubs/ — the .pyi stub pyright reads
+  fuzz/           — the libFuzzer harness and run.sh, which CI's codec
+                    job runs under ASan and UBSan
+
+scripts/ci/build_native.sh — installs requirements-build.txt, then builds
+                    native/ into the job's Python; every CI job that
+                    installs backend/requirements.txt runs it next
 
 scripts/ci/retry.sh — the shared bounded retry for workflow network reads
                     and bot pushes to master (3 attempts, 5 then 10 s
