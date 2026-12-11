@@ -50,6 +50,21 @@ REJECTS = [
     ("4-byte overlong", b'"\xf0\x80\x80\x80"', b'"\xf0\x90\x80\x80"', "\U00010000"), ("lead F5", b'"\xf5\x80\x80\x80"', b'"\xf4\x80\x80\x80"', "\U00100000"),
     ("bad third byte", b'"\xe2\x82A"', b'"\xe2\x82\xac"', "\u20ac"), ("bad fourth byte", b'"\xf0\x9f\x98A"', b'"\xf0\x9f\x98\x80"', "\U0001f600"),
     ("bad byte in a passed block", b'"' + b"\xff" * 16 + b'a"', b'"' + b"\xc3\xa9" * 8 + b'a"', "\u00e9" * 8 + "a"),
+    ("literal at end", b"tru", b"true", True), ("bad literal", b"[fals]", b"[false]", [False]), ("escape at end", b'"\\', b'"\\\\"', "\\"),
+    ("short \\u", b'"\\u12', b'"\\u12F4"', "\u12f4"), ("bad hex digits", b'"\\u1-g4"', b'"\\u12f4"', "\u12f4"), ("end after escape", b'"\\n', b'"\\n"', "\n"),
+    ("unterminated", b'"abc', b'"abc"', "abc"), ("unterminated block", b'"' + b"a" * 20, b'"' + b"a" * 20 + b'"', "a" * 20),
+    ("unterminated non-ASCII", b'"' + b"\xc3\xa9" * 10, b'"' + b"\xc3\xa9" * 10 + b'"', "\u00e9" * 10),
+    ("unterminated at a block's end", b'"' + b"\xc3\xa9" * 8, b'"' + b"\xc3\xa9" * 8 + b'"', "\u00e9" * 8), ("sign at end", b"-", b"-0", 0),
+    ("point at end", b"1.", b"1.0", 1.0), ("no fraction digit", b"1.x", b"1.5", 1.5), ("exponent at end", b"1e", b"1e0", 1.0),
+    ("exponent sign at end", b"1e+", b"1e+0", 1.0), ("no exponent digit", b"1ex", b"1e5", 100000.0), ("exponent past 10^5", b"1E10000000", b"1E-10000000", 0.0),
+    ("missing colon", b'{"a" 1}', b'{"a":1}', {"a": 1}), ("end after key", b'{"a"', b'{"a":0}', {"a": 0}), ("missing comma", b"[1 2]", b"[1,2]", [1, 2]),
+    ("missing member comma", b'{"a":1 "b":2}', b'{"a":1,"b":2}', {"a": 1, "b": 2}), ("end in array", b"[1", b"[1]", [1]), ("end after [", b"[", b"[]", []),
+    ("end after {", b"{", b"{}", {}), ("end before key", b'{"a":1,', b'{"a":1}', {"a": 1}), ("bad key escape", b'{"\\x":1}', b'{"\\/":1}', {"/": 1}),
+    ("bad second byte", b'"\xc3A"', b'"\xc3\xa9"', "\u00e9"), ("truncated 2-byte", b'"a\xc3"', b'"a\xc3\x80"', "a\u00c0"),
+    ("truncated 4-byte", b'"\xf0\x9f\x98"', b'"\xf0\x9f\x98\x80"', "\U0001f600"), ("bad third of four", b'"\xf0\x9fA\x80"', b'"\xf0\x9f\x98\x80"', "\U0001f600"),
+    ("high then text", b'"\\ud800abcdefg"', b'"\\ud800\\udc00abcdefg"', "\U00010000abcdefg"),
+    ("bad byte after an ASCII block", b'"\xc3\xa9' + b"a" * 15 + b'\xff"', b'"\xc3\xa9' + b"a" * 15 + b'\xc3\xa9"', "\u00e9" + "a" * 15 + "\u00e9"),
+    ("high then escape", b'"\\ud800\\n\\u0041"', b'"\\ud83d\\ude00\\n"', "\U0001f600\n"), ("low past DFFF", b'"\\ud800\\ue000"', b'"\\ud800\\udfff"', "\U000103ff"),
 ]
 
 
@@ -74,7 +89,8 @@ ACCEPTS = [(b'"' + b"a" * 20 + b'"', "a" * 20, str), (b"-0", 0, int), (b"-0.0", 
            (b"-9223372036854775808", -2**63, int), (b"-9223372036854775809", -9.223372036854776e18, float),
            (b"2.5e-324", 5e-324, float), (b"1.7976931348623157e308", 1.7976931348623157e308, float),
            (b'"\\u0000\x7f"', "\x00\x7f", str), (b'{"a":1,"b":2,"a":3}', {"a": 3, "b": 2}, dict),
-           (b'"\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9"', '"\\/\b\f\n\r\t\u00e9', str)]
+           (b'"\\"\\\\\\/\\b\\f\\n\\r\\t\\u00e9"', '"\\/\b\f\n\r\t\u00e9', str), (b"[true,false,null]", [True, False, None], list),
+           (b"1234567890123456789.5", 1.2345678901234568e18, float), (b"-10000000000000000000", -1e19, float)]
 
 
 @pytest.mark.parametrize("raw,value,kind", ACCEPTS)
@@ -94,6 +110,9 @@ def test_input_types_and_error_classes():
             loads(bad)
         assert isinstance(caught.value, json.JSONDecodeError) and isinstance(caught.value, ValueError)
     assert JSONEncodeError is TypeError
+    for call, args, kwargs in ((dumps, (), {}), (dumps, (1,), {"foo": None}), (Decoder, (), {})):
+        with pytest.raises(TypeError):
+            cast(Any, call)(*args, **kwargs)
 
 
 SORT, NSK = OPT_SORT_KEYS, OPT_NON_STR_KEYS
@@ -122,7 +141,16 @@ ENCODES = [(1e16, 0, b"1e+16"), (1e15, 0, b"1000000000000000.0"), (1e-5, 0, b"0.
            ({"abcdefgh_b": 1, "abcdefgh_a_long": 2}, SORT, b'{"abcdefgh_a_long":2,"abcdefgh_b":1}'), ({'k"\\\n\x01': 1}, 0, b'{"k\\"\\\\\\n\\u0001":1}'),
            ({"abcdz": 1, "abcdea": 2, "abcd": 3, "abc": 4}, SORT, b'{"abc":4,"abcd":3,"abcdea":2,"abcdz":1}'), ({"1": 0, 1: 1}, NSK | SORT, b'{"1":0,"1":1}'),
            ({1: 1, "1": 0}, NSK | SORT, b'{"1":1,"1":0}'), ({"5": 1, **{f"k{i:02d}": i for i in range(20)}, 5: 0}, NSK | SORT,
-                                                            b'{"5":1,"5":0,' + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}")]
+                                                            b'{"5":1,"5":0,' + b",".join(b'"k%02d":%d' % (i, i) for i in range(20)) + b"}"),
+           ("", 0, b'""'), ("abc", 0, b'"abc"'), ("abcd", 0, b'"abcd"'), ("abcdefghi", 0, b'"abcdefghi"'), (False, 0, b"false"),
+           ("a" * 70, 0, b'"' + b"a" * 70 + b'"'), ({"k" * 70: 1}, 0, b'{"' + b"k" * 70 + b'":1}'), ("\u00e9abc", 0, b'"\xc3\xa9abc"'),
+           ({"\u00e9": 1}, 0, b'{"\xc3\xa9":1}'), ({12: 0, -5: 1}, NSK, b'{"12":0,"-5":1}'), ({"a\u00e9": 1, "a": 2}, SORT, b'{"a":2,"a\xc3\xa9":1}'),
+           (type("S", (str,), {})("ab"), 0, b'"ab"'), ({type("S", (str,), {})("k"): 1}, NSK, b'{"k":1}'), (type("I", (int,), {})(12345), 0, b"12345"),
+           (type("D", (dict,), {})(a=type("L", (list,), {})([1])), 0, b'{"a":[1]}'), ("ab\n" * 2000, 0, b'"' + b"ab\\n" * 2000 + b'"'),
+           ({"\x00": 1, "": 2}, SORT, b'{"":2,"\\u0000":1}'), ({type("S", (str,), {})("b"): 1, "a": 2}, NSK | SORT, b'{"a":2,"b":1}'),
+           ("\u00e9\n", 0, b'"\xc3\xa9\\n"'), ("\u00e9" + "a" * 20, 0, b'"\xc3\xa9' + b"a" * 20 + b'"'), ("\u00e9abcdefghij", 0, b'"\xc3\xa9abcdefghij"'),
+           ("\U0001f600\u00e9", 0, b'"\xf0\x9f\x98\x80\xc3\xa9"'),
+           ({f"k{i:02d}": i for i in reversed(range(40))}, SORT, b"{" + b",".join(b'"k%02d":%d' % (i, i) for i in range(40)) + b"}")]
 
 
 @pytest.mark.parametrize("value,option,raw", ENCODES)
@@ -148,7 +176,7 @@ def test_dumps_matches_orjson_in_every_block_lane(value, digest):
 
 # after an escape, a stop in every lane, non-ASCII bytes before stops and filling blocks, and strings past the scratch buffer
 DECODE_LANES = [lanes('"\\\x01\n'), *("\n" + "a" * k + "\u00e9\t" for k in range(14)), "\n" + "\u00e9" * 8 + "\n", "\u00e9" * 8 + "a",
-                "a" * 600 + "\n", lanes("\n") * 40]
+                "a" * 600 + "\n", lanes("\n") * 40, ("\u00e9" + "a" * 20) * 2]
 
 
 @pytest.mark.parametrize("value", DECODE_LANES)
@@ -169,7 +197,8 @@ circular.append(circular)
 # (value, option): orjson.dumps raised TypeError for each
 ENCODE_ERRORS = [(2**64, 0), (-2**63 - 1, 0), ("\ud800", 0), ({"\udfff": 0}, SORT), ({1: 0}, 0), ({2**64: 0}, NSK),
                  ({(1,): 0}, NSK), ({type("S", (str,), {})("k"): 0}, 0), (b"x", 0), (type("F", (float,), {})(1.0), 0),
-                 (type("T", (tuple,), {})(), 0), ({1, 2}, 0), (nested(255), 0), (circular, 0), (1, 1 << 12)]
+                 (type("T", (tuple,), {})(), 0), ({1, 2}, 0), (nested(255), 0), (circular, 0), (1, 1 << 12), (1, "x"), (1, 2**64 + 32),
+                 (1, -1), ({1: 0}, SORT), ({(1,): 0}, NSK | SORT), ({"\udfff": 0}, 0), ({"a": b"x"}, 0), ({"a": b"x"}, SORT)]
 
 
 @pytest.mark.parametrize("value,option", ENCODE_ERRORS)
@@ -187,11 +216,14 @@ def test_decoder_shape_validates_what_it_does_not_build():
     for bad in (b'{"a":NaN}', b'{"a":"\\ud800"}', b'{"a":"\xff"}', b'{"a":1e400}', b'{"a":[1,]}', b'{"a":' + nest(NEST, "array") + b"}"):
         with pytest.raises(JSONDecodeError):
             shaped.loads(bad)
-    with pytest.raises(TypeError):
-        Decoder(cast(Any, {1: False}))
-    with pytest.raises(ValueError):
-        Decoder([False])
-    assert Decoder({"\u00e9": False}).loads('{"\u00e9":1,"a":2}'.encode()) == {"a": 2}
-    assert Decoder({"k" * 70: False}).loads(b'{"' + b"k" * 70 + b'":1,"a":2}') == {"a": 2}  # a key too long to cache: compared by bytes
+    for spec, error in (({1: False}, TypeError), ([False], ValueError), (1, TypeError), ([1, 2], TypeError), ([{1: False}], TypeError),
+                        ({"\ud800": False}, UnicodeEncodeError), (nested(1025), TypeError), (nested(1026), ValueError)):  # [] at the depth limit, then past it
+        with pytest.raises(error):
+            Decoder(cast(Any, spec))
+    for spec, doc, built in ((True, [1], [1]), ({}, {"a": 1}, {"a": 1}), ([{"a": False}], {"a": 1}, {"a": 1}), ({"a": False}, [{"a": 1}], [{"a": 1}]),
+                             ({"\u00e9": False}, {"\u00e9": 1, "a": 2}, {"a": 2}),  # a long or multi-unit non-ASCII key is compared by bytes
+                             ({"": False, "\u00e9\u00e9": False, "k" * 70: False},
+                              {"": 1, "\u00e9\u00e9": 2, "\u00e8\u00e8": 3, "k" * 70: 4, "j" * 70: 5}, {"\u00e8\u00e8": 3, "j" * 70: 5})):
+        assert Decoder(cast(Any, spec)).loads(dumps(doc)) == built
     for many in ([f"k{j}_{i}" for i in range(1000)] for j in range(20)):  # member tables long enough that some probe wraps around the end
         assert Decoder(dict.fromkeys(many, False)).loads(dumps({**dict.fromkeys(many, 0), "z": 1})) == {"z": 1}
