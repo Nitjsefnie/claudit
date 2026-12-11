@@ -100,12 +100,181 @@ static PyObject *ascii_str(cj_ptr s, Py_ssize_t n)
     return u;
 }
 
+/* Units widened from ASCII bytes: 16 at a time while the next 16 bytes are
+   ASCII (SSE2 or NEON); returns how many it wrote. */
+static inline Py_ssize_t widen_ascii2(cj_ptr p, cj_ptr end, Py_UCS2 *o)
+{
+    cj_ptr p0 = p;
+#if CJ_SSE2
+    const __m128i z = _mm_setzero_si128();
+    while (end - p >= 16) {
+        __m128i x = _mm_loadu_si128((const __m128i *)p);
+        if (_mm_movemask_epi8(x))
+            break;
+        _mm_storeu_si128((__m128i *)o, _mm_unpacklo_epi8(x, z));
+        _mm_storeu_si128((__m128i *)o + 1, _mm_unpackhi_epi8(x, z));
+        p += 16;
+        o += 16;
+    }
+#elif CJ_NEON
+    while (end - p >= 16) {
+        uint8x16_t x = vld1q_u8(p);
+        if (vmaxvq_u8(x) >= 0x80)
+            break;
+        vst1q_u16(o, vmovl_u8(vget_low_u8(x)));
+        vst1q_u16(o + 8, vmovl_u8(vget_high_u8(x)));
+        p += 16;
+        o += 16;
+    }
+#else
+    (void)end;
+    (void)o;
+#endif
+    return p - p0;
+}
+
+static inline Py_ssize_t widen_ascii4(cj_ptr p, cj_ptr end, Py_UCS4 *o)
+{
+    cj_ptr p0 = p;
+#if CJ_SSE2
+    const __m128i z = _mm_setzero_si128();
+    while (end - p >= 16) {
+        __m128i x = _mm_loadu_si128((const __m128i *)p), lo, hi;
+        if (_mm_movemask_epi8(x))
+            break;
+        lo = _mm_unpacklo_epi8(x, z);
+        hi = _mm_unpackhi_epi8(x, z);
+        _mm_storeu_si128((__m128i *)o, _mm_unpacklo_epi16(lo, z));
+        _mm_storeu_si128((__m128i *)o + 1, _mm_unpackhi_epi16(lo, z));
+        _mm_storeu_si128((__m128i *)o + 2, _mm_unpacklo_epi16(hi, z));
+        _mm_storeu_si128((__m128i *)o + 3, _mm_unpackhi_epi16(hi, z));
+        p += 16;
+        o += 16;
+    }
+#elif CJ_NEON
+    while (end - p >= 16) {
+        uint8x16_t x = vld1q_u8(p);
+        uint16x8_t lo, hi;
+        if (vmaxvq_u8(x) >= 0x80)
+            break;
+        lo = vmovl_u8(vget_low_u8(x));
+        hi = vmovl_u8(vget_high_u8(x));
+        vst1q_u32(o, vmovl_u16(vget_low_u16(lo)));
+        vst1q_u32(o + 4, vmovl_u16(vget_high_u16(lo)));
+        vst1q_u32(o + 8, vmovl_u16(vget_low_u16(hi)));
+        vst1q_u32(o + 12, vmovl_u16(vget_high_u16(hi)));
+        p += 16;
+        o += 16;
+    }
+#else
+    (void)end;
+    (void)o;
+#endif
+    return p - p0;
+}
+
+/* The code point of the valid UTF-8 sequence at *pp (lead 0x80 or above),
+   advancing past it. */
+static inline Py_UCS4 utf8_next(cj_ptr *pp)
+{
+    cj_ptr p = *pp;
+    if (p[0] < 0xE0) {
+        *pp = p + 2;
+        return ((Py_UCS4)(p[0] & 0x1F) << 6) | (p[1] & 0x3F);
+    }
+    if (p[0] < 0xF0) {
+        *pp = p + 3;
+        return ((Py_UCS4)(p[0] & 0x0F) << 12) | ((Py_UCS4)(p[1] & 0x3F) << 6) | (p[2] & 0x3F);
+    }
+    *pp = p + 4;
+    return ((Py_UCS4)(p[0] & 0x07) << 18) | ((Py_UCS4)(p[1] & 0x3F) << 12) | ((Py_UCS4)(p[2] & 0x3F) << 6)
+           | (p[3] & 0x3F);
+}
+
+/* The str of the UTF-8 [s, s + n), which holds a byte of 0x80 or above, in
+   the kind its widest character needs, as PyUnicode_DecodeUTF8 builds it:
+   one pass validates (RFC 3629: no overlongs, surrogates or code points past
+   U+10FFFF) and counts, the second decodes into the str's own buffer. */
 static PyObject *utf8_str(dec *d, cj_ptr at, cj_ptr s, Py_ssize_t n)
 {
-    PyObject *u = PyUnicode_DecodeUTF8((const char *)s, n, NULL);
+    cj_ptr p = s, end = s + n;
+    Py_ssize_t cont = 0;
+    Py_UCS4 maxchar = 0xFF;
+    PyObject *u;
+    while (p < end) {
+        unsigned char c = *p;
+        if (c < 0x80) {
+            p = cj_skip_ascii(p, end);
+            continue;
+        }
+        if (c >= 0xC2 && c <= 0xDF) {
+            if (end - p < 2 || (p[1] & 0xC0) != 0x80)
+                goto bad;
+            if (c >= 0xC4)
+                maxchar = maxchar > 0xFFFF ? maxchar : 0xFFFF;
+            p += 2;
+            cont += 1;
+        }
+        else if (c >= 0xE0 && c <= 0xEF) {
+            unsigned char lo = c == 0xE0 ? 0xA0 : 0x80, hi = c == 0xED ? 0x9F : 0xBF;
+            if (end - p < 3 || p[1] < lo || p[1] > hi || (p[2] & 0xC0) != 0x80)
+                goto bad;
+            maxchar = maxchar > 0xFFFF ? maxchar : 0xFFFF;
+            p += 3;
+            cont += 2;
+        }
+        else if (c >= 0xF0 && c <= 0xF4) {
+            unsigned char lo = c == 0xF0 ? 0x90 : 0x80, hi = c == 0xF4 ? 0x8F : 0xBF;
+            if (end - p < 4 || p[1] < lo || p[1] > hi || (p[2] & 0xC0) != 0x80 || (p[3] & 0xC0) != 0x80)
+                goto bad;
+            maxchar = 0x10FFFF;
+            p += 4;
+            cont += 3;
+        }
+        else
+            goto bad;
+    }
+    u = PyUnicode_New(n - cont, maxchar);
     if (u == NULL)
-        cj_fail(d, at, "str is not valid UTF-8: surrogates not allowed");
+        return NULL;
+    p = s;
+    if (maxchar == 0xFF) {
+        Py_UCS1 *o = PyUnicode_1BYTE_DATA(u);
+        while (p < end) {
+            cj_ptr r = cj_skip_ascii(p, end);
+            memcpy(o, p, r - p);
+            o += r - p;
+            p = r;
+            if (p < end)
+                *o++ = (Py_UCS1)utf8_next(&p);
+        }
+    }
+    else if (maxchar == 0xFFFF) {
+        Py_UCS2 *o = PyUnicode_2BYTE_DATA(u);
+        while (p < end) {
+            Py_ssize_t k = widen_ascii2(p, end, o);
+            p += k;
+            o += k;
+            if (p == end)
+                break;
+            *o++ = (Py_UCS2)(*p < 0x80 ? *p++ : utf8_next(&p));
+        }
+    }
+    else {
+        Py_UCS4 *o = PyUnicode_4BYTE_DATA(u);
+        while (p < end) {
+            Py_ssize_t k = widen_ascii4(p, end, o);
+            p += k;
+            o += k;
+            if (p == end)
+                break;
+            *o++ = *p < 0x80 ? *p++ : utf8_next(&p);
+        }
+    }
     return u;
+bad:
+    cj_fail(d, at, "str is not valid UTF-8: surrogates not allowed");
+    return NULL;
 }
 
 /* Keys up to 64 ASCII bytes are interned once and cached: the dict lookups
@@ -172,8 +341,9 @@ static CJ_NOINLINE PyObject *parse_escaped(dec *d, cj_ptr open, cj_ptr s, cj_ptr
         return NULL;
     memcpy(d->scr, s, used);
     s = p;
-    /* Room for 32 more bytes holds at the top of the loop: an escape writes
-       at most 4, a block 16. */
+    /* A block is stored only while 32 bytes are free before it, so at the top
+       of the loop, after a stop inside one, at least 17 are: an escape writes
+       at most 4. */
     for (;;) {
         if (s == end) {
             cj_fail(d, end, EOD);
