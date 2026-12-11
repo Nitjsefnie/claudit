@@ -1181,7 +1181,8 @@
         1.13
       ],
       "tests/test_agent_type_names.py": [
-        0.01
+        0.01,
+        1.1
       ],
       "tests/test_api.py": [
         0.0
@@ -2474,7 +2475,8 @@
         0.19
       ],
       "tests/test_ci_threshold_base.py": [
-        0.95
+        0.95,
+        1.97
       ],
       "tests/test_ci_thresholds.py": [
         0.38
@@ -3520,7 +3522,8 @@
       ],
       "tests/test_cache_write_split.py": [
         1.76,
-        0.08
+        0.08,
+        2.85
       ],
       "tests/test_canonical_dims_parity.py": [
         0.0
