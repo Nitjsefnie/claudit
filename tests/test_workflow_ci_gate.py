@@ -267,7 +267,7 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     assert listing["name"] == "List the triggering run's artifacts"
     listing_run = listing.get("run") or ""
     assert listing["env"]["GH_TOKEN"] == "${{ github.token }}"
-    assert listing["env"]["CLAUDIT_RUN_ID"] == ("${{ github.event.workflow_run.id }}")
+    assert listing["env"]["CLAUDIT_RUN_ID"] == "${{ github.event.workflow_run.id }}"
     assert "actions/runs/$CLAUDIT_RUN_ID/artifacts" in listing_run
     assert "grep -qx 'ratchet-push'" in listing_run
     assert "grep -qx 'suite-measurement'" in listing_run
@@ -288,9 +288,9 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
     # The push step admits only when at least one artifact was staged.
     assert push["name"] == "Push the ratchet commit to master"
     assert push["if"] == "steps.list.outputs.any == 'true'"
-    assert push["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == ("${{ secrets.MASTER_PUSH_DEPLOY_KEY }}")
+    assert push["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == "${{ secrets.MASTER_PUSH_DEPLOY_KEY }}"
     assert push["env"]["CLAUDIT_REPO"] == "${{ github.repository }}"
-    assert push["env"]["CLAUDIT_BASE_FALLBACK"] == ("${{ github.event.workflow_run.head_sha }}")
+    assert push["env"]["CLAUDIT_BASE_FALLBACK"] == "${{ github.event.workflow_run.head_sha }}"
     assert "GH_TOKEN" not in (push.get("env") or {})
     assert "CLAUDIT_PUSH_REMOTE" not in push["env"]
 
