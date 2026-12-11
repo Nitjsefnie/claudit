@@ -20,6 +20,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKEND_REQUIREMENTS = "backend/requirements.txt"
+NATIVE_BUILD = "scripts/ci/build_native.sh"
 HASHED_FLAGS = ("--require-hashes", "--only-binary=:all:", "--no-binary=PyYAML")
 PIP_INSTALL = re.compile(r"(?:RUN )?(?:scripts/ci/retry\.sh )?(?:python3? -m )?pip (?:install|wheel) ")
 RUNNER_TEMP = re.compile(r"\$RUNNER_TEMP(?!\w)|\$\{RUNNER_TEMP\}")
@@ -286,3 +287,25 @@ def _sites_without_hashed_pyyaml_first(sites: dict[str, list[tuple[bool, list[li
 def test_every_backend_requirements_install_follows_the_hashed_pyyaml_install():
     sites = _install_sites()
     assert not _sites_without_hashed_pyyaml_first(sites)
+
+
+def _builds_after_the_backend(script: str) -> bool | None:
+    """None when the script installs no backend; else whether a later command runs the native build."""
+    commands = [shlex.split(segment, comments=True) if BACKEND_REQUIREMENTS in segment or NATIVE_BUILD in segment else []
+                for segment in re.split(r"&&|\n", script.replace("\\\n", ""))]
+    first = next((index for index, words in enumerate(commands) if _installs_backend(words)), None)
+    return None if first is None else any(
+        [word for word in words if not re.match(r"\w+=", word)][:1] == [NATIVE_BUILD] for words in commands[first + 1:])
+
+
+def test_every_backend_install_builds_the_extension_and_keys_its_cache_on_the_build_manifest():
+    # The backend imports claudit_json, which no requirements file carries.
+    built = {}
+    for workflow, job, steps in _jobs():
+        verdicts = [verdict for step in steps if (verdict := _builds_after_the_backend(step.get("run") or "")) is not None]
+        if verdicts:
+            built[f"{workflow}:{job}"] = all(verdicts)
+            keys = [(step.get("with") or {}).get("key") or "" for step in steps if _action(step).startswith("actions/cache/")]
+            assert all("'requirements-build.txt'" in key for key in keys if "hashFiles(" in key), (workflow, job)
+    assert {"tests.yml:test-portable", "types.yml:pyright"} <= set(built), built
+    assert all(built.values()), sorted(site for site, ok in built.items() if not ok)
