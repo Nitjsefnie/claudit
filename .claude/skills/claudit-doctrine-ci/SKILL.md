@@ -13,7 +13,7 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
 `Nitjsefnie-Actions/size-ratchet` action, whose records live at
 `.github/size-baseline.json`, not in this document.
 
-- Coverage: per language (`python`, `javascript`), `measured` and
+- Coverage: per language (`python`, `javascript`, `c`), `measured` and
   `floor = measured − 1.5`. `report` merges the canary cell's shards
   and, on a `master` push, raises a record only when the run beats
   `measured` by more than the 1.5 hysteresis.
@@ -22,7 +22,12 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   JavaScript is the V8 coverage of every Node process the tests start,
   narrowed to `src/**/*.js` (`javascript`) — the files node executes. `.jsx` panels are
   outside it: node parses no JSX, and an eval'd fragment has no file
-  URL to map. Each language gates against its own floor in `report`.
+  URL to map. C is the gcov line coverage of `native/src` (`c`): only
+  the canary builds `claudit_json` with `CLAUDIT_NATIVE_COVERAGE=1`
+  (`gcc --coverage`, unoptimised), and `run` reads its `.gcno` and
+  `.gcda` files under `native/build` with that gcc's `gcov`. A record
+  `report` seeds carries the `cell` it was measured on. Each language
+  gates against its own floor in `report`.
 - **The gap sits above the measured value for every cost family, and
   Below it for every quality family.** This is not a typo: coverage is
   a quality (higher is better, `floor = measured - 1.5`); a cost

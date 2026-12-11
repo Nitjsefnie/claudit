@@ -330,6 +330,20 @@ def test_every_backend_install_builds_the_extension_and_keys_its_cache_on_the_bu
     assert all(built.values()), sorted(site for site, ok in built.items() if not ok)
 
 
+def test_only_the_job_measuring_c_coverage_builds_the_extension_for_gcov():
+    # test-ratchet's c input reads the CLAUDIT_NATIVE_COVERAGE=1 build's gcov data; every other job tests the plain build.
+    jobs = {}
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+        jobs.update({f"{path.name}:{job}": body for job, body in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items()})
+    measured = {site for site, job in jobs.items() for step in job.get("steps") or []
+                if _action(step).endswith("/test-ratchet/run") and "c" in (step.get("with") or {})}
+    switched = {site for site, job in jobs.items() if "CLAUDIT_NATIVE_COVERAGE" in json.dumps(job)}
+    builds = [words for step in jobs["tests.yml:test"]["steps"]
+              for _, words in _shell_commands(step.get("run") or "", lambda line: NATIVE_BUILD in line) if NATIVE_BUILD in words]
+    assert measured == switched == {"tests.yml:test"}, (measured, switched)
+    assert builds == [["CLAUDIT_NATIVE_COVERAGE=1", NATIVE_BUILD]], builds
+
+
 def test_every_script_a_windows_cell_runs_is_checked_out_with_lf_endings():
     # Git for Windows checks text out as CRLF by default, which breaks a bash script's shebang.
     git_meta.require_own_git_metadata(ROOT)

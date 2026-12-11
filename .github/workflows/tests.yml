@@ -55,7 +55,7 @@ jobs:
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt', 'requirements-build.txt') }}", "restore-keys": "pip-${{ runner.os }}-3.15-\n"}
       - name: Install dependencies
         run: |
-          scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt && scripts/ci/build_native.sh
+          scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt && CLAUDIT_NATIVE_COVERAGE=1 scripts/ci/build_native.sh
       # One matrix writer per shared cache key, on master.
       - name: Save the pip cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/master' && matrix.shard == '1/4'
@@ -71,7 +71,7 @@ jobs:
         env: {CLAUDIT_DEBUG_NODE_STALL: "1"}
         timeout-minutes: 15
         uses: Nitjsefnie-Actions/test-ratchet/run@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
-        with: {runner: pytest, tests: "tests/**/test_*.py", times: .github/test-times.json, cell: ubuntu-latest-3.15.2, shard: "${{ matrix.shard }}", source: backend, javascript: "src/**/*.js", args: "-n 0 -q --tb=short -ra -o faulthandler_timeout=240 --durations=20"}
+        with: {runner: pytest, tests: "tests/**/test_*.py", times: .github/test-times.json, cell: ubuntu-latest-3.15.2, shard: "${{ matrix.shard }}", source: backend, javascript: "src/**/*.js", c: "native/src/*.c\nnative/src/*.h", c-profiles: native/build, args: "-n 0 -q --tb=short -ra -o faulthandler_timeout=240 --durations=20"}
       - name: CPU counters after the tests
         if: always()
         run: grep '^cpu ' /proc/stat
