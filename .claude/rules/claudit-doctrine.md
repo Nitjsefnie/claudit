@@ -30,8 +30,10 @@ a test is in the skill this list names for it.
 
 ## Bundle distribution not applicable (SV-NO-BUNDLE)
 
-claudit does not ship via `claude-setup.zip`; it ships via git +
-`pip install -r backend/requirements.txt`.
+claudit does not ship via `claude-setup.zip`. It ships via git: a checkout
+installs `backend/requirements.txt`, then builds its own `claudit_json`
+extension from `native/` with the hash-pinned `requirements-build.txt`
+(`pip install --no-build-isolation ./native`).
 
 ## Develop against the full corpus, never the local tree (SV-FULL-CORPUS)
 
