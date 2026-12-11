@@ -117,8 +117,7 @@ def test_the_provider_table_is_keyed_on_the_normalised_model_id(
     model = "deepseek/acme-v4-1-flash"
     host = "SyntheticHost"
     variant = model.upper()
-    rates = {"fresh": 1.0, "create_5m": 2.0, "create_1h": 3.0,
-             "read": 0.1, "output": 10.0}
+    rates = {"fresh": 1.0, "create_5m": 2.0, "create_1h": 3.0, "read": 0.1, "output": 10.0}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {(model, host): rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
     monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
@@ -174,10 +173,8 @@ def test_provider_resolution_assertions_survive_later_dated_appends(
     for name, value in tables.items():
         monkeypatch.setattr(pricing, name, value)
 
-    _assert_provider_resolution_returns_loaded_row(
-        base_model, base_model, base_host)
-    _assert_provider_resolution_returns_loaded_row(
-        modal_id, modal_model, modal_host)
+    _assert_provider_resolution_returns_loaded_row(base_model, base_model, base_host)
+    _assert_provider_resolution_returns_loaded_row(modal_id, modal_model, modal_host)
 
 
 # --- NULL provider: exactly today's pricing ---------------------------------
@@ -215,8 +212,7 @@ def test_the_zai_subscription_glm_is_not_repriced():
         _cost("glm-5.3-flash", **tokens)
 
 
-def test_an_unknown_provider_falls_back_to_the_model_rate(
-        synthetic_provider_dated_rate):
+def test_an_unknown_provider_falls_back_to_the_model_rate(synthetic_provider_dated_rate):
     for model in ("glm-5.3-flash", V41, "claude-opus-4-8"):
         want = pricing.resolve(model)
         got = pricing.resolve(model, provider="NoSuchHost")
@@ -232,39 +228,33 @@ def test_stealth_stays_free_with_or_without_a_provider():
         r = pricing.resolve("stealth/space-bunny-alpha", provider=provider)
         assert r.kind == "exact"
         assert all(v == 0 for v in r.rates.values())
-    assert _cost("stealth/space-bunny-alpha", "Stealth",
-                 fresh=10**9, output=10**9) == 0
+    assert _cost("stealth/space-bunny-alpha", "Stealth", fresh=10**9, output=10**9) == 0
 
 
 def test_the_dated_permaslug_resolves_to_the_same_row_as_the_slug(
         monkeypatch: pytest.MonkeyPatch) -> None:
     slug = "deepseek/acme-v4-flash-0731"
     host = "SyntheticHost"
-    rates = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0,
-             "read": 0.7, "output": 70.0}
+    rates = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0, "read": 0.7, "output": 70.0}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {(slug, host): rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
     monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     resolved_slug = pricing.resolve(slug, SEEDED, provider=host)
-    permaslug = pricing.resolve(
-        "deepseek/acme-v4-flash-20260731", SEEDED, provider=host)
+    permaslug = pricing.resolve("deepseek/acme-v4-flash-20260731", SEEDED, provider=host)
     assert resolved_slug.key == permaslug.key == slug
     assert resolved_slug.rates is permaslug.rates is rates
 
 
-def test_the_permaslug_never_takes_the_undated_models_rate(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_permaslug_never_takes_the_undated_models_rate(monkeypatch: pytest.MonkeyPatch) -> None:
     # Novita hosts both: the undated v4-flash at 0.14/0.28 and the 0731
     # snapshot at 0.4092/1.2276. A dated suffix read as "same model" would
     # bill the permaslug at the undated row.
     bare = "deepseek/acme-v4-flash"
     snapshot = "deepseek/acme-v4-flash-0731"
     host = "SyntheticHost"
-    bare_rates = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0,
-                  "read": 0.7, "output": 70.0}
-    snapshot_rates = {"fresh": 8.0, "create_5m": 8.0, "create_1h": 8.0,
-                      "read": 0.8, "output": 80.0}
+    bare_rates = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0, "read": 0.7, "output": 70.0}
+    snapshot_rates = {"fresh": 8.0, "create_5m": 8.0, "create_1h": 8.0, "read": 0.8, "output": 80.0}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {
         (bare, host): bare_rates, (snapshot, host): snapshot_rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
