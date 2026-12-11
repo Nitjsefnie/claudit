@@ -71,6 +71,7 @@
     "deepseek-v4-1-flash-1017 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash-1017 via Modal: rule-resolved (bare namespace): took the bare namespace endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1017 via Morph: rule-resolved (unique quantization): took the fp8 endpoint 'morph/fp8' over service tiers",
+    "deepseek-v4-1-flash-1017 via Particle AI: rule-resolved (data region): the global data region leaves 'particle-ai/global'; dropped 'particle-ai/us', 'particle-ai/us/fast', 'particle-ai/us/flex'",
     "deepseek-v4-1-flash-1017 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/fast', 'together/spot'",
     "deepseek-v4-1-flash-1017 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
@@ -138,7 +139,7 @@
     "glm-5-3-flash via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/flex', 'fireworks/spot', 'fireworks/spot/flex'",
     "glm-5-3-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3-flash via Parasail: rule-resolved (unique quantization): took the fp8 endpoint 'parasail/fp8' over service tiers",
-    "glm-5-3-flash via Particle AI: rule-resolved (data region): the global data region leaves 'particle-ai/nvfp4/fast'; dropped 'particle-ai/nvfp4/us'",
+    "glm-5-3-flash via Particle AI: rule-resolved (stored price continuity): kept the endpoint 'particle-ai/nvfp4/fast' at the row's price; assumes the tracked endpoint did not reprice this hour",
     "glm-5-3-flash via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/us'",
     "glm-5-3-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "glm-5-3-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/nvfp4'; dropped 'wafer/us'",
@@ -748,7 +749,6 @@
       "Krea",
       "Novita",
       "OpenInference",
-      "Particle AI",
       "Phala"
     ],
     "deepseek-v4-flash": [
