@@ -26,10 +26,7 @@ from tests.test_env_prefix_scripts import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-PLATFORM_PREFIXES = {
-    "GITHUB_": "GitHub Actions runner metadata and output files.",
-    "PYTHON": "Interpreter-owned runtime controls.",
-}
+PLATFORM_PREFIXES = {"GITHUB_": "GitHub Actions runner metadata and output files.", "PYTHON": "Interpreter-owned runtime controls."}
 PLATFORM_NAMES = {
     "IFS": "Shell-owned separator modelled lexically in transcript commands.",
     "NEEDS_JSON": "GitHub Actions job-needs payload, not app configuration.",
@@ -156,8 +153,7 @@ def _alias_pass(nodes: tuple[ast.AST, ...], origins: dict[str, set[str]]) -> boo
 def _string_bound_names(node: ast.AST) -> set[str]:
     if isinstance(node, ast.arg):
         return {node.arg}
-    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
-                         ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
         return {node.name} if node.name else set()
     if isinstance(node, ast.MatchMapping):
         return {node.rest} if node.rest else set()
@@ -183,8 +179,7 @@ def _constant_values(nodes: tuple[ast.AST, ...]) -> dict[str, str]:
     invalid = set().union(*(_string_bound_names(node) for node in nodes))
     invalid.update(node.id for node in nodes if isinstance(node, ast.Name)
                    and isinstance(node.ctx, (ast.Store, ast.Del)) and id(node) not in approved_stores)
-    return {name: next(iter(values)) for name, values in candidates.items()
-            if len(values) == 1 and name not in invalid and "*" not in invalid}
+    return {name: next(iter(values)) for name, values in candidates.items() if len(values) == 1 and name not in invalid and "*" not in invalid}
 
 
 def _env_key(node: ast.AST, origins: dict[str, set[str]]) -> ast.AST | None:
@@ -194,8 +189,7 @@ def _env_key(node: ast.AST, origins: dict[str, set[str]]) -> ast.AST | None:
     elif isinstance(node, ast.Call) and "getter" in _value_origins(node.func, origins):
         if node.args:
             return node.args[0]
-        return next((item.value for item in node.keywords
-                     if item.arg in {"name", "key"}), ast.Constant(value=None))
+        return next((item.value for item in node.keywords if item.arg in {"name", "key"}), ast.Constant(value=None))
     elif isinstance(node, ast.Compare):
         for op, right in zip(node.ops, node.comparators):
             if isinstance(op, (ast.In, ast.NotIn)) and "mapping" in _value_origins(right, origins):
@@ -274,12 +268,9 @@ def test_scanner_finds_and_rejects_unprefixed_reads() -> None:
 
 
 def test_backend_scripts_native_and_compose_use_prefixed_configuration() -> None:
-    tracked = subprocess.check_output(
-        ["git", "ls-files", "backend", "scripts", "native", *COMPOSE_GLOBS], cwd=ROOT, text=True,
-    ).splitlines()
+    tracked = subprocess.check_output(["git", "ls-files", "backend", "scripts", "native", *COMPOSE_GLOBS], cwd=ROOT, text=True).splitlines()
     assert {"backend/timing.py", "compose.yaml", ".github/docker-smoke.compose.yaml"} <= set(tracked)
-    assert any(name == "CLAUDIT_TIMING" for _, name in
-               scan_reads((ROOT / "backend/timing.py").read_text(encoding="utf-8")))
+    assert any(name == "CLAUDIT_TIMING" for _, name in scan_reads((ROOT / "backend/timing.py").read_text(encoding="utf-8")))
     failures = []
     observed_dynamic = set()
     for path in tracked:
@@ -317,8 +308,7 @@ def _clear_config_env(monkeypatch) -> None:
 def test_fallback_map_is_prefixed_and_only_released_names() -> None:
     config = _resolver()
     assert config.DEPRECATED_ENV_FALLBACKS["DATABASE_URL_VIZ"] == "CLAUDIT_DATABASE_URL_VIZ"
-    assert all(new == "CLAUDIT_" + old
-               for old, new in config.DEPRECATED_ENV_FALLBACKS.items())
+    assert all(new == "CLAUDIT_" + old for old, new in config.DEPRECATED_ENV_FALLBACKS.items())
     assert "GUEST_LOGIN" not in config.DEPRECATED_ENV_FALLBACKS
     assert "R2_BLOB_CACHE" not in config.DEPRECATED_ENV_FALLBACKS
 
@@ -472,8 +462,7 @@ def test_plot_cli_reads_dotenv_and_reports_legacy(name, monkeypatch, tmp_path, c
     _clear_config_env(monkeypatch)
     monkeypatch.setenv(name, "temporary")
     monkeypatch.delenv(name)
-    spec = importlib.util.spec_from_file_location(
-        "env_prefix_plot", ROOT / "scripts/plots/ccusage_plot_db.py")
+    spec = importlib.util.spec_from_file_location("env_prefix_plot", ROOT / "scripts/plots/ccusage_plot_db.py")
     assert spec and spec.loader
     plot = importlib.util.module_from_spec(spec)
     monkeypatch.syspath_prepend(str(ROOT / "scripts/plots"))
@@ -507,20 +496,9 @@ def test_warning_records_fallback_used_before_startup(monkeypatch, caplog) -> No
 
 
 def test_scanner_rejects_ambiguous_or_shadowed_names() -> None:
-    source = '\n'.join([
-        'import os',
-        'NAME = "BAD_NAME"',
-        'os.getenv(NAME)',
-        'NAME = "CLAUDIT_LATER"',
-        'os.getenv(NAME)',
-    ])
+    source = '\n'.join(['import os', 'NAME = "BAD_NAME"', 'os.getenv(NAME)', 'NAME = "CLAUDIT_LATER"', 'os.getenv(NAME)'])
     assert violations(source), "a later assignment hid an unprefixed read"
-    shadowed = '\n'.join([
-        'import os',
-        'SETTING = "CLAUDIT_GLOBAL"',
-        'def read(SETTING):',
-        '    return os.getenv(SETTING)',
-    ])
+    shadowed = '\n'.join(['import os', 'SETTING = "CLAUDIT_GLOBAL"', 'def read(SETTING):', '    return os.getenv(SETTING)'])
     assert violations(shadowed), "a parameter was mistaken for the global constant"
     constant = 'import os\nSETTING = "CLAUDIT_GLOBAL"\nos.getenv(SETTING)'
     assert scan_reads(constant) == [(3, "CLAUDIT_GLOBAL")]
@@ -569,8 +547,7 @@ def test_scanner_reflective_env_reads(read) -> None:
     template = 'import os as source_os\nimport os\n' + read
     good = template.format(name="CLAUDIT_REVIEW_SETTING")
     bad = template.format(name="UNPREFIXED_SETTING")
-    assert any("unprefixed env name UNPREFIXED_SETTING" in failure
-               for failure in violations(bad))
+    assert any("unprefixed env name UNPREFIXED_SETTING" in failure for failure in violations(bad))
     assert any(name == "CLAUDIT_REVIEW_SETTING" for _, name in scan_reads(good))
     assert not violations(good)
 
@@ -673,10 +650,7 @@ def test_compose_resolved_migration_values(source, case, tmp_path) -> None:
     assert all(resolved[key] == value for key, value in expected.items())
 
 
-@pytest.mark.parametrize("old_env, file_key", [
-    ("", "DATABASE_URL_VIZ"),
-    ("postgresql:///old-export", "CLAUDIT_DATABASE_URL_VIZ"),
-])
+@pytest.mark.parametrize("old_env, file_key", [("", "DATABASE_URL_VIZ"), ("postgresql:///old-export", "CLAUDIT_DATABASE_URL_VIZ")])
 def test_plot_cli_mixed_source_migration(old_env, file_key, monkeypatch, tmp_path) -> None:
     monkeypatch.delenv("CLAUDIT_DATABASE_URL_VIZ", raising=False)
     monkeypatch.setenv("DATABASE_URL_VIZ", old_env)

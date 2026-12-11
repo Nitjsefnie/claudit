@@ -55,8 +55,7 @@ _JS_TOKEN = re.compile(
 )
 
 
-def _javascript_code(source: str, start: int = 0, interpolation: bool = False
-                     ) -> tuple[list[tuple[str, int]], int]:
+def _javascript_code(source: str, start: int = 0, interpolation: bool = False) -> tuple[list[tuple[str, int]], int]:
     """Tokenize code, retaining quoted keys and template interpolation code."""
     tokens = []
     depth = 0
@@ -150,20 +149,17 @@ def _object_keys(tokens: list[tuple[str, int]], opening: int, pairs: dict[int, i
     return keys
 
 
-def _grouped(tokens: list[tuple[str, int]], pairs: dict[int, int], start: int, end: int
-             ) -> tuple[int, int]:
+def _grouped(tokens: list[tuple[str, int]], pairs: dict[int, int], start: int, end: int) -> tuple[int, int]:
     while start > 0 and pairs.get(start - 1) == end + 1:
         before = tokens[start - 2][0] if start > 1 else ""
-        call = before in {"}", "]", ")"} or (
-            re.fullmatch(r"[\w$]+", before) and before not in {"return", "throw", "yield", "await"})
+        call = before in {"}", "]", ")"} or (re.fullmatch(r"[\w$]+", before) and before not in {"return", "throw", "yield", "await"})
         if call:
             break  # Function-call arguments are not transparent grouping.
         start, end = start - 1, end + 1
     return start, end
 
 
-def _member(tokens: list[tuple[str, int]], pairs: dict[int, int], end: int
-            ) -> tuple[str | None, int] | None:
+def _member(tokens: list[tuple[str, int]], pairs: dict[int, int], end: int) -> tuple[str | None, int] | None:
     index = end + 1
     if index < len(tokens) and tokens[index][0] in {".", "?."}:
         index += 1
@@ -199,8 +195,7 @@ def _environment_refs(tokens: list[tuple[str, int]], pairs: dict[int, int]
     return refs, unresolved
 
 
-def _alias_target(tokens: list[tuple[str, int]], pairs: dict[int, int],
-                  start: int, end: int) -> str | None:
+def _alias_target(tokens: list[tuple[str, int]], pairs: dict[int, int], start: int, end: int) -> str | None:
     if end + 1 < len(tokens) and tokens[end + 1][0] not in {";", ","}:
         return None  # The RHS must be the object itself, not a value read or expression.
     if start >= 4 and tokens[start - 4][0] == "export":
@@ -221,15 +216,12 @@ def _child_env_objects(tokens: list[tuple[str, int]], pairs: dict[int, int]) -> 
     for index, (text, _) in enumerate(tokens[:-2]):
         if _literal_key(text) != "env" or tokens[index + 1][0] != ":":
             continue
-        enclosing = [opening for opening, closing in pairs.items()
-                     if tokens[opening][0] == "(" and opening < index < closing]
+        enclosing = [opening for opening, closing in pairs.items() if tokens[opening][0] == "(" and opening < index < closing]
         call = max(enclosing) if enclosing else 0
-        child_call = call > 0 and tokens[call - 1][0] in {
-            "spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"}
+        child_call = call > 0 and tokens[call - 1][0] in {"spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync", "fork"}
         if child_call:
             value = index + 2
-            objects.update({value} if tokens[value][0] == "{" and value in pairs
-                           else bindings.get(tokens[value][0], set()))
+            objects.update({value} if tokens[value][0] == "{" and value in pairs else bindings.get(tokens[value][0], set()))
     return objects
 
 
@@ -242,15 +234,13 @@ def _reference_read(tokens: list[tuple[str, int]], pairs: dict[int, int], start:
     if start >= 2 and [text for text, _ in tokens[start - 2:start]] == ["}", "="]:
         return _object_keys(tokens, pairs[start - 2], pairs, allow_spreads=False)
     if start and tokens[start - 1][0] == "...":
-        enclosing = [opening for opening, closing in pairs.items()
-                     if tokens[opening][0] == "{" and opening < start < closing]
+        enclosing = [opening for opening, closing in pairs.items() if tokens[opening][0] == "{" and opening < start < closing]
         if enclosing and max(enclosing) in objects:
             return _object_keys(tokens, max(enclosing), pairs, spread_sites=spread_sites)
     return None
 
 
-def _alias_refs(tokens: list[tuple[str, int]], pairs: dict[int, int],
-                refs: dict[int, tuple[int, int]]) -> None:
+def _alias_refs(tokens: list[tuple[str, int]], pairs: dict[int, int], refs: dict[int, tuple[int, int]]) -> None:
     aliases: set[str] = set()
     binding_tokens = set()
     while True:  # Monotone finite provenance: no alias/reference can disappear.
@@ -261,8 +251,7 @@ def _alias_refs(tokens: list[tuple[str, int]], pairs: dict[int, int],
                 aliases.add(target)
                 binding_tokens.add(start - 2)
         for index, (text, _) in enumerate(tokens):
-            if (text in aliases and index not in binding_tokens
-                    and (index == 0 or tokens[index - 1][0] not in {".", "?."})):
+            if (text in aliases and index not in binding_tokens and (index == 0 or tokens[index - 1][0] not in {".", "?."})):
                 refs.setdefault(index, _grouped(tokens, pairs, index, index))
         if previous == (len(refs), len(aliases)):
             break
@@ -276,8 +265,7 @@ def _javascript_reads(source: str) -> list[tuple[int, str | None]]:
     _alias_refs(tokens, pairs, refs)
     spread_sites = {start - 1 for start, end in refs.values()
                     if start and tokens[start - 1][0] == "..." and _member(tokens, pairs, end) is None}
-    reads.extend(read for opening in objects
-                 for read in _object_keys(tokens, opening, pairs, spread_sites=spread_sites))
+    reads.extend(read for opening in objects for read in _object_keys(tokens, opening, pairs, spread_sites=spread_sites))
     successful = set()
     forwarding = []
     for index, (start, end) in refs.items():
@@ -348,8 +336,7 @@ def _shell_reads(source: str) -> list[tuple[int, str | None]]:
     # Binding sites are lexical locals, not process-env reads. An assignment
     # takes effect after its RHS, so X="$X" still observes external X.
     bindings = []
-    assignment = re.compile(
-        r'(?:^|[;\n])\s*(?:(?:export|local|declare)(?:\s+-\w+)*\s+)?([A-Za-z_]\w*)\+?=')
+    assignment = re.compile(r'(?:^|[;\n])\s*(?:(?:export|local|declare)(?:\s+-\w+)*\s+)?([A-Za-z_]\w*)\+?=')
     for match in assignment.finditer(binding_code):
         end = re.search(r'[;\n]', binding_code[match.end():])
         position = match.end() + end.start() if end else len(binding_code)
@@ -363,26 +350,22 @@ def _shell_reads(source: str) -> list[tuple[int, str | None]]:
         if not any(position <= match.start() and bound == match[1] for position, bound in bindings):
             reads.append((source.count('\n', 0, match.start()) + 1, match[1]))
     for match in re.finditer(r'\$\{!([A-Za-z_]\w*)([^}]*)\}', code):
-        local_array = match[2] in {"[@]", "[*]"} and any(
-            position <= match.start() and bound == match[1] for position, bound in bindings)
+        local_array = match[2] in {"[@]", "[*]"} and any(position <= match.start() and bound == match[1] for position, bound in bindings)
         if not local_array:
             reads.append((source.count('\n', 0, match.start()) + 1, None))
-    commands = re.compile(
-        r'(?:^|[;\n|&(])\s*(?:(?:then|do|if|while|command|builtin|exec)\s+)*(eval|printenv)\b')
+    commands = re.compile(r'(?:^|[;\n|&(])\s*(?:(?:then|do|if|while|command|builtin|exec)\s+)*(eval|printenv)\b')
     for match in commands.finditer(binding_code):
         line = source.count('\n', 0, match.start(1)) + 1
         end = re.search(r'[;\n|&)]', binding_code[match.end():])
         try:
-            arguments = shlex.split(
-                source[match.end():match.end() + end.start() if end else len(source)], comments=True)
+            arguments = shlex.split(source[match.end():match.end() + end.start() if end else len(source)], comments=True)
         except ValueError:
             arguments = []
         if match[1] == "eval" or not arguments:
             reads.append((line, None))
         else:
             names = [arg for arg in arguments if not arg.startswith("-")]
-            reads.extend((line, name if re.fullmatch(r'[A-Za-z_]\w*', name) else None)
-                         for name in names)
+            reads.extend((line, name if re.fullmatch(r'[A-Za-z_]\w*', name) else None) for name in names)
             if not names:
                 reads.append((line, None))
     return reads
@@ -390,8 +373,7 @@ def _shell_reads(source: str) -> list[tuple[int, str | None]]:
 
 def scan_script_reads(source: str, path: str) -> list[tuple[int, str | None]]:
     """Return recognized external env names and unresolved reads with source lines."""
-    reads = (_javascript_reads(source) if Path(path).suffix in {".js", ".mjs", ".cjs", ".jsx"}
-             else _shell_reads(source))
+    reads = (_javascript_reads(source) if Path(path).suffix in {".js", ".mjs", ".cjs", ".jsx"} else _shell_reads(source))
     return sorted(set(reads), key=lambda item: (item[0], item[1] or ""))
 
 
@@ -480,9 +462,7 @@ def test_javascript_scanner_preserves_lines_and_ignores_literal_text() -> None:
         'process.env.CLAUDIT_X;',
         'const {CLAUDIT_Y, BAD_SECOND: renamed = call(1, 2)} = process.env;',
     ])
-    assert scan_script_reads(source, "synthetic.mjs") == [
-        (5, "CLAUDIT_CHILD"), (7, "CLAUDIT_X"), (8, "BAD_SECOND"), (8, "CLAUDIT_Y"),
-    ]
+    assert scan_script_reads(source, "synthetic.mjs") == [(5, "CLAUDIT_CHILD"), (7, "CLAUDIT_X"), (8, "BAD_SECOND"), (8, "CLAUDIT_Y")]
     assert script_violations(source, "synthetic.mjs") == ["synthetic.mjs:8: unprefixed env name BAD_SECOND"]
 
 
@@ -610,8 +590,7 @@ def test_script_module_selection_and_scan_have_live_controls(path: str, source: 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_panel_seed_resolves_only_the_prefixed_configuration() -> None:
     script = 'await import("./scripts/ci/panel_interactions.mjs"); console.log("imported");'
-    base_env = {key: value for key, value in os.environ.items()
-                if key not in {"PANEL_INTERACTIONS_SEED", "CLAUDIT_PANEL_INTERACTIONS_SEED"}}
+    base_env = {key: value for key, value in os.environ.items() if key not in {"PANEL_INTERACTIONS_SEED", "CLAUDIT_PANEL_INTERACTIONS_SEED"}}
     for name, code in [("PANEL_INTERACTIONS_SEED", 0), ("CLAUDIT_PANEL_INTERACTIONS_SEED", 2)]:
         result = run_node(["node", "--input-type=module"], input=script, cwd=ROOT,
                           env={**base_env, name: "invalid-review-seed"}, capture_output=True,
@@ -629,8 +608,7 @@ def test_panel_seed_resolves_only_the_prefixed_configuration() -> None:
     "PYTHONPATH", "PYTHON_GIL",
 ])
 def test_platform_and_documented_tool_overrides_remain_allowed(name: str) -> None:
-    for source, path in [(f'process.env.{name}', "synthetic.mjs"),
-                         (f'echo "${{{name}}}"', "scripts/pre-push")]:
+    for source, path in [(f'process.env.{name}', "synthetic.mjs"), (f'echo "${{{name}}}"', "scripts/pre-push")]:
         assert scan_script_reads(source, path) == [(1, name)]
         assert not script_violations(source, path)
         # A platform prefix names a family: the bare prefix is no member of it.
@@ -644,8 +622,7 @@ def test_panel_widths_resolve_only_the_prefixed_configuration() -> None:
     """An old-only value must be ignored; the new spelling must affect widths."""
     script = ('import {WIDTHS} from "./scripts/ci/panel_server.mjs";'
               'console.log(JSON.stringify(WIDTHS));')
-    base_env = {key: value for key, value in os.environ.items()
-                if key not in {"PANEL_LAYOUT_WIDTHS", "CLAUDIT_PANEL_LAYOUT_WIDTHS"}}
+    base_env = {key: value for key, value in os.environ.items() if key not in {"PANEL_LAYOUT_WIDTHS", "CLAUDIT_PANEL_LAYOUT_WIDTHS"}}
     for supplied, expected in [
         ({"PANEL_LAYOUT_WIDTHS": "777"}, [1440, 1024, 375, 320]),
         ({"CLAUDIT_PANEL_LAYOUT_WIDTHS": "777,333,0,bad"}, [777, 333]),
