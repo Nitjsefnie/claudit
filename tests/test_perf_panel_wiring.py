@@ -211,18 +211,15 @@ def test_the_table_and_its_tooltip_render_the_payload():
            "panel": json.dumps(str(PANEL)), "payload": json.dumps({"series": _SERIES}),
            "gate": json.dumps(str(ROOT / "src" / "dashboard-fetch.js"))},
         sendBeacon=True, observers=[])
-    assert out["head"] == ["journey", "samples"] + [
-        f"{q} {part}" for part in ("total", "fetch", "client") for q in ("p50", "p75")], out
-    assert out["rows"]["dashboard_open"] == ["4"] + [
-        cell for v in (900, 400, 500) for cell in (f"{v} ms / {v + 1} ms", f"{v + 1} ms")], out
+    assert out["head"] == ["journey", "samples"] + [f"{q} {part}" for part in ("total", "fetch", "client") for q in ("p50", "p75")], out
+    assert out["rows"]["dashboard_open"] == ["4"] + [cell for v in (900, 400, 500) for cell in (f"{v} ms / {v + 1} ms", f"{v + 1} ms")], out
     assert out["rows"]["inspector_open"] == ["2", "800 ms / 801 ms", "801 ms"] + [EM_DASH] * 4, out
     assert out["rows"]["signin"] == [EM_DASH] * 7, out
     parts = ["total", "fetch", "client", "network", "parse", "wait"]
     assert out["tips"]["dashboard_open"] == [[
         [part, f"4 \u00b7 p50 {v} ms / p75 {v + 1} ms"]
         for part, v in zip(parts, (900, 400, 500, 300, 30, 70))]], out
-    assert out["tips"]["inspector_open"] == [
-        [["total", "2 \u00b7 p50 800 ms / p75 801 ms"]] + [[part, EM_DASH] for part in parts[1:]]], out
+    assert out["tips"]["inspector_open"] == [[["total", "2 \u00b7 p50 800 ms / p75 801 ms"]] + [[part, EM_DASH] for part in parts[1:]]], out
 
 
 def test_layout_shift_and_longtask_totals_are_summed_not_averaged():
@@ -281,8 +278,7 @@ def test_the_app_mounts_the_panel_once_with_the_other_backend_panels():
         APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
     assert src.count("<window.WebMetricsPanel") == 1, (
         "the panel is mounted more than once, or not at all")
-    window = src[src.index("<window.WebMetricsPanel") - 260:
-                 src.index("<window.WebMetricsPanel")]
+    window = src[src.index("<window.WebMetricsPanel") - 260: src.index("<window.WebMetricsPanel")]
     assert "backendOn" in window, (
         "the panel mounts with no backend guard -- there is no endpoint "
         "to fetch without one")
@@ -300,8 +296,7 @@ def test_the_panel_mounts_only_for_an_operator():
     source level, beside the guard above."""
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
         APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
-    window = src[src.index("<window.WebMetricsPanel") - 260:
-                 src.index("<window.WebMetricsPanel")]
+    window = src[src.index("<window.WebMetricsPanel") - 260: src.index("<window.WebMetricsPanel")]
     assert "window.IS_OPERATOR" in window, (
         "the panel mounts for everyone -- it is operator-only, and the "
         "server refuses the readout to anyone else")
@@ -360,9 +355,7 @@ def test_the_dashboard_journey_closes_on_the_first_data_bearing_render():
     page that rendered nothing; closing on a request that has merely
     STARTED would close the previous journey early. So the close is
     keyed on the response having landed."""
-    effect = _effect_for(
-        "window.perf.closeJourney('dashboard_open')",
-        "[hasData, dashFetch]);")
+    effect = _effect_for("window.perf.closeJourney('dashboard_open')", "[hasData, dashFetch]);")
     assert "if (dashFetch.status === window.dashboardFetch.LOADING) return;" in effect, (
         "the effect fires while the request is still STARTING, so every "
         "refetch closes the journey before its own data lands")
@@ -382,9 +375,7 @@ def test_the_phase_leaves_pre_paint_on_a_range_with_no_rows():
     markUsable -- never closing at all. The fix is that the early return
     above keys on LOADING alone.
     """
-    effect = _effect_for(
-        "window.perf.closeJourney('dashboard_open')",
-        "[hasData, dashFetch]);")
+    effect = _effect_for("window.perf.closeJourney('dashboard_open')", "[hasData, dashFetch]);")
     before, _, usable = effect.partition("window.perf.markUsable()")
     assert usable, "the effect does not reach markUsable at all"
     assert "hasData" not in before, (
@@ -395,8 +386,7 @@ def test_the_phase_leaves_pre_paint_on_a_range_with_no_rows():
 def test_the_inspector_journey_brackets_the_transcript_load():
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
         APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
-    loader = src[src.index("makeTranscriptLoader({"):
-                 src.index("onStart: () => {")]
+    loader = src[src.index("makeTranscriptLoader({"): src.index("onStart: () => {")]
     assert "window.perf.closeFetch('inspector_open')" in loader, (
         "the Inspector journey never records its network wait, so the "
         "split cannot tell a slow server from a slow parser")
@@ -413,8 +403,7 @@ def test_the_inspector_journey_closes_after_its_early_return():
     React refuses to render the component at all."""
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
         APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
-    view = src[src.index("function SessionView("):
-               src.index("function SessionHeader(")]
+    view = src[src.index("function SessionView("): src.index("function SessionHeader(")]
     guard = view.index("if (!tx) {")
     hook = view.index("window.perf.closeJourney('inspector_open')")
     assert hook < guard, (
@@ -445,8 +434,7 @@ def test_the_regions_the_panel_groups_by_are_actually_marked_up():
         APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
     # The project strip lives in src/picker.jsx;
     # both strips carry the region, wherever the file sits.
-    picker_src = _strip_line_comments(
-        (ROOT / "src" / "picker.jsx").read_text(encoding="utf-8"))
+    picker_src = _strip_line_comments((ROOT / "src" / "picker.jsx").read_text(encoding="utf-8"))
     assert 'data-perf-region="panel_grid"' in src, (
         "the panel grid carries no region, so its shifts are attributed "
         "to `other`")
@@ -476,8 +464,7 @@ def test_the_regions_the_panel_groups_by_are_actually_marked_up():
     # unmarked state still inherits the grid's `panel_grid`. The
     # counts are exact per site, not a floor: a sum lets any ONE of the
     # three regress with the assertion still green.
-    summary_src = _strip_line_comments(
-        (ROOT / "src" / "dashboard-summary.jsx").read_text(encoding="utf-8"))
+    summary_src = _strip_line_comments((ROOT / "src" / "dashboard-summary.jsx").read_text(encoding="utf-8"))
     assert src.count('data-perf-region="summary_strip"') == 1, (
         "the numeric summary strip in app.jsx does not carry exactly one "
         "`summary_strip` region (#755)")
@@ -493,8 +480,7 @@ def test_the_client_and_the_panel_are_loaded_before_the_app():
     render; a client that loads after the panels misses the first-paint
     entries its buffered observers exist to recover."""
     html = INDEX.read_text(encoding="utf-8")
-    for name in ("/src/perf.js", "/src/panel-gating.js",
-                 "/src/perf-panel.jsx", "/src/app.jsx"):
+    for name in ("/src/perf.js", "/src/panel-gating.js", "/src/perf-panel.jsx", "/src/app.jsx"):
         assert f'"{name}"' in html, f"index.html never loads {name}"
     assert html.index("/src/perf.js") < html.index("/src/app.jsx"), (
         "the telemetry client loads after the app that calls it")
