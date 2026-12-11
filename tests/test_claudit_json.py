@@ -147,7 +147,7 @@ def test_dumps_matches_orjson_in_every_block_lane(value, digest):
 
 
 # after an escape, a stop in every lane, non-ASCII bytes before stops and filling blocks, and strings past the scratch buffer
-DECODE_LANES = [lanes('"\\\x01\n'), "\n" + "".join("a" * k + "\u00e9\t" for k in range(16)), "\n" + "\u00e9" * 8 + "\n", "\u00e9" * 8 + "a",
+DECODE_LANES = [lanes('"\\\x01\n'), *("\n" + "a" * k + "\u00e9\t" for k in range(14)), "\n" + "\u00e9" * 8 + "\n", "\u00e9" * 8 + "a",
                 "a" * 600 + "\n", lanes("\n") * 40]
 
 

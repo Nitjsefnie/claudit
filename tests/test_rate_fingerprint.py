@@ -26,20 +26,13 @@ UTC = timezone.utc
 # Rates deliberately unlike any real price, so an assertion against
 # them can never be mistaken for a pricing fact (the conftest
 # synthetic-rate fixtures' rule).
-_R1 = {"fresh": 1.5, "create_5m": 1.875, "create_1h": 3.0,
-       "read": 0.15, "output": 7.5}
-_R2 = {"fresh": 2.5, "create_5m": 3.125, "create_1h": 5.0,
-       "read": 0.25, "output": 12.5}
-_R3 = {"fresh": 0.1, "create_5m": 0.125, "create_1h": 0.2,
-       "read": 0.01, "output": 0.5}
-_R4 = {"fresh": 4.5, "create_5m": 5.625, "create_1h": 9.0,
-       "read": 0.45, "output": 22.5}
-_R5 = {"fresh": 5.5, "create_5m": 6.875, "create_1h": 11.0,
-       "read": 0.55, "output": 27.5}
-_R6 = {"fresh": 6.5, "create_5m": 8.125, "create_1h": 13.0,
-       "read": 0.65, "output": 32.5}
-_R7 = {"fresh": 7.5, "create_5m": 9.375, "create_1h": 15.0,
-       "read": 0.75, "output": 37.5}
+_R1 = {"fresh": 1.5, "create_5m": 1.875, "create_1h": 3.0, "read": 0.15, "output": 7.5}
+_R2 = {"fresh": 2.5, "create_5m": 3.125, "create_1h": 5.0, "read": 0.25, "output": 12.5}
+_R3 = {"fresh": 0.1, "create_5m": 0.125, "create_1h": 0.2, "read": 0.01, "output": 0.5}
+_R4 = {"fresh": 4.5, "create_5m": 5.625, "create_1h": 9.0, "read": 0.45, "output": 22.5}
+_R5 = {"fresh": 5.5, "create_5m": 6.875, "create_1h": 11.0, "read": 0.55, "output": 27.5}
+_R6 = {"fresh": 6.5, "create_5m": 8.125, "create_1h": 13.0, "read": 0.65, "output": 32.5}
+_R7 = {"fresh": 7.5, "create_5m": 9.375, "create_1h": 15.0, "read": 0.75, "output": 37.5}
 
 # The pair-scope every sensitivity mutation is judged over: the
 # affected pair's fingerprint must move, the unrelated pair's must not.
@@ -148,8 +141,7 @@ def _mutations():
     start = datetime(2026, 1, 1, tzinfo=UTC)
 
     def dated_window(monkeypatch):
-        monkeypatch.setattr(pricing, "DATED_RATES", {
-            _AFFECTED_MODEL: [(end, dict(_R7))]})
+        monkeypatch.setattr(pricing, "DATED_RATES", {_AFFECTED_MODEL: [(end, dict(_R7))]})
         return _AFFECTED_MODEL, None
 
     def model_list(monkeypatch):
@@ -161,8 +153,7 @@ def _mutations():
         monkeypatch.setattr(pricing, "PROVIDER_RATES",
                             {**pricing.PROVIDER_RATES,
                              _PROVIDER_PAIR: dict(_R1)})
-        monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES",
-                            {_PROVIDER_PAIR: [(end, dict(_R7))]})
+        monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {_PROVIDER_PAIR: [(end, dict(_R7))]})
         return _PROVIDER_MODEL, _PROVIDER_HOST
 
     def provider_list(monkeypatch):
@@ -182,14 +173,12 @@ def _mutations():
         return _PROVIDER_MODEL, _PROVIDER_HOST
 
     def provider_start(monkeypatch):
-        monkeypatch.setattr(pricing, "PROVIDER_STARTS",
-                            {_PROVIDER_PAIR: start})
+        monkeypatch.setattr(pricing, "PROVIDER_STARTS", {_PROVIDER_PAIR: start})
         return _PROVIDER_MODEL, _PROVIDER_HOST
 
     def longer_key_steals(monkeypatch):
         exact = f"{_AFFECTED_MODEL}-20260101"
-        monkeypatch.setattr(pricing, "MODEL_RATES", {
-            **pricing.MODEL_RATES, exact: dict(_R7)})
+        monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, exact: dict(_R7)})
         return exact, None
 
     def newer_family_key_moves_tier(monkeypatch):
@@ -216,8 +205,7 @@ def _mutations():
         # the document carries it unconditionally ("metered"): moving a
         # key in or out of the set must move every pair's fingerprint,
         # not only a member model's.
-        monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS",
-                            frozenset({"gpt-9-metered-check"}))
+        monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({"gpt-9-metered-check"}))
         return "weird-thing-9", None
 
     def provider_search_rate(monkeypatch):
@@ -248,8 +236,7 @@ def _mutations():
 # fingerprint by design (the structure carries both unconditionally),
 # so those are the two mutations with no unaffected pair; the
 # unrelated-pair test covers the other eight.
-_PAIR_SCOPED = [m for m in _mutations()
-                if m[0] not in ("default rates", "meter membership")]
+_PAIR_SCOPED = [m for m in _mutations() if m[0] not in ("default rates", "meter membership")]
 
 # Each mutation's affected pair — fingerprinted before AND after the
 # patch in the sensitivity test.
@@ -271,8 +258,7 @@ _PROBES: dict[str, tuple[str, str | None]] = {
 def test_search_rate_is_part_of_the_pair_fingerprint(rate_tables, monkeypatch):
     pair = _PROVIDER_PAIR
     first_rates = {**_R1, "web_search": 0.0137}
-    monkeypatch.setattr(pricing, "PROVIDER_RATES",
-                        {pair: first_rates})
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: first_rates})
     _refresh()
     before = rate_fingerprint.pair_fingerprint(*pair)
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {
@@ -284,8 +270,7 @@ def test_search_rate_is_part_of_the_pair_fingerprint(rate_tables, monkeypatch):
 
 
 @pytest.mark.parametrize("name,patch", _mutations(), ids=[n for n, _ in _mutations()])
-def test_mutation_changes_the_affected_pairs_fingerprint(
-        rate_tables, monkeypatch, name, patch):
+def test_mutation_changes_the_affected_pairs_fingerprint(rate_tables, monkeypatch, name, patch):
     """Sensitivity: each mutation of the rate data resolve() consults
     moves the affected pair's fingerprint."""
     model, provider = _PROBES[name]
@@ -298,8 +283,7 @@ def test_mutation_changes_the_affected_pairs_fingerprint(
 
 
 @pytest.mark.parametrize("name,patch", _PAIR_SCOPED, ids=[n for n, _ in _PAIR_SCOPED])
-def test_mutation_leaves_the_unrelated_pair_alone(rate_tables, monkeypatch,
-                                                  name, patch):
+def test_mutation_leaves_the_unrelated_pair_alone(rate_tables, monkeypatch, name, patch):
     """A pair whose consulted rate data a mutation did not touch keeps
     its fingerprint — the property that lets the reprice pass restamp
     the unaffected pairs set-based."""
@@ -310,8 +294,7 @@ def test_mutation_leaves_the_unrelated_pair_alone(rate_tables, monkeypatch,
     assert after == before, f"{name} must not touch the unrelated pair"
 
 
-def test_normalisation_folds_spellings_and_free_is_table_free(
-        rate_tables, monkeypatch):
+def test_normalisation_folds_spellings_and_free_is_table_free(rate_tables, monkeypatch):
     """Spellings that normalise together fingerprint together; a free
     id prices at zero whatever the tables say, so its fingerprint is
     the same under any tables; and distinct pairs never collide."""
@@ -338,9 +321,7 @@ def test_normalisation_folds_spellings_and_free_is_table_free(
     pairs = [("claude-opus-9", None), ("claude-sonnet-5", None),
              ("claude-sonnet-99", None), ("weird-thing-9", None),
              ("vendor/m-9", "HostX"), ("vendor/m-9", "HostY")]
-    with_provider_rows = {
-        pair: rate_fingerprint.pair_fingerprint(*pair)
-        for pair in pairs}
+    with_provider_rows = {pair: rate_fingerprint.pair_fingerprint(*pair) for pair in pairs}
     assert len(set(with_provider_rows.values())) == len(pairs), (
         "distinct pairs never collide")
 
