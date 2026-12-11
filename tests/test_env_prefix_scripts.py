@@ -1,12 +1,14 @@
 """Checks ordinary JavaScript (`process.env.X`/`process.env['X']`, optional
-chaining and parenthesized access) and shell (`$X`, `${X}`) reads. Deliberate
-evasions are out of scope: process/environment aliases, destructuring `env`
-from `process`, `node:process` imports, reflection (`Reflect.get`, non-literal
-`getattr`), indirect reads (`printenv "$var"`/indirect expansion), `eval`, and
-generated code.
+chaining and parenthesized access), shell (`$X`, `${X}`) and Compose (`$X`,
+`${X}` in YAML scalar values) reads. Deliberate evasions are out of scope:
+process/environment aliases, destructuring `env` from `process`, `node:process`
+imports, reflection (`Reflect.get`, non-literal `getattr`), indirect reads
+(`printenv "$var"`/indirect expansion), `eval`, and generated code. Compose
+entries without an interpolation are out of scope too.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -15,6 +17,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 from tests.node_run import run_node
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +36,12 @@ SCRIPT_PLATFORM_NAMES = {
     "SKIP_SECRECY_CHECK": "Documented contributor override for the Git pre-push hook.",
 }
 SCRIPT_DYNAMIC_SITES: dict[tuple[str, int], str] = {}
+COMPOSE_GLOBS = ("*compose*.yaml", "*compose*.yml")
+_COMPOSE_READ = re.compile(r"\$(\{?)([A-Za-z_]\w*)(:?-)?")
+
+
+def is_compose_file(path: str) -> bool:
+    return any(fnmatch.fnmatch(path, glob) for glob in COMPOSE_GLOBS)
 
 
 def is_script_module(path: str, source: str) -> bool:
@@ -398,6 +407,28 @@ def script_violations(source: str, path: str) -> list[str]:
     return failures
 
 
+def _compose_scalars(node: yaml.Node) -> list[yaml.ScalarNode]:
+    if isinstance(node, yaml.ScalarNode):
+        return [node]
+    children = [value for _, value in node.value] if isinstance(node, yaml.MappingNode) else node.value
+    return [leaf for child in children for leaf in _compose_scalars(child)]
+
+
+def compose_violations(source: str, path: str) -> list[str]:
+    """Compose `${NAME...}` and `$NAME` reads in YAML scalar values (not keys, comments or `$$` escapes).
+    An old name passes only as the fallback right after its own `${CLAUDIT_<NAME>-` or `:-`."""
+    failures = []
+    for node in _compose_scalars(yaml.compose(source)):
+        own = None
+        for match in _COMPOSE_READ.finditer(node.value.replace("$$", "  ")):
+            brace, name, _ = match.groups()
+            prefixed = name.startswith("CLAUDIT_")
+            if not (prefixed or (brace and own == (name, match.start()))):
+                failures.append(f"{path}:{node.start_mark.line + 1}: unprefixed env name {name}")
+            own = (name.removeprefix("CLAUDIT_"), match.end()) if brace and prefixed else None
+    return failures
+
+
 def _assert_live_controls(source: str, path: str, line: int = 1) -> None:
     assert (line, "UNPREFIXED_X") in scan_script_reads(source, path)
     assert script_violations(source, path)
@@ -546,6 +577,20 @@ def test_shell_messages_cannot_hide_later_environment_reads(message: str) -> Non
     good = source.replace("UNPREFIXED_X", "CLAUDIT_X")
     assert scan_script_reads(good, "synthetic.sh") == [(2, "CLAUDIT_X")]
     assert not script_violations(good, "synthetic.sh")
+
+
+@pytest.mark.parametrize("value, names", [
+    ("${BAD_A} $BAD_B ${BAD_C:-1} ${BAD_D-1} ${BAD_E:?need} ${CLAUDITX}", "BAD_A BAD_B BAD_C BAD_D BAD_E CLAUDITX"),
+    ("${CLAUDIT_Y-${X}} $CLAUDIT_X-${X}", "X X"),
+    ("${BAD_A-${BAD_B}}", "BAD_A BAD_B"),
+    ("${CLAUDIT_X-${X}} ${X}", "X"),
+    ("$${CLAUDIT_X-${X}} ${CLAUDIT_X-$$${X}}", "X X"),
+    ("${CLAUDIT_X:+${X}} ${CLAUDIT_X-$X}", "X X"),
+    ("${CLAUDIT_X} $CLAUDIT_X ${CLAUDIT_X-${X}} ${CLAUDIT_Y:-${Y:-5432}} $$BAD_A $${BAD_B} $$ 5$", ""),
+])
+def test_compose_scanner_reports_unprefixed_reads_only(value: str, names: str) -> None:
+    source = f"# ${{COMMENT_X:-1}}\nx:\n  '${{KEY_X}}': ['{value}']\n"
+    assert compose_violations(source, "c.yaml") == [f"c.yaml:3: unprefixed env name {name}" for name in names.split()]
 
 
 @pytest.mark.parametrize("path, source", [

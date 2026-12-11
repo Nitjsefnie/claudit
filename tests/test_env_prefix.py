@@ -1,7 +1,7 @@
 """Configuration namespace guard and one-release migration contract; it checks
 accidental unprefixed reads via `os.environ.get(...)`, `os.environ[...]`, and
-`os.getenv(...)`. Environment aliases, destructuring, reflection with
-non-literal names, `eval`, and generated code are out of scope.
+`os.getenv(...)`, and in Compose files. Environment aliases, destructuring,
+reflection with non-literal names, `eval`, and generated code are out of scope.
 """
 from __future__ import annotations
 
@@ -21,7 +21,9 @@ import pytest
 
 from backend import api_export, app, branding, db, flags, guest_login, r2
 from backend.flag_registry import COLLECTION_SPECS, FEATURE_SPECS
-from tests.test_env_prefix_scripts import SCRIPT_DYNAMIC_SITES, is_script_module, scan_script_reads, script_violations
+from tests.test_env_prefix_scripts import (
+    COMPOSE_GLOBS, SCRIPT_DYNAMIC_SITES, compose_violations, is_compose_file, is_script_module, scan_script_reads, script_violations,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM_PREFIXES = {
@@ -271,11 +273,11 @@ def test_scanner_finds_and_rejects_unprefixed_reads() -> None:
     assert {failure.rsplit(" ", 1)[1] for failure in failures[:-1]} >= {"PYTHON"}
 
 
-def test_backend_scripts_and_native_use_prefixed_configuration() -> None:
+def test_backend_scripts_native_and_compose_use_prefixed_configuration() -> None:
     tracked = subprocess.check_output(
-        ["git", "ls-files", "backend", "scripts", "native"], cwd=ROOT, text=True,
+        ["git", "ls-files", "backend", "scripts", "native", *COMPOSE_GLOBS], cwd=ROOT, text=True,
     ).splitlines()
-    assert "backend/timing.py" in tracked
+    assert {"backend/timing.py", "compose.yaml", ".github/docker-smoke.compose.yaml"} <= set(tracked)
     assert any(name == "CLAUDIT_TIMING" for _, name in
                scan_reads((ROOT / "backend/timing.py").read_text(encoding="utf-8")))
     failures = []
@@ -289,6 +291,7 @@ def test_backend_scripts_and_native_use_prefixed_configuration() -> None:
             failures.extend(script_violations(source, path))
             reads = scan_script_reads(source, path)
         else:
+            failures.extend(compose_violations(source, path) if is_compose_file(path) else [])
             continue
         observed_dynamic.update((path, line) for line, name in reads if name is None)
     assert not failures, '\n'.join(failures)

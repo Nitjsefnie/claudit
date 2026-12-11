@@ -233,6 +233,7 @@ def test_all_registry_envs_documented_and_compose_passed_through():
         assert spec.env in privacy
 
     assert "CLAUDIT_R2_ENDPOINT: ${CLAUDIT_R2_ENDPOINT-${R2_ENDPOINT-file" in compose
+    assert '"${CLAUDIT_POSTGRES_HOST_PORT-${POSTGRES_HOST_PORT:-5432}}:5432"' in compose
     assert "[`backend/.env.example`](backend/.env.example)" in readme
     assert "PRIVACY.md#collection-switch-inventory" in readme
     assert "README.md#configuration" in agents
