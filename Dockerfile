@@ -15,8 +15,10 @@ FROM mirror.gcr.io/library/python:3.15.2-slim AS build
 # The compiler lives in this stage only: it builds claudit_json, the
 # backend's C JSON extension (native/), into a wheel for this interpreter,
 # and the final stage installs the wheel without gcc or the libc headers.
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends gcc libc6-dev \
+# apt's own retries and timeouts, as the workflows' apt-install composite sets them.
+RUN apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 \
+    && apt-get install -y --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=10 \
+        -o Acquire::https::Timeout=10 gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY requirements-build.txt requirements-build.txt
