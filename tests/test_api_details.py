@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 import pytest
 from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 
 from backend import app as app_mod, cache, db, ingest
 from tests import dims_seed, mini_mirror
@@ -335,3 +336,11 @@ def test_admin_ingest_runs_off_the_event_loop():
     ]
     assert matches, "no /admin/ingest route is registered"
     assert all(not inspect.iscoroutinefunction(m.endpoint) for m in matches)
+
+
+def test_responses_carry_the_bytes_orjson_response_wrote(monkeypatch):
+    payload = {1: float("nan"), "x": [float("inf"), -float("inf")]}
+    monkeypatch.setattr(ingest, "run_ingest", lambda **_: payload)
+    headers = {"X-Admin-Token": os.environ["CLAUDIT_ADMIN_TOKEN"], "Origin": "http://testserver"}
+    assert TestClient(app_mod.app).post("/admin/ingest", headers=headers).content == b'{"1":null,"x":[null,null]}'
+    assert app_mod.app.router.default_response_class(payload).body == b'{"1":null,"x":[null,null]}'
