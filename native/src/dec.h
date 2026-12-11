@@ -88,8 +88,10 @@ static inline long hex4(cj_ptr s, cj_ptr end)
 static const unsigned char cj_esc[256] = {
     ['"'] = '"', ['\\'] = '\\', ['/'] = '/', ['b'] = '\b', ['f'] = '\f', ['n'] = '\n', ['r'] = '\r', ['t'] = '\t'};
 
-/* Decode one escape at p (p[0] == '\\') into out (room for 4 bytes).
-   Returns the bytes written and advances *pp, or -1 after cj_fail(). */
+/* Decode the \\u escape (a surrogate pair whole) at p (p[0] == '\\') into out
+   (room for 4 bytes); the callers take every escape cj_esc maps first, so any
+   other escape here is invalid. Returns the bytes written and advances *pp,
+   or -1 after cj_fail(). */
 static inline int unescape(dec *d, cj_ptr *pp, unsigned char *out)
 {
     cj_ptr p = *pp;
@@ -98,66 +100,54 @@ static inline int unescape(dec *d, cj_ptr *pp, unsigned char *out)
         cj_fail(d, d->end, EOD);
         return -1;
     }
-    switch (p[1]) {
-    case '"': *out = '"'; break;
-    case '\\': *out = '\\'; break;
-    case '/': *out = '/'; break;
-    case 'b': *out = '\b'; break;
-    case 'f': *out = '\f'; break;
-    case 'n': *out = '\n'; break;
-    case 'r': *out = '\r'; break;
-    case 't': *out = '\t'; break;
-    case 'u':
-        cp = hex4(p + 2, d->end);
-        if (cp < 0) {
-            cj_fail(d, p, "invalid escaped sequence in string");
-            return -1;
-        }
-        p += 6;
-        if (cp >= 0xDC00 && cp <= 0xDFFF) {
-            cj_fail(d, p, "invalid high surrogate in string");
-            return -1;
-        }
-        if (cp >= 0xD800 && cp <= 0xDBFF) {
-            if (d->end - p < 6 || p[0] != '\\' || p[1] != 'u') {
-                cj_fail(d, p, "no low surrogate in string");
-                return -1;
-            }
-            lo = hex4(p + 2, d->end);
-            if (lo < 0xDC00 || lo > 0xDFFF) {
-                cj_fail(d, p, "invalid low surrogate in string");
-                return -1;
-            }
-            p += 6;
-            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-        }
-        *pp = p;
-        if (cp < 0x80) {
-            out[0] = (unsigned char)cp;
-            return 1;
-        }
-        if (cp < 0x800) {
-            out[0] = (unsigned char)(0xC0 | (cp >> 6));
-            out[1] = (unsigned char)(0x80 | (cp & 0x3F));
-            return 2;
-        }
-        if (cp < 0x10000) {
-            out[0] = (unsigned char)(0xE0 | (cp >> 12));
-            out[1] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
-            out[2] = (unsigned char)(0x80 | (cp & 0x3F));
-            return 3;
-        }
-        out[0] = (unsigned char)(0xF0 | (cp >> 18));
-        out[1] = (unsigned char)(0x80 | ((cp >> 12) & 0x3F));
-        out[2] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
-        out[3] = (unsigned char)(0x80 | (cp & 0x3F));
-        return 4;
-    default:
+    if (p[1] != 'u') {
         cj_fail(d, p, "invalid escaped sequence in string");
         return -1;
     }
-    *pp = p + 2;
-    return 1;
+    cp = hex4(p + 2, d->end);
+    if (cp < 0) {
+        cj_fail(d, p, "invalid escaped sequence in string");
+        return -1;
+    }
+    p += 6;
+    if (cp >= 0xDC00 && cp <= 0xDFFF) {
+        cj_fail(d, p, "invalid high surrogate in string");
+        return -1;
+    }
+    if (cp >= 0xD800 && cp <= 0xDBFF) {
+        if (d->end - p < 6 || p[0] != '\\' || p[1] != 'u') {
+            cj_fail(d, p, "no low surrogate in string");
+            return -1;
+        }
+        lo = hex4(p + 2, d->end);
+        if (lo < 0xDC00 || lo > 0xDFFF) {
+            cj_fail(d, p, "invalid low surrogate in string");
+            return -1;
+        }
+        p += 6;
+        cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+    }
+    *pp = p;
+    if (cp < 0x80) {
+        out[0] = (unsigned char)cp;
+        return 1;
+    }
+    if (cp < 0x800) {
+        out[0] = (unsigned char)(0xC0 | (cp >> 6));
+        out[1] = (unsigned char)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        out[0] = (unsigned char)(0xE0 | (cp >> 12));
+        out[1] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (unsigned char)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+    out[0] = (unsigned char)(0xF0 | (cp >> 18));
+    out[1] = (unsigned char)(0x80 | ((cp >> 12) & 0x3F));
+    out[2] = (unsigned char)(0x80 | ((cp >> 6) & 0x3F));
+    out[3] = (unsigned char)(0x80 | (cp & 0x3F));
+    return 4;
 }
 
 static const double pow10_exact[23] = {
