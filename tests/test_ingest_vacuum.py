@@ -61,9 +61,7 @@ _FAMILY_CASES = [
 
 def _spy_executes(monkeypatch):
     executed: list = []
-    monkeypatch.setattr(
-        ingest_vacuum, "_execute",
-        lambda tables, analyze: executed.append((tuple(tables), analyze)))
+    monkeypatch.setattr(ingest_vacuum, "_execute", lambda tables, analyze: executed.append((tuple(tables), analyze)))
     return executed
 
 
@@ -83,11 +81,8 @@ def _force_full_reparse():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "case_id,files_churned,phase_rows,expected",
-    _FAMILY_CASES)
-def test_each_family_vacuums_exactly_the_tables_it_rewrote(
-        monkeypatch, case_id, files_churned, phase_rows, expected):
+@pytest.mark.parametrize("case_id,files_churned,phase_rows,expected", _FAMILY_CASES)
+def test_each_family_vacuums_exactly_the_tables_it_rewrote(monkeypatch, case_id, files_churned, phase_rows, expected):
     """Every family the run rewrote rows through names its own tables,
     and the run vacuums (ANALYZE) that set once — nothing more."""
     executed = _spy_executes(monkeypatch)
@@ -98,25 +93,21 @@ def test_each_family_vacuums_exactly_the_tables_it_rewrote(
         ingest_vacuum.note_phase(phase, rows)
     ingest_vacuum.vacuum_after_run()
     if expected:
-        assert len(executed) == 1, (
-            f"family case vacuumed {executed}, expected {expected}")
+        assert len(executed) == 1, (f"family case vacuumed {executed}, expected {expected}")
         tables, analyze = executed[0]
-        assert set(tables) == expected, (
-            f"family case vacuumed {tables}, expected {expected}")
+        assert set(tables) == expected, (f"family case vacuumed {tables}, expected {expected}")
         assert analyze is True, "the tail statement must carry ANALYZE"
     else:
         assert not executed, "a run that touched nothing must vacuum nothing"
 
 
-def test_the_rebuild_records_every_phase_row_count(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_the_rebuild_records_every_phase_row_count(fresh_db, mini_r2_env, monkeypatch):
     """The tail decision derives from what each rebuild phase returned —
     recorded as the phases run, never re-scanned off the tables."""
     assert ingest.run_ingest(trigger="manual")["error"] is None
     # Stand in for the tail so its own drain does not hide what the
     # phases recorded; the drain itself is pinned by the threshold test.
-    monkeypatch.setattr(ingest_vacuum, "vacuum_after_run",
-                        lambda **kwargs: None)
+    monkeypatch.setattr(ingest_vacuum, "vacuum_after_run", lambda **kwargs: None)
     ingest_vacuum.begin_run()
     ingest._rebuild_derived_state()  # pylint: disable=protected-access
     rows = ingest_vacuum.take_phase_rows()
@@ -127,8 +118,7 @@ def test_the_rebuild_records_every_phase_row_count(
         "response_size_rollup", "ctx_cost_rollup", "agent_rollup",
         "web_metrics_rollup",
     }
-    assert rows["usage_rollup"] > 0, (
-        "a populated corpus must produce usage_rollup rows")
+    assert rows["usage_rollup"] > 0, ("a populated corpus must produce usage_rollup rows")
 
 
 def test_the_reprice_pass_notes_its_restatement_writes(fresh_db):
@@ -163,8 +153,7 @@ def test_the_threshold_skips_just_below_and_vacuums_at_it(monkeypatch):
     ingest_vacuum.begin_run()
     ingest_vacuum.note_phase("reprice", minimum)
     ingest_vacuum.vacuum_after_run()
-    assert executed == [(("records_price",), True)], (
-        "at the threshold the run must vacuum")
+    assert executed == [(("records_price",), True)], ("at the threshold the run must vacuum")
 
     # The spy's length is CUMULATIVE across these cases — each case
     # asserts its own delta, never an absolute count.
@@ -172,37 +161,30 @@ def test_the_threshold_skips_just_below_and_vacuums_at_it(monkeypatch):
     ingest_vacuum.begin_run()
     ingest_vacuum.note_files(1)
     ingest_vacuum.vacuum_after_run()
-    assert len(executed) == before, (
-        "one reparsed file alone must still skip")
+    assert len(executed) == before, ("one reparsed file alone must still skip")
 
     before = len(executed)
     ingest_vacuum.begin_run()
     ingest_vacuum.note_files(-(-minimum // per_file))
     ingest_vacuum.vacuum_after_run()
-    assert len(executed) == before + 1, (
-        "enough reparsed files must cross it")
+    assert len(executed) == before + 1, ("enough reparsed files must cross it")
 
 
-@pytest.mark.parametrize(
-    "constant",
-    ["VACUUM_MIN_WRITTEN", "REPARSE_ROWS_PER_FILE", "VACUUM_BATCH_FILES"])
+@pytest.mark.parametrize("constant", ["VACUUM_MIN_WRITTEN", "REPARSE_ROWS_PER_FILE", "VACUUM_BATCH_FILES"])
 def test_every_vacuum_constant_carries_a_written_rationale(constant):
     """Threshold and cadence are module constants and each carries a
     written rationale directly above it — the comment block that says
     WHY the value is what it is, not just what it is."""
     lines = inspect.getsource(ingest_vacuum).splitlines()
-    index = next(i for i, line in enumerate(lines)
-                 if line.startswith(f"{constant} ="))
+    index = next(i for i, line in enumerate(lines) if line.startswith(f"{constant} ="))
     comment: list[str] = []
     cursor = index - 1
     while cursor >= 0 and lines[cursor].lstrip().startswith("#"):
         comment.insert(0, lines[cursor])
         cursor -= 1
     prose = " ".join(part.lstrip("#").strip() for part in comment)
-    assert "rationale" in prose.lower(), (
-        f"{constant} has no rationale comment above it")
-    assert len(prose) >= 60, (
-        f"{constant}'s rationale is too thin to be one: {prose!r}")
+    assert "rationale" in prose.lower(), (f"{constant} has no rationale comment above it")
+    assert len(prose) >= 60, (f"{constant}'s rationale is too thin to be one: {prose!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -237,8 +219,7 @@ def test_no_ingest_source_issues_the_relocating_vacuum():
             for token in tokenize.generate_tokens(handle.readline):
                 if token.type != tokenize.COMMENT:
                     kept.append(token.string)
-        assert not pattern.search(" ".join(kept)), (
-            f"{path.name} carries a relocating VACUUM statement")
+        assert not pattern.search(" ".join(kept)), (f"{path.name} carries a relocating VACUUM statement")
 
 
 # ---------------------------------------------------------------------------
@@ -250,9 +231,7 @@ def test_the_statement_is_refused_inside_a_transaction(fresh_db):
     """The same plain VACUUM inside an explicit transaction is a server
     error — the property the ingest path must not have."""
     with db.viz_conn() as conn:
-        with pytest.raises(
-                psycopg.errors.DatabaseError,
-                match="cannot run inside a transaction block"):
+        with pytest.raises(psycopg.errors.DatabaseError, match="cannot run inside a transaction block"):
             conn.execute("VACUUM records")
 
 
@@ -286,8 +265,7 @@ def test_the_statement_shape_and_identifier_allow_list():
 # ---------------------------------------------------------------------------
 
 
-def test_a_failing_vacuum_keeps_the_run_green(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_a_failing_vacuum_keeps_the_run_green(fresh_db, mini_r2_env, monkeypatch, caplog):
     """A vacuum failure is booked as a run-summary warning and a log
     line; it never becomes the run's error — and it never enters the
     guest-visible ingest_done SSE payload, whose byte-identity for
@@ -314,16 +292,14 @@ def test_a_failing_vacuum_keeps_the_run_green(
     assert broadcasts, "a rewriting run must broadcast ingest_done"
     event_name, payload = broadcasts[0]
     assert event_name == "ingest_done"
-    assert "vacuum_warning" not in payload, (
-        f"the SSE payload must stay byte-identical, got {payload}")
+    assert "vacuum_warning" not in payload, (f"the SSE payload must stay byte-identical, got {payload}")
     assert any("vacuum exploded" in record.getMessage()
                for record in caplog.records
                if record.name == "claudit.ingest"), (
         "the failure must reach the server log")
 
 
-def test_a_cancelled_mid_statement_vacuum_ends_promptly_and_stays_green(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_a_cancelled_mid_statement_vacuum_ends_promptly_and_stays_green(fresh_db, mini_r2_env, monkeypatch):
     """The vacuum's dedicated connection is registered with db's
     cancellation registry, so teardown's db.cancel_viz_queries()
     interrupts an in-flight statement: the
@@ -331,9 +307,7 @@ def test_a_cancelled_mid_statement_vacuum_ends_promptly_and_stays_green(
     an ordinary vacuum failure, and the run still closes green with the
     warning."""
     monkeypatch.setattr(ingest_vacuum, "VACUUM_MIN_WRITTEN", 0)
-    monkeypatch.setattr(
-        ingest_vacuum, "_statement",
-        lambda tables, analyze: "SELECT pg_sleep(120)")
+    monkeypatch.setattr(ingest_vacuum, "_statement", lambda tables, analyze: "SELECT pg_sleep(120)")
     outcome: dict = {}
     done = threading.Event()
 
@@ -365,8 +339,7 @@ def test_a_cancelled_mid_statement_vacuum_ends_promptly_and_stays_green(
     else:
         pytest.fail("the vacuum statement never reached the server")
     db.cancel_viz_queries()
-    assert done.wait(timeout=30), (
-        "a cancelled vacuum must end the run's wait promptly")
+    assert done.wait(timeout=30), ("a cancelled vacuum must end the run's wait promptly")
     assert "error" not in outcome, outcome
     summary = outcome["summary"]
     assert summary["error"] is None, summary
@@ -389,8 +362,7 @@ def test_a_stop_signal_skips_the_tail_vacuum(monkeypatch):
     assert not executed, "a stop signal must skip pending vacuums"
 
 
-def test_an_aborting_rebuild_skips_the_vacuum(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_an_aborting_rebuild_skips_the_vacuum(fresh_db, mini_r2_env, monkeypatch):
     """Shutdown requested mid-rebuild unwinds the run as aborted before
     the tail vacuum's line is reached — no vacuum, run closes aborted."""
     monkeypatch.setattr(ingest_vacuum, "VACUUM_MIN_WRITTEN", 0)
@@ -416,8 +388,7 @@ def test_an_aborting_rebuild_skips_the_vacuum(
 # ---------------------------------------------------------------------------
 
 
-def test_a_run_that_wrote_little_skips_the_vacuum(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_a_run_that_wrote_little_skips_the_vacuum(fresh_db, mini_r2_env, monkeypatch):
     """Both real runs over the mini mirror sit under the default
     threshold: no statement is issued and no table gains a manual
     vacuum (last_vacuum is set by manual VACUUM only — autovacuum writes

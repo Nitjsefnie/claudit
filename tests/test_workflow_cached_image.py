@@ -182,8 +182,7 @@ esac
             "inputs.fallback-ref": "mirror/image:test",
             "inputs.tag": "local/image:test", "inputs.archive": "image.tar",
         }
-        env = {name: values[expr.removeprefix("${{").removesuffix("}}").strip()]
-               for name, expr in step["env"].items()}
+        env = {name: values[expr.removeprefix("${{").removesuffix("}}").strip()] for name, expr in step["env"].items()}
         # Only cat uses the minimal system path; Docker, timers and sleeps
         # are stubs. Successful tag/save/image calls model an existing image.
         env.update(PATH=str(bin_dir) + os.pathsep + os.defpath,
@@ -224,21 +223,18 @@ def test_acquire_execution(case, primary_rc, mirror_rc, cache_hit, tmp_path, acq
         source = "primary/image:test" if case == "primary" else "mirror/image:test"
         pulls = ([["pull", "primary/image:test"]] if case == "primary" else
                  [["pull", "primary/image:test"]] * 3 + [["pull", "mirror/image:test"]])
-        assert calls == pulls + [["tag", source, "local/image:test"],
-                                 ["save", "--output", archive, "local/image:test"]]
+        assert calls == pulls + [["tag", source, "local/image:test"], ["save", "--output", archive, "local/image:test"]]
         assert output.splitlines() == ["pulled=true"], output
 
 
 def test_acquire_pull_attempts_have_a_timeout_and_finite_backoff():
     run = _acquire_run()
     pulls = re.findall(r"(?m)^ *if ([^\n]*docker pull[^\n]*); then$", run)
-    assert [shlex.split(command)[:5] for command in pulls] == [
-        ["timeout", "120", "docker", "pull", "$ref"]]
+    assert [shlex.split(command)[:5] for command in pulls] == [["timeout", "120", "docker", "pull", "$ref"]]
     delays = re.findall(r"(?m)^ *for delay in (.*); do$", run)
     assert [delay.split() for delay in delays] == [["0", "5", "15"]]
 
 
 def test_acquire_fails_on_command_errors_from_its_first_command():
-    commands = [line.strip() for line in _acquire_run().splitlines()
-                if line.strip() and not line.lstrip().startswith("#")]
+    commands = [line.strip() for line in _acquire_run().splitlines() if line.strip() and not line.lstrip().startswith("#")]
     assert commands[0] == "set -euo pipefail"

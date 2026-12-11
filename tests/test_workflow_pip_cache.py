@@ -276,8 +276,7 @@ def _is_hashed_pyyaml(words: list[str]) -> bool:
 
 
 def _backend_sites(sites: dict[str, list[tuple[bool, list[list[str]]]]]) -> list[str]:
-    return [site for site, steps in sites.items()
-            if any(_installs_backend(words) for _, installs in steps for words in installs)]
+    return [site for site, steps in sites.items() if any(_installs_backend(words) for _, installs in steps for words in installs)]
 
 
 def _lacks_hashed_pyyaml(installs: list[list[str]], first: int) -> bool:
