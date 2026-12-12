@@ -226,10 +226,13 @@ A test judges behaviour by the order of events, the timeouts the code
 passes or CPU time, never by how fast the runner starts a process or
 schedules a thread. A real-time bound is only a hang guard, 30 s or more,
 on a wait that ends as soon as the awaited event happens. Two CI legs
-enforce this: `lint` refuses a subtraction of two wall-clock readings in a
-test module, and `test-data` runs every test under one of its seeds with
-late starts, each Python child 2 s and each thread 0.5 s. To run a file
-that way:
+enforce this. `lint` refuses, in a test module, elapsed wall time (two
+wall-clock readings subtracted, or compared in an assertion), a wait under
+30 s on a child process and an asserted `wait` under 30 s
+(`scripts/ci/wall_clock_margins.py`). `test-data` runs every test under one
+of its seeds with late starts: a Python child that loads `tests/child_site`
+sleeps 2 s before its program, and a thread the pytest process starts 0.5 s
+before its work, except the TestClient's own. To run a file that way:
 
 ```bash
 python3 -m pytest -p scripts.ci.late_starts tests/test_events.py -q
@@ -264,7 +267,7 @@ python3 -m pytest tests/ -q --cov=backend            # tests (+ coverage)
 git ls-files -co --exclude-standard '*.py' | xargs pylint      # lint, gate 1
 git ls-files -co --exclude-standard '*.py' | xargs pycodestyle # lint, gate 2
 git ls-files -co --exclude-standard ':(glob)tests/**/test_*.py' |
-  xargs python3 scripts/ci/elapsed_wall_time.py                # lint, gate 3
+  xargs python3 scripts/ci/wall_clock_margins.py               # lint, gate 3
 pyright                                                        # types
 npm run lint                                                   # eslint
 python3 scripts/ci/smoke.py                                    # smoke
