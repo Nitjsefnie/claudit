@@ -82,24 +82,31 @@
     return () => { cancelled = true; };
   }
 
+  // apply(answer) or fail(error) for a promise, unless the returned cleanup
+  // ran first: a superseded selection changes nothing.
+  function ifCurrent(promise, apply, fail) {
+    let current = true;
+    promise.then(body => { if (current) apply(body); })
+      .catch(err => { if (current) fail(err); });
+    return () => { current = false; };
+  }
+
   // Draw url's answer through apply; returns the effect's cleanup. `shown`
   // is the panel's ref naming the url it draws: a failure clears another
   // url's drawing (apply({})) and keeps this url's.
   function loadPanel(shown, url, apply, get) {
-    let current = true;
-    const cancel = whenSettled(() => (get || getJson)(url)
-      .then(body => {
-        if (!current) return;
+    let stop = () => {};
+    const cancel = whenSettled(() => {
+      stop = ifCurrent((get || getJson)(url), body => {
         const was = shown.current;
         shown.current = url;
         try { apply(body); } catch (err) { shown.current = was; throw err; }
-      })
-      .catch(err => {
-        if (!current) return;
+      }, err => {
         console.error(url + ' failed', err);
         if (shown.current !== url) { shown.current = null; apply({}); }
-      }));
-    return () => { current = false; cancel(); };
+      });
+    });
+    return () => { cancel(); stop(); };
   }
 
   window.dashboardFetch = {
@@ -107,6 +114,6 @@
     EMPTY_TEXT: EMPTY_TEXT,
     start: start, loaded: loaded, failed: failed,
     summary: summary, load: load, getJson: getJson,
-    whenSettled: whenSettled, loadPanel: loadPanel,
+    whenSettled: whenSettled, ifCurrent: ifCurrent, loadPanel: loadPanel,
   };
 })();
