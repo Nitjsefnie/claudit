@@ -681,7 +681,8 @@ backend/          — FastAPI application
                     logs the since-last-invalidate window, /health the totals
   blob_cache.py   — disk blob cache for unchanged R2 objects, keyed
                     (bucket-qualified key, etag), raw compressed bytes,
-                    best-effort, mtime-LRU prune (#684)
+                    best-effort, mtime-LRU prune (#684); the orphan sweep
+                    evicts a deleted file's entry
   web_metrics.py  — the beacon sink's closed vocabulary and its write;
                     the rollup grain's only writer
   schema*.sql     — applied at every startup as one script under one

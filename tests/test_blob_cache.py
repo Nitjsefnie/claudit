@@ -31,6 +31,7 @@ def test_disabled_without_a_root(monkeypatch, root):
     assert blob_cache.lookup("claude/k", "e", 1) is None
     assert blob_cache.store("claude/k", "e", b"x") is False
     assert blob_cache.prune() == 0
+    assert blob_cache.evict("claude/k", "e") is None
 
 
 @pytest.mark.parametrize("key,etag,data,size", [
@@ -57,6 +58,24 @@ def test_etag_and_key_isolate_entries(cache_root):
     assert blob_cache.lookup("claude/k", "e1", 3) == b"one"
     assert blob_cache.lookup("claude/k", "e2", 3) == b"two"
     assert blob_cache.lookup("claude/other", "e1", 5) == b"other"
+
+
+def test_evict_takes_one_version_and_a_missing_entry_is_fine(cache_root, caplog):
+    blob_cache.store("claude/k", "e1", b"one")
+    blob_cache.store("claude/k", "e2", b"two")
+    for _ in range(2):
+        blob_cache.evict("claude/k", "e1")
+        assert blob_cache.lookup("claude/k", "e1", None) is None
+    assert blob_cache.lookup("claude/k", "e2", None) == b"two"
+    assert not caplog.records
+
+
+def test_evict_that_fails_is_logged_without_control_characters(cache_root, caplog):
+    entry_of(cache_root, "claude/k\r\n", "e").mkdir(parents=True)
+    blob_cache.evict("claude/k\r\n", "e")
+    record, = caplog.records
+    assert record.levelno == logging.WARNING and "claude/k " in record.getMessage()
+    assert not [ch for ch in record.getMessage() if _is_control(ch)]
 
 
 def test_lookup_misses_when_nothing_was_stored(cache_root):

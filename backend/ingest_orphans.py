@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 
-from backend import cache, db
+from backend import blob_cache, cache, db
 from backend.ingest_progress import _set_progress
 from backend.ingest_scope import capture_and_add, current_scope
 
@@ -13,10 +13,9 @@ log = logging.getLogger("claudit.ingest")
 def _delete_orphans(seen_keys: set[str]) -> int:
     """Drop files rows whose R2 key is gone. CASCADE drops records.
 
-    Each deleted row's cached transcript bytes are evicted after the
-    delete commits: the cache is keyed by
-    cache.transcript_key(file_key, r2_etag), so a deleted
-    transcript must not stay readable from the cache.
+    After the delete commits, each row's transcript leaves the memory and
+    the disk cache, both keyed by its file_key and r2_etag: deleted
+    bytes must not stay readable.
     """
     _set_progress(phase="orphans")
     with db.viz_conn() as c, c.cursor() as cur:
@@ -49,6 +48,7 @@ def _delete_orphans(seen_keys: set[str]) -> int:
         c.commit()
     for file_key, etag in doomed_rows:
         cache.transcript_cache.evict(cache.transcript_key(file_key, etag))
+        blob_cache.evict(file_key, etag)
     evicted = len(doomed_rows)
     if evicted:
         log.info(
