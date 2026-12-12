@@ -26,24 +26,25 @@ COMMAND = r"(?:\\copy|COPY|WITH|SELECT|INSERT|UPDATE|DELETE|TRUNCATE)\s.*"
 # the other person's files are too. Windows slugs, so keys and project ids differ in case.
 OWN, FOLDED = "C--Users-Subject-Example-app", "C--Users-Subject-Example-lib"
 OTHER, OTHER_OWN = "-home-bystander-lib", "-home-bystander-app"
+CASED = FOLDED.upper()  # another person's alias, which differs from the subject's only in case
 SUBJECT_ID, OTHER_ID = 10**17 + 1, 10**17 + 2
 SUBJECT = re.compile(rf"subject|third\.person|{SUBJECT_ID}", re.I)
 
 
-def _key(slug: str, session_of: str) -> str:
-    return f"claude/{slug}/s{session_of}/s{session_of}.jsonl"
+def _key(slug: str, session_id: str) -> str:
+    return f"claude/{slug}/{session_id}/{session_id}.jsonl"
 
 
-# One session id is in both people's projects.
-FILES = {_key(OWN, OWN): "third.person", _key(FOLDED, FOLDED): "third.person",
-         _key(OTHER, OTHER): "fourth.person", _key(OTHER_OWN, FOLDED): "fourth.person"}
+# Session id s2 is in both people's projects.
+FILES = {_key(OWN, "s1"): "third.person", _key(FOLDED, "s2"): "third.person",
+         _key(OTHER, "s3"): "fourth.person", _key(OTHER_OWN, "s2"): "fourth.person"}
 OTHERS_FILES = [key for key in FILES if "bystander" in key]
 
 # What an operator puts in each <placeholder> of the document.
 VALUES = {
-    "project-slug": FOLDED, "session-id": f"s{OWN}", "user-id": str(SUBJECT_ID),
+    "project-slug": FOLDED.lower(), "session-id": "s1", "user-id": str(SUBJECT_ID),
     "prefix": f"claude/{FOLDED}", "file-key-prefix": f"claude/{FOLDED}",
-    "the file_key of a hit": _key(FOLDED, FOLDED), "bucket": "claude", "hash": "subject-hash",
+    "the file_key of a hit": _key(FOLDED, "s2"), "bucket": "claude", "hash": "subject-hash",
 }
 
 
@@ -63,7 +64,8 @@ def _store(monkeypatch, key: str, person: str) -> None:
         records=[{**parsed["records"][0], "uuid": key}] if key != OTHERS_FILES[1] else [],
         tool_uses=[{**parsed["tool_uses"][0], "tool_use_id": key, "is_error": own,
                     "error_text": person, "dispatch_name": person,
-                    "read_targets": [path], "write_targets": [path], **(labels if own else {})}],
+                    "read_targets": [path], "write_targets": [path], **(labels if own else {})},
+                   {**parsed["tool_uses"][2], "tool_use_id": f"{key} plain"}],  # its labels are NULL
         agent_type=f"{person} role" if own else "explorer", teammate_name=person,
         start_cwd=path, instruction_lines=[1], instruction_until=[None],
         instruction_paths=[f"/srv/{person}/CLAUDE.md"], instruction_chars=[9])
@@ -79,7 +81,7 @@ def _run_fixture(fresh_db, monkeypatch, tmp_path):
     with db.viz_conn() as conn:
         conn.cursor().executemany(
             "INSERT INTO project_aliases (pattern, project_id) VALUES (%s, %s)",
-            [(FOLDED.lower(), "shared"), ("-never-%", FOLDED.lower()), (OTHER, "shared")])
+            [(FOLDED.lower(), "shared"), ("-never-%", FOLDED.lower()), (OTHER, "shared"), (CASED, "shared")])
         conn.execute("INSERT INTO suppressed_models (pattern) VALUES ('never-%')")
         for user_id in (SUBJECT_ID, OTHER_ID):
             web_metrics.store(conn, user_id, [("signin", "total", "", "", 1.0)])
@@ -115,7 +117,7 @@ def test_every_name_the_document_uses_is_in_the_schema(fresh_db):
     named = re.findall(r"`(\w+)\.(\w+)`", SQL_BLOCK.sub("", TEXT))
     assert set(named) - columns == {("meta", "json"), ("project", "json")}
 
-    inventory = TEXT.split("\n## ")[3]
+    inventory = TEXT.split("\n## Inventory: ")[1].split("\n## ")[0]
     stores = " ".join(re.findall(r"^\| (.*?) \|", inventory, re.M))
     assert set(re.findall(r"`(\w+)`", stores)) - {"users", "CLAUDIT_R2_BLOB_CACHE"} == {t for t, _ in columns}
 
@@ -139,7 +141,10 @@ def test_the_cache_command_empties_the_cache_and_nothing_else(tmp_path):
     for path in (entry, *others):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
-    for value, left in ((None, True), ("", True), (" ", True), (str(tmp_path / "cache"), False)):
+    (tmp_path / "link").symlink_to(tmp_path / "cache")
+    for value, left in ((None, True), ("", True), (" ", True), (str(tmp_path / "cache"), False),
+                        (str(tmp_path / "link"), False)):
+        entry.touch()
         env = {k: v for k, v in os.environ.items() if k != "CLAUDIT_R2_BLOB_CACHE"}
         done = subprocess.run(["bash", "-c", command], cwd=tmp_path / "other", check=False, capture_output=True,
                               env=env if value is None else {**env, "CLAUDIT_R2_BLOB_CACHE": value})
@@ -148,8 +153,8 @@ def test_the_cache_command_empties_the_cache_and_nothing_else(tmp_path):
 
 
 def test_lookups_return_the_subject_and_nobody_else(run):
-    results = [result for block in LOOKUP for result in run(block)]
-    assert len(results) == 16
+    results = [result for block in LOOKUP for result in run(block, **{"project-slug": FOLDED})]
+    assert len(results) == 17, "a lookup or export was added or dropped: if that is meant, set the new number"
     for header, *rows in results:
         assert rows, header
         assert all(SUBJECT.search(row) for row in rows), (header, rows)
@@ -157,11 +162,11 @@ def test_lookups_return_the_subject_and_nobody_else(run):
 
 def test_exported_rows_carry_the_values_stored_in_other_tables(run):
     _files, records, calls = run(next(b for b in LOOKUP if "records.csv" in b))
-    record, call = next(csv.DictReader(records)), next(csv.DictReader(calls))
-    assert (record["file_key"], record["model"]) == (_key(FOLDED, FOLDED), "copy-model-雪")
+    record, call = next(csv.DictReader(records)), next(c for c in csv.DictReader(calls) if c["error_kind"])
+    assert (record["file_key"], record["model"]) == (_key(FOLDED, "s2"), "copy-model-雪")
     assert float(record["cost_usd"]) > 0
     assert (call["file_key"], call["tool_name"], call["error_kind"]) == (
-        _key(FOLDED, FOLDED), "Read", "tool_error")
+        _key(FOLDED, "s2"), "Read", "tool_error")
 
 
 def test_erasure_removes_the_subject_and_nobody_else(run):
@@ -180,7 +185,8 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
 
     assert [n for block in ERASE for n in _numbers(run(block))] == [0, 0]
     for prefix in prefixes:
-        assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 10
+        # The one left is the other person's alias, for the operator to judge.
+        assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 5 + [1] + [0] * 4
     with db.viz_conn() as conn:
         left = [sorted(conn.execute(db.sql_text(f"SELECT {column} FROM {table}")).fetchall()) for column, table in (
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
@@ -188,7 +194,7 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
             ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
             ("value", "dim_agent_model"), ("value", "dim_tool_name"))]
     assert left == [
-        [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, f"s{FOLDED}"), ("shared", f"s{OTHER}")],
-        [(OTHER,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
+        [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("shared", "s3")],
+        [(OTHER,), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
         [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)]]
