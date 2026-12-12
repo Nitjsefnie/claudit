@@ -90,3 +90,10 @@ def test_a_row_without_the_new_fields_draws_one_bar_and_keeps_its_tooltip():
       const h = read(mount(window.HBar, plain)); return { bars: h.bars.map(b => b.map(r => r.slice(1))), label: h.labels[0], tip: h.tip(0).lines };""")
     assert out["bars"][0][0][1] == "red" and [len(b) for b in out["bars"]] == [1, 1] and out["bars"][1][0][0] == 2, out
     assert out["label"].startswith("x") and out["label"].endswith("…") and out["tip"] == [["value", "3"], ["% of bar", "100.00%"]], out
+
+
+def test_a_list_that_shrinks_under_the_pointer_keeps_rendering():
+    out = _run(_payload(10, 10), "", """m.button().props.onClick(); const over = m.hbar().tip(9).title; m.button().props.onClick();
+      const columns = mount(window.VBar), draw = n => read(() => columns({ title: 't', rows: Array(n).fill({ label: 'c', value: 1 }) }));
+      draw(3).tip(2); return { over, left: m.hbar().labels.length, columns: draw(1).bars.length };""")
+    assert out["over"].endswith("f9.py") and (out["left"], out["columns"]) == (8, 1), out
