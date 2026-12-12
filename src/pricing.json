@@ -452,6 +452,12 @@
       "glm-5-3-flash": {
         "context_length": 1048576,
         "id": "z-ai/glm-5.3-flash",
+        "resolve": {
+          "Particle AI": {
+            "tag": "particle-ai/nvfp4",
+            "why": "Particle AI lists two standard nvfp4 endpoints at different prices, particle-ai/nvfp4 and particle-ai/global, beside the nvfp4/fast tier. Pinned to particle-ai/nvfp4, the endpoint the row has tracked; price continuity had moved it to the fast tier's price."
+          }
+        },
         "vendor_host": "Z.AI"
       },
       "glm-5-3-flashx": {
