@@ -49,9 +49,11 @@ it.
 | Disk blob cache (the directory `CLAUDIT_R2_BLOB_CACHE` names; off unless set) | Raw bytes of the transcripts an ingest fetched, with the full message text, one file per object version under a hashed name; the oldest go once the cache passes its size cap (`CLAUDIT_R2_BLOB_CACHE_MAX_BYTES`, 4 GiB by default) | Orphan sweep for the version the deleted row named; operator empties the directory for the others (step 3 below) |
 | `projects`, `files`, `records`, `records_price`, `tool_uses` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses`, and from `records` → `records_price` | Ingest orphan sweep, after the objects are gone |
 | `sessions` (app DB) | One row per project and session id. Cascades from `projects` only, so the rows outlive the files where an alias has folded them under a project that survives | Dropped with the project; otherwise operator `DELETE` after the ingest (step 3 below) |
+| `dim_agent_type`, `dim_tool_name`, `dim_agent_model` (app DB) | One row per agent type, tool name and requested agent model seen in any transcript; other tables point at it by id. An agent, an MCP tool or a model can carry a name a person chose | Operator `DELETE` of the labels no row uses, after the ingest (step 3 below) |
+| `dim_model`, `dim_provider`, `dim_error_kind`, `dim_stop_reason`, `dim_effort`, `dim_cli_version`, `dim_pricing_version`, `dim_rate_fingerprint` (app DB) | The same for models, providers, error kinds, stop reasons, effort levels, client versions and the rate stamps of a cost | The labels stay (step 3 below says why) |
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
 | Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
-| `ingest_runs`, `ingest_derived_state` (app DB) | Run metadata — trigger, counts, a count-only error summary. No transcript content | Nothing to erase |
+| `ingest_runs`, `ingest_derived_state`, `schema_stamp` (app DB) | Run metadata — trigger, counts, a count-only error summary — and the stamp of the applied schema. No transcript content | Nothing to erase |
 | `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 4 below) |
 | `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 7 below) |
 | `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 7 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
@@ -103,16 +105,20 @@ transition as complete.
 
 | Environment switch | Stored fields set to `NULL` when OFF | Optional rollups emptied and not rebuilt |
 |---|---|---|
-| `CLAUDIT_COLLECT_TURN_CONTEXT` | `records.turn_flags`, `records.turn_tool_results`, `records.cli_version` | None |
-| `CLAUDIT_COLLECT_REQUEST_METADATA` | `records.stop_reason`, `records.effort` | None |
+| `CLAUDIT_COLLECT_TURN_CONTEXT` | `records.turn_flags`, `records.turn_tool_results`, `records.cli_version_id` | None |
+| `CLAUDIT_COLLECT_REQUEST_METADATA` | `records.stop_reason_id`, `records.effort_id` | None |
 | `CLAUDIT_COLLECT_CACHE_WRITE_TOKENS` | `records.cache_write_tokens` | None |
 | `CLAUDIT_COLLECT_CONTEXT_INTAKE` | `tool_uses.result_chars`, `tool_uses.read_kind`, `tool_uses.read_targets`, `tool_uses.write_targets`, `tool_uses.is_reread`, `files.start_cwd`, `files.instruction_lines`, `files.instruction_until`, `files.instruction_paths`, `files.instruction_chars` | `context_impact_rollup` |
 | `CLAUDIT_COLLECT_ERROR_TEXT` | `tool_uses.error_text` | None |
 | `CLAUDIT_COLLECT_FILE_EXTRAS` | `files.models`, `files.prompt_count`, `files.turn_count` | None |
-| `CLAUDIT_COLLECT_TOOL_ERROR_KINDS` | `tool_uses.error_kind` | `tool_error_rollup` |
-| `CLAUDIT_COLLECT_DISPATCH_ANALYTICS` | `tool_uses.agent_model`, `tool_uses.dispatch_prompt_chars`, `tool_uses.dispatch_brief_ref` | `dispatch_rollup`, `dispatch_brief_rollup` |
+| `CLAUDIT_COLLECT_TOOL_ERROR_KINDS` | `tool_uses.error_kind_id` | `tool_error_rollup` |
+| `CLAUDIT_COLLECT_DISPATCH_ANALYTICS` | `tool_uses.agent_model_id`, `tool_uses.dispatch_prompt_chars`, `tool_uses.dispatch_brief_ref` | `dispatch_rollup`, `dispatch_brief_rollup` |
 | `CLAUDIT_COLLECT_GENERATION_SPEED` | `records.generation_s`, `records.output_tokens_per_s` (all formats; backend parser only, stored only) | None |
 | `CLAUDIT_COLLECT_NOOP_COMMANDS` | `tool_uses.is_noop` (Claude format; backend parser only, stored only) | None |
+
+A column ending in `_id` points into the `dim_*` table of its name
+(`records.effort_id` into `dim_effort`). OFF clears the column; the label
+stays in the `dim_*` table.
 
 Each group defaults ON independently. Parser callers pass the resolved policy
 explicitly; OFF avoids independent analysis work, while values required for
@@ -126,7 +132,7 @@ NULL or an empty array means all ON, including future default-ON groups.
 The code-owned parser version remains separate from this policy metadata.
 
 These switches do not redact or delete transcript objects in R2 or raw bytes in
-the disk blob cache. `tool_uses.agent_type`, `tool_uses.dispatch_name`,
+the disk blob cache. `tool_uses.agent_type_id`, `tool_uses.dispatch_name`,
 `files.agent_type`, and `files.teammate_name` remain stored as role and name
 identities; collection switches do not disable billing inputs or identities.
 
@@ -313,6 +319,35 @@ WHERE NOT EXISTS (SELECT 1 FROM files AS f JOIN projects AS p USING (project_id)
 No later ingest brings them back: it adds session rows only for the
 files it has stored.
 
+**Labels.** An agent type, a tool name or an agent model that only their
+transcripts used is still in its `dim_*` table. Wait until `/health`
+shows `"ingest_running": false`: a file being stored while its label goes
+would fail and wait for the next ingest. Then delete the labels that no
+file and no tool call uses; id 0 is the reserved empty label:
+
+```sql
+DELETE FROM dim_agent_type
+WHERE id <> 0 AND value NOT IN (SELECT agent_type FROM files)
+  AND id NOT IN (SELECT agent_type_id FROM tool_uses WHERE agent_type_id IS NOT NULL);
+DELETE FROM dim_agent_model
+WHERE id <> 0
+  AND id NOT IN (SELECT agent_model_id FROM tool_uses WHERE agent_model_id IS NOT NULL);
+DELETE FROM dim_tool_name WHERE id NOT IN (SELECT tool_name_id FROM tool_uses);
+```
+
+The rollups take their labels from those two tables, so after an ingest
+that counts they use no other. If a foreign key refuses the `DELETE`, a
+rollup still holds an erased label: go back to step 2.
+
+The other `dim_*` tables keep their labels. `dim_error_kind` has three
+fixed words, and `dim_pricing_version` and `dim_rate_fingerprint` hold
+claudit's own version numbers and hashes. The models, providers, stop
+reasons, effort levels and client versions are what the API or the client
+wrote into the transcript, shared by everyone who uses the same ones. The
+exception is a model that somebody named after a person: delete its row
+from `dim_model` by hand, which the foreign keys allow once no row uses
+it.
+
 **Cached transcript versions.** Skip this if the service does not set
 `CLAUDIT_R2_BLOB_CACHE`. The sweep removed the one version of each file
 that its row named. A transcript that grew or was edited has an entry
@@ -374,13 +409,25 @@ WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>';
 SELECT count(*) FROM sessions AS s
 WHERE NOT EXISTS (SELECT 1 FROM files AS f JOIN projects AS p USING (project_id)
                   WHERE p.proj_id = s.proj_id AND f.session_id = s.session_id);
+
+-- Labels no file and no tool call uses, whoever they belonged to.
+SELECT
+  (SELECT count(*) FROM dim_agent_type
+   WHERE id <> 0 AND value NOT IN (SELECT agent_type FROM files)
+     AND id NOT IN (SELECT agent_type_id FROM tool_uses WHERE agent_type_id IS NOT NULL)) AS agent_types,
+  (SELECT count(*) FROM dim_agent_model
+   WHERE id <> 0
+     AND id NOT IN (SELECT agent_model_id FROM tool_uses WHERE agent_model_id IS NOT NULL)) AS agent_models,
+  (SELECT count(*) FROM dim_tool_name
+   WHERE id NOT IN (SELECT tool_name_id FROM tool_uses)) AS tool_names;
 ```
 
 The counts are proof only after an ingest that counts (step 2). After
 one that stopped early they can all be 0 while a rollup still names the
 person, because the rollups are rebuilt last. `records`, `records_price`
 and `tool_uses` cannot outlive `files` (the FKs cascade). If only the
-`sessions` count is above 0, run the `DELETE` of step 3 again.
+`sessions` count or a label count is above 0, run the `DELETE`s of step 3
+again.
 
 ### 6. Delete the user in the external auth DB
 
@@ -428,9 +475,9 @@ repository: apply your retention and backup-rotation policy to them.
 
 Someone who never signed in can still appear inside sessions other
 people wrote: their name or address in message text (which is in the
-bucket objects, not in the databases), in `tool_uses.error_text` (the leading 200
-characters of a failed tool result), in `tool_uses.read_targets` /
-`write_targets` (the file paths a call named), in `tool_uses.dispatch_name`
+bucket objects, not in the databases), in `tool_uses.error_text` (the
+leading 200 characters of a failed tool result), in
+`tool_uses.read_targets` / `write_targets` (the file paths a call named), in `tool_uses.dispatch_name`
 (the name a dispatch gave its agent), in `files.teammate_name` (a named
 teammate's marking), in `files.start_cwd` and `files.instruction_paths`
 (the directory a transcript started in and the instruction files it
@@ -517,11 +564,11 @@ options are the operator's:
 - **Edit the host session's objects** to remove the mention and put
   each object back under the same key. The next ingest sees the
   changed etag and reparses, which replaces the database rows from the
-  edited content. The version before the edit stays in the disk blob
-  cache, so empty that afterwards as in step 3 of the erasure section.
-  Edit whole JSONL lines only: the parsers skip a
-  malformed line silently, so a broken line quietly disappears from
-  the statistics instead of raising an error.
+  edited content. If the service has a disk blob cache, the version
+  before the edit stays there: empty the cache after that ingest, as in
+  step 3 of the erasure section. Edit whole JSONL lines only: the
+  parsers skip a malformed line silently, so a broken line quietly
+  disappears from the statistics instead of raising an error.
 
 Both change another person's session. Whether erasure of such mentions
 is required at all is a question for a specialist; this runbook only
