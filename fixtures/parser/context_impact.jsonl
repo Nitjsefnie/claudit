@@ -3,5 +3,4 @@
 {"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"1","content":"xxxxxxx"},{"type":"tool_result","tool_use_id":"2","content":"xxxxxxx"}]}}
 {"type":"assistant","timestamp":"2026-01-01","message":{"role":"assistant","model":"m","usage":{"input_tokens":11}}}
 {"type":"attachment","attachment":{"type":"instructions","files":[{"path":"/w/A","content":"cccccccccccccc"}],"changed":true}}
-{"type":"assistant","timestamp":"2026-01-01","message":{"role":"assistant","model":"m","usage":{"input_tokens":12}}}
 {"type":"assistant","timestamp":"2026-01-01","message":{"role":"assistant","model":"m","usage":{"input_tokens":5}}}

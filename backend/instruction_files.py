@@ -1,4 +1,4 @@
-"""A transcript's start directory and loaded instruction files, by path and length only."""
+"""A transcript's start directory and instruction files (path and length only)."""
 from __future__ import annotations
 
 from backend.line_decoders import JSONDecodeError, claude_loads
@@ -10,7 +10,7 @@ CONTEXT_FIELDS = ("start_cwd", "instruction_lines", "instruction_until",
 def start_cwd(blob: bytes) -> str | None:
     pos = blob.find(b'"cwd"')
     while pos >= 0:
-        # shortcut: LF-only lines, so a CR-separated transcript yields None.
+        # shortcut: LF-only lines; a lone CR merges lines and can yield a later cwd.
         end = blob.find(b"\n", pos)
         if end < 0:
             end = len(blob)
@@ -37,7 +37,7 @@ class InstructionFiles:
         listed = {item["path"]: len(item["content"]) for item in att["files"]
                   if isinstance(item, dict) and isinstance(item.get("path"), str)
                   and isinstance(item.get("content"), str)}
-        # A changed attachment lists only what changed, a full one the whole set.
+        # A changed attachment lists only changes; a full one lists the whole set.
         for path in list(self._open):
             if att.get("changed") is not True or path in listed:
                 self._open.pop(path)[1] = line_num
