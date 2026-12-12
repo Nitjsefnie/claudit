@@ -53,6 +53,7 @@ _FAMILY_CASES = [
     ("ctx_cost_rollup", 0, {"ctx_cost_rollup": 4}, {"ctx_cost_rollup"}),
     ("agent_rollup", 0, {"agent_rollup": 4},
      {"agent_rollup", "dim_agent_type"}),
+    ("context_impact_rollup", 0, {"context_impact_rollup": 4}, {"context_impact_rollup"}),
     ("web_metrics_rollup", 0, {"web_metrics_rollup": 4},
      {"web_metrics_rollup"}),
     ("nothing_written", 0, {}, set()),
@@ -116,7 +117,7 @@ def test_the_rebuild_records_every_phase_row_count(fresh_db, mini_r2_env, monkey
         "usage_rollup", "tool_rollup", "tool_error_rollup",
         "dispatch_rollup", "dispatch_brief_rollup", "latency_rollup",
         "response_size_rollup", "ctx_cost_rollup", "agent_rollup",
-        "web_metrics_rollup",
+        "context_impact_rollup", "web_metrics_rollup",
     }
     assert rows["usage_rollup"] > 0, "a populated corpus must produce usage_rollup rows"
 

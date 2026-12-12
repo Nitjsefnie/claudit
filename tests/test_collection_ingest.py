@@ -290,17 +290,18 @@ def test_disabled_rollups_are_cleared_without_rebuild(
         fresh_db, mirror, monkeypatch):
     _put(mirror, CLAUDE_KEY, _blob())
     _run()
-    optional = ('tool_error_rollup', 'dispatch_rollup', 'dispatch_brief_rollup')
+    optional = ('tool_error_rollup', 'dispatch_rollup', 'dispatch_brief_rollup', 'context_impact_rollup')
     retained = ('usage_rollup', 'tool_rollup', 'agent_rollup', 'latency_rollup')
     assert all(n > 0 for n in _counts(optional + retained).values())
     with db.viz_conn() as conn:
         saved = {t: conn.execute(sql.SQL('SELECT * FROM {}').format(sql.Identifier(t))).fetchall() for t in optional}
     on_marker = _marker()
-    _config(monkeypatch, 'tool_error_kinds', 'dispatch_analytics')
+    _config(monkeypatch, 'tool_error_kinds', 'dispatch_analytics', 'context_intake')
     assert flags.CONFIG.features['tool_error_rate']
     assert flags.CONFIG.features['agent_comparison']
     with patch.object(ingest, 'rebuild_tool_error_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_dispatch_rollup', side_effect=AssertionError), \
+            patch.object(ingest, 'rebuild_context_impact_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_dispatch_brief_rollup', side_effect=AssertionError):
         assert _run()['reparsed'] == 1
         assert all(n == 0 for n in _counts(optional).values())

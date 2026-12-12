@@ -23,11 +23,12 @@ def _walk_plan(node: dict[str, Any]) -> Iterator[dict[str, Any]]:
 
 
 class _PlanCaptureConnection:
-    """Run EXPLAIN for the actual scoped INSERT SELECT before inserting."""
+    """Run EXPLAIN for the actual scoped source SELECT before it runs."""
 
     def __init__(self, conn: Any, plans: dict[str, dict[str, Any]]) -> None:
         self.conn = conn
         self.plans = plans
+        self.cursor = conn.cursor
 
     def execute(self, sql: Any, params: Any = None) -> Any:
         statement = str(sql).strip()
@@ -43,6 +44,9 @@ class _PlanCaptureConnection:
                 params,
             ).fetchone()[0]
             self.plans[table] = plan[0]
+        elif statement.startswith("WITH near"):
+            self.plans["context_impact_rollup"] = self.conn.execute(
+                "EXPLAIN (ANALYZE, FORMAT JSON) " + statement, params).fetchone()[0][0]
         return self.conn.execute(sql, params)
 
     def commit(self) -> None:
@@ -98,10 +102,13 @@ def test_actual_scoped_insert_plans_use_timestamp_indexes(
     monkeypatch.setattr(db, "viz_conn", explained)
     assert ingest.rebuild_rollup(scope) == 200
     assert ingest.rebuild_tool_rollup(scope) == 1
+    ingest.rebuild_context_impact_rollup(scope)
 
     failures = []
     for table, source in (("usage_rollup", "records"),
-                          ("tool_rollup", "tool_uses")):
+                          ("tool_rollup", "tool_uses"),
+                          ("context_impact_rollup", "records"),
+                          ("context_impact_rollup", "tool_uses")):
         plan = plans[table]
         nodes = list(_walk_plan(plan["Plan"]))
         print(table, f"{plan['Execution Time']:.3f}ms")

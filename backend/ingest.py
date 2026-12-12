@@ -64,11 +64,12 @@ from backend.ingest_walk import (  # noqa: F401  (re-export)  # pylint: disable=
 )
 # Re-export canonical helpers for ingest callers and test patch seams.
 from backend.ingest_rollups import (  # noqa: F401  (re-export)
-    purge_suppressed, rebuild_agent_rollup, rebuild_ctx_cost_rollup,
-    rebuild_dispatch_brief_rollup, rebuild_dispatch_rollup,
-    rebuild_latency_rollup, rebuild_response_size_rollup, rebuild_rollup,
-    rebuild_tool_error_rollup, rebuild_tool_rollup, rebuild_web_metrics_rollup,
-    recompute_canonical, resolve_teammate_agent_types,
+    purge_suppressed, rebuild_agent_rollup, rebuild_context_impact_rollup,
+    rebuild_ctx_cost_rollup, rebuild_dispatch_brief_rollup,
+    rebuild_dispatch_rollup, rebuild_latency_rollup,
+    rebuild_response_size_rollup, rebuild_rollup, rebuild_tool_error_rollup,
+    rebuild_tool_rollup, rebuild_web_metrics_rollup, recompute_canonical,
+    resolve_teammate_agent_types,
 )
 from backend.ingest_scope import (  # noqa: F401  (re-export)
     begin_scope, current_scope, finish_scope, mark_complete,
@@ -78,9 +79,7 @@ from backend.project_aliases import rekey_folded_projects
 # These imports preserve the existing `backend.ingest` call surface.
 from backend.ingest_warm import WARM_RANGES, warm_common  # noqa: F401  (re-export)  # pylint: disable=unused-import
 from backend.ingest_progress import _set_progress, progress_snapshot  # noqa: F401  (re-export)  # pylint: disable=unused-import
-# Re-export orphan sweeps so the bare-name
-# callers above and any test patching `backend.ingest._delete_orphans`
-# keep resolving through this module's globals.
+# Re-export orphan sweeps: callers and tests patch them on this module.
 from backend.ingest_orphans import (  # noqa: F401  (re-export)
     _delete_orphan_projects, _delete_orphans,
 )
@@ -312,6 +311,7 @@ def _rebuild_derived_state() -> int:
         ("response_size_rollup", rebuild_response_size_rollup),
         ("ctx_cost_rollup", rebuild_ctx_cost_rollup),
         ("agent_rollup", rebuild_agent_rollup),
+        ("context_impact_rollup", rebuild_context_impact_rollup),
         # The only phase reading a table no other phase writes.
         ("web_metrics_rollup", rebuild_web_metrics_rollup),
     )

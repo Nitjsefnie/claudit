@@ -20,6 +20,7 @@ _DST_CASES = (
     ("Australia/Lord_Howe", ("2026-04-04T14:45Z", "2026-04-04T15:15Z")),
     ("Australia/Lord_Howe", ("2026-10-03T15:45Z", "2026-10-03T16:15Z")),
     ("Pacific/Chatham", ("2026-04-04T13:15Z", "2026-04-04T14:15Z")),
+    ("Atlantic/Azores", ("2026-10-25T00:15Z", "2026-10-25T00:45Z")),
 )
 
 
@@ -44,6 +45,8 @@ def _change_records_and_compare(times: tuple[str, str]) -> None:
                 "AND f.file_key = 'a' AND r.line_num = %s",
                 (timestamp, line_num),
             )
+        conn.execute("UPDATE tool_uses t SET ts = %s FROM files f WHERE t.file_id = f.file_id "
+                     "AND f.file_key = 'a' AND t.ts IS NOT NULL", (times[0],))
         conn.commit()
     _rebuild_rollups()
 

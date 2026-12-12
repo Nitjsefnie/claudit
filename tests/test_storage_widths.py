@@ -108,6 +108,7 @@ INTEGER_COLUMNS = {
     "dispatch_brief_rollup": ("proj_id",),
     "ctx_cost_rollup": ("proj_id",),
     "agent_rollup": ("proj_id",),
+    "context_impact_rollup": ("proj_id",),
     "latency_rollup": ("proj_id",),
     "response_size_rollup": ("proj_id",),
 }

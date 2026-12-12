@@ -72,6 +72,7 @@ _PHASE_TABLES: dict[str, tuple[str, ...]] = {
     # agent_rollup also writes its dim (NOT EXISTS + DO NOTHING: only a
     # value the build introduces becomes a row).
     "agent_rollup": ("agent_rollup", "dim_agent_type"),
+    "context_impact_rollup": ("context_impact_rollup",),
     "web_metrics_rollup": ("web_metrics_rollup",),
 }
 

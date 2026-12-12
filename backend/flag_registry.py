@@ -51,6 +51,7 @@ COLLECTION_SPECS = (
         ),
         file_fields=("start_cwd", "instruction_lines", "instruction_until",
                      "instruction_paths", "instruction_chars"),
+        rollup_tables=("context_impact_rollup",),
     ),
     CollectionSpec(
         "error_text", "CLAUDIT_COLLECT_ERROR_TEXT",

@@ -29,6 +29,7 @@ class Scope:
     dirty_hours: set[tuple[str, datetime | None]] = field(default_factory=set)
     affected_uuids: set[str] = field(default_factory=set)
     affected_tool_use_ids: set[str] = field(default_factory=set)
+    flipped_files: set[int] = field(default_factory=set)
     latency_null: bool = False
     reason: str = "incremental"
     rollups_full: bool | None = None

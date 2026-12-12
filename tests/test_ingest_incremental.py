@@ -102,6 +102,9 @@ _ROLLUPS = {
         "JOIN dim_model dm ON dm.id = ar.model_id "
         "JOIN dim_agent_type dat ON dat.id = ar.agent_type_id "
         "ORDER BY ar.hour, p.project_id, dm.value, dat.value"),
+    "context_impact_rollup": (
+        "SELECT c.*, p.project_id FROM context_impact_rollup c "
+        "JOIN projects p ON p.proj_id = c.proj_id ORDER BY c.day, p.project_id, c.path_key"),
 }
 _MEMBER_RELATIVE = (
     "projT/sess-t/subagents/"

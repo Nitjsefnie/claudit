@@ -173,9 +173,10 @@ def resolve_teammate_agent_types(scope: Scope | None = None) -> int:
 
 def _updated_record_rows(
         scope: Scope,
-        rows: list[tuple[str, datetime | None, bool]]) -> None:
-    for project_id, hour, latency_null in rows:
+        rows: list[tuple[str, datetime | None, bool, int]]) -> None:
+    for project_id, hour, latency_null, file_id in rows:
         scope.add_hour(project_id, hour)
+        scope.flipped_files.add(file_id)
         scope.latency_null = scope.latency_null or latency_null
 
 
@@ -263,8 +264,8 @@ def recompute_canonical(
                          AND r.is_canonical IS DISTINCT FROM w.canon
                       RETURNING f.project_id, date_trunc('hour', r.ts) AS hour,
                                 (r.reply_latency_s IS NOT NULL AND r.ts IS NULL)
-                                  AS latency_null
-                    ) SELECT project_id, hour, latency_null FROM changed
+                                  AS latency_null, r.file_id
+                    ) SELECT project_id, hour, latency_null, file_id FROM changed
                     """), (sorted(incremental_scope.affected_uuids),),
                 ).fetchall()
                 _updated_record_rows(incremental_scope, rows)
@@ -279,7 +280,7 @@ def recompute_canonical(
                        AND r.is_canonical IS DISTINCT FROM TRUE
                     RETURNING f.project_id, date_trunc('hour', r.ts) AS hour,
                               (r.reply_latency_s IS NOT NULL AND r.ts IS NULL)
-                                AS latency_null
+                                AS latency_null, r.file_id
                     """, (sorted(incremental_scope.dirty_files),),
                 ).fetchall()
                 _updated_record_rows(incremental_scope, rows)

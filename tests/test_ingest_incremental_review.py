@@ -20,6 +20,7 @@ def _rebuild_rollups(scope: ingest_scope.Scope | None = None) -> None:
         "rebuild_dispatch_rollup", "rebuild_dispatch_brief_rollup",
         "rebuild_latency_rollup", "rebuild_response_size_rollup",
         "rebuild_ctx_cost_rollup", "rebuild_agent_rollup",
+        "rebuild_context_impact_rollup",
     ):
         getattr(ingest, name)(scope)
 
@@ -39,6 +40,8 @@ def _seed_rollups() -> None:
                 "now(), 'v')",
                 (file_key, project_id, file_key),
             )
+        conn.execute("UPDATE files SET instruction_lines = '{1}', instruction_until = '{NULL}', "
+                     "instruction_paths = '{/i}', instruction_chars = '{7}'")
         model_id = dims_seed.dim_id(conn, "dim_model", "model")
         agent_tool = dims_seed.dim_id(conn, "dim_tool_name", "Agent")
         read_tool = dims_seed.dim_id(conn, "dim_tool_name", "Read")

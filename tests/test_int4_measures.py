@@ -34,6 +34,7 @@ ROLLUP_BIGINT = {
     "dispatch_brief_rollup": ("n", "prompt_chars"),
     "ctx_cost_rollup": ("requests", "total_tokens"),
     "agent_rollup": ("requests", "output_tokens", "total_tokens"),
+    "context_impact_rollup": ("read_calls", "instruction_requests", "instruction_char_requests"),
     "latency_rollup": ("n",),
     "response_size_rollup": ("n",),
 }
