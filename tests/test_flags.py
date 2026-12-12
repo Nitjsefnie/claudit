@@ -32,7 +32,7 @@ EXPECTED_FEATURE_ENVS = {
         "context_growth", "burn_rate", "context_comparison", "tool_usage", "reply_latency",
         "page_performance", "tool_error_rate", "agent_comparison", "activity_heatmap",
         "summary", "rate_limits", "sessions", "cache", "inspector", "project_picker",
-        "export_png", "live_updates",
+        "export_png", "live_updates", "context_impact",
     )
 }
 

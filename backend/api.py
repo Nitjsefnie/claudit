@@ -15,18 +15,17 @@ from starlette.responses import StreamingResponse
 from backend import db, r2
 from backend.api_flag_gate import require_enabled
 from backend.api_latency_rollup import latency_from_rollup as _latency_from_rollup
-from backend.api_tool_panels import router as tool_panels_router
-from backend.api_tool_panels import tool_usage, tool_error_rate
+from backend.api_tool_panels import router as tool_panels_router, tool_usage, tool_error_rate
 from backend.api_cache import router as cache_router
 from backend.api_ctx_growth import router as ctx_growth_router
+from backend.api_context_impact import router as context_impact_router
 from backend.api_common import HEATMAP_TZ, _bucket_seconds, _iso, _parse_range
 from backend.api_dashboard import router as dashboard_router
 from backend.api_export import router as export_router
 from backend.api_sessions import router as sessions_router
 from backend.api_web_metrics import router as web_metrics_router
 from backend.cache import cache_response
-from backend.constants import (CTX_BUCKET_MAX, CTX_BUCKET_WIDTH,
-                               LATENCY_BUCKETS)
+from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH, LATENCY_BUCKETS
 from backend.sse import event_stream_body
 
 __all__ = ["tool_usage", "tool_error_rate"]
@@ -39,6 +38,7 @@ router.include_router(sessions_router)
 router.include_router(cache_router)
 router.include_router(ctx_growth_router)
 router.include_router(web_metrics_router)
+router.include_router(context_impact_router)
 
 
 @router.get("/me")

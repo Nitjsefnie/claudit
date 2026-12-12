@@ -10,6 +10,7 @@ from backend.env_config import getenv
 from backend import api, cache, flags
 from backend.api_flag_gate import endpoint_enabled
 from backend.api_ctx_growth import context_growth_traces
+from backend.api_context_impact import context_impact
 from backend.api_dashboard import dashboard
 from backend.api_web_metrics import web_metrics_readout
 
@@ -49,6 +50,7 @@ def warm_common() -> None:
         ("/api/reply-latency", api.reply_latency),
         ("/api/web-metrics", web_metrics_readout),
         ("/api/projects", api.list_projects),
+        ("/api/context-impact", context_impact),
     )
     for rng in WARM_RANGES:
         for path, target in targets:

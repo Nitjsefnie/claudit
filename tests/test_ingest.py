@@ -13,7 +13,7 @@ import pytest
 from psycopg import sql as pg_sql
 from psycopg.rows import dict_row
 
-from backend import api, cache, db, ingest, parser_version, uuid_split
+from backend import api, api_context_impact, cache, db, ingest, parser_version, uuid_split
 from backend.api_ctx_growth import context_growth_traces
 from backend.api_dashboard import dashboard
 from backend.api_web_metrics import web_metrics_readout
@@ -429,7 +429,7 @@ def test_warm_common_covers_every_warmed_range(fresh_db, mini_r2_env, monkeypatc
     warmed = (
         dashboard, api.activity_heatmap, api.tool_usage,
         api.tool_error_rate, api.reply_latency, api.list_projects,
-        web_metrics_readout, context_growth_traces,
+        web_metrics_readout, context_growth_traces, api_context_impact.context_impact,
     )
     # The warms run on a background pool; give them a bounded moment.
     deadline = time.time() + 60
