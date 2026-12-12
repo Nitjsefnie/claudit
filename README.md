@@ -42,7 +42,8 @@ ports those matplotlib-only offline visualisations into a hosted SVG/React app
 with multi-user auth, R2 ingest, and live updates.
 
 Panels with no upstream counterpart — Activity Heatmap, Lines Added/Deleted,
-Cost/Tokens by Context Size and Cost/Tokens by Agent Type — originate here.
+Cost/Tokens by Context Size, Cost/Tokens by Agent Type and Context Impact by
+File — originate here.
 
 ## Features
 

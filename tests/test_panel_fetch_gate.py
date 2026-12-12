@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 GATED = {
     ("src/activity-heatmap-panel.jsx", "/api/activity-heatmap"),
+    ("src/context-impact-panel.jsx", "/api/context-impact"),
     ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"),
     ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces"),
     ("src/dashboard-charts-extra.jsx", "/api/tool-usage"),

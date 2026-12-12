@@ -324,22 +324,19 @@ def test_the_marks_are_pinned_at_source():
         "src/cost-by-agent-panel.jsx, where the panels now live")
 
 
-def test_the_agent_panel_declares_a_bound_the_guard_reads():
+@pytest.mark.parametrize("module", ["cost-by-agent-panel.jsx", "context-impact-panel.jsx"])
+def test_the_capped_panels_declare_a_bound_the_guard_reads(module):
     """ fixed bound, pinned on both sides of the shared literal:
     the panel card declares data-max-h and never a listPanel prop (that
     would exempt the one panel the height category exists to fail), and
     the guard reads the bound off the nearest [data-max-h] ancestor.
     Drop either half and a rename on the other silently disarms the
     check; the rendered leg proves the pair live on every CI run."""
-    panel = ROOT / "src" / "cost-by-agent-panel.jsx"
-    assert panel.exists(), "the #651 panel module is missing"
-    src = panel.read_text(encoding="utf-8")
-    assert "data-max-h={" in src, (
-        "the agent panel declares no data-max-h bound; the guard has "
-        "nothing to enforce")
+    src = (ROOT / "src" / module).read_text(encoding="utf-8")
+    assert "data-max-h={" in src, f"{module} declares no data-max-h bound; the guard has nothing to enforce"
     assert "listPanel" not in src, (
-        "the agent panel carries a listPanel prop -- that would exempt "
-        "the one panel the height category exists to fail")
+        f"{module} carries a listPanel prop -- that would exempt a "
+        "panel the height category exists to fail")
     guard = MODULE.read_text(encoding="utf-8")
     assert "closest('[data-max-h]')" in REPORT.read_text(encoding="utf-8"), (
         "the guard no longer reads a panel's data-max-h bound")
@@ -408,6 +405,7 @@ def test_the_agent_panel_modules_are_loaded_by_the_page():
         "agent-list-caps.js is not loaded by the page, so "
         "window.agentListCaps is undefined at render and the panel "
         "throws")
+    assert '/src/context-impact-panel.jsx' in index, "the Context Impact by File panel is not loaded"
     assert '/src/cost-by-agent-panel.jsx' in index, (
         "cost-by-agent-panel.jsx is not loaded by the page, so the "
         "Cost by Agent Type panel silently disappears from the Overview")

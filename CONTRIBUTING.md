@@ -700,6 +700,8 @@ src/              — served at /src/* (in-browser Babel)
   dashboard-charts.jsx — core SVG panels
   dashboard-charts-extra.jsx — context growth, cache TTL panels
   context-growth-view.jsx — context growth components
+  context-impact-panel.jsx — Context Impact by File: /api/context-impact's
+                    rows, each bar split into reads and instruction loads
   detail-pane.jsx — session detail / inspector
   sessions-list.jsx — sessions page: sortable table of reconstructed
                     sessions

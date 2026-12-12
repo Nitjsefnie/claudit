@@ -54,7 +54,7 @@
     'Tool Usage Ratio', 'Reply Latency', 'Activity Heatmap',
     'Activity Heatmap — legend', 'Tokens by Context Size',
     'Cost by Context Size', 'Prompt-Cache TTL Split',
-    'Context Growth — comparison',
+    'Context Growth — comparison', 'Context Impact by File',
   ];
 
   let phase = 'pre_paint';

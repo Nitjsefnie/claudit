@@ -593,7 +593,7 @@ def test_the_client_and_the_sink_name_the_same_regions_and_phases():
 # `data-panel`, and the files that mount them. A new chart component must
 # join the alternation or the derivation reads a short set and fails here.
 _PANEL_CHARTS = r"(?:TimeSeriesPanel|HBar|VBar)"
-_PANEL_MOUNT_FILES = ("src/dashboard-view.jsx", "src/cost-by-agent-panel.jsx")
+_PANEL_MOUNT_FILES = ("src/dashboard-view.jsx", "src/cost-by-agent-panel.jsx", "src/context-impact-panel.jsx")
 _SLUG_RUNS = re.compile(r"[^a-z0-9]+")
 
 

@@ -1,0 +1,94 @@
+"""The Context Impact by File panel and the HBar row fields it adds, rendered under a stub React."""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from tests.node_run import run_node
+
+ROOT = Path(__file__).resolve().parents[1]
+LOADED = [str(ROOT / p) for p in ("public/vendor/babel.min.js", "src/dashboard-fetch.js", "src/human-format.js", "src/model-group.js",
+                                  "src/agent-list-caps.js", "src/dashboard-charts.jsx", "src/context-impact-panel.jsx")]
+
+# steps(m) drives the mount and returns what the test reads; m.hbar() renders the HBar the panel mounted.
+_HARNESS = """
+const [babel, ...files] = %s, Babel = require(babel), urls = [];
+globalThis.window = globalThis; globalThis.document = { documentElement: {} };
+globalThis.getComputedStyle = () => ({ getPropertyValue: () => '' }); globalThis.monoAdvancePx = () => 7;
+globalThis.fetch = url => { urls.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve(PAYLOAD) }); };
+let slots = [], slot = 0, effects = [];
+const useState = init => { const own = slots, i = slot++; if (!(i in own)) own[i] = init; return [own[i], v => { own[i] = typeof v === 'function' ? v(own[i]) : v; }]; };
+globalThis.React = { useState, useRef: () => ({ current: null }), useId: () => 'i', useMemo: f => f(), useLayoutEffect() {}, useEffect: f => effects.push(f),
+  createElement: (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9).filter(k => k && k !== true) }) };
+for (const f of files) (0, eval)(Babel.transform(require('fs').readFileSync(f, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code);
+const mount = (type, props) => { const own = []; return (next = props) => { [slots, slot] = [own, 0]; return type(next); }; };
+const all = (n, out = []) => { if (n.kids) { out.push(n); n.kids.forEach(k => all(k, out)); } return out; }, text = n => n.kids ? n.kids.map(text).join('') : String(n);
+const read = draw => { const tree = all(draw()); return { labels: tree.filter(n => 'data-hbar-label' in n.props).map(n => text({ kids: n.kids.filter(k => !k.kids) })),
+  bars: tree.filter(n => n.type === 'g').map(g => g.kids.filter(k => 'data-hover-target' in k.props).map(k => [k.props.x, k.props.width, k.props.fill])),
+  values: tree.filter(n => n.type === 'text' && n.props.fontWeight === 'bold').slice(1).map(text),
+  tip: i => { tree.filter(n => n.type === 'g')[i].props.onMouseEnter(); return all(draw()).find(n => n.props.tip).props.tip; } }; };
+const draw = mount(window.ContextImpactPanel, { project: PROJECT, range: '7d', nonce: 0 }), find = type => all(draw()).find(n => n.type === type), bars = mount(window.HBar);
+const m = { text: () => text(draw()), button: () => find('button'), hbar: () => { const { props } = find(window.HBar); return read(() => bars(props)); } }, before = m.text(); effects.forEach(f => f());
+setImmediate(() => console.log(JSON.stringify((() => { %s })())));
+"""
+
+
+def _run(payload: object, project: str, steps: str):
+    script = f"const PAYLOAD = {json.dumps(payload)}, PROJECT = {json.dumps(project)};" + _HARNESS % (json.dumps(LOADED), steps)
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    return json.loads(proc.stdout)
+
+
+def test_the_dashboard_mounts_the_panel_for_a_signed_in_backend_page_only():
+    view = (ROOT / "src" / "dashboard-view.jsx").read_text(encoding="utf-8")
+    assert view.count("<window.ContextImpactPanel") == 1
+    assert "{backendOn && !window.IS_GUEST && window.featureOn('context_impact') && (" in view[:view.index("<window.ContextImpactPanel")][-120:]
+
+
+def _payload(n: int, n_files: int) -> dict:
+    rows = [{"project": "p-id", "project_name": "atlas", "path": f"src/{'deep/' * 30}f{i}.py", "read_calls": 1200 + i, "read_chars": 3500.4,
+             "read_token_requests": (n - i) * 30.0, "instruction_requests": 7, "instruction_token_requests": (n - i) * 10.0,
+             "total_token_requests": (n - i) * 40.0} for i in range(n)]
+    return {"rows": rows, "n_files": n_files, "input_tokens": 10_000, "read_token_requests": 5000.0, "instruction_token_requests": 1000.0}
+
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+
+
+def test_the_fold_covers_every_hidden_file_and_the_toggle_lists_the_returned_rows():
+    out = _run(_payload(10, 1000), "", """
+      const read1 = () => { const h = m.hbar(); return [h.labels.length, h.labels.at(-1), h.values.at(-1), m.button() && text(m.button())]; };
+      const shut = read1(); m.button().props.onClick(); const open = read1(); m.button().props.onClick();
+      return { shut, open, again: read1(), urls };""")
+    assert out["shut"] == [8, "other (993 files)", "4.04K (40.4%)", "top 10 files"], out  # 6000 - 40 * (10 + … + 4)
+    assert out["open"] == [11, "other (990 files)", "3.80K (38.0%)", "show fewer"], out
+    assert out["again"] == out["shut"] and out["urls"] == ["/api/context-impact?range=7d"], out
+
+
+def test_a_bar_is_its_two_parts_end_to_end_and_its_tooltip_is_the_row():
+    out = _run(_payload(3, 3), "", "const h = m.hbar(); return { bars: h.bars[0], label: h.labels[0], tip: h.tip(0), button: !!m.button(), before };")
+    (x1, w1, read), (x2, w2, instruction) = out["bars"]
+    assert read != instruction and x2 == pytest.approx(x1 + w1) and w1 == pytest.approx(3 * w2)
+    assert out["label"].startswith("…") and out["label"].endswith("deep/f0.py"), out
+    assert out["tip"]["title"] == "atlas: " + _payload(3, 3)["rows"][0]["path"]
+    assert [line[:2] for line in out["tip"]["lines"]] == [
+        ["value", "120 (1.2%)"], ["project", "atlas"], ["read calls", "1,200"], ["characters read", "3,500"], ["read token-requests", "90"],
+        ["requests that loaded it", "7"], ["instruction token-requests", "30"], ["total token-requests", "120"]], out
+    assert not out["button"] and "no reads" not in out["before"], out
+
+
+def test_a_selected_project_is_not_repeated_in_the_label_and_an_empty_window_says_so():
+    out = _run({**_payload(1, 1), "project": "p-id"}, "p-id", "return { tip: m.hbar().tip(0).title, urls };")
+    assert out == {"tip": _payload(1, 1)["rows"][0]["path"], "urls": ["/api/context-impact?range=7d&project=p-id"]}
+    assert _run({**_payload(0, 0), "input_tokens": 0}, "", "return [m.text().includes('no reads or instruction files in this range'), m.hbar().labels];") == [True, []]
+
+
+def test_a_row_without_the_new_fields_draws_one_bar_and_keeps_its_tooltip():
+    out = _run({}, "", """const plain = { title: 't', rows: [{ label: 'x'.repeat(90), value: 3, color: 'red' }, { label: 'b', value: 0, segments: [] }] };
+      const h = read(mount(window.HBar, plain)); return { bars: h.bars.map(b => b.map(r => r.slice(1))), label: h.labels[0], tip: h.tip(0).lines };""")
+    assert out["bars"][0][0][1] == "red" and [len(b) for b in out["bars"]] == [1, 1] and out["bars"][1][0][0] == 2, out
+    assert out["label"].startswith("x") and out["label"].endswith("…") and out["tip"] == [["value", "3"], ["% of bar", "100.00%"]], out

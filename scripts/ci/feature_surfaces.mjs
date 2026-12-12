@@ -17,13 +17,14 @@ const GROUPS = {
   tool_usage: ['Tool Usage Ratio'], reply_latency: ['Reply Latency'],
   page_performance: ['Page performance'], tool_error_rate: ['Tool Error Rate'],
   agent_comparison: ['Cost by Agent Type', 'Tokens by Agent Type'],
+  context_impact: ['Context Impact by File'],
   activity_heatmap: ['Activity Heatmap', 'Activity Heatmap — legend'],
 };
 const ENDPOINTS = {
   context_growth: '/api/context-growth/traces', context_comparison: '/api/cost-by-context',
   tool_usage: '/api/tool-usage', reply_latency: '/api/reply-latency',
   page_performance: '/api/web-metrics', tool_error_rate: '/api/tool-error-rate',
-  agent_comparison: '/api/cost-by-agent', activity_heatmap: '/api/activity-heatmap',
+  agent_comparison: '/api/cost-by-agent', context_impact: '/api/context-impact', activity_heatmap: '/api/activity-heatmap',
   project_picker: '/api/projects', cache: '/api/cache', inspector: '/api/sessions/probe/transcript',
   export_png: '/api/export', live_updates: '/api/events',
 };

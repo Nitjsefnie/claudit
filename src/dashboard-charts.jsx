@@ -550,15 +550,13 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
   // only seeds the very first paint, before anything exists to measure.
   const estLabelPx = window.monoAdvancePx(11) *
     shown.reduce((m, r) => Math.max(m, (r.label || '').length), 0);
-  const padL = Math.min(
-    Math.max(60, w * 0.45),
-    Math.ceil(Math.max(labelPx, estLabelPx)) + 20
-  );
+  const padL = Math.min(Math.max(60, w * 0.45), Math.ceil(Math.max(labelPx, estLabelPx)) + 20);
   const labMax = Math.floor((padL - 16) / window.monoAdvancePx(11)); const padR = 60, padT = 32;
   const plotW = Math.max(10, w - padL - padR);
+  const clip = ({ label, clipStart }) => label.length <= labMax ? label : clipStart
+    ? '\u2026' + label.slice(-Math.max(1, labMax - 1)) : label.slice(0, Math.max(1, labMax - 1)) + '\u2026';
   const max = Math.max(1, ...shown.map(r => r.value));
   const xMax = max * 1.4;
-
   const total = shown.reduce((a, r) => a + r.value, 0);
   const a11y = useChartA11y(
     title,
@@ -576,7 +574,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
       lines: [
         ...window.modelGroup.hostLines(r, partFmt || humanFmt),
         ['value',    fmt ? fmt(r) : humanFmt(r.value)],
-        ['% of bar', total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%'],
+        ...(r.tip || [['% of bar', total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%']]),
         ...(totalForPct ? [['% of total', ((r.value / totalForPct) * 100).toFixed(2) + '%']] : []),
       ],
     };
@@ -609,9 +607,11 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
               style={{ cursor: 'pointer' }}>
               <rect x={0} y={y} width={w} height={32} fill="transparent" />
               <text data-hbar-label="" x={padL - 8} y={y + 18} fontSize="11" fill={TH.text}
-                textAnchor="end" fontFamily="monospace">{r.label.length > labMax ? r.label.slice(0, Math.max(1, labMax - 1)) + '\u2026' : r.label}<title>{r.label}</title></text>
-              <rect data-hover-target="" x={padL} y={y + 4} width={Math.max(2, barW)}
-                height={26} fill={c} fillOpacity={isHover ? 0.85 : 0.3} />
+                textAnchor="end" fontFamily="monospace">{clip(r)}<title>{r.label}</title></text>
+              {(r.segments?.length ? r.segments : [{ value: r.value, color: c }]).map((s, i, a) => (
+                <rect key={i} data-hover-target="" x={padL + a.slice(0, i).reduce((n, p) => n + p.value, 0) / xMax * plotW}
+                  y={y + 4} width={Math.max(2, (s.value / xMax) * plotW)} height={26} fill={s.color} fillOpacity={isHover ? 0.85 : 0.3} />
+              ))}
               <text x={padL + barW + 8} y={y + 22} fontSize="11" fontWeight="bold"
                 fill={TH.text} fontFamily="monospace">
                 {fmt ? fmt(r) : humanFmt(r.value)}{pct}
