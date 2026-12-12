@@ -151,6 +151,7 @@ const samples = [
  ['region','panel_cost_usd','usage_timeseries'],
  ['region','panel_thinking_output','thinking_output'],
  ['region','panel_cache_create','usage_timeseries'],
+ ['region','panel_context_impact_by_file','context_impact'],
 ];
 for (const [dimension, value, feature] of samples) {
  window.FEATURES = {};

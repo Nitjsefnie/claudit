@@ -93,6 +93,7 @@ REGIONS = FIXED_REGIONS + (
     "panel_cost_by_context_size",
     "panel_prompt_cache_ttl_split",
     "panel_context_growth_comparison",
+    "panel_context_impact_by_file",
 )
 
 #: When in the page's life a measurement was taken. One vocabulary for both

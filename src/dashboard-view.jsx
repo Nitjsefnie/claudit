@@ -387,6 +387,15 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
         </div>
       )}
 
+      {backendOn && !window.IS_GUEST && window.featureOn('context_impact') && (
+        <div className="dash-resp">
+          <window.ContextImpactPanel
+            project={activeProject}
+            range={activeRange}
+            nonce={dashNonce} />
+        </div>
+      )}
+
       {backendOn && window.featureOn('activity_heatmap') && (
         <div className="dash-heatmap">
           <window.ActivityHeatmapPanel
