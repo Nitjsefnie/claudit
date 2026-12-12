@@ -1,9 +1,9 @@
 name: test data explore
 
-# The daily explorer for the perturbed-data leg: the gate
-# leg runs three FIXED seeds so its verdict is deterministic, and the
-# fixed three sample one corner of the seed domain; this run draws
-# three wall-clock seeds a day and runs the same full suite per seed.
+# The daily explorer for the perturbed-data leg: the gate leg runs three
+# FIXED seeds so its verdict is deterministic; this run draws three
+# wall-clock seeds a day and runs the same full suite, late starts
+# included, per seed.
 # It is NOT a gate leg — ci-gate.yml is untouched — so a red explorer
 # means "look at this seed", never "block the push". New stamps follow
 # all real ones, so a window closed before the run answers as it did
@@ -33,10 +33,10 @@ jobs:
       seed-base: ${{ steps.draw.outputs.seed_base }}
     steps:
       - id: draw
-        # One wall-clock draw per run: the base every seed derives from.
-        # Each seed-index adds its own offset, so the four shards of one
-        # seed-index share an identical perturbation while the three seeds
-        # stay distinct — and a new run draws a fresh base off the clock.
+        # One wall-clock draw per run: each seed adds its seed-index, so the
+        # four shards of one seed-index share an identical perturbation.
+        # The indexes must stay consecutive: each remainder modulo 3 starts
+        # another third of the tests late.
         run: echo "seed_base=$(date +%s)" >> "$GITHUB_OUTPUT"
 
   perturbed-suite-explore:
