@@ -11,6 +11,7 @@ from collections.abc import Mapping
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -161,18 +162,19 @@ def test_fetch_step_tracks_only_nonempty_input_and_stops_on_refusal(tmp_path, na
     assert calls.read_text(encoding="utf-8").splitlines() == expected
 
 
-@pytest.mark.skipif(sys.platform != "linux", reason="the Ubuntu workflow test uses GNU timeout")
+@ubuntu_run_block
 def test_fetch_step_streams_stderr_before_a_stall_is_killed(tmp_path):
+    # The fetch stalls until its line is in the file, then kills the step's shell, its parent.
     shim = tmp_path / "python3"
-    shim.write_text('#!/bin/bash\nprintf "request stalled\\n" >&2\nexec sleep 10\n', encoding="utf-8")
+    shim.write_text('#!/bin/bash\nprintf "request stalled\\n" >&2\nuntil grep -qsx "request stalled" "$RUNNER_TEMP/refused.txt"; do kill -0 "$PPID" || exit; sleep 0.01; done\nkill "$PPID"\n', encoding="utf-8")
     shim.chmod(0o755)
     env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
            "CLAUDIT_VENDOR_NAMESPACE": "", "RUNNER_TEMP": str(tmp_path),
            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "GITHUB_OUTPUT": str(tmp_path / "output")}
     proc = subprocess.run(
-        ["timeout", "-k", "2", "3", "bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
-        env=env, capture_output=True, text=True, check=False, timeout=8)
-    assert proc.returncode == 124, proc.stderr
+        ["bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
+        env=env, capture_output=True, text=True, check=False, timeout=30)
+    assert proc.returncode == -signal.SIGTERM, proc.stderr
     assert (tmp_path / "refused.txt").read_text(encoding="utf-8") == "request stalled\n"
     assert proc.stderr == "request stalled\n"
 
