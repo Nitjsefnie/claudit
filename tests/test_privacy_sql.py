@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import csv
+import lzma
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -150,6 +152,19 @@ def test_the_cache_command_empties_the_cache_and_nothing_else(tmp_path):
                               env=env if value is None else {**env, "CLAUDIT_R2_BLOB_CACHE": value})
         assert (done.returncode != 0, entry.exists()) == (left, left), done.stderr
         assert all(path.exists() for path in others)
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("xz"), reason="needs a POSIX shell and xz")
+def test_the_bucket_search_reads_every_transcript_and_sidecar(tmp_path):
+    search, = re.findall(r"^(find \./mirror .*?)^```$", TEXT, re.M | re.S)
+    keys = [key + xz for key in ("p/s/s.jsonl", "p/s/subagents/agent-a.meta.json", "sessions/h/s/wire.jsonl",
+                                 "sessions/h/s/subagents/a/meta.json") for xz in ("", ".xz")]
+    for key in keys:
+        assert key_layout.classify(key) or key_layout.sidecar_stem(key)
+        (tmp_path / "mirror" / key).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "mirror" / key).write_bytes(lzma.compress(b"third.person") if key.endswith(".xz") else b"third.person")
+    found = subprocess.run(["bash", "-c", search], cwd=tmp_path, check=False, capture_output=True, text=True)
+    assert sorted(found.stdout.split()) == sorted(f"./mirror/{key}" for key in keys), found.stderr
 
 
 def test_lookups_return_the_subject_and_nobody_else(run):

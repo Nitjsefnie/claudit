@@ -556,14 +556,15 @@ WHERE c.path_key LIKE '%third.person%';
 ```
 
 No database holds the message text itself, so an exhaustive search
-mirrors the bucket and greps (subagent `meta.json` sidecars are
-plain JSON and can name a teammate, so they are searched too):
+mirrors the bucket and greps. A subagent's sidecar is plain JSON and can
+name a teammate, so it is searched too: `agent-<id>.meta.json` in the
+Claude layout, `meta.json` in the lane layout.
 
 ```bash
 aws s3 cp s3://<bucket>/ ./mirror/ --recursive    # or any S3 client
-find ./mirror -type f \( -name '*.jsonl' -o -name 'meta.json' \) \
+find ./mirror -type f \( -name '*.jsonl' -o -name '*meta.json' \) \
   -exec grep -l 'third.person' {} +
-find ./mirror -type f \( -name '*.jsonl.xz' -o -name 'meta.json.xz' \) \
+find ./mirror -type f \( -name '*.jsonl.xz' -o -name '*meta.json.xz' \) \
   -exec sh -c 'xz -dc "$1" | grep -q "third.person" && echo "$1"' _ {} \;
 ```
 
