@@ -53,7 +53,8 @@ def _gone(pid: int) -> bool:
 def test_a_child_that_keeps_writing_is_never_stopped(tmp_path):
     # Each 0.9 s gap stays under the 1.5 s window by more than a sample, and the four outlast it.
     proc, _, _ = _run(tmp_path, "1.5", "0.9", "0.9", "0.9", "0.9", code=CHILD.replace("time.sleep(10)", "sys.exit(7)"))
-    assert (proc.returncode, proc.stderr, (tmp_path / "watched/archives/partial/f").read_text("utf-8")) == (7, "", "x")
+    assert (proc.returncode, proc.stderr) == (7, ""), proc.stderr  # before the read: a child that never wrote has no file
+    assert (tmp_path / "watched/archives/partial/f").read_text("utf-8") == "x"
 
 
 @pytest.mark.parametrize("ignore", [False, True], ids=["obeys-term", "ignores-term"])
