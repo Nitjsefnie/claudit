@@ -20,45 +20,43 @@ function ContextImpactPanel({ project, range, nonce }) {
   }, [project, range, nonce]);
 
   const files = (body && body.rows) || [];
+  const shown = files.slice(0, expanded ? files.length : IMPACT_VISIBLE);
   const tokens = v => window.humanFmt(v);
-  const parts = r => [
-    ['read token-requests', tokens(r.read), IMPACT_READ],
-    ['instruction token-requests', tokens(r.instruction), IMPACT_INSTRUCTION],
-    ['total token-requests', tokens(r.value)],
-  ];
-  const bars = files.map(f => {
-    const row = {
-      label: body.project ? f.path : `${f.project_name}: ${f.path}`,
-      value: f.total_token_requests,
-      read: f.read_token_requests,
-      instruction: f.instruction_token_requests,
-      clipStart: true,
-    };
-    const [read, instruction, total] = parts(row);
-    row.tip = [
+  const count = v => Math.round(v).toLocaleString('en-US');
+  const percent = (part, whole) => `${(part / whole * 100).toFixed(1)}%`;
+  const rows = shown.map(f => ({
+    label: body.project ? f.path : `${f.project_name}: ${f.path}`,
+    value: f.total_token_requests,
+    clipStart: true,
+    color: f.total_token_requests > 0 ? undefined : 'var(--muted)',
+    segments: [
+      { value: f.read_token_requests, color: IMPACT_READ },
+      { value: f.instruction_token_requests, color: IMPACT_INSTRUCTION },
+    ].filter(s => s.value > 0),
+    tip: [
       ['project', f.project_name],
-      ['read calls', f.read_calls.toLocaleString('en-US')],
-      ['characters read', Math.round(f.read_chars).toLocaleString('en-US')],
-      read,
-      ['requests that loaded it', f.instruction_requests.toLocaleString('en-US')],
-      instruction, total,
-    ];
-    return row;
-  });
-  const cap = maxVisible => window.agentListCaps.capAgentRows(bars, maxVisible, body ? {
-    noun: 'files', count: body.n_files, sums: {
-      value: body.read_token_requests + body.instruction_token_requests,
-      read: body.read_token_requests,
-      instruction: body.instruction_token_requests,
-    },
-  } : {});
-  const collapsed = cap(IMPACT_VISIBLE);
-  const rows = (expanded ? cap(Infinity) : collapsed).rows.map(r => ({
-    ...r, tip: r.tip || parts(r), color: r.value > 0 ? undefined : 'var(--muted)',
-    segments: [{ value: r.read, color: IMPACT_READ }, { value: r.instruction, color: IMPACT_INSTRUCTION }]
-      .filter(s => s.value > 0),
+      ['read calls', count(f.read_calls)],
+      ['characters read', count(f.read_chars)],
+      ['read token-requests', tokens(f.read_token_requests), IMPACT_READ],
+      ['requests that loaded it', count(f.instruction_requests)],
+      ['instruction token-requests', tokens(f.instruction_token_requests), IMPACT_INSTRUCTION],
+      ['total token-requests', tokens(f.total_token_requests)],
+    ],
   }));
-  const share = v => (body.input_tokens > 0 ? v / body.input_tokens * 100 : 0).toFixed(1);
+
+  const facts = [];
+  if (files.length) {
+    const { n_files: n, input_tokens: input, read_token_requests: read, instruction_token_requests: instruction } = body;
+    const top = n > rows.length;
+    const every = n === 1 ? '1 file' : `all ${top ? '' : `${count(n)} `}files`;
+    if (top) {
+      facts.push(`top ${rows.length} of ${count(n)} files` + (read + instruction > 0
+        ? ` carry ${percent(rows.reduce((a, r) => a + r.value, 0), read + instruction)} of the impact` : ''));
+    }
+    if (input > 0) {
+      facts.push(`${every}: reads ${percent(read, input)}, instruction files ${percent(instruction, input)} of input`);
+    } else if (!top) facts.push(every);
+  }
 
   return (
     <div data-max-h={IMPACT_MAX_H} style={{
@@ -70,12 +68,13 @@ function ContextImpactPanel({ project, range, nonce }) {
         gap: 8, padding: '8px 14px 0',
         fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted)',
       }}>
-        <span style={{ flex: '1 1 260px', minWidth: 0 }}>
+        <div style={{ flex: '1 1 260px', minWidth: 0 }}>
+          {facts.length > 0 && <div style={{ color: 'var(--fg)', marginBottom: 2 }}>{facts.join(' · ')}</div>}
           token-requests = characters / 3.5 × requests carrying them, an estimate · range in whole days
           · images and PDFs excluded · no instruction rows from transcripts without an instructions attachment
           · a transcript begun before the range counts its instruction files, not its earlier reads
-        </span>
-        {collapsed.hiddenCount > 0 && (
+        </div>
+        {files.length > IMPACT_VISIBLE && (
           <button onClick={() => setExpanded(x => !x)} style={{
             background: 'var(--panel-2)', color: 'var(--fg)',
             border: '1px solid var(--border)', borderRadius: 4,
@@ -91,7 +90,7 @@ function ContextImpactPanel({ project, range, nonce }) {
           embedded
           title="Context Impact by File"
           rows={rows}
-          fmt={r => `${tokens(r.value)} (${share(r.value)}%)`} />
+          fmt={r => tokens(r.value) + (body.input_tokens > 0 ? ` (${percent(r.value, body.input_tokens)})` : '')} />
         {body && !files.length && (
           <div style={{ padding: 16, color: 'var(--muted)', fontFamily: 'var(--mono)', fontSize: 12 }}>
             no reads or instruction files in this range
