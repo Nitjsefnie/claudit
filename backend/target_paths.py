@@ -1,8 +1,8 @@
 """Lexical target paths in the transcript's namespace, never the host's.
 
 Drive-absolute and backslash UNC paths are Windows paths. Slash-rooted paths
-remain POSIX (including Git-Bash /c and ambiguous // spellings). Device paths
-remain verbatim; no mount, symlink, filesystem case or short-name lookup occurs.
+are POSIX (Git-Bash /c and ambiguous // too). Device paths stay verbatim; no
+mount, symlink, filesystem case or short-name lookup occurs.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def _verbatim(path: str) -> bool:
 
 
 def windows_absolute(path: str | None) -> bool:
-    """Only explicit Windows drive roots, UNC shares and device namespaces."""
+    """Explicit drive roots, UNC shares and device namespaces only."""
     if not path:
         return False
     if _drive_absolute(path) or _verbatim(path):
@@ -55,7 +55,7 @@ def resolve_target(path: str, base: str | None = "") -> str | None:
 
 
 def target_key(path: str) -> str:
-    """Windows-only equivalence for matching; callers keep their raw arrays."""
+    """Windows-only equivalence; callers keep their raw arrays."""
     if path.startswith("/") or not windows_absolute(path) or _verbatim(path):
         return path
     normalized = ntpath.normpath(path)
@@ -64,8 +64,25 @@ def target_key(path: str) -> str:
     return normalized
 
 
+def relative_key(path: str, start: str | None) -> str:
+    """target_key, or the part below the start directory (itself `.`)."""
+    key = target_key(path)
+    if not start:
+        return key
+    if path.startswith("/") and start.startswith("/"):
+        target, root, sep = posixpath.normpath(path), posixpath.normpath(start), "/"
+    elif windows_absolute(path) and windows_absolute(start):
+        target, root, sep = key, target_key(start), "\\"
+    else:
+        return key
+    root = root if root.endswith(sep) else root + sep
+    if root in (target, target + sep):
+        return "."
+    return target[len(root):] if target.startswith(root) else key
+
+
 def directory_spelling(path: str, base: str | None = "") -> bool:
-    """Directory evidence in the text, without probing the destination."""
+    """Directory evidence in the text alone."""
     if _windows_flavor(path, base):
         return (path.endswith(("/", "\\")) or ntpath.basename(path) in (".", "..")
                 or (windows_absolute(path) and not ntpath.splitdrive(path)[1]))
