@@ -57,6 +57,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '');
     return window.dashboardFetch.loadPanel(shown, `/api/tool-error-rate?range=${range || 'all'}${q}`, b => {
+      setTip(null);
       setData(b.buckets || []);
       if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
     });

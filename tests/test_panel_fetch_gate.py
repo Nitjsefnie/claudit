@@ -103,24 +103,38 @@ def _panel_src(rel: str) -> str:
 
 def test_the_cost_by_context_panels_share_one_request_and_the_heatmap_defaults_a_cleared_answer():
     assert re.search(r"loadPanel\(shown, `/api/cost-by-context.*?\}, window\.costByContext\.fetch\);", _panel_src("src/dashboard-charts-extra.jsx"), re.S)
-    assert "b => setCells(b.cells || [])" in _panel_src("src/activity-heatmap-panel.jsx")
+    assert "setCells(b.cells || [])" in _panel_src("src/activity-heatmap-panel.jsx")
 
 
 def test_a_panel_without_an_answer_does_not_claim_an_empty_range():
     """A failed or first request leaves `shown.current` null: the empty-range text and the zero total are for an answer."""
-    extra = _panel_src("src/dashboard-charts-extra.jsx")
-    for rel, phrases in {"src/dashboard-charts-extra.jsx": ["no sessions in range", "no tool data in range"],
-                         "src/reply-latency-panel.jsx": ["no reply-latency data in range"],
-                         "src/tool-error-panel.jsx": ["no tool calls in range"]}.items():
-        src = _panel_src(rel)
-        for phrase in phrases:
-            assert re.search(rf"shown\.current\s*\?\s*'{phrase}'\s*:\s*'no data loaded'", src), (rel, phrase)
-    assert re.search(r"shown\.current\s*\?\s*`Total: \$\{[^`]*`\s*:\s*'Total: \u2014'", extra)
+    extra = "src/dashboard-charts-extra.jsx"
+    for rel, phrase in [(extra, "no sessions in range"), (extra, "no tool data in range"), ("src/reply-latency-panel.jsx", "no reply-latency data in range"),
+                        ("src/tool-error-panel.jsx", "no tool calls in range")]:
+        assert re.search(rf"(?<![!\w.])shown\.current\s*\?\s*'{phrase}'\s*:\s*'no data loaded'", _panel_src(rel)), (rel, phrase)
+    assert re.search(r"(?<![!\w.])shown\.current\s*\?\s*`Total: \$\{[^`]*`\s*:\s*'Total: \u2014'", _panel_src(extra))
+
+
+def test_a_tooltip_neither_outlives_its_answer_nor_describes_a_panel_without_one():
+    sites = _api_sites()
+    for site in GATED - {("src/context-impact-panel.jsx", "/api/context-impact"), ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"),
+                         ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces")}:
+        src, at = sites[site][0]
+        open_paren = GATE.search(src[:at]).start(1)
+        assert "setTip(null)" in src[open_paren:_closing_paren(src, open_paren)], site
+    for rel in ["src/activity-heatmap-panel.jsx", "src/dashboard-charts-extra.jsx"]:
+        assert re.search(r"\{tip && shown\.current && <window\.DashTooltip", _panel_src(rel)), rel
+    comparison = _panel_src("src/context-growth-comparison.jsx")
+    assert re.search(r"useEffect\(\(\) => \{\s*setTip\(null\);\s*\}, \[byModel\]\);", comparison) and "{tip && answered && <window.DashTooltip" in comparison
+    assert "answered={!!shown.current}" in _panel_src("src/dashboard-charts-extra.jsx")
 
 
 def test_every_cache_page_request_returns_the_loaders_guard_from_its_effect():
     sites = _api_sites()
     for site in SECTIONS:
+        assert len(sites[site]) == 1, site
         src, at = sites[site][0]
         gate = SECTION.search(src[:at])
         assert gate and src[_closing_paren(src, gate.start(1)) + 1:].lstrip().startswith(";"), site
+    for rel, n in [("src/views/cache-view.jsx", 1), ("src/views/context-growth-view-v2.jsx", 2)]:
+        assert all(_panel_src(rel).count(effect) == n for effect in ["setData(null);", "setErr(null);", "e => setErr(e.message)"]), rel

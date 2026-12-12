@@ -257,7 +257,7 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
 
       {/* Comparison overlay — driven by checked models */}
       <div style={{ order: 2 }}>
-        <window.ComparisonRow models={cmpModels} byModel={byModel} w={cmpW} h={cmpH}
+        <window.ComparisonRow models={cmpModels} byModel={byModel} w={cmpW} h={cmpH} answered={!!shown.current}
           showSessions={showSessions} />
       </div>
 
@@ -396,6 +396,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
     return window.dashboardFetch.loadPanel(shown, `/api/tool-usage?range=${range || 'all'}${q}`, b => {
+      setTip(null);
       setData(b.buckets || []);
       if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
     });
@@ -873,6 +874,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
     return window.dashboardFetch.loadPanel(shown, `/api/cost-by-context?range=${range || 'all'}${q}`, b => {
+      setTip(null);
       setData(b.buckets || []);
       setMeta({
         bucket_width: b.bucket_width || 50000,
@@ -1121,7 +1123,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
 
-      {tip && <window.DashTooltip tip={tip} />}
+      {tip && shown.current && <window.DashTooltip tip={tip} />}
     </div>
   );
 }

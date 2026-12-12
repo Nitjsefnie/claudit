@@ -65,7 +65,7 @@ function WebMetricsPanel({ range, nonce }) {
     // carries no project: the client is a page, not a session on a project.
     // A parameter the server drops is worse than no parameter, since the
     // URL claims a narrowing the answer does not have.
-    return window.dashboardFetch.loadPanel(shown, `/api/web-metrics?range=${range || 'all'}`, setBody);
+    return window.dashboardFetch.loadPanel(shown, `/api/web-metrics?range=${range || 'all'}`, b => { setTip(null); setBody(b); });
   }, [range, nonce]);
 
   const series = (body && body.series) || [];

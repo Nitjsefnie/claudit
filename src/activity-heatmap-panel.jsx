@@ -30,7 +30,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
-    return window.dashboardFetch.loadPanel(shown, `/api/activity-heatmap?range=${range || 'all'}${q}`, b => setCells(b.cells || []));
+    return window.dashboardFetch.loadPanel(shown, `/api/activity-heatmap?range=${range || 'all'}${q}`, b => { setTip(null); setCells(b.cells || []); });
   }, [project, range, activeModel, nonce]);
 
   const modelOpts = React.useMemo(() => {
@@ -343,7 +343,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
         <span style={{ marginLeft: 'auto' }}>intensity ∝ √(value / max) · Σ margins scaled independently</span>
       </div>
 
-      {tip && <window.DashTooltip tip={tip} />}
+      {tip && shown.current && <window.DashTooltip tip={tip} />}
     </div>
   );
 }

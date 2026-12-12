@@ -38,10 +38,7 @@ def test_gzip_middleware_uses_level_six():
 
 def _node(body: str):
     script = f"""
-      global.window = {{}};
-      require({str(ROOT / "src" / "dashboard-fetch.js")!r});
-      require({str(CBC_JS)!r});
-      {body}
+      global.window = {{}}; require({str(ROOT / "src" / "dashboard-fetch.js")!r}); require({str(CBC_JS)!r}); {body}
     """
     proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
@@ -51,8 +48,7 @@ def _node(body: str):
 # A fetch fake that records every call and resolves to {url}. node ships a
 # real global fetch, so plain assignment does not take -- defineProperty.
 _FETCH_FAKE = """
-  const calls = [];
-  Object.defineProperty(globalThis, 'fetch', { value: (url, init) => { calls.push({ url, creds: init && init.credentials });
+  const calls = []; Object.defineProperty(globalThis, 'fetch', { value: (url, init) => { calls.push({ url, creds: init && init.credentials });
       return Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify({ url })), }); }, writable: true, configurable: true, enumerable: true, });
 """
 
@@ -62,9 +58,7 @@ def test_cost_by_context_shares_one_in_flight_request():
     """Two concurrent calls for one URL issue ONE fetch and resolve to the
     same promise; a different URL issues its own."""
     out = _node(_FETCH_FAKE + """
-      (async () => { const p1 = window.costByContext.fetch('/a');
-        const p2 = window.costByContext.fetch('/a');
-        const p3 = window.costByContext.fetch('/b');
+      (async () => { const p1 = window.costByContext.fetch('/a'); const p2 = window.costByContext.fetch('/a'); const p3 = window.costByContext.fetch('/b');
         const [r1, r2, r3] = await Promise.all([p1, p2, p3]);
         console.log(JSON.stringify({ calls: calls.map(c => c.url), creds: calls.map(c => c.creds), same: p1 === p2, different: p1 === p3, r1, r2, r3, })); })();
     """)
@@ -80,13 +74,9 @@ def test_cost_by_context_refetches_after_settle():
     """The map entry is dropped once the promise settles, so a later call
     re-requests rather than reading the stale body."""
     out = _node(_FETCH_FAKE + """
-      (async () => { const p1 = window.costByContext.fetch('/a');
-        await p1;
+      (async () => { const p1 = window.costByContext.fetch('/a'); await p1;
         // let the settle-time map delete run
-        await Promise.resolve();
-        const p2 = window.costByContext.fetch('/a');
-        await p2;
-        console.log(JSON.stringify({ calls: calls.length, reused: p1 === p2, })); })();
+        await Promise.resolve(); const p2 = window.costByContext.fetch('/a'); await p2; console.log(JSON.stringify({ calls: calls.length, reused: p1 === p2, })); })();
     """)
     assert out["calls"] == 2, "a settled URL was not re-requested"
     assert out["reused"] is False
@@ -95,11 +85,10 @@ def test_cost_by_context_refetches_after_settle():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_cost_by_context_rejects_a_non_2xx_answer_and_does_not_keep_it():
     out = _node("""
-      let n = 0;
-      Object.defineProperty(globalThis, 'fetch', { configurable: true, value: () => Promise.resolve(++n === 1
+      let n = 0; Object.defineProperty(globalThis, 'fetch', { configurable: true, value: () => Promise.resolve(++n === 1
         ? { ok: false, status: 503, json: () => Promise.resolve({ detail: 'down' }) }
-        : { ok: true, text: () => Promise.resolve('{"n":2}') }) });
-      (async () => { const first = await window.costByContext.fetch('/a').then(() => 'resolved', e => e.message);
+        : { ok: true, text: () => Promise.resolve('{"n":2}') }) }); (async () => { const first = await window.costByContext.fetch('/a').then(() => 'resolved', e => e.message);
         console.log(JSON.stringify({ first, second: await window.costByContext.fetch('/a') })); })();
     """)
     assert out == {"first": "HTTP 503: down", "second": {"n": 2}}
+

@@ -25,6 +25,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
     return window.dashboardFetch.loadPanel(shown, `/api/reply-latency?range=${range || 'all'}${q}`, b => {
+      setTip(null);
       setBands(b.bands || []);
       setOutliers(b.outliers || []);
       if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
