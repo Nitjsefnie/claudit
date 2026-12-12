@@ -371,9 +371,9 @@ WHERE start_cwd LIKE '%third.person%'
    OR EXISTS (SELECT 1 FROM unnest(instruction_paths) AS i(p)
               WHERE p LIKE '%third.person%');
 
--- A rollup row names its project and day, not a transcript: the
--- transcripts behind it are among the read_targets and
--- instruction_paths hits above.
+-- A rollup row names its project and day, not a transcript. The
+-- transcripts behind it hold the path in tool_uses.read_targets or
+-- files.instruction_paths.
 SELECT p.project_id, c.day, c.path_key
 FROM context_impact_rollup AS c JOIN projects AS p USING (proj_id)
 WHERE c.path_key LIKE '%third.person%';

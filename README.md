@@ -149,7 +149,7 @@ File — originate here.
   data refetch — no page reload.
 - **Auth**: user-id + password against an external auth DB's
   `users.config` PBKDF2 hashes, OR a guest mode (read-only, no project
-  filtering, no per-session detail).
+  filtering, no per-session detail, no Context Impact by File panel).
 
 ## Architecture
 
@@ -535,11 +535,12 @@ count still costs longer). The login rate limiter counts 5 failures
 per IP+user pair and 20 per IP, per 5-minute window.
 Sessions are HMAC-signed cookies with a 7-day TTL. A **Continue as
 guest** button mints a read-only guest session (no project filter, no
-per-session transcript access; cookie invalidates on every server
-restart). Guest login is enabled by default; `CLAUDIT_GUEST_LOGIN=0` turns it
-off: the button and "or" divider disappear, `/login/guest` returns 404,
-and existing guest cookies are refused. Exporting or erasing one person's
-data is an operator procedure, documented in [`PRIVACY.md`](PRIVACY.md).
+per-session transcript access, no Context Impact by File panel; cookie
+invalidates on every server restart). Guest login is enabled by default;
+`CLAUDIT_GUEST_LOGIN=0` turns it off: the button and "or" divider
+disappear, `/login/guest` returns 404, and existing guest cookies are
+refused. Exporting or erasing one person's data is an operator procedure,
+documented in [`PRIVACY.md`](PRIVACY.md).
 
 ## Layout
 

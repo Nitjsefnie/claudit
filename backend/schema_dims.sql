@@ -10,7 +10,7 @@
 -- and the dimension lookups migrate in place.
 --
 -- Storage widths: dimension ids and every FK column referencing one are
--- SMALLINT (wider ids would outweigh the short text they replace), the
+-- SMALLINT (a BIGINT id can be wider than the short text it replaces), the
 -- identity surrogates file_id/proj_id/ses_id are INTEGER (2.1B ceiling), and
 -- records/tool_uses DECLARE widest-first (8-byte, then 4-byte, then 2-byte,
 -- then variable, booleans last), so padding cannot eat the saving.
