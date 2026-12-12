@@ -637,7 +637,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
-      {hover != null && <Tooltip tip={rowTip(shown[hover])} />}
+      {shown[hover] && <Tooltip tip={rowTip(shown[hover])} />}
     </div>
   );
 }
@@ -827,7 +827,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
-      {hover != null && <Tooltip tip={rowTip(rows[hover])} />}
+      {rows[hover] && <Tooltip tip={rowTip(rows[hover])} />}
     </div>
   );
 }
