@@ -152,9 +152,10 @@ The arrays are NULL in a transcript without such an attachment, and lane
 formats store NULL in all five columns.
 
 `CLAUDIT_COLLECT_CONTEXT_INTAKE` OFF skips target scans, result sizing,
-reread resolution and the `files` scans, stores all ten columns as NULL and
-empties `context_impact_rollup`. Line churn and the full failed-result text
-needed for heredoc survival are retained.
+reread resolution and the scans for the start directory and the instruction
+files, stores all ten columns as NULL and empties `context_impact_rollup`.
+Line churn and the full failed-result text needed for heredoc survival are
+retained.
 
 Targets come from tool arguments for `Read`/`Edit`/`Write` and from
 Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
@@ -183,24 +184,33 @@ Its terms:
   `result_chars > 0` that did not fail, slices included. Its characters are
   split evenly across all its targets. Its **carried count** is the number of
   requests after its line and before the next compaction, in the same
-  transcript.
+  transcript. Only Claude Code transcripts have reads: the lane formats
+  (Codex, Kimi) store no `result_chars`, though the input the panel's shares
+  divide by includes theirs.
 - **Instruction coverage**: an entry of the `files` arrays costs its length
   once per request from its attachment's line until the entry ends.
-- **Path key** (`target_paths.relative_key`): the path below `start_cwd`, so
-  one file read through several worktrees of a project is one row, and `.`
-  for that directory itself; any other path as recorded, except that a
-  Windows path is normalised (`target_paths.target_key`).
+- **Path key** (`target_paths.relative_key`): the path below `start_cwd`,
+  `.` for that directory itself. Any other path is as recorded, except that a
+  Windows path is normalised unless it is a `\\?\` or `\\.\` device path
+  (`target_paths.target_key`). One file read through several worktrees is one
+  row only where each transcript started at its worktree's root and
+  `project_aliases` folds the worktrees into one project; read from a
+  transcript started anywhere else, it keeps a row of its own.
 
 A read counts on its own day, an instruction file on each request's day. The
 rollup stores characters times requests; the endpoint divides them by its
 `CHARS_PER_TOKEN` (3.5) into token-requests.
 
 The per-call columns themselves are for psql, like `error_text`. **Do not
-chart them raw**: their total sits in a few image-heavy sessions, because a
-result counts an image's base64, and `read_targets` is unbounded. The rollup
-answers both: it leaves out targets with an image or PDF extension, and its
-grain (day, project, path key) bounds the rows to the distinct paths read or
-loaded per project-day. Query the raw columns:
+chart them raw**, for two separate reasons:
+
+- `result_chars` counts an image's base64, so its total sits in a few
+  image-heavy sessions and a chart would show an outlier as a trend. The
+  rollup leaves out targets with an image or PDF extension.
+- `read_targets` is unbounded. The rollup's grain (day, project, path key)
+  bounds its rows to the distinct paths read or loaded per project-day.
+
+Query the raw columns:
 
     SELECT sum(result_chars) FROM tool_uses WHERE is_reread;
 

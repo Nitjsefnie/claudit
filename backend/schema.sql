@@ -464,7 +464,7 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
 -- and is 92% of all duplicated read bytes over the live corpus, so a
 -- text-only measure would report the cheapest half and call it a total.
 -- Recorded for errored calls too — a failure occupies the window
--- exactly as a success does.
+-- as a success does.
 --
 -- `read_targets` / `write_targets` are ARRAYS because one call can name
 -- several files (`cat a b`, `diff a b`), and `read_kind` is 'whole' or
@@ -480,9 +480,9 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
 -- (backend/bash_reads.py) — under bypass permissions Bash is ~79% of the
 -- read surface, so an argument-only reader would see almost none of it.
 --
--- context_impact_rollup sums reads per project-day and file: that grain
--- bounds read_targets. Images stay out: base64 length is not tokens.
--- The raw columns are for psql.
+-- context_impact_rollup sums reads and instruction loads per project-day
+-- and file, which bounds read_targets. Images stay out: base64 is not
+-- tokens. The raw columns are for psql.
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS result_chars BIGINT;
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS read_kind TEXT;
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS read_targets TEXT[];
