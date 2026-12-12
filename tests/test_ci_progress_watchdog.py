@@ -28,13 +28,14 @@ subprocess.run([sys.executable, "-c", code])
 
 @contextlib.contextmanager
 def _watchdog(stall: str, grace: str, code: str, *args: str, watch: str = os.devnull):
-    """The script over a real child. Closing the pipe its processes read ends any that a failure left."""
+    """The script over a real child. A failure kills it, and closing the pipe its processes read ends them."""
     held, lifeline = os.pipe()
     with subprocess.Popen([WATCHDOG, "--stall", stall, "--sample", "0.1", "--grace", grace, "--watch", watch, "--", sys.executable,
                            "-c", code, *args], stdin=held, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
         try:
             yield proc
         finally:
+            proc.kill()
             os.close(lifeline)
             os.close(held)
 
