@@ -79,7 +79,7 @@ from backend.project_aliases import rekey_folded_projects
 # These imports preserve the existing `backend.ingest` call surface.
 from backend.ingest_warm import WARM_RANGES, warm_common  # noqa: F401  (re-export)  # pylint: disable=unused-import
 from backend.ingest_progress import _set_progress, progress_snapshot  # noqa: F401  (re-export)  # pylint: disable=unused-import
-# Re-export orphan sweeps: callers and tests patch them on this module.
+# Orphan sweeps: callers resolve and tests patch them on this module.
 from backend.ingest_orphans import (  # noqa: F401  (re-export)
     _delete_orphan_projects, _delete_orphans,
 )

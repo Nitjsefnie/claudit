@@ -5,15 +5,15 @@
 -- (backend/schema_files.py), after every earlier file's ALTERs have landed
 -- on the OLD text shape (SV-SCHEMA-AUTOAPPLY). schema_widths.sql, the file
 -- immediately before this one, drops each of `records`, `tool_uses` and the
--- rollups that does not carry the canonical signature, so this file finds
+-- rollups it lists that lacks the canonical signature, so this file finds
 -- them absent or canonical and never drops; `projects`/`files`/`sessions`
 -- and the dimension lookups migrate in place.
 --
 -- Storage widths: dimension ids and every FK column referencing one are
--- SMALLINT, the identity surrogates file_id/proj_id/ses_id are INTEGER
--- (2.1B ceiling), and records/tool_uses DECLARE widest-first (8-byte, then
--- 4-byte, then 2-byte, then variable, booleans last), so alignment padding
--- cannot eat the saving.
+-- SMALLINT (wider ids would outweigh the short text they replace), the
+-- identity surrogates file_id/proj_id/ses_id are INTEGER (2.1B ceiling), and
+-- records/tool_uses DECLARE widest-first (8-byte, then 4-byte, then 2-byte,
+-- then variable, booleans last), so padding cannot eat the saving.
 --
 -- `files.file_key` stays the stored identity (SV-FILES-RECORDS): UNIQUE
 -- TEXT, children referencing it by integer `file_id`. The canonical
