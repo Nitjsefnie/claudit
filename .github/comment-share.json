@@ -32,8 +32,8 @@
     4842
   ],
   ".github/workflows/ci-gate.yml": [
-    6122,
-    12371
+    6113,
+    13554
   ],
   ".github/workflows/codeql.yml": [
     2330,
@@ -48,8 +48,8 @@
     1607
   ],
   ".github/workflows/lint.yml": [
-    1081,
-    2352
+    1079,
+    2499
   ],
   ".github/workflows/panel-layout.yml": [
     1579,
@@ -84,12 +84,12 @@
     2133
   ],
   ".github/workflows/test-data-explore.yml": [
-    1508,
-    4048
+    1445,
+    3921
   ],
   ".github/workflows/test-data.yml": [
-    1856,
-    4851
+    1854,
+    5190
   ],
   ".github/workflows/types.yml": [
     989,
@@ -624,8 +624,8 @@
     15047
   ],
   "scripts/ci/perturbed_leg_bench.py": [
-    2866,
-    11571
+    2865,
+    12174
   ],
   "scripts/ci/refresh_alternation.py": [
     1009,
@@ -1036,12 +1036,12 @@
     10025
   ],
   "tests/test_cache.py": [
-    6606,
-    16490
+    6448,
+    16333
   ],
   "tests/test_cache_outcomes.py": [
-    2911,
-    10919
+    2905,
+    10911
   ],
   "tests/test_cache_write_split.py": [
     1480,
@@ -1152,16 +1152,16 @@
     5051
   ],
   "tests/test_events.py": [
-    4509,
-    19626
+    4502,
+    19617
   ],
   "tests/test_export_launch.py": [
     205,
     801
   ],
   "tests/test_export_shutdown.py": [
-    3096,
-    12067
+    2947,
+    11657
   ],
   "tests/test_heatmap_layout_wiring.py": [
     1077,
@@ -1192,12 +1192,12 @@
     9540
   ],
   "tests/test_ingest_fetch.py": [
-    4712,
-    19035
+    4707,
+    19060
   ],
   "tests/test_ingest_lock.py": [
-    8032,
-    21705
+    6918,
+    19083
   ],
   "tests/test_ingest_markers.py": [
     2284,
@@ -1504,8 +1504,8 @@
     2500
   ],
   "tests/test_schema_autoapply.py": [
-    2890,
-    11079
+    2886,
+    11071
   ],
   "tests/test_security_headers.py": [
     2338,
@@ -1524,8 +1524,8 @@
     2401
   ],
   "tests/test_shutdown_budget.py": [
-    5889,
-    15335
+    5381,
+    14790
   ],
   "tests/test_signin_perf_marker.py": [
     1986,
