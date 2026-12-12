@@ -91,3 +91,24 @@ def test_every_panel_request_goes_through_loadPanel_with_its_own_ref_and_cancels
     assert all(len(sites[site]) == 1 for site in GATED), sites.keys()
     bad = sorted(site for site in GATED if not _gate_ok(*sites[site][0]))
     assert not bad, f"not returned from the effect as loadPanel(shown, url, ...) with its own ref: {bad}"
+
+
+def _panel_src(rel: str) -> str:
+    return _strip_comments((ROOT / rel).read_text(encoding="utf-8"))
+
+
+def test_the_cost_by_context_panels_share_one_request_and_the_heatmap_defaults_a_cleared_answer():
+    assert re.search(r"loadPanel\(shown, `/api/cost-by-context.*?\}, window\.costByContext\.fetch\);", _panel_src("src/dashboard-charts-extra.jsx"), re.S)
+    assert "b => setCells(b.cells || [])" in _panel_src("src/activity-heatmap-panel.jsx")
+
+
+def test_a_panel_without_an_answer_does_not_claim_an_empty_range():
+    """A failed or first request leaves `shown.current` null: the empty-range text and the zero total are for an answer."""
+    extra = _panel_src("src/dashboard-charts-extra.jsx")
+    for rel, phrases in {"src/dashboard-charts-extra.jsx": ["no sessions in range", "no tool data in range"],
+                         "src/reply-latency-panel.jsx": ["no reply-latency data in range"],
+                         "src/tool-error-panel.jsx": ["no tool calls in range"]}.items():
+        src = _panel_src(rel)
+        for phrase in phrases:
+            assert re.search(rf"shown\.current\s*\?\s*'{phrase}'\s*:\s*'no data loaded'", src), (rel, phrase)
+    assert re.search(r"shown\.current\s*\?\s*`Total: \$\{[^`]*`\s*:\s*'Total: \u2014'", extra)

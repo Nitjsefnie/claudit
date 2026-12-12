@@ -716,9 +716,12 @@ src/              — served at /src/* (in-browser Babel)
                     (SV-CANONICAL-FLAG): an original beats a replayed
                     copy, an attributed copy an unattributed one
   dashboard-binning.js — bin width, never finer than the server bucket
-  dashboard-fetch.js — the Overview's /api/dashboard request state:
-                    loading / empty / error outcomes (plain JS, so node
-                    can execute it)
+  dashboard-fetch.js — the Overview's /api/dashboard request state
+                    (loading / empty / error outcomes) and the loader
+                    behind every panel's request: it waits for the
+                    dashboard request and ignores the answer or failure of
+                    a superseded selection (plain JS, so node can execute
+                    it)
   dashboard-summary.jsx — the Overview's status block
   dashboard-charts.jsx — core SVG panels
   dashboard-charts-extra.jsx — context growth, cache TTL panels
