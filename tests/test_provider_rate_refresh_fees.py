@@ -14,11 +14,8 @@ from decimal import Decimal
 import pytest
 
 from backend.pricing_load import _history
-from tests.refresh_fixture_builders import (
-    RATES_A, RATES_B, _endpoint, _per_token,
-)
-from tests.test_provider_rate_refresh import (
-    GLM, NOW, RATE_FIELDS, Run, refresh, refresh_prices)
+from tests.refresh_fixture_builders import (RATES_A, RATES_B, _endpoint, _per_token)
+from tests.test_provider_rate_refresh import (GLM, NOW, RATE_FIELDS, Run, refresh, refresh_prices)
 from tests.test_refresh_pricelog import _series
 from tests.test_provider_rate_refresh_pins import _novita_region_twin
 
@@ -56,26 +53,22 @@ def test_bad_listed_context_refuses_only_its_host(tmp_path, capsys, bad):
 
 
 def test_log_context_comes_from_listing_at_detection_and_carries_forward():
-    hosts = {'SearchHost': [{'from': None, **RATES_A,
-                             'note': 'kept', 'context_length': 131072}]}
-    listing = refresh.Listing('fixture', {'context_length': 786432}, RATES_B,
-                              None, Decimal(0))
+    hosts = {'SearchHost': [{'from': None, **RATES_A, 'note': 'kept', 'context_length': 131072}]}
+    listing = refresh.Listing('fixture', {'context_length': 786432}, RATES_B, None, Decimal(0))
     log_stamp = '2030-12-30T00:00:00Z'
     move = refresh._append_logged(  # pylint: disable=protected-access
         'acme/context', hosts, 'SearchHost', listing,
         [{'from': log_stamp, **RATES_B}], NOW)
     assert move is not None
     assert hosts['SearchHost'][-2]['context_length'] == 131072
-    assert hosts['SearchHost'][-1] == {
-        **hosts['SearchHost'][-2], 'from': STAMP, 'context_length': 786432}
+    assert hosts['SearchHost'][-1] == {**hosts['SearchHost'][-2], 'from': STAMP, 'context_length': 786432}
     assert 'context_length' in _render_move(move)
 
 
 # The synthetic Claude fixture has distinct cache-write tiers.
 CLAUDE = "claude-opus-5-5"
 CLAUDE_HOST = "Claude Platform on AWS"
-CLAUDE_RATES = {"fresh": 4.0, "create_5m": 5.0, "create_1h": 8.0,
-                "read": 0.2, "output": 20.0}
+CLAUDE_RATES = {"fresh": 4.0, "create_5m": 5.0, "create_1h": 8.0, "read": 0.2, "output": 20.0}
 
 
 def _rates(run: Run, model: str, host: str) -> dict:
@@ -92,8 +85,7 @@ def _move(run: Run, model: str, host: str) -> dict:
     return {field: moved[field] for field in RATE_FIELDS}
 
 
-def _search_rate(run: Run, model: str, host: str,
-                 value: str = WEB_SEARCH) -> None:
+def _search_rate(run: Run, model: str, host: str, value: str = WEB_SEARCH) -> None:
     run.endpoint(model, host)["pricing"]["web_search"] = value
 
 
@@ -134,10 +126,7 @@ def test_absent_search_price_defaults_to_zero():
 
 
 def test_numeric_search_price_is_usd_per_search():
-    rates = refresh_prices.rates_of({
-        "prompt": "0.000004", "completion": "0.00002",
-        "web_search": 0.0137,
-    }, "host")
+    rates = refresh_prices.rates_of({"prompt": "0.000004", "completion": "0.00002", "web_search": 0.0137}, "host")
     assert rates["web_search"] == 0.0137
 
 
@@ -163,8 +152,7 @@ def test_a_search_rate_that_is_not_a_number_refuses_its_host(tmp_path, capsys):
     assert run.doc()["providers"][GLM]["OpenInference"] == before
 
 
-def test_search_move_keeps_logged_token_history_and_samples_only_search(
-        tmp_path, capsys):
+def test_search_move_keeps_logged_token_history_and_samples_only_search(tmp_path, capsys):
     run = Run(tmp_path)
     old_search_rate = "0.002"
 
@@ -200,12 +188,10 @@ def test_search_move_keeps_logged_token_history_and_samples_only_search(
     assert logged["web_search"] == float(old_search_rate)
     assert sampled_search["from"] == STAMP
     assert sampled_search["web_search"] == 0.0137
-    assert {field: sampled_search[field] for field in RATE_FIELDS} == {
-        field: logged[field] for field in RATE_FIELDS}
+    assert {field: sampled_search[field] for field in RATE_FIELDS} == {field: logged[field] for field in RATE_FIELDS}
 
 
-def test_search_only_move_on_log_backed_host_appends_unchanged_token_rates(
-        tmp_path, capsys):
+def test_search_only_move_on_log_backed_host_appends_unchanged_token_rates(tmp_path, capsys):
     run = Run(tmp_path)
     old_search_rate = 0.002
 
@@ -262,9 +248,7 @@ def test_simultaneous_token_and_search_move_keeps_loadable_history():
     """A token point at detection and the sampled search change share one
     dated entry so pricing_load's strict timestamp order remains valid."""
     token_rates = {**RATES_B, "output": 12.0}
-    hosts = {"SearchHost": [{
-        "from": None, **RATES_B, "web_search": 0.002,
-    }]}
+    hosts = {"SearchHost": [{"from": None, **RATES_B, "web_search": 0.002}]}
 
     _append_search(hosts, token_rates, [{"from": STAMP, **token_rates}])
 
@@ -277,9 +261,7 @@ def test_simultaneous_token_and_search_move_keeps_loadable_history():
 
 
 def test_oscillating_states_keep_separate_search_detection_timestamp():
-    hosts = {"SearchHost": [{
-        "from": None, **RATES_A, "web_search": 0.002,
-    }]}
+    hosts = {"SearchHost": [{"from": None, **RATES_A, "web_search": 0.002}]}
     states = [RATES_B, RATES_A, RATES_B, RATES_A]
     entries = [
         {"from": _days_before_detection(days), **rates}
@@ -322,10 +304,8 @@ def test_search_only_epoch_preserves_the_token_step():
 
     searched_history = with_search["SearchHost"]
     plain_history = without_search["SearchHost"]
-    searched_rates, *_ = _history(
-        searched_history, "acme/search-9 via SearchHost", may_begin=True)
-    plain_rates, *_ = _history(
-        plain_history, "acme/search-9 via SearchHost", may_begin=True)
+    searched_rates, *_ = _history(searched_history, "acme/search-9 via SearchHost", may_begin=True)
+    plain_rates, *_ = _history(plain_history, "acme/search-9 via SearchHost", may_begin=True)
     assert not any("band" in entry for entry in searched_history)
     assert not any("band" in entry for entry in plain_history)
     assert searched_rates["output"] == plain_rates["output"] == 5.0
@@ -349,8 +329,7 @@ def test_token_change_after_search_only_epoch_appends():
     move = _append_search(hosts, token_c, entries)
 
     history = hosts["SearchHost"]
-    rates, *_ = _history(history, "acme/search-9 via SearchHost",
-                         may_begin=True)
+    rates, *_ = _history(history, "acme/search-9 via SearchHost", may_begin=True)
     assert move is not None and move.source == "log"
     assert "band" not in history[-1]
     assert rates["output"] == 6.0
@@ -361,9 +340,7 @@ def test_token_change_after_search_only_epoch_appends():
 def test_mixed_log_search_move_report_identifies_both_changes():
     token_a = {**RATES_B, "output": 4.0}
     token_b = {**token_a, "output": 5.0}
-    hosts = {"SearchHost": [{
-        "from": None, **token_a, "web_search": 0.002,
-    }]}
+    hosts = {"SearchHost": [{"from": None, **token_a, "web_search": 0.002}]}
 
     move = _append_search(hosts, token_b, [{"from": _days_before_detection(1), **token_b}])
     rendered = _render_move(move)
@@ -376,9 +353,7 @@ def test_mixed_log_search_move_report_identifies_both_changes():
 
 
 def test_search_change_defers_when_detection_epoch_is_already_committed():
-    hosts = {"SearchHost": [{
-        "from": STAMP, **RATES_B, "web_search": 0.002,
-    }]}
+    hosts = {"SearchHost": [{"from": STAMP, **RATES_B, "web_search": 0.002}]}
     before = copy.deepcopy(hosts)
     listing = RATES_B
     notices = []
@@ -393,8 +368,7 @@ def test_search_change_defers_when_detection_epoch_is_already_committed():
 
     later = NOW + timedelta(hours=1)
     move = _append_search(hosts, listing, [], at=later, notices=notices)
-    _history(hosts["SearchHost"], "acme/search-9 via SearchHost",
-             may_begin=True)
+    _history(hosts["SearchHost"], "acme/search-9 via SearchHost", may_begin=True)
     assert move is not None and move.source == "search"
     assert hosts["SearchHost"][0] == before["SearchHost"][0]
     assert hosts["SearchHost"][-1]["from"] == "2031-01-01T01:00:00Z"
@@ -402,9 +376,7 @@ def test_search_change_defers_when_detection_epoch_is_already_committed():
 
 
 def test_search_change_lands_on_the_next_token_append_after_conflict():
-    hosts = {"SearchHost": [{
-        "from": STAMP, **RATES_B, "web_search": 0.002,
-    }]}
+    hosts = {"SearchHost": [{"from": STAMP, **RATES_B, "web_search": 0.002}]}
     committed = copy.deepcopy(hosts["SearchHost"][0])
     later = NOW + timedelta(hours=1)
     later_stamp = later.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -415,19 +387,16 @@ def test_search_change_lands_on_the_next_token_append_after_conflict():
         {"from": STAMP, **RATES_B}, {"from": later_stamp, **RATES_A}],
         at=later, notices=notices)
 
-    _history(hosts["SearchHost"], "acme/search-9 via SearchHost",
-             may_begin=True)
+    _history(hosts["SearchHost"], "acme/search-9 via SearchHost", may_begin=True)
     assert move is not None and move.source == "log"
     assert hosts["SearchHost"][0] == committed
     assert hosts["SearchHost"][1]["from"] == later_stamp
-    assert {field: hosts["SearchHost"][1][field]
-            for field in RATE_FIELDS} == RATES_A
+    assert {field: hosts["SearchHost"][1][field] for field in RATE_FIELDS} == RATES_A
     assert hosts["SearchHost"][1]["web_search"] == 0.0137
     assert notices and "until the next append" in notices[0]
 
 
-def test_refresh_rewrites_search_epoch_at_detection_from_the_listing(
-        tmp_path, capsys):
+def test_refresh_rewrites_search_epoch_at_detection_from_the_listing(tmp_path, capsys):
     run = Run(tmp_path)
 
     def set_committed_search_epoch(doc):
@@ -526,8 +495,7 @@ def test_out_of_region_twin_does_not_change_global_row(tmp_path, capsys, host):
     if host == "Novita":
         _novita_region_twin(run)["pricing"]["completion"] = "0.000002"
     else:
-        dearer = {field: _rates(run, CLAUDE, host)[field] * 1.1
-                  for field in CLAUDE_RATES}
+        dearer = {field: _rates(run, CLAUDE, host)[field] * 1.1 for field in CLAUDE_RATES}
         twin = _endpoint(host, dearer, tag="claude-on-aws/europe")
         run.endpoint(CLAUDE, host)["tag"] = "claude-on-aws"
         run.endpoints(CLAUDE).append(twin)

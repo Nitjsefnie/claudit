@@ -34,10 +34,7 @@ DIFFERENT_MODEL_FORK_FIXTURE = FIX / "rollout_fork_different_model.jsonl"
 # The parent's session id — a fork REUSES it, which is what puts the two
 # files' records in the same dedup partition (parse_codex._codex_record_uuid).
 S = "00000000-0000-4000-8000-000000000001"
-REPLAY_UUIDS = (
-    f"{S}:100500",
-    f"{S}:110920",
-)
+REPLAY_UUIDS = (f"{S}:100500", f"{S}:110920")
 
 
 def _token_count(ts, cumulative, last):
@@ -85,8 +82,7 @@ def _parent_rollout() -> bytes:
         _token_count("2026-06-14T11:00:04.000Z",
                      (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
     ]
-    return ("".join(json.dumps(lne, separators=(",", ":")) + "\n"
-                    for lne in lines)).encode()
+    return ("".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in lines)).encode()
 
 
 def _switching_parent_rollout() -> bytes:
@@ -110,8 +106,7 @@ def _switching_parent_rollout() -> bytes:
         _token_count("2026-06-14T11:00:05.000Z",
                      (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
     ]
-    return ("".join(json.dumps(lne, separators=(",", ":")) + "\n"
-                    for lne in lines)).encode()
+    return ("".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in lines)).encode()
 
 
 @pytest.fixture(name="fresh_db")
@@ -159,15 +154,13 @@ def _replay_rows():
     (_parent_rollout(), ("gpt-5.6-sol", "gpt-5.6-sol")),
     (_switching_parent_rollout(), ("gpt-5.6-sol", "gpt-5.6-terra")),
 ], ids=["uniform-parent-model", "switching-parent-model"])
-def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(
-        fresh_db, monkeypatch, tmp_path, parent_bytes, models):
+def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(fresh_db, monkeypatch, tmp_path, parent_bytes, models):
     _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, parent_bytes)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
     rows = _replay_rows()
     assert len(rows) == 4, rows
-    by_file = {(u, fk.split("toyproj/")[1]): (m, canon)
-               for u, fk, m, canon in rows}
+    by_file = {(u, fk.split("toyproj/")[1]): (m, canon) for u, fk, m, canon in rows}
     for uuid, parent_model in zip(REPLAY_UUIDS, models):
         fork_model, fork_canon = by_file[
             (uuid, "sessA/subagents/forkthread/wire.jsonl")]
@@ -179,13 +172,11 @@ def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(
         assert fork_canon is False, f"the replay of {uuid} must lose"
 
 
-def test_the_forks_own_records_stay_canonical_and_its_own(
-        fresh_db, monkeypatch, tmp_path):
+def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch, tmp_path):
     """The replay demotion is scoped to the replayed prefix: the fork's
     own request — parsed from after its own first model declaration —
     stays canonical, under the model the fork itself ran."""
-    _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE,
-            _parent_rollout())
+    _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _parent_rollout())
 
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
@@ -210,8 +201,7 @@ def test_the_forks_own_records_stay_canonical_and_its_own(
     assert is_main is False
 
 
-def test_a_parent_arriving_later_adopts_into_the_stored_fork(
-        fresh_db, monkeypatch, tmp_path):
+def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypatch, tmp_path):
     """The adoption is an ingest pass, so it also fires when the parent
     ARRIVES after the fork was stored: the fork's first ingest keeps the
      fallback (its own first declaration), the second — the parent's
@@ -220,31 +210,23 @@ def test_a_parent_arriving_later_adopts_into_the_stored_fork(
     root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, None)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
-    rows = {(u, fk.split("toyproj/")[1]): m
-            for u, fk, m, _ in _replay_rows()}
-    assert rows == {(u, "sessA/subagents/forkthread/wire.jsonl"): "gpt-5.6-terra"
-                    for u in REPLAY_UUIDS}
+    rows = {(u, fk.split("toyproj/")[1]): m for u, fk, m, _ in _replay_rows()}
+    assert rows == {(u, "sessA/subagents/forkthread/wire.jsonl"): "gpt-5.6-terra" for u in REPLAY_UUIDS}
 
-    (root / "mini/sessions/toyproj/sessA/wire.jsonl").write_bytes(
-        _switching_parent_rollout())
+    (root / "mini/sessions/toyproj/sessA/wire.jsonl").write_bytes(_switching_parent_rollout())
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
-    rows = {(u, fk.split("toyproj/")[1]): m
-            for u, fk, m, _ in _replay_rows()}
-    assert rows[(REPLAY_UUIDS[0],
-                 "sessA/subagents/forkthread/wire.jsonl")] == "gpt-5.6-sol"
-    assert rows[(REPLAY_UUIDS[1],
-                 "sessA/subagents/forkthread/wire.jsonl")] == "gpt-5.6-terra"
+    rows = {(u, fk.split("toyproj/")[1]): m for u, fk, m, _ in _replay_rows()}
+    assert rows[(REPLAY_UUIDS[0], "sessA/subagents/forkthread/wire.jsonl")] == "gpt-5.6-sol"
+    assert rows[(REPLAY_UUIDS[1], "sessA/subagents/forkthread/wire.jsonl")] == "gpt-5.6-terra"
 
 
-def test_a_promoted_replay_keeps_the_adopted_models(
-        fresh_db, monkeypatch, tmp_path):
+def test_a_promoted_replay_keeps_the_adopted_models(fresh_db, monkeypatch, tmp_path):
     """When the parent rollout later leaves the mirror, the canonical
     pass promotes the fork's replayed copies — which keep the models
     they adopted while the parent was present, so the promotion surfaces
     the parent's model in force, not the fork's first declaration."""
-    root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE,
-                   _switching_parent_rollout())
+    root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout())
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
 
@@ -252,8 +234,7 @@ def test_a_promoted_replay_keeps_the_adopted_models(
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
 
-    rows = {(u, fk.split("toyproj/")[1]): (m, canon)
-            for u, fk, m, canon in _replay_rows()}
+    rows = {(u, fk.split("toyproj/")[1]): (m, canon) for u, fk, m, canon in _replay_rows()}
     assert len(rows) == 2, rows
     for uuid, model in zip(REPLAY_UUIDS, ("gpt-5.6-sol", "gpt-5.6-terra")):
         fork_model, fork_canon = rows[
@@ -265,8 +246,7 @@ def test_adoption_extends_files_models(fresh_db, monkeypatch, tmp_path):
     """files.models lists every model that answered in the file; the fork
     journals its parent's requests, so once the originals are present the
     fork's list carries the parent's models too."""
-    _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE,
-            _switching_parent_rollout())
+    _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout())
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
 
@@ -274,14 +254,12 @@ def test_adoption_extends_files_models(fresh_db, monkeypatch, tmp_path):
         models = dict(c.execute(
             "SELECT file_key, models FROM files").fetchall())
     fork = next(v for k, v in models.items() if "forkthread" in k)
-    parent = next(v for k, v in models.items()
-                  if k.endswith("sessA/wire.jsonl"))
+    parent = next(v for k, v in models.items() if k.endswith("sessA/wire.jsonl"))
     assert fork == ["gpt-5.6-sol", "gpt-5.6-terra"]
     assert parent == ["gpt-5.6-sol", "gpt-5.6-terra"]
 
 
-def test_a_fork_alone_attributes_its_replay_to_the_first_declared_model(
-        fresh_db, fork_mirror):
+def test_a_fork_alone_attributes_its_replay_to_the_first_declared_model(fresh_db, fork_mirror):
     """With the parent file absent, the fork's replayed prefix has no
     competitor: it takes the file's first declared model and
     stays canonical — no `unknown` placeholder is stored."""
@@ -290,8 +268,7 @@ def test_a_fork_alone_attributes_its_replay_to_the_first_declared_model(
 
     rows = _replay_rows()
     assert len(rows) == 2, rows
-    assert all(model == "gpt-5.6-sol" and canon is True
-               for _, _, model, canon in rows)
+    assert all(model == "gpt-5.6-sol" and canon is True for _, _, model, canon in rows)
 
 
 def test_the_replay_rank_applies_to_tool_uses_too(fresh_db):
@@ -429,8 +406,7 @@ def _claude_copy(model: str | None, output_tokens: int) -> str:
          "message": message}, separators=(",", ":")) + "\n"
 
 
-def test_a_claude_modelless_copy_is_refused(
-        fresh_db, monkeypatch, tmp_path):
+def test_a_claude_modelless_copy_is_refused(fresh_db, monkeypatch, tmp_path):
     """A model-less Claude file is refused at parse and stores no rows.
     An attributed copy of the same uuid in the same run stores and stays canonical."""
     root = tmp_path / "mirror"
@@ -461,8 +437,7 @@ def test_a_claude_modelless_copy_is_refused(
         stored_row = c.execute("SELECT COUNT(*) FROM files").fetchone()
         assert stored_row is not None
         stored = stored_row[0]
-    assert rows == [("mini/zzz-proj/sessU/sessU.jsonl",
-                     "claude-sonnet-4-5", True)]
+    assert rows == [("mini/zzz-proj/sessU/sessU.jsonl", "claude-sonnet-4-5", True)]
     assert stored == 1
 
 

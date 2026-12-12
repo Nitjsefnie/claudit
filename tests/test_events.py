@@ -61,18 +61,9 @@ def _stub_lifespan_env(monkeypatch, calls):
     monkeypatch.setattr(app_mod.db, "apply_schema", lambda: None)
     monkeypatch.setattr(app_mod.db, "schema_check", lambda: None)
     monkeypatch.setattr(app_mod, "BackgroundScheduler", _stub_scheduler(calls))
-    monkeypatch.setattr(
-        app_mod.events, "set_loop", lambda _loop: calls.append("set")
-    )
-    monkeypatch.setattr(
-        app_mod.events, "signal_shutdown", lambda: calls.append("signal")
-    )
-    monkeypatch.setattr(
-        app_mod.events,
-        "clear_loop",
-        lambda: calls.append("clear"),
-        raising=False,
-    )
+    monkeypatch.setattr(app_mod.events, "set_loop", lambda _loop: calls.append("set"))
+    monkeypatch.setattr(app_mod.events, "signal_shutdown", lambda: calls.append("signal"))
+    monkeypatch.setattr(app_mod.events, "clear_loop", lambda: calls.append("clear"), raising=False)
 
 
 @pytest.mark.asyncio
@@ -132,8 +123,7 @@ def test_shutdown_signal_delegates_when_wakeup_raises(monkeypatch, signum):
         raise failure
 
     monkeypatch.setattr(events, "signal_shutdown", wakeup)
-    originals = {sig: signal.getsignal(sig)
-                 for sig in (signal.SIGTERM, signal.SIGINT)}
+    originals = {sig: signal.getsignal(sig) for sig in (signal.SIGTERM, signal.SIGINT)}
     try:
         signal.signal(signum, previous)
         with events.shutdown_signals():
@@ -149,8 +139,7 @@ def test_shutdown_signal_delegates_when_wakeup_raises(monkeypatch, signum):
 
 
 def test_shutdown_signals_restores_handlers_when_context_raises():
-    previous = {sig: lambda _sig, _frame: None
-                for sig in (signal.SIGTERM, signal.SIGINT)}
+    previous = {sig: lambda _sig, _frame: None for sig in (signal.SIGTERM, signal.SIGINT)}
     originals = {sig: signal.getsignal(sig) for sig in previous}
     failure = RuntimeError("serving failed")
     try:
@@ -187,9 +176,7 @@ async def test_lifespan_keeps_shutdown_request_when_wait_times_out(monkeypatch):
     monkeypatch.setattr(app_mod.ingest, "wait_for_run", lambda _t: False)
     monkeypatch.setattr(app_mod.ingest, "close_open_run", lambda: None)
     cleared = []
-    monkeypatch.setattr(
-        app_mod.ingest, "clear_shutdown", lambda: cleared.append("clear")
-    )
+    monkeypatch.setattr(app_mod.ingest, "clear_shutdown", lambda: cleared.append("clear"))
 
     async with app_mod.lifespan(FastAPI()):
         pass
@@ -256,10 +243,7 @@ async def test_broadcast_delivers_ingest_done_to_every_subscriber(monkeypatch):
     _install_loop(monkeypatch)
     monkeypatch.setattr(events, "_subscribers", set())
     first_q, second_q = events.subscribe(), events.subscribe()
-    thread = threading.Thread(
-        target=lambda: events.broadcast_threadsafe(
-            "ingest_done", {"files": 3, "elapsed_s": 1.5})
-    )
+    thread = threading.Thread(target=lambda: events.broadcast_threadsafe("ingest_done", {"files": 3, "elapsed_s": 1.5}))
     thread.start()
     try:
         first = await asyncio.wait_for(first_q.get(), timeout=_BOUND_S)
@@ -271,9 +255,7 @@ async def test_broadcast_delivers_ingest_done_to_every_subscriber(monkeypatch):
     assert first == second
     lines = first.splitlines()
     assert lines[0] == "event: ingest_done"
-    assert json.loads(lines[1].removeprefix("data: ")) == {
-        "files": 3, "elapsed_s": 1.5,
-    }
+    assert json.loads(lines[1].removeprefix("data: ")) == {"files": 3, "elapsed_s": 1.5}
     assert first.endswith("\n\n")
 
 
@@ -287,9 +269,7 @@ async def test_broadcast_full_queue_drops_only_that_subscriber(monkeypatch):
     slow_q, healthy_q = events.subscribe(), events.subscribe()
     for i in range(slow_q.maxsize):
         slow_q.put_nowait(f"stale-{i}")
-    thread = threading.Thread(
-        target=lambda: events.broadcast_threadsafe("ingest_done", {})
-    )
+    thread = threading.Thread(target=lambda: events.broadcast_threadsafe("ingest_done", {}))
     thread.start()
     try:
         payload = await asyncio.wait_for(healthy_q.get(), timeout=_BOUND_S)
@@ -454,9 +434,7 @@ async def test_event_stream_connect_deliver_disconnect(monkeypatch):
         thread.join()
     lines = payload.splitlines()
     assert lines[0] == "event: ingest_done"
-    assert json.loads(lines[1].removeprefix("data: ")) == {
-        "files": 2, "elapsed_s": 0.25,
-    }
+    assert json.loads(lines[1].removeprefix("data: ")) == {"files": 2, "elapsed_s": 0.25}
 
     request.disconnected = True
     with pytest.raises(StopAsyncIteration):
@@ -493,9 +471,7 @@ async def test_event_stream_heartbeat_while_idle(monkeypatch):
     real_wait = asyncio.wait
 
     async def compressed_wait(aws, *, timeout=None, return_when=None):
-        return await real_wait(
-            aws, timeout=0.05,
-            return_when=return_when or asyncio.FIRST_COMPLETED)
+        return await real_wait(aws, timeout=0.05, return_when=return_when or asyncio.FIRST_COMPLETED)
 
     response = await api.event_stream(request)
     body = _body(response)
@@ -551,9 +527,7 @@ async def _drive_stream_ending(monkeypatch, ending, waiters):
         assert timeout == 15
         waiters.extend(weakref.ref(task) for task in aws)
         entered.set()
-        return await real_wait(
-            aws, timeout=0 if ending == "ping_timeout" else timeout,
-            return_when=return_when)
+        return await real_wait(aws, timeout=0 if ending == "ping_timeout" else timeout, return_when=return_when)
 
     monkeypatch.setattr(asyncio, "wait", observed_wait)
     if ending == "connect":
@@ -590,9 +564,7 @@ async def _drive_stream_ending(monkeypatch, ending, waiters):
             await body.aclose()
     if ending != "connect":
         assert len(waiters) == 2
-    pending_at_end = [
-        repr(task) for ref in waiters
-        if (task := ref()) is not None and not task.done()]
+    pending_at_end = [repr(task) for ref in waiters if (task := ref()) is not None and not task.done()]
     events.clear_loop()
     return pending_at_end
 
@@ -623,8 +595,7 @@ def test_event_stream_reaps_waiters_without_loop_errors(monkeypatch, ending):
         for task in remaining:
             task.cancel()
         if remaining:
-            loop.run_until_complete(
-                asyncio.gather(*remaining, return_exceptions=True))
+            loop.run_until_complete(asyncio.gather(*remaining, return_exceptions=True))
         loop.run_until_complete(loop.shutdown_asyncgens())
         loop.close()
 
@@ -634,14 +605,11 @@ async def test_lifespan_cancels_statements_and_closes_the_open_run(monkeypatch):
     """Cancel queries before the fallback closes a timed-out run."""
     calls: list = []
     _stub_lifespan_env(monkeypatch, calls)
-    monkeypatch.setattr(app_mod.db, "cancel_viz_queries",
-                        lambda: calls.append("cancel"))
-    monkeypatch.setattr(app_mod.ingest, "close_open_run",
-                        lambda: calls.append("close_row"))
+    monkeypatch.setattr(app_mod.db, "cancel_viz_queries", lambda: calls.append("cancel"))
+    monkeypatch.setattr(app_mod.ingest, "close_open_run", lambda: calls.append("close_row"))
     monkeypatch.setattr(app_mod.ingest, "_SHUTDOWN", threading.Event())
     monkeypatch.setattr(app_mod.ingest, "wait_for_run", lambda _t: False)
-    monkeypatch.setattr(
-        app_mod.ingest, "clear_shutdown", lambda: cleared.append("clear"))
+    monkeypatch.setattr(app_mod.ingest, "clear_shutdown", lambda: cleared.append("clear"))
     cleared: list = []
 
     async with app_mod.lifespan(FastAPI()):

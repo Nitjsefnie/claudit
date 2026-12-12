@@ -20,12 +20,7 @@ _FLOOD_BYTES = 4 * 1024 * 1024
 _T = TypeVar("_T")
 
 
-def _renderer_argv(
-    marker: Path,
-    out_path: Path,
-    release: Path,
-    flood_bytes: int = 0,
-) -> list[str]:
+def _renderer_argv(marker: Path, out_path: Path, release: Path, flood_bytes: int = 0) -> list[str]:
     script = (
         "import os, pathlib, sys, time\n"
         "marker, output, release = map(pathlib.Path, sys.argv[1:4])\n"
@@ -40,15 +35,7 @@ def _renderer_argv(
         "if release.exists():\n"
         "    output.write_bytes(b'png')\n"
     )
-    return [
-        sys.executable,
-        "-c",
-        script,
-        str(marker),
-        str(out_path),
-        str(release),
-        str(flood_bytes),
-    ]
+    return [sys.executable, "-c", script, str(marker), str(out_path), str(release), str(flood_bytes)]
 
 
 async def _await_bounded(awaitable: Awaitable[_T], description: str) -> _T:
@@ -56,14 +43,11 @@ async def _await_bounded(awaitable: Awaitable[_T], description: str) -> _T:
     done, _ = await asyncio.wait({task}, timeout=_TEST_WAIT_S)
     if not done:
         task.cancel()
-        raise AssertionError(
-            f"{description} did not finish within {_TEST_WAIT_S:g} seconds")
+        raise AssertionError(f"{description} did not finish within {_TEST_WAIT_S:g} seconds")
     return task.result()
 
 
-def _record_render_exit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> tuple[list[asyncio.subprocess.Process], list[int | None]]:
+def _record_render_exit(monkeypatch: pytest.MonkeyPatch) -> tuple[list[asyncio.subprocess.Process], list[int | None]]:
     processes: list[asyncio.subprocess.Process] = []
     returncodes: list[int | None] = []
     original_create = api_export.asyncio.create_subprocess_exec
@@ -151,9 +135,7 @@ def _gate_reap_wait(
     return reap_calls
 
 
-async def _wait_for_started(
-    marker: Path, task: asyncio.Task[Any] | None = None
-) -> int:
+async def _wait_for_started(marker: Path, task: asyncio.Task[Any] | None = None) -> int:
     deadline = asyncio.get_running_loop().time() + 10.0
     while True:
         if marker.exists():
@@ -170,9 +152,7 @@ async def _wait_for_started(
         await asyncio.sleep(min(0.01, remaining))
 
 
-async def _wait_for_process(
-    processes: list[asyncio.subprocess.Process],
-) -> asyncio.subprocess.Process:
+async def _wait_for_process(processes: list[asyncio.subprocess.Process]) -> asyncio.subprocess.Process:
     deadline = asyncio.get_running_loop().time() + 10.0
     while not processes:
         remaining = deadline - asyncio.get_running_loop().time()
@@ -205,12 +185,7 @@ def _prepare_flooded_render(
 ]:
     communicate_started = asyncio.Event()
     release_communicate = asyncio.Event()
-    _hold_initial_communicate(
-        monkeypatch,
-        communicate_started,
-        release_communicate,
-        raise_on_release,
-    )
+    _hold_initial_communicate(monkeypatch, communicate_started, release_communicate, raise_on_release)
     processes, returncodes = _record_render_exit(monkeypatch)
     return processes, returncodes, communicate_started, release_communicate
 
@@ -305,8 +280,7 @@ def test_cancelled_render_reaps_child_and_prevents_output(tmp_path, monkeypatch,
             task = asyncio.create_task(api_export._render_export(  # pylint: disable=protected-access
                 _renderer_argv(marker, out_path, release, _FLOOD_BYTES if flooded else 0), str(out_path)))
             if flooded:
-                pid = await _wait_for_flooded_render(
-                    marker, task, processes, communicate_started)
+                pid = await _wait_for_flooded_render(marker, task, processes, communicate_started)
             else:
                 pid = await _wait_for_started(marker, task)
                 await _wait_for_process(processes)
@@ -486,8 +460,7 @@ def test_pipe_read_error_still_reaps_child_and_preserves_error(tmp_path, monkeyp
             nonlocal first_read
             if first_read:
                 first_read = False
-                await _await_bounded(
-                    allow_read_failure.wait(), "synthetic pipe read failure gate")
+                await _await_bounded(allow_read_failure.wait(), "synthetic pipe read failure gate")
                 raise OSError("synthetic pipe read failure")
             return await original_read(*read_args, **read_kwargs)
 

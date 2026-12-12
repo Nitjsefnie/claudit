@@ -65,8 +65,7 @@ def test_a_teammate_sidecar_names_no_role():
      "code-reviewer", "code-reviewer"),
 ], ids=["name-equals-role", "marked-with-fallback", "agent-type-only",
         "candidate-with-extra-keys"])
-def test_teammate_sidecars_keep_their_role_and_name(
-        sidecar, expected_role, expected_name):
+def test_teammate_sidecars_keep_their_role_and_name(sidecar, expected_role, expected_name):
     out = agent_sidecar.apply_agent_sidecar(_member(), sidecar, _MEMBER_KEY)
     assert out["agent_type"] == expected_role
     assert out["teammate_name"] == expected_name
@@ -82,8 +81,7 @@ def test_teammate_sidecars_keep_their_role_and_name(
     (b'{"taskKind":"fork","agentType":"scout"}', "scout"),
 ], ids=["tool-id-name-equals-role", "tool-id-distinct-name", "tool-id-only",
         "fork-flag", "fork-task-kind"])
-def test_definite_subagent_sidecars_keep_a_role_without_a_teammate_name(
-        sidecar, expected_role):
+def test_definite_subagent_sidecars_keep_a_role_without_a_teammate_name(sidecar, expected_role):
     out = agent_sidecar.apply_agent_sidecar(_member(), sidecar, _MEMBER_KEY)
     assert out["agent_type"] == expected_role
     assert out.get("teammate_name") is None
@@ -101,8 +99,7 @@ def test_a_dispatch_records_the_name_it_gave_its_agent():
     (call,) = lead["tool_uses"]
     assert call["agent_type"] == "implementer"
     assert call["dispatch_name"] == "migrate-rest"
-    plain = parse.parse_file("k/sess-d/sess-d.jsonl",
-                             _fixture("agent_dispatch.jsonl"))
+    plain = parse.parse_file("k/sess-d/sess-d.jsonl", _fixture("agent_dispatch.jsonl"))
     assert [tu["dispatch_name"] for tu in plain["tool_uses"]] == [None] * 3
 
 
@@ -138,14 +135,12 @@ def _put(bucket: Path, key: str, data: bytes) -> None:
 
 def _put_member(bucket: Path) -> None:
     _put(bucket, _MEMBER_KEY, _fixture("teammate_member.jsonl"))
-    _put(bucket, _MEMBER_KEY.replace(".jsonl", ".meta.json"),
-         _TEAMMATE_SIDECAR)
+    _put(bucket, _MEMBER_KEY.replace(".jsonl", ".meta.json"), _TEAMMATE_SIDECAR)
 
 
 def _put_candidate_member(bucket: Path) -> None:
     _put(bucket, _MEMBER_KEY, _fixture("teammate_member.jsonl"))
-    _put(bucket, _MEMBER_KEY.replace(".jsonl", ".meta.json"),
-         _CANDIDATE_SIDECAR)
+    _put(bucket, _MEMBER_KEY.replace(".jsonl", ".meta.json"), _CANDIDATE_SIDECAR)
 
 
 def _member_type() -> str:
@@ -168,10 +163,8 @@ def _rollup_types() -> set[str]:
     (b'"migrate-rest"', "implementer"),
     (b'"someone-else"', DEFAULT),
 ], ids=["matching-dispatch", "unmatched-dispatch"])
-def test_ingest_resolves_a_teammates_role_from_a_matching_dispatch(
-        fresh_db, mirror, dispatch_name, expected_role):
-    _put(mirror, _LEAD_KEY,
-         _fixture("teammate_lead.jsonl").replace(b'"migrate-rest"', dispatch_name))
+def test_ingest_resolves_a_teammates_role_from_a_matching_dispatch(fresh_db, mirror, dispatch_name, expected_role):
+    _put(mirror, _LEAD_KEY, _fixture("teammate_lead.jsonl").replace(b'"migrate-rest"', dispatch_name))
     _put_member(mirror)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
@@ -186,8 +179,7 @@ def test_ingest_resolves_a_teammates_role_from_a_matching_dispatch(
      b'"taskKind":"in_process_teammate"}', "code-reviewer"),
     (_TEAMMATE_SIDECAR, DEFAULT),
 ], ids=["sidecar-role-fallback", "default-role-fallback"])
-def test_a_late_lead_resolves_the_teammates_standing_role(
-        fresh_db, mirror, sidecar, initial_role):
+def test_a_late_lead_resolves_the_teammates_standing_role(fresh_db, mirror, sidecar, initial_role):
     _put(mirror, _MEMBER_KEY, _fixture("teammate_member.jsonl"))
     _put(mirror, _MEMBER_KEY.replace(".jsonl", ".meta.json"), sidecar)
     result = ingest.run_ingest(trigger="manual")
@@ -215,10 +207,8 @@ def _agent_type_only_line(ts: str, call_id: str) -> dict:
                         "usage": {"input_tokens": 1, "output_tokens": 1}}}
 
 
-def test_an_agent_type_only_teammate_resolves_from_its_leads_dispatch(
-        fresh_db, mirror):
-    _put(mirror, _LEAD_KEY, json.dumps(_agent_type_only_line(
-        "2026-09-01T12:00:00Z", "toolu_w1")).encode() + b"\n")
+def test_an_agent_type_only_teammate_resolves_from_its_leads_dispatch(fresh_db, mirror):
+    _put(mirror, _LEAD_KEY, json.dumps(_agent_type_only_line("2026-09-01T12:00:00Z", "toolu_w1")).encode() + b"\n")
     _put_candidate_member(mirror)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
@@ -234,8 +224,7 @@ def test_an_agent_type_only_teammate_resolves_from_its_leads_dispatch(
     (_CANDIDATE_SIDECAR, json.dumps(_agent_type_only_line(
         "2026-09-01T12:00:00Z", "toolu_w1")).encode() + b"\n", "worker-1"),
 ], ids=["marked-teammate", "agent-type-only-candidate"])
-def test_a_dispatch_in_another_session_does_not_join(
-        fresh_db, mirror, sidecar, lead, expected_role):
+def test_a_dispatch_in_another_session_does_not_join(fresh_db, mirror, sidecar, lead, expected_role):
     _put(mirror, "-root-x/sess-u/sess-u.jsonl", lead)
     _put(mirror, _MEMBER_KEY, _fixture("teammate_member.jsonl"))
     _put(mirror, _MEMBER_KEY.replace(".jsonl", ".meta.json"), sidecar)
@@ -264,8 +253,7 @@ def _result_line(ts: str, call_id: str, is_error: bool) -> dict:
                  "is_error": is_error, "content": "spawned"}]}}
 
 
-def test_a_respawned_name_takes_the_dispatch_that_started_this_teammate(
-        fresh_db, mirror):
+def test_a_respawned_name_takes_the_dispatch_that_started_this_teammate(fresh_db, mirror):
     """The member's first record is at 12:00:03. The dispatch it came
     from is the latest successful one at or before then: not the older
     same-named one, not the failed one, not a later respawn."""
@@ -278,8 +266,7 @@ def test_a_respawned_name_takes_the_dispatch_that_started_this_teammate(
         _result_line("2026-09-01T12:00:01Z", "toolu_bad", True),
         _dispatch_line("2026-09-01T13:00:00Z", "toolu_new", "spec-reviewer"),
     ]
-    _put(mirror, _LEAD_KEY,
-         b"".join(json.dumps(line).encode() + b"\n" for line in lines))
+    _put(mirror, _LEAD_KEY, b"".join(json.dumps(line).encode() + b"\n" for line in lines))
     _put_member(mirror)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
@@ -299,17 +286,14 @@ def test_a_dispatch_at_the_teammates_first_record_joins(fresh_db, mirror):
 
 def test_a_teammate_with_no_records_yet_still_joins(fresh_db, mirror):
     _put(mirror, _LEAD_KEY, _fixture("teammate_lead.jsonl"))
-    _put(mirror, _MEMBER_KEY,
-         _fixture("teammate_member.jsonl").splitlines(keepends=True)[0])
-    _put(mirror, _MEMBER_KEY.replace(".jsonl", ".meta.json"),
-         _TEAMMATE_SIDECAR)
+    _put(mirror, _MEMBER_KEY, _fixture("teammate_member.jsonl").splitlines(keepends=True)[0])
+    _put(mirror, _MEMBER_KEY.replace(".jsonl", ".meta.json"), _TEAMMATE_SIDECAR)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
     assert _member_type() == "implementer"
 
 
-def test_a_plain_subagent_sidecar_is_unchanged_by_the_teammate_pass(
-        fresh_db, mirror):
+def test_a_plain_subagent_sidecar_is_unchanged_by_the_teammate_pass(fresh_db, mirror):
     key = "-root-x/sess-t/subagents/agent-a0123456789abcdef.jsonl"
     _put(mirror, _LEAD_KEY, _fixture("teammate_lead.jsonl"))
     _put(mirror, key, _fixture("cross_file_agent.jsonl"))
@@ -338,19 +322,15 @@ def _replayed_dispatch_lines() -> list[dict]:
     user = {"type": "user", "timestamp": "2026-09-01T12:00:00Z",
             "uuid": "tl-u1", "sessionId": "sess-t",
             "message": {"role": "user", "content": "split the work"}}
-    replay = _dispatch_line("2026-09-01T12:00:01Z", "toolu_tl1",
-                            "code-reviewer")
+    replay = _dispatch_line("2026-09-01T12:00:01Z", "toolu_tl1", "code-reviewer")
     replay["uuid"] = "tl-a1"
     replay["requestId"] = "req-tl1"
     return [user, user, replay]
 
 
-def test_a_compaction_replay_of_the_dispatch_never_wins_the_join(
-        fresh_db, mirror):
+def test_a_compaction_replay_of_the_dispatch_never_wins_the_join(fresh_db, mirror):
     _put(mirror, _LEAD_KEY, _fixture("teammate_lead.jsonl"))
-    _put(mirror, _COMPACTION_KEY, b"".join(
-        json.dumps(line).encode() + b"\n"
-        for line in _replayed_dispatch_lines()))
+    _put(mirror, _COMPACTION_KEY, b"".join(json.dumps(line).encode() + b"\n" for line in _replayed_dispatch_lines()))
     _put_member(mirror)
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None

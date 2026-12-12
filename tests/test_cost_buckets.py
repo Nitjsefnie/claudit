@@ -6,9 +6,7 @@ import pytest
 
 from backend import pricing
 from backend.api_cache import _cache_canon_source
-from backend.api_common import (
-    epoch_ts, fold_per_model, fold_per_model_provider, rate_epoch_sql,
-)
+from backend.api_common import (epoch_ts, fold_per_model, fold_per_model_provider, rate_epoch_sql)
 from backend.db import sql_text
 from tests import scratch_db
 from tests.refresh_fixture_builders import DEFAULT_ROW, RATES_B, seed_doc
@@ -26,8 +24,7 @@ class _Tokens:
     eph1h: int = 0
 
 
-def _row(model, epoch, tokens: _Tokens = _Tokens(), cost=0.0,
-         long_context=False, input_mult=None, output_mult=None):
+def _row(model, epoch, tokens: _Tokens = _Tokens(), cost=0.0, long_context=False, input_mult=None, output_mult=None):
     # A /api/cache fold row, in api_common._accumulate_model_row's shape.
     return (model, None, epoch, long_context, 1, tokens.fresh,
             tokens.cache_create, tokens.cache_read, tokens.output,
@@ -37,12 +34,8 @@ def _row(model, epoch, tokens: _Tokens = _Tokens(), cost=0.0,
 def test_null_timestamp_provider_fold_uses_provider_list_price(monkeypatch):
     """A null timestamp uses the provider row's default on both sides."""
     model, host = "claude-sonnet-99", "SyntheticHost"
-    model_rates = {
-        "fresh": 0.40, "create_5m": 0.50, "create_1h": 0.80, "read": 0.04, "output": 2.00,
-    }
-    provider_rates = {
-        "fresh": 8.25, "create_5m": 10.00, "create_1h": 16.50, "read": 0.825, "output": 41.25,
-    }
+    model_rates = {"fresh": 0.40, "create_5m": 0.50, "create_1h": 0.80, "read": 0.04, "output": 2.00}
+    provider_rates = {"fresh": 8.25, "create_5m": 10.00, "create_1h": 16.50, "read": 0.825, "output": 41.25}
     synthetic_boundary = datetime(2032, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [synthetic_boundary])
     first_epoch_ts = epoch_ts(0)
@@ -139,8 +132,7 @@ def test_epoch_sql_expression_has_one_case_per_boundary(synthetic_dated_rate):
     assert params == [pricing.RATE_EPOCHS]
 
 
-def test_epoch_sql_uses_empty_global_fallback_when_no_rates_are_dated(
-        monkeypatch):
+def test_epoch_sql_uses_empty_global_fallback_when_no_rates_are_dated(monkeypatch):
     # With no global boundaries, a missing pair uses width_bucket over an
     # empty typed array and lands in epoch 0.
     monkeypatch.setattr(pricing, "DATED_RATES", {})
@@ -152,11 +144,9 @@ def test_epoch_sql_uses_empty_global_fallback_when_no_rates_are_dated(
 
 
 @pytest.mark.db
-def test_epoch_sql_places_every_timestamp_with_200_global_fallbacks(
-        monkeypatch):
+def test_epoch_sql_places_every_timestamp_with_200_global_fallbacks(monkeypatch):
     """The global fallback array maps timestamp edges with width_bucket."""
-    epochs = [datetime(2031, 1, 1, tzinfo=UTC) + timedelta(hours=7 * i)
-              for i in range(200)]
+    epochs = [datetime(2031, 1, 1, tzinfo=UTC) + timedelta(hours=7 * i) for i in range(200)]
     monkeypatch.setattr(pricing, "RATE_EPOCHS", epochs)
     expr, params = rate_epoch_sql("ts")
     assert expr.count("CASE") == 1 and params == [epochs]
@@ -195,14 +185,10 @@ def test_an_undeclared_ttl_lands_in_the_1h_bucket(synthetic_dated_rate):
     # the float below the directly rounded rate by one rounded unit.
     w.before["create_1h"] = 0.00015000000000000001
     ts = epoch_ts(0)
-    stored = pricing.compute_cost(
-        w.model, fresh=0, output=0, eph5=0, eph1h=0,
-        unsplit_create=1_000_000, read=0, ts=ts,
-    )
+    stored = pricing.compute_cost(w.model, fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=1_000_000, read=0, ts=ts)
     rows = [_row(w.model, 0, tokens=_Tokens(cache_create=1_000_000), cost=stored)]
     m = fold_per_model(rows, pair_bounds={(w.model, ""): [w.cutover]})[0]
-    assert m["cost_buckets"]["create_1h"] == pytest.approx(
-        round(w.before["create_1h"], 4), abs=1e-4 + 1e-12)
+    assert m["cost_buckets"]["create_1h"] == pytest.approx(round(w.before["create_1h"], 4), abs=1e-4 + 1e-12)
     assert m["cost_buckets"]["create_5m"] == pytest.approx(0.0)
     assert sum(m["cost_buckets"].values()) == pytest.approx(m["cost_total"])
 
@@ -225,10 +211,7 @@ def test_long_context_buckets_reconcile_with_the_stored_total(synthetic_dated_ra
         unsplit_create=0, read=0, ts=ts,
         adjustments=pricing.CostAdjustments(long_context=True),
     )
-    flat = pricing.compute_cost(
-        w.model, fresh=300_000, output=0, eph5=0, eph1h=0,
-        unsplit_create=0, read=0, ts=ts,
-    )
+    flat = pricing.compute_cost(w.model, fresh=300_000, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=ts)
     assert stored > flat, "the meter must actually move the total here"
 
     m = fold_per_model([
@@ -250,9 +233,7 @@ def test_per_model_meter_factors_keep_buckets_reconciled(monkeypatch):
     """The fold applies the model's synthetic 5x meter to both token sides;
     global factors would make these buckets diverge from the stored total."""
     model = "synthetic-meter-878"
-    rates = {
-        "fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0, "read": 0.7, "output": 35.0,
-    }
+    rates = {"fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0, "read": 0.7, "output": 35.0}
     meter = {"threshold": 100_000, "input_mult": 5.0, "output_mult": 5.0}
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
@@ -277,8 +258,7 @@ def test_per_model_meter_factors_keep_buckets_reconciled(monkeypatch):
     assert abs(sum(folded["cost_buckets"].values()) - folded["cost_total"]) <= 3e-4
 
 
-def test_long_context_and_flat_rows_of_one_model_fold_into_one_entry(
-        synthetic_dated_rate):
+def test_long_context_and_flat_rows_of_one_model_fold_into_one_entry(synthetic_dated_rate):
     """The flag splits the AGGREGATE row, never the model entry: both
     rows' tokens and turns land on the same model, priced each by its
     own meter. Driven on the fixture's synthetic window (SV-TEST-DATA):
@@ -308,8 +288,7 @@ def test_long_context_and_flat_rows_of_one_model_fold_into_one_entry(
     # Five rounded buckets against the rounded total: the safe-for-any-
     # data bound on their disagreement is 6 * 5e-5 = 3e-4.
     assert abs(sum(m["cost_buckets"].values()) - m["cost_total"]) <= 3e-4
-    assert m["cost_buckets"]["fresh"] == pytest.approx(
-        round(stored_lc + stored_flat, 4), abs=1e-6)
+    assert m["cost_buckets"]["fresh"] == pytest.approx(round(stored_lc + stored_flat, 4), abs=1e-6)
 
 
 # api_common._fold rounds cost_total and every bucket to 4 decimal
@@ -329,8 +308,7 @@ _SUM_TOL = len(pricing.RATE_FIELDS) * _PER_BUCKET_TOL
 # leg's doubled rows reach none of the test's numbers (SV-TEST-DATA).
 _SYNTHETIC_MODEL = "acme/acme-9"
 _SYNTHETIC_HOST = "HostCo"
-LIST_RATES = {"fresh": 2.60, "create_5m": 3.25, "create_1h": 5.20,
-              "read": 0.26, "output": 13.00}
+LIST_RATES = {"fresh": 2.60, "create_5m": 3.25, "create_1h": 5.20, "read": 0.26, "output": 13.00}
 # Exactly half of the list rates, so the uniform-scaling param's split
 # stays exact. Halving is exact in binary floating point.
 HALF = {field: value / 2 for field, value in LIST_RATES.items()}
@@ -373,8 +351,7 @@ def test_a_scheduled_rows_buckets_sum_to_its_stored_total(monkeypatch, schedule)
                                       read=tokens["read"], ts=ts,
                                       res=pricing.resolve(model, ts, host))
                  for ts in (peak, off_peak))
-    row = (model, host, 0, False, 2, 2 * tokens["fresh"], 0,
-           2 * tokens["read"], 2 * tokens["output"], 0, 0, 0, stored)
+    row = (model, host, 0, False, 2, 2 * tokens["fresh"], 0, 2 * tokens["read"], 2 * tokens["output"], 0, 0, 0, stored)
     got = fold_per_model(
         [row], pair_bounds={(model, host): []})[0]["cost_buckets"]
     assert sum(got.values()) == pytest.approx(stored, abs=_SUM_TOL)
@@ -417,10 +394,8 @@ def test_zero_token_search_cost_uses_the_stored_total_fallback(monkeypatch):
         (model, host, 1, False, 1, 0, 0, 0, 0, 0, 0, 3, after, None, None),
     ]
 
-    folded = fold_per_model_provider(
-        rows, pair_bounds={pair: [cutover]})[0]
+    folded = fold_per_model_provider(rows, pair_bounds={pair: [cutover]})[0]
     assert folded["cost_total"] == pytest.approx(0.1624)
     assert folded["cost_buckets"]["web_search"] == pytest.approx(0.1624)
     assert folded["cost_buckets"]["fresh"] == 0
-    assert sum(folded["cost_buckets"].values()) == pytest.approx(
-        folded["cost_total"])
+    assert sum(folded["cost_buckets"].values()) == pytest.approx(folded["cost_total"])

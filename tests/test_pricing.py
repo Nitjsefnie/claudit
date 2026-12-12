@@ -95,10 +95,7 @@ def test_tier_fallback_follows_the_highest_table_version(monkeypatch):
 
 def test_compute_cost_prices_fresh_at_the_fresh_rate():
     fresh = pricing.rate_for("claude-opus-4-7")["fresh"]
-    cost = pricing.compute_cost(
-        "claude-opus-4-7",
-        fresh=1, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0,
-    )
+    cost = pricing.compute_cost("claude-opus-4-7", fresh=1, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0)
     assert cost == pytest.approx(fresh / 1_000_000, rel=1e-12)
 
 
@@ -134,9 +131,7 @@ def test_unsplit_cache_charges_at_1h_rate(monkeypatch: pytest.MonkeyPatch) -> No
     rates = dict(zip(pricing.RATE_FIELDS, (1.0, 2.0, 4.0, 0.5, 8.0)))
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
-    cost = pricing.compute_cost(
-        model, fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=1, read=0,
-    )
+    cost = pricing.compute_cost(model, fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=1, read=0)
     assert cost == pytest.approx(rates["create_1h"] / 1_000_000)
     assert rates["create_1h"] != rates["create_5m"]
 
@@ -153,10 +148,7 @@ def test_expired_windows_keep_pricing_their_own_period(synthetic_glm_history):
         SYNTH_GLM, fresh=1, output=0, eph5=0, eph1h=0,
         unsplit_create=0, read=0, ts=cutover - timedelta(seconds=1),
     )
-    after = pricing.compute_cost(
-        SYNTH_GLM, fresh=1, output=0, eph5=0, eph1h=0,
-        unsplit_create=0, read=0, ts=cutover,
-    )
+    after = pricing.compute_cost(SYNTH_GLM, fresh=1, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=cutover)
     # rel=1e-12: the same window's rates on both sides; the per-million
     # scaling can cost the term one last-bit rounding, never a real one.
     assert before == pytest.approx(window_rates["fresh"] / 1_000_000, rel=1e-12)
@@ -211,11 +203,9 @@ def test_tier_fallback_never_inherits_a_dated_promotion(monkeypatch):
     # vendor row the fallback prices through — found here by identity,
     # so a new Sonnet release moves the test with it.
     fallback = pricing._latest("sonnet")  # pylint: disable=protected-access
-    row = next(row for row, v in pricing.PROVIDER_RATES.items()
-               if v is fallback)
+    row = next(row for row, v in pricing.PROVIDER_RATES.items() if v is fallback)
     cutover = datetime(2026, 9, 1, tzinfo=UTC)
-    promo = {"fresh": 9.00, "create_5m": 11.25, "create_1h": 18.00,
-             "read": 0.90, "output": 45.00}
+    promo = {"fresh": 9.00, "create_5m": 11.25, "create_1h": 18.00, "read": 0.90, "output": 45.00}
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES",
                         {row: [(cutover, promo)]})
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [cutover])
@@ -252,42 +242,30 @@ def _synthetic_provider_doc(w):
     )
 
 
-def test_rate_epochs_include_provider_window_ends_and_row_starts(
-        synthetic_provider_dated_rate):
+def test_rate_epochs_include_provider_window_ends_and_row_starts(synthetic_provider_dated_rate):
     """RATE_EPOCHS is the union the read-time fold groups by, and the
     provider half of the table contributes its window ends AND row starts
     to it. The union is built once, at load, from the live file, so this
     calls load_tables on a made-up doc: the synthetic instants can never
     appear in the module global, and patching RATE_EPOCHS would make the
     assertion true by construction."""
-    tables = pricing.load_tables(_synthetic_provider_doc(
-        synthetic_provider_dated_rate))
-    assert tables["RATE_EPOCHS"] == [synthetic_provider_dated_rate.start,
-                                     synthetic_provider_dated_rate.cutover]
+    tables = pricing.load_tables(_synthetic_provider_doc(synthetic_provider_dated_rate))
+    assert tables["RATE_EPOCHS"] == [synthetic_provider_dated_rate.start, synthetic_provider_dated_rate.cutover]
 
 
-def test_provider_window_applies_before_its_cutover(
-        synthetic_provider_dated_rate):
+def test_provider_window_applies_before_its_cutover(synthetic_provider_dated_rate):
     w = synthetic_provider_dated_rate
-    assert pricing.rate_for(
-        w.model, ts=w.cutover - timedelta(seconds=1), provider=w.host,
-    ) == w.before
-    assert pricing.resolve(
-        w.model, ts=w.cutover - timedelta(seconds=1), provider=w.host,
-    ).kind == "exact"
+    assert pricing.rate_for(w.model, ts=w.cutover - timedelta(seconds=1), provider=w.host) == w.before
+    assert pricing.resolve(w.model, ts=w.cutover - timedelta(seconds=1), provider=w.host).kind == "exact"
 
 
-def test_provider_list_rates_apply_from_the_cutover(
-        synthetic_provider_dated_rate):
+def test_provider_list_rates_apply_from_the_cutover(synthetic_provider_dated_rate):
     w = synthetic_provider_dated_rate
     assert pricing.rate_for(w.model, ts=w.cutover, provider=w.host) == w.after
-    assert pricing.rate_for(
-        w.model, ts=w.cutover.replace(year=2027), provider=w.host,
-    ) == w.after
+    assert pricing.rate_for(w.model, ts=w.cutover.replace(year=2027), provider=w.host) == w.after
 
 
-def test_provider_row_without_a_timestamp_yields_list_price(
-        synthetic_provider_dated_rate):
+def test_provider_row_without_a_timestamp_yields_list_price(synthetic_provider_dated_rate):
     # Conservative: an unknown timestamp must never silently apply a promo.
     assert pricing.rate_for(
         synthetic_provider_dated_rate.model,
@@ -295,15 +273,13 @@ def test_provider_row_without_a_timestamp_yields_list_price(
     ) == synthetic_provider_dated_rate.after
 
 
-def test_provider_record_without_a_provider_prices_by_the_model_alone(
-        synthetic_provider_dated_rate):
+def test_provider_record_without_a_provider_prices_by_the_model_alone(synthetic_provider_dated_rate):
     w = synthetic_provider_dated_rate
     r = pricing.resolve(w.model, ts=w.cutover - timedelta(seconds=1))
     assert (r.kind, r.rates) == ("default", pricing.DEFAULT_RATES)
 
 
-def test_provider_compute_cost_splits_at_the_cutover(
-        synthetic_provider_dated_rate):
+def test_provider_compute_cost_splits_at_the_cutover(synthetic_provider_dated_rate):
     w = synthetic_provider_dated_rate
 
     def cost(ts):
@@ -343,31 +319,26 @@ def test_variant_suffix_resolves_to_the_matching_provider_row(
 
 
 @pytest.mark.parametrize("suffix", ["free", "FREE"])
-def test_free_suffix_keeps_its_zero_price_and_its_own_key(
-        synthetic_provider_dated_rate, suffix):
+def test_free_suffix_keeps_its_zero_price_and_its_own_key(synthetic_provider_dated_rate, suffix):
     w = synthetic_provider_dated_rate
     r = pricing.resolve(f"{w.model}:{suffix}", ts=w.cutover, provider=w.host)
     assert (r.kind, r.key) == ("exact", f"{w.model}:free")
     assert r.rates == pricing.FREE_RATES
 
 
-def test_variant_suffix_prices_by_the_bare_row_dated_window(
-        synthetic_provider_dated_rate):
+def test_variant_suffix_prices_by_the_bare_row_dated_window(synthetic_provider_dated_rate):
     """The fold looks up the bare row, so the record prices by that row's
     windows and start: inside the window before the cutover, list from the
     cutover on, and by the model alone before the row begins."""
     w = synthetic_provider_dated_rate
     model, host = f"{w.model}:nitro", w.host
-    assert pricing.rate_for(
-        model, ts=w.cutover - timedelta(seconds=1), provider=host) == w.before
+    assert pricing.rate_for(model, ts=w.cutover - timedelta(seconds=1), provider=host) == w.before
     assert pricing.rate_for(model, ts=w.cutover, provider=host) == w.after
-    r = pricing.resolve(model, ts=w.start - timedelta(seconds=1),
-                        provider=host)
+    r = pricing.resolve(model, ts=w.start - timedelta(seconds=1), provider=host)
     assert (r.kind, r.rates) == ("default", pricing.DEFAULT_RATES)
 
 
-def test_dated_snapshot_still_matches_its_generic_key(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_dated_snapshot_still_matches_its_generic_key(monkeypatch: pytest.MonkeyPatch) -> None:
     """A dated-snapshot suffix folds to its isolated synthetic base row."""
     opus = dict(zip(pricing.RATE_FIELDS, (1, 2, 3, 4, 5)))
     haiku = dict(zip(pricing.RATE_FIELDS, (6, 7, 8, 9, 10)))
@@ -407,10 +378,8 @@ def test_fast_variants_are_not_silently_billed_at_standard_rates():
 
 
 GLM_CUTOVER = datetime(2026, 9, 10, 2, 28, 4, tzinfo=UTC)
-GLM_LIST = {"fresh": 0.15, "create_5m": 0.15, "create_1h": 0.15,
-            "read": 0.03, "output": 0.50}
-GLM_PROMO = {"fresh": 0.075, "create_5m": 0.075, "create_1h": 0.075,
-             "read": 0.015, "output": 0.25}
+GLM_LIST = {"fresh": 0.15, "create_5m": 0.15, "create_1h": 0.15, "read": 0.03, "output": 0.50}
+GLM_PROMO = {"fresh": 0.075, "create_5m": 0.075, "create_1h": 0.075, "read": 0.015, "output": 0.25}
 SYNTH_GLM = "glm-acme-9"
 
 

@@ -34,16 +34,14 @@ SEEDED = datetime(2026, 9, 24, 22, 3, 13, tzinfo=UTC)
 SEEDED_MODEL, SEEDED_HOST = "acme/seeded-9", "SyntheticHost"
 
 
-def _cost(model, provider=None, ts=None, *, fresh=0, output=0, eph5=0,
-          eph1h=0, unsplit_create=0, read=0):
+def _cost(model, provider=None, ts=None, *, fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0):
     return pricing.compute_cost(
         model, fresh=fresh, output=output, eph5=eph5, eph1h=eph1h,
         unsplit_create=unsplit_create, read=read, ts=ts,
         res=pricing.resolve(model, ts, provider))
 
 
-def _assert_provider_resolution_returns_loaded_row(
-        model: str, normalized_model: str, host: str) -> None:
+def _assert_provider_resolution_returns_loaded_row(model: str, normalized_model: str, host: str) -> None:
     """Pin the seeded history window and the undated current provider row."""
     result = pricing.resolve(model, SEEDED, provider=host)
     assert result.kind == "exact" and result.key == normalized_model
@@ -79,8 +77,7 @@ def test_a_record_with_a_provider_is_priced_from_the_provider_table(synthetic_se
 
 def test_fold_exposes_only_estimate_status():
     row = _row("synthetic/model-9", None, 0, 1000, cost=0.01)
-    for folded in (fold_per_model([row], pair_bounds={}),
-                   fold_per_model_provider([row], pair_bounds={})):
+    for folded in (fold_per_model([row], pair_bounds={}), fold_per_model_provider([row], pair_bounds={})):
         for entry in (folded[0], _session_total(folded)):
             assert "estimated_rate" in entry
             assert "banded_rate" not in entry
@@ -98,8 +95,7 @@ def test_a_cache_write_prices_at_the_input_rate_when_the_host_lists_none(synthet
     pytest.param(4.0, 4.0, 1_000_000, 12.0, id="unsplit-input-rate"),
     pytest.param(5.0, 8.0, 0, 13.0, id="listed-1h-tier"),
 ])
-def test_provider_cache_writes_price_each_tier(
-        monkeypatch, create_5m, create_1h, unsplit_create, want):
+def test_provider_cache_writes_price_each_tier(monkeypatch, create_5m, create_1h, unsplit_create, want):
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {
         ("acme/v9", "SyntheticHost"): {"fresh": 4.0, "create_5m": create_5m,
                                        "create_1h": create_1h, "read": 0.2,
@@ -112,8 +108,7 @@ def test_provider_cache_writes_price_each_tier(
                      want, rel=1e-12)
 
 
-def test_the_provider_table_is_keyed_on_the_normalised_model_id(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_provider_table_is_keyed_on_the_normalised_model_id(monkeypatch: pytest.MonkeyPatch) -> None:
     model = "deepseek/acme-v4-1-flash"
     host = "SyntheticHost"
     variant = model.upper()
@@ -157,11 +152,9 @@ def test_provider_resolution_assertions_survive_later_dated_appends(
         instant = max(SEEDED, newest).astimezone(UTC) + timedelta(seconds=1)
         values = {field: latest[field] for field in pricing.RATE_FIELDS}
         values["fresh"] += 0.01
-        entries.append({"from": instant.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                        **values, "note": "test append"})
+        entries.append({"from": instant.strftime("%Y-%m-%dT%H:%M:%SZ"), **values, "note": "test append"})
         fetched = _instant(document["provider_rates_fetched"], "test fetch stamp")
-        document["provider_rates_fetched"] = max(fetched, instant).astimezone(UTC).strftime(
-            "%Y-%m-%dT%H:%M:%SZ")
+        document["provider_rates_fetched"] = max(fetched, instant).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     append_later(document["providers"][base_model][base_host])
     append_later(document["providers"][modal_model][modal_host])
@@ -231,8 +224,7 @@ def test_stealth_stays_free_with_or_without_a_provider():
     assert _cost("stealth/space-bunny-alpha", "Stealth", fresh=10**9, output=10**9) == 0
 
 
-def test_the_dated_permaslug_resolves_to_the_same_row_as_the_slug(
-        monkeypatch: pytest.MonkeyPatch) -> None:
+def test_the_dated_permaslug_resolves_to_the_same_row_as_the_slug(monkeypatch: pytest.MonkeyPatch) -> None:
     slug = "deepseek/acme-v4-flash-0731"
     host = "SyntheticHost"
     rates = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0, "read": 0.7, "output": 70.0}
@@ -261,9 +253,7 @@ def test_the_permaslug_never_takes_the_undated_models_rate(monkeypatch: pytest.M
     monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     assert pricing.rate_for(bare, SEEDED, provider=host) is bare_rates
-    assert pricing.rate_for(
-        "deepseek/acme-v4-flash-20260731", SEEDED,
-        provider=host) is snapshot_rates
+    assert pricing.rate_for("deepseek/acme-v4-flash-20260731", SEEDED, provider=host) is snapshot_rates
 
 
 # --- SV-DATED-RATES holds for provider rows ----------------------------------
@@ -280,8 +270,7 @@ def _synthetic_provider_window_fixture(monkeypatch, synthetic_seeded_provider):
     price the assertion names."""
     cutover = datetime(2026, 9, 20, tzinfo=UTC)
     key = (SEEDED_MODEL, SEEDED_HOST)
-    before = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0,
-              "read": 0.7, "output": 70.0}
+    before = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0, "read": 0.7, "output": 70.0}
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {key: [(cutover, before)]})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [cutover])
@@ -329,8 +318,7 @@ def _synthetic_provider_rows_fixture(monkeypatch):
     return HOST_A, HOST_B
 
 
-def test_fold_prices_each_row_by_its_provider_and_keeps_the_model_total(
-        synthetic_provider_rows):
+def test_fold_prices_each_row_by_its_provider_and_keeps_the_model_total(synthetic_provider_rows):
     via_a = _cost(SYNTH_MODEL, HOST_A, fresh=1_000_000, output=1_000_000)
     via_b = _cost(SYNTH_MODEL, HOST_B, fresh=1_000_000, output=1_000_000)
     assert via_a != via_b, "the two hosts must price differently"
@@ -361,8 +349,7 @@ def test_fold_prices_each_row_by_its_provider_and_keeps_the_model_total(
     # The NULL-provider row is still a DEFAULT-rate estimate.
     assert per_model["estimated_rate"] is True
 
-    split = {e["provider"]: e for e in fold_per_model_provider(
-        rows, pair_bounds=pair_bounds)}
+    split = {e["provider"]: e for e in fold_per_model_provider(rows, pair_bounds=pair_bounds)}
     assert set(split) == {HOST_A, HOST_B, None}
     for provider, want in ((HOST_A, via_a), (HOST_B, via_b), (None, direct)):
         e = split[provider]
@@ -377,8 +364,7 @@ def test_fold_prices_each_row_by_its_provider_and_keeps_the_model_total(
 
 
 @pytest.mark.parametrize("history", ["cutover", "several-entries"])
-def test_fold_reconciles_across_provider_entries(
-        monkeypatch, synthetic_provider_window, history):
+def test_fold_reconciles_across_provider_entries(monkeypatch, synthetic_provider_window, history):
     if history == "cutover":
         model, host = SEEDED_MODEL, SEEDED_HOST
         boundaries = [synthetic_provider_window[0]]
@@ -387,15 +373,13 @@ def test_fold_reconciles_across_provider_entries(
         fresh_tokens = 1_000_000
     else:
         model, host = SYNTH_MODEL, "HostCo"
-        boundaries = [datetime(2026, 8, 1, tzinfo=UTC),
-                      datetime(2026, 9, 1, tzinfo=UTC)]
+        boundaries = [datetime(2026, 8, 1, tzinfo=UTC), datetime(2026, 9, 1, tzinfo=UTC)]
         spans = tuple({"fresh": fresh, "create_5m": fresh, "create_1h": fresh,
                        "read": fresh / 10, "output": fresh * 10}
                       for fresh in (7.0, 5.0, 3.0))
         key = (model, host)
         monkeypatch.setitem(pricing.PROVIDER_RATES, key, spans[-1])
-        monkeypatch.setitem(pricing.PROVIDER_DATED_RATES, key,
-                            list(zip(boundaries, spans[:-1], strict=True)))
+        monkeypatch.setitem(pricing.PROVIDER_DATED_RATES, key, list(zip(boundaries, spans[:-1], strict=True)))
         monkeypatch.setattr(pricing, "RATE_EPOCHS", boundaries)
         pricing_ts = (boundaries[0] - timedelta(microseconds=1), *boundaries)
         # Rounding check: 0.01485 folds to 0.0149.
@@ -407,15 +391,13 @@ def test_fold_reconciles_across_provider_entries(
                       rel=1e-12 if history == "cutover" else 1e-6)
         for r in spans
     ], "each record must price at its own span's rates"
-    rows = [_row(model, host, epoch, fresh_tokens, cost=cost)
-            for epoch, cost in enumerate(stored)]
+    rows = [_row(model, host, epoch, fresh_tokens, cost=cost) for epoch, cost in enumerate(stored)]
     pair_bounds = {(model, host): boundaries}
     for m in (fold_per_model(rows, pair_bounds=pair_bounds)
               + fold_per_model_provider(rows, pair_bounds=pair_bounds)):
         if history == "cutover":
             assert m["cost_total"] == pytest.approx(round(sum(stored), 4), abs=1e-6)
-            assert sum(m["cost_buckets"].values()) == pytest.approx(
-                m["cost_total"], abs=3e-4)
+            assert sum(m["cost_buckets"].values()) == pytest.approx(m["cost_total"], abs=3e-4)
         else:
             assert m["cost_total"] == pytest.approx(sum(stored), abs=1e-4)
             assert sum(m["cost_buckets"].values()) == pytest.approx(m["cost_total"])
@@ -429,10 +411,8 @@ def test_a_non_uniform_schedule_still_sums_to_the_stored_total(monkeypatch):
     is approximate (the documented, reported case) — but the buckets are
     scaled to the stored total, so the sum stays exact."""
     key = (SYNTH_MODEL, "HostCo")
-    default = {"fresh": 6.0, "create_5m": 6.0, "create_1h": 6.0,
-               "read": 0.6, "output": 60.0}
-    peak = {"fresh": 3.0, "create_5m": 3.0, "create_1h": 3.0,
-            "read": 0.006, "output": 30.0}
+    default = {"fresh": 6.0, "create_5m": 6.0, "create_1h": 6.0, "read": 0.6, "output": 60.0}
+    peak = {"fresh": 3.0, "create_5m": 3.0, "create_1h": 3.0, "read": 0.006, "output": 30.0}
     monkeypatch.setitem(pricing.PROVIDER_RATES, key, default)
     schedule = pricing._schedule(  # pylint: disable=protected-access
         [{"start": 900, "end": 1700, "rates": peak}], f"{SYNTH_MODEL} via HostCo")
@@ -470,8 +450,7 @@ def test_fold_of_null_provider_rows_is_unchanged(monkeypatch):
     # re-derivation read the same made-up rates, so no live rate — list or
     # refreshed — can move either side.
     model = "acme/grommet-7"
-    rates = {"fresh": 0.21, "create_5m": 0.21, "create_1h": 0.21,
-             "read": 0.021, "output": 0.71}
+    rates = {"fresh": 0.21, "create_5m": 0.21, "create_1h": 0.21, "read": 0.021, "output": 0.71}
     monkeypatch.setitem(pricing.MODEL_RATES, model, rates)
     stored = _cost(model, fresh=2_000_000, output=500_000)
     out = fold_per_model(
@@ -485,8 +464,7 @@ def test_fold_of_null_provider_rows_is_unchanged(monkeypatch):
     # so a midpoint straddle could tip its rounding the other way.
     assert m["cost_buckets"]["fresh"] == pytest.approx(
         2 * rates["fresh"], abs=1e-4)
-    assert m["cost_buckets"]["output"] == pytest.approx(
-        0.5 * rates["output"], abs=1e-4)
+    assert m["cost_buckets"]["output"] == pytest.approx(0.5 * rates["output"], abs=1e-4)
     assert m["estimated_rate"] is False
 
 

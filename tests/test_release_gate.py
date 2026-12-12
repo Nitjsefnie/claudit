@@ -33,8 +33,7 @@ def _load():
 rg = _load()
 
 
-def _check(name, run_id, status="completed", conclusion: str | None = "success",
-           app="github-actions"):
+def _check(name, run_id, status="completed", conclusion: str | None = "success", app="github-actions"):
     """One check run, as the commit check-runs endpoint returns it.
 
     ``conclusion`` is None on an unfinished check, which is what the
@@ -65,22 +64,17 @@ def _foreign_check(name):
     }
 
 
-def _run(run_id, event, head_sha=SHA, path=".github/workflows/ci-gate.yml",
-         name="ci gate"):
-    return {"id": int(run_id), "event": event, "head_sha": head_sha,
-            "path": path, "name": name}
+def _run(run_id, event, head_sha=SHA, path=".github/workflows/ci-gate.yml", name="ci gate"):
+    return {"id": int(run_id), "event": event, "head_sha": head_sha, "path": path, "name": name}
 
 
-def _judged(checks, runs, sha=SHA, self_run_id: str | None = SELF_RUN,
-            self_path=None):
+def _judged(checks, runs, sha=SHA, self_run_id: str | None = SELF_RUN, self_path=None):
     rows, _ = rg.select(checks, runs, sha, self_run_id, SELF_JOB, self_path)
     return [line.split("\t")[2] for line in rows]
 
 
-def _dropped(checks, runs, sha=SHA, self_run_id: str | None = SELF_RUN,
-             self_path=None):
-    rows, notes = rg.select(checks, runs, sha, self_run_id, SELF_JOB,
-                            self_path)
+def _dropped(checks, runs, sha=SHA, self_run_id: str | None = SELF_RUN, self_path=None):
+    rows, notes = rg.select(checks, runs, sha, self_run_id, SELF_JOB, self_path)
     return [line.split("\t")[2] for line in rows], len(notes)
 
 
@@ -114,10 +108,8 @@ def test_a_check_named_exactly_release_from_another_run_is_judged():
 
 
 def test_the_waiters_own_job_is_skipped_by_name_and_run_identity():
-    checks = [_check(SELF_JOB, OWN_RUN),
-              _check("aggregate", PUSH_RUN)]
-    runs = [_run(PUSH_RUN, "push"), _run(OWN_RUN, "push",
-                                         path=".github/workflows/release.yml")]
+    checks = [_check(SELF_JOB, OWN_RUN), _check("aggregate", PUSH_RUN)]
+    runs = [_run(PUSH_RUN, "push"), _run(OWN_RUN, "push", path=".github/workflows/release.yml")]
     judged, dropped = _dropped(checks, runs)
     assert judged == ["aggregate"]
     assert dropped == 1
@@ -139,9 +131,7 @@ def test_an_issue_comment_runs_check_is_skipped():
     # issue_comment, head_sha the master commit under release.
     checks = [_check("claim", CLAIM_RUN, conclusion="failure"),
               _check("aggregate", PUSH_RUN)]
-    runs = [_run(PUSH_RUN, "push"),
-            _run(CLAIM_RUN, "issue_comment",
-                 path=".github/workflows/claim.yml", name="claim")]
+    runs = [_run(PUSH_RUN, "push"), _run(CLAIM_RUN, "issue_comment", path=".github/workflows/claim.yml", name="claim")]
     judged, dropped = _dropped(checks, runs)
     assert judged == ["aggregate"]
     assert dropped == 1
@@ -184,8 +174,7 @@ def test_a_dispatch_of_a_workflow_that_also_gates_the_commit_is_judged():
 
 
 def test_a_run_stamped_with_another_commit_is_skipped():
-    checks = [_check("aggregate", PUSH_RUN),
-              _check("stale", FRESHNESS_RUN)]
+    checks = [_check("aggregate", PUSH_RUN), _check("stale", FRESHNESS_RUN)]
     runs = [_run(PUSH_RUN, "push"),
             _run(FRESHNESS_RUN, "push", head_sha=OTHER_SHA,
                  path=".github/workflows/gate-freshness.yml", name="freshness")]
@@ -258,8 +247,7 @@ def test_a_re_cut_by_dispatch_of_a_non_tip_commit_proceeds():
     runs = [_run(PUSH_RUN, "push", head_sha=OTHER_SHA),
             _run(EARLIER_RELEASE_RUN, "push", head_sha=OTHER_SHA,
                  path=RELEASE_PATH)]
-    judged, _ = _dropped(checks, runs, sha=OTHER_SHA,
-                         self_path=RELEASE_PATH)
+    judged, _ = _dropped(checks, runs, sha=OTHER_SHA, self_path=RELEASE_PATH)
     assert judged == ["aggregate"]
 
 
@@ -283,8 +271,7 @@ def test_a_gate_job_named_release_is_still_judged_with_the_self_path():
     # would have dropped it.
     checks = [_check("aggregate", PUSH_RUN),
               _check(SELF_JOB, PUSH_RUN, conclusion="failure")]
-    runs = [_run(PUSH_RUN, "push"),
-            _run(OWN_RUN, "workflow_dispatch", path=RELEASE_PATH)]
+    runs = [_run(PUSH_RUN, "push"), _run(OWN_RUN, "workflow_dispatch", path=RELEASE_PATH)]
     judged, _ = _dropped(checks, runs, self_path=RELEASE_PATH)
     assert judged == ["aggregate", SELF_JOB]
 
@@ -295,8 +282,7 @@ def test_an_unlisted_self_run_excludes_nothing_by_path():
     # predecessor's red row. This is what keeps the fallback fail-closed.
     checks = [_check("aggregate", PUSH_RUN),
               _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
-    runs = [_run(PUSH_RUN, "push"),
-            _run(EARLIER_RELEASE_RUN, "push", path=RELEASE_PATH)]
+    runs = [_run(PUSH_RUN, "push"), _run(EARLIER_RELEASE_RUN, "push", path=RELEASE_PATH)]
     judged, _ = _dropped(checks, runs)
     assert judged == ["aggregate", SELF_JOB]
 
@@ -323,8 +309,7 @@ def test_the_same_row_is_judged_without_the_self_run_id():
               _check(SELF_JOB, OWN_RUN, status="in_progress",
                      conclusion=None)]
     runs = [_run(PUSH_RUN, "push")]
-    judged, _ = _dropped(checks, runs, self_run_id=None,
-                         self_path=RELEASE_PATH)
+    judged, _ = _dropped(checks, runs, self_run_id=None, self_path=RELEASE_PATH)
     assert judged == ["aggregate", SELF_JOB]
 
 
@@ -381,8 +366,7 @@ def test_the_row_projection_carries_status_conclusion_name_and_app():
 def _cli(tmp_path, checks, runs, *extra):
     checks_file = tmp_path / "checks.json"
     runs_file = tmp_path / "runs.json"
-    checks_file.write_text(json.dumps({"check_runs": checks}),
-                           encoding="utf-8")
+    checks_file.write_text(json.dumps({"check_runs": checks}), encoding="utf-8")
     runs_file.write_text(json.dumps({"workflow_runs": runs}), encoding="utf-8")
     return subprocess.run(
         [sys.executable, str(SCRIPT), "--sha", SHA,
@@ -393,16 +377,14 @@ def _cli(tmp_path, checks, runs, *extra):
 
 
 def test_the_cli_judges_the_gates_and_reports_what_it_dropped(tmp_path):
-    checks = [_check("aggregate", PUSH_RUN), _check("claim", CLAIM_RUN),
-              _check(SELF_JOB, OWN_RUN)]
+    checks = [_check("aggregate", PUSH_RUN), _check("claim", CLAIM_RUN), _check(SELF_JOB, OWN_RUN)]
     runs = [_run(PUSH_RUN, "push"),
             _run(OWN_RUN, "push", path=RELEASE_PATH),
             _run(CLAIM_RUN, "issue_comment",
                  path=".github/workflows/claim.yml", name="claim")]
     proc = _cli(tmp_path, checks, runs)
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [
-        "completed\tsuccess\taggregate\tgithub-actions"]
+    assert proc.stdout.splitlines() == ["completed\tsuccess\taggregate\tgithub-actions"]
     assert "skipping check 'claim'" in proc.stderr
     assert "issue_comment" in proc.stderr
     assert "skipping check 'release'" in proc.stderr
@@ -420,13 +402,10 @@ def test_the_cli_reads_the_checks_from_stdin(tmp_path):
     # One half at a time: `sys.stdin` is consumed by the first read, so a
     # single stdin carrying both documents proves the SECOND read nothing.
     runs_file = tmp_path / "runs.json"
-    runs_file.write_text(json.dumps({"workflow_runs": [_run(PUSH_RUN, "push")]}),
-                         encoding="utf-8")
-    proc = _cli_stdin({"check_runs": [_check("aggregate", PUSH_RUN)]},
-                      "--checks", "-", "--runs", str(runs_file))
+    runs_file.write_text(json.dumps({"workflow_runs": [_run(PUSH_RUN, "push")]}), encoding="utf-8")
+    proc = _cli_stdin({"check_runs": [_check("aggregate", PUSH_RUN)]}, "--checks", "-", "--runs", str(runs_file))
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [
-        "completed\tsuccess\taggregate\tgithub-actions"]
+    assert proc.stdout.splitlines() == ["completed\tsuccess\taggregate\tgithub-actions"]
 
 
 def test_the_cli_reads_the_runs_from_stdin(tmp_path):
@@ -442,6 +421,5 @@ def test_the_cli_reads_the_runs_from_stdin(tmp_path):
              path=".github/workflows/claim.yml", name="claim")]},
         "--checks", str(checks_file), "--runs", "-")
     assert proc.returncode == 0, proc.stderr
-    assert proc.stdout.splitlines() == [
-        "completed\tsuccess\taggregate\tgithub-actions"]
+    assert proc.stdout.splitlines() == ["completed\tsuccess\taggregate\tgithub-actions"]
     assert "skipping check 'claim'" in proc.stderr
