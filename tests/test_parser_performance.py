@@ -70,7 +70,6 @@ def test_many_same_line_heredoc_openers_stay_within_budget():
     count = 20_000
     opener_command = 'cat ' + '<<A ' * count
     write_command = _heredoc_write_command(count)
-    started = time.perf_counter()
     try:
         completed = subprocess.run(
             [sys.executable, '-c', _HEREDOC_PERFORMANCE_WORKER],
@@ -78,10 +77,7 @@ def test_many_same_line_heredoc_openers_stay_within_budget():
             capture_output=True, check=False, cwd=Path(__file__).resolve().parents[1],
             text=True, timeout=120.0)
     except subprocess.TimeoutExpired:
-        elapsed = time.perf_counter() - started
-        pytest.fail(
-            f'20,000 heredoc openers hit the 120.0-second subprocess hang guard '
-            f'({elapsed:.2f}s)')
+        pytest.fail('20,000 heredoc openers hit the 120.0-second subprocess hang guard')
 
     assert completed.returncode == 0, completed.stderr
     measurement = json.loads(completed.stdout)
