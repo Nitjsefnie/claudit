@@ -2,26 +2,23 @@
 from __future__ import annotations
 
 from backend.line_decoders import JSONDecodeError, claude_loads
+from backend.parse_common import iter_lines
 
 CONTEXT_FIELDS = ("start_cwd", "instruction_lines", "instruction_until",
                   "instruction_paths", "instruction_chars")
 
 
 def start_cwd(blob: bytes) -> str | None:
-    pos = blob.find(b'"cwd"')
-    while pos >= 0:
-        # shortcut: LF-only lines; a lone CR merges lines and can yield a later cwd.
-        end = blob.find(b"\n", pos)
-        if end < 0:
-            end = len(blob)
-        try:
-            obj = claude_loads(blob[blob.rfind(b"\n", 0, pos) + 1:end])
-        except JSONDecodeError:
-            obj = None
-        cwd = obj.get("cwd") if isinstance(obj, dict) else None
-        if isinstance(cwd, str) and cwd:
-            return cwd
-        pos = blob.find(b'"cwd"', end)
+    if b'"cwd"' in blob:
+        for raw in iter_lines(blob):
+            if b'"cwd"' in raw:
+                try:
+                    obj = claude_loads(raw)
+                except JSONDecodeError:
+                    continue
+                cwd = obj.get("cwd") if isinstance(obj, dict) else None
+                if isinstance(cwd, str) and cwd:
+                    return cwd
     return None
 
 
