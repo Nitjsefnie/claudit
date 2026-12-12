@@ -215,11 +215,12 @@ back, so each exported row carries its `file_key` and readable values:
 The other dimension ids (`provider_id`, `effort_id`, `agent_type_id` and
 so on) resolve the same way, each through the `dim_*` table of its name.
 
-`<file-key-prefix>` is the start of the person's object keys:
-`<bucket>/<project-slug>` for a Claude-layout project, as the object-key
-query shows it, and `<bucket>/sessions/<hash>` for a lane project, from
-the marker query in the erasure section (lane keys are hash-segmented,
-so a slug-shaped pattern would match none of them). It selects the
+`<file-key-prefix>` is the start of the person's object keys. For a
+Claude-layout project that is the bucket and the directory slug, in the
+case the object-key query shows (`<bucket>/-home-subject-example-app`).
+For a lane project it is `<bucket>/sessions/<hash>`, from the marker
+query in the erasure section (lane keys are hash-segmented, so a
+slug-shaped pattern would match none of them). The prefix selects the
 person's files wherever an alias has put them. A `project_id` filter
 would miss the folded ones and, under a shared project id, take other
 people's. Run the commands once per prefix, each time in a new
@@ -280,10 +281,13 @@ curl -X POST http://127.0.0.1:8000/admin/ingest \
   -H "Origin: http://127.0.0.1:8000"
 ```
 
-Read the response before going on. The run counts if `error` is `null`,
-or only counts objects (`2 objects failed after retries`): both mean
-that the sweep and the rebuild of the rollups ran. Run it again, until
-it counts, if the response says
+The steps after this one rely on a **complete run**: one in which the
+sweep and the rebuild of the rollups both ran to the end. Read the
+response before going on. The run is complete if `error` is `null`. It
+is also complete if `error` only says how many objects failed (`2 objects
+failed after retries`): the next ingest tries those again, and everything
+else was done. It is not complete, so start another one, if the response
+says
 
 - `"skipped": true`: no ingest ran, because another one was still
   running or the service was stopping;
@@ -335,9 +339,9 @@ WHERE id <> 0
 DELETE FROM dim_tool_name WHERE id NOT IN (SELECT tool_name_id FROM tool_uses);
 ```
 
-The rollups take their labels from those two tables, so after an ingest
-that counts they use no other. If a foreign key refuses the `DELETE`, a
-rollup still holds an erased label: go back to step 2.
+The rollups take their labels from those two tables, so after a complete
+run they use no other. If a foreign key refuses the `DELETE`, a rollup
+still holds an erased label: go back to step 2.
 
 The other `dim_*` tables keep their labels. `dim_error_kind` has three
 fixed words, and `dim_pricing_version` and `dim_rate_fingerprint` hold
@@ -348,15 +352,17 @@ exception is a model that somebody named after a person: delete its row
 from `dim_model` by hand, which the foreign keys allow once no row uses
 it.
 
-**Cached transcript versions.** Skip this if the service does not set
-`CLAUDIT_R2_BLOB_CACHE`. The sweep removed the one version of each file
-that its row named. A transcript that grew or was edited has an entry
-for each earlier version too, and a file that was fetched but failed to
-parse has an entry and no row. With the variable set to the value the
-service has, empty the directory:
+**Cached transcript versions.** Skip this only if the service has never
+set `CLAUDIT_R2_BLOB_CACHE`: a directory it used before still holds its
+transcripts. The sweep removed the one version of each file that its row
+named, and only from the cache the service uses now. A transcript that
+grew or was edited has an entry for each earlier version too, and a file
+that was fetched but failed to parse has an entry and no row. Run this
+with the variable set to the directory the service uses, and again for
+each directory it used before:
 
 ```bash
-find "${CLAUDIT_R2_BLOB_CACHE:?not set}" -mindepth 2 -maxdepth 2 -type f -delete
+find "${CLAUDIT_R2_BLOB_CACHE:?not set}/" -mindepth 2 -maxdepth 2 -type f -delete
 ```
 
 The command refuses an unset or empty variable, and it deletes files only
@@ -369,14 +375,20 @@ ingest that needs an object again fetches it from the bucket.
 that matched their slug and/or as a fold target. A pattern stores
 wildcards where the slug had separators, so substring-searching it for
 the slug finds nothing; test the slug AGAINST the pattern, which is
-the fold's own matching rule, here without regard to case. Run once per
-slug of theirs; the alias query of the export section shows the rows it
-deletes. The pattern is itself personal data:
+the fold's own matching rule. That rule is case-sensitive, so
+`<project-slug>` is the slug in its stored form: a Windows slug in
+lowercase, any other in the case of its path. The pattern is itself
+personal data. Run this once per slug of theirs:
 
 ```sql
 DELETE FROM project_aliases
-WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>';
+WHERE '<project-slug>' LIKE pattern OR project_id = '<project-slug>';
 ```
+
+A broad pattern (`-home-%`) folds other people's directories too. Look
+at the rows with the alias query of the export section first, and add
+such a pattern again after step 5, or the others' new files stop being
+folded.
 
 (The next ingest takes a full derived rebuild over the alias-table
 change; harmless, since the person's rows are already gone. Deleting a
@@ -387,9 +399,10 @@ attribution moves back toward their own slugs; no data is deleted.)
 ### 5. Verify nothing remains
 
 ```sql
--- All counts must be 0. <prefix> is each bucket-qualified prefix you
--- deleted in step 1 (e.g. <bucket>/-home-subject-example-app, or
--- <bucket>/sessions/<hash> for a lane project), one run per prefix.
+-- Every number must be 0; for project_aliases see below the block.
+-- <prefix> is each bucket-qualified prefix you deleted in step 1
+-- (e.g. <bucket>/-home-subject-example-app, or <bucket>/sessions/<hash>
+-- for a lane project), one run per prefix.
 -- The proof keys off what was actually deleted, not off the find
 -- queries — an alias fold can hide a person's rows from those.
 SELECT
@@ -422,12 +435,18 @@ SELECT
    WHERE id NOT IN (SELECT tool_name_id FROM tool_uses)) AS tool_names;
 ```
 
-The counts are proof only after an ingest that counts (step 2). After
+The numbers prove something only after a complete run (step 2). After
 one that stopped early they can all be 0 while a rollup still names the
 person, because the rollups are rebuilt last. `records`, `records_price`
 and `tool_uses` cannot outlive `files` (the FKs cascade). If only the
-`sessions` count or a label count is above 0, run the `DELETE`s of step 3
-again.
+`sessions` number or a label number is above 0, run the `DELETE`s of
+step 3 again.
+
+The `project_aliases` number ignores case, unlike the `DELETE` of step 4,
+so a row it still finds matches the slug only in another case. The
+directory of somebody else can have the same name in another case: look
+at the row with the alias query, and only if it is the person's, delete
+it by its exact pattern.
 
 ### 6. Delete the user in the external auth DB
 
@@ -477,14 +496,16 @@ Someone who never signed in can still appear inside sessions other
 people wrote: their name or address in message text (which is in the
 bucket objects, not in the databases), in `tool_uses.error_text` (the
 leading 200 characters of a failed tool result), in
-`tool_uses.read_targets` / `write_targets` (the file paths a call named), in `tool_uses.dispatch_name`
-(the name a dispatch gave its agent), in `files.teammate_name` (a named
-teammate's marking), in `files.start_cwd` and `files.instruction_paths`
-(the directory a transcript started in and the instruction files it
-loaded), or in `context_impact_rollup.path_key` (the files a project read
-or loaded on a day). None of it is keyed by a user id, and the per-person
-steps above — keyed by project slug or user id — never reach it. Find it
-by content:
+`tool_uses.read_targets` / `write_targets` (the file paths a call named),
+in `tool_uses.dispatch_name` (the name a dispatch gave its agent), in
+`files.teammate_name` (a named teammate's marking), in `files.start_cwd`
+and `files.instruction_paths` (the directory a transcript started in and
+the instruction files it loaded), in `files.agent_type` and the labels of
+`dim_agent_type`, `dim_agent_model` and `dim_tool_name` (an agent, a model
+or a tool named after them), or in `context_impact_rollup.path_key` (the
+files a project read or loaded on a day). None of it is keyed by a user
+id, and the per-person steps above — keyed by project slug or user id —
+never reach it. Find it by content:
 
 ```sql
 -- Mentions in the database fragments. The needle is whatever
@@ -515,6 +536,16 @@ FROM files
 WHERE start_cwd LIKE '%third.person%'
    OR EXISTS (SELECT 1 FROM unnest(instruction_paths) AS i(p)
               WHERE p LIKE '%third.person%');
+
+-- The files that use an agent type, agent model or tool name.
+SELECT DISTINCT file_key, f.agent_type AS ran_as, a.value AS called_agent,
+       m.value AS called_model, n.value AS tool_name
+FROM files AS f LEFT JOIN tool_uses USING (file_id)
+LEFT JOIN dim_agent_type AS a ON a.id = agent_type_id
+LEFT JOIN dim_agent_model AS m ON m.id = agent_model_id
+LEFT JOIN dim_tool_name AS n ON n.id = tool_name_id
+WHERE f.agent_type LIKE '%third.person%' OR a.value LIKE '%third.person%'
+   OR m.value LIKE '%third.person%' OR n.value LIKE '%third.person%';
 
 -- A rollup row names its project and day, not a transcript. The
 -- transcripts behind it hold the path in tool_uses.read_targets or
@@ -564,9 +595,9 @@ options are the operator's:
 - **Edit the host session's objects** to remove the mention and put
   each object back under the same key. The next ingest sees the
   changed etag and reparses, which replaces the database rows from the
-  edited content. If the service has a disk blob cache, the version
-  before the edit stays there: empty the cache after that ingest, as in
-  step 3 of the erasure section. Edit whole JSONL lines only: the
+  edited content. Then run step 3 of the erasure section: it removes a
+  label that only the edited line used, and the version before the edit
+  from the disk blob cache. Edit whole JSONL lines only: the
   parsers skip a malformed line silently, so a broken line quietly
   disappears from the statistics instead of raising an error.
 
