@@ -1271,7 +1271,8 @@
       ],
       "tests/test_cdn_route_js.py": [
         2.83,
-        4.85
+        4.85,
+        6.55
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.03
@@ -1800,7 +1801,8 @@
         0.53
       ],
       "tests/test_picker_label_rules_js.py": [
-        0.68
+        0.68,
+        2.0
       ],
       "tests/test_picker_layout_rules_js.py": [
         4.32,
