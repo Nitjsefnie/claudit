@@ -158,7 +158,7 @@ def _wait_for_health(port: int, proc: subprocess.Popen) -> None:
 
 
 @pytest.fixture(name="server")
-def _server_fixture(tmp_path, monkeypatch):  # pylint: disable=too-many-locals
+def _server_fixture(request, tmp_path, monkeypatch):  # pylint: disable=too-many-locals
     """The real app under uvicorn on its own scratch databases, with a
     signed-in user and a stand-in renderer registered via CLAUDIT_EXPORT_PYTHON.
 
@@ -204,7 +204,7 @@ def _server_fixture(tmp_path, monkeypatch):  # pylint: disable=too-many-locals
     with subprocess.Popen(
         [sys.executable, "-c", "from tests import bounded_pricing; import uvicorn; uvicorn.main()", "backend.app:app",
          "--host", "127.0.0.1", "--port", str(port),
-         "--timeout-graceful-shutdown", "1"],
+         "--timeout-graceful-shutdown", getattr(request, "param", "1")],
         cwd=REPO_ROOT,
         env=dict(os.environ),
         stdout=subprocess.PIPE,
@@ -230,6 +230,8 @@ def _server_fixture(tmp_path, monkeypatch):  # pylint: disable=too-many-locals
 
 
 @pytest.mark.skipif(os.name != "posix", reason="requires POSIX SIGTERM delivery")
+# Far above a stalled loop, below the stream's 15 s heartbeat: that must not be what ends it.
+@pytest.mark.parametrize("server", ["10"], indirect=True)
 def test_shutdown_with_connected_sse_drains_without_cancellation(server):
     request = urllib.request.Request(
         f"http://127.0.0.1:{server.port}/api/events",
