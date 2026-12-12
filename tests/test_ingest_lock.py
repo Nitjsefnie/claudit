@@ -571,7 +571,7 @@ def test_cancel_viz_queries_interrupts_an_inflight_statement(fresh_db):
     """A statement in flight on a checked-out viz connection is cancelled
     by db.cancel_viz_queries(); the caller sees QueryCanceled, not a
     completed sleep."""
-    outcome: dict = {}
+    outcome: dict = {"done": threading.Event()}
 
     def sleeper():
         try:
@@ -585,21 +585,16 @@ def test_cancel_viz_queries_interrupts_an_inflight_statement(fresh_db):
         finally:
             outcome["done"].set()
 
-    outcome["done"] = threading.Event()
-    outcome["done"].clear()
     worker = threading.Thread(target=sleeper)
     worker.start()
-    assert outcome["done"].wait(timeout=30) is False, (
-        f"pg_sleep finished on its own: {outcome}")
 
-    # The synchronisation point is the server, not a sleep: wait until
-    # pg_stat_activity shows the sleep executing, then cancel.
-    deadline = time.monotonic() + 10
+    # Cancel once the server shows the sleep executing; pid: the poll's own text matches too.
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with db.viz_conn() as c:
             row = c.execute(
                 "SELECT count(*) FROM pg_stat_activity "
-                "WHERE query LIKE '%pg_sleep%' AND state = 'active'"
+                "WHERE query LIKE '%pg_sleep%' AND state = 'active' AND pid <> pg_backend_pid()"
             ).fetchone()
         if row and row[0]:
             break
