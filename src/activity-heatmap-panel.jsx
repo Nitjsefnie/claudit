@@ -18,6 +18,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   const [cells, setCells] = React.useState([]);
   const [activeModel, setActiveModel] = React.useState('');
   const [metric, setMetric] = React.useState('cost_usd');
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -29,10 +30,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/activity-heatmap?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => setCells(b.cells || []))
-      .catch(err => console.error('activity-heatmap fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/activity-heatmap?range=${range || 'all'}${q}`, b => setCells(b.cells || []));
   }, [project, range, activeModel, nonce]);
 
   const modelOpts = React.useMemo(() => {

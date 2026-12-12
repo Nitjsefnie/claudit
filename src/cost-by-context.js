@@ -7,11 +7,12 @@
   function fetchCostByContext(url) {
     let p = pending.get(url);
     if (!p) {
-      p = fetch(url, { credentials: 'same-origin' }).then(r => r.json());
+      p = window.dashboardFetch.getJson(url);
       pending.set(url, p);
       // Drop the entry once settled: a later refetch (a range or model
       // change) must re-request, not read a stale body.
-      p.finally(() => { if (pending.get(url) === p) pending.delete(url); });
+      const drop = () => { if (pending.get(url) === p) pending.delete(url); };
+      p.then(drop, drop);
     }
     return p;
   }

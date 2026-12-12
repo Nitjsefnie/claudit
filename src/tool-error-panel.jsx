@@ -25,6 +25,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   const [w, setW] = React.useState(1200);
   const [data, setData] = React.useState([]);
   const [bucketMs, setBucketMs] = React.useState(86400000);
+  const shown = React.useRef(null);
   // The chart's height is a constant, whatever the model
   // count: header + checkbox rows + one fixed-height chart.
   const h = 240;
@@ -55,13 +56,10 @@ function ToolErrorRatePanel({ project, range, nonce }) {
 
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '');
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/tool-error-rate?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => {
-        setData(b.buckets || []);
-        if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
-      })
-      .catch(err => console.error('tool-error-rate fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/tool-error-rate?range=${range || 'all'}${q}`, b => {
+      setData(b.buckets || []);
+      if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
+    });
   }, [project, range, nonce]);
 
   const byModel = React.useMemo(() => {

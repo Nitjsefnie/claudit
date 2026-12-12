@@ -32,22 +32,18 @@ def test_gzip_middleware_uses_level_six():
     entries = [m for m in app.user_middleware if m.cls is _SelectiveGZip]
     assert entries, "_SelectiveGZip is not installed on the app"
     kwargs = entries[0].kwargs
-    assert kwargs.get("compresslevel") == 6, (
-        f"gzip compresslevel is {kwargs.get('compresslevel')!r}, not 6")
-    assert kwargs.get("minimum_size") == 1024, (
-        f"gzip minimum_size is {kwargs.get('minimum_size')!r}, not 1024")
+    assert kwargs.get("compresslevel") == 6, f"gzip compresslevel is {kwargs.get('compresslevel')!r}, not 6"
+    assert kwargs.get("minimum_size") == 1024, f"gzip minimum_size is {kwargs.get('minimum_size')!r}, not 1024"
 
 
 def _node(body: str):
     script = f"""
       global.window = {{}};
+      require({str(ROOT / "src" / "dashboard-fetch.js")!r});
       require({str(CBC_JS)!r});
       {body}
     """
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False,)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -60,7 +56,7 @@ _FETCH_FAKE = """
     value: (url, init) => {
       calls.push({ url, creds: init && init.credentials });
       return Promise.resolve({
-        ok: true, json: () => Promise.resolve({ url }),
+        ok: true, text: () => Promise.resolve(JSON.stringify({ url })),
       });
     },
     writable: true, configurable: true, enumerable: true,

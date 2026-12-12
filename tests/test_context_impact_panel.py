@@ -24,7 +24,7 @@ const useState = init => {
 const createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9).filter(k => k && k !== true) });
 Object.assign(globalThis, {
   window: globalThis, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), monoAdvancePx: () => 7,
-  fetch: async url => { urls.push(url); return { ok: !!PAYLOAD, status: 500, json: async () => PAYLOAD || { detail: 'x' } }; },
+  fetch: async url => { urls.push(url); return { ok: !!PAYLOAD, status: 500, text: async () => JSON.stringify(PAYLOAD), json: async () => PAYLOAD || { detail: 'x' } }; },
   React: { useState, createElement, useRef: () => ({ current: null }), useId: () => 'i', useMemo: f => f(), useLayoutEffect() {}, useEffect: f => effects.push(f) },
 });
 const compile = file => Babel.transform(require('fs').readFileSync(file, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code;
@@ -97,7 +97,9 @@ def test_the_panel_follows_the_selected_project_an_empty_window_and_a_failed_ref
     out = _run(_payload(1, 1, project="p-id"), "bars().hover(0); return [bars().tip.title, facts(), ...urls];", "p-id")
     assert out == [_payload(1, 1)["rows"][0]["path"], "1 file: reads 21.0%, instruction files 12.3% of input", "/api/context-impact?range=7d&project=p-id"]
     assert _run(_payload(0, 0, input_tokens=0), f"return {_EMPTY};") == [True, "", []]
-    assert _run(_payload(3, 3), f"PAYLOAD = null; await load(); return {_EMPTY};") == [False, "", []]
+    drawn = _run(_payload(3, 3), f"return {_EMPTY};")
+    assert drawn[1] and drawn[2] and _run(_payload(3, 3), f"PAYLOAD = null; await load(); return {_EMPTY};") == drawn
+    assert _run(_payload(3, 3), f"PAYLOAD = null; panel({{ project: PROJECT, range: '30d', nonce: 0 }}); effects.at(-1)(); await new Promise(setImmediate); return {_EMPTY};") == [False, "", []]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
