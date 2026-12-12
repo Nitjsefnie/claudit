@@ -16,8 +16,8 @@ A refused host appends nothing; refresh_provider_rates.py owns appending.
     'cheapest' compares the remaining fields.
 
     Stale tags select unpinned. Region filtering precedes the
-    automatic rules: listed service tiers, namespace/quantization bases, quantization-sharing tier
-    extensions, quantization price twins, and finally
+    automatic rules: listed service tiers, namespace/quantization bases,
+    quantization-sharing tier extensions, quantization price twins, and finally
     a unique group at the stored token rates. Every automatic choice reports
     its rule as rule-resolved.
 """
