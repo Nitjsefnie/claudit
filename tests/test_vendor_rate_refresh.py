@@ -93,6 +93,14 @@ def test_vendor_unique_quantization_selection(same_price_tier: bool) -> None:
         assert "equal-price tags 'openai/fp8', 'openai/zdr'" in out.notices[0]
 
 
+def test_a_listed_service_tier_never_makes_the_vendor_price_ambiguous() -> None:
+    doc, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(
+        {**_endpoint("openai/novel", _price(2.0, 9.0)), "service_tier": "priority"},
+        _endpoint("openai/fp8", _price(1.0, 5.0), host="Vendor FP8"))})
+    assert not out.refusals
+    assert doc["openrouter"]["models"][GPT_KEY] == {**TRACKED, "vendor_host": "Vendor FP8"}
+
+
 def test_vendor_unique_quantization_refuses_unknown_offering() -> None:
     endpoints = [_endpoint("openai/fp8", _price(1.0, 5.0)), _endpoint("openai/highspeed", _price(2.0, 9.0))]
     # Prove the rule can select before adding the offering that disqualifies it.

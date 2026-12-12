@@ -4,6 +4,9 @@
 Active resolve entries keep precedence. Otherwise multiple prices resolve
 by offering shape or continuity with stored token rates:
 
+    - endpoints whose listing names a `service_tier` are set aside while a
+      standard one remains; a sole standard price is taken, and the rules
+      below, which know a tier only by its tag, decide between several;
     - a bare namespace endpoint beside its service tiers takes the bare one;
     - the one quantization endpoint beside throughput tiers takes that one;
     - a base tag beside only its suffix extensions takes the base for any
@@ -197,6 +200,28 @@ def _region_endpoint(group: list[Listing], region: str | None) -> Listing:
 
 def _region_name(region: str | None) -> str:
     return "global" if region is None else region
+
+
+def standard_groups(groups: list[list[Listing]]) -> list[list[Listing]]:
+    """The groups without the endpoints listed as a service tier, or all of
+    them when every endpoint is one."""
+    standard = [[endpoint for endpoint in group if endpoint.service_tier is None]
+                for group in groups]
+    return [group for group in standard if group] or groups
+
+
+def standard_endpoint(where: str, groups: list[list[Listing]]
+                      ) -> tuple[Listing, str] | None:
+    """Take the one price left once the listed service tiers are set aside."""
+    standard = standard_groups(groups)
+    if len(groups) < 2 or len(standard) != 1:
+        return None
+    chosen = standard[0][0]
+    over = sorted({endpoint.tag for group in groups for endpoint in group
+                   if endpoint.service_tier is not None})
+    detail = (f"took the standard endpoint {chosen.tag!r} over service tiers "
+              f"{', '.join(repr(tag) for tag in over)}")
+    return chosen, rule_notice(where, "service tier", detail, standard[0])
 
 
 def bare_namespace(where: str, groups: list[list[Listing]]
