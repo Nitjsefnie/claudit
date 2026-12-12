@@ -1,6 +1,6 @@
 """Resolve per-record USD rates from shared pricing data (SV-RATE-DATA).
 
-Free/stealth ids price at zero before all table matches and count as exact:
+Free, stealth and local ids price at zero before all table matches and count as exact:
 zero is intentional, never an estimate.
 A serving-provider pair wins when available at the request timestamp;
 otherwise match model keys or bare vendor forms, then estimated Claude tier
@@ -102,7 +102,7 @@ def bind_tables() -> None:
         getattr(_PRICING, name)
 
 
-# Every rate an OpenRouter free model carries: zero (see _is_free).
+# Every rate a free model carries: zero (see _is_free).
 FREE_RATES = dict.fromkeys(RATE_FIELDS, 0.00)
 
 

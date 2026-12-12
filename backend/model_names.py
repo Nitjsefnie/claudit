@@ -50,8 +50,8 @@ def _normalise_id(m: str) -> str:
 
 
 def _is_free(model: str | None, norm: str) -> bool:
-    """True for an OpenRouter free model: an id ending in ``:free`` or
-    starting with ``stealth/``, case-insensitively.
+    """True for a zero-priced model: an id ending in ``:free`` or starting
+    with ``stealth/`` or ``local/``, in any case.
 
     Checked on the raw id as well as its normalised form because
     ``_normalise`` strips everything before ``claude`` — a
@@ -60,8 +60,8 @@ def _is_free(model: str | None, norm: str) -> bool:
     normalisation step; the raw check covers it symmetrically.)
     """
     raw = (model or "").strip().lower()
-    return (norm.endswith(":free") or norm.startswith("stealth/")
-            or raw.endswith(":free") or raw.startswith("stealth/"))
+    return any(m.endswith(":free") or m.startswith(("stealth/", "local/"))
+               for m in (norm, raw))
 
 
 def _variant_folded(norm: str) -> str:

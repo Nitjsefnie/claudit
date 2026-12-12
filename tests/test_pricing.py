@@ -458,8 +458,8 @@ def test_glm_flash_compute_cost_known_vectors(
     assert abs(cost - want) < max_error
 
 
-# --- OpenRouter free and stealth lanes (zero-priced) ------------------------
-# An OpenRouter id ending in `:free` or starting with `stealth/` is a $0
+# --- Free, stealth and local lanes (zero-priced) ----------------------------
+# An id ending in `:free` or starting with `stealth/` or `local/` is a $0
 # model, and the id list churns weekly, so the match is on the id's SHAPE
 # rather than an enumerated table row. kind is EXACT so the deliberate
 # zero is not flagged as an estimate (same reasoning as bonsai-2-27b).
@@ -467,25 +467,22 @@ def test_glm_flash_compute_cost_known_vectors(
 FREE_MODELS = (
     "thinkingmachines/inkling:free",
     "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "local/acme-9b",
 )
 
 
 @pytest.mark.parametrize("model", (*FREE_MODELS, "stealth/space-bunny-alpha"))
-def test_openrouter_free_shapes_price_at_zero(model):
+def test_free_shapes_price_at_zero(model):
     r = pricing.resolve(model)
     assert (r.kind, r.key) == ("exact", model)
     assert r.rates == pricing.FREE_RATES
     assert all(v == 0 for v in r.rates.values())
     assert r.estimated is False
-
-
-def test_free_models_cost_nothing():
-    for model in (*FREE_MODELS, "stealth/space-bunny-alpha"):
-        assert pricing.compute_cost(
-            model, fresh=1_000_000, output=1_000_000,
-            eph5=1_000_000, eph1h=1_000_000, unsplit_create=1_000_000,
-            read=1_000_000,
-        ) == 0
+    assert pricing.compute_cost(
+        model, fresh=1_000_000, output=1_000_000,
+        eph5=1_000_000, eph1h=1_000_000, unsplit_create=1_000_000,
+        read=1_000_000,
+    ) == 0
 
 
 def test_free_match_survives_spelling_variants():
@@ -497,8 +494,9 @@ def test_free_match_survives_spelling_variants():
     # _normalise strips everything before 'claude', so only the raw-id
     # check still sees this id's stealth/ prefix — and the free match
     # must win over the claude-opus-4-8 key the normalised form hits.
-    r = pricing.resolve("stealth/claude-opus-4-8")
-    assert (r.kind, r.rates) == ("exact", pricing.FREE_RATES)
+    for model in ("stealth/claude-opus-4-8", "Local/claude-opus-4-8"):
+        r = pricing.resolve(model)
+        assert (r.kind, r.rates) == ("exact", pricing.FREE_RATES)
 
 
 def test_nonfree_openrouter_id_folds_to_its_tracked_bare_form():
@@ -511,7 +509,8 @@ def test_nonfree_openrouter_id_folds_to_its_tracked_bare_form():
     assert r.rates == pricing.PROVIDER_RATES[(tracked, host)]
 
 
-def test_free_matching_does_not_touch_claude_ids():
+def test_free_matching_does_not_touch_other_ids():
+    assert {pricing.resolve(m).kind for m in ("acme/local/toy", "localai/toy", "local-toy")} == {"default"}
     r = pricing.resolve("claude-opus-4-8")
     assert r.kind == "exact"
     assert r.rates is pricing._list_rates("claude-opus-4-8")  # pylint: disable=protected-access

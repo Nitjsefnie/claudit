@@ -378,9 +378,8 @@ function* _installPricing(read, fetched) {
     throw _pricingError('no claude-opus-4-7 row prices the default estimate');
   }
 
-  // Every rate an OpenRouter free model carries: zero. Returned for any id
-  // ending in ':free' or starting with 'stealth/' — see _isFreeModel in
-  // src/rates.js.
+  // Every rate a free model carries: zero. Returned for any id _isFreeModel
+  // (src/rates.js) matches.
   // Deliberately NOT a window.modelRates row, so it is not enumerable as an
   // exact key.
   window.FREE_RATES = Object.fromEntries(Object.keys(_RATE_FIELDS).map((k) => [k, 0]));

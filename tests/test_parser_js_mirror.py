@@ -62,6 +62,7 @@ CASES = [
     ("thinkingmachines/inkling:free", None),
     ("nvidia/nemotron-3-ultra-550b-a55b:free", None),
     ("stealth/claude-opus-4-8", None),
+    ("local/acme-9b", None), ("Local/Claude-Opus-4-8", None), ("acme/local/toy", None),
     ("openai/gpt-6-sol", None),
 ]
 

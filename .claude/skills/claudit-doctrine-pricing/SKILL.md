@@ -857,7 +857,7 @@ uses `PROVIDER_RATES[(normalised model, provider)]` when that row
 exists (a dated permaslug such as `-20260731` folds to its `-0731`
 slug), else the model alone. A record with no provider (every other
 lane) always prices by the model alone: z.ai's GLM must never take an
-OpenRouter host's rate. Free ids (`:free`, `stealth/`) stay zero ahead
+OpenRouter host's rate. Free ids (`:free`, `stealth/`, `local/`) stay zero ahead
 of both.
 
 Provider rows follow SV-DATED-RATES: windows in `PROVIDER_DATED_RATES`,
