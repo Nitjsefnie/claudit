@@ -2,7 +2,9 @@
 it stops is gone: a pipe the group holds reaches its end."""
 from __future__ import annotations
 
+import contextlib
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -12,20 +14,29 @@ import pytest
 from tests.ci_script import CI, load_ci_script
 
 WATCHDOG = str(CI / "progress_watchdog.py")
-HANG_S = 60  # a hang guard; every real child outlives it
+HANG_S = 60  # a hang guard
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX")
-# Prints once the child and its grandchild, deaf to SIGTERM so only the group's SIGKILL ends it, are both set up.
+SILENT = "import sys; sys.stdin.read()"
+# Prints once it and a grandchild deaf to SIGTERM, which only the group's SIGKILL ends, are set up.
 GROUP = r"""
-import signal, subprocess, sys, time
+import signal, subprocess, sys
 signal.signal(signal.SIGTERM, signal.SIG_IGN) if "ignore" in sys.argv else None
-code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); time.sleep(300)"
-subprocess.Popen([sys.executable, "-c", code])
-time.sleep(300)
+code = "import signal, sys; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); sys.stdin.read()"
+subprocess.run([sys.executable, "-c", code])
 """
 
 
-def _command(stall: str, code: str, *args: str) -> list[str]:
-    return [WATCHDOG, "--stall", stall, "--sample", "0.1", "--grace", "0.3", *args, "--", sys.executable, "-c", code]
+@contextlib.contextmanager
+def _watchdog(stall: str, grace: str, code: str, *args: str, watch: str = os.devnull):
+    """The script over a real child. Closing the pipe its processes read ends any that a failure left."""
+    held, lifeline = os.pipe()
+    with subprocess.Popen([WATCHDOG, "--stall", stall, "--sample", "0.1", "--grace", grace, "--watch", watch, "--", sys.executable,
+                           "-c", code, *args], stdin=held, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
+        try:
+            yield proc
+        finally:
+            os.close(lifeline)
+            os.close(held)
 
 
 def _simulate(monkeypatch, watched, ends: float, deaf: bool = False) -> tuple[int, list[tuple[float, int]]]:
@@ -72,19 +83,20 @@ def test_a_child_that_stops_writing_is_stopped_once_the_window_has_passed(tmp_pa
 
 
 @pytest.mark.parametrize("stall, code, status, said", [
-    ("0.2", "import time; time.sleep(300)", 124, "wrote nothing to {} for 0.2 s; stopped it\n"),
+    ("0.2", SILENT, 124, "wrote nothing to {} for 0.2 s; stopped it\n"),
     ("600", "import os; os.kill(os.getpid(), 9)", 137, ""),
 ], ids=["silent", "fails-on-its-own"])
 def test_the_script_reports_how_its_child_ended(tmp_path, stall, code, status, said):
-    proc = subprocess.run(_command(stall, code, "--watch", str(tmp_path)), capture_output=True, text=True, check=False, timeout=HANG_S)
-    assert proc.returncode == status, proc.stderr
-    assert proc.stderr == (said and f"progress_watchdog.py: {sys.executable} {said.format(tmp_path)}")
+    with _watchdog(stall, str(HANG_S), code, watch=str(tmp_path)) as proc:
+        err = proc.communicate(timeout=HANG_S)[1]
+    assert proc.returncode == status, err
+    assert err == (said and f"progress_watchdog.py: {sys.executable} {said.format(tmp_path)}")
 
 
 @pytest.mark.parametrize("ignore", [False, True], ids=["obeys-term", "ignores-term"])
 def test_a_signal_to_the_watchdog_stops_the_child_with_its_group(ignore):
-    with subprocess.Popen([*_command("600", GROUP), *["ignore"] * ignore], stdout=subprocess.PIPE, text=True) as watchdog:
-        assert watchdog.stdout is not None and watchdog.stdout.readline() == "ready\n"
-        watchdog.send_signal(signal.SIGTERM)
-        watchdog.communicate(timeout=HANG_S)  # returns only once no process of the group holds the pipe
-        assert watchdog.returncode == 128 + signal.SIGTERM
+    with _watchdog("600", "0.3", GROUP, *["ignore"] * ignore) as proc:
+        assert proc.stdout and select.select([proc.stdout], [], [], HANG_S)[0] and proc.stdout.readline() == "ready\n"
+        proc.send_signal(signal.SIGTERM)
+        proc.communicate(timeout=HANG_S)  # returns only once no process of the group holds the pipes
+    assert proc.returncode == 128 + signal.SIGTERM
