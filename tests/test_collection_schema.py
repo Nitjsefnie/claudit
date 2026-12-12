@@ -158,6 +158,8 @@ def test_optional_fields_nullable_and_old_defaults_compatible(monkeypatch):
             for table, fields in values.items():
                 _roundtrip_fields(conn, table, fields)
 
+            with pytest.raises(psycopg.errors.CheckViolation), conn.transaction():
+                conn.execute("UPDATE files SET instruction_lines = '{1}', instruction_until = '{}' WHERE file_key = 'on'")
             conn.execute("UPDATE files SET collection_flags = %s WHERE file_key = 'on'",
                          (["turn_context"],))
             assert conn.execute(

@@ -13,15 +13,15 @@ from backend.flags import CollectionPolicy
 FIELDS = ('instruction_lines', 'instruction_paths', 'instruction_chars', 'instruction_until')
 
 
-def _att(*files, changed=False, **extra):
+def _att(*files, changed=None, **extra):
     """An instructions attachment; 'A3' lists /A with a 3-character content."""
     items = [{'path': '/' + f[0], 'content': 'c' * int(f[1:])} if isinstance(f, str) else f for f in files]
     return {'type': 'attachment', 'attachment': {
-        'type': 'instructions', 'files': items, **({'changed': True} if changed else {}), **extra}}
+        'type': 'instructions', 'files': items, **({} if changed is None else {'changed': changed}), **extra}}
 
 
 def _blob(*rows) -> bytes:
-    return b''.join((r if isinstance(r, bytes) else json.dumps(r).encode()) + b'\n' for r in rows)
+    return b'\n'.join(r if isinstance(r, bytes) else json.dumps(r).encode() for r in rows)
 
 
 def _fields(blob: bytes, *disabled: str) -> tuple:
@@ -40,6 +40,7 @@ def test_fixture_records_start_directory_and_intervals():
 @pytest.mark.parametrize('rows,expected', [
     pytest.param([_att('A3', 'B4'), _att('A3')], ([1, 1, 2], ['/A', '/B', '/A'], [3, 4, 3], [2, 2, None]), id='full-relist-drops-unlisted'),
     pytest.param([_att('A3', 'B4'), _att('A5', changed=True)], ([1, 1, 2], ['/A', '/B', '/A'], [3, 4, 5], [2, None, None]), id='changed-keeps-unlisted'),
+    pytest.param([_att('A3', 'B4'), _att('A5', changed=False)], ([1, 1, 2], ['/A', '/B', '/A'], [3, 4, 5], [2, 2, None]), id='changed-false-is-full'),
     pytest.param([_att('A3'), _att('B4', changed=True)], ([1, 2], ['/A', '/B'], [3, 4], [None, None]), id='changed-adds-file'),
     pytest.param([_att('A3', 'B4'), _att()], ([1, 1], ['/A', '/B'], [3, 4], [2, 2]), id='empty-full-ends-all'),
     pytest.param([_att('A3'), _att(changed=True)], ([1], ['/A'], [3], [None]), id='empty-changed-keeps'),
@@ -49,7 +50,7 @@ def test_fixture_records_start_directory_and_intervals():
     pytest.param([_att({'path': 1, 'content': 'c'}, {'path': '/A'}, {'path': '/B', 'content': 2}, 7, {'path': '/C', 'content': 'cc'})],
                  ([1], ['/C'], [2], [None]), id='malformed-items-skipped'),
     pytest.param([_att('A3'), _att({'path': '/A'})], ([1], ['/A'], [3], [2]), id='all-malformed-full-ends-all'),
-    pytest.param([_att('A3'), {'type': 'attachment', 'attachment': {'type': 'date_change'}}, {'type': 'attachment', 'attachment': 'x'}],
+    pytest.param([_att('A3'), {'type': 'attachment', 'attachment': {'type': 'date_change', 'files': []}}, {'type': 'attachment', 'attachment': 'x'}],
                  ([1], ['/A'], [3], [None]), id='other-attachments-ignored'),
     pytest.param([{'type': 'user', 'message': {'role': 'user', 'content': 'go'}}], (None,) * 4, id='no-attachment'),
 ])
@@ -67,10 +68,11 @@ def test_content_never_reaches_the_output_and_collection_off_stores_nothing():
 
 @pytest.mark.parametrize('rows,expected', [
     ([{'cwd': '/a'}, {'cwd': '/b'}], '/a'),
-    ([{'type': 'user', 'message': {'content': 'the "cwd" key'}}, {'cwd': '/b'}], '/b'),
+    ([{'type': 'user', 'message': {'cwd': '/n'}}, {'cwd': '/b'}], '/b'),
     ([{'cwd': ''}, {'cwd': 7}, {'cwd': '/c'}], '/c'),
     ([b'{"cwd": "/x" garbage', {'cwd': '/d'}], '/d'),
-    ([b'{"cwd": "/e"}\r'], '/e'),
+    ([b'{"cwd": "/e"}\r', {'cwd': '/f'}], '/e'),
+    ([{'type': 'user'}, b'{"cwd": "/g"}'], '/g'),
     ([{'type': 'user', 'message': {'content': 'no directory'}}], None),
 ])
 def test_start_cwd_is_the_first_top_level_directory(rows, expected):

@@ -91,5 +91,6 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
 - **119** — under context-intake collection each Claude transcript stores
   the directory it started in and, per `instructions` attachment and listed
   file, the file's path, length and the line range it stayed loaded over.
-  Lane formats and transcripts without an attachment store NULL; file content
-  is never kept and no other parse output changes.
+  A transcript without an attachment stores NULL arrays and keeps its
+  directory; lane formats store NULL in all five. File content is never kept
+  and no other parse output changes.
