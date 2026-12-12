@@ -120,7 +120,9 @@ def test_a_tooltip_neither_outlives_its_answer_nor_describes_a_panel_without_one
     for site in GATED - {("src/context-impact-panel.jsx", "/api/context-impact"), ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"),
                          ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces")}:
         src, at = sites[site][0]
-        open_paren = GATE.search(src[:at]).start(1)
+        gate = GATE.search(src[:at])
+        assert gate, site
+        open_paren = gate.start(1)
         assert "setTip(null)" in src[open_paren:_closing_paren(src, open_paren)], site
     for rel in ["src/activity-heatmap-panel.jsx", "src/dashboard-charts-extra.jsx"]:
         assert re.search(r"\{tip && shown\.current && <window\.DashTooltip", _panel_src(rel)), rel
