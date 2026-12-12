@@ -4,9 +4,8 @@
 Active resolve entries keep precedence. Otherwise multiple prices resolve
 by offering shape or continuity with stored token rates:
 
-    - endpoints whose listing names a `service_tier` are set aside while a
-      standard one remains; a sole standard price is taken, and the rules
-      below, which know a tier only by its tag, decide between several;
+    - endpoints listed with a `service_tier` are set aside while a standard
+      one remains; the rules below choose between several standard prices;
     - a bare namespace endpoint beside its service tiers takes the bare one;
     - the one quantization endpoint beside throughput tiers takes that one;
     - a base tag beside only its suffix extensions takes the base for any
@@ -203,8 +202,7 @@ def _region_name(region: str | None) -> str:
 
 
 def standard_groups(groups: list[list[Listing]]) -> list[list[Listing]]:
-    """The groups without the endpoints listed as a service tier, or all of
-    them when every endpoint is one."""
+    """The groups without listed service tiers, unless every endpoint is one."""
     standard = [[endpoint for endpoint in group if endpoint.service_tier is None]
                 for group in groups]
     return [group for group in standard if group] or groups
@@ -212,7 +210,7 @@ def standard_groups(groups: list[list[Listing]]) -> list[list[Listing]]:
 
 def standard_endpoint(where: str, groups: list[list[Listing]]
                       ) -> tuple[Listing, str] | None:
-    """Take the one price left once the listed service tiers are set aside."""
+    """Take the sole standard price."""
     standard = standard_groups(groups)
     if len(groups) < 2 or len(standard) != 1:
         return None

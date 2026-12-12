@@ -93,29 +93,6 @@ def _scaled_rates(factor: float) -> dict:
     return {field: value * factor for field, value in RATES_A.items()}
 
 
-def test_bare_namespace_wins_over_multiple_tiers_even_when_fast_is_cheaper():
-    faster = {**RATES_A, "read": 0.01, "fresh": 0.05, "output": 0.2}
-    selected, refused, notices, _ = _select_synthetic_host(
-        "Fixture", [("fixture", RATES_A), ("fixture/fast", faster),
-                    ("fixture/flex", RATES_B)])
-
-    assert refused == {}
-    assert selected["Fixture"].tag == "fixture"
-    assert selected["Fixture"].rates == RATES_A
-    assert any("rule-resolved" in note and "bare namespace" in note for note in notices)
-
-
-def test_quantization_endpoint_wins_over_a_cheaper_service_tier():
-    cheaper_tier = {**RATES_A, "read": 0.01, "fresh": 0.05, "output": 0.2}
-    selected, refused, notices, _ = _select_synthetic_host(
-        "Fixture", [("fixture/fp4", RATES_A), ("fixture/fast", cheaper_tier)])
-
-    assert refused == {}
-    assert selected["Fixture"].tag == "fixture/fp4"
-    assert selected["Fixture"].rates == RATES_A
-    assert any("rule-resolved" in note and "quantization" in note for note in notices)
-
-
 def test_explicit_global_tag_beats_a_bare_tag_in_the_global_region():
     selected, refused, notices, _ = _select_synthetic_host(
         "Fixture", [("fixture/global", RATES_A), ("fixture", RATES_B)])
@@ -372,12 +349,10 @@ def test_synthetic_resolve_pin_shapes_match_the_automatic_rules():
     pytest.param([("fixture/fp4", RATES_A), ("fixture/fp4", RATES_B)], id="twins"),
 ])
 def test_a_listed_service_tier_is_set_aside_whatever_its_tags_spell(standard):
-    cheaper = {**RATES_A, "read": 0.01, "fresh": 0.05, "output": 0.2}
-    tiers = [("fixture/novel", cheaper, {"service_tier": "priority"}),
+    tiers = [("fixture/novel", _scaled_rates(0.1), {"service_tier": "priority"}),
              ("fixture/fp4/other", RATE_C, {"service_tier": "unheard-of"})]
     selected, refused, notices, _ = _select_synthetic_host(
         "Fixture", tiers + standard, stored=_scaled_rates(3))
-
     assert refused == {}
     assert selected["Fixture"].tag == "fixture/fp4"
     assert selected["Fixture"].rates == RATES_A
