@@ -20,7 +20,8 @@ off-site.
 Nothing in the schema names a person. Two identifiers matter:
 
 - **Account data** is keyed by the numeric `user_id` of the external
-  auth DB's `users` table (the id a person signs in with).
+  auth DB's `users` table (the id a person signs in with). Two tables of
+  the app DB carry that id: `user_session` and `web_metrics`.
 - **Transcript data** is keyed by project and session, never by user:
   `projects.project_id` is the slug of the project's directory path
   (every non-alphanumeric character replaced by `-`, so a POSIX slug
@@ -42,12 +43,15 @@ it.
 | Store | What it holds | Erase route |
 |---|---|---|
 | R2 bucket objects | The transcripts themselves — the only store holding full message text | Operator deletes the objects (no delete API in the app) |
-| `projects`, `files`, `records`, `tool_uses` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses` | Ingest orphan sweep, after the objects are gone |
+| `projects`, `files`, `records`, `records_price`, `tool_uses` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses`, and from `records` → `records_price` | Ingest orphan sweep, after the objects are gone |
+| `sessions` (app DB) | One row per project and session id. Cascades from `projects` only, so the rows outlive the files where an alias has folded them under a project that survives | Dropped with the project; otherwise operator `DELETE` after the ingest (step 2 below) |
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
 | Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
 | `ingest_runs`, `ingest_derived_state` (app DB) | Run metadata — trigger, counts, a count-only error summary. No transcript content | Nothing to erase |
 | `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 3 below) |
 | `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 6 below) |
+| `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 6 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
+| `web_metrics_rollup` (app DB) | Count, p50, p75 and total of those beacons per time bucket, over all users together. No `user_id`. Kept indefinitely | Nothing to erase: no row names a person |
 | External auth DB `users` | `user_id` + `config` JSONB holding the PBKDF2 `web_password_hash` and `web_password_salt`. Read-only to claudit | Deleted by your user-management process, outside this app |
 | In-process caches | Raw transcript bytes (LRU keyed by etag), aggregate API responses, short-lived login-rate-limit and auth-config entries | Orphan sweep (transcript LRU), ingest invalidation, process restart, and 60 s / 5 min expiry |
 | Server and proxy logs, backups | Request lines (journald for the service, nginx access logs, Cloudflare edge), DB and bucket backups | Operator policy — outside this repo |
@@ -176,24 +180,39 @@ Two routes; the first needs no claudit access at all:
   its meta sidecar. Both require a signed-in non-guest session (a
   guest is refused on `/api/sessions*`). Subagent transcripts share the
   session id and sit in `files` as their own rows with
-  `is_main = FALSE`; list them with `SELECT file_key FROM files WHERE
-  session_id = '<session-id>'`.
+  `is_main = FALSE`.
+
+This lists every file of a session, its subagent transcripts included:
+
+```sql
+SELECT file_key FROM files WHERE session_id = '<session-id>';
+```
 
 ### Export the derived rows
 
-`records` and `tool_uses` key on `file_key`, everything on the session
-joins through `files`:
+`records` and `tool_uses` name their file by `file_id`, and their model,
+tool and error kind by an id into a `dim_*` table; the cost of a record
+is in `records_price`. The commands join those back, so each exported
+row carries its `file_key` and the readable values:
 
 ```sql
-\copy (SELECT * FROM files     WHERE project_id = '<project-slug>') TO 'files.csv'     CSV HEADER
-\copy (SELECT * FROM records   WHERE file_key LIKE '<file-key-prefix>/%') TO 'records.csv'   CSV HEADER
-\copy (SELECT * FROM tool_uses WHERE file_key LIKE '<file-key-prefix>/%') TO 'tool_uses.csv' CSV HEADER
+\copy (SELECT * FROM files WHERE file_key LIKE '<file-key-prefix>/%') TO 'files.csv' CSV HEADER
+\copy (SELECT file_key, m.value AS model, p.cost_usd, r.* FROM records r JOIN files USING (file_id) JOIN dim_model m ON m.id = r.model_id LEFT JOIN records_price p USING (file_id, line_num) WHERE file_key LIKE '<file-key-prefix>/%') TO 'records.csv' CSV HEADER
+\copy (SELECT file_key, n.value AS tool_name, k.value AS error_kind, t.* FROM tool_uses t JOIN files USING (file_id) JOIN dim_tool_name n ON n.id = t.tool_name_id LEFT JOIN dim_error_kind k ON k.id = t.error_kind_id WHERE file_key LIKE '<file-key-prefix>/%') TO 'tool_uses.csv' CSV HEADER
 ```
 
-`<file-key-prefix>` is the actual `file_key` prefix the files query
-returned: `<bucket>/<project-slug>` for a Claude-layout project,
-`<bucket>/sessions/<hash>` for a lane project (lane keys are
-hash-segmented, so a slug-shaped pattern would match none of them).
+The other dimension ids (`provider_id`, `effort_id`, `agent_type_id` and
+so on) resolve the same way, each through the `dim_*` table of its name.
+
+`<file-key-prefix>` is the start of the person's object keys:
+`<bucket>/<project-slug>` for a Claude-layout project, as the object-key
+query shows it, and `<bucket>/sessions/<hash>` for a lane project, from
+the marker query in the erasure section (lane keys are hash-segmented,
+so a slug-shaped pattern would match none of them). It selects the
+person's files wherever an alias has put them. A `project_id` filter
+would miss the folded ones and, under a shared project id, take other
+people's. Run the commands once per prefix, each time in a new
+directory, because they overwrite their CSV files.
 
 The rollups are pure recombinations of `records`/`tool_uses`/`files`
 and are not exported separately. Run `psql` against the app DB
@@ -202,7 +221,8 @@ and are not exported separately. Run `psql` against the app DB
 ## Erasing one person's data
 
 Do the steps in order. Steps 1–4 erase the transcript data and the
-config rows naming the person; steps 5–6 erase the account data.
+config rows naming the person; steps 5–6 erase the account data and
+the page-performance rows stored under the same `user_id`.
 
 ### 1. Delete their objects from every configured bucket
 
@@ -245,11 +265,25 @@ curl -X POST http://127.0.0.1:8000/admin/ingest \
 Restarting the service also kicks a fresh ingest. The run lists every
 configured bucket, and the orphan sweep deletes every `files` row whose
 bucket-qualified key the listing did not show. The foreign keys cascade
-(`records` and `tool_uses` reference `files`), emptied `projects` rows
-are dropped, and each deleted file's `r2_etag` is evicted from the
-in-process transcript cache, so a deleted transcript cannot stay
-readable from the cache after its rows are gone. The rollup tables are
-then rebuilt from what remains.
+(`records` and `tool_uses` reference `files`, `records_price` references
+`records`), emptied `projects` rows are dropped, and each deleted file's
+`r2_etag` is evicted from the in-process transcript cache, so a deleted
+transcript cannot stay readable from the cache after its rows are gone.
+The transcript rollups are then rebuilt from what remains.
+
+The sweep leaves `sessions` alone: a row there goes only with its
+project. Where an alias had folded the person's files under a project
+that survives, their session ids are still listed under it. When the
+ingest has finished, delete every session row that no stored file names:
+
+```sql
+DELETE FROM sessions AS s
+WHERE NOT EXISTS (SELECT 1 FROM files AS f JOIN projects AS p USING (project_id)
+                  WHERE p.proj_id = s.proj_id AND f.session_id = s.session_id);
+```
+
+No later ingest brings them back: it adds session rows only for the
+files it has stored.
 
 ### 3. Remove the config rows naming them
 
@@ -280,20 +314,28 @@ attribution moves back toward their own slugs; no data is deleted.)
 -- The proof keys off what was actually deleted, not off the find
 -- queries — an alias fold can hide a person's rows from those.
 SELECT
-  (SELECT count(*) FROM files     WHERE file_key LIKE '<prefix>/%') AS files,
-  (SELECT count(*) FROM records   WHERE file_key LIKE '<prefix>/%') AS records,
-  (SELECT count(*) FROM tool_uses WHERE file_key LIKE '<prefix>/%') AS tool_uses;
+  (SELECT count(*) FROM files WHERE file_key LIKE '<prefix>/%') AS files,
+  (SELECT count(*) FROM records JOIN files USING (file_id)
+   WHERE file_key LIKE '<prefix>/%') AS records,
+  (SELECT count(*) FROM tool_uses JOIN files USING (file_id)
+   WHERE file_key LIKE '<prefix>/%') AS tool_uses;
 
 SELECT count(*) FROM projects
 WHERE project_id LIKE '%subject-example%' OR display_name LIKE '%subject.example%';
 SELECT count(*) FROM lane_markers WHERE path LIKE '%subject.example%';
 SELECT count(*) FROM project_aliases
 WHERE '<project-slug>' LIKE pattern OR project_id = '<project-slug>';
+
+-- Session rows no stored file names, whoever they belonged to.
+SELECT count(*) FROM sessions AS s
+WHERE NOT EXISTS (SELECT 1 FROM files AS f JOIN projects AS p USING (project_id)
+                  WHERE p.proj_id = s.proj_id AND f.session_id = s.session_id);
 ```
 
-`records` and `tool_uses` cannot outlive `files` (the FKs cascade), so
-a zero on `files` plus a non-empty rollup would mean a stale derived
-build — rerun the ingest.
+`records`, `records_price` and `tool_uses` cannot outlive `files` (the
+FKs cascade), so a zero on `files` plus a non-empty transcript rollup
+would mean a stale derived build — rerun the ingest. If only the
+`sessions` count is above 0, run the `DELETE` of step 2 again.
 
 ### 5. Delete the user in the external auth DB
 
@@ -309,17 +351,24 @@ resolution rechecks the stored credential fingerprint against the auth
 DB through a 60-second cache, and a deleted or changed credential no
 longer matches.
 
-### 6. Delete their session rows
+### 6. Delete their session and page-performance rows
 
 ```sql
 DELETE FROM user_session WHERE user_id = <user-id>;
+DELETE FROM web_metrics WHERE user_id = <user-id>;
 SELECT count(*) FROM user_session WHERE user_id = <user-id>;  -- must return 0
+SELECT count(*) FROM web_metrics WHERE user_id = <user-id>;   -- must return 0
 ```
 
-This invalidates their cookies immediately (session resolution finds no
-row) and removes the stored secret, generation counter and credential
-fingerprint. Guest sessions have no rows anywhere — they are signed
-with a per-process secret and die on restart.
+The first `DELETE` invalidates their cookies immediately (session
+resolution finds no row) and removes the stored secret, generation
+counter and credential fingerprint. From then on no request resolves to
+that `user_id`, so no new beacon can be stored under it and the second
+`DELETE` is final. Without it the beacons would stay until an ingest
+completes its rebuild more than 54 hours after they were sent. Guests
+have no row in `user_session` — their sessions are signed with a
+per-process secret and die on restart — and their beacons all carry
+`user_id` 0, which names nobody.
 
 ### 7. Logs and backups
 
@@ -349,18 +398,21 @@ by content:
 -- identifies the person (here a hypothetical third.person address and
 -- their notes directory). All of these return candidates to confirm
 -- by opening the transcript, not exact matches.
-SELECT file_key, line_num, idx, error_kind, error_text
-FROM tool_uses WHERE error_text LIKE '%third.person%';
+SELECT file_key, line_num, idx, k.value AS error_kind, error_text
+FROM tool_uses JOIN files USING (file_id)
+LEFT JOIN dim_error_kind AS k ON k.id = error_kind_id
+WHERE error_text LIKE '%third.person%';
 
 SELECT file_key, line_num, idx, read_targets, write_targets
-FROM tool_uses
+FROM tool_uses JOIN files USING (file_id)
 WHERE EXISTS (SELECT 1 FROM unnest(read_targets) AS r(t)
               WHERE t LIKE '%third.person%')
    OR EXISTS (SELECT 1 FROM unnest(write_targets) AS w(t)
               WHERE t LIKE '%third.person%');
 
 SELECT file_key, line_num, idx, dispatch_name
-FROM tool_uses WHERE dispatch_name LIKE '%third.person%';
+FROM tool_uses JOIN files USING (file_id)
+WHERE dispatch_name LIKE '%third.person%';
 
 SELECT file_key, session_id, teammate_name
 FROM files WHERE teammate_name LIKE '%third.person%';
@@ -429,10 +481,16 @@ documents where the mentions live and how to find them.
 
 ## What legitimately survives
 
-- **Rebuilt aggregates never outlive their sources.** Every rollup is
-  DELETE+INSERT-rebuilt from `records`/`files`/`tool_uses` on each
-  ingest, so once the source rows are gone the next rebuild cannot
+- **Transcript aggregates never outlive their sources.** Every rollup of
+  `records`/`files`/`tool_uses` is DELETE+INSERT-rebuilt from them on
+  each ingest, so once the source rows are gone the next rebuild cannot
   contain the person.
+- **Page-performance aggregates survive.** `web_metrics_rollup` is kept
+  indefinitely. An ingest recomputes a stored time bucket only if the
+  bucket starts at or after the oldest beacon still stored, and none if
+  no beacon is left. Earlier buckets keep the person's share of the
+  count, p50, p75 and total, and nothing ties that share to them: the
+  table holds no `user_id`, project or session.
 - **Cached aggregate responses.** The in-process response cache marks
   its entries stale at the end of an ingest but keeps serving them
   until refreshed, and each entry's hard TTL is one hour — so a
