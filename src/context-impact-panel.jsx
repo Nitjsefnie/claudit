@@ -73,7 +73,8 @@ function ContextImpactPanel({ project, range, nonce }) {
         <div style={{ flex: '1 1 260px', minWidth: 0 }}>
           {facts.length > 0 && <div style={{ color: 'var(--fg)', marginBottom: 2 }}>{facts.join(' · ')}</div>}
           token-requests = characters / 3.5 × requests carrying them, an estimate · range in whole days
-          · images and PDFs excluded · no instruction rows from transcripts without an instructions attachment
+          · only Claude Code transcripts are counted, shares are of all input · images and PDFs excluded
+          · no instruction rows from transcripts without an instructions attachment
           · a transcript begun before the range counts its instruction files, not its earlier reads
         </div>
         {files.length > IMPACT_VISIBLE && (
@@ -95,7 +96,7 @@ function ContextImpactPanel({ project, range, nonce }) {
           fmt={r => withShare(r.value)} />
         {body && !files.length && (
           <div style={{ padding: 16, color: 'var(--muted)', fontFamily: 'var(--mono)', fontSize: 12 }}>
-            no reads or instruction files in this range
+            no reads or instruction files in this range · only Claude Code transcripts are counted
           </div>
         )}
       </div>
