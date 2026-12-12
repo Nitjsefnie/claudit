@@ -155,34 +155,21 @@ _SERIES.append({"metric": "inspector_open", "part": "total", "n": 2, "p50": 800,
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_table_and_its_tooltip_render_the_payload():
     out = _run("""
-      const Babel = require(%(babel)s);
-      const code = Babel.transform(require('fs').readFileSync(%(panel)s, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code;
+      const Babel = require(%(babel)s); const code = Babel.transform(require('fs').readFileSync(%(panel)s, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code;
       const slots = []; const effects = []; let slot = 0;
-      global.React = { createElement: (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9) }), useState: init => { const i = slot++;
-          if (!(i in slots)) slots[i] = init;
+      global.React = { createElement: (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9) }), useState: init => { const i = slot++; if (!(i in slots)) slots[i] = init;
           return [slots[i], v => { slots[i] = v; }]; }, useEffect: f => effects.push(f), useRef: init => ({ current: init }), };
       Object.assign(window, { perfFeatureVisible: () => true, DashTooltip: () => null, useChartA11y: () => ({ label: '', descId: 'd', descText: '' }) });
-      fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(%(payload)s)) });
-      require(%(gate)s);
-      (0, eval)(code);
-      const render = () => { slot = 0; return window.WebMetricsPanel({ range: '1d', nonce: 0 }); };
-      render();
-      effects.forEach(f => f());
+      fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(%(payload)s)) }); require(%(gate)s); (0, eval)(code);
+      const render = () => { slot = 0; return window.WebMetricsPanel({ range: '1d', nonce: 0 }); }; render(); effects.forEach(f => f());
       setImmediate(() => { const text = n => (n == null || typeof n === 'boolean') ? ''
-          : typeof n !== 'object' ? String(n) : n.kids.map(text).join('');
-        const all = [];
-        const walk = n => { if (n && typeof n === 'object') { all.push(n); n.kids.forEach(walk); } };
-        walk(render());
-        const rows = {};
+          : typeof n !== 'object' ? String(n) : n.kids.map(text).join(''); const all = []; const walk = n => { if (n && typeof n === 'object') { all.push(n); n.kids.forEach(walk); } };
+        walk(render()); const rows = {};
         for (const tr of all.filter(n => n.type === 'tr' && n.props['data-journey'])) { rows[tr.props['data-journey']] = tr.kids.filter(k => k && k.type === 'td').map(text); }
-        const head = all.filter(n => n.type === 'th' && n.props.scope === 'col').map(text);
-        const tips = {};
+        const head = all.filter(n => n.type === 'th' && n.props.scope === 'col').map(text); const tips = {};
         for (const metric of ['dashboard_open', 'inspector_open']) { render().props.onMouseMove({ clientX: 1, clientY: 1, target: { closest: () => ({ getAttribute: () => metric }) },
-            currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } });
-          const found = [];
-          const find = n => { if (n && typeof n === 'object') { if (n.props.tip) found.push(n.props.tip.lines); n.kids.forEach(find); } };
-          find(render());
-          tips[metric] = found; }
+            currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } }); const found = [];
+          const find = n => { if (n && typeof n === 'object') { if (n.props.tip) found.push(n.props.tip.lines); n.kids.forEach(find); } }; find(render()); tips[metric] = found; }
         console.log(JSON.stringify({ head, rows, tips })); });
     """ % {"babel": json.dumps(str(ROOT / "public" / "vendor" / "babel.min.js")),
            "panel": json.dumps(str(PANEL)), "payload": json.dumps({"series": _SERIES}),

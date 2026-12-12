@@ -11,9 +11,10 @@ const perTurnStats = window.perTurnStats;
 // digits only, so no glyph has a special width.
 var PROBE_CHARS = '0123456789abcdefghij';
 
-function ComparisonRow({ models, byModel, w, h, showSessions }) {
+function ComparisonRow({ models, byModel, w, h, showSessions, answered }) {
   const ref = React.useRef(null);
   const [tip, setTip] = React.useState(null);
+  React.useEffect(() => { setTip(null); }, [byModel]);
   // Measured advance of this panel's two monospace text roles, read off a
   // real rendered string each. Predicted advances disagree with the real
   // one, and both the legend packing and the title fit are arithmetic on
@@ -327,7 +328,7 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
-      {tip && <window.DashTooltip tip={tip} />}
+      {tip && answered && <window.DashTooltip tip={tip} />}
     </div>
   );
 }

@@ -13,32 +13,23 @@ ROOT = Path(__file__).resolve().parents[1]
 LOADED = [str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "model-group.js", "dashboard-charts.jsx", "context-impact-panel.jsx")]
 
 _HARNESS = """
-let PAYLOAD = %s;
-const PROJECT = %s, Babel = require(%s), urls = [], effects = [];
+let PAYLOAD = %s; const PROJECT = %s, Babel = require(%s), urls = [], effects = [];
 let slots = [], slot = 0;  // the hook slots of the component being rendered
-const useState = init => { const own = slots, i = slot++;
-  if (!(i in own)) own[i] = init;
-  return [own[i], v => { own[i] = typeof v === 'function' ? v(own[i]) : v; }]; };
+const useState = init => { const own = slots, i = slot++; if (!(i in own)) own[i] = init; return [own[i], v => { own[i] = typeof v === 'function' ? v(own[i]) : v; }]; };
 const createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9).filter(k => k && k !== true) });
 Object.assign(globalThis, { window: globalThis, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), monoAdvancePx: () => 7,
   fetch: async url => { urls.push(url); return { ok: !!PAYLOAD, status: 500, text: async () => JSON.stringify(PAYLOAD), json: async () => PAYLOAD || { detail: 'x' } }; },
   React: { useState, createElement, useRef: () => ({ current: null }), useId: () => 'i', useMemo: f => f(), useLayoutEffect() {}, useEffect: f => effects.push(f) }, });
-const compile = file => Babel.transform(require('fs').readFileSync(file, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code;
-%s.forEach(file => (0, eval)(compile(file)));
-const mount = type => { const own = []; return props => { [slots, slot] = [own, 0]; return type(props); }; };
-const all = node => node.kids ? [node, ...node.kids.flatMap(all)] : [];
-const text = node => node.kids ? node.kids.map(text).join('') : String(node);
-const panel = mount(window.ContextImpactPanel), hbar = mount(window.HBar);
-const tree = () => panel({ project: PROJECT, range: '7d', nonce: 0 });
-const find = type => all(tree()).find(n => n.type === type);
-const facts = () => text(tree()).split('token-requests =')[0];
-const click = () => find('button').props.onClick();
+const compile = file => Babel.transform(require('fs').readFileSync(file, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code; %s.forEach(file => (0, eval)(compile(file)));
+const mount = type => { const own = []; return props => { [slots, slot] = [own, 0]; return type(props); }; }; const all = node => node.kids ? [node, ...node.kids.flatMap(all)] : [];
+const text = node => node.kids ? node.kids.map(text).join('') : String(node); const panel = mount(window.ContextImpactPanel), hbar = mount(window.HBar);
+const tree = () => panel({ project: PROJECT, range: '7d', nonce: 0 }); const find = type => all(tree()).find(n => n.type === type);
+const facts = () => text(tree()).split('token-requests =')[0]; const click = () => find('button').props.onClick();
 const load = async () => { tree(); effects[0](); await new Promise(setImmediate); };
 const bars = (draw = () => hbar(find(window.HBar).props)) => { const nodes = all(draw()), rows = nodes.filter(n => n.type === 'g'), tip = nodes.find(n => n.props.tip);
   return { labels: rows.map(g => g.kids[1].kids[0]), values: rows.map(g => text(g.kids.at(-1))),
     parts: rows.map(g => g.kids.filter(k => 'data-hover-target' in k.props).map(k => [k.props.x, k.props.width, k.props.fill])),
-    tip: tip && tip.props.tip, hover: i => rows[i].props.onMouseEnter(), }; };
-load().then(async () => { %s }).then(out => console.log(JSON.stringify(out)));
+    tip: tip && tip.props.tip, hover: i => rows[i].props.onMouseEnter(), }; }; load().then(async () => { %s }).then(out => console.log(JSON.stringify(out)));
 """
 _EMPTY = "[text(tree()).includes('in this range · only Claude Code transcripts are counted'), facts(), bars().labels]"
 
