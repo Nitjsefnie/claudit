@@ -26,7 +26,10 @@ Nothing in the schema names a person. Two identifiers matter:
   `projects.project_id` is the slug of the project's directory path
   (every non-alphanumeric character replaced by `-`, so a POSIX slug
   starts with `-`) and `files.session_id` is the session id from the
-  object key. Directory paths commonly embed a username
+  object key. A Windows slug (`c--users-subject-example-app`) is stored
+  in lowercase, while its object keys keep the case of the path
+  (`C--Users-Subject-Example-app`), so the lookups below ignore case.
+  Directory paths commonly embed a username
   (`-home-subject-example-app`), which is how you find one person's
   projects. Only the Claude layout carries the slug in its object
   keys; the lane layout's keys are hash-segmented
@@ -135,14 +138,14 @@ identities; collection switches do not disable billing inputs or identities.
 -- character of the directory path with '-', so /home/subject.example/app
 -- is stored as -home-subject-example-app: search the SLUG form here
 -- ('subject-example'), not the raw path form ('subject.example') — a
--- dot is a literal in SQL LIKE and matches nothing on the slug.
+-- dot is a literal in a LIKE pattern and matches nothing on the slug.
 -- display_name carries the raw directory path for a lane project, so
 -- search the raw form there too. Both arms return candidates to
 -- confirm by eye, not exact ids.
 SELECT project_id, display_name, first_seen_at, last_seen_at
 FROM projects
-WHERE project_id LIKE '%subject-example%'
-   OR display_name LIKE '%subject.example%';
+WHERE project_id ILIKE '%subject-example%'
+   OR display_name ILIKE '%subject.example%';
 
 -- Their files by OBJECT KEY, which keeps the directory slug even when
 -- an operator alias has folded the person's project under a shared
@@ -150,7 +153,7 @@ WHERE project_id LIKE '%subject-example%'
 -- Claude-layout keys embed the slug; lane keys are hash-segmented and
 -- are found through the marker query in the erasure section instead.
 SELECT file_key, project_id, session_id, is_main
-FROM files WHERE file_key LIKE '%subject-example%';
+FROM files WHERE file_key ILIKE '%subject-example%';
 
 -- Operator aliases fold one project's rows under another project id.
 -- Check every slug the person's directory paths produce (replace every
@@ -161,7 +164,7 @@ FROM files WHERE file_key LIKE '%subject-example%';
 -- at all; the object-key query above still finds the files themselves.
 SELECT pattern, project_id, note
 FROM project_aliases
-WHERE '<project-slug>' LIKE pattern OR project_id = '<project-slug>';
+WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>';
 ```
 
 ### Export the transcripts
@@ -192,8 +195,9 @@ SELECT file_key FROM files WHERE session_id = '<session-id>';
 
 `records` and `tool_uses` name their file by `file_id`, and their model,
 tool and error kind by an id into a `dim_*` table; the cost of a record
-is in `records_price`. The commands join those back, so each exported
-row carries its `file_key` and the readable values:
+is in `records_price`, beside the rate version and the long-context
+factors it came from, which are not exported. The commands join the rest
+back, so each exported row carries its `file_key` and readable values:
 
 ```sql
 \copy (SELECT * FROM files WHERE file_key LIKE '<file-key-prefix>/%') TO 'files.csv' CSV HEADER
@@ -214,9 +218,16 @@ would miss the folded ones and, under a shared project id, take other
 people's. Run the commands once per prefix, each time in a new
 directory, because they overwrite their CSV files.
 
-The rollups are pure recombinations of `records`/`tool_uses`/`files`
-and are not exported separately. Run `psql` against the app DB
-(`CLAUDIT_DATABASE_URL_VIZ` in the service's environment).
+The page-performance rows are keyed by the person, not by a file:
+
+```sql
+\copy (SELECT * FROM web_metrics WHERE user_id = <user-id>) TO 'web_metrics.csv' CSV HEADER
+```
+
+The rollups are not exported separately: the transcript rollups are pure
+recombinations of `records`/`tool_uses`/`files`, and `web_metrics_rollup`
+names no user. Run `psql` against the app DB (`CLAUDIT_DATABASE_URL_VIZ`
+in the service's environment).
 
 ## Erasing one person's data
 
@@ -239,7 +250,7 @@ object of that lane project (`sessions/<hash>/...`). Find the exact
 key from the path the marker named:
 
 ```sql
-SELECT marker_key FROM lane_markers WHERE path LIKE '%subject.example%';
+SELECT marker_key FROM lane_markers WHERE path ILIKE '%subject.example%';
 ```
 
 (Claude-layout projects have no marker objects.) The marker key names
@@ -262,8 +273,22 @@ curl -X POST http://127.0.0.1:8000/admin/ingest \
   -H "Origin: http://127.0.0.1:8000"
 ```
 
-Restarting the service also kicks a fresh ingest. The run lists every
-configured bucket, and the orphan sweep deletes every `files` row whose
+Read the response before going on. The run counts if `error` is `null`,
+or only counts objects (`2 objects failed after retries`): both mean
+that the sweep and the rebuild of the rollups ran. Run it again, until
+it counts, if the response says
+
+- `"skipped": true`: no ingest ran, because another one was still
+  running or the service was stopping;
+- any other `error`, the name of an exception or `aborted: …`: the run
+  may have stopped before the rollups were rebuilt, and then they still
+  name the person.
+
+A `vacuum_warning` changes nothing here. Restarting the service also
+kicks a fresh ingest; `/health` shows its `error` under `last_ingest`
+once `ingest_running` is `false`.
+
+The run lists every configured bucket, and the orphan sweep deletes every `files` row whose
 bucket-qualified key the listing did not show. The foreign keys cascade
 (`records` and `tool_uses` reference `files`, `records_price` references
 `records`), emptied `projects` rows are dropped, and each deleted file's
@@ -291,12 +316,13 @@ files it has stored.
 that matched their slug and/or as a fold target. A pattern stores
 wildcards where the slug had separators, so substring-searching it for
 the slug finds nothing; test the slug AGAINST the pattern, which is
-the fold's own matching rule. Run once per slug of theirs, then delete
-the rows naming them — the pattern is itself personal data:
+the fold's own matching rule, here without regard to case. Run once per
+slug of theirs; the alias query of the export section shows the rows it
+deletes. The pattern is itself personal data:
 
 ```sql
 DELETE FROM project_aliases
-WHERE '<project-slug>' LIKE pattern OR project_id = '<project-slug>';
+WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>';
 ```
 
 (The next ingest takes a full derived rebuild over the alias-table
@@ -321,10 +347,10 @@ SELECT
    WHERE file_key LIKE '<prefix>/%') AS tool_uses;
 
 SELECT count(*) FROM projects
-WHERE project_id LIKE '%subject-example%' OR display_name LIKE '%subject.example%';
-SELECT count(*) FROM lane_markers WHERE path LIKE '%subject.example%';
+WHERE project_id ILIKE '%subject-example%' OR display_name ILIKE '%subject.example%';
+SELECT count(*) FROM lane_markers WHERE path ILIKE '%subject.example%';
 SELECT count(*) FROM project_aliases
-WHERE '<project-slug>' LIKE pattern OR project_id = '<project-slug>';
+WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>';
 
 -- Session rows no stored file names, whoever they belonged to.
 SELECT count(*) FROM sessions AS s
@@ -332,9 +358,10 @@ WHERE NOT EXISTS (SELECT 1 FROM files AS f JOIN projects AS p USING (project_id)
                   WHERE p.proj_id = s.proj_id AND f.session_id = s.session_id);
 ```
 
-`records`, `records_price` and `tool_uses` cannot outlive `files` (the
-FKs cascade), so a zero on `files` plus a non-empty transcript rollup
-would mean a stale derived build — rerun the ingest. If only the
+The counts are proof only after an ingest that counts (step 2). After
+one that stopped early they can all be 0 while a rollup still names the
+person, because the rollups are rebuilt last. `records`, `records_price`
+and `tool_uses` cannot outlive `files` (the FKs cascade). If only the
 `sessions` count is above 0, run the `DELETE` of step 2 again.
 
 ### 5. Delete the user in the external auth DB
@@ -362,13 +389,14 @@ SELECT count(*) FROM web_metrics WHERE user_id = <user-id>;   -- must return 0
 
 The first `DELETE` invalidates their cookies immediately (session
 resolution finds no row) and removes the stored secret, generation
-counter and credential fingerprint. From then on no request resolves to
-that `user_id`, so no new beacon can be stored under it and the second
-`DELETE` is final. Without it the beacons would stay until an ingest
-completes its rebuild more than 54 hours after they were sent. Guests
-have no row in `user_session` — their sessions are signed with a
-per-process secret and die on restart — and their beacons all carry
-`user_id` 0, which names nobody.
+counter and credential fingerprint. From then on no new request resolves
+to that `user_id`. A beacon request already under way can still store
+its rows after the second `DELETE`, so run the block again a minute
+later. Beacons left in place would stay until an ingest completes its
+rebuild more than 54 hours after they were sent. Guests have no row in
+`user_session` — their sessions are signed with a per-process secret and
+die on restart — and their beacons all carry `user_id` 0, which names
+nobody.
 
 ### 7. Logs and backups
 
