@@ -557,6 +557,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
     ? '\u2026' + label.slice(-Math.max(1, labMax - 1)) : label.slice(0, Math.max(1, labMax - 1)) + '\u2026';
   const max = Math.max(1, ...shown.map(r => r.value));
   const xMax = max * 1.4;
+  const drawnPx = v => Math.max(2, (v / xMax) * plotW);
   const total = shown.reduce((a, r) => a + r.value, 0);
   const a11y = useChartA11y(
     title,
@@ -567,14 +568,13 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
       : null);
 
   function rowTip(r) {
-    if (hover == null) return null;
     const c = (fixedColors && fixedColors[r.label]) || r.color || COL.inputTokens;
     return {
       x: mouse.x, y: mouse.y, title: r.label, accent: c,
-      lines: [
+      lines: r.tip || [
         ...window.modelGroup.hostLines(r, partFmt || humanFmt),
         ['value',    fmt ? fmt(r) : humanFmt(r.value)],
-        ...(r.tip || [['% of bar', total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%']]),
+        ['% of bar', total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%'],
         ...(totalForPct ? [['% of total', ((r.value / totalForPct) * 100).toFixed(2) + '%']] : []),
       ],
     };
@@ -609,8 +609,8 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
               <text data-hbar-label="" x={padL - 8} y={y + 18} fontSize="11" fill={TH.text}
                 textAnchor="end" fontFamily="monospace">{clip(r)}<title>{r.label}</title></text>
               {(r.segments?.length ? r.segments : [{ value: r.value, color: c }]).map((s, i, a) => (
-                <rect key={i} data-hover-target="" x={padL + a.slice(0, i).reduce((n, p) => n + p.value, 0) / xMax * plotW}
-                  y={y + 4} width={Math.max(2, (s.value / xMax) * plotW)} height={26} fill={s.color} fillOpacity={isHover ? 0.85 : 0.3} />
+                <rect key={i} data-hover-target="" x={a.slice(0, i).reduce((x, p) => x + drawnPx(p.value), padL)}
+                  y={y + 4} width={drawnPx(s.value)} height={26} fill={s.color} fillOpacity={isHover ? 0.85 : 0.3} />
               ))}
               <text x={padL + barW + 8} y={y + 22} fontSize="11" fontWeight="bold"
                 fill={TH.text} fontFamily="monospace">
