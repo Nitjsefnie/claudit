@@ -276,13 +276,5 @@ def test_traces_fetch_routes_setTraces_through_the_deferred_helper():
         "the traces fetch no longer defers its answer through "
         "window.deferred.run (issue #838)")
     assert re.search(r"loadPanel\(shown,[^;]*,\s*deferred\);", effect), "the deferral is not loadPanel's request, so a superseded one is not inert"
-    offenders = [
-        handler.strip()
-        for handler in re.findall(r"\.then\(([^\n]*)\)", effect)
-        if re.search(r"setTraces\s*\(", handler)
-        and not re.search(r"window\.deferred\.run\([^)]*setTraces\s*\)",
-                          handler)
-    ]
-    assert not offenders, (
-        "the traces fetch calls setTraces directly instead of routing it "
-        f"through window.deferred.run (issue #838): {offenders}")
+    offenders = [handler.strip() for handler in re.findall(r"\.then\(([^\n]*)\)", effect) if re.search(r"setTraces\s*\(", handler)]
+    assert not offenders, f"the traces fetch calls setTraces directly instead of after window.deferred.run (issue #838): {offenders}"

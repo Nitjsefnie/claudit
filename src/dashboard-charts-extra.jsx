@@ -119,9 +119,9 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
 
   React.useEffect(() => {
     const q = project ? `&project=${encodeURIComponent(project)}` : '';
-    // Defer the per-model transform out of the commit that lands the fetch:
-    // building the groups for every trace blocked the frame it arrived on.
-    // A failure clears to [] (the fallback paths).
+    // The deferral sits inside `get`, so a superseded one is inert; it keeps
+    // the per-model transform off the frame the answer arrived on. A failure
+    // clears to [] (the fallback paths).
     const deferred = url => window.dashboardFetch.getJson(url)
       .then(b => new Promise(resolve => window.deferred.run(b.traces || [], resolve)));
     return window.dashboardFetch.loadPanel(shown, `/api/context-growth/traces?range=${range || 'all'}${q}`,
@@ -250,7 +250,7 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
               onToggle={toggle} name={m.model} count={m.count} />
           );
         })}
-        {!models.length && <span>no sessions in range</span>}
+        {!models.length && <span>{shown.current ? 'no sessions in range' : 'no data loaded'}</span>}
         <window.ToggleChip on={showSessions}
           onToggle={() => setShowSessions(s => !s)} label="sessions" />
       </div>
@@ -753,7 +753,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
               count={`${otherTools.length} tools`} />
           );
         })()}
-        {!promotedList.length && <span>no tool data in range</span>}
+        {!promotedList.length && <span>{shown.current ? 'no tool data in range' : 'no data loaded'}</span>}
       </div>
 
       <div style={{ position: 'relative' }} onMouseMove={onMove} onMouseLeave={() => setTip(null)}>
@@ -1099,7 +1099,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
               transform={`rotate(-90 ${w - 12} ${padT + plotH / 2})`}>cumulative</text>
 
         {(() => {
-          const totalStr = `Total: ${fmtUsd(isTokens ? meta.total_tokens : meta.total_cost_usd)}`;
+          const totalStr = shown.current ? `Total: ${fmtUsd(isTokens ? meta.total_tokens : meta.total_cost_usd)}` : 'Total: —';
           const boxW = Math.ceil(totalStr.length * 6.6) + 16;
           // Top-LEFT corner of the plot, mirroring TimeSeriesPanel's badge
           // (`padL + 6`, same padT + 2). The cumulative-share line starts

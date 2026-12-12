@@ -284,7 +284,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
               onToggle={toggle} name={m.key} count={m.n.toLocaleString()} />
           );
         })}
-        {!series.length && <span>no reply-latency data in range</span>}
+        {!series.length && <span>{shown.current ? 'no reply-latency data in range' : 'no data loaded'}</span>}
       </div>
 
       <div style={{ position: 'relative' }} onMouseMove={onMove} onMouseLeave={() => setTip(null)}>

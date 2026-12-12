@@ -156,50 +156,34 @@ _SERIES.append({"metric": "inspector_open", "part": "total", "n": 2, "p50": 800,
 def test_the_table_and_its_tooltip_render_the_payload():
     out = _run("""
       const Babel = require(%(babel)s);
-      const code = Babel.transform(require('fs').readFileSync(%(panel)s, 'utf8'),
-        { presets: [['react', { runtime: 'classic' }]] }).code;
+      const code = Babel.transform(require('fs').readFileSync(%(panel)s, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code;
       const slots = []; const effects = []; let slot = 0;
-      global.React = {
-        createElement: (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9) }),
-        useState: init => {
-          const i = slot++;
+      global.React = { createElement: (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9) }), useState: init => { const i = slot++;
           if (!(i in slots)) slots[i] = init;
-          return [slots[i], v => { slots[i] = v; }];
-        },
-        useEffect: f => effects.push(f),
-        useRef: init => ({ current: init }),
-      };
-      Object.assign(window, { perfFeatureVisible: () => true, DashTooltip: () => null,
-        useChartA11y: () => ({ label: '', descId: 'd', descText: '' }) });
+          return [slots[i], v => { slots[i] = v; }]; }, useEffect: f => effects.push(f), useRef: init => ({ current: init }), };
+      Object.assign(window, { perfFeatureVisible: () => true, DashTooltip: () => null, useChartA11y: () => ({ label: '', descId: 'd', descText: '' }) });
       fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(%(payload)s)) });
       require(%(gate)s);
       (0, eval)(code);
       const render = () => { slot = 0; return window.WebMetricsPanel({ range: '1d', nonce: 0 }); };
       render();
       effects.forEach(f => f());
-      setImmediate(() => {
-        const text = n => (n == null || typeof n === 'boolean') ? ''
+      setImmediate(() => { const text = n => (n == null || typeof n === 'boolean') ? ''
           : typeof n !== 'object' ? String(n) : n.kids.map(text).join('');
         const all = [];
         const walk = n => { if (n && typeof n === 'object') { all.push(n); n.kids.forEach(walk); } };
         walk(render());
         const rows = {};
-        for (const tr of all.filter(n => n.type === 'tr' && n.props['data-journey'])) {
-          rows[tr.props['data-journey']] = tr.kids.filter(k => k && k.type === 'td').map(text);
-        }
+        for (const tr of all.filter(n => n.type === 'tr' && n.props['data-journey'])) { rows[tr.props['data-journey']] = tr.kids.filter(k => k && k.type === 'td').map(text); }
         const head = all.filter(n => n.type === 'th' && n.props.scope === 'col').map(text);
         const tips = {};
-        for (const metric of ['dashboard_open', 'inspector_open']) {
-          render().props.onMouseMove({ clientX: 1, clientY: 1,
-            target: { closest: () => ({ getAttribute: () => metric }) },
+        for (const metric of ['dashboard_open', 'inspector_open']) { render().props.onMouseMove({ clientX: 1, clientY: 1, target: { closest: () => ({ getAttribute: () => metric }) },
             currentTarget: { getBoundingClientRect: () => ({ left: 0, top: 0 }) } });
           const found = [];
           const find = n => { if (n && typeof n === 'object') { if (n.props.tip) found.push(n.props.tip.lines); n.kids.forEach(find); } };
           find(render());
-          tips[metric] = found;
-        }
-        console.log(JSON.stringify({ head, rows, tips }));
-      });
+          tips[metric] = found; }
+        console.log(JSON.stringify({ head, rows, tips })); });
     """ % {"babel": json.dumps(str(ROOT / "public" / "vendor" / "babel.min.js")),
            "panel": json.dumps(str(PANEL)), "payload": json.dumps({"series": _SERIES}),
            "gate": json.dumps(str(ROOT / "src" / "dashboard-fetch.js"))},
@@ -261,8 +245,7 @@ def test_the_app_mounts_the_panel_once_with_the_other_backend_panels():
     """It is a self-fetching panel: it goes out in parallel with
     /api/dashboard rather than waiting for it, like the four the
     Dashboard's own comment names."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
-        APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
     assert src.count("<window.WebMetricsPanel") == 1, "the panel is mounted more than once, or not at all"
     window = src[src.index("<window.WebMetricsPanel") - 260: src.index("<window.WebMetricsPanel")]
     assert "backendOn" in window, (
@@ -278,8 +261,7 @@ def test_the_panel_mounts_only_for_an_operator():
     a page that fetches into a 403 shows an empty panel where telemetry
     should be. node parses no JSX, so the mount CONDITION is pinned here at
     source level, beside the guard above."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
-        APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
     window = src[src.index("<window.WebMetricsPanel") - 260: src.index("<window.WebMetricsPanel")]
     assert "window.IS_OPERATOR" in window, (
         "the panel mounts for everyone -- it is operator-only, and the "
@@ -289,8 +271,7 @@ def test_the_panel_mounts_only_for_an_operator():
 def test_the_app_still_fetches_the_dashboard_exactly_once():
     """The wiring guards slice the one /api/dashboard fetch's effect;
     a second site would make the slice ambiguous."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
-        APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
     assert src.count("/api/dashboard?range=") == 1
 
 
@@ -305,8 +286,7 @@ INDEX = ROOT / "public" / "index.html"
 
 def _effect_for(marker: str, deps: str) -> str:
     """The effect around `marker`, comments stripped, up to its deps."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (
-        APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
     i = src.index(marker)
     start = src.rindex("useEffect(", 0, i)
     return src[start:src.index(deps, i) + len(deps)]

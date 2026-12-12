@@ -25,7 +25,7 @@ def _node(body: str, gc: bool = False):
     """
     # Over STDIN, not -e: the payload below embeds JSON, and Windows
     # refuses a CreateProcess command line over 32k (WinError 206).
-    proc = run_node(["node", "--expose-gc"] if gc else ["node"], input=script, capture_output=True, text=True, timeout=60, check=False,)
+    proc = run_node(["node", "--expose-gc"] if gc else ["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -36,11 +36,7 @@ def test_states_are_tracked_apart_from_the_data():
     different things, and none of them is "the data is null"."""
     out = _node("""
       const F = window.dashboardFetch;
-      console.log(JSON.stringify({
-        loading: F.start(),
-        ready: F.loaded(),
-        error: F.failed('HTTP 500'),
-      }));
+      console.log(JSON.stringify({ loading: F.start(), ready: F.loaded(), error: F.failed('HTTP 500'), }));
     """)
     assert out["loading"] == {"status": "loading", "detail": ""}
     assert out["ready"] == {"status": "ready", "detail": ""}
@@ -60,11 +56,7 @@ def test_loading_and_empty_and_error_summaries_differ():
     out = _node("""
       const F = window.dashboardFetch;
       const s = st => F.summary(st, false);
-      console.log(JSON.stringify({
-        loading: s(F.start()),
-        empty: s(F.loaded()),
-        error: s(F.failed('HTTP 503')),
-      }));
+      console.log(JSON.stringify({ loading: s(F.start()), empty: s(F.loaded()), error: s(F.failed('HTTP 503')), }));
     """)
     texts = {k: v["text"] for k, v in out.items()}
     assert out["loading"]["kind"] == "loading"
@@ -90,13 +82,10 @@ def test_data_replaces_every_placeholder():
     """With a rendered shape the summary is the stat block, not a status."""
     out = _node("""
       const F = window.dashboardFetch;
-      console.log(JSON.stringify({
-        ready: F.summary(F.loaded(), true),
+      console.log(JSON.stringify({ ready: F.summary(F.loaded(), true),
         // An error on top of data the PREVIOUS response left on screen:
         // the stale numbers are still drawn, so the failure has to show.
-        stale: F.summary(F.failed('HTTP 500'), true),
-        loading: F.summary(F.start(), true),
-      }));
+        stale: F.summary(F.failed('HTTP 500'), true), loading: F.summary(F.start(), true), }));
     """)
     assert out["ready"] == {"kind": "data", "text": "", "detail": "", "error": False}
     assert out["stale"]["kind"] == "data", "a refetch failure must not blank the page"
@@ -109,10 +98,7 @@ def test_data_replaces_every_placeholder():
 def test_load_parses_a_successful_response():
     out = _node("""
       const F = window.dashboardFetch;
-      const stub = () => Promise.resolve({
-        ok: true, status: 200,
-        text: () => Promise.resolve('{"hourly": [{"hour": "2026-09-30T00:00:00Z"}]}'),
-      });
+      const stub = () => Promise.resolve({ ok: true, status: 200, text: () => Promise.resolve('{"hourly": [{"hour": "2026-09-30T00:00:00Z"}]}'), });
       F.load('/api/dashboard?range=1d', {signal: 'S'}, stub)
         .then(b => console.log(JSON.stringify({rows: b.hourly.length})));
     """)
@@ -126,13 +112,10 @@ def test_load_carries_the_run_signal_and_credentials():
     out = _node("""
       const F = window.dashboardFetch;
       let seen = null;
-      const stub = (url, init) => {
-        seen = init;
-        return Promise.resolve({ok: true, status: 200, text: () => Promise.resolve('{}')});
-      };
+      const stub = (url, init) => { seen = init;
+        return Promise.resolve({ok: true, status: 200, text: () => Promise.resolve('{}')}); };
       F.load('/api/dashboard?range=1d', {signal: 'SIG'}, stub)
-        .then(() => console.log(JSON.stringify({
-          signal: seen.signal, creds: seen.credentials})));
+        .then(() => console.log(JSON.stringify({ signal: seen.signal, creds: seen.credentials})));
     """)
     assert out["signal"] == "SIG"
     assert out.get("creds") == "same-origin"
@@ -147,13 +130,9 @@ def test_load_raises_naming_the_status_on_a_500_text_body(syntax_error):
     """A 500 is text/plain, so the body cannot be trusted to parse."""
     out = _node("const syntaxError = " + json.dumps(syntax_error) + ";" + """
       const F = window.dashboardFetch;
-      const stub = () => Promise.resolve({
-        ok: false, status: 500,
-        json: () => Promise.reject(new SyntaxError(syntaxError)),
-      });
+      const stub = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.reject(new SyntaxError(syntaxError)), });
       F.load('/api/dashboard', {}, stub)
-        .then(b => console.log(JSON.stringify({resolved: b})),
-              e => console.log(JSON.stringify({rejected: e.message})));
+        .then(b => console.log(JSON.stringify({resolved: b})), e => console.log(JSON.stringify({rejected: e.message})));
     """)
     assert "rejected" in out, f"a 500 resolved instead of rejecting: {out}"
     assert "500" in out["rejected"], out
@@ -165,13 +144,9 @@ def test_load_surfaces_a_json_detail_field():
     loader already does."""
     out = _node("""
       const F = window.dashboardFetch;
-      const stub = () => Promise.resolve({
-        ok: false, status: 503,
-        json: () => Promise.resolve({detail: 'database is down'}),
-      });
+      const stub = () => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({detail: 'database is down'}), });
       F.load('/api/dashboard', {}, stub)
-        .then(() => console.log(JSON.stringify({msg: null})),
-              e => console.log(JSON.stringify({msg: e.message})));
+        .then(() => console.log(JSON.stringify({msg: null})), e => console.log(JSON.stringify({msg: e.message})));
     """)
     assert out["msg"] == "HTTP 503: database is down", out
 
@@ -181,24 +156,17 @@ def test_load_times_the_json_parse_and_hands_it_to_the_caller():
     out = _node("""
       const F = window.dashboardFetch;
       let clock = 100;
-      Object.defineProperty(globalThis, 'performance', {
-        value: {now: () => clock}, configurable: true, writable: true});
+      Object.defineProperty(globalThis, 'performance', { value: {now: () => clock}, configurable: true, writable: true});
       const parse = JSON.parse;
       JSON.parse = text => { clock += 7; return parse(text); };
       const seen = [];
-      const stub = (body, ok) => () => {
-        clock += 50;
-        return Promise.resolve({ok, status: ok ? 200 : 503,
-          text: () => { clock += 50; return Promise.resolve(body); },
-          json: () => { clock += 50; return Promise.resolve(parse(body)); }});
+      const stub = (body, ok) => () => { clock += 50;
+        return Promise.resolve({ok, status: ok ? 200 : 503, text: () => { clock += 50; return Promise.resolve(body); }, json: () => { clock += 50; return Promise.resolve(parse(body)); }});
       };
       const settle = p => p.then(b => ({body: b}), e => ({error: e.name + ': ' + e.message}));
-      Promise.all([
-        settle(F.load('/api/dashboard', {}, stub('{"rows": [1, 2]}', true), ms => seen.push(ms))),
-        settle(F.load('/api/dashboard', {}, stub('{"detail": "down"}', false), ms => seen.push(ms))),
-        settle(F.load('/api/dashboard', {}, stub('{"rows": [1, 2]}', true))),
-        settle(F.load('/api/dashboard', {}, stub('nope', true), ms => seen.push(ms))),
-      ]).then(results => console.log(JSON.stringify({results, seen})));
+      Promise.all([settle(F.load('/api/dashboard', {}, stub('{"rows": [1, 2]}', true), ms => seen.push(ms))),
+        settle(F.load('/api/dashboard', {}, stub('{"detail": "down"}', false), ms => seen.push(ms))), settle(F.load('/api/dashboard', {}, stub('{"rows": [1, 2]}', true))),
+        settle(F.load('/api/dashboard', {}, stub('nope', true), ms => seen.push(ms))),]).then(results => console.log(JSON.stringify({results, seen})));
     """)
     assert out["results"][:3] == [{"body": {"rows": [1, 2]}}, {"error": "Error: HTTP 503: down"}, {"body": {"rows": [1, 2]}}], out
     assert out["results"][3]["error"].startswith("SyntaxError: "), out
@@ -210,12 +178,9 @@ def test_a_settled_dashboard_payload_is_released():
     out = _node("""
       const F = window.dashboardFetch;
       let ref;
-      F.load('/api/dashboard', {}, () => Promise.resolve({ok: true, status: 200,
-        text: () => Promise.resolve('{"rows": [1, 2]}')})).then(b => { ref = new WeakRef(b); });
-      setTimeout(() => setTimeout(() => {
-        gc();
-        setTimeout(() => console.log(JSON.stringify({held: ref.deref() !== undefined})), 0);
-      }, 0), 0);
+      F.load('/api/dashboard', {}, () => Promise.resolve({ok: true, status: 200, text: () => Promise.resolve('{"rows": [1, 2]}')})).then(b => { ref = new WeakRef(b); });
+      setTimeout(() => setTimeout(() => { gc();
+        setTimeout(() => console.log(JSON.stringify({held: ref.deref() !== undefined})), 0); }, 0), 0);
     """, gc=True)
     assert out == {"held": False}
 
@@ -223,22 +188,14 @@ def test_a_settled_dashboard_payload_is_released():
 _GATE = """
   const F = window.dashboardFetch;
   const seen = [];
-  const request = () => {
-    let settle;
+  const request = () => { let settle;
     const ctrl = new AbortController();
-    const stub = () => new Promise((resolve, reject) => {
-      settle = {
-        ok: () => resolve({ok: true, status: 200, text: () => Promise.resolve('{}')}),
-        http: () => resolve({ok: false, status: 503, json: () => Promise.resolve({})}),
-        network: () => reject(new TypeError('network')),
-        abort: () => ctrl.abort(),
-      };
-      ctrl.signal.addEventListener('abort', () => reject(new Error('AbortError')));
-    });
+    const stub = () => new Promise((resolve, reject) => { settle = { ok: () => resolve({ok: true, status: 200, text: () => Promise.resolve('{}')}),
+        http: () => resolve({ok: false, status: 503, json: () => Promise.resolve({})}), network: () => reject(new TypeError('network')), abort: () => ctrl.abort(), };
+      ctrl.signal.addEventListener('abort', () => reject(new Error('AbortError'))); });
     const p = F.load('/api/dashboard', {signal: ctrl.signal}, stub);
     p.then(() => seen.push('landed'), () => seen.push('rejected'));
-    return outcome => { seen.push('settle'); settle[outcome](); };
-  };
+    return outcome => { seen.push('settle'); settle[outcome](); }; };
   const later = fn => setTimeout(fn, 0);
   const report = () => later(() => console.log(JSON.stringify(seen)));
 """
@@ -276,10 +233,8 @@ def test_a_panel_request_waits_for_the_request_that_superseded_the_first():
       const stale = request();
       const fresh = request();
       F.whenSettled(() => seen.push('panel'));
-      later(() => {
-        stale('abort');
-        later(() => { seen.push('stale settled'); fresh('ok'); report(); });
-      });
+      later(() => { stale('abort');
+        later(() => { seen.push('stale settled'); fresh('ok'); report(); }); });
     """)
     assert out == ["settle", "rejected", "stale settled", "settle", "landed", "panel"], out
 
@@ -290,10 +245,8 @@ def test_a_panel_request_waits_for_every_request_in_flight():
       const older = request();
       const newer = request();
       F.whenSettled(() => seen.push('panel'));
-      later(() => {
-        newer('ok');
-        later(() => { seen.push('newer settled'); older('http'); report(); });
-      });
+      later(() => { newer('ok');
+        later(() => { seen.push('newer settled'); older('http'); report(); }); });
     """)
     assert out == ["settle", "landed", "newer settled", "settle", "rejected", "panel"], out
 
@@ -303,11 +256,9 @@ def test_a_panel_request_runs_at_once_when_no_dashboard_request_is_in_flight():
     out = _node(_GATE + """
       F.whenSettled(() => seen.push('panel'));
       seen.push('sync');
-      later(() => {
-        const settled = request();
+      later(() => { const settled = request();
         settled('ok');
-        later(() => { F.whenSettled(() => seen.push('panel after')); seen.push('sync'); report(); });
-      });
+        later(() => { F.whenSettled(() => seen.push('panel after')); seen.push('sync'); report(); }); });
     """)
     assert out == ["sync", "panel", "settle", "landed", "sync", "panel after"], out
 
@@ -333,11 +284,9 @@ def test_a_waiting_panel_request_also_waits_for_a_dashboard_request_started_late
     out = _node(_GATE + f"""
       const open = request();
       F.whenSettled(() => seen.push('panel'));
-      later(() => {{
-        open('abort');
+      later(() => {{ open('abort');
         const change = request();
-        later(() => {{ seen.push('change in flight'); change({outcome!r}); report(); }});
-      }});
+        later(() => {{ seen.push('change in flight'); change({outcome!r}); report(); }}); }});
     """)
     assert out == ["settle", "rejected", "change in flight", "settle", last, "panel"], out
 
@@ -350,11 +299,9 @@ _PANEL = """
   const apply = b => log.push(b);
   const tick = () => new Promise(done => setTimeout(done, 0));
   const draw = url => F.loadPanel(shown, url, apply, get);
-  (async () => {
-    %s
+  (async () => { %s
     await tick();
-    console.log(JSON.stringify({log, errs, shown: shown.current}));
-  })();
+    console.log(JSON.stringify({log, errs, shown: shown.current})); })();
 """
 
 _SUPERSEDED = "const a = draw('/a'); await tick(); a(); draw('/b'); await tick(); held['/b'].resolve('B'); await tick(); "
@@ -381,9 +328,46 @@ def test_a_non_2xx_answer_with_a_json_body_is_a_failure():
     out = _node("""
       const log = [], errs = [], shown = {current: null};
       console.error = msg => errs.push(msg);
-      global.fetch = () => Promise.resolve({ok: false, status: 500,
-        json: () => Promise.resolve({detail: 'boom', cells: [1]})});
+      global.fetch = () => Promise.resolve({ok: false, status: 500, json: () => Promise.resolve({detail: 'boom', cells: [1]})});
       window.dashboardFetch.loadPanel(shown, '/a', b => log.push(b));
       setTimeout(() => console.log(JSON.stringify({log, errs, shown: shown.current})), 10);
     """)
     assert out == {"log": [{}], "errs": ["/a failed"], "shown": None}, out
+
+
+@pytest.mark.parametrize("get", [
+    pytest.param("undefined", id="default-get"),
+    pytest.param("window.costByContext.fetch", id="cost-by-context-get"),
+])
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_panel_requests_wait_for_the_dashboard_request_and_not_for_each_other(get):
+    """A waiting request starts only once the dashboard request settles, one superseded
+    while waiting never starts, and panel requests never enter the in-flight set."""
+    out = _node(f"""
+      require({str(ROOT / "src" / "cost-by-context.js")!r});
+      const F = window.dashboardFetch, seen = [], get = {get}, tick = () => new Promise(done => setTimeout(done, 0));
+      global.fetch = url => {{ seen.push(url); return new Promise(() => {{}}); }};
+      (async () => {{ let land;
+        F.load('/d', {{}}, () => new Promise(r => {{ land = () => r({{ok: true, text: async () => '{{}}'}}); }})).then(() => seen.push('landed'));
+        F.loadPanel({{}}, '/superseded', () => {{}}, get)();
+        const stop = F.loadPanel({{}}, '/held', () => {{}}, get);
+        F.loadPanel({{}}, '/p1', () => {{}}, get);
+        await tick(); seen.push('waiting'); stop(); land(); await tick();
+        F.loadPanel({{}}, '/p2', () => {{}}, get); await tick();
+        console.log(JSON.stringify(seen)); }})();
+    """)
+    assert out == ["waiting", "landed", "/p1", "/p2"], out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_apply_sees_the_selection_as_shown_and_a_throwing_apply_still_clears():
+    out = _node("""
+      const F = window.dashboardFetch, shown = {current: null}, at = [], tick = () => new Promise(done => setTimeout(done, 0));
+      const get = url => Promise.resolve(url === '/bad' ? 'bad' : 'ok:' + url);
+      const apply = b => { at.push([b, shown.current]); if (b === 'bad') throw new Error('x'); };
+      console.error = () => {};
+      (async () => { F.loadPanel(shown, '/a', apply, get); await tick();
+        F.loadPanel(shown, '/bad', apply, get); await tick();
+        console.log(JSON.stringify({at, shown: shown.current})); })();
+    """)
+    assert out == {"at": [["ok:/a", "/a"], ["bad", "/bad"], [{}, None]], "shown": None}, out

@@ -88,7 +88,12 @@
   function loadPanel(shown, url, apply, get) {
     let current = true;
     const cancel = whenSettled(() => (get || getJson)(url)
-      .then(body => { if (current) { apply(body); shown.current = url; } })
+      .then(body => {
+        if (!current) return;
+        const was = shown.current;
+        shown.current = url;
+        try { apply(body); } catch (err) { shown.current = was; throw err; }
+      })
       .catch(err => {
         if (!current) return;
         console.error(url + ' failed', err);

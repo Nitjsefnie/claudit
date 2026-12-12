@@ -315,7 +315,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
 
       {!models.length && (
         <div style={{ padding: 16, color: TH_X.textDim, fontFamily: 'monospace', fontSize: 12 }}>
-          no tool calls in range
+          {shown.current ? 'no tool calls in range' : 'no data loaded'}
         </div>
       )}
 
