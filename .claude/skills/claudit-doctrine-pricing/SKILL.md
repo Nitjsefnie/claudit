@@ -552,7 +552,11 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   that ambiguity, rather than the stale tag. No stored pin is rewritten.
 - Automatic rules resolve the mechanical multi-price shapes with no
   human decision, beneath an active explicit resolution (which keeps precedence,
-  refusals included): a bare namespace endpoint beside its service tiers
+  refusals included): an endpoint listed with a non-null `service_tier`
+  is set aside, whatever its tag, and the one standard price left is taken;
+  with several standard prices left the rules below choose among those
+  alone, and when every endpoint is tiered nothing is set aside. A bare
+  namespace endpoint beside its service tiers
   takes the bare one; the one quantization endpoint beside throughput
   tiers takes that one; the configured data region takes its own endpoint
   (the region filter, and under `global` the namespace's global endpoint —
@@ -571,8 +575,8 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   (that pin's `ignore` exists for a listing artifact, which is why the
   hosts whose twins differ in a limit keep their pin). The rules normally
   fire where no resolve entry exists. After the region filter, their order
-  is bare namespace, unique quantization, tier variant base, same
-  quantization, then stored price continuity. That last rule takes the
+  is service tier, bare namespace, unique quantization, tier variant base,
+  same quantization, then stored price continuity. That last rule takes the
   first endpoint of exactly one price group matching the stored five
   RATE_FIELDS, rounded to ten decimals; search fees and schedules do not
   affect the match. Without a stored row it never fires. Equal-price tags
@@ -698,14 +702,16 @@ pass moved.
   in `openrouter.vendor.resolve.<derived key>` narrows first when listed.
   A well-formed pin whose tag vanished is set aside with the same NOTICE
   naming the model, stale tag and listed tags as the provider table. The
-  bare-tag path, then unique quantization, then single-price selection run
-  as unpinned; success reports rule-resolved past a stale pin with the rule's
-  notice, or states that one price remained without a rule. With no active
-  pin or bare tag, the provider path's
-  unique-quantization rule takes the one quantization endpoint beside only
-  service tiers and reports the rule and selected endpoint. Both paths
-  call the same rule in `refresh_selection_rules.py`: one rule with two
-  callers. Otherwise the vendor-prefix endpoints must agree on one price
+  bare-tag path, then the service-tier and unique-quantization rules, then
+  single-price selection run as unpinned; success reports rule-resolved past
+  a stale pin with the rule's notice, or states that one price remained
+  without a rule. With no active pin or bare tag, the provider path's
+  service-tier rule takes the one standard endpoint left once listed
+  `service_tier` endpoints are set aside, and its unique-quantization rule
+  then takes the one quantization endpoint beside only service tiers; each
+  reports its rule and selected endpoint. Both paths
+  call the same rules in `refresh_selection_rules.py`: one rule set with
+  two callers. Otherwise the vendor-prefix endpoints must agree on one price
   (equal prices collapse); several prices refuse, naming the resolve key.
   No vendor-prefix endpoint at all means the model is offered only through
   third-party hosts: it is tracked without `vendor_host` (auto-add above),
