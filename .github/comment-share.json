@@ -280,8 +280,8 @@
     725
   ],
   "backend/ingest.py": [
-    8530,
-    20556
+    8448,
+    20560
   ],
   "backend/ingest_abort.py": [
     387,
@@ -400,8 +400,8 @@
     2346
   ],
   "backend/parse.py": [
-    6010,
-    17016
+    5941,
+    17186
   ],
   "backend/parse_codex.py": [
     4575,
@@ -480,8 +480,8 @@
     737
   ],
   "backend/schema.sql": [
-    21835,
-    30463
+    21832,
+    30460
   ],
   "backend/schema_cache_write.sql": [
     861,
@@ -492,8 +492,8 @@
     837
   ],
   "backend/schema_dims.sql": [
-    7645,
-    18984
+    6896,
+    18773
   ],
   "backend/schema_files.py": [
     1237,
@@ -832,8 +832,8 @@
     1053
   ],
   "src/dashboard-view.jsx": [
-    2951,
-    15809
+    2950,
+    15978
   ],
   "src/deferred.js": [
     524,
