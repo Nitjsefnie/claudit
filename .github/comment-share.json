@@ -204,8 +204,8 @@
     7306
   ],
   "backend/blob_cache.py": [
-    1812,
-    3820
+    1805,
+    4036
   ],
   "backend/branding.py": [
     4290,
@@ -304,8 +304,8 @@
     3290
   ],
   "backend/ingest_orphans.py": [
-    904,
-    2338
+    864,
+    2340
   ],
   "backend/ingest_persist.py": [
     3584,
@@ -1184,8 +1184,8 @@
     3286
   ],
   "tests/test_ingest_cache_evict.py": [
-    533,
-    2474
+    379,
+    2485
   ],
   "tests/test_ingest_cache_gate.py": [
     2430,
@@ -1358,10 +1358,6 @@
   "tests/test_perf_panel_wiring.py": [
     7107,
     23511
-  ],
-  "tests/test_perf_region_js.py": [
-    3101,
-    11253
   ],
   "tests/test_picker_fit_js.py": [
     4362,
