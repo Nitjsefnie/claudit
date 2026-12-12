@@ -16,7 +16,7 @@ A refused host appends nothing; refresh_provider_rates.py owns appending.
     'cheapest' compares the remaining fields.
 
     Stale tags select unpinned. Region filtering precedes the
-    automatic rules: namespace/quantization bases, quantization-sharing tier
+    automatic rules: listed service tiers, namespace/quantization bases, quantization-sharing tier
     extensions, quantization price twins, and finally
     a unique group at the stored token rates. Every automatic choice reports
     its rule as rule-resolved.
@@ -39,7 +39,8 @@ from refresh_prices import (RefreshError, Untracked,  # noqa: E402
                             unmodelled_price_key)
 from refresh_selection_rules import (active_pin, bare_namespace, listed_endpoints,  # noqa: E402
                                      price_groups, price_order, same_quantization,
-                                     select_region, stored_price_continuity,
+                                     select_region, standard_endpoint,
+                                     standard_groups, stored_price_continuity,
                                      tier_variant_base, unique_quantization)
 
 # What tells two of one host's endpoints apart when the price does not.
@@ -58,6 +59,7 @@ class Listing:
     schedule: list | None
     discount: Decimal
     bands: tuple = ()
+    service_tier: str | None = None
 
     @property
     def price(self) -> str:
@@ -120,7 +122,7 @@ def _listing(endpoint: object, where: str, at: datetime,
                 {**as_listed(kept), "overrides": price["overrides"]},
                 where)
     return Listing(endpoint["tag"], identity, rates, schedule,
-                   Decimal(str(discount)), bands)
+                   Decimal(str(discount)), bands, endpoint.get("service_tier"))
 
 
 def listed_rows(model: str, payload: object, region: str | None, resolutions: dict,
@@ -268,6 +270,10 @@ def _automatic_price_rule(
         where: str, groups: list[list[Listing]], stored: dict | None
         ) -> tuple[Listing, str | None] | None:
     """Apply the target's mechanical rules in their maintained order."""
+    standard = standard_endpoint(where, groups)
+    if standard is not None:
+        return standard
+    groups = standard_groups(groups)
     for rule in (bare_namespace, unique_quantization, tier_variant_base):
         resolved = rule(where, groups)
         if resolved is not None:

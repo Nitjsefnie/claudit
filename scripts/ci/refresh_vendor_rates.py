@@ -81,7 +81,8 @@ from refresh_prices import (MIN_PROMPT_TOKENS as _MIN_PROMPT,  # noqa: E402
 from refresh_report import UNSERVED_NOTICE, vendor_report  # noqa: E402
 from refresh_selection import Listing  # noqa: E402
 from refresh_selection_rules import (Unserved, active_pin, listed_endpoints,  # noqa: E402
-                                     price_groups, unique_quantization)
+                                     price_groups, standard_endpoint,
+                                     standard_groups, unique_quantization)
 from refresh_vendor_keys import rekey, validate  # noqa: E402
 from refresh_meters import fold_meter, meter_key  # noqa: E402
 import refresh_pricelog  # noqa: E402
@@ -265,18 +266,21 @@ def _choose(model_id: str, endpoints: list, pin: object, notices: list[str]
 
 def _quantization_choice(model_id: str, mine: list, listings: list
                          ) -> tuple[int, str] | None:
-    """Adapt vendor listings to the shared rule; schedule refusals fall back."""
+    """Adapt vendor listings to the shared rules; schedule refusals fall back."""
     try:
         listed = [Listing(
             e["tag"], {key: e.get(key) for key in (
                 "tag", "quantization", "context_length",
                 "max_completion_tokens", "max_prompt_tokens")},
             listing[0], entry_schedule(e["pricing"], f"{model_id} via {e['tag']!r}"),
-            Decimal(str(e["pricing"].get("discount", 0))))
+            Decimal(str(e["pricing"].get("discount", 0))),
+            service_tier=e.get("service_tier"))
             for e, listing in zip(mine, listings)]
     except RefreshError:
         return None
-    resolved = unique_quantization(model_id, price_groups(listed))
+    groups = price_groups(listed)
+    resolved = (standard_endpoint(model_id, groups)
+                or unique_quantization(model_id, standard_groups(groups)))
     return (listed.index(resolved[0]), resolved[1]) if resolved is not None else None
 
 

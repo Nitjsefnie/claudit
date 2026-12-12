@@ -365,3 +365,20 @@ def test_synthetic_resolve_pin_shapes_match_the_automatic_rules():
 
     assert {"bare namespace", "unique quantization", "data region",
             "same quantization"} <= set(counts)
+
+
+@pytest.mark.parametrize("standard", [
+    pytest.param([("fixture/fp4", RATES_A)], id="one-standard-price"),
+    pytest.param([("fixture/fp4", RATES_A), ("fixture/fp4", RATES_B)], id="twins"),
+])
+def test_a_listed_service_tier_is_set_aside_whatever_its_tags_spell(standard):
+    cheaper = {**RATES_A, "read": 0.01, "fresh": 0.05, "output": 0.2}
+    tiers = [("fixture/novel", cheaper, {"service_tier": "priority"}),
+             ("fixture/fp4/other", RATE_C, {"service_tier": "unheard-of"})]
+    selected, refused, notices, _ = _select_synthetic_host(
+        "Fixture", tiers + standard, stored=_scaled_rates(3))
+
+    assert refused == {}
+    assert selected["Fixture"].tag == "fixture/fp4"
+    assert selected["Fixture"].rates == RATES_A
+    assert any("rule-resolved" in note for note in notices)
