@@ -1,4 +1,4 @@
-"""Pytest plugin: tests start threads and, with tests/child_site, Python children late.
+"""Pytest plugin: threads and, by tests/child_site, Python children start late.
 
     python -m pytest -p scripts.ci.late_starts tests/test_x.py
 
@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shlex
 import threading
-from time import sleep  # a test may replace time.sleep
+from time import sleep  # tests replace time.sleep
 
 import pytest
 
@@ -30,6 +30,9 @@ def pytest_collection_finish(session):
 
 
 def _start_late(thread, start=threading.Thread.start):
+    if thread.name.endswith("(run_blocking_portal)"):  # anyio: its starter's wait has no bound
+        start(thread)
+        return
     run = thread.run
 
     def late_run():

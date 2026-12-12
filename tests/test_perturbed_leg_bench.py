@@ -146,16 +146,17 @@ def test_a_failing_suite_stops_the_run_and_is_the_exit(tmp_path):
 
 # First on every mini child's path: records each sleep the real one asks for, so nothing waits.
 RECORDER = """
-import builtins, os, runpy, time
+import builtins, os, runpy, threading, time
 def note(what):
     with open(os.environ["RECORD"], "a", encoding="utf-8") as stream:
         stream.write(what + "\\n")
 builtins.note = note
-time.sleep = lambda seconds: note("late") if seconds > 0 else None
+time.sleep = lambda seconds: note("late " + ("child" if threading.current_thread() is threading.main_thread() else "thread")) if seconds > 0 else None
 runpy.run_path(os.environ["REAL_SITE"])
 """
 LATE_SUITE = """
 import subprocess, sys, threading, pytest
+from anyio.from_thread import start_blocking_portal
 def in_a_thread(what):
     thread = threading.Thread(target=note, args=(what,))
     thread.start()
@@ -169,6 +170,8 @@ def around(monkeypatch):
 @pytest.mark.parametrize("index", range(4))
 def test_starts(index, around):
     subprocess.run([sys.executable, "-c", f"note('child {index}')"], check=True)
+    with start_blocking_portal() as portal:
+        portal.call(note, "portal")
 """
 
 
@@ -186,8 +189,9 @@ def test_three_consecutive_seeds_each_start_another_third_of_the_tests_late(tmp_
     expected = []
     for remainder in range(3):
         for index in range(4):
-            for start in ("setup", f"child {index}", "teardown"):
-                expected += ["late", start] if index % 3 == remainder else [start]
+            late = ["late thread"], ["late child"], [], ["late thread"]  # a portal's thread is never late
+            for sleeps, start in zip(late, ("setup", f"child {index}", "portal", "teardown")):
+                expected += [*sleeps, start] if index % 3 == remainder else [start]
     assert (tmp_path / "record").read_text(encoding="utf-8").splitlines() == expected
 
 
