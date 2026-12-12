@@ -106,4 +106,3 @@ def test_cost_by_context_requests_again_after_a_live_refresh_and_still_shares_on
         console.log(JSON.stringify({ n, log, urls: held.map(h => h.url) })); })();
     """)
     assert out == {"n": [1, 2, 2], "log": ["A:new", "B:new", "C:new", "A:u2"], "urls": ["/u", "/u", "/v", "/u"]}, out
-
