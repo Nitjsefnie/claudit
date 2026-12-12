@@ -92,3 +92,18 @@ def test_cost_by_context_rejects_a_non_2xx_answer_and_does_not_keep_it():
     """)
     assert out == {"first": "HTTP 503: down", "second": {"n": 2}}
 
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_cost_by_context_requests_again_after_a_live_refresh_and_still_shares_one_request_per_refresh():
+    out = _node("""
+      const held = [], log = [], n = [], F = window.dashboardFetch, C = window.costByContext, tick = () => new Promise(done => setTimeout(done, 0));
+      Object.defineProperty(globalThis, 'fetch', { configurable: true, value: url => new Promise(res => held.push({ url, res: v => res({ ok: true, text: async () => JSON.stringify(v) }) })) });
+      const panel = (name, url, nonce) => F.loadPanel({ current: null }, url, b => log.push(name + ':' + b.v), u => C.fetch(u, nonce)); (async () => {
+        const [a0, b0] = [panel('A', '/u', 0), panel('B', '/u', 0)]; await tick(); n.push(held.length);
+        a0(); b0(); panel('A', '/u', 1); panel('B', '/u', 1); await tick(); n.push(held.length);
+        held[0].res({ v: 'old' }); await tick(); panel('C', '/u', 1); await tick(); n.push(held.length); held[1].res({ v: 'new' }); await tick();
+        const away = panel('A', '/v', 2); await tick(); away(); panel('A', '/u', 2); await tick(); held[3].res({ v: 'u2' }); held[2].res({ v: 'v2' }); await tick();
+        console.log(JSON.stringify({ n, log, urls: held.map(h => h.url) })); })();
+    """)
+    assert out == {"n": [1, 2, 2], "log": ["A:new", "B:new", "C:new", "A:u2"], "urls": ["/u", "/u", "/v", "/u"]}, out
+
