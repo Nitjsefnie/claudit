@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from backend import db, ingest, key_layout, lane_markers, parser_version, session, web_metrics
+from backend.flag_registry import COLLECTION_SPECS
 from tests import scratch_db
 from tests.persist_fact_fixture import persist_fact_fixture
 
@@ -51,22 +52,30 @@ def _fresh_db_fixture(monkeypatch):
     yield from scratch_db.scratch_viz_database(monkeypatch, "privacy")
 
 
+def _store(monkeypatch, key: str, person: str) -> None:
+    obj, proj, parsed, _ = persist_fact_fixture(monkeypatch)
+    obj.key, path = key, f"/home/{person}/notes"
+    project = key_layout.canonical_project_id(key.split("/")[1])
+    # Each person's own project has labels only they use; "shared" has common ones.
+    own = "-app/" in key
+    labels = {label: f"{person} {label}" for label in ("tool_name", "agent_type", "agent_model")}
+    parsed.update(
+        records=[{**parsed["records"][0], "uuid": key}] if key != OTHERS_FILES[1] else [],
+        tool_uses=[{**parsed["tool_uses"][0], "tool_use_id": key, "is_error": own,
+                    "error_text": person, "dispatch_name": person,
+                    "read_targets": [path], "write_targets": [path], **(labels if own else {})}],
+        agent_type=f"{person} role" if own else "explorer", teammate_name=person,
+        start_cwd=path, instruction_lines=[1], instruction_until=[None],
+        instruction_paths=[f"/srv/{person}/CLAUDE.md"], instruction_chars=[9])
+    ingest._persist(obj, {**proj, "project_id": project, "display_name": project},  # pylint: disable=protected-access
+                    parsed, parser_version.PARSER_VERSION)
+
+
 @pytest.fixture(name="run")
 def _run_fixture(fresh_db, monkeypatch, tmp_path):
     """Store both people's data, then run a block: the lines of each result and CSV file."""
     for key, person in FILES.items():
-        obj, proj, parsed, _ = persist_fact_fixture(monkeypatch)
-        obj.key, path = key, f"/home/{person}/notes"
-        project = key_layout.canonical_project_id(key.split("/")[1])
-        parsed.update(
-            records=[{**parsed["records"][0], "uuid": key}],
-            tool_uses=[{**parsed["tool_uses"][0], "tool_use_id": key, "is_error": OWN in key,
-                        "error_text": person, "dispatch_name": person,
-                        "read_targets": [path], "write_targets": [path]}],
-            teammate_name=person, start_cwd=path, instruction_lines=[1], instruction_until=[None],
-            instruction_paths=[f"/srv/{person}/CLAUDE.md"], instruction_chars=[9])
-        ingest._persist(obj, {**proj, "project_id": project, "display_name": project},  # pylint: disable=protected-access
-                        parsed, parser_version.PARSER_VERSION)
+        _store(monkeypatch, key, person)
     with db.viz_conn() as conn:
         conn.cursor().executemany(
             "INSERT INTO project_aliases (pattern, project_id) VALUES (%s, %s)",
@@ -97,6 +106,25 @@ def _run_fixture(fresh_db, monkeypatch, tmp_path):
 
 def _numbers(results: list[list[str]]) -> list[int]:
     return [int(n) for _header, *rows in results for row in rows for n in row.split("|")]
+
+
+def test_every_name_the_document_uses_is_in_the_schema(fresh_db):
+    with db.viz_conn() as conn:
+        columns = set(conn.execute("SELECT table_name, column_name FROM information_schema.columns "
+                                   "WHERE table_schema = 'public'").fetchall())
+    named = re.findall(r"`(\w+)\.(\w+)`", SQL_BLOCK.sub("", TEXT))
+    assert set(named) - columns == {("meta", "json"), ("project", "json")}
+
+    inventory = TEXT.split("\n## ")[3]
+    stores = " ".join(re.findall(r"^\| (.*?) \|", inventory, re.M))
+    assert set(re.findall(r"`(\w+)`", stores)) - {"users", "CLAUDIT_R2_BLOB_CACHE"} == {t for t, _ in columns}
+
+    switches = {env: (set(re.findall(r"`(\w+\.\w+)`", fields)), set(re.findall(r"`(\w+)`", rollups)))
+                for env, fields, rollups in re.findall(r"^\| `(CLAUDIT_COLLECT_\w+)` \| (.*?) \| (.*?) \|$", TEXT, re.M)}
+    assert switches == {spec.env: (
+        {f"{table}.{field}" if (table, field) in columns else f"{table}.{field}_id" for table, fields in (
+            ("records", spec.record_fields), ("tool_uses", spec.tool_fields), ("files", spec.file_fields)) for field in fields},
+        set(spec.rollup_tables)) for spec in COLLECTION_SPECS}
 
 
 def test_every_sql_command_is_in_a_sql_block():
@@ -139,8 +167,8 @@ def test_exported_rows_carry_the_values_stored_in_other_tables(run):
 def test_erasure_removes_the_subject_and_nobody_else(run):
     prefixes = [f"claude/{slug}" for slug in (OWN, FOLDED)]
     for prefix in prefixes:
-        *counts, leftover_sessions = _numbers(run(VERIFY, prefix=prefix))
-        assert all(counts) and leftover_sessions == 0
+        counts = _numbers(run(VERIFY, prefix=prefix))
+        assert all(counts[:6]) and counts[6:] == [0] * 4
 
     # Steps 1 and 2: the objects are gone from the bucket and an ingest runs.
     ingest._delete_orphans(set(OTHERS_FILES))  # pylint: disable=protected-access
@@ -148,16 +176,19 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
     others_marker = "claude/sessions/bystander-hash/project.json"
     lane_markers.save_markers({}, {others_marker})
     ingest._rebuild_derived_state()  # pylint: disable=protected-access
-    assert _numbers(run(VERIFY))[-1] == 1
+    assert _numbers(run(VERIFY))[6:] == [1, 2, 1, 1]
 
     assert [n for block in ERASE for n in _numbers(run(block))] == [0, 0]
     for prefix in prefixes:
-        assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 7
+        assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 10
     with db.viz_conn() as conn:
-        left = [sorted(conn.execute(f"SELECT {column} FROM {table}").fetchall()) for column, table in (  # noqa: S608
+        left = [sorted(conn.execute(db.sql_text(f"SELECT {column} FROM {table}")).fetchall()) for column, table in (
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
             ("pattern", "project_aliases"), ("pattern", "suppressed_models"), ("marker_key", "lane_markers"),
-            ("user_id", "user_session"), ("user_id", "web_metrics"))]
+            ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
+            ("value", "dim_agent_model"), ("value", "dim_tool_name"))]
     assert left == [
         [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, f"s{FOLDED}"), ("shared", f"s{OTHER}")],
-        [(OTHER,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)]]
+        [(OTHER,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
+        [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
+        [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)]]
