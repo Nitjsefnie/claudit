@@ -774,25 +774,6 @@
       "session_id": "sess-A"
      },
      {
-      "cache_create_1h_tokens": 0,
-      "cache_create_5m_tokens": 0,
-      "cache_create_unsplit_tokens": 0,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
-      "duration_s": 0,
-      "first_event_at": "2026-05-07T10:00:01+00:00",
-      "input_tokens": 1000,
-      "last_event_at": "2026-05-07T10:00:01+00:00",
-      "limit_hits": 0,
-      "models": {
-       "claude-opus-4-7": 1
-      },
-      "output_tokens": 500,
-      "project_id": "projB",
-      "request_count": 1,
-      "session_id": "sess-C"
-     },
-     {
       "cache_create_1h_tokens": 1000000,
       "cache_create_5m_tokens": 1000000,
       "cache_create_unsplit_tokens": 0,
@@ -810,6 +791,25 @@
       "project_id": "projA",
       "request_count": 1,
       "session_id": "sess-B"
+     },
+     {
+      "cache_create_1h_tokens": 0,
+      "cache_create_5m_tokens": 0,
+      "cache_create_unsplit_tokens": 0,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "duration_s": 0,
+      "first_event_at": "2026-05-07T10:00:01+00:00",
+      "input_tokens": 1000,
+      "last_event_at": "2026-05-07T10:00:01+00:00",
+      "limit_hits": 0,
+      "models": {
+       "claude-opus-4-7": 1
+      },
+      "output_tokens": 500,
+      "project_id": "projB",
+      "request_count": 1,
+      "session_id": "sess-C"
      }
     ],
     "next_cursor": null
@@ -2205,25 +2205,6 @@
       "session_id": "sess-A"
      },
      {
-      "cache_create_1h_tokens": 0,
-      "cache_create_5m_tokens": 0,
-      "cache_create_unsplit_tokens": 0,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
-      "duration_s": 0,
-      "first_event_at": "2026-05-07T10:00:01+00:00",
-      "input_tokens": 1000,
-      "last_event_at": "2026-05-07T10:00:01+00:00",
-      "limit_hits": 0,
-      "models": {
-       "claude-opus-4-7": 1
-      },
-      "output_tokens": 500,
-      "project_id": "projB",
-      "request_count": 1,
-      "session_id": "sess-C"
-     },
-     {
       "cache_create_1h_tokens": 1000000,
       "cache_create_5m_tokens": 1000000,
       "cache_create_unsplit_tokens": 0,
@@ -2241,6 +2222,25 @@
       "project_id": "projA",
       "request_count": 1,
       "session_id": "sess-B"
+     },
+     {
+      "cache_create_1h_tokens": 0,
+      "cache_create_5m_tokens": 0,
+      "cache_create_unsplit_tokens": 0,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "duration_s": 0,
+      "first_event_at": "2026-05-07T10:00:01+00:00",
+      "input_tokens": 1000,
+      "last_event_at": "2026-05-07T10:00:01+00:00",
+      "limit_hits": 0,
+      "models": {
+       "claude-opus-4-7": 1
+      },
+      "output_tokens": 500,
+      "project_id": "projB",
+      "request_count": 1,
+      "session_id": "sess-C"
      }
     ],
     "next_cursor": null

@@ -192,7 +192,7 @@ def list_sessions(
     WITH {_per_session_sql(proj_filter)}
     SELECT * FROM per_session
     {cursor_clause}
-    ORDER BY first_event_at DESC NULLS LAST
+    ORDER BY first_event_at DESC NULLS LAST, session_id
     LIMIT %s
     """
 
