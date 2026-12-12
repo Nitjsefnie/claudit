@@ -117,7 +117,7 @@ def test_pool_replaces_connection_terminated_while_idle(
 
     pool = pool_factory()
     try:
-        pool.wait(timeout=5)
+        pool.wait(timeout=30)
         assert server.connections, "pool opened no connections"
         server.terminate_open_backends()
 

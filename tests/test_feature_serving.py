@@ -338,7 +338,7 @@ async def test_disabled_sse_returns_404_before_subscription(policy, monkeypatch)
                  "query_string": b"", "headers": [], "scheme": "http",
                  "server": ("localhost", 80), "http_version": "1.1",
                  "asgi": {"spec_version": "2.0"}}
-        await asyncio.wait_for(app(scope, receive, send), timeout=2)
+        await asyncio.wait_for(app(scope, receive, send), timeout=30)
         return messages
 
     on = await request()

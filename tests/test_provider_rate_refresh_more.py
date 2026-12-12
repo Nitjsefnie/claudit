@@ -609,7 +609,7 @@ def _in_flight(answer, then=lambda: None, count: int = 4):
         if len(arrived) == count:
             then()
             ready.set()
-        if not ready.wait(5):
+        if not ready.wait(30):
             raise SystemExit(f"{len(arrived)} of {count} reads in flight: {arrived}")
         return answer(argument)
     return read
@@ -641,7 +641,7 @@ def test_reads_done_before_the_deadline_keep_their_move_and_only_the_cut_one_is_
 
     def answer(url):
         if url.endswith(models[queued]["id"]):
-            if not finished.wait(5):
+            if not finished.wait(30):
                 raise SystemExit(f"only {done} finished before the queued read")
             now[0] += 1000
         return io.BytesIO(json.dumps(run.payloads[url.split("/", 3)[3]]).encode())

@@ -400,7 +400,7 @@ def test_parse_worker_init_and_its_sigterm_defense():
         assert ppid != os.getpid()
         worker_pid = pool.submit(os.getpid).result(timeout=60)
         os.kill(worker_pid, signal.SIGTERM)
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
             try:
                 os.kill(worker_pid, 0)

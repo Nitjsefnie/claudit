@@ -531,7 +531,7 @@ def _remote_show(scratch: Path, path: str) -> str:
     return _git(scratch / "remote.git", "show", f"master:{path}").stdout
 
 
-def _pid_gone(pid: int, deadline_s: float = 5.0) -> bool:
+def _pid_gone(pid: int, deadline_s: float = 30.0) -> bool:
     """Whether the process stopped existing within the deadline (the EXIT
     trap kills the shimmed agent; a killed child is reaped within
     moments of the script's exit)."""

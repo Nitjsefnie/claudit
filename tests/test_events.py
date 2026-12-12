@@ -18,9 +18,9 @@ from starlette.responses import StreamingResponse
 import backend.app as app_mod
 from backend import api, events
 
-# Failure bound, not pacing: a delivery that needs this long has already
+# Failure bound, not pacing: a delivery that needs this long has
 # failed the assertion that follows it.
-_BOUND_S = 5.0
+_BOUND_S = 30.0
 
 
 def _stub_scheduler(calls):

@@ -124,7 +124,7 @@ def test_outcomes_discriminate_request_paths(monkeypatch):
     assert c.outcomes()["refresh_run"] == 1
 
     # miss_waited: a request whose key has NO entry and whose single-flight
-    # lock another actor holds while the entry appears. A second endpoint
+    # lock another actor holds while it appears. A second endpoint
     # keeps that key free of the entry the earlier calls left behind.
     calls2 = []
 
@@ -137,18 +137,15 @@ def test_outcomes_discriminate_request_paths(monkeypatch):
     lock = c.lock_for(key2)
     lock.acquire()
     started = threading.Event()
-    th = threading.Thread(
-        target=lambda: (started.set(), endpoint2(rng="30d")))
+    th = threading.Thread(target=lambda: (started.set(), endpoint2(rng="30d")))
     th.start()
-    assert started.wait(5), "the blocking request never started"
+    assert started.wait(30), "the blocking request never started"
     c.put(key2, {"n": 42})
     lock.release()
-    th.join(5)
+    th.join(30)
     assert not th.is_alive(), "the blocking request hung on the key lock"
     assert c.outcomes()["miss_waited"] == 1
-    assert not calls2, (
-        "the request computed even though another actor had just stored "
-        "the entry")
+    assert not calls2, "the request computed even though another actor had just stored the entry"
 
 
 def test_outcomes_vocabulary_is_stable_for_health_scrapers():

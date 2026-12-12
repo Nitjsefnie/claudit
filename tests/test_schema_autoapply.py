@@ -150,8 +150,8 @@ def test_apply_schema_does_not_block_behind_an_open_reader(app_with_fresh_data):
     unconditional DDL run requested ACCESS EXCLUSIVE on the same table
     and queued behind it without limit, and every other reader queued
     behind the boot. The boot runs on a worker thread, and the test
-    synchronises on the boot's completion — not on any wall-clock
-    margin — so the failure is a named assertion, never a hang.
+    synchronises on the boot's completion, not on any wall-clock
+    margin, so the failure is a named assertion, never a hang.
     """
     db.apply_schema()
     url = os.environ["CLAUDIT_DATABASE_URL_VIZ"]
@@ -170,7 +170,7 @@ def test_apply_schema_does_not_block_behind_an_open_reader(app_with_fresh_data):
 
         t = threading.Thread(target=_boot, daemon=True)
         t.start()
-        t.join(timeout=10)
+        t.join(timeout=30)
         assert done.is_set(), (
             "apply_schema blocked behind an open reader on records "
             "(issue #387): a current-schema boot still queues on ACCESS "

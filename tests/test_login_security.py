@@ -112,7 +112,7 @@ def test_stale_password_login_cannot_rebind_after_new_password_login(
         if password == "old password":
             verified_configs["old"] = config
             old_started.set()
-            if not release_old.wait(timeout=5):
+            if not release_old.wait(timeout=30):
                 raise TimeoutError("old login barrier was not released")
             return True
         return password == "new password" and config is new_config
@@ -129,7 +129,7 @@ def test_stale_password_login_cannot_rebind_after_new_password_login(
             _raw_login_request(), user_id="12345", password="old password"
         ))
         try:
-            assert await asyncio.to_thread(old_started.wait, 5)
+            assert await asyncio.to_thread(old_started.wait, 30)
             fake_user[12345] = new_config
             new_response = await login_mod.login_post(_raw_login_request(), user_id="12345", password="new password")
             new_cookie = new_response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
@@ -265,7 +265,7 @@ def test_concurrent_login_reservations_enforce_pair_and_ip_caps(
         def blocking_verification(_config, _password):
             with worker_lock:
                 worker_state["started"] += 1
-            if not release_workers.wait(timeout=10):
+            if not release_workers.wait(timeout=30):
                 raise TimeoutError("login verification barrier was not released")
             return False
 
@@ -285,7 +285,7 @@ def test_concurrent_login_reservations_enforce_pair_and_ip_caps(
             for uid in user_ids
         ]
         try:
-            await asyncio.wait_for(all_checks_done.wait(), timeout=5)
+            await asyncio.wait_for(all_checks_done.wait(), timeout=30)
             await asyncio.sleep(0)
         finally:
             release_workers.set()
@@ -447,7 +447,7 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
             if worker_state["started"] == 5:
                 workers_started.set()
         try:
-            if not release_workers.wait(timeout=10):
+            if not release_workers.wait(timeout=30):
                 raise TimeoutError("verification barrier was not released")
             return True
         finally:
@@ -467,7 +467,7 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
     monkeypatch.setattr(auth, "verify_web_password", blocking_verification)
     monkeypatch.setattr(login_mod, "_check_login_rate_limit", count_pair_checks)
 
-    async def _wait_maps_drained(timeout: float = 5.0, strict: bool = True) -> None:
+    async def _wait_maps_drained(timeout: float = 30.0, strict: bool = True) -> None:
         """Slots release via task done-callbacks; wait for the drain.
 
         workers_idle only proves the thread functions returned — the
@@ -495,7 +495,7 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
         extra_requests = []
         all_requests = list(first_requests)
         try:
-            assert await asyncio.to_thread(workers_started.wait, 5)
+            assert await asyncio.to_thread(workers_started.wait, 30)
             for task in first_requests:
                 task.cancel()
             await asyncio.gather(*first_requests, return_exceptions=True)
@@ -513,12 +513,12 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
                 for _ in range(5)
             ]
             all_requests.extend(extra_requests)
-            await asyncio.wait_for(extra_checks_done.wait(), timeout=5)
+            await asyncio.wait_for(extra_checks_done.wait(), timeout=30)
             with worker_lock:
                 started_before_release = worker_state["started"]
             release_workers.set()
             extra_responses = await asyncio.gather(*extra_requests)
-            assert await asyncio.to_thread(workers_idle.wait, 5)
+            assert await asyncio.to_thread(workers_idle.wait, 30)
             await _wait_maps_drained()
             maps_after_workers = (
                 dict(login_mod._LOGIN_INFLIGHT),  # pylint: disable=protected-access

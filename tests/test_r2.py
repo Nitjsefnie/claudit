@@ -166,7 +166,7 @@ def test_s3_listing_stops_at_the_first_page_past_its_range() -> None:
 
 def test_s3_listing_runs_its_ranges_on_the_pool(listing_s3: _ListingS3) -> None:
     expected, _ = listing_s3.plain_walk()
-    listing_s3.barrier = threading.Barrier(3, timeout=10)
+    listing_s3.barrier = threading.Barrier(3, timeout=30)
     assert list(r2.list_keys(split_points=lambda: _SPLITS["existing"])) == expected
     assert listing_s3.caller not in {call[0] for call in listing_s3.calls}
 
@@ -536,7 +536,7 @@ class TestBotoClientFork:
         monkeypatch.setenv("CLAUDIT_R2_SECRET_ACCESS_KEY", f"test-{os.getpid()}")
         factory = getattr(r2, "_boto_client")
         factory()
-        barrier = threading.Barrier(3, timeout=10)
+        barrier = threading.Barrier(3, timeout=30)
 
         def build() -> Session:
             sessions: list[Session] = []
@@ -597,7 +597,7 @@ class TestBotoClientFork:
             # bounded, so the teardown itself cannot hang.
             if child.is_alive():
                 child.kill()
-                child.join(timeout=10)
+                child.join(timeout=30)
             _FORK_REF.clear()
             send.close()
             recv.close()

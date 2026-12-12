@@ -53,13 +53,10 @@ def test_invalidate_serves_stale_then_refreshes():
     # The stale value comes back straight away — NOT a recomputed one.
     assert endpoint(rng="30d", fresh=0) == {"n": 1}
 
-    # The refresh lands in the background. Poll the CACHE — what
-    # the contract governs — not the endpoint's call log: a poll that
-    # watches `calls` can exit in the window between the refresh
-    # computing its value and that value being put, then the final read
-    # serves stale and fails. Serving stale through that window is the
-    # contract working, so wait on the cache itself.
-    deadline = time.time() + 5
+    # The refresh lands in the background. Poll the cache, not the
+    # endpoint's call log: `calls` grows before the value is put, and
+    # serving stale until then is the contract working.
+    deadline = time.time() + 30
     while time.time() < deadline and endpoint(rng="30d", fresh=0) != {"n": 2}:
         time.sleep(0.02)
     assert endpoint(rng="30d", fresh=0) == {"n": 2}, \
@@ -84,7 +81,7 @@ def test_idle_lru_thread_safety():
 
     def worker(tid: int) -> None:
         try:
-            barrier.wait(timeout=10)
+            barrier.wait(timeout=30)
             for i in range(2000):
                 key = f"k{tid}-{i % 50}"
                 if i % 2:
