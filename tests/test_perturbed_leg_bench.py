@@ -144,6 +144,64 @@ def test_a_failing_suite_stops_the_run_and_is_the_exit(tmp_path):
     assert [row[-1].strip() for row in rows] == ["1"]
 
 
+# First on every mini child's path: records each sleep the real one asks for, so nothing waits.
+RECORDER = """
+import builtins, os, runpy, time
+def note(what):
+    with open(os.environ["RECORD"], "a", encoding="utf-8") as stream:
+        stream.write(what + "\\n")
+builtins.note = note
+time.sleep = lambda seconds: note("late") if seconds > 0 else None
+runpy.run_path(os.environ["REAL_SITE"])
+"""
+LATE_SUITE = """
+import subprocess, sys, threading, pytest
+def in_a_thread(what):
+    thread = threading.Thread(target=note, args=(what,))
+    thread.start()
+    thread.join()
+@pytest.fixture
+def around(monkeypatch):
+    monkeypatch.setattr("time.sleep", None)
+    in_a_thread("setup")
+    yield
+    in_a_thread("teardown")
+@pytest.mark.parametrize("index", range(4))
+def test_starts(index, around):
+    subprocess.run([sys.executable, "-c", f"note('child {index}')"], check=True)
+"""
+
+
+@POSIX
+def test_three_consecutive_seeds_each_start_another_third_of_the_tests_late(tmp_path, monkeypatch):
+    (tmp_path / "sitecustomize.py").write_text(RECORDER, encoding="utf-8")
+    mini = tmp_path / "test_mini.py"
+    mini.write_text(LATE_SUITE, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("RECORD", str(tmp_path / "record"))
+    monkeypatch.setenv("REAL_SITE", str(ROOT / "tests" / "child_site" / "sitecustomize.py"))
+    monkeypatch.delenv("CLAUDIT_TEST_CHILD_DELAY_S", raising=False)  # this test may itself be a late one
+    measurement = bench.measure([42, 43, 44], *_seed_tree(tmp_path), [str(mini), "-q", "-p", "no:cacheprovider"])
+    assert [run["phases"]["suite"]["exit_code"] for run in measurement["seeds"]] == [0, 0, 0]
+    expected = []
+    for remainder in range(3):
+        for index in range(4):
+            for start in ("setup", f"child {index}", "teardown"):
+                expected += ["late", start] if index % 3 == remainder else [start]
+    assert (tmp_path / "record").read_text(encoding="utf-8").splitlines() == expected
+
+
+def test_a_failure_under_late_starts_names_them_and_the_command_to_repeat_it(tmp_path):
+    mini = tmp_path / "test_mini.py"
+    mini.write_text("def test_late():\n    assert False\ndef test_not():\n    assert False\n", encoding="utf-8")
+    plugin = ["-m", "pytest", "-p", "scripts.ci.late_starts"]
+    proc = subprocess.run([sys.executable, *plugin, "--late-third=0", f"--rootdir={tmp_path}", str(mini), "-p", "no:cacheprovider"],
+                          cwd=ROOT, capture_output=True, text=True, check=False)
+    late, _, rest = proc.stdout.partition("_ test_not _")
+    assert "late starts" in late and " ".join(["python", *plugin, "test_mini.py::test_late"]) in late
+    assert proc.returncode == 1 and rest and "late starts" not in rest
+
+
 def test_the_default_pytest_args_are_the_legs_historical_invocation():
     # The workflow passes no --pytest-args (pinned below), so this constant IS what the leg runs.
     assert bench.DEFAULT_PYTEST_ARGS == [
@@ -319,7 +377,8 @@ def test_the_leg_runs_one_seed_and_shard_per_matrix_job():
     assert strategy.get("fail-fast") == "false", strategy
     # The leg's seed policy: a dropped or added seed fails here.
     assert (strategy.get("matrix") or {}).get("seed") == [
-        "42", "1234567890", "1720000000"], strategy
+        "42", "1234567891", "1720000001"], strategy
+    assert {int(seed) % 3 for seed in strategy["matrix"]["seed"]} == {0, 1, 2}, "a third of the tests never starts late"
     assert strategy["matrix"].get("shard") == ["1", "2", "3", "4"]
     assert job["timeout-minutes"] == "20"
     # The job outlasts its bounded steps summed, with room for the unbounded ones.
@@ -472,7 +531,7 @@ def test_combine_runs_after_failed_shards_and_publishes_measurements():
     step, = [step for step in combine["steps"] if "run" in step]
     assert " ".join(step["run"].replace("\\\n", " ").split()) == (
         "python scripts/ci/perturbed_leg_combine.py --measurements shard-data "
-        "--seed 42 --seed 1234567890 --seed 1720000000 --of 4 "
+        "--seed 42 --seed 1234567891 --seed 1720000001 --of 4 "
         '--summary "$GITHUB_STEP_SUMMARY"')
 
 
