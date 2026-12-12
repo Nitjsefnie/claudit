@@ -54,13 +54,27 @@ def test_payload_is_the_rollup_over_the_window(impact):
 
 def test_range_and_project_select_whole_days_of_one_project(impact):
     with db.viz_conn() as conn:
-        conn.execute("INSERT INTO context_impact_rollup SELECT current_date - d, proj_id, 'new', 1, 7, 7, 0, 0 "
-                     "FROM projects, (VALUES (0), (40)) AS days(d) WHERE project_id = 'ci-q'")
+        start = _scalar(conn, "SELECT date_trunc('day', now() - interval '720 hours')")  # the endpoint's first day
+        conn.execute("CREATE TEMP TABLE hours ON COMMIT DROP AS SELECT u.* FROM usage_rollup u "
+                     "JOIN projects USING (proj_id) WHERE project_id = 'ci-q'")
+        conn.execute("UPDATE usage_rollup u SET hour = %s FROM projects p WHERE p.proj_id = u.proj_id "
+                     "AND p.project_id = 'ci-q'", [start])
+        conn.execute("UPDATE hours SET hour = %s - interval '1 hour'", [start])
+        conn.execute("INSERT INTO usage_rollup SELECT * FROM hours")
+        # (project, days after the first day, path, calls, chars, read, instruction requests, instruction)
+        for project, day, *row in (('ci-q', 0, 'new', 1, 7, 28, 0, 0), ('ci-q', -1, 'new', 1, 7, 700, 0, 0),
+                                   ('ci-q', 0, 'instr', 0, 0, 0, 1, 14), ('ci-p', 0, 'z', 1, 7, 14, 0, 0)):
+            conn.execute("INSERT INTO context_impact_rollup SELECT %s::date + %s::int, proj_id, %s, %s, %s, %s, %s, %s "
+                         "FROM projects WHERE project_id = %s", [start, day, *row, project])
         conn.commit()
-        since = _scalar(conn, "SELECT current_date - 30")
-    body = impact(range='30d', project='ci-q').json()
-    assert (body['since'], body['n_files'], [r['path'] for r in body['rows']]) == (since.isoformat(), 1, ['new'])
-    assert impact(range='all', project='ci-q').json()['n_files'] == 2
+    # totals 8.0, 4.0 and 4.0: a read outranks an instruction file, and a tie goes to the project first
+    mixed = impact(range='30d').json()
+    assert [(r['project'], r['path']) for r in mixed['rows']] == [('ci-q', 'new'), ('ci-p', 'z'), ('ci-q', 'instr')]
+    body = impact(range='30d', project='ci-q').json()  # the day before is out of the rollup and usage_rollup alike
+    assert (body['since'], body['requests'], body['input_tokens'], body['n_files']) == (start.date().isoformat(), 2, 21, 2)
+    assert [(r['path'], r['read_chars']) for r in body['rows']] == [('new', 7.0), ('instr', 0.0)]
+    assert impact(range='29d', project='ci-q').json()['requests'] == 0
+    assert impact(range='all', project='ci-q').json()['n_files'] == 3
     empty = impact(range='30d', project='nowhere').json()
     assert (empty['rows'], empty['n_files'], empty['requests'], empty['read_token_requests']) == ([], 0, 0, 0.0)
 

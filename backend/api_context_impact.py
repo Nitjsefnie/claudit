@@ -51,7 +51,7 @@ def context_impact(
 ) -> dict:
     """Files ranked by token-requests (characters / 3.5 times the requests
     that carried them), over the whole days from the one holding the start."""
-    # `all` falls microseconds before the epoch: the day before, west of UTC.
+    # `all` lands microseconds before the epoch, which a UTC session dates 1969-12-31.
     since = max(datetime.now(timezone.utc) - _parse_range(rng), datetime.fromtimestamp(0, timezone.utc))
     where = " AND pj.project_id = %s" if project else ""
     tail = [project] if project else []
