@@ -63,15 +63,15 @@ function _normaliseModel(model) {
   return m.replace(/\./g, '-');
 }
 
-// OpenRouter's :free tier and stealth/ preview models are $0; matched on
-// the id's shape (the list churns weekly), on the raw id AND the
+// OpenRouter's :free tier, stealth/ previews and local/ models are $0; matched
+// on the id's shape (the list churns weekly), on the raw id AND the
 // normalised one, because _normaliseModel strips everything before
 // 'claude' — a 'stealth/claude-…' id loses its prefix there. Mirrors
 // backend/pricing.py `_is_free` (SV-PARSER-SPEC).
 function _isFreeModel(model, norm) {
   const raw = String(model || '').trim().toLowerCase();
-  return raw.endsWith(':free') || raw.startsWith('stealth/')
-      || norm.endsWith(':free') || norm.startsWith('stealth/');
+  return [raw, norm].some((m) => m.endsWith(':free')
+      || m.startsWith('stealth/') || m.startsWith('local/'));
 }
 
 // The LONGEST key norm names, whatever the table order. Mirrors
