@@ -68,6 +68,11 @@ def _seed_tree(tmp_path: Path) -> tuple[Path, Path, Path]:
     return pricing_path, constants_path, parser_path
 
 
+def _over(paths: tuple[Path, Path, Path]) -> list[str]:
+    """The bench's options that name the synthetic tree."""
+    return ["--pricing", str(paths[0]), "--constants", str(paths[1]), "--parser-version", str(paths[2])]
+
+
 def _mini_suite(tmp_path: Path, *, passing: bool = True) -> list[str]:
     body = ("def test_one():\n"
             "    assert True\n" if passing else
@@ -80,26 +85,17 @@ def _mini_suite(tmp_path: Path, *, passing: bool = True) -> list[str]:
 
 @POSIX
 def test_a_passing_run_records_both_phases(tmp_path):
-    pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
     args = _mini_suite(tmp_path)
-    measurement = bench.measure([42], pricing_path, constants_path,
-                                parser_path, args)
+    measurement = bench.measure([42], *_seed_tree(tmp_path), args)
     assert measurement["instrument"] == bench.INSTRUMENT
     (seed_run,) = measurement["seeds"]
     assert seed_run["seed"] == 42
     assert set(seed_run["phases"]) == {"perturb", "suite"}
     for phase in seed_run["phases"].values():
-        assert Decimal(phase["wall_s"]) >= Decimal("0.0")
-        assert Decimal(phase["cpu_s"]) >= Decimal("0.0")
-        # The string contract: one decimal place, never a float or a
-        # wider spelling.
-        assert isinstance(phase["wall_s"], str)
-        assert isinstance(phase["cpu_s"], str)
+        # The string contract: one decimal place; fullmatch raises on a float.
         assert re.fullmatch(r"\d+\.\d", phase["wall_s"])
         assert re.fullmatch(r"\d+\.\d", phase["cpu_s"])
-        assert isinstance(phase["exit_code"], int)
-    assert seed_run["phases"]["suite"]["exit_code"] == 0
-    assert seed_run["phases"]["perturb"]["exit_code"] == 0
+        assert phase["exit_code"] == 0
     assert measurement["pytest_args"] == args
     assert measurement["tests_tree_lines"] > 0
 
@@ -108,8 +104,7 @@ def test_a_passing_run_records_both_phases(tmp_path):
 def test_two_seeds_sum_and_start_pristine(tmp_path):
     pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
     args = _mini_suite(tmp_path)
-    measurement = bench.measure([42, 43], pricing_path, constants_path,
-                                parser_path, args)
+    measurement = bench.measure([42, 43], pricing_path, constants_path, parser_path, args)
     assert [run["seed"] for run in measurement["seeds"]] == [42, 43]
     for phase in bench.PHASES:
         for column in ("wall_s", "cpu_s"):
@@ -132,27 +127,10 @@ def test_two_seeds_sum_and_start_pristine(tmp_path):
 
 
 @POSIX
-def test_the_exit_is_zero_when_every_seed_passes(tmp_path):
-    pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
-    args = _mini_suite(tmp_path)
-    code = bench.main([
-        "--seed", "42",
-        "--pricing", str(pricing_path), "--constants", str(constants_path),
-        "--parser-version", str(parser_path),
-        "--pytest-args", " ".join(args),
-    ])
-    assert code == 0
-
-
-@POSIX
 def test_a_failing_suite_stops_the_run_and_is_the_exit(tmp_path):
-    pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
-    args = _mini_suite(tmp_path, passing=False)
     code = bench.main([
-        "--seed", "42", "--seed", "43",
-        "--pricing", str(pricing_path), "--constants", str(constants_path),
-        "--parser-version", str(parser_path),
-        "--pytest-args", " ".join(args),
+        "--seed", "42", "--seed", "43", *_over(_seed_tree(tmp_path)),
+        "--pytest-args", " ".join(_mini_suite(tmp_path, passing=False)),
         "--measurement", str(tmp_path / "leg-measurement.json"),
         "--summary", str(tmp_path / "summary.md"),
     ])
@@ -166,31 +144,84 @@ def test_a_failing_suite_stops_the_run_and_is_the_exit(tmp_path):
     assert [row[-1].strip() for row in rows] == ["1"]
 
 
+# First on every mini child's path: records each sleep the real one asks for, so nothing waits.
+RECORDER = """
+import builtins, os, runpy, threading, time
+def note(what):
+    with open(os.environ["RECORD"], "a", encoding="utf-8") as stream:
+        stream.write(what + "\\n")
+builtins.note = note
+time.sleep = lambda seconds: note("late " + ("child" if threading.current_thread() is threading.main_thread() else "thread")) if seconds > 0 else None
+runpy.run_path(os.environ["REAL_SITE"])
+"""
+LATE_SUITE = """
+import subprocess, sys, threading, pytest
+from anyio.from_thread import start_blocking_portal
+def in_a_thread(what):
+    thread = threading.Thread(target=note, args=(what,))
+    thread.start()
+    thread.join()
+@pytest.fixture
+def around(monkeypatch):
+    monkeypatch.setattr("time.sleep", None)
+    in_a_thread("setup")
+    yield
+    in_a_thread("teardown")
+@pytest.mark.parametrize("index", range(4))
+def test_starts(index, around):
+    subprocess.run([sys.executable, "-c", f"note('child {index}')"], check=True)
+    with start_blocking_portal() as portal:
+        portal.call(note, "portal")
+"""
+
+
+@POSIX
+def test_three_consecutive_seeds_each_start_another_third_of_the_tests_late(tmp_path, monkeypatch):
+    (tmp_path / "sitecustomize.py").write_text(RECORDER, encoding="utf-8")
+    mini = tmp_path / "test_mini.py"
+    mini.write_text(LATE_SUITE, encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    monkeypatch.setenv("RECORD", str(tmp_path / "record"))
+    monkeypatch.setenv("REAL_SITE", str(ROOT / "tests" / "child_site" / "sitecustomize.py"))
+    monkeypatch.delenv("CLAUDIT_TEST_CHILD_DELAY_S", raising=False)  # this test may itself be a late one
+    measurement = bench.measure([42, 43, 44], *_seed_tree(tmp_path), [str(mini), "-q", "-p", "no:cacheprovider"])
+    assert [run["phases"]["suite"]["exit_code"] for run in measurement["seeds"]] == [0, 0, 0]
+    expected = []
+    for remainder in range(3):
+        for index in range(4):
+            late = ["late thread"], ["late child"], [], ["late thread"]  # a portal's thread is never late
+            for sleeps, start in zip(late, ("setup", f"child {index}", "portal", "teardown")):
+                expected += [*sleeps, start] if index % 3 == remainder else [start]
+    assert (tmp_path / "record").read_text(encoding="utf-8").splitlines() == expected
+
+
+def test_a_failure_under_late_starts_names_them_and_the_command_to_repeat_it(tmp_path):
+    mini = tmp_path / "test_mini.py"
+    mini.write_text("def test_late():\n    assert False\ndef test_not():\n    assert False\n", encoding="utf-8")
+    plugin = ["-m", "pytest", "-p", "scripts.ci.late_starts"]
+    proc = subprocess.run([sys.executable, *plugin, "--late-third=0", f"--rootdir={tmp_path}", str(mini), "-p", "no:cacheprovider"],
+                          cwd=ROOT, capture_output=True, text=True, check=False)
+    late, _, rest = proc.stdout.partition("_ test_not _")
+    assert "late starts" in late and " ".join(["python", *plugin, "test_mini.py::test_late"]) in late
+    assert proc.returncode == 1 and rest and "late starts" not in rest
+
+
 def test_the_default_pytest_args_are_the_legs_historical_invocation():
-    # Literal pin: the workflow passes no --pytest-args (the wiring pin
-    # below asserts that), so this constant IS what the leg runs: the
-    # removed loop's invocation plus the stall evidence the portable cells keep.
+    # The workflow passes no --pytest-args (pinned below), so this constant IS what the leg runs.
     assert bench.DEFAULT_PYTEST_ARGS == [
         "tests/", "-q", "--tb=short", "-ra", "-o", "faulthandler_timeout=240",
         "--durations=20", "--junitxml=pytest-junit.xml"]
 
 
 def test_a_perturb_failure_names_it_and_is_nonzero(tmp_path, capsys):
-    pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
-    pricing_path.write_text(
-        json.dumps({"models": {}, "providers": {}}), encoding="utf-8")
-    code = bench.main([
-        "--seed", "42",
-        "--pricing", str(pricing_path), "--constants", str(constants_path),
-        "--parser-version", str(parser_path),
-        "--pytest-args", " ".join(_mini_suite(tmp_path)),
-    ])
-    assert code == 1
+    paths = _seed_tree(tmp_path)
+    paths[0].write_text(json.dumps({"models": {}, "providers": {}}), encoding="utf-8")
+    assert bench.main(["--seed", "42", *_over(paths), "--pytest-args", " ".join(_mini_suite(tmp_path))]) == 1
     # The "names it" half: the handler prints the perturbation's own
     # error, naming the document, before returning nonzero.
     captured = capsys.readouterr()
     assert "no rate rows" in captured.err
-    assert str(pricing_path) in captured.err
+    assert str(paths[0]) in captured.err
 
 
 def _early(tmp_path: Path, *argv: str) -> tuple[Path, Path, list[str]]:
@@ -198,9 +229,7 @@ def _early(tmp_path: Path, *argv: str) -> tuple[Path, Path, list[str]]:
     paths = _seed_tree(tmp_path)
     summary = tmp_path / "summary.md"
     summary.write_text("earlier\n", encoding="utf-8", newline="\n")
-    return paths[0], summary, [
-        *argv, "--pricing", str(paths[0]), "--constants", str(paths[1]),
-        "--parser-version", str(paths[2]), "--summary", str(summary)]
+    return paths[0], summary, [*argv, *_over(paths), "--summary", str(summary)]
 
 
 def _unmeasured_row(summary: Path) -> dict:
@@ -348,15 +377,12 @@ def _workflow_doc():
 def test_the_leg_runs_one_seed_and_shard_per_matrix_job():
     job = _workflow_doc()["jobs"]["perturbed-suite"]
     strategy = job.get("strategy") or {}
-    # Every seed reports its own verdict (option A): the
-    # seeds are independent trees, so fail-fast's cancellation would
-    # discard a seed still to run.
+    # The seeds are independent trees: fail-fast would discard one still to run.
     assert strategy.get("fail-fast") == "false", strategy
-    # The fixed seeds live in the matrix, so this is
-    # where the leg's seed policy is pinned: a dropped or added seed
-    # fails here.
+    # The leg's seed policy: a dropped or added seed fails here.
     assert (strategy.get("matrix") or {}).get("seed") == [
-        "42", "1234567890", "1720000000"], strategy
+        "42", "1234567891", "1720000001"], strategy
+    assert {int(seed) % 3 for seed in strategy["matrix"]["seed"]} == {0, 1, 2}, "a third of the tests never starts late"
     assert strategy["matrix"].get("shard") == ["1", "2", "3", "4"]
     assert job["timeout-minutes"] == "20"
     # The job outlasts its bounded steps summed, with room for the unbounded ones.
@@ -371,17 +397,12 @@ def test_the_leg_runs_one_seed_and_shard_per_matrix_job():
     steps = [step for step in job["steps"]
              if "perturbed_leg_bench" in (step.get("run") or "")]
     assert len(steps) == 1
-    # The shell folds backslash continuations into one command: join
-    # them before reading commands, so the pin sees what the runner
-    # sees.
+    # Join backslash continuations, as the shell does.
     joined = steps[0]["run"].replace("\\\n", " ")
     lines = [line.strip() for line in joined.splitlines() if line.strip()]
     assert len(lines) == 1
-    # Exact command equality: a job still looping the seeds itself, a
-    # dropped --summary, or a trailing `|| true` (which would stop the
-    # bench's exit being the step's) all fail this pin. The
-    # attribution lands in the step summary, and the bench's exit code
-    # is the step's own.
+    # Exact: a loop over the seeds, a dropped --summary or a trailing `|| true` (the
+    # bench's exit must be the step's) all fail.
     assert " ".join(lines[0].split()) == (
         "exec python scripts/ci/perturbed_leg_bench.py "
         '--seed "${{ matrix.seed }}" '
@@ -420,7 +441,6 @@ def test_the_perturbed_steps_exec_the_bench_under_a_step_timeout(
 @POSIX
 @pytest.mark.parametrize("child", ["interrupted", "ignores_sigint"])
 def test_an_interrupt_reaches_pytest_and_the_measurement_is_still_written(tmp_path, child):
-    pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
     ready = tmp_path / "ready"
     mini = tmp_path / "test_hang.py"
     mini.write_text(
@@ -433,9 +453,7 @@ def test_an_interrupt_reaches_pytest_and_the_measurement_is_still_written(tmp_pa
     junit = tmp_path / "junit.xml"
     measurement_path = tmp_path / "measurement.json"
     summary_path = tmp_path / "summary.md"
-    args = [sys.executable, str(SCRIPT), "--seed", "42", "--seed", "43",
-            "--pricing", str(pricing_path), "--constants", str(constants_path),
-            "--parser-version", str(parser_path),
+    args = [sys.executable, str(SCRIPT), "--seed", "42", "--seed", "43", *_over(_seed_tree(tmp_path)),
             "--pytest-args", f"{mini} -q -p no:cacheprovider --junitxml={junit}",
             "--measurement", str(measurement_path), "--summary", str(summary_path)]
     # Its own session, so teardown can reap a pytest child the bench left behind.
@@ -473,7 +491,7 @@ def test_the_interrupt_grace_leaves_the_bench_time_to_write_before_sigterm():
     (None, ["a", "b", "c", "d"]), (1, ["a", "d"]), (2, ["b", "c"]),
 ])
 def test_cli_selects_exact_shard_files(tmp_path, monkeypatch, capsys, shard, expected):
-    pricing_path, constants_path, parser_path = _seed_tree(tmp_path)
+    paths = _seed_tree(tmp_path)
     (tmp_path / "tests").mkdir()
     for index, name in enumerate("abcd"):
         (tmp_path / "tests" / f"test_{name}.py").write_text(
@@ -486,8 +504,7 @@ def test_cli_selects_exact_shard_files(tmp_path, monkeypatch, capsys, shard, exp
     monkeypatch.setattr(bench, "REPO_ROOT", tmp_path)
     measurement_path = tmp_path / "measurement.json"
     summary_path = tmp_path / "summary.md"
-    args = ["--seed", "42", "--pricing", str(pricing_path),
-            "--constants", str(constants_path), "--parser-version", str(parser_path),
+    args = ["--seed", "42", *_over(paths),
             "--measurement", str(measurement_path), "--summary", str(summary_path)]
     if shard is not None:
         args += ["--shard", str(shard), "--of", "2"]
@@ -518,7 +535,7 @@ def test_combine_runs_after_failed_shards_and_publishes_measurements():
     step, = [step for step in combine["steps"] if "run" in step]
     assert " ".join(step["run"].replace("\\\n", " ").split()) == (
         "python scripts/ci/perturbed_leg_combine.py --measurements shard-data "
-        "--seed 42 --seed 1234567890 --seed 1720000000 --of 4 "
+        "--seed 42 --seed 1234567891 --seed 1720000001 --of 4 "
         '--summary "$GITHUB_STEP_SUMMARY"')
 
 

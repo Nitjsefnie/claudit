@@ -6,19 +6,18 @@ and parser-version module in memory, and per fixed seed it restores
 them byte for byte, runs the perturbation in-process (phase
 ``perturb``), then runs the suite as the leg runs it — a pytest
 subprocess over the caller's arguments, on the just-perturbed tree
-(phase ``suite``). Each phase records WALL seconds and CPU seconds
-(the perturb phase's own ``process_time``; the suite phase's child CPU
-from ``getrusage(RUSAGE_CHILDREN)`` deltas) plus the phase's exit
-code. The first nonzero suite exit stops the run and is the bench's
-own exit — the loop's first failure fails the step, exactly as the
-leg does.
+(phase ``suite``), with late starts (late_starts.py) in the third
+of tests the seed's remainder modulo 3 picks. Each phase records
+WALL seconds and CPU seconds (the perturb phase's own
+``process_time``; the suite phase's child CPU from
+``getrusage(RUSAGE_CHILDREN)`` deltas) plus the phase's exit code.
+The first nonzero suite exit stops the run and is the bench's own exit.
 
 Per the measurement doctrine this is TELEMETRY, never a gate: the
 leg's verdict is the perturbed suite's pass/fail, never its duration,
 and nothing here is compared against a committed budget. The wall
-numbers are diagnostic because the size decision concerns CI minutes. Container startup and dependency install
-live outside this bench's window: GitHub records those per step, as
-the report says.
+numbers are diagnostic. Container startup and dependency install live
+outside this bench's window.
 
 The measurement records the workload identity ``tests_tree_lines``
 (the tests/*.py line total, the same identity the suite-cost bench
@@ -102,7 +101,8 @@ def run_seed(pristine_pricing: bytes, pristine_constants: bytes,
     print(f"perturbed {rows} rate rows (5 entries per row), "
           f"seed={seed}, stamp base={stamp_base}")
     return SeedRun(seed, {"perturb": perturb,
-                          "suite": _suite_phase(pytest_args)})
+                          "suite": _suite_phase([
+                              "-p", "late_starts", f"--late-third={seed % 3}", *pytest_args])})
 
 
 def _suite_phase(pytest_args: list[str]) -> dict:
@@ -118,7 +118,8 @@ def _suite_phase(pytest_args: list[str]) -> dict:
     with subprocess.Popen(
             [sys.executable, "-m", "pytest", *pytest_args], cwd=str(REPO_ROOT),
             # Inherit the caller's judged base; absent means no removal exemptions.
-            env=dict(os.environ, CLAUDIT_PERTURBED_DATA="1")) as proc:
+            env=dict(os.environ, CLAUDIT_PERTURBED_DATA="1", PYTHONPATH=os.pathsep.join(
+                filter(None, (os.environ.get("PYTHONPATH"), str(SCRIPTS)))))) as proc:
         try:
             returncode = proc.wait()
         except KeyboardInterrupt:

@@ -440,8 +440,8 @@ def test_abort_cancels_the_queued_persist_half(fresh_db, mini_r2_env, monkeypatc
             release_first.wait(timeout=60)
             persisted.append(obj.key)
         else:
-            # A queued persist that ran instead of being cancelled parks
-            # here, so the unwind cannot finish while it waits.
+            # A queued persist that ran uncancelled parks here, so the
+            # unwind cannot finish.
             release_queued.wait(timeout=60)
             persisted.append(obj.key)
 
@@ -449,6 +449,7 @@ def test_abort_cancels_the_queued_persist_half(fresh_db, mini_r2_env, monkeypatc
 
     def check_shutdown():
         if next(checks):
+            entered_first.wait(timeout=30)  # in flight, not queued
             raise ingest_fetch.IngestAborted("shutdown requested")
 
     monkeypatch.setattr(ingest_fetch, "parse_process_count", lambda: 1)

@@ -140,7 +140,7 @@ def test_outcomes_discriminate_request_paths(monkeypatch):
     th = threading.Thread(
         target=lambda: (started.set(), endpoint2(rng="30d")))
     th.start()
-    assert started.wait(5), "the blocking request never started"
+    assert started.wait(30), "the blocking request never started"
     c.put(key2, {"n": 42})
     lock.release()
     th.join(5)

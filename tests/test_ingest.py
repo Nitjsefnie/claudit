@@ -572,7 +572,7 @@ def test_a_second_ingest_is_skipped_while_one_is_running(fresh_db, mini_r2_env):
     try:
         t = threading.Thread(target=lambda: seen.update(first=ingest.run_ingest("startup")))
         t.start()
-        assert started.wait(timeout=10), "first run never entered"
+        assert started.wait(timeout=30), "first run never entered"
         # Second run arrives while the first still holds the lock.
         second = ingest.run_ingest(trigger="cron")
         release.set()

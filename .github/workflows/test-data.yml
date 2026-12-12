@@ -1,16 +1,14 @@
 name: test data
 
-# The perturbed-data gate leg: SV-TEST-DATA's enforcement.
-# ci-gate calls this workflow as a leg; it
+# The perturbed-data gate leg: SV-TEST-DATA's enforcement, called by ci-gate. It
 # perturbs the tree's test data (scripts/ci/perturb_test_data.py: every
 # rate row gains five appended entries — scaled whole by ×2.0, ×0.37,
 # and a per-row irregular factor in [0.61, 1.47), then by five
 # independent per-field factors, then a single-field move; a zero rate
 # becomes one — and the three version constants bumped) and runs the
-# FULL suite against the perturbed tree — no coverage, no ratchet; the
-# verdict is pass/fail of the suite on data the repository changes by
-# design. A test that pins repository-managed data fails here as a test
-# failure, on this tree, before it can fail a refresh bot's run.
+# FULL suite against it, with late starts — no coverage, no ratchet; the
+# verdict is the suite's pass/fail. A test that pins repository-managed data
+# fails here, before it can fail a refresh bot's run.
 
 on:
   workflow_call:
@@ -39,7 +37,8 @@ jobs:
       # cancellation would discard a seed that was still to report.
       fail-fast: false
       matrix:
-        seed: ["42", "1234567890", "1720000000"]
+        # One per remainder modulo 3: each starts another third of tests late.
+        seed: ["42", "1234567891", "1720000001"]
         shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -164,5 +163,5 @@ jobs:
       - name: Combine the shard measurements
         run: |
           python scripts/ci/perturbed_leg_combine.py --measurements shard-data \
-            --seed 42 --seed 1234567890 --seed 1720000000 --of 4 \
+            --seed 42 --seed 1234567891 --seed 1720000001 --of 4 \
             --summary "$GITHUB_STEP_SUMMARY"

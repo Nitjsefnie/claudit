@@ -28,7 +28,7 @@ SCRIPT = Path(_load("threshold_base").__file__ or "")
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         ["git", "-C", str(repo), *args],
-        capture_output=True, text=True, check=check, timeout=10)
+        capture_output=True, text=True, check=check, timeout=30)
 
 
 def _init(repo: Path) -> Path:
@@ -48,7 +48,7 @@ def _commit(repo: Path, content: str, path: str = TRACKED_PATH) -> str:
 def _run(repo: Path, before: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), before, TRACKED_PATH],
-        cwd=repo, capture_output=True, text=True, check=False, timeout=10)
+        cwd=repo, capture_output=True, text=True, check=False, timeout=30)
 
 
 def _assert_base(result: subprocess.CompletedProcess[str], expected: str) -> None:

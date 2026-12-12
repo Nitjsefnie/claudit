@@ -1,10 +1,7 @@
 """Ingest concurrency: the db-wide advisory lock and the cooperative abort.
 
-The lock tests live here rather than in test_ingest.py: they serialise the
-suite rather than exercise its parsing behaviour, and need only the scratch
-database, the mini mirror and the advisory-lock key. The abort tests live
-here too, which keeps test_ingest.py under pylint's line cap. The fixtures
-they all share come from test_ingest.
+They need only the scratch database, the mini mirror and the advisory-lock
+key; the fixtures they share come from test_ingest.
 """
 import logging
 import os
@@ -25,6 +22,17 @@ from backend import db, ingest, ingest_lockwatch
 from tests import scratch_db
 
 
+def _connect():
+    return closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"], autocommit=True))
+
+
+def _lock(conn, call: str = "pg_try_advisory_lock") -> bool:
+    """What the server's advisory-lock function answers for the ingest's key."""
+    row = conn.execute(f"SELECT {call}(%s)", (ingest._INGEST_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
+    assert row is not None
+    return row[0]
+
+
 def _wait_db_lock_free(timeout_s: float = 10.0) -> None:
     """Poll until no backend holds _INGEST_LOCK_KEY.
 
@@ -34,16 +42,9 @@ def _wait_db_lock_free(timeout_s: float = 10.0) -> None:
     """
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
-        with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                     autocommit=True)) as probe:
-            row = probe.execute(  # pylint: disable=no-member
-                "SELECT pg_try_advisory_lock(%s)",
-                (ingest._INGEST_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
-            assert row is not None
-            if row[0]:
-                probe.execute(  # pylint: disable=no-member
-                    "SELECT pg_advisory_unlock(%s)",
-                    (ingest._INGEST_LOCK_KEY,))  # pylint: disable=protected-access
+        with _connect() as probe:
+            if _lock(probe):
+                _lock(probe, "pg_advisory_unlock")
                 return
         time.sleep(0.05)
     pytest.fail("_INGEST_LOCK_KEY never became free after the holder died")
@@ -56,19 +57,12 @@ def test_ingest_skips_when_another_instance_holds_the_db_lock(
     one rollup rebuild with UniqueViolation and both write ingest_runs rows.
     When ANOTHER instance holds the db-wide advisory lock, a run must decline
     in the same dict shape as the in-process skip, naming the other instance."""
-    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                 autocommit=True)) as holder:
-        row = holder.execute(  # pylint: disable=no-member
-            "SELECT pg_try_advisory_lock(%s)",
-            (ingest._INGEST_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
-        assert row is not None
-        assert row[0] is True, "the fixture itself must acquire the lock"
+    with _connect() as holder:
+        assert _lock(holder) is True, "the fixture itself must acquire the lock"
         try:
             result = ingest.run_ingest(trigger="manual")
         finally:
-            holder.execute(  # pylint: disable=no-member
-                "SELECT pg_advisory_unlock(%s)",
-                (ingest._INGEST_LOCK_KEY,))  # pylint: disable=protected-access
+            _lock(holder, "pg_advisory_unlock")
 
     assert result["skipped"] is True, result
     assert "another instance" in result["reason"], result
@@ -83,16 +77,9 @@ def test_ingest_lock_released_after_a_run(fresh_db, mini_r2_env):
     fresh connection — another instance's next run — can take the lock."""
     ingest.run_ingest(trigger="manual")
 
-    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                 autocommit=True)) as probe:
-        row = probe.execute(  # pylint: disable=no-member
-            "SELECT pg_try_advisory_lock(%s)",
-            (ingest._INGEST_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
-        assert row is not None
-        assert row[0] is True, "a completed run left the lock held"
-        probe.execute(  # pylint: disable=no-member
-            "SELECT pg_advisory_unlock(%s)",
-            (ingest._INGEST_LOCK_KEY,))  # pylint: disable=protected-access
+    with _connect() as probe:
+        assert _lock(probe) is True, "a completed run left the lock held"
+        _lock(probe, "pg_advisory_unlock")
 
 
 def test_ingest_lock_released_when_holder_dies(fresh_db, mini_r2_env):
@@ -102,17 +89,12 @@ def test_ingest_lock_released_when_holder_dies(fresh_db, mini_r2_env):
     with no unlock step ever having run."""
     holder = psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"], autocommit=True)
     try:
-        row = holder.execute(  # pylint: disable=no-member
-            "SELECT pg_try_advisory_lock(%s)",
-            (ingest._INGEST_LOCK_KEY,)).fetchone()  # pylint: disable=protected-access
-        assert row is not None
-        assert row[0] is True, "the fixture itself must acquire the lock"
+        assert _lock(holder) is True, "the fixture itself must acquire the lock"
         pid_row = holder.execute(  # pylint: disable=no-member
             "SELECT pg_backend_pid()").fetchone()
         assert pid_row is not None
 
-        with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                     autocommit=True)) as killer:
+        with _connect() as killer:
             killed = killer.execute(  # pylint: disable=no-member
                 "SELECT pg_terminate_backend(%s)",
                 (pid_row[0],)).fetchone()
@@ -154,12 +136,7 @@ class _DeadAtUnlockConn:
 
 
 def _dead_at_unlock_psycopg(monkeypatch, conn):
-    """Point backend.ingest_lockwatch's psycopg.Connection.connect at `conn`.
-
-    Replaces the module reference INSIDE backend.ingest_lockwatch only —
-    the module that owns `_db_run_lock` — so no other code path in
-    the process sees the stand-in.
-    """
+    """Point psycopg.Connection.connect at `conn` in backend.ingest_lockwatch alone."""
     monkeypatch.setattr(
         ingest_lockwatch, "psycopg",
         types.SimpleNamespace(
@@ -260,7 +237,8 @@ def test_ingest_aborts_mid_run(fresh_db, mini_r2_env, monkeypatch):
     """A shutdown requested mid-walk aborts the run: the ingest_runs row
     closes with finished_at set and an "aborted" error; the derived-state
     rebuild, the ingest_done broadcast and the cache warm are all skipped,
-    and /health's progress readout returns to idle."""
+    /health's progress readout returns to idle, and another instance's next
+    run can take the advisory lock."""
     real = ingest._fetch_parse_persist  # pylint: disable=protected-access
 
     def abort_after_listing(todo, parser_version, failed, seen_keys):
@@ -295,36 +273,9 @@ def test_ingest_aborts_mid_run(fresh_db, mini_r2_env, monkeypatch):
     assert not rebuilt, "an aborted run must not rebuild derived state"
     assert not broadcasts, "an aborted run must not broadcast ingest_done"
     assert ingest.progress_snapshot()["phase"] == "idle"
-
-
-def test_abort_releases_the_db_lock(fresh_db, mini_r2_env, monkeypatch):
-    """The abort unwinds through _db_run_lock's finally, so a fresh
-    connection — another instance's next run — can take the advisory
-    lock again."""
-    real = ingest._fetch_parse_persist  # pylint: disable=protected-access
-
-    def abort_after_listing(todo, parser_version, failed, seen_keys):
-        ingest._SHUTDOWN.set()  # pylint: disable=protected-access
-        return real(todo, parser_version, failed, seen_keys)
-
-    monkeypatch.setattr(ingest, "_fetch_parse_persist", abort_after_listing)
-    try:
-        result = ingest.run_ingest("manual")
-    finally:
-        ingest._SHUTDOWN.clear()  # pylint: disable=protected-access
-
-    assert result.get("aborted") is True, result
-    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                 autocommit=True)) as probe:
-        row = probe.execute(  # pylint: disable=no-member
-            "SELECT pg_try_advisory_lock(%s)",
-            (ingest._INGEST_LOCK_KEY,)  # pylint: disable=protected-access
-        ).fetchone()
-        assert row is not None
-        assert row[0] is True, "an aborted run left the advisory lock held"
-        probe.execute(  # pylint: disable=no-member
-            "SELECT pg_advisory_unlock(%s)",
-            (ingest._INGEST_LOCK_KEY,))  # pylint: disable=protected-access
+    with _connect() as probe:
+        assert _lock(probe) is True, "an aborted run left the advisory lock held"
+        _lock(probe, "pg_advisory_unlock")
 
 
 def test_rebuild_phase_aborts(fresh_db, mini_r2_env, monkeypatch):
@@ -396,9 +347,8 @@ def test_wait_for_run(fresh_db, mini_r2_env):
         t = threading.Thread(
             target=lambda: seen.update(first=ingest.run_ingest("startup")))
         t.start()
-        assert started.wait(timeout=10), "first run never entered"
-        assert ingest.wait_for_run(0.2) is False, (
-            "a run in flight holds the lock")
+        assert started.wait(timeout=30), "first run never entered"
+        assert ingest.wait_for_run(0.2) is False, "a run in flight holds the lock"
         release.set()
         t.join(timeout=60)
     finally:
@@ -420,8 +370,7 @@ def test_wait_for_run(fresh_db, mini_r2_env):
 def _advisory_holder_pid() -> int:
     """The pid of the backend holding the ingest advisory lock in this
     database; another database's holder of the same key is not it."""
-    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                 autocommit=True)) as probe:
+    with _connect() as probe:
         row = probe.execute(  # pylint: disable=no-member
             "SELECT pid FROM pg_locks WHERE locktype = 'advisory' "
             "AND database = (SELECT oid FROM pg_database"
@@ -442,14 +391,10 @@ def test_holder_lookup_ignores_another_database(fresh_db):
     scratch_db.create_empty_database(peer_db)
     try:
         with closing(psycopg.connect(dbname=peer_db, autocommit=True)) as peer:
-            peer.execute(  # pylint: disable=no-member
-                "SELECT pg_advisory_lock(%s)",
-                (ingest._INGEST_LOCK_KEY,))  # pylint: disable=protected-access
+            _lock(peer, "pg_advisory_lock")
             # A lookup that crosses databases fails pytest.raises (DID NOT
             # RAISE); the SELECT after it asserts the peer is still alive.
-            with pytest.raises(AssertionError, match="must hold"), closing(
-                    psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                    autocommit=True)) as killer:
+            with pytest.raises(AssertionError, match="must hold"), _connect() as killer:
                 killer.execute(  # pylint: disable=no-member
                     "SELECT pg_terminate_backend(%s)",
                     (_advisory_holder_pid(),))
@@ -465,8 +410,7 @@ def test_lost_lock_session_aborts_the_run(fresh_db, mini_r2_env, monkeypatch):
     is free again for another instance."""
     def kill_lock_session() -> int:
         pid = _advisory_holder_pid()
-        with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"],
-                                     autocommit=True)) as killer:
+        with _connect() as killer:
             killer.execute(  # pylint: disable=no-member
                 "SELECT pg_terminate_backend(%s)", (pid,))
         return 0
@@ -559,11 +503,8 @@ def test_close_open_run_without_an_open_run_is_a_noop(fresh_db):
 
 
 # ---------------------------------------------------------------------------
-# Teardown cancellation: the bounded steps cannot fire while a
-# run sits inside one long single-statement phase, so teardown cancels the
-# statement server-side; the driver raises QueryCanceled and the run
-# classifies it as the abort. The fallback row close behind the bounded
-# wait is pinned above.
+# Teardown cancellation: no bounded step fires inside one long statement, so
+# teardown cancels it server-side and the run reads QueryCanceled as the abort.
 # ---------------------------------------------------------------------------
 
 
@@ -571,7 +512,7 @@ def test_cancel_viz_queries_interrupts_an_inflight_statement(fresh_db):
     """A statement in flight on a checked-out viz connection is cancelled
     by db.cancel_viz_queries(); the caller sees QueryCanceled, not a
     completed sleep."""
-    outcome: dict = {}
+    outcome: dict = {"done": threading.Event()}
 
     def sleeper():
         try:
@@ -585,21 +526,16 @@ def test_cancel_viz_queries_interrupts_an_inflight_statement(fresh_db):
         finally:
             outcome["done"].set()
 
-    outcome["done"] = threading.Event()
-    outcome["done"].clear()
     worker = threading.Thread(target=sleeper)
     worker.start()
-    assert outcome["done"].wait(timeout=30) is False, (
-        f"pg_sleep finished on its own: {outcome}")
 
-    # The synchronisation point is the server, not a sleep: wait until
-    # pg_stat_activity shows the sleep executing, then cancel.
-    deadline = time.monotonic() + 10
+    # Cancel once the server shows the sleep executing; pid: the poll's own text matches too.
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with db.viz_conn() as c:
             row = c.execute(
                 "SELECT count(*) FROM pg_stat_activity "
-                "WHERE query LIKE '%pg_sleep%' AND state = 'active'"
+                "WHERE query LIKE '%pg_sleep%' AND state = 'active' AND pid <> pg_backend_pid()"
             ).fetchone()
         if row and row[0]:
             break

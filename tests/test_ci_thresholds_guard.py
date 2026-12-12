@@ -431,7 +431,7 @@ def test_new_family_seed_carrying_the_identity_is_clean(tmp_path):
 def _git(root, *args):
     return subprocess.run(
         ["git", "-C", str(root), *args], capture_output=True,
-        check=True, timeout=10).stdout.decode().strip()
+        check=True, timeout=30).stdout.decode().strip()
 
 
 def _init_judged_tree(tmp_path):
