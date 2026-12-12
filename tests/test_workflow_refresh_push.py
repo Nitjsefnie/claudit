@@ -134,6 +134,19 @@ def test_vendor_input_is_env_only_and_tracking_precedes_refresh():
     assert "|| exit 1" in tracker
 
 
+def _fetch_and_append(tmp_path, shims: dict[str, str], *runner: str, **env: str) -> subprocess.CompletedProcess[str]:
+    """The fetch step's script, the named programs replaced by these bash bodies."""
+    for name, body in shims.items():
+        (tmp_path / name).write_text("#!/bin/bash\n" + body, encoding="utf-8")
+        (tmp_path / name).chmod(0o755)
+    return subprocess.run(
+        [*runner, "bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
+        env={**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
+             "CLAUDIT_VENDOR_NAMESPACE": "", "RUNNER_TEMP": str(tmp_path),
+             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "GITHUB_OUTPUT": str(tmp_path / "output"), **env},
+        capture_output=True, text=True, check=False, timeout=30)
+
+
 @ubuntu_run_block
 @pytest.mark.parametrize("namespace,tracker_rc,expected,rc", [
     ("", "1", ["refresh_provider_rates.py"], 0),
@@ -141,37 +154,17 @@ def test_vendor_input_is_env_only_and_tracking_precedes_refresh():
     ("acme", "1", ["track_vendor.py"], 1),
 ])
 def test_fetch_step_tracks_only_nonempty_input_and_stops_on_refusal(tmp_path, namespace, tracker_rc, expected, rc):
-    shim = tmp_path / "python3"
-    shim.write_text(
-        '#!/bin/bash\n'
-        'printf "%s\\n" "${1##*/}" >> "$CALLS"\n'
-        'if [[ "$1" = */track_vendor.py ]]; then exit "$TRACKER_RC"; fi\n',
-        encoding="utf-8")
-    shim.chmod(0o755)
     calls = tmp_path / "calls"
-    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
-           "CALLS": str(calls), "TRACKER_RC": tracker_rc,
-           "CLAUDIT_VENDOR_NAMESPACE": namespace, "RUNNER_TEMP": str(tmp_path),
-           "GITHUB_STEP_SUMMARY": str(tmp_path / "step-summary"),
-           "GITHUB_OUTPUT": str(tmp_path / "step-output")}
-    proc = subprocess.run(
-        ["bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
-        env=env, capture_output=True, text=True, check=False)
+    proc = _fetch_and_append(tmp_path, {
+        "python3": 'printf "%s\\n" "${1##*/}" >> "$CALLS"\nif [[ "$1" = */track_vendor.py ]]; then exit "$TRACKER_RC"; fi\n',
+    }, CALLS=str(calls), TRACKER_RC=tracker_rc, CLAUDIT_VENDOR_NAMESPACE=namespace)
     assert proc.returncode == rc, proc.stderr
     assert calls.read_text(encoding="utf-8").splitlines() == expected
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="the Ubuntu workflow test uses GNU timeout")
 def test_fetch_step_streams_stderr_before_a_stall_is_killed(tmp_path):
-    shim = tmp_path / "python3"
-    shim.write_text('#!/bin/bash\nprintf "request stalled\\n" >&2\nexec sleep 10\n', encoding="utf-8")
-    shim.chmod(0o755)
-    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
-           "CLAUDIT_VENDOR_NAMESPACE": "", "RUNNER_TEMP": str(tmp_path),
-           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "GITHUB_OUTPUT": str(tmp_path / "output")}
-    proc = subprocess.run(
-        ["timeout", "-k", "2", "3", "bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
-        env=env, capture_output=True, text=True, check=False, timeout=8)
+    proc = _fetch_and_append(tmp_path, {"python3": 'printf "request stalled\\n" >&2\nexec sleep 10\n'}, "timeout", "-k", "2", "3")
     assert proc.returncode == 124, proc.stderr
     assert (tmp_path / "refused.txt").read_text(encoding="utf-8") == "request stalled\n"
     assert proc.stderr == "request stalled\n"
@@ -180,19 +173,10 @@ def test_fetch_step_streams_stderr_before_a_stall_is_killed(tmp_path):
 @ubuntu_run_block
 @pytest.mark.parametrize("refresh_rc", [0, 23])
 def test_fetch_step_drains_stderr_before_writing_summary(tmp_path, refresh_rc):
-    shim = tmp_path / "python3"
-    shim.write_text('#!/bin/bash\nprintf "report line\\n"\nprintf "refusal line\\n" >&2\n'
-                    'exit "$REFRESH_RC"\n', encoding="utf-8")
-    shim.chmod(0o755)
-    tee = tmp_path / "tee"
-    tee.write_text('#!/bin/bash\nsleep 0.2\nexec /usr/bin/tee "$@"\n', encoding="utf-8")
-    tee.chmod(0o755)
-    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
-           "CLAUDIT_VENDOR_NAMESPACE": "", "RUNNER_TEMP": str(tmp_path), "REFRESH_RC": str(refresh_rc),
-           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "GITHUB_OUTPUT": str(tmp_path / "output")}
-    proc = subprocess.run(
-        ["bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
-        env=env, capture_output=True, text=True, check=False, timeout=8)
+    proc = _fetch_and_append(tmp_path, {
+        "python3": 'printf "report line\\n"\nprintf "refusal line\\n" >&2\nexit "$REFRESH_RC"\n',
+        "tee": 'sleep 0.2\nexec /usr/bin/tee "$@"\n',
+    }, REFRESH_RC=str(refresh_rc))
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == "report line\n"
     assert proc.stderr == "refusal line\n"
@@ -203,18 +187,10 @@ def test_fetch_step_drains_stderr_before_writing_summary(tmp_path, refresh_rc):
 @ubuntu_run_block
 @pytest.mark.parametrize("refresh_rc", [0, 23])
 def test_fetch_step_fails_when_stderr_tee_fails(tmp_path, refresh_rc):
-    shim = tmp_path / "python3"
-    shim.write_text('#!/bin/bash\nprintf "refusal line\\n" >&2\nexit "$REFRESH_RC"\n', encoding="utf-8")
-    shim.chmod(0o755)
-    tee = tmp_path / "tee"
-    tee.write_text('#!/bin/bash\n/usr/bin/tee "$@"\nexit 37\n', encoding="utf-8")
-    tee.chmod(0o755)
-    env = {**os.environ, "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
-           "CLAUDIT_VENDOR_NAMESPACE": "", "RUNNER_TEMP": str(tmp_path), "REFRESH_RC": str(refresh_rc),
-           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"), "GITHUB_OUTPUT": str(tmp_path / "output")}
-    proc = subprocess.run(
-        ["bash", "-e", "-c", _step("refresh", "Fetch and append")["run"]],
-        env=env, capture_output=True, text=True, check=False, timeout=8)
+    proc = _fetch_and_append(tmp_path, {
+        "python3": 'printf "refusal line\\n" >&2\nexit "$REFRESH_RC"\n',
+        "tee": '/usr/bin/tee "$@"\nexit 37\n',
+    }, REFRESH_RC=str(refresh_rc))
     assert proc.returncode == 37, proc.stderr
     assert proc.stderr == "refusal line\n"
     assert not (tmp_path / "summary").exists()
@@ -223,8 +199,7 @@ def test_fetch_step_fails_when_stderr_tee_fails(tmp_path, refresh_rc):
 
 def test_the_key_appears_once_in_the_file_and_only_in_the_push_job():
     raw = WORKFLOW.read_text(encoding="utf-8")
-    # The only load site in the whole file is the push step's env mapping:
-    # the secret is wired exactly once.
+    # The push step's env mapping is the only place that loads the secret.
     assert _step("push", "Push the tested tree to master")["env"]["CLAUDIT_MASTER_PUSH_DEPLOY_KEY"] == "${{ secrets.MASTER_PUSH_DEPLOY_KEY }}"
     assert raw.count("secrets.MASTER_PUSH_DEPLOY_KEY") == 1
     for job_id, job in _workflow()["jobs"].items():
