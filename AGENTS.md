@@ -49,9 +49,10 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
 
 - `backend/` (FastAPI): `app.py` startup, routes, static serving and
   index.html rewriting; `api*.py` endpoints; `parse*.py`, `codex_fork.py`,
-  `kimi_content.py`, `prompt_gate.py`, `reply_timing.py`, `turn_flags.py`,
-  `bash_*.py` the parsers (SV-PARSER-SPEC, SV-BASH-CHURN,
-  SV-CONTEXT-INTAKE); `ingest*.py` R2 walk, persistence, rollups, reprice; `pricing.py` (logic only), `pricing_load.py`,
+  `instruction_files.py`, `kimi_content.py`, `prompt_gate.py`,
+  `reply_timing.py`, `turn_flags.py`, `bash_*.py` the parsers
+  (SV-PARSER-SPEC, SV-BASH-CHURN, SV-CONTEXT-INTAKE); `ingest*.py` R2 walk,
+  persistence, rollups, reprice; `pricing.py` (logic only), `pricing_load.py`,
   `long_context.py`, `rate_*.py` rates (SV-RATE-DATA, SV-PROVIDER-RATES);
   `auth.py`, `login*.py`, `session.py` auth; `db.py` `viz_pool` and
   `auth_pool` (auth DB, read-only; pools never join across DBs);

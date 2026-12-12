@@ -35,7 +35,9 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
   project × agent_type × agent_model), `dispatch_brief_rollup` (hour ×
   project × agent_type × brief_ref, with summed prompt length),
   `ctx_cost_rollup` and `agent_rollup` (both carry `total_tokens` beside
-  `cost_usd`), `latency_rollup` and `response_size_rollup`.
+  `cost_usd`), `context_impact_rollup` (day × project × path key, bounded by
+  the distinct paths a project-day read or loaded), `latency_rollup` and
+  `response_size_rollup`.
 - **`latency_rollup` and `response_size_rollup` are stored once per display
   bucket width** (`constants.LATENCY_BUCKETS`, epoch-aligned and few:
   percentiles do not compose), plus an all-projects row (`project_id = ''`):
@@ -53,7 +55,7 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
 - **The rest is doctrine**; read the rule before touching its area: cost
   split (SV-COST-SPLIT), canonical dedup (SV-CANONICAL-FLAG), suppression
   (SV-SUPPRESSED-MODELS), incremental rollups (SV-ROLLUP), context intake
-  stays psql-only (SV-CONTEXT-INTAKE), subset tokens (SV-SUBSET-TOKENS),
-  version bumps (SV-PARSER-VERSION, SV-REPRICE), multi-bucket identity
-  (SV-FILES-RECORDS), parser lockstep and self-containment (SV-PARSER-SPEC,
-  SV-READ-ONLY-CANONICAL).
+  and its per-file rollup (SV-CONTEXT-INTAKE), subset tokens
+  (SV-SUBSET-TOKENS), version bumps (SV-PARSER-VERSION, SV-REPRICE),
+  multi-bucket identity (SV-FILES-RECORDS), parser lockstep and
+  self-containment (SV-PARSER-SPEC, SV-READ-ONLY-CANONICAL).
