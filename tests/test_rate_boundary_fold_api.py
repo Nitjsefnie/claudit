@@ -35,13 +35,7 @@ class _MissingPairCase:
 
 
 def _rates(fresh: float) -> dict[str, float]:
-    return {
-        "fresh": fresh,
-        "create_5m": fresh,
-        "create_1h": fresh,
-        "read": fresh / 10,
-        "output": fresh * 5,
-    }
+    return {"fresh": fresh, "create_5m": fresh, "create_1h": fresh, "read": fresh / 10, "output": fresh * 5}
 
 
 @pytest.fixture(name="fresh_db")
@@ -131,8 +125,7 @@ def _install_noisy_epoch_case(monkeypatch) -> _NoisyEpochCase:
         "noisy": ("acme/fold-noisy-302", "NoiseHost"),
         "changing": ("acme/fold-changing-302", "ChangingHost"),
     }
-    noisy_bounds = [datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=i)
-                    for i in range(50)]
+    noisy_bounds = [datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=i) for i in range(50)]
     changing_cut = datetime(2026, 3, 1, tzinfo=UTC)
     noise_rates = [_rates(100 + i) for i in range(len(noisy_bounds) + 1)]
     changing_rates = {"before": _rates(2), "after": _rates(7)}
@@ -170,13 +163,10 @@ def _install_noisy_epoch_case(monkeypatch) -> _NoisyEpochCase:
         (*pairs["noisy"], noisy_bounds[0]),
         (*pairs["changing"], changing_cut),
     ]
-    return _NoisyEpochCase(
-        pairs["stable"], pairs["noisy"], pairs["changing"], noisy_bounds,
-        records, rollup_pairs)
+    return _NoisyEpochCase(pairs["stable"], pairs["noisy"], pairs["changing"], noisy_bounds, records, rollup_pairs)
 
 
-def test_cache_fold_ignores_other_pairs_boundaries_and_keeps_own_cutovers(
-        api_client, monkeypatch):
+def test_cache_fold_ignores_other_pairs_boundaries_and_keeps_own_cutovers(api_client, monkeypatch):
     case = _install_noisy_epoch_case(monkeypatch)
     _seed_records(case.records, case.rollup_pairs)
     captured = _capture_per_model_rows(monkeypatch)
@@ -189,10 +179,8 @@ def test_cache_fold_ignores_other_pairs_boundaries_and_keeps_own_cutovers(
     assert captured["pair_bounds"][case.stable_pair] == []
     assert len(captured["pair_bounds"][case.noisy_pair]) == 50
 
-    stable_groups = [row for row in captured["rows"]
-                     if row[:2] == case.stable_pair]
-    changing_groups = [row for row in captured["rows"]
-                       if row[:2] == case.changing_pair]
+    stable_groups = [row for row in captured["rows"] if row[:2] == case.stable_pair]
+    changing_groups = [row for row in captured["rows"] if row[:2] == case.changing_pair]
     assert len(stable_groups) == 1
     assert stable_groups[0][2] == 0
     assert stable_groups[0][4] == 2
@@ -208,15 +196,11 @@ def test_cache_fold_ignores_other_pairs_boundaries_and_keeps_own_cutovers(
     # and still reconciles with its own total.
     session_total = body["session_total"]
     assert session_total["cost_buckets"]["fresh"] == pytest.approx(15.0)
-    assert abs(sum(session_total["cost_buckets"].values())
-               - session_total["cost_total"]) <= 3e-4
+    assert abs(sum(session_total["cost_buckets"].values()) - session_total["cost_total"]) <= 3e-4
 
 
 def _install_missing_pair_case(monkeypatch) -> _MissingPairCase:
-    pairs = {
-        "present": ("acme/fold-present-302", "PresentHost"),
-        "missing": ("acme/fold-missing-302", "MissingHost"),
-    }
+    pairs = {"present": ("acme/fold-present-302", "PresentHost"), "missing": ("acme/fold-missing-302", "MissingHost")}
     unrelated_cut = datetime(2026, 3, 1, tzinfo=UTC)
     missing_cut = datetime(2026, 4, 1, tzinfo=UTC)
     target_rates = {"before": _rates(5), "after": _rates(7)}
@@ -243,12 +227,10 @@ def _install_missing_pair_case(monkeypatch) -> _MissingPairCase:
         (pairs["missing"][0], pairs["missing"][1], missing_cut, 1_000_000),
     ]
     rollup_pairs = [(*pairs["present"], unrelated_cut)]
-    return _MissingPairCase(pairs["present"], pairs["missing"], records,
-                            rollup_pairs)
+    return _MissingPairCase(pairs["present"], pairs["missing"], records, rollup_pairs)
 
 
-def test_cache_missing_rollup_pair_uses_global_epoch_fallback(
-        api_client, monkeypatch):
+def test_cache_missing_rollup_pair_uses_global_epoch_fallback(api_client, monkeypatch):
     case = _install_missing_pair_case(monkeypatch)
     # The missing pair's records are deliberately absent from this rollup
     # list, as after ingest writes records but before its rollup rebuild.
@@ -261,20 +243,17 @@ def test_cache_missing_rollup_pair_uses_global_epoch_fallback(
     assert captured["rows"], "the unrolled records must still be selected"
     assert case.present_pair in captured["pair_bounds"]
     assert case.missing_pair not in captured["pair_bounds"]
-    missing_groups = [row for row in captured["rows"]
-                      if row[0] == case.missing_pair[0]]
+    missing_groups = [row for row in captured["rows"] if row[0] == case.missing_pair[0]]
     assert len(missing_groups) == 2
     assert {row[2] for row in missing_groups} == {1, 2}
 
-    missing_entry = next(entry for entry in body["per_model"]
-                         if entry["model"] == case.missing_pair[0])
+    missing_entry = next(entry for entry in body["per_model"] if entry["model"] == case.missing_pair[0])
     assert missing_entry["cost_total"] == pytest.approx(12.0)
     assert "cost_buckets" not in missing_entry
     # The missing pair is the only model with records, so the session
     # total's decomposition is this model's.
     assert body["session_total"]["cost_buckets"]["fresh"] == pytest.approx(12.0)
-    assert abs(sum(body["session_total"]["cost_buckets"].values())
-               - body["session_total"]["cost_total"]) <= 3e-4
+    assert abs(sum(body["session_total"]["cost_buckets"].values()) - body["session_total"]["cost_total"]) <= 3e-4
 
 
 # --- a tracked vendor pair: the bare id's fold gets the vendor boundaries --
@@ -312,8 +291,7 @@ def _install_vendor_pair_case(monkeypatch):
     return vendor_cut, vendor_rates, records, rollup_pairs
 
 
-def test_cache_fold_prices_a_bare_vendor_pair_at_the_vendor_boundaries(
-        api_client, monkeypatch):
+def test_cache_fold_prices_a_bare_vendor_pair_at_the_vendor_boundaries(api_client, monkeypatch):
     from backend.rate_boundaries import rate_boundaries  # pylint: disable=import-outside-toplevel
     vendor_cut, vendor_rates, records, rollup_pairs = \
         _install_vendor_pair_case(monkeypatch)
@@ -335,5 +313,4 @@ def test_cache_fold_prices_a_bare_vendor_pair_at_the_vendor_boundaries(
     # The vendor pair is the only model with records, so the session total's
     # decomposition is this model's.
     assert body["session_total"]["cost_buckets"]["fresh"] == pytest.approx(want)
-    assert abs(sum(body["session_total"]["cost_buckets"].values())
-               - body["session_total"]["cost_total"]) <= 3e-4
+    assert abs(sum(body["session_total"]["cost_buckets"].values()) - body["session_total"]["cost_total"]) <= 3e-4

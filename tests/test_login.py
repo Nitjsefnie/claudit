@@ -93,8 +93,7 @@ def _fake_session_store_fixture(monkeypatch):
             secret, generation, cred_fp = rows[user_id]
             rows[user_id] = (secret, generation + 1, cred_fp)
 
-    monkeypatch.setattr(
-        session_mod, "get_or_create_session_row", _get_or_create)
+    monkeypatch.setattr(session_mod, "get_or_create_session_row", _get_or_create)
     monkeypatch.setattr(session_mod, "load_session_row", _load)
     monkeypatch.setattr(session_mod, "bump_session_generation", _bump)
     return rows
@@ -134,17 +133,13 @@ def _assert_session_cookie_contract(response):
     ("/login/guest", None, (303,)),
 ], ids=["password", "guest"])
 def test_login_sets_cookie_contract(app, fake_user, fake_session_store, path, data, statuses):
-    response = TestClient(app).post(
-        path, data=data, headers=_ORIGIN, follow_redirects=False,
-    )
+    response = TestClient(app).post(path, data=data, headers=_ORIGIN, follow_redirects=False)
     assert response.status_code in statuses
     assert session_mod.SESSION_COOKIE_NAME in response.cookies
     _assert_session_cookie_contract(response)
 
 
-def test_login_verification_runs_off_event_loop_thread(
-    app, fake_user, fake_session_store, monkeypatch
-):
+def test_login_verification_runs_off_event_loop_thread(app, fake_user, fake_session_store, monkeypatch):
     event_loop_threads: list[int] = []
     verification_threads: list[int] = []
 
@@ -180,11 +175,7 @@ def test_cross_origin_login_post_is_403(app, fake_user, fake_session_store, path
 
 def test_login_post_without_origin_is_403(app, fake_user):
     """Scripted clients must declare an Origin; browsers always do."""
-    r = TestClient(app).post(
-        "/login",
-        data={"user_id": "12345", "password": "hunter2"},
-        follow_redirects=False,
-    )
+    r = TestClient(app).post("/login", data={"user_id": "12345", "password": "hunter2"}, follow_redirects=False)
     assert r.status_code == 403
 
 
@@ -208,18 +199,13 @@ def test_all_credential_failures_answer_identically(app, fake_user, locked, stat
         _assert_generic_failure(responses[0])
 
 
-def test_normalization_runs_where_real_one_cannot(
-    app, fake_user, fake_session_store, monkeypatch
-):
+def test_normalization_runs_where_real_one_cannot(app, fake_user, fake_session_store, monkeypatch):
     """The timing normalizer is consulted on every credential failure —
     from zero where nothing ran (unknown id, no configured password),
     with the spent count on the wrong-password path, where it tops up
     only a remainder — and never on a success."""
     calls: list[int] = []
-    monkeypatch.setattr(
-        auth, "normalize_verification_timing",
-        lambda pw, spent: calls.append(spent),
-    )
+    monkeypatch.setattr(auth, "normalize_verification_timing", lambda pw, spent: calls.append(spent))
     store = fake_user
     store[777] = {}
     client = TestClient(app)
@@ -240,28 +226,18 @@ def test_normalization_runs_where_real_one_cannot(
     ("ab" * 32, 123, 0),
 ], ids=["legacy-wrong-password", "non-hex-salt", "malformed-versioned-hash",
         "integer-hash", "integer-salt"])
-def test_stored_credential_failure_normalizes_spent_work(
-    app, fake_user, monkeypatch, stored_hash, stored_salt, spent
-):
+def test_stored_credential_failure_normalizes_spent_work(app, fake_user, monkeypatch, stored_hash, stored_salt, spent):
     if stored_hash is None:
         stored_hash = auth.pbkdf2("pw", stored_salt, auth.PBKDF2_ITERATIONS)
-    fake_user[555] = {
-        auth.WEB_PASSWORD_HASH_KEY: stored_hash,
-        auth.WEB_PASSWORD_SALT_KEY: stored_salt,
-    }
+    fake_user[555] = {auth.WEB_PASSWORD_HASH_KEY: stored_hash, auth.WEB_PASSWORD_SALT_KEY: stored_salt}
     calls: list[int] = []
-    monkeypatch.setattr(auth, "normalize_verification_timing",
-                        lambda password, count: calls.append(count))
-    response = _post_login(
-        TestClient(app, raise_server_exceptions=False), 555, "anything"
-    )
+    monkeypatch.setattr(auth, "normalize_verification_timing", lambda password, count: calls.append(count))
+    response = _post_login(TestClient(app, raise_server_exceptions=False), 555, "anything")
     _assert_generic_failure(response)
     assert calls == [spent]
 
 
-def test_wrong_password_at_target_spends_nothing_extra(
-    app, fake_user, monkeypatch
-):
+def test_wrong_password_at_target_spends_nothing_extra(app, fake_user, monkeypatch):
     """Steady state: one wrong-password attempt against a modern
     (write-count) hash runs exactly ONE PBKDF2 — the real verification.
     The normalizer is skipped because the target is already spent, and
@@ -320,12 +296,8 @@ def test_limited_429_does_not_reach_auth_work(app, fake_user, monkeypatch, limit
             time_mod.time()
         ] * login_mod._LOGIN_MAX_IP_FAILURES  # pylint: disable=protected-access
     calls: list[int] = []
-    monkeypatch.setattr(auth, "normalize_verification_timing",
-                        lambda password, spent: calls.append(spent))
-    monkeypatch.setattr(
-        session_mod, "load_user_config",
-        lambda uid: pytest.fail("429 must not reach the auth DB"),
-    )
+    monkeypatch.setattr(auth, "normalize_verification_timing", lambda password, spent: calls.append(spent))
+    monkeypatch.setattr(session_mod, "load_user_config", lambda uid: pytest.fail("429 must not reach the auth DB"))
     response = _post_login(client, 12345, "x")
     assert response.status_code == 429
     assert not calls
@@ -403,9 +375,7 @@ def test_ip_limiter_sweeps_aged_keys_when_over_cap():
     assert len(failures["198.51.100.8"]) == 1
 
 
-def test_successful_login_does_not_write_the_auth_db(
-    app, fake_user, fake_session_store
-):
+def test_successful_login_does_not_write_the_auth_db(app, fake_user, fake_session_store):
     """ regression: a successful login must leave the shared users
     table unchanged — the session secret is kept in claudit's own store,
     and no write path to the auth DB exists at all."""
@@ -444,9 +414,7 @@ def test_logout_clears_cookie(app, fake_user, fake_session_store, monkeypatch, s
         assert fake_session_store[12345][1] == 0
 
 
-def test_logout_bumps_generation_and_invalidates_the_session(
-    app, fake_user, fake_session_store
-):
+def test_logout_bumps_generation_and_invalidates_the_session(app, fake_user, fake_session_store):
     """logout is server-side. The bumped generation kills every
     token the user holds, so a CAPTURED cookie — the threat model — no
     longer verifies, not just the one the logout response clears."""
@@ -473,9 +441,7 @@ def test_session_cookie_round_trip(app, fake_user, fake_session_store):
 
 
 @pytest.mark.parametrize("recreate", [False, True], ids=["deleted", "recreated"])
-def test_deleted_auth_user_invalidates_session(
-    app, fake_user, fake_session_store, recreate
-):
+def test_deleted_auth_user_invalidates_session(app, fake_user, fake_session_store, recreate):
     client = _signed_in_client(app)
     del fake_user[12345]
     if recreate:
@@ -486,9 +452,7 @@ def test_deleted_auth_user_invalidates_session(
     assert client.get("/api/me").status_code == 401
 
 
-def test_login_after_password_change_rebinds_session_immediately(
-    app, fake_user, fake_session_store
-):
+def test_login_after_password_change_rebinds_session_immediately(app, fake_user, fake_session_store):
     client = _signed_in_client(app)
     assert client.get("/api/me").status_code == 200
     auth.set_web_password(fake_user[12345], "new password")

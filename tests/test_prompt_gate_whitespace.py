@@ -45,9 +45,7 @@ def _backend_prompt_lines(text: str, parsed: dict) -> list[int]:
     for line_num, line in enumerate(text.splitlines(), 1):
         record = json.loads(line)
         if record.get("type") == "user":
-            timestamp = datetime.fromisoformat(
-                record["timestamp"].replace("Z", "+00:00")
-            ).isoformat()
+            timestamp = datetime.fromisoformat(record["timestamp"].replace("Z", "+00:00")).isoformat()
             assert timestamp not in timestamp_lines, (
                 f"duplicate user-record timestamp {timestamp}"
             )
@@ -87,19 +85,14 @@ def _make_transcript(texts: list[str]) -> str:
     base = datetime(2026, 9, 20, tzinfo=timezone.utc)
     records = []
     for index, text in enumerate(texts):
-        timestamp = (base + timedelta(seconds=index)).isoformat().replace(
-            "+00:00", "Z"
-        )
+        timestamp = (base + timedelta(seconds=index)).isoformat().replace("+00:00", "Z")
         records.append({
             "type": "user",
             "timestamp": timestamp,
             "uuid": f"ws-sweep-u{index}",
             "message": {"role": "user", "content": text},
         })
-    return "\n".join(
-        json.dumps(record, ensure_ascii=True, separators=(",", ":"))
-        for record in records
-    )
+    return "\n".join(json.dumps(record, ensure_ascii=True, separators=(",", ":")) for record in records)
 
 
 @pytest.mark.parametrize(
@@ -120,14 +113,8 @@ def test_backend_whitespace_class_matches_python_isspace():
     class_body = getattr(prompt_gate, "_PROMPT_WS_CLASS_BODY", None)
     assert class_body is not None, "explicit prompt whitespace class is missing"
     matcher = re.compile(f"[{class_body}]")
-    expected = {
-        codepoint for codepoint in range(0x110000)
-        if chr(codepoint).isspace()
-    }
-    actual = {
-        codepoint for codepoint in range(0x110000)
-        if matcher.fullmatch(chr(codepoint))
-    }
+    expected = {codepoint for codepoint in range(0x110000) if chr(codepoint).isspace()}
+    actual = {codepoint for codepoint in range(0x110000) if matcher.fullmatch(chr(codepoint))}
     assert expected
     assert actual
     assert actual == expected
@@ -138,16 +125,11 @@ def test_browser_prompt_gate_matches_backend_whitespace_fixtures():
     """Browser prompt lines and counts match the backend fixture results."""
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
-    texts = {
-        name: (FIX / name).read_text(encoding="ascii")
-        for name in PROMPT_LINES
-    }
+    texts = {name: (FIX / name).read_text(encoding="ascii") for name in PROMPT_LINES}
     got = _node_prompt_results(texts)
     for name, want_lines in PROMPT_LINES.items():
         assert want_lines, name
-        parsed = parse.parse_file(
-            f"k/s/{name}", (FIX / name).read_bytes()
-        )
+        parsed = parse.parse_file(f"k/s/{name}", (FIX / name).read_bytes())
         backend_lines = _backend_prompt_lines(texts[name], parsed)
         assert backend_lines, name
         assert got[name]["lines"] == backend_lines, name
@@ -177,17 +159,9 @@ def test_browser_prompt_gate_matches_generated_whitespace_sweep():
     """Generated whitespace, control and format characters stay in parity."""
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
-    python_whitespace = {
-        codepoint for codepoint in range(0x110000)
-        if chr(codepoint).isspace()
-    }
+    python_whitespace = {codepoint for codepoint in range(0x110000) if chr(codepoint).isspace()}
     controls = set(range(0x20)) | set(range(0x7F, 0xA0))
-    codepoints = sorted(
-        python_whitespace
-        | JS_WHITESPACE
-        | controls
-        | {0xFEFF, 0x200B}
-    )
+    codepoints = sorted(python_whitespace | JS_WHITESPACE | controls | {0xFEFF, 0x200B})
     assert codepoints
     texts = [
         shape

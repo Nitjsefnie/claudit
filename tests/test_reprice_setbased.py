@@ -20,14 +20,7 @@ from test_ingest import (  # pylint: disable=unused-import
 from test_reprice import _FILE_KEY, _seed, _seeded_cost, _rows
 from tests.reprice_fixture_builders import SeedRecord
 
-from backend import (
-    constants,
-    db,
-    ingest,
-    ingest_reprice,
-    ingest_rate_state,
-    timing,
-)
+from backend import (constants, db, ingest, ingest_reprice, ingest_rate_state, timing)
 
 
 def test_reprice_restamp_only_run_reports_zero(fresh_db, caplog):
@@ -37,10 +30,8 @@ def test_reprice_restamp_only_run_reports_zero(fresh_db, caplog):
     must not promote a full rebuild, invalidate the cache or broadcast
     for a run that changed no user-visible data."""
     with db.viz_conn() as c:
-        _seed(c, _FILE_KEY, 1,
-              SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
-        _seed(c, _FILE_KEY, 2,
-              SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
+        _seed(c, _FILE_KEY, 1, SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
+        _seed(c, _FILE_KEY, 2, SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
         c.commit()
 
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
@@ -64,8 +55,7 @@ def test_reprice_endpoint_matches_the_assembly_point(fresh_db):
     the result is byte-identical to the old pass's."""
     newer = str(int(constants.PRICING_VERSION) + 1)
     with db.viz_conn() as c:
-        _seed(c, _FILE_KEY, 1,
-              SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
+        _seed(c, _FILE_KEY, 1, SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
         _seed(c, _FILE_KEY, 2, SeedRecord(pricing_version="0"))
         _seed(c, _FILE_KEY, 3, SeedRecord(pricing_version=newer))
         c.commit()
@@ -99,8 +89,7 @@ def test_reprice_endpoint_matches_the_assembly_point(fresh_db):
         assert row.pricing_version == constants.PRICING_VERSION
 
 
-def test_reprice_split_survives_the_keyset_and_shutdown(fresh_db,
-                                                        monkeypatch):
+def test_reprice_split_survives_the_keyset_and_shutdown(fresh_db, monkeypatch):
     """Batching and the shutdown contract survive the split: with
     REPRICE_BATCH=2 the keyset advances past restamped and repriced rows
     alike, and a mid-pass abort keeps committed batches (both kinds)."""
@@ -108,9 +97,7 @@ def test_reprice_split_survives_the_keyset_and_shutdown(fresh_db,
     with db.viz_conn() as c:
         for line_num in range(1, 8):
             correct = line_num in (1, 4)
-            _seed(c, _FILE_KEY, line_num, SeedRecord(
-                pricing_version="0",
-                cost_usd=_seeded_cost() if correct else 0.5))
+            _seed(c, _FILE_KEY, line_num, SeedRecord(pricing_version="0", cost_usd=_seeded_cost() if correct else 0.5))
         c.commit()
 
     checks = iter([False, False, False, True])
@@ -179,9 +166,7 @@ def test_reprice_writes_set_based_not_per_row(fresh_db, monkeypatch):
         # five stale rows: two already correct (restamp), three moved
         for line_num in range(1, 6):
             correct = line_num in (1, 2)
-            _seed(c, _FILE_KEY, line_num, SeedRecord(
-                pricing_version="0",
-                cost_usd=_seeded_cost() if correct else 0.5))
+            _seed(c, _FILE_KEY, line_num, SeedRecord(pricing_version="0", cost_usd=_seeded_cost() if correct else 0.5))
         c.commit()
 
     assert ingest_reprice.reprice_stale() == 3
@@ -195,8 +180,7 @@ def test_reprice_writes_set_based_not_per_row(fresh_db, monkeypatch):
         "+ one restamp + one reprice per batch)")
 
 
-def test_reprice_pass_emits_phase_timing_when_on(fresh_db, monkeypatch,
-                                                 caplog):
+def test_reprice_pass_emits_phase_timing_when_on(fresh_db, monkeypatch, caplog):
     """CLAUDIT_TIMING gives the pass a phase split: one
     account=True TIMING line per run whose select/recompute/restamp/
     moved/commit marks must sum to the measured total — the gap is the
@@ -206,20 +190,17 @@ def test_reprice_pass_emits_phase_timing_when_on(fresh_db, monkeypatch,
     (its set-based restamp)."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
     with db.viz_conn() as c:
-        _seed(c, _FILE_KEY, 1,
-              SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
+        _seed(c, _FILE_KEY, 1, SeedRecord(pricing_version="0", cost_usd=_seeded_cost()))
         _seed(c, _FILE_KEY, 2, SeedRecord(pricing_version="0"))
         c.commit()
 
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
         assert ingest_reprice.reprice_stale() == 1
 
-    lines = [record.getMessage() for record in caplog.records
-             if record.getMessage().startswith("TIMING reprice")]
+    lines = [record.getMessage() for record in caplog.records if record.getMessage().startswith("TIMING reprice")]
     assert len(lines) == 1, "exactly one TIMING line per pass"
     line = lines[0]
-    for phase in ("select", "fetch", "recompute", "restamp", "moved",
-                  "commit", "pairs", "clean"):
+    for phase in ("select", "fetch", "recompute", "restamp", "moved", "commit", "pairs", "clean"):
         assert re.search(rf"\b{phase}=\d+ms", line), f"missing {phase}"
     total_m = re.search(r"\btotal=(\d+)ms", line)
     sum_m = re.search(r"\bsum=(\d+)ms", line)
@@ -240,5 +221,4 @@ def test_reprice_pass_emits_no_timing_when_off(fresh_db, caplog):
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
         assert ingest_reprice.reprice_stale() == 1
 
-    assert not [record.getMessage() for record in caplog.records
-                if record.getMessage().startswith("TIMING reprice")]
+    assert not [record.getMessage() for record in caplog.records if record.getMessage().startswith("TIMING reprice")]

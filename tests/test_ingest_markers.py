@@ -11,9 +11,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _FIX_ROOT, _fresh_db_fixture, _scalar,
 )
 
-from backend import (
-    constants, db, ingest, key_layout, lane_markers, lane_projects, r2,
-)
+from backend import (constants, db, ingest, key_layout, lane_markers, lane_projects, r2)
 
 _MARKER = "project.json"
 
@@ -23,8 +21,7 @@ def _lane_project(bucket, proj, marker=None, sess="s-1"):
     (None plants no marker at all)."""
     lane = bucket / "sessions" / proj / sess
     lane.mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
     if marker is not None:
         (bucket / "sessions" / proj / _MARKER).write_text(marker)
 
@@ -83,8 +80,7 @@ def _rewrite_marker(bucket, proj, body):
     os.utime(marker, ns=(before + 10**9, before + 10**9))
 
 
-def test_second_ingest_fetches_no_unchanged_marker(
-        fresh_db, lane_tree, marker_gets):
+def test_second_ingest_fetches_no_unchanged_marker(fresh_db, lane_tree, marker_gets):
     """The reproduction: the first run fetches each marker once, and a
     second run over the same listing fetches none of them."""
     first = ingest.run_ingest(trigger="manual")
@@ -98,8 +94,7 @@ def test_second_ingest_fetches_no_unchanged_marker(
         f"unchanged markers were fetched again: {dict(marker_gets)}")
 
 
-def test_cached_paths_resolve_projects_exactly_as_fetched_ones(
-        fresh_db, lane_tree, marker_gets):
+def test_cached_paths_resolve_projects_exactly_as_fetched_ones(fresh_db, lane_tree, marker_gets):
     """A run that reads every path from stored rows must resolve the same
     project ids and display names as the run that fetched them, and must
     hand the walk the same project_paths."""
@@ -108,12 +103,8 @@ def test_cached_paths_resolve_projects_exactly_as_fetched_ones(
     _lane_project(lane_tree, "eeee5555", json.dumps({"path": ""}))
     _lane_project(lane_tree, "ffff6666")
     (lane_tree / "sessions" / "0000wire" / _MARKER).parent.mkdir()
-    (lane_tree / "sessions" / "0000wire" / _MARKER).write_text(
-        _path_marker("/home/me/wireless"))
-    expected_paths = {
-        "aaaa1111": "/home/me/alpha", "bbbb2222": "/home/me/beta",
-        "0000wire": "/home/me/wireless",
-    }
+    (lane_tree / "sessions" / "0000wire" / _MARKER).write_text(_path_marker("/home/me/wireless"))
+    expected_paths = {"aaaa1111": "/home/me/alpha", "bbbb2222": "/home/me/beta", "0000wire": "/home/me/wireless"}
 
     _, markers = ingest._scan_objects()  # pylint: disable=protected-access
     fetched = ingest._resolve_project_paths(  # pylint: disable=protected-access
@@ -138,8 +129,7 @@ def test_cached_paths_resolve_projects_exactly_as_fetched_ones(
         "a malformed marker still displays the project id")
 
 
-def test_an_etag_change_refetches_that_marker_once(
-        fresh_db, lane_tree, marker_gets):
+def test_an_etag_change_refetches_that_marker_once(fresh_db, lane_tree, marker_gets):
     """A rewritten marker is fetched exactly once, its new path replaces
     the stored one, and the project follows it."""
     ingest.run_ingest(trigger="manual")
@@ -164,8 +154,7 @@ def test_an_etag_change_refetches_that_marker_once(
     assert sum(marker_gets.values()) == 0
 
 
-def test_a_pathless_marker_is_refetched_once_it_changes(
-        fresh_db, lane_tree, marker_gets):
+def test_a_pathless_marker_is_refetched_once_it_changes(fresh_db, lane_tree, marker_gets):
     """A marker that read fine but named no path is stored like any other,
     so rewriting it to name a path must still fetch it and move the
     project onto that path."""
@@ -186,8 +175,7 @@ def test_a_pathless_marker_is_refetched_once_it_changes(
     assert pid == "-home-me-fixed"
 
 
-def test_a_reader_version_change_refetches_every_marker(
-        fresh_db, lane_tree, marker_gets, monkeypatch):
+def test_a_reader_version_change_refetches_every_marker(fresh_db, lane_tree, marker_gets, monkeypatch):
     """A row read under another marker reader version is stale whatever
     its etag, so changing how markers are read refetches each once."""
     ingest.run_ingest(trigger="manual")
@@ -207,15 +195,13 @@ def test_a_reader_version_change_refetches_every_marker(
     assert sum(marker_gets.values()) == 0
 
 
-def test_one_marker_key_in_two_buckets_is_two_rows(
-        tmp_path, fresh_db, marker_gets, monkeypatch):
+def test_one_marker_key_in_two_buckets_is_two_rows(tmp_path, fresh_db, marker_gets, monkeypatch):
     """The same object key in two configured buckets is two markers: each
     keeps its own row and path, and a change in one bucket fetches only
     that bucket's copy."""
     for bucket, path in (("alpha", "/home/me/alpha"),
                          ("beta", "/home/me/beta")):
-        _lane_project(tmp_path / "r2" / bucket, "aaaa1111",
-                      _path_marker(path))
+        _lane_project(tmp_path / "r2" / bucket, "aaaa1111", _path_marker(path))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
     monkeypatch.setenv("CLAUDIT_R2_BUCKET", "alpha+beta")
     alpha, beta = (f"{b}/sessions/aaaa1111/{_MARKER}" for b in ("alpha", "beta"))
@@ -227,16 +213,14 @@ def test_one_marker_key_in_two_buckets_is_two_rows(
         "each bucket's copy is cached under its own key")
     assert _marker_rows() == {alpha: "/home/me/alpha", beta: "/home/me/beta"}
 
-    _rewrite_marker(tmp_path / "r2" / "beta", "aaaa1111",
-                    _path_marker("/home/me/gamma"))
+    _rewrite_marker(tmp_path / "r2" / "beta", "aaaa1111", _path_marker("/home/me/gamma"))
     marker_gets.clear()
     ingest.run_ingest(trigger="manual")
     assert marker_gets == Counter({beta: 1})
     assert _marker_rows() == {alpha: "/home/me/alpha", beta: "/home/me/gamma"}
 
 
-def test_a_marker_that_left_the_listing_drops_its_row(
-        fresh_db, lane_tree):
+def test_a_marker_that_left_the_listing_drops_its_row(fresh_db, lane_tree):
     ingest.run_ingest(trigger="manual")
     assert len(_marker_rows()) == 2
 
@@ -250,8 +234,7 @@ def test_a_marker_that_left_the_listing_drops_its_row(
     RuntimeError("marker GET dropped"),
     ingest.VanishedObject("gone"),
 ], ids=["failed", "vanished"])
-def test_a_failed_or_vanished_marker_is_not_cached(
-        fresh_db, lane_tree, marker_gets, monkeypatch, exc):
+def test_a_failed_or_vanished_marker_is_not_cached(fresh_db, lane_tree, marker_gets, monkeypatch, exc):
     """A marker whose GET failed or found nothing leaves no row, supplies
     no path to that run, and is fetched again on the next one."""
     failing = f"claude/sessions/bbbb2222/{_MARKER}"
@@ -278,8 +261,7 @@ def test_a_failed_or_vanished_marker_is_not_cached(
     assert _marker_rows()[failing] == "/home/me/beta"
 
 
-def test_a_failed_refetch_keeps_no_stale_path_for_that_run(
-        fresh_db, lane_tree, monkeypatch):
+def test_a_failed_refetch_keeps_no_stale_path_for_that_run(fresh_db, lane_tree, monkeypatch):
     """A marker whose etag changed and whose re-fetch then fails supplies
     no path to that run and is retried next run."""
     ingest.run_ingest(trigger="manual")
@@ -353,19 +335,16 @@ def test_nul_in_rekey_marker_path_still_moves(fresh_db):
     moved = lane_projects.rekey_stale_lane_projects(
         {"aaaa1111": "/home/me/\x00gamma"}, {"aaaa1111": "aaaa1111"})
     assert moved == 1
-    slug = key_layout.canonical_project_id(
-        key_layout.project_slug("/home/me/gamma"))
+    slug = key_layout.canonical_project_id(key_layout.project_slug("/home/me/gamma"))
     with db.viz_conn() as c:
         assert c.execute(
             "SELECT project_id, display_name FROM projects "
             "WHERE project_id <> ''").fetchall() == [
             (slug, "/home/me/gamma")]
-        assert c.execute(
-            "SELECT project_id FROM files").fetchall() == [(slug,)]
+        assert c.execute("SELECT project_id FROM files").fetchall() == [(slug,)]
 
 
-def test_a_nul_in_a_marker_path_does_not_abort_the_run(
-        fresh_db, lane_tree, marker_gets):
+def test_a_nul_in_a_marker_path_does_not_abort_the_run(fresh_db, lane_tree, marker_gets):
     """End to end: a marker whose path carries 0x00 ingests like any
     other, its row stores the stripped path, and the project lands under
     that path's slug."""
@@ -377,5 +356,4 @@ def test_a_nul_in_a_marker_path_does_not_abort_the_run(
     with db.viz_conn() as c:
         pid = _scalar(c, "SELECT DISTINCT project_id FROM files "
                          "WHERE file_key LIKE '%%/cccc3333/%%'")
-    assert pid == key_layout.canonical_project_id(
-        key_layout.project_slug("/home/me/delta"))
+    assert pid == key_layout.canonical_project_id(key_layout.project_slug("/home/me/delta"))

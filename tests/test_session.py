@@ -20,10 +20,7 @@ from starlette.responses import Response
 from backend import db, session
 from tests import scratch_db
 
-_TEST_CONFIG = {
-    "web_password_hash": "stored-hash",
-    "web_password_salt": "stored-salt",
-}
+_TEST_CONFIG = {"web_password_hash": "stored-hash", "web_password_salt": "stored-salt"}
 _TEST_CREDENTIAL_FP = (
     "33875a22ef8572036d179f52c5464c6941cc1cd4c8779dcd762f27092ca8ca4a"
 )
@@ -56,9 +53,7 @@ def test_old_four_part_token_is_rejected():
     parse, and so must not verify, even against the right secret."""
     secret = "k" * 4
     payload = "7.1234567890.nonce"
-    sig = hmac.new(
-        secret.encode(), payload.encode(), hashlib.sha256
-    ).hexdigest()
+    sig = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
     tok = f"{payload}.{sig}"
     assert session.parse_session_token(tok) is None
     assert session.verify_session_token(tok, secret) is None
@@ -80,9 +75,7 @@ def test_verify_rejects_expired_token():
 def test_verify_rejects_future_token():
     secret = "k" * 32
     payload = "5.99999999999.nonce.0"
-    sig = hmac.new(
-        secret.encode(), payload.encode(), hashlib.sha256
-    ).hexdigest()
+    sig = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
     tok = f"{payload}.{sig}"
     assert session.verify_session_token(tok, secret) is None
 
@@ -109,10 +102,7 @@ def test_non_ascii_session_signature_is_generic_unauthorized(monkeypatch):
     bodies = []
     for uid in (41, 42):
         token = f"{uid}.{int(time.time())}.nonce.0.é"
-        response = client.get(
-            "/api/me",
-            headers=[(b"cookie", f"session={token}".encode("latin-1"))],
-        )
+        response = client.get("/api/me", headers=[(b"cookie", f"session={token}".encode("latin-1"))])
         statuses.append(response.status_code)
         bodies.append(response.json())
 
@@ -173,22 +163,14 @@ def test_credential_fingerprint_hashes_hash_and_salt_with_a_separator():
 @pytest.mark.parametrize("user_id", [12345, 123456789012345678],
                          ids=["ordinary-id", "18-digit-id"])
 def test_session_row_first_call_inserts(fresh_db, user_id):
-    secret, generation = session.get_or_create_session_row(
-        user_id, _TEST_CREDENTIAL_FP
-    )
+    secret, generation = session.get_or_create_session_row(user_id, _TEST_CREDENTIAL_FP)
     assert generation == 0
     assert secret
-    assert session.load_session_row(user_id) == (
-        secret, 0, _TEST_CREDENTIAL_FP
-    )
-    assert session.get_or_create_session_row(user_id, _TEST_CREDENTIAL_FP) == (
-        secret, generation
-    )
+    assert session.load_session_row(user_id) == (secret, 0, _TEST_CREDENTIAL_FP)
+    assert session.get_or_create_session_row(user_id, _TEST_CREDENTIAL_FP) == (secret, generation)
 
 
-def test_session_row_conflict_with_null_fingerprint_rotates_secret(
-    fresh_db,
-):
+def test_session_row_conflict_with_null_fingerprint_rotates_secret(fresh_db):
     """A NULL fingerprint differs from the just-proven credential, so
     binding it rotates the secret and invalidates previously captured
     tokens."""
@@ -198,38 +180,24 @@ def test_session_row_conflict_with_null_fingerprint_rotates_secret(
             (555, "winner-secret"),
         )
         c.commit()
-    secret, generation = session.get_or_create_session_row(
-        555, _TEST_CREDENTIAL_FP
-    )
+    secret, generation = session.get_or_create_session_row(555, _TEST_CREDENTIAL_FP)
     assert secret != "winner-secret"
     assert generation == 1
-    assert session.load_session_row(555) == (
-        secret, 1, _TEST_CREDENTIAL_FP
-    )
+    assert session.load_session_row(555) == (secret, 1, _TEST_CREDENTIAL_FP)
 
 
-def test_session_row_changed_fingerprint_rotates_secret_and_generation(
-    fresh_db,
-):
-    secret, generation = session.get_or_create_session_row(
-        77, _TEST_CREDENTIAL_FP
-    )
+def test_session_row_changed_fingerprint_rotates_secret_and_generation(fresh_db):
+    secret, generation = session.get_or_create_session_row(77, _TEST_CREDENTIAL_FP)
     token = session.make_session_token(77, secret, generation=generation)
     assert session.resolve_session_user_id(token) == 77
 
-    changed_secret, changed_generation = session.get_or_create_session_row(
-        77, "new-fingerprint"
-    )
+    changed_secret, changed_generation = session.get_or_create_session_row(77, "new-fingerprint")
     assert changed_secret != secret
     assert changed_generation == generation + 1
-    assert session.load_session_row(77) == (
-        changed_secret, generation + 1, "new-fingerprint"
-    )
+    assert session.load_session_row(77) == (changed_secret, generation + 1, "new-fingerprint")
     assert session.resolve_session_user_id(token) is None
 
-    assert session.get_or_create_session_row(77, "new-fingerprint") == (
-        changed_secret, changed_generation
-    )
+    assert session.get_or_create_session_row(77, "new-fingerprint") == (changed_secret, changed_generation)
 
 
 def test_resolve_rejects_real_user_without_a_session_row(fresh_db):
@@ -238,9 +206,7 @@ def test_resolve_rejects_real_user_without_a_session_row(fresh_db):
 
 
 def test_bump_invalidates_the_token_and_relogin_mints_a_new_one(fresh_db):
-    secret, generation = session.get_or_create_session_row(
-        77, _TEST_CREDENTIAL_FP
-    )
+    secret, generation = session.get_or_create_session_row(77, _TEST_CREDENTIAL_FP)
     tok = session.make_session_token(77, secret, generation=generation)
     assert session.resolve_session_user_id(tok) == 77
 
@@ -257,54 +223,36 @@ def test_bump_invalidates_the_token_and_relogin_mints_a_new_one(fresh_db):
     assert session.resolve_session_user_id(tok2) == 77
 
 
-def test_preexisting_session_row_without_fingerprint_is_invalid(
-    fresh_db, monkeypatch
-):
+def test_preexisting_session_row_without_fingerprint_is_invalid(fresh_db, monkeypatch):
     with db.viz_conn() as c:
         c.execute(
             "INSERT INTO user_session (user_id, secret) VALUES (%s, %s)",
             (808, "legacy-secret"),
         )
         c.commit()
-    monkeypatch.setattr(
-        session,
-        "load_user_config",
-        lambda user_id: pytest.fail("NULL fingerprint must reject first"),
-    )
+    monkeypatch.setattr(session, "load_user_config", lambda user_id: pytest.fail("NULL fingerprint must reject first"))
     token = session.make_session_token(808, "legacy-secret", generation=0)
 
     assert session.resolve_session_user_id(token) is None
 
 
 def test_invalid_signature_does_not_load_auth_config(fresh_db, monkeypatch):
-    secret, generation = session.get_or_create_session_row(
-        809, _TEST_CREDENTIAL_FP
-    )
+    secret, generation = session.get_or_create_session_row(809, _TEST_CREDENTIAL_FP)
     token = session.make_session_token(809, secret, generation=generation)
     payload, _signature = token.rsplit(".", 1)
-    monkeypatch.setattr(
-        session,
-        "load_user_config",
-        lambda user_id: pytest.fail("invalid signature must reject first"),
-    )
+    monkeypatch.setattr(session, "load_user_config", lambda user_id: pytest.fail("invalid signature must reject first"))
 
     assert session.resolve_session_user_id(f"{payload}.invalid") is None
 
 
-def test_session_resolution_caches_auth_config_for_sixty_seconds(
-    fresh_db, monkeypatch
-):
+def test_session_resolution_caches_auth_config_for_sixty_seconds(fresh_db, monkeypatch):
     config = dict(_TEST_CONFIG)
     calls: list[int] = []
     now = [int(time.time())]
-    monkeypatch.setattr(session, "load_user_config", lambda uid: (
-        calls.append(uid) or config
-    ))
+    monkeypatch.setattr(session, "load_user_config", lambda uid: (calls.append(uid) or config))
     monkeypatch.setattr(session.time, "time", lambda: now[0])
     _clear_user_config_cache()
-    secret, generation = session.get_or_create_session_row(
-        810, _TEST_CREDENTIAL_FP
-    )
+    secret, generation = session.get_or_create_session_row(810, _TEST_CREDENTIAL_FP)
     token = session.make_session_token(810, secret, generation=generation)
 
     assert session.resolve_session_user_id(token) == 810
@@ -322,8 +270,7 @@ def test_operator_reads_the_auth_db_flag():
     _clear_user_config_cache()
     session.remember_user_config(31, _TEST_CONFIG)
     assert session.is_operator(31) is False
-    session.remember_user_config(
-        31, {**_TEST_CONFIG, session.OPERATOR_KEY: True})
+    session.remember_user_config(31, {**_TEST_CONFIG, session.OPERATOR_KEY: True})
     assert session.is_operator(31) is True
     _clear_user_config_cache()
 
@@ -352,8 +299,7 @@ def test_a_guest_is_an_operator_for_nothing_at_all():
     operator" does not depend on the auth DB happening to hold no row for
     user 0 — the cache below is primed with one that says yes."""
     _clear_user_config_cache()
-    session.remember_user_config(
-        session.GUEST_USER_ID, {session.OPERATOR_KEY: True})
+    session.remember_user_config(session.GUEST_USER_ID, {session.OPERATOR_KEY: True})
     assert session.is_operator(session.GUEST_USER_ID) is False
     _clear_user_config_cache()
 
@@ -417,10 +363,7 @@ def test_check_origin_accepts_same_origin_post():
 
 def test_check_origin_rejects_missing_host_header():
     """A POST with no Host header is malformed, never same-origin."""
-    scope = {
-        "type": "http", "method": "POST", "headers": [],
-        "path": "/login",
-    }
+    scope = {"type": "http", "method": "POST", "headers": [], "path": "/login"}
     req = Request(scope)
     assert not session.check_origin(req)
 

@@ -19,9 +19,7 @@ def test_legacy_bare_hex_hash_verifies_at_legacy_count():
     # One written at a different count does not verify: bare hex means
     # the legacy count, never "whatever the string looks like".
     other = dict(legacy)
-    other[auth.WEB_PASSWORD_HASH_KEY] = auth.pbkdf2(
-        "legacy pw", salt_hex, 201_000
-    )
+    other[auth.WEB_PASSWORD_HASH_KEY] = auth.pbkdf2("legacy pw", salt_hex, 201_000)
     assert not auth.verify_web_password(other, "legacy pw")
 
 
@@ -69,18 +67,12 @@ def test_malformed_versioned_hash_is_rejected():
         "sha512$600000$" + salt_hex + "$" + hash_hex,  # wrong scheme
     ]
     for stored in malformed:
-        config = {
-            auth.WEB_PASSWORD_HASH_KEY: stored,
-            auth.WEB_PASSWORD_SALT_KEY: salt_hex,
-        }
+        config = {auth.WEB_PASSWORD_HASH_KEY: stored, auth.WEB_PASSWORD_SALT_KEY: salt_hex}
         assert not auth.verify_web_password(config, "pw"), stored
 
 
 def test_non_ascii_stored_hash_is_rejected_without_exception():
-    config = {
-        auth.WEB_PASSWORD_HASH_KEY: "é",
-        auth.WEB_PASSWORD_SALT_KEY: "ff" * 16,
-    }
+    config = {auth.WEB_PASSWORD_HASH_KEY: "é", auth.WEB_PASSWORD_SALT_KEY: "ff" * 16}
 
     assert not auth.verify_web_password(config, "anything")
 
@@ -93,13 +85,8 @@ def test_non_ascii_stored_hash_is_rejected_without_exception():
     ],
     ids=("integer-hash", "integer-salt"),
 )
-def test_non_string_stored_credential_material_is_rejected(
-    stored_hash, stored_salt
-):
-    config = {
-        auth.WEB_PASSWORD_HASH_KEY: stored_hash,
-        auth.WEB_PASSWORD_SALT_KEY: stored_salt,
-    }
+def test_non_string_stored_credential_material_is_rejected(stored_hash, stored_salt):
+    config = {auth.WEB_PASSWORD_HASH_KEY: stored_hash, auth.WEB_PASSWORD_SALT_KEY: stored_salt}
 
     assert not auth.verify_web_password(config, "anything")
     assert auth.stored_verification_iterations(config) == 0
@@ -110,13 +97,8 @@ def test_non_string_stored_credential_material_is_rejected(
     pytest.param("not-hex", "ff" * 16, id="non-hex-hash"),
 ])
 def test_legacy_non_hex_salt_rejected_before_pbkdf2(monkeypatch, stored_hash, salt):
-    config = {
-        auth.WEB_PASSWORD_HASH_KEY: stored_hash,
-        auth.WEB_PASSWORD_SALT_KEY: salt,
-    }
-    monkeypatch.setattr(
-        auth, "pbkdf2", lambda *args: pytest.fail("PBKDF2 must not run")
-    )
+    config = {auth.WEB_PASSWORD_HASH_KEY: stored_hash, auth.WEB_PASSWORD_SALT_KEY: salt}
+    monkeypatch.setattr(auth, "pbkdf2", lambda *args: pytest.fail("PBKDF2 must not run"))
 
     assert not auth.verify_web_password(config, "anything")
 
@@ -137,14 +119,8 @@ def test_stored_verification_iterations_for_each_shape():
         auth.stored_verification_iterations(legacy)
         == auth.PBKDF2_ITERATIONS
     )
-    corrupt_legacy_salt = {
-        auth.WEB_PASSWORD_HASH_KEY: "ab" * 32,
-        auth.WEB_PASSWORD_SALT_KEY: "not-hex",
-    }
-    corrupt_legacy_hash = {
-        auth.WEB_PASSWORD_HASH_KEY: "not-hex",
-        auth.WEB_PASSWORD_SALT_KEY: salt_hex,
-    }
+    corrupt_legacy_salt = {auth.WEB_PASSWORD_HASH_KEY: "ab" * 32, auth.WEB_PASSWORD_SALT_KEY: "not-hex"}
+    corrupt_legacy_hash = {auth.WEB_PASSWORD_HASH_KEY: "not-hex", auth.WEB_PASSWORD_SALT_KEY: salt_hex}
     assert auth.stored_verification_iterations(corrupt_legacy_salt) == 0
     assert auth.stored_verification_iterations(corrupt_legacy_hash) == 0
     modern: dict = {}
@@ -208,9 +184,7 @@ def test_normalization_tops_up_only_the_remainder(monkeypatch):
     auth.normalize_verification_timing("y", auth.PBKDF2_ITERATIONS)
     assert seen == [remainder, remainder, remainder]  # candidate only
     auth.normalize_verification_timing("z", auth.PBKDF2_WRITE_ITERATIONS)
-    auth.normalize_verification_timing(
-        "z", auth.PBKDF2_WRITE_ITERATIONS + 1
-    )
+    auth.normalize_verification_timing("z", auth.PBKDF2_WRITE_ITERATIONS + 1)
     assert seen == [remainder, remainder, remainder]  # spent >= target
 
 
@@ -220,16 +194,11 @@ def test_normalization_memoizes_the_reference_hash(monkeypatch):
     memo: dict[int, str] = {}
     monkeypatch.setattr(auth, "_DUMMY_REFERENCE_HASHES", memo)
     auth.normalize_verification_timing("x", auth.PBKDF2_ITERATIONS)
-    assert list(memo) == [
-        auth.PBKDF2_WRITE_ITERATIONS - auth.PBKDF2_ITERATIONS
-    ]
+    assert list(memo) == [auth.PBKDF2_WRITE_ITERATIONS - auth.PBKDF2_ITERATIONS]
 
 
 def test_has_web_password_requires_both():
     assert not auth.has_web_password({})
     assert not auth.has_web_password({auth.WEB_PASSWORD_HASH_KEY: "x"})
     assert not auth.has_web_password({auth.WEB_PASSWORD_SALT_KEY: "x"})
-    assert auth.has_web_password({
-        auth.WEB_PASSWORD_HASH_KEY: "x",
-        auth.WEB_PASSWORD_SALT_KEY: "y",
-    })
+    assert auth.has_web_password({auth.WEB_PASSWORD_HASH_KEY: "x", auth.WEB_PASSWORD_SALT_KEY: "y"})

@@ -93,12 +93,7 @@ def _signed_in_client(app):
 
 
 def _raw_login_request(ip="198.51.100.91"):
-    return Request({
-        "type": "http",
-        "method": "POST",
-        "headers": [],
-        "client": (ip, 1234),
-    })
+    return Request({"type": "http", "method": "POST", "headers": [], "client": (ip, 1234)})
 
 
 def test_stale_password_login_cannot_rebind_after_new_password_login(
@@ -136,11 +131,7 @@ def test_stale_password_login_cannot_rebind_after_new_password_login(
         try:
             assert await asyncio.to_thread(old_started.wait, 5)
             fake_user[12345] = new_config
-            new_response = await login_mod.login_post(
-                _raw_login_request(),
-                user_id="12345",
-                password="new password",
-            )
+            new_response = await login_mod.login_post(_raw_login_request(), user_id="12345", password="new password")
             new_cookie = new_response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
             release_old.set()
             old_response = await old_task
@@ -176,16 +167,8 @@ def test_malformed_user_id_renders_full_signin_page(app, monkeypatch):
     verified: list[str] = []
     normalized: list[str] = []
     monkeypatch.setattr(session_mod, "load_user_config", loads.append)
-    monkeypatch.setattr(
-        auth,
-        "verify_web_password",
-        lambda config, password: verified.append(password),
-    )
-    monkeypatch.setattr(
-        auth,
-        "normalize_verification_timing",
-        lambda password, spent: normalized.append(password),
-    )
+    monkeypatch.setattr(auth, "verify_web_password", lambda config, password: verified.append(password))
+    monkeypatch.setattr(auth, "normalize_verification_timing", lambda password, spent: normalized.append(password))
     client = TestClient(app, raise_server_exceptions=False)
 
     bodies = []
@@ -255,10 +238,7 @@ def test_concurrent_login_reservations_enforce_pair_and_ip_caps(
     worker_lock = threading.Lock()
     worker_state = {"started": 0}
     admissions = {"total": 0, "by_user": {}}
-    config = {
-        auth.WEB_PASSWORD_HASH_KEY: "stored-hash",
-        auth.WEB_PASSWORD_SALT_KEY: "stored-salt",
-    }
+    config = {auth.WEB_PASSWORD_HASH_KEY: "stored-hash", auth.WEB_PASSWORD_SALT_KEY: "stored-salt"}
 
     def track_auth_load(uid):
         admissions["total"] += 1
@@ -351,25 +331,14 @@ def test_full_failure_dicts_keep_seen_history_and_reject_unseen_client(
         ip_history[f"198.18.{index // 256}.{index % 256}"] = [now]
 
     loads: list[int] = []
-    config = {
-        auth.WEB_PASSWORD_HASH_KEY: "stored-hash",
-        auth.WEB_PASSWORD_SALT_KEY: "stored-salt",
-    }
-    monkeypatch.setattr(
-        session_mod,
-        "load_user_config",
-        lambda user_id: loads.append(user_id) or config,
-    )
+    config = {auth.WEB_PASSWORD_HASH_KEY: "stored-hash", auth.WEB_PASSWORD_SALT_KEY: "stored-salt"}
+    monkeypatch.setattr(session_mod, "load_user_config", lambda user_id: loads.append(user_id) or config)
     monkeypatch.setattr(auth, "verify_web_password", lambda *_args: False)
     monkeypatch.setattr(auth, "normalize_verification_timing", lambda *_args: None)
 
     first = asyncio.run(login_mod.login_post(_raw_login_request(ip), user_id=str(uid), password="wrong"))
     second = asyncio.run(login_mod.login_post(_raw_login_request(ip), user_id=str(uid), password="wrong"))
-    unseen = asyncio.run(login_mod.login_post(
-        _raw_login_request("203.0.113.250"),
-        user_id="72",
-        password="wrong",
-    ))
+    unseen = asyncio.run(login_mod.login_post(_raw_login_request("203.0.113.250"), user_id="72", password="wrong"))
 
     assert first.status_code == 401
     assert len(pair_history[pair_key]) == 5
@@ -555,18 +524,8 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
                 dict(login_mod._LOGIN_INFLIGHT),  # pylint: disable=protected-access
                 dict(login_mod._LOGIN_IP_INFLIGHT),  # pylint: disable=protected-access
             )
-            later_response = await login_mod.login_post(
-                _raw_login_request(ip),
-                user_id=str(uid),
-                password="valid",
-            )
-            return (
-                held_after_cancel,
-                started_before_release,
-                extra_responses,
-                maps_after_workers,
-                later_response,
-            )
+            later_response = await login_mod.login_post(_raw_login_request(ip), user_id=str(uid), password="valid")
+            return (held_after_cancel, started_before_release, extra_responses, maps_after_workers, later_response)
         finally:
             release_workers.set()
             for task in all_requests:
@@ -599,11 +558,7 @@ def test_verification_worker_exception_returns_generic_failure_and_releases(fake
 
     normalized: list[int] = []
     monkeypatch.setattr(auth, "verify_web_password", fail_verification)
-    monkeypatch.setattr(
-        auth,
-        "normalize_verification_timing",
-        lambda _password, spent: normalized.append(spent),
-    )
+    monkeypatch.setattr(auth, "normalize_verification_timing", lambda _password, spent: normalized.append(spent))
 
     response = asyncio.run(login_mod.login_post(_raw_login_request(), user_id="12345", password="bad"))
 
