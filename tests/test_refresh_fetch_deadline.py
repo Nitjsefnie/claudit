@@ -136,11 +136,13 @@ def test_in_flight_notices_are_flushed_each_interval(monkeypatch):
         release.set()
 
 
-def test_default_notice_cadence_names_each_elapsed_interval(monkeypatch, capsys):
-    guard = pricelog.refresh_fetch_deadline
-    now = [100.0]
+@pytest.mark.parametrize("done, ended, noticed", [(175.0, 175.0, (30, 60)), (1e9, 200.0, (30, 60, 90))], ids=["finishes", "expires"])
+def test_default_notice_cadence_and_no_wait_past_the_limit(monkeypatch, capsys, done, ended, noticed):
+    guard, now = pricelog.refresh_fetch_deadline, [100.0]
     monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", 100.0)
     monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(pricelog, "FETCH_ATTEMPTS", 1)
+    monkeypatch.setattr("time.sleep", lambda seconds: now.__setitem__(0, now[0] + seconds))
 
     class Worker:
         def __init__(self, target, args, daemon):
@@ -154,8 +156,9 @@ def test_default_notice_cadence_names_each_elapsed_interval(monkeypatch, capsys)
 
         def join(self, timeout):
             self.calls += 1
-            now[0] = (175.0 if self.calls > 5 else min(175.0, now[0] + timeout))
-            if now[0] == 175.0:
+            assert self.calls < 9, "the fetch spins"
+            now[0] = min(done, now[0] + timeout)
+            if now[0] == done:
                 self.target(*self.args)
                 self.alive = False
 
@@ -165,11 +168,10 @@ def test_default_notice_cadence_names_each_elapsed_interval(monkeypatch, capsys)
     monkeypatch.setattr(guard.threading, "Thread", Worker)
     monkeypatch.setattr(pricelog, "_open", lambda _url: io.BytesIO(b'{}'))
     url = "https://example.invalid/cadence"
-    assert pricelog._fetch_json(url) == {}  # pylint: disable=protected-access
-    lines = capsys.readouterr().err.splitlines()
-    assert len(lines) == 2
-    assert url in lines[0] and "30.0 seconds" in lines[0]
-    assert url in lines[1] and "60.0 seconds" in lines[1]
+    with contextlib.nullcontext() if done == ended else pytest.raises(TimeoutError):
+        assert pricelog._fetch_json(url) == {}  # pylint: disable=protected-access
+    assert now[0] == ended
+    assert capsys.readouterr().err.splitlines() == [f"fetching {url}: {at}.0 seconds elapsed" for at in noticed]
 
 
 class _OwnString(Exception):
