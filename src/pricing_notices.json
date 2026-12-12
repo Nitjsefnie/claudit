@@ -241,7 +241,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-pro via Relace; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (tier variant base): took the base endpoint 'deepinfra/fp8' over tier variants 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -429,9 +428,6 @@
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
-    },
-    "deepseek-v4-pro": {
-      "Relace": "no matching log state"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
@@ -693,6 +689,9 @@
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-8-max-0902": {
+      "Alibaba": "2 endpoints at one current price"
     },
     "qwen3-coder-flash": {
       "Alibaba": "long-context band"
