@@ -9,15 +9,17 @@ import socketserver
 import subprocess
 import sys
 import threading
-import time
 import urllib.error
 
 import pytest
 
 from tests.test_refresh_pricelog import pricelog
 
+HANG_S = 60  # how long a blocked side blocks: a bounded fetch is over long before
 
-def _limits(monkeypatch, *, deadline=0.12, attempt=0.3, notice=1.0):
+
+def _limits(monkeypatch, *, deadline=480.0, attempt=3600.0, notice=0.01):
+    # Under a test's own clock, the notice interval is the real pause between two looks at it.
     guard = pricelog.refresh_fetch_deadline
     monkeypatch.setattr(guard, "FETCH_DEADLINE_S", deadline)
     monkeypatch.setattr(guard, "FETCH_ATTEMPT_S", attempt)
@@ -32,14 +34,16 @@ def _raising(error):
 
 
 def test_deadline_stops_a_trickling_body_and_later_urls(monkeypatch):
-    _limits(monkeypatch, attempt=5.5)
+    guard, now = _limits(monkeypatch), [100.0]
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     release = threading.Event()
-    opened = []
+    opened, ended = [], []
 
     class Trickle(io.BytesIO):
         def read(self, *args):
-            for _ in range(10):
-                release.wait(0.5)
+            now[0] += 480.0
+            release.wait(HANG_S)
+            ended.append(True)
             return super().read(*args)
 
     def open_response(url):
@@ -49,52 +53,60 @@ def test_deadline_stops_a_trickling_body_and_later_urls(monkeypatch):
     monkeypatch.setattr(pricelog, "_open", open_response)
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/trickle"
-    started = time.monotonic()
     try:
         with pytest.raises(TimeoutError) as error:
             pricelog._fetch_json(url)  # pylint: disable=protected-access
         assert url in str(error.value) and "expired" in str(error.value)
-        assert time.monotonic() - started < 3.0
+        assert not ended, "the fetch waited for the body to end"
         later = "https://example.invalid/later"
         with pytest.raises(TimeoutError) as spent:
             pricelog._fetch_json(later)  # pylint: disable=protected-access
         assert later in str(spent.value) and "already" in str(spent.value)
         assert opened == [url]
-        assert url in str(pricelog.refresh_fetch_deadline.deadline_error())
+        assert url in str(guard.deadline_error())
     finally:
         release.set()
 
 
 def test_deadline_stops_a_real_loopback_server_waiting_on_headers(monkeypatch):
-    _limits(monkeypatch, attempt=5.5)
+    guard, now = _limits(monkeypatch), [100.0]
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
-    release = threading.Event()
+    release, ended, open_url = threading.Event(), [], pricelog._open  # pylint: disable=protected-access
 
     class Handler(socketserver.BaseRequestHandler):
         def handle(self):
-            release.wait(5.0)
+            now[0] += 480.0
+            release.wait(HANG_S)
             self.request.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}")
+
+    def open_response(address):
+        try:
+            return open_url(address)
+        finally:  # also when the socket's own timeout ends it
+            ended.append(address)
+
+    monkeypatch.setattr(pricelog, "_open", open_response)
 
     server = socketserver.TCPServer(("127.0.0.1", 0), Handler)
     thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01})
     thread.start()
     url = f"http://127.0.0.1:{server.server_address[1]}/stall"
-    started = time.monotonic()
     try:
         with pytest.raises(TimeoutError) as error:
             pricelog._fetch_json(url)  # pylint: disable=protected-access
         assert url in str(error.value)
-        assert time.monotonic() - started < 3.0
+        assert not ended, "the fetch waited for the headers"
     finally:
         release.set()
         server.shutdown()
         server.server_close()
-        thread.join(timeout=1)
+        thread.join(timeout=HANG_S)
     assert not thread.is_alive()
 
 
 def test_in_flight_notices_are_flushed_each_interval(monkeypatch):
-    _limits(monkeypatch, deadline=15.0, attempt=10.0, notice=0.04)
+    _limits(monkeypatch, notice=0.04)
     release = threading.Event()
     flushes = []
 
@@ -109,7 +121,7 @@ def test_in_flight_notices_are_flushed_each_interval(monkeypatch):
     monkeypatch.setattr("sys.stderr", notices)
 
     def delayed_open(_url):
-        release.wait(5.0)
+        release.wait(HANG_S)
         return io.BytesIO(b'{}')
 
     monkeypatch.setattr(pricelog, "_open", delayed_open)
@@ -199,7 +211,6 @@ class _StoredMessage(Exception):
     (_StoredMessage("offline"), _StoredMessage),
 ])
 def test_every_final_error_names_its_url(monkeypatch, error, raised):
-    _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(error))
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/failure"
@@ -234,7 +245,6 @@ def test_backoff_is_clamped_to_the_remaining_run_deadline(monkeypatch):
 
 
 def test_a_backoff_error_names_the_fetch_url(monkeypatch):
-    _limits(monkeypatch, deadline=10.0)
     monkeypatch.setattr(pricelog, "_open", _raising(TimeoutError("offline")))
     monkeypatch.setattr(pricelog, "_sleep", _raising(OSError("sleep failed")))
     url = "https://example.invalid/backoff-error"
@@ -336,13 +346,12 @@ def test_two_concurrent_attempts_are_both_counted(monkeypatch):
     for thread in threads:
         thread.start()
     for thread in threads:
-        thread.join(10)
+        thread.join(HANG_S)
     budget = guard._budget  # pylint: disable=protected-access
     assert (budget.attempts, budget.attempt_s, budget.slowest_s, budget.slowest_url) == (2, 3.0, 2.0, "https://example.invalid/2.0")
 
 
 def test_a_worker_base_exception_reaches_its_caller(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(SystemExit(17)))
     with pytest.raises(SystemExit) as caught:
         pricelog._fetch_json("https://example.invalid/interrupted")  # pylint: disable=protected-access
@@ -365,7 +374,8 @@ def test_a_completion_is_judged_against_its_attempt_limit(monkeypatch, capsys, l
 
 
 def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch, capsys):
-    guard = _limits(monkeypatch, deadline=10.0, attempt=0.05)
+    guard, now = _limits(monkeypatch, attempt=60.0), [100.0]
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
     release = threading.Event()
     opened = []
     sleeps = []
@@ -373,7 +383,8 @@ def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch, capsys):
     def open_response(url):
         opened.append(url)
         if len(opened) == 1:
-            release.wait(0.4)
+            now[0] += 60.0
+            release.wait(HANG_S)
         return io.BytesIO(b'{"ok": true}')
 
     monkeypatch.setattr(pricelog, "_open", open_response)
@@ -388,7 +399,6 @@ def test_an_attempt_timeout_can_retry_and_succeed(monkeypatch, capsys):
 
 
 def test_invalid_utf8_keeps_its_error_type_and_names_the_url(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", lambda _url: io.BytesIO(b'\xff'))
     url = "https://example.invalid/invalid-body"
     with pytest.raises(UnicodeDecodeError) as caught:
@@ -397,7 +407,6 @@ def test_invalid_utf8_keeps_its_error_type_and_names_the_url(monkeypatch):
 
 
 def test_error_annotations_keep_errno_and_filename(monkeypatch):
-    _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(FileNotFoundError(2, "missing", "/missing")))
     url = "https://example.invalid/filesystem"
     with pytest.raises(FileNotFoundError) as caught:
@@ -407,7 +416,6 @@ def test_error_annotations_keep_errno_and_filename(monkeypatch):
 
 
 def test_url_error_keeps_the_underlying_reason_readable(monkeypatch, capsys):
-    _limits(monkeypatch, deadline=1.0)
     monkeypatch.setattr(pricelog, "_open", _raising(urllib.error.URLError(OSError(5, "unavailable"))))
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/reason"

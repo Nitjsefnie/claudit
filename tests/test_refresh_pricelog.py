@@ -6,7 +6,6 @@ import io
 import json
 import sys
 import threading
-import time
 import urllib.error
 from datetime import datetime, timezone
 
@@ -449,25 +448,26 @@ def _fetch_with(monkeypatch, outcomes: list, sleeps: list) -> object:
 
 
 def test_a_blocked_open_is_bounded_on_every_attempt(monkeypatch):
-    monkeypatch.setattr(pricelog.refresh_fetch_deadline, "FETCH_ATTEMPT_S", 0.05)
-    monkeypatch.setattr(pricelog.refresh_fetch_deadline, "FETCH_DEADLINE_S", 10.0)
+    guard, now = pricelog.refresh_fetch_deadline, [100.0]
+    monkeypatch.setattr(guard, "_now", lambda: now[0])
+    monkeypatch.setattr(guard, "FETCH_NOTICE_S", 0.01)  # the real pause between two looks at the clock
     release = threading.Event()
-    opened = []
+    opened, ended = [], []
 
     def slow_open(url):
         opened.append(url)
-        release.wait(5.0)
+        now[0] += guard.FETCH_ATTEMPT_S
+        release.wait(60)
+        ended.append(url)
         return io.BytesIO(b'{}')
 
     monkeypatch.setattr(pricelog, "_open", slow_open)
     monkeypatch.setattr(pricelog, "_sleep", lambda _seconds: None)
     url = "https://example.invalid/blocked-open"
-    started = time.monotonic()
     try:
         with pytest.raises(TimeoutError, match=url):
             pricelog._fetch_json(url)  # pylint: disable=protected-access
-        assert len(opened) == 3
-        assert time.monotonic() - started < 3.0
+        assert len(opened) == 3 and not ended
     finally:
         release.set()
 
