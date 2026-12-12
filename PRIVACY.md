@@ -44,7 +44,7 @@ it.
 | R2 bucket objects | The transcripts themselves — the only store holding full message text | Operator deletes the objects (no delete API in the app) |
 | `projects`, `files`, `records`, `tool_uses` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses` | Ingest orphan sweep, after the objects are gone |
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
-| Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`files`/`tool_uses` at every ingest | Automatic: rebuilt from what remains after the sweep |
+| Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
 | `ingest_runs`, `ingest_derived_state` (app DB) | Run metadata — trigger, counts, a count-only error summary. No transcript content | Nothing to erase |
 | `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 3 below) |
 | `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 6 below) |
@@ -57,11 +57,16 @@ few deliberate fragments. `tool_uses.error_text` (the leading 200
 characters of a failed tool result), `tool_uses.read_targets` /
 `write_targets` (file paths a call named) and `tool_uses.dispatch_name`
 (the name a dispatch gave its agent) cascade away with their `files`
-row; `projects.project_id` / `display_name` (the directory-path slug
-and, for a lane project, the path itself as the display name) go when
-the emptied project row is dropped; and `lane_markers.path` (the
-directory path a lane project marker named) goes when the marker object
-leaves the bucket.
+row; `files.start_cwd` (the directory a transcript started in) and
+`files.instruction_paths` (the instruction files it loaded) are columns
+of that row and go with it; `context_impact_rollup.path_key` (the paths
+of files read or loaded, relative to the start directory where they lie
+under it) is rebuilt from the remaining rows at the next ingest;
+`projects.project_id` / `display_name` (the directory-path slug and, for
+a lane project, the path itself as the display name) go when the emptied
+project row is dropped; and `lane_markers.path` (the directory path a
+lane project marker named) goes when the marker object leaves the
+bucket.
 
 ## Collection switch inventory
 
@@ -93,7 +98,7 @@ transition as complete.
 | `CLAUDIT_COLLECT_TURN_CONTEXT` | `records.turn_flags`, `records.turn_tool_results`, `records.cli_version` | None |
 | `CLAUDIT_COLLECT_REQUEST_METADATA` | `records.stop_reason`, `records.effort` | None |
 | `CLAUDIT_COLLECT_CACHE_WRITE_TOKENS` | `records.cache_write_tokens` | None |
-| `CLAUDIT_COLLECT_CONTEXT_INTAKE` | `tool_uses.result_chars`, `tool_uses.read_kind`, `tool_uses.read_targets`, `tool_uses.write_targets`, `tool_uses.is_reread` | None |
+| `CLAUDIT_COLLECT_CONTEXT_INTAKE` | `tool_uses.result_chars`, `tool_uses.read_kind`, `tool_uses.read_targets`, `tool_uses.write_targets`, `tool_uses.is_reread`, `files.start_cwd`, `files.instruction_lines`, `files.instruction_until`, `files.instruction_paths`, `files.instruction_chars` | `context_impact_rollup` |
 | `CLAUDIT_COLLECT_ERROR_TEXT` | `tool_uses.error_text` | None |
 | `CLAUDIT_COLLECT_FILE_EXTRAS` | `files.models`, `files.prompt_count`, `files.turn_count` | None |
 | `CLAUDIT_COLLECT_TOOL_ERROR_KINDS` | `tool_uses.error_kind` | `tool_error_rollup` |
@@ -331,10 +336,13 @@ people wrote: their name or address in message text (which lives only
 in the bucket objects), in `tool_uses.error_text` (the leading 200
 characters of a failed tool result), in `tool_uses.read_targets` /
 `write_targets` (the file paths a call named), in `tool_uses.dispatch_name`
-(the name a dispatch gave its agent), or in `files.teammate_name` (a
-named teammate's marking). None of it is keyed by a user id, and the
-per-person steps above — keyed by project slug or user id — never
-reach it. Find it by content:
+(the name a dispatch gave its agent), in `files.teammate_name` (a named
+teammate's marking), in `files.start_cwd` and `files.instruction_paths`
+(the directory a transcript started in and the instruction files it
+loaded), or in `context_impact_rollup.path_key` (the files a project read
+or loaded on a day). None of it is keyed by a user id, and the per-person
+steps above — keyed by project slug or user id — never reach it. Find it
+by content:
 
 ```sql
 -- Mentions in the database fragments. The needle is whatever
@@ -356,6 +364,19 @@ FROM tool_uses WHERE dispatch_name LIKE '%third.person%';
 
 SELECT file_key, session_id, teammate_name
 FROM files WHERE teammate_name LIKE '%third.person%';
+
+SELECT file_key, session_id, start_cwd, instruction_paths
+FROM files
+WHERE start_cwd LIKE '%third.person%'
+   OR EXISTS (SELECT 1 FROM unnest(instruction_paths) AS i(p)
+              WHERE p LIKE '%third.person%');
+
+-- A rollup row names its project and day, not a transcript: the
+-- transcripts behind it are among the read_targets and
+-- instruction_paths hits above.
+SELECT p.project_id, c.day, c.path_key
+FROM context_impact_rollup AS c JOIN projects AS p USING (proj_id)
+WHERE c.path_key LIKE '%third.person%';
 ```
 
 The message text itself is only in the objects, so an exhaustive

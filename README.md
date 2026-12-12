@@ -281,7 +281,7 @@ events continue to be collected and stored.
 | `CLAUDIT_COLLECT_TURN_CONTEXT` | Turn flags, turn tool-result summaries, and CLI version |
 | `CLAUDIT_COLLECT_REQUEST_METADATA` | Reply stop reason and effort |
 | `CLAUDIT_COLLECT_CACHE_WRITE_TOKENS` | Cache-write token count |
-| `CLAUDIT_COLLECT_CONTEXT_INTAKE` | Tool-result size, read/write targets and read-kind metadata |
+| `CLAUDIT_COLLECT_CONTEXT_INTAKE` | Tool-result size, read/write targets and read-kind metadata; each transcript's start directory and the paths and sizes of its instruction files; the per-file context rollup |
 | `CLAUDIT_COLLECT_ERROR_TEXT` | Failed tool-result text |
 | `CLAUDIT_COLLECT_FILE_EXTRAS` | File model list and prompt/turn counts |
 | `CLAUDIT_COLLECT_TOOL_ERROR_KINDS` | Tool error classification and its optional rollup |

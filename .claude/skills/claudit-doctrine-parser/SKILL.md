@@ -119,11 +119,10 @@ One. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
 loop count once. Write targets are unchanged: a path built from the loop
 variable is a runtime path and yields nothing.
 
-## Context intake is stored per call (SV-CONTEXT-INTAKE)
+## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
 With default-ON context-intake collection, five `tool_uses` columns record
-what a call put into the context window
-and whether it was already there:
+what a call put into the context window and whether it was already there:
 
 - `result_chars` — tool_result size, images included (base64 is the
   largest payload a result carries); recorded for errored calls too.
@@ -132,12 +131,30 @@ and whether it was already there:
 - `read_kind` — `whole` | `slice`. Load-bearing: `grep -n x big.py` and
   `cat big.py` name one file but only the second loads it; scoring them
   alike ranks grep-then-narrow as more wasteful than a blind `cat`.
-- `is_reread` — set by `parse._resolve_rereads`; NULL unless a settled
+- `is_reread` — set by `rereads.resolve_rereads`; NULL unless a settled
   whole-file read.
 
-`CLAUDIT_COLLECT_CONTEXT_INTAKE` OFF skips target scans, result sizing and
-reread resolution and stores all five columns as NULL. Line churn and the
-full failed-result text needed for heredoc survival are retained.
+Five `files` columns record where a Claude transcript started and the
+instruction files its `instructions` attachments loaded
+(`backend/instruction_files.py`). Only a file's path and length are stored,
+never its content:
+
+- `start_cwd` — the `cwd` of the first line that carries one.
+- `instruction_lines`, `instruction_until`, `instruction_paths`,
+  `instruction_chars` — parallel arrays, one entry per attachment and listed
+  file: the attachment's line, the line of the attachment that ended the
+  entry (NULL while the file is still loaded at end of file), the path and
+  the content's length in characters. A later attachment ends the entry if
+  it lists the same path, or if it omits the path without being marked
+  `changed: true` (such an attachment lists only what changed).
+
+The arrays are NULL in a transcript without such an attachment, and lane
+formats store NULL in all five columns.
+
+`CLAUDIT_COLLECT_CONTEXT_INTAKE` OFF skips target scans, result sizing,
+reread resolution and the `files` scans, stores all ten columns as NULL and
+empties `context_impact_rollup`. Line churn and the full failed-result text
+needed for heredoc survival are retained.
 
 Targets come from tool arguments for `Read`/`Edit`/`Write` and from
 Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
@@ -152,10 +169,38 @@ before the scan.
 write to the same path, errored reads, and partial overlap (`cat a b`
 after only `a`). Scope is one jsonl, where a session's context restarts.
 
-These are psql-only, like `error_text`: no endpoint, panel or rollup
-(`read_targets` is unbounded). **Do not add a panel** — the raw total
-sits in a few image-heavy sessions, so a chart would show an outlier as
-a trend. Query it:
+`context_impact_rollup` (SV-ROLLUP) sums what each file cost the context,
+and `/api/context-impact` and its panel, Context Impact by File, serve it.
+Its terms:
+
+- **Request**: a canonical `records` row. Its **input** is
+  `fresh_tokens + cache_creation_tokens + cache_read_tokens`. One without a
+  `ts` belongs to no day and is not counted, but its input still takes part
+  in finding compactions.
+- **Compaction**: a request whose input is under half that of the previous
+  request in the same transcript.
+- **Read**: a canonical call with a `ts`, a non-empty `read_targets` and
+  `result_chars > 0` that did not fail, slices included. Its characters are
+  split evenly across all its targets. Its **carried count** is the number of
+  requests after its line and before the next compaction, in the same
+  transcript.
+- **Instruction coverage**: an entry of the `files` arrays costs its length
+  once per request from its attachment's line until the entry ends.
+- **Path key** (`target_paths.relative_key`): the path below `start_cwd`, so
+  one file read through several worktrees of a project is one row, and `.`
+  for that directory itself; any other path as recorded, except that a
+  Windows path is normalised (`target_paths.target_key`).
+
+A read counts on its own day, an instruction file on each request's day. The
+rollup stores characters times requests; the endpoint divides them by its
+`CHARS_PER_TOKEN` (3.5) into token-requests.
+
+The per-call columns themselves are for psql, like `error_text`. **Do not
+chart them raw**: their total sits in a few image-heavy sessions, because a
+result counts an image's base64, and `read_targets` is unbounded. The rollup
+answers both: it leaves out targets with an image or PDF extension, and its
+grain (day, project, path key) bounds the rows to the distinct paths read or
+loaded per project-day. Query the raw columns:
 
     SELECT sum(result_chars) FROM tool_uses WHERE is_reread;
 

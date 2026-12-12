@@ -468,10 +468,10 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
 --
 -- `read_targets` / `write_targets` are ARRAYS because one call can name
 -- several files (`cat a b`, `diff a b`), and `read_kind` is 'whole' or
--- 'slice'. That split is load-bearing, not decorative: `grep -n x big.py`
--- and `cat big.py` both name one file and only the second put it in
--- context, so scoring them alike ranks grep-then-narrow as more wasteful
--- than one indiscriminate cat.
+-- 'slice'. That split is load-bearing: `grep -n x big.py` and
+-- `cat big.py` both name one file and only the second put it in context,
+-- so scoring them alike ranks grep-then-narrow as more wasteful than one
+-- indiscriminate cat.
 --
 -- `is_reread` is resolved at PARSE time (rereads.resolve_rereads), not
 -- derivable at read time without an ordered self-join per file, and NULL
@@ -480,9 +480,9 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
 -- (backend/bash_reads.py) — under bypass permissions Bash is ~79% of the
 -- read surface, so an argument-only reader would see almost none of it.
 --
--- Deliberately NOT rolled up: read_targets is unbounded cardinality,
--- the same reason error_text stays out of tool_error_rollup. These are
--- for querying raw.
+-- context_impact_rollup sums reads per project-day and file: that grain
+-- bounds read_targets. Images stay out: base64 length is not tokens.
+-- The raw columns are for psql.
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS result_chars BIGINT;
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS read_kind TEXT;
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS read_targets TEXT[];

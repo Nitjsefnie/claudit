@@ -139,9 +139,12 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
 - `files(file_key PK, project_id, session_id, is_main, r2_etag,
   r2_size_bytes, r2_last_modified, parsed_at, parser_version,
   ctx_ts TIMESTAMPTZ[], ctx_line INTEGER[], ctx_input INTEGER[],
-  ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], turn_count)` — one row per
-  ingested JSONL; the four context arrays have equal cardinality, with
-  turn index and input delta derived by readers.
+  ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], turn_count, start_cwd,
+  instruction_lines INTEGER[], instruction_until INTEGER[],
+  instruction_paths TEXT[], instruction_chars INTEGER[])` — one row per
+  ingested JSONL. The four context arrays have equal cardinality, with
+  turn index and input delta derived by readers; the four instruction
+  arrays have equal cardinality too (SV-CONTEXT-INTAKE).
 - `records(file_key, line_num, uuid, request_id, ts, model,
   fresh_tokens, cache_creation_tokens, cache_read_tokens,
   output_tokens, eph5_tokens, eph1h_tokens, cost_usd, request_fee_usd,
@@ -301,13 +304,13 @@ long_context_read_mult)`, rebuilt by
 `recompute_canonical()` (it reads `is_canonical`).
 
 A run's derived scope is the dirty file keys, affected record UUIDs and
-tool-use ids, and the union of dirty `(project_id, hour)` keys from
-`records` and `tool_uses`. Ingest captures old contributions before
-reparse or orphan deletion, and current ones after persistence and
-identity moves. Scope stores every hour as a UTC-aware instant, so
-distinct fall-back folds survive; full-rebuild grouping uses
-`date_trunc` in the DB session timezone. The seven hour-keyed rollups
-delete by exact `(project_id, hour)` instant equality; the scoped
+tool-use ids, the files whose records' canonical flag flipped, and the
+union of dirty `(project_id, hour)` keys from `records` and `tool_uses`.
+Ingest captures old contributions before reparse or orphan deletion, and
+current ones after persistence and identity moves. Scope stores every hour
+as a UTC-aware instant, so distinct fall-back folds survive; full-rebuild
+grouping uses `date_trunc` in the DB session timezone. The seven hour-keyed
+rollups delete by exact `(project_id, hour)` instant equality; the scoped
 source query joins merged, disjoint, widened UTC intervals and requires
 each candidate's own `(project_id, date_trunc('hour', ts))` to match a
 dirty instant exactly (intervals cannot multiply a row).
@@ -332,6 +335,18 @@ The reader resolves public file keys through `files` (NULL if missing).
 Teammate resolution runs its full query every time;
 changed files add their record hours to the scope because
 `agent_rollup` reads `files.agent_type`.
+
+`context_impact_rollup` is the one day-keyed rollup, grain
+`(day, project_id, path_key)`, bounded by the distinct paths a project-day
+read or loaded (terms: SV-CONTEXT-INTAKE). `day` is the date in the DB
+session timezone. An incremental run replaces whole project-days: those of
+the dirty hours, and every day with a tool call in a file whose records'
+canonical flag flipped. A read is charged to its own day for the requests
+that follow it, so a flipped request changes the rows of earlier days, even
+in a transcript the run did not reparse. Each replaced day is recomputed
+from every file of the project with a record or tool call on it, over that
+file's whole request sequence. Rows hold the path keys themselves, with no
+dimension table, so replacing the rows removes a key no remaining file names.
 
 `ingest_derived_state` stores the fingerprint of the last completed
 derived semantics and the last full-rebuild time. The fingerprint covers
