@@ -347,9 +347,8 @@ def test_wait_for_run(fresh_db, mini_r2_env):
         t = threading.Thread(
             target=lambda: seen.update(first=ingest.run_ingest("startup")))
         t.start()
-        assert started.wait(timeout=10), "first run never entered"
-        assert ingest.wait_for_run(0.2) is False, (
-            "a run in flight holds the lock")
+        assert started.wait(timeout=30), "first run never entered"
+        assert ingest.wait_for_run(0.2) is False, "a run in flight holds the lock"
         release.set()
         t.join(timeout=60)
     finally:

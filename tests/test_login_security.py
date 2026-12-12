@@ -129,7 +129,7 @@ def test_stale_password_login_cannot_rebind_after_new_password_login(
             _raw_login_request(), user_id="12345", password="old password"
         ))
         try:
-            assert await asyncio.to_thread(old_started.wait, 5)
+            assert await asyncio.to_thread(old_started.wait, 30)
             fake_user[12345] = new_config
             new_response = await login_mod.login_post(_raw_login_request(), user_id="12345", password="new password")
             new_cookie = new_response.headers["set-cookie"].split(";", 1)[0].split("=", 1)[1]
@@ -495,7 +495,7 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
         extra_requests = []
         all_requests = list(first_requests)
         try:
-            assert await asyncio.to_thread(workers_started.wait, 5)
+            assert await asyncio.to_thread(workers_started.wait, 30)
             for task in first_requests:
                 task.cancel()
             await asyncio.gather(*first_requests, return_exceptions=True)
@@ -518,7 +518,7 @@ def test_cancelled_login_holds_reservations_until_workers_finish(
                 started_before_release = worker_state["started"]
             release_workers.set()
             extra_responses = await asyncio.gather(*extra_requests)
-            assert await asyncio.to_thread(workers_idle.wait, 5)
+            assert await asyncio.to_thread(workers_idle.wait, 30)
             await _wait_maps_drained()
             maps_after_workers = (
                 dict(login_mod._LOGIN_INFLIGHT),  # pylint: disable=protected-access

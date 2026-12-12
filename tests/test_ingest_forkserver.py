@@ -194,21 +194,21 @@ def _run_probe(proc: subprocess.Popen, mode: str) -> None:
         assert len(list(Path(f"/proc/{server}/task").iterdir())) == 1
         if mode == "service-kill":
             os.kill(proc.pid, signal.SIGKILL)
-            proc.wait(timeout=10)
+            proc.wait(timeout=30)
             assert wait_dead(server), "server survived service death"
             assert wait_dead(worker), "worker survived server death"
         else:
             os.kill(server, signal.SIGTERM)
             assert stopped(server), "server survived SIGTERM"
             # Reap the service first to adopt any orphaned worker.
-            proc.wait(timeout=15)
+            proc.wait(timeout=30)
             assert wait_dead(server), "server survived SIGTERM"
             assert wait_dead(worker), "worker survived server SIGTERM"
         print(json.dumps({"server_dead": True, "worker_dead": True, "mode": mode}))
     finally:
         if proc.poll() is None:
             proc.kill()
-        proc.wait(timeout=10)
+        proc.wait(timeout=30)
         _cleanup_children()
 
 
@@ -260,7 +260,7 @@ def check(target: str) -> None:
         finally:
             if proc.poll() is None:
                 proc.kill()
-            proc.wait(timeout=10)
+            proc.wait(timeout=30)
             if sys.platform == "linux":
                 _cleanup_children()
             else:

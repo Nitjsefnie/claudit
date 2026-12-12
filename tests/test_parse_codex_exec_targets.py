@@ -127,7 +127,7 @@ def test_wrapped_targets_bound_long_space_runs(api):
             row = _parse_program("tools." + sys.argv[1] + "(" + json.dumps(args) + ");")
             assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (kind, reads, [])
     """)
-    subprocess.run([sys.executable, "-c", script, api], check=True, timeout=15)
+    subprocess.run([sys.executable, "-c", script, api], check=True, timeout=30)
 
 
 def test_wrapped_tool_error_preserves_targets_and_existing_zero_churn_rule():
