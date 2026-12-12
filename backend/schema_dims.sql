@@ -1,28 +1,19 @@
--- File and dimension surrogate ids (issue #959): the compaction DDL.
+-- File and dimension surrogate ids: the canonical shape of the facts, the
+-- dimension lookups and the rollups.
 --
 -- Applied near the end of schema's one stamped transaction
--- (backend/schema_files.py), followed by schema_types.sql and
--- schema_records_price.sql: every earlier file's ALTERs land on the OLD
--- text shape, in the same transaction (SV-SCHEMA-AUTOAPPLY). Mechanism
--- (R1): drop-and-recreate for the derived/fact tables (`records`,
--- `tool_uses`, every rollup) — schema_widths.sql, the file immediately
--- before this one, drops whichever of them does not carry the canonical
--- signature, so a fresh database, a pre-#959 deploy and a database
--- stamped by this branch at the earlier widths all reach THIS file in
--- the same shape: absent, or canonical. This file declares the
--- canonical shape and never drops; `projects`/`files`/`sessions` and
--- the dimension lookups migrate in place (PK swap and width narrowing).
--- PARSER_VERSION's bump forces the full reparse that refills the
--- dropped facts.
+-- (backend/schema_files.py), after every earlier file's ALTERs have landed
+-- on the OLD text shape (SV-SCHEMA-AUTOAPPLY). schema_widths.sql, the file
+-- immediately before this one, drops each of `records`, `tool_uses` and the
+-- rollups that does not carry the canonical signature, so this file finds
+-- them absent or canonical and never drops; `projects`/`files`/`sessions`
+-- and the dimension lookups migrate in place.
 --
--- Storage widths (task 7, PM mandate): dimension ids and every FK
--- column referencing one are SMALLINT — BIGINT was WIDER than the text
--- it replaced for these low-cardinality vocabularies; the identity
--- surrogates file_id/proj_id/ses_id are INTEGER (2.1B ceiling); and
--- records/tool_uses DECLARE widest-first (8-byte, then 4-byte, then
--- 2-byte, then variable; booleans trail because they need no alignment
--- and nothing follows them), so alignment padding cannot eat the
--- saving.
+-- Storage widths: dimension ids and every FK column referencing one are
+-- SMALLINT, the identity surrogates file_id/proj_id/ses_id are INTEGER
+-- (2.1B ceiling), and records/tool_uses DECLARE widest-first (8-byte, then
+-- 4-byte, then 2-byte, then variable, booleans last), so alignment padding
+-- cannot eat the saving.
 --
 -- `files.file_key` stays the stored identity (SV-FILES-RECORDS): UNIQUE
 -- TEXT, children referencing it by integer `file_id`. The canonical
@@ -34,15 +25,6 @@
 -- their schema.sql statements are gone: this file rebuilds the tables
 -- they sat on, so leaving them out is what keeps them gone.
 
--- ---------------------------------------------------------------------------
--- 1. (moved) The guarded drop of a non-canonical fact/rollup table lives
---    in schema_widths.sql, which runs immediately before this file: a
---    drop must precede the CREATE it unblocks, and keeping both in one
---    file keeps the signature it compares beside the declaration it
---    compares against.
--- ---------------------------------------------------------------------------
-
--- 2. (moved) Rollup drops ride the same width guard.
 -- file_key stays the UNIQUE stored identity (SV-FILES-RECORDS). Safe now:
 -- both fact tables holding the old FK on files(file_key) are gone above.
 -- The drop keys on the pkey's DEFINITION, not its name — after this block
@@ -438,6 +420,24 @@ CREATE TABLE IF NOT EXISTS agent_rollup (
 CREATE INDEX IF NOT EXISTS agent_rollup_hour_idx ON agent_rollup (hour);
 CREATE INDEX IF NOT EXISTS agent_rollup_project_idx
   ON agent_rollup (proj_id, hour);
+
+-- One row per file a project-day read or loaded, in characters times requests.
+-- No key or index on path_key: a path over a btree tuple would fail the rebuild.
+CREATE TABLE IF NOT EXISTS context_impact_rollup (
+  day                       DATE    NOT NULL,
+  proj_id                   INTEGER NOT NULL REFERENCES projects(proj_id)
+                                      ON DELETE CASCADE,
+  path_key                  TEXT    NOT NULL,
+  read_calls                BIGINT  NOT NULL DEFAULT 0,
+  read_chars                NUMERIC(20,4) NOT NULL DEFAULT 0,
+  read_char_requests        NUMERIC(24,4) NOT NULL DEFAULT 0,
+  instruction_requests      BIGINT  NOT NULL DEFAULT 0,
+  instruction_char_requests BIGINT  NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS context_impact_rollup_day_idx
+  ON context_impact_rollup (day);
+CREATE INDEX IF NOT EXISTS context_impact_rollup_project_idx
+  ON context_impact_rollup (proj_id, day);
 
 -- proj_id 0 is the all-projects row (project_id '' reserved, step 4).
 CREATE TABLE IF NOT EXISTS latency_rollup (

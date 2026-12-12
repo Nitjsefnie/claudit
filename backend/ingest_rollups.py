@@ -7,9 +7,12 @@ __all__ = (
     "rebuild_dispatch_rollup", "rebuild_dispatch_brief_rollup",
     "rebuild_ctx_cost_rollup", "rebuild_agent_rollup",
     "rebuild_latency_rollup", "rebuild_response_size_rollup",
-    "rebuild_web_metrics_rollup",
+    "rebuild_context_impact_rollup", "rebuild_web_metrics_rollup",
 )
 
+from backend.ingest_rollup_context import (  # noqa: F401
+    rebuild_context_impact_rollup,
+)
 from backend.ingest_rollup_hourly import (  # noqa: F401
     rebuild_agent_rollup, rebuild_ctx_cost_rollup,
     rebuild_dispatch_brief_rollup, rebuild_dispatch_rollup,
