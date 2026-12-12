@@ -108,6 +108,7 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
   // Fetch traces separately so one panel does not inflate /api/dashboard.
   // null means in flight; [] after failure selects the fallback paths.
   const [traces, setTraces] = React.useState(null);
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -118,15 +119,13 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
 
   React.useEffect(() => {
     const q = project ? `&project=${encodeURIComponent(project)}` : '';
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/context-growth/traces?range=${range || 'all'}${q}`,
-          { credentials: 'same-origin' })
-      .then(r => r.json())
-      // Defer the per-model transform out of the commit that lands the
-      // fetch: building the groups for every trace blocked
-      // the frame the response arrived on. window.deferred runs the
-      // callback on an idle callback (or the next macrotask).
-      .then(b => window.deferred.run(b.traces || [], setTraces))
-      .catch(() => setTraces([])));
+    // Defer the per-model transform out of the commit that lands the fetch:
+    // building the groups for every trace blocked the frame it arrived on.
+    // A failure clears to [] (the fallback paths).
+    const deferred = url => window.dashboardFetch.getJson(url)
+      .then(b => new Promise(resolve => window.deferred.run(b.traces || [], resolve)));
+    return window.dashboardFetch.loadPanel(shown, `/api/context-growth/traces?range=${range || 'all'}${q}`,
+      t => setTraces(Array.isArray(t) ? t : []), deferred);
   }, [project, range, nonce]);
 
   // Prefer real per-session ctx traces from the backend when present;
@@ -384,6 +383,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
   const [data, setData] = React.useState([]);
   const [bucketMs, setBucketMs] = React.useState(86_400_000);
   const [activeModel, setActiveModel] = React.useState('');
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -395,13 +395,10 @@ function ToolUsagePanel({ models, project, range, nonce }) {
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/tool-usage?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => {
-        setData(b.buckets || []);
-        if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
-      })
-      .catch(err => console.error('tool-usage fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/tool-usage?range=${range || 'all'}${q}`, b => {
+      setData(b.buckets || []);
+      if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
+    });
   }, [project, range, activeModel, nonce]);
 
   const modelOpts = React.useMemo(() => {
@@ -863,6 +860,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
   const [data, setData] = React.useState([]);
   const [meta, setMeta] = React.useState({ bucket_width: 50000, bucket_max: 1000000, total_cost_usd: 0, total_tokens: 0 });
   const [activeModel, setActiveModel] = React.useState('');
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -874,17 +872,15 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
-    return window.dashboardFetch.whenSettled(() => window.costByContext.fetch(`/api/cost-by-context?range=${range || 'all'}${q}`)
-      .then(b => {
-        setData(b.buckets || []);
-        setMeta({
-          bucket_width: b.bucket_width || 50000,
-          bucket_max: b.bucket_max || 1000000,
-          total_cost_usd: b.total_cost_usd || 0,
-          total_tokens: b.total_tokens || 0,
-        });
-      })
-      .catch(err => console.error('cost-by-context fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/cost-by-context?range=${range || 'all'}${q}`, b => {
+      setData(b.buckets || []);
+      setMeta({
+        bucket_width: b.bucket_width || 50000,
+        bucket_max: b.bucket_max || 1000000,
+        total_cost_usd: b.total_cost_usd || 0,
+        total_tokens: b.total_tokens || 0,
+      });
+    }, window.costByContext.fetch);
   }, [project, range, activeModel, nonce]);
 
   const modelOpts = React.useMemo(() => {

@@ -12,6 +12,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
   const [outliers, setOutliers] = React.useState([]);
   const [bucketMs, setBucketMs] = React.useState(86_400_000);
   const [activeModel, setActiveModel] = React.useState('');
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -23,14 +24,11 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/reply-latency?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => {
-        setBands(b.bands || []);
-        setOutliers(b.outliers || []);
-        if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
-      })
-      .catch(err => console.error('reply-latency fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/reply-latency?range=${range || 'all'}${q}`, b => {
+      setBands(b.bands || []);
+      setOutliers(b.outliers || []);
+      if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
+    });
   }, [project, range, activeModel, nonce]);
 
   const series = React.useMemo(() => {

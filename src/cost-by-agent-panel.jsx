@@ -24,18 +24,16 @@ function CostByAgentPanel({ models, project, range, nonce }) {
   const [totalTokens, setTotalTokens] = React.useState(0);
   const [activeModel, setActiveModel] = React.useState('');
   const [expanded, setExpanded] = React.useState(false);
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '')
             + (activeModel ? `&model=${encodeURIComponent(activeModel)}` : '');
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/cost-by-agent?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => {
-        setRows(b.agents || []);
-        setTotal(b.total_cost_usd || 0);
-        setTotalTokens(b.total_tokens || 0);
-      })
-      .catch(err => console.error('cost-by-agent fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/cost-by-agent?range=${range || 'all'}${q}`, b => {
+      setRows(b.agents || []);
+      setTotal(b.total_cost_usd || 0);
+      setTotalTokens(b.total_tokens || 0);
+    });
   }, [project, range, activeModel, nonce]);
 
   const modelOpts = React.useMemo(() => {

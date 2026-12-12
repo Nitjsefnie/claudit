@@ -10,22 +10,21 @@ const IMPACT_MAX_H = 50 + IMPACT_VISIBLE * 36 + 26;
 function ContextImpactPanel({ project, range, nonce }) {
   const [body, setBody] = React.useState(null);
   const [expanded, setExpanded] = React.useState(false);
+  const shown = React.useRef(null);
 
   React.useEffect(() => {
     const q = project ? `&project=${encodeURIComponent(project)}` : '';
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/context-impact?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
-      .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
-      .then(setBody)
-      .catch(err => { setBody(null); console.error('context-impact fetch failed', err); }));
+    // A cleared answer is {}: it stays null, since the empty state claims a range with no reads.
+    return window.dashboardFetch.loadPanel(shown, `/api/context-impact?range=${range || 'all'}${q}`, b => setBody(b.rows ? b : null));
   }, [project, range, nonce]);
 
   const files = (body && body.rows) || [];
-  const shown = files.slice(0, expanded ? files.length : IMPACT_VISIBLE);
+  const visible = files.slice(0, expanded ? files.length : IMPACT_VISIBLE);
   const tokens = v => window.humanFmt(v);
   const count = v => Math.round(v).toLocaleString('en-US');
   const percent = (part, whole) => `${(part / whole * 100).toFixed(part / whole < 0.1 ? 2 : 1)}%`;
   const withShare = v => tokens(v) + (body.input_tokens > 0 ? ` ${percent(v, body.input_tokens)}` : '');
-  const rows = shown.map(f => ({
+  const rows = visible.map(f => ({
     label: body.project ? f.path : `${f.project_name}: ${f.path}`,
     value: f.total_token_requests,
     clipStart: true,

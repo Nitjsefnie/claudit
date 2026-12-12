@@ -25,11 +25,7 @@ def _node(body: str, gc: bool = False):
     """
     # Over STDIN, not -e: the payload below embeds JSON, and Windows
     # refuses a CreateProcess command line over 32k (WinError 206).
-    proc = run_node(
-        ["node", "--expose-gc"] if gc else ["node"], input=script,
-        capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "--expose-gc"] if gc else ["node"], input=script, capture_output=True, text=True, timeout=60, check=False,)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -76,8 +72,7 @@ def test_loading_and_empty_and_error_summaries_differ():
     assert out["error"]["kind"] == "error"
     assert out["error"]["detail"] == "HTTP 503", "an error must show the status"
     assert len(set(texts.values())) == 3, f"states collide on text: {texts}"
-    assert "loading" not in texts["empty"].lower(), (
-        "a landed-but-empty response still says loading")
+    assert "loading" not in texts["empty"].lower(), "a landed-but-empty response still says loading"
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -103,13 +98,11 @@ def test_data_replaces_every_placeholder():
         loading: F.summary(F.start(), true),
       }));
     """)
-    assert out["ready"] == {"kind": "data", "text": "", "detail": "",
-                            "error": False}
+    assert out["ready"] == {"kind": "data", "text": "", "detail": "", "error": False}
     assert out["stale"]["kind"] == "data", "a refetch failure must not blank the page"
     assert out["stale"]["error"] is True, "but it must still be announced"
     assert out["stale"]["detail"] == "HTTP 500"
-    assert out["loading"] == {"kind": "data", "text": "", "detail": "",
-                              "error": False}
+    assert out["loading"] == {"kind": "data", "text": "", "detail": "", "error": False}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -207,9 +200,7 @@ def test_load_times_the_json_parse_and_hands_it_to_the_caller():
         settle(F.load('/api/dashboard', {}, stub('nope', true), ms => seen.push(ms))),
       ]).then(results => console.log(JSON.stringify({results, seen})));
     """)
-    assert out["results"][:3] == [
-        {"body": {"rows": [1, 2]}}, {"error": "Error: HTTP 503: down"},
-        {"body": {"rows": [1, 2]}}], out
+    assert out["results"][:3] == [{"body": {"rows": [1, 2]}}, {"error": "Error: HTTP 503: down"}, {"body": {"rows": [1, 2]}}], out
     assert out["results"][3]["error"].startswith("SyntaxError: "), out
     assert out["seen"] == [7], out
 
@@ -290,8 +281,7 @@ def test_a_panel_request_waits_for_the_request_that_superseded_the_first():
         later(() => { seen.push('stale settled'); fresh('ok'); report(); });
       });
     """)
-    assert out == ["settle", "rejected", "stale settled", "settle", "landed",
-                   "panel"], out
+    assert out == ["settle", "rejected", "stale settled", "settle", "landed", "panel"], out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -305,8 +295,7 @@ def test_a_panel_request_waits_for_every_request_in_flight():
         later(() => { seen.push('newer settled'); older('http'); report(); });
       });
     """)
-    assert out == ["settle", "landed", "newer settled", "settle", "rejected",
-                   "panel"], out
+    assert out == ["settle", "landed", "newer settled", "settle", "rejected", "panel"], out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -351,3 +340,50 @@ def test_a_waiting_panel_request_also_waits_for_a_dashboard_request_started_late
       }});
     """)
     assert out == ["settle", "rejected", "change in flight", "settle", last, "panel"], out
+
+
+_PANEL = """
+  const F = window.dashboardFetch;
+  const held = {}, log = [], errs = [], shown = {current: null};
+  console.error = msg => errs.push(String(msg));
+  const get = url => new Promise((resolve, reject) => { held[url] = {resolve, reject}; });
+  const apply = b => log.push(b);
+  const tick = () => new Promise(done => setTimeout(done, 0));
+  const draw = url => F.loadPanel(shown, url, apply, get);
+  (async () => {
+    %s
+    await tick();
+    console.log(JSON.stringify({log, errs, shown: shown.current}));
+  })();
+"""
+
+_SUPERSEDED = "const a = draw('/a'); await tick(); a(); draw('/b'); await tick(); held['/b'].resolve('B'); await tick(); "
+_DRAWN = "const a = draw('/a'); await tick(); held['/a'].resolve('A'); await tick(); a(); "
+
+
+@pytest.mark.parametrize("steps,log,errs,shown", [
+    pytest.param(_SUPERSEDED + "held['/a'].resolve('A');",
+                 ["B"], [], "/b", id="older-answer-after-newer"),
+    pytest.param(_SUPERSEDED + "held['/a'].reject(new Error('late'));",
+                 ["B"], [], "/b", id="older-failure-after-newer"),
+    pytest.param(_DRAWN + "draw('/b'); await tick(); held['/b'].reject(new Error('x'));",
+                 ["A", {}], ["/b failed"], None, id="current-fails-over-an-earlier-drawing"),
+    pytest.param(_DRAWN + "draw('/a'); await tick(); held['/a'].reject(new Error('x'));",
+                 ["A"], ["/a failed"], "/a", id="refresh-fails-keeps-the-drawing"),
+])
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_a_panel_shows_only_the_answer_to_its_current_selection(steps, log, errs, shown):
+    assert _node(_PANEL % steps) == {"log": log, "errs": errs, "shown": shown}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_a_non_2xx_answer_with_a_json_body_is_a_failure():
+    out = _node("""
+      const log = [], errs = [], shown = {current: null};
+      console.error = msg => errs.push(msg);
+      global.fetch = () => Promise.resolve({ok: false, status: 500,
+        json: () => Promise.resolve({detail: 'boom', cells: [1]})});
+      window.dashboardFetch.loadPanel(shown, '/a', b => log.push(b));
+      setTimeout(() => console.log(JSON.stringify({log, errs, shown: shown.current})), 10);
+    """)
+    assert out == {"log": [{}], "errs": ["/a failed"], "shown": None}, out

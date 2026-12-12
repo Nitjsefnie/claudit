@@ -177,7 +177,7 @@ def test_dashboard_payload_stays_within_budget(app_with_fresh_data):
     r = app_with_fresh_data.get("/api/dashboard?range=all")
     assert r.status_code == 200
     body = r.content
-    assert b'"turns"' not in body, ("the dashboard payload carries per-file ctx turns again")
+    assert b'"turns"' not in body, "the dashboard payload carries per-file ctx turns again"
     assert len(body) < _PAYLOAD_BUDGET_BYTES, (
         f"dashboard payload is {len(body)} bytes, over the "
         f"{_PAYLOAD_BUDGET_BYTES}-byte budget")
@@ -231,7 +231,7 @@ def test_ctx_at_end_is_the_last_turn_not_the_first(app_with_fresh_data):
     assert entries[sid]["ctx_at_end"] == 333, (
         "ctx_at_end is not the LAST ctx turn's input (333); the jsonb "
         "projection may have become `-> 0`")
-    assert entries[sid]["ctx_at_end"] != 11, ("ctx_at_end reported the FIRST ctx turn's input")
+    assert entries[sid]["ctx_at_end"] != 11, "ctx_at_end reported the FIRST ctx turn's input"
 
 
 def _strip_comments(src: str) -> str:
@@ -251,16 +251,16 @@ def _strip_comments(src: str) -> str:
 def _traces_effect_src() -> str:
     """The Context Growth panel's traces-fetch effect, comment-stripped."""
     src = _strip_comments(_EXTRA_JSX.read_text(encoding="utf-8"))
-    m = re.search(
-        r"fetch\(`/api/context-growth/traces.*?\}, \[project, range, nonce\]\);", src, re.S)
-    assert m, "could not locate the traces-fetch effect in the panel source"
-    return m.group(0)
+    at = src.index("/api/context-growth/traces")
+    start, end = src.rfind("React.useEffect(", 0, at), src.index("[project, range, nonce]);", at)
+    assert 0 <= start < at < end, "could not locate the traces-fetch effect in the panel source"
+    return src[start:end]
 
 
 def test_traces_fetch_routes_setTraces_through_the_deferred_helper():
-    """The Context Growth panel's traces fetch must hand `setTraces` to
-    `window.deferred.run`, not call it in the commit that lands the fetch
-    .
+    """The Context Growth panel's traces fetch must resolve its answer from
+    `window.deferred.run`, and `setTraces` runs only after that, as
+    loadPanel's apply, never in the commit that lands the fetch.
 
     The POSITIVE assertion is the pin: it matches the deferred call in the
     first traces-fetch effect, so it fails when the routing is reverted to
@@ -271,10 +271,11 @@ def test_traces_fetch_routes_setTraces_through_the_deferred_helper():
     """
     effect = _traces_effect_src()
     assert re.search(
-        r"window\.deferred\.run\(\s*b\.traces\s*\|\|\s*\[\]\s*,\s*setTraces\s*\)",
+        r"window\.deferred\.run\(\s*b\.traces\s*\|\|\s*\[\]\s*,\s*resolve\s*\)",
         effect), (
-        "the traces fetch no longer routes setTraces through "
+        "the traces fetch no longer defers its answer through "
         "window.deferred.run (issue #838)")
+    assert re.search(r"loadPanel\(shown,[^;]*,\s*deferred\);", effect), "the deferral is not loadPanel's request, so a superseded one is not inert"
     offenders = [
         handler.strip()
         for handler in re.findall(r"\.then\(([^\n]*)\)", effect)

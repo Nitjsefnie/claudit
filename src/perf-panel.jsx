@@ -58,16 +58,14 @@ const PERF_HEAD = Object.assign({}, PERF_CELL, {
 function WebMetricsPanel({ range, nonce }) {
   const [body, setBody] = useState(null);
   const [tip, setTip] = useState(null);
+  const shown = React.useRef(null);
 
   useEffect(() => {
     // `range` only: /api/web-metrics has no project filter because a beacon
     // carries no project: the client is a page, not a session on a project.
     // A parameter the server drops is worse than no parameter, since the
     // URL claims a narrowing the answer does not have.
-    return window.dashboardFetch.whenSettled(() => fetch(`/api/web-metrics?range=${range || 'all'}`, { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => setBody(b))
-      .catch(err => console.error('web-metrics fetch failed', err)));
+    return window.dashboardFetch.loadPanel(shown, `/api/web-metrics?range=${range || 'all'}`, setBody);
   }, [range, nonce]);
 
   const series = (body && body.series) || [];

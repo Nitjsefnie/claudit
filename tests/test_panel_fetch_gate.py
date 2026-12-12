@@ -36,8 +36,7 @@ UNGATED = {
     ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/"),
 }
 
-GATE = re.compile(r"return\s+window\.dashboardFetch\.whenSettled(\()\s*\(\)\s*=>\s*"
-                  r"(?:window\.costByContext\.)?fetch\(\s*$")
+GATE = re.compile(r"return\s+window\.dashboardFetch\.loadPanel(\()\s*shown\s*,\s*$")
 
 
 def _strip_comments(src: str) -> str:
@@ -62,20 +61,19 @@ def _closing_paren(src: str, start: int) -> int:
     raise AssertionError(f"no closing parenthesis for offset {start}")
 
 
-def _inside_gate(src: str, at: int) -> bool:
-    """The request is the gate's callback, and its whole .then/.catch chain
-    sits inside the gate call, not on the cancel function it returns."""
+def _gate_ok(src: str, at: int) -> bool:
+    """The url is loadPanel's second argument, the whole call is the effect's
+    return, and its `shown` ref is declared in the same component."""
     gate = GATE.search(src[:at])
     if not gate:
         return False
-    end = _closing_paren(src, gate.start(1))
-    return ".catch(" in src[at:end] and src[end + 1:].lstrip().startswith(";")
+    start = src.rfind("\nfunction ", 0, at)
+    declared = "const shown = React.useRef(null);" in src[start:at] or ("const shown = useRef(null);" in src[start:at])
+    return declared and src[_closing_paren(src, gate.start(1)) + 1:].lstrip().startswith(";")
 
 
 def _api_sites() -> dict[tuple[str, str], list[tuple[str, int]]]:
-    files = subprocess.run(
-        ["git", "ls-files", "src/*.js", "src/*.jsx"], cwd=ROOT,
-        capture_output=True, text=True, check=True).stdout.split()
+    files = subprocess.run(["git", "ls-files", "src/*.js", "src/*.jsx"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
     sites: dict[tuple[str, str], list[tuple[str, int]]] = {}
     for rel in files:
         src = _strip_comments((ROOT / rel).read_text(encoding="utf-8"))
@@ -88,10 +86,8 @@ def test_every_api_request_in_the_served_scripts_is_classified():
     assert set(_api_sites()) == GATED | UNGATED
 
 
-def test_every_panel_request_starts_through_the_gate_and_cancels_with_its_effect():
+def test_every_panel_request_goes_through_loadPanel_with_its_own_ref_and_cancels_with_its_effect():
     sites = _api_sites()
     assert all(len(sites[site]) == 1 for site in GATED), sites.keys()
-    ungated = sorted(site for site in GATED if not _inside_gate(*sites[site][0]))
-    assert not ungated, (
-        f"requested beside the dashboard request, without the cancel its "
-        f"effect cleanup needs, or chained outside the gate: {ungated}")
+    bad = sorted(site for site in GATED if not _gate_ok(*sites[site][0]))
+    assert not bad, f"not returned from the effect as loadPanel(shown, url, ...) with its own ref: {bad}"
