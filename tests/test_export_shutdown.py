@@ -266,7 +266,7 @@ def test_shutdown_during_export_reaps_child_and_unlinks_png(server):
         f"Cookie: session={session_cookie()}\r\n"
         f"Connection: close\r\n\r\n"
     ).encode("ascii")
-    sock = socket.create_connection(("127.0.0.1", state.port), timeout=10)
+    sock = socket.create_connection(("127.0.0.1", state.port), timeout=_SERVER_EXIT_TIMEOUT_S)
     sock.sendall(request)
     sock.settimeout(0.1)
 

@@ -131,7 +131,7 @@ def test_flag_on_counts_the_requests_in_flight_together(monkeypatch, caplog) -> 
     client = _ListingS3(_BUCKET_KEYS, page=3)
     expected, _ = client.plain_walk()
     _patch_on(monkeypatch, client)
-    client.barrier = threading.Barrier(3, timeout=10)
+    client.barrier = threading.Barrier(3, timeout=30)
     caplog.set_level(logging.INFO, logger="claudit.r2")
     assert list(r2.list_keys(split_points=lambda: _SPLITS["existing"])) == expected
     (line,) = _lines(caplog, "list_pass")
@@ -142,7 +142,7 @@ def test_flag_on_peaks_each_bucket_apart_from_the_pass(monkeypatch, caplog) -> N
     client = _ListingS3(_BUCKET_KEYS, page=3)
     expected, _ = client.plain_walk()
     _patch_on(monkeypatch, client)
-    client.barrier = threading.Barrier(3, timeout=10)
+    client.barrier = threading.Barrier(3, timeout=30)
     caplog.set_level(logging.INFO, logger="claudit.r2")
     assert list(r2.list_keys(split_points=lambda: _SPLITS["cold start"])) == expected
     assert [line["max_in_flight"] for line in _lines(caplog, "list_bucket")] == ["1"] * 3

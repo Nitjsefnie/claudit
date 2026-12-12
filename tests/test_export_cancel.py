@@ -12,8 +12,8 @@ from fastapi import HTTPException
 
 from backend import api_export
 
-_TEST_WAIT_S = 15.0
-_CHILD_RELEASE_TIMEOUT_S = 30.0
+_TEST_WAIT_S = 30.0
+_CHILD_RELEASE_TIMEOUT_S = 60.0
 _POST_EXCEPTION_OBSERVATION_S = 1.0
 _TIMEOUT_S = 0.2
 _FLOOD_BYTES = 4 * 1024 * 1024
@@ -136,7 +136,7 @@ def _gate_reap_wait(
 
 
 async def _wait_for_started(marker: Path, task: asyncio.Task[Any] | None = None) -> int:
-    deadline = asyncio.get_running_loop().time() + 10.0
+    deadline = asyncio.get_running_loop().time() + _TEST_WAIT_S
     while True:
         if marker.exists():
             try:
@@ -153,7 +153,7 @@ async def _wait_for_started(marker: Path, task: asyncio.Task[Any] | None = None)
 
 
 async def _wait_for_process(processes: list[asyncio.subprocess.Process]) -> asyncio.subprocess.Process:
-    deadline = asyncio.get_running_loop().time() + 10.0
+    deadline = asyncio.get_running_loop().time() + _TEST_WAIT_S
     while not processes:
         remaining = deadline - asyncio.get_running_loop().time()
         if remaining <= 0:

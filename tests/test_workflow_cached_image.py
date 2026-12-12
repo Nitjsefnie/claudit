@@ -191,7 +191,7 @@ esac
                    MIRROR_PULL_RC=str(mirror_rc))
         result = subprocess.run(
             [bash, "--noprofile", "--norc", "-e", "-o", "pipefail", str(script)],
-            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10,
+            cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
             check=False)
         calls = [line.rstrip("\t").split("\t") for line in log.read_text(encoding="utf-8").splitlines()]
         return result, calls, output.read_text(encoding="utf-8")

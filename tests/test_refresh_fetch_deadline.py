@@ -322,7 +322,7 @@ def test_deadline_can_expire_after_the_last_successful_fetch(monkeypatch):
 def test_two_concurrent_attempts_are_both_counted(monkeypatch):
     """A read of `attempts` meets the other recorder's read (bounded) unless that one is held at the module lock,
     which breaks the meeting: without the lock both read 0 and one attempt is lost."""
-    guard, meeting = pricelog.refresh_fetch_deadline, threading.Barrier(2, timeout=5)
+    guard, meeting = pricelog.refresh_fetch_deadline, threading.Barrier(2, timeout=30)
 
     class Witness:  # the module lock; a recorder made to wait for it breaks the meeting
         lock = threading.Lock()

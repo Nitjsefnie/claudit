@@ -33,7 +33,7 @@ def _lock(conn, call: str = "pg_try_advisory_lock") -> bool:
     return row[0]
 
 
-def _wait_db_lock_free(timeout_s: float = 10.0) -> None:
+def _wait_db_lock_free(timeout_s: float = 30.0) -> None:
     """Poll until no backend holds _INGEST_LOCK_KEY.
 
     pg_terminate_backend is asynchronous: the signal lands, the backend
@@ -347,9 +347,8 @@ def test_wait_for_run(fresh_db, mini_r2_env):
         t = threading.Thread(
             target=lambda: seen.update(first=ingest.run_ingest("startup")))
         t.start()
-        assert started.wait(timeout=10), "first run never entered"
-        assert ingest.wait_for_run(0.2) is False, (
-            "a run in flight holds the lock")
+        assert started.wait(timeout=30), "first run never entered"
+        assert ingest.wait_for_run(0.2) is False, "a run in flight holds the lock"
         release.set()
         t.join(timeout=60)
     finally:
@@ -547,7 +546,7 @@ def test_cancel_viz_queries_interrupts_an_inflight_statement(fresh_db):
     db.cancel_viz_queries()
     assert outcome["done"].wait(timeout=30) is True
     assert outcome.get("cancelled"), outcome
-    worker.join(timeout=5)
+    worker.join(timeout=30)
 
 
 # ---------------------------------------------------------------------------

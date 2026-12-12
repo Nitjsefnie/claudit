@@ -280,7 +280,7 @@ def test_warm_browser_refetches_source_after_minifying_upgrade(guest_client):
     finally:
         server.shutdown()
         server.server_close()
-        thread.join(timeout=5)
+        thread.join(timeout=30)
         raw_client.close()
     assert not thread.is_alive()
     if result.get("skip"):

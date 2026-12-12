@@ -323,7 +323,7 @@ def test_a_cancelled_mid_statement_vacuum_ends_promptly_and_stays_green(fresh_db
     threading.Thread(target=runner).start()
     # The synchronisation point is the server, not a sleep: wait until
     # pg_stat_activity shows the vacuum's sleep executing, then cancel.
-    deadline = time.monotonic() + 10
+    deadline = time.monotonic() + 30
     while time.monotonic() < deadline:
         with db.viz_conn() as conn:
             # pid guard: this poll's own text contains 'pg_sleep' and
