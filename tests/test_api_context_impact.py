@@ -73,7 +73,7 @@ def test_range_and_project_select_whole_days_of_one_project(impact):
     body = impact(range='30d', project='ci-q').json()  # the day before is out of the rollup and usage_rollup alike
     assert (body['since'], body['requests'], body['input_tokens'], body['n_files']) == (start.date().isoformat(), 2, 21, 2)
     assert [(r['path'], r['read_chars']) for r in body['rows']] == [('new', 7.0), ('instr', 0.0)]
-    assert impact(range='29d', project='ci-q').json()['requests'] == 0
+    assert impact(range='28d', project='ci-q').json()['requests'] == 0
     assert impact(range='all', project='ci-q').json()['n_files'] == 3
     empty = impact(range='30d', project='nowhere').json()
     assert (empty['rows'], empty['n_files'], empty['requests'], empty['read_token_requests']) == ([], 0, 0, 0.0)

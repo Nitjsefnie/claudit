@@ -24,7 +24,7 @@ const useState = init => {
 const createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9).filter(k => k && k !== true) });
 Object.assign(globalThis, {
   window: globalThis, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), monoAdvancePx: () => 7,
-  fetch: async url => { urls.push(url); return { ok: !!PAYLOAD, status: 500, json: async () => PAYLOAD }; },
+  fetch: async url => { urls.push(url); return { ok: !!PAYLOAD, status: 500, json: async () => PAYLOAD || { detail: 'x' } }; },
   React: { useState, createElement, useRef: () => ({ current: null }), useId: () => 'i', useMemo: f => f(), useLayoutEffect() {}, useEffect: f => effects.push(f) },
 });
 const compile = file => Babel.transform(require('fs').readFileSync(file, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code;

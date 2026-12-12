@@ -68,12 +68,12 @@ def test_each_read_rule(fresh_db, mini_r2_env):
         _req(1, 110, 'u2'), _req(2, 120, 'u3'),
         _req(None, 300, 'u4', undated='/w/undated'), _res(undated=5),
         _req(2, 140, 'u5', late='/w/late'), _res(late=5),
-        _req(2, 150, 'u6', last='/w/last'), _res(last=3)]
+        _req(2, 70, 'u6', last='/w/last'), _res(last=3)]
     _put(mini_r2_env, 'ci-p/s', *rows)
     _put(mini_r2_env, 'ci-q/t', *rows)  # replays every request and read: never canonical
     assert ingest.run_ingest('manual')['error'] is None
     assert _impact() == [
-        # u2 and u3 carry the first reads; u4 has no day; u5 is under half of u4, so it compacts
+        # u2 and u3 carry the first reads; u4 has no day; u5 is under half of u4, so it compacts; u6 at half does not
         ('ci-p', 1, 'a', 1, 3, 6, 0, 0),  # 9 chars over three targets, the picture included
         ('ci-p', 1, 'b', 1, 3, 6, 0, 0),
         ('ci-p', 1, 'part', 1, 4, 8, 0, 0),
