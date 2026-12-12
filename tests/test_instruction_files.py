@@ -71,8 +71,8 @@ def test_content_never_reaches_the_output_and_collection_off_stores_nothing():
     ([{'type': 'user', 'message': {'cwd': '/n'}}, {'cwd': '/b'}], '/b'),
     ([{'cwd': ''}, {'cwd': 7}, {'cwd': '/c'}], '/c'),
     ([b'{"cwd": "/x" garbage', {'cwd': '/d'}], '/d'),
-    ([b'{"cwd": "/e"}\r', {'cwd': '/f'}], '/e'),
     ([{'type': 'user'}, b'{"cwd": "/g"}'], '/g'),
+    ([b'{"type": "user"}\r{"x": 1}\r\n{"cwd": "/h"}\r{"cwd": "/i"}'], '/h'),
     ([{'type': 'user', 'message': {'content': 'no directory'}}], None),
 ])
 def test_start_cwd_is_the_first_top_level_directory(rows, expected):
