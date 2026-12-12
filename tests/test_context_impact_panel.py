@@ -48,7 +48,7 @@ const bars = (draw = () => hbar(find(window.HBar).props)) => {
 };
 load().then(async () => { %s }).then(out => console.log(JSON.stringify(out)));
 """
-_EMPTY = "[text(tree()).includes('no reads or instruction files in this range'), facts(), bars().labels]"
+_EMPTY = "[text(tree()).includes('in this range · only Claude Code transcripts are counted'), facts(), bars().labels]"
 
 
 def _run(payload: object, steps: str, project: str = ""):
