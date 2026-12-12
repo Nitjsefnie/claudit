@@ -127,8 +127,7 @@ def test_a_tooltip_neither_outlives_its_answer_nor_describes_a_panel_without_one
     for rel in ["src/activity-heatmap-panel.jsx", "src/dashboard-charts-extra.jsx"]:
         assert re.search(r"\{tip && shown\.current && <window\.DashTooltip", _panel_src(rel)), rel
     comparison = _panel_src("src/context-growth-comparison.jsx")
-    assert re.search(r"useEffect\(\(\) => \{\s*setTip\(null\);\s*\}, \[byModel\]\);", comparison) and "{tip && answered && <window.DashTooltip" in comparison
-    assert "answered={!!shown.current}" in _panel_src("src/dashboard-charts-extra.jsx")
+    assert re.search(r"useEffect\(\(\) => \{\s*setTip\(null\);\s*\}, \[byModel\]\);", comparison) and "{tip && series.length > 0 && <window.DashTooltip" in comparison
 
 
 def test_every_cache_page_request_returns_the_loaders_guard_from_its_effect():

@@ -11,7 +11,7 @@ const perTurnStats = window.perTurnStats;
 // digits only, so no glyph has a special width.
 var PROBE_CHARS = '0123456789abcdefghij';
 
-function ComparisonRow({ models, byModel, w, h, showSessions, answered }) {
+function ComparisonRow({ models, byModel, w, h, showSessions }) {
   const ref = React.useRef(null);
   const [tip, setTip] = React.useState(null);
   React.useEffect(() => { setTip(null); }, [byModel]);
@@ -328,7 +328,7 @@ function ComparisonRow({ models, byModel, w, h, showSessions, answered }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
-      {tip && answered && <window.DashTooltip tip={tip} />}
+      {tip && series.length > 0 && <window.DashTooltip tip={tip} />}
     </div>
   );
 }

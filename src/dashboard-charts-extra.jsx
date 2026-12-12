@@ -257,7 +257,7 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
 
       {/* Comparison overlay — driven by checked models */}
       <div style={{ order: 2 }}>
-        <window.ComparisonRow models={cmpModels} byModel={byModel} w={cmpW} h={cmpH} answered={!!shown.current}
+        <window.ComparisonRow models={cmpModels} byModel={byModel} w={cmpW} h={cmpH}
           showSessions={showSessions} />
       </div>
 
