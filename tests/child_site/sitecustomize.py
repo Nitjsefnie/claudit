@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 
 _DEPLOYED = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", "..", "src", "pricing.json"))
 
@@ -10,3 +11,5 @@ def _refuse(event, args):
 
 
 sys.addaudithook(_refuse)
+if _delay := os.environ.get("CLAUDIT_TEST_CHILD_DELAY_S"):  # set by scripts/ci/late_starts.py
+    time.sleep(float(_delay))
