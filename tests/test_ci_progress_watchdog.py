@@ -1,84 +1,90 @@
-"""scripts/ci/progress_watchdog.py against real children, each ending on its own within 10 s:
-one that keeps writing is never stopped; one that stops is, even if it ignores SIGTERM."""
+"""scripts/ci/progress_watchdog.py: when it stops a child, on a fake clock, and that a real group
+it stops is gone: a pipe the group holds reaches its end."""
 from __future__ import annotations
 
 import os
 import signal
 import subprocess
 import sys
-import time
-from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from tests.ci_script import CI, load_ci_script
 
-WATCHDOG = Path(__file__).resolve().parents[1] / "scripts" / "ci" / "progress_watchdog.py"
+WATCHDOG = str(CI / "progress_watchdog.py")
+HANG_S = 60  # a hang guard; every real child outlives it
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="process groups are POSIX")
-# argv: the watched directory, a pid file, flags, then the seconds before each write two levels below the directory.
-CHILD = r"""
-import os, signal, subprocess, sys, time
+# Prints once the child and its grandchild, deaf to SIGTERM so only the group's SIGKILL ends it, are both set up.
+GROUP = r"""
+import signal, subprocess, sys, time
 signal.signal(signal.SIGTERM, signal.SIG_IGN) if "ignore" in sys.argv else None
-open(sys.argv[2], "w").write(str(os.getpid()))
-if "group" in sys.argv:  # a grandchild deaf to SIGTERM: only the group's SIGKILL ends it
-    code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(10)"
-    open(sys.argv[2] + ".group", "w").write(str(subprocess.Popen([sys.executable, "-c", code]).pid))
-for at, gap in enumerate(float(arg) for arg in sys.argv[3:] if arg not in ("ignore", "group")):
-    time.sleep(gap)
-    open(os.path.join(sys.argv[1], "archives", "partial", "f"), "w").write("x" * (2 - at % 2))  # grows, then shrinks
-    open(sys.argv[2] + ".at", "w").write(repr(time.monotonic()))
-time.sleep(10)
+code = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); print('ready', flush=True); time.sleep(300)"
+subprocess.Popen([sys.executable, "-c", code])
+time.sleep(300)
 """
 
 
-def _run(tmp_path: Path, stall: str, *child: str, code: str = CHILD) -> tuple[subprocess.CompletedProcess, int, float]:
-    """(run, child pid, seconds from the child's last write to the watchdog's exit)."""
-    watched, pid, last = tmp_path / "watched", tmp_path / "pid", tmp_path / "pid.at"
+def _command(stall: str, code: str, *args: str) -> list[str]:
+    return [WATCHDOG, "--stall", stall, "--sample", "0.1", "--grace", "0.3", *args, "--", sys.executable, "-c", code]
+
+
+def _simulate(monkeypatch, watched, ends: float, deaf: bool = False) -> tuple[int, list[tuple[float, int]]]:
+    """(status, [(clock, signal to the group)]) with a 1.5 s window, 0.25 s samples and a 0.5 s grace, of a child
+    that writes two levels below the directory every 1.25 s up to 5 s and exits 7 at `ends`."""
+    watchdog, now, kills, due = load_ci_script("progress_watchdog"), [0.0], [], [1.25, 2.5, 3.75, 5.0]
     (watched / "archives" / "partial").mkdir(parents=True)
-    proc = subprocess.run([str(WATCHDOG), "--stall", stall, "--sample", "0.1", "--grace", "0.3", "--watch", str(watched),
-                           "--", sys.executable, "-c", code, str(watched), str(pid), *child],
-                          capture_output=True, text=True, check=False, timeout=30)
-    after = time.monotonic() - float(last.read_text(encoding="utf-8")) if last.exists() else 0.0
-    return proc, int(pid.read_text(encoding="utf-8")), after
+
+    class Child:
+        pid = 2**30  # above every platform's limit: a signal that missed the recorder reaches no process
+
+        def __init__(self, _command, start_new_session):
+            assert start_new_session
+
+        def wait(self, timeout):
+            if kills and not (deaf and kills[-1][1] == signal.SIGTERM):
+                return -kills[-1][1]
+            now[0] += timeout
+            if due and due[0] <= now[0]:  # sizes 1, 2, 1, 2: it grows and shrinks
+                (watched / "archives" / "partial" / "f").write_text("x" * (1 + len(due) % 2), encoding="utf-8")
+                due.pop(0)
+            if now[0] >= ends:
+                return 7
+            raise subprocess.TimeoutExpired("child", timeout)
+
+    monkeypatch.setattr(watchdog, "time", SimpleNamespace(monotonic=lambda: now[0]))
+    monkeypatch.setattr(watchdog.subprocess, "Popen", Child)
+    monkeypatch.setattr(watchdog.signal, "signal", lambda *_args: None)
+    monkeypatch.setattr(watchdog.os, "killpg", lambda _pid, sig: kills.append((now[0], sig)))
+    return watchdog.main(["--stall", "1.5", "--sample", "0.25", "--grace", "0.5", "--watch", str(watched), "--", "build"]), kills
 
 
-def _gone(pid: int) -> bool:
-    for _ in range(40):  # a killed orphan lingers until its reaper waits on it
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        time.sleep(0.05)
-    return False
+def test_a_child_that_keeps_writing_is_never_stopped(tmp_path, monkeypatch, capsys):
+    status, kills = _simulate(monkeypatch, tmp_path, ends=6.25)
+    err = capsys.readouterr().err
+    assert (status, err, kills) == (7, "", []), err
 
 
-def test_a_child_that_keeps_writing_is_never_stopped(tmp_path):
-    # Each 0.9 s gap stays under the 1.5 s window by more than a sample, and the four outlast it.
-    proc, _, _ = _run(tmp_path, "1.5", "0.9", "0.9", "0.9", "0.9", code=CHILD.replace("time.sleep(10)", "sys.exit(7)"))
-    assert (proc.returncode, proc.stderr) == (7, ""), proc.stderr  # before the read: a child that never wrote has no file
-    assert (tmp_path / "watched/archives/partial/f").read_text("utf-8") == "x"
+@pytest.mark.parametrize("deaf, killed", [(False, 6.5), (True, 7.0)], ids=["obeys-term", "ignores-term"])
+def test_a_child_that_stops_writing_is_stopped_once_the_window_has_passed(tmp_path, monkeypatch, capsys, deaf, killed):
+    status, kills = _simulate(monkeypatch, tmp_path, ends=20, deaf=deaf)
+    assert (status, kills) == (124, [(6.5, signal.SIGTERM), (killed, signal.SIGKILL)])
+    assert capsys.readouterr().err == f"progress_watchdog.py: build wrote nothing to {tmp_path} for 1.5 s; stopped it\n"
+
+
+@pytest.mark.parametrize("stall, code, status, said", [
+    ("0.2", "import time; time.sleep(300)", 124, "wrote nothing to {} for 0.2 s; stopped it\n"),
+    ("600", "import os; os.kill(os.getpid(), 9)", 137, ""),
+], ids=["silent", "fails-on-its-own"])
+def test_the_script_reports_how_its_child_ended(tmp_path, stall, code, status, said):
+    proc = subprocess.run(_command(stall, code, "--watch", str(tmp_path)), capture_output=True, text=True, check=False, timeout=HANG_S)
+    assert proc.returncode == status, proc.stderr
+    assert proc.stderr == (said and f"progress_watchdog.py: {sys.executable} {said.format(tmp_path)}")
 
 
 @pytest.mark.parametrize("ignore", [False, True], ids=["obeys-term", "ignores-term"])
-def test_a_child_that_stops_writing_is_stopped_with_its_group_and_reported(tmp_path, ignore):
-    proc, pid, after = _run(tmp_path, "1", "group", "0", *["ignore"] * ignore)
-    assert proc.returncode == 124
-    assert proc.stderr.endswith(f"wrote nothing to {tmp_path / 'watched'} for 1 s; stopped it\n"), proc.stderr
-    assert 1 <= after <= 1 + 0.1 + 0.3 * ignore + 1, after
-    assert _gone(pid) and _gone(int((tmp_path / "pid.group").read_text(encoding="utf-8")))
-
-
-def test_a_child_that_fails_on_its_own_reports_its_status(tmp_path):
-    proc, _, _ = _run(tmp_path, "5", code=CHILD.replace("time.sleep(10)", "os.kill(os.getpid(), 9)"))
-    assert (proc.returncode, proc.stderr) == (137, "")
-
-
-def test_a_signal_to_the_watchdog_stops_the_child(tmp_path):
-    pid = tmp_path / "pid"
-    with subprocess.Popen([str(WATCHDOG), "--stall", "30", "--sample", "0.1", "--grace", "0.3", "--",
-                           sys.executable, "-c", CHILD, str(tmp_path / "watched"), str(pid)]) as watchdog:
-        for _ in range(200):  # the child writes its pid after the watchdog installed its handlers
-            if pid.exists() and pid.read_text(encoding="utf-8"):
-                break
-            time.sleep(0.05)
+def test_a_signal_to_the_watchdog_stops_the_child_with_its_group(ignore):
+    with subprocess.Popen([*_command("600", GROUP), *["ignore"] * ignore], stdout=subprocess.PIPE, text=True) as watchdog:
+        assert watchdog.stdout is not None and watchdog.stdout.readline() == "ready\n"
         watchdog.send_signal(signal.SIGTERM)
-        assert watchdog.wait(10) == 128 + signal.SIGTERM
-    assert _gone(int(pid.read_text(encoding="utf-8")))
+        watchdog.communicate(timeout=HANG_S)  # returns only once no process of the group holds the pipe
+        assert watchdog.returncode == 128 + signal.SIGTERM
