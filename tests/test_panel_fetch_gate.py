@@ -102,7 +102,7 @@ def _panel_src(rel: str) -> str:
 
 
 def test_the_cost_by_context_panels_share_one_request_and_the_heatmap_defaults_a_cleared_answer():
-    assert re.search(r"loadPanel\(shown, `/api/cost-by-context.*?\}, window\.costByContext\.fetch\);", _panel_src("src/dashboard-charts-extra.jsx"), re.S)
+    assert re.search(r"loadPanel\(shown, `/api/cost-by-context.*?\}, u => window\.costByContext\.fetch\(u, nonce\)\);", _panel_src("src/dashboard-charts-extra.jsx"), re.S)
     assert "setCells(b.cells || [])" in _panel_src("src/activity-heatmap-panel.jsx")
 
 

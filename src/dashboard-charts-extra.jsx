@@ -882,7 +882,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
         total_cost_usd: b.total_cost_usd || 0,
         total_tokens: b.total_tokens || 0,
       });
-    }, window.costByContext.fetch);
+    }, u => window.costByContext.fetch(u, nonce));
   }, [project, range, activeModel, nonce]);
 
   const modelOpts = React.useMemo(() => {
