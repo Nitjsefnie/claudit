@@ -78,7 +78,8 @@ def relative_key(path: str, start: str | None) -> str:
     root = root if root.endswith(sep) else root + sep
     if root in (target, target + sep):
         return "."
-    return target[len(root):] if target.startswith(root) else key
+    # normpath keeps a leading `//`, so a path under `/` can still start with one.
+    return target[len(root):].lstrip(sep) or "." if target.startswith(root) else key
 
 
 def directory_spelling(path: str, base: str | None = "") -> bool:

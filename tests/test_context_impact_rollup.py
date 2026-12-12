@@ -139,6 +139,8 @@ def test_a_flipped_request_rederives_a_clean_transcript(fresh_db, mini_r2_env, m
     ('/repo/Src', '/Repo', '/repo/Src'),
     ('/repo/', '/repo', '.'),
     ('/etc/x', '/', 'etc/x'),
+    ('//a/b', '/', 'a/b'),
+    ('//', '/', '.'),
     ('/repo/x', None, '/repo/x'),
     ('/repo/x', '', '/repo/x'),
     ('./x', '/repo', './x'),
