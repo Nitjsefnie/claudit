@@ -43,7 +43,7 @@ ENDPOINTS = (
     ("/cache", "cache"), ("/sessions", "sessions"),
     ("/sessions/sess-A", "inspector"), ("/sessions/sess-A/transcript", "inspector"),
     ("/sessions/sess-A/sidecar", "inspector"), ("/projects", "project_picker"),
-    ("/export", "export_png"),
+    ("/export", "export_png"), ("/context-impact", "context_impact"),
 )
 
 
@@ -238,7 +238,7 @@ def test_warming_skips_disabled_targets(policy, monkeypatch):
     monkeypatch.setattr(cache, "warm", lambda fn, **kw: calls.append((fn, kw)))
     ingest_warm.warm_common()
     on = list(calls)
-    assert len(on) == 1 + 8 * len(ingest_warm.WARM_RANGES)
+    assert len(on) == 1 + 9 * len(ingest_warm.WARM_RANGES)
     assert on[0] == (api.list_models, {})
     assert (api.tool_usage, {"rng": "all"}) in on
     calls.clear()
@@ -367,6 +367,7 @@ def test_permissions_still_intersect_with_feature_gates(policy, app_with_rl_data
     assert authenticated.get("/api/dashboard?range=all").json()["hourly"]
     assert client.get("/api/projects?range=all").json()["projects"]
     assert authenticated.get("/api/projects?range=all").status_code == 403
+    assert authenticated.get("/api/context-impact?range=all").status_code == 403
     assert authenticated.get("/api/web-metrics?range=all").status_code == 403
     policy("usage_timeseries")
     assert authenticated.get("/api/dashboard?range=all").status_code == 200

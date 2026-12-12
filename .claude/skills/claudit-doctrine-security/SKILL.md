@@ -21,8 +21,8 @@ description: Use before changing sign-in, password hashing, cookies, sessions, u
   4,096 keys (expired swept first, then unseen keys refused); in-flight keys
   reserve history capacity and live windows are never evicted.
 - **Guest mode**: `user_id=0` sessions use a per-process secret, so cookies
-  die on restart. Guests are blocked from `/api/projects`, `/api/sessions*`
-  and `?project=`.
+  die on restart. Guests are blocked from `/api/projects`, `/api/context-impact`,
+  `/api/sessions*`, `/api/export*` and `?project=`.
 - **Server-side logout, credential-bound sessions**: each user's session
   secret, `generation` and credential fingerprint live in claudit's
   `user_session` table. A token needs a matching generation, and the auth-DB

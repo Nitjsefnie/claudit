@@ -496,6 +496,8 @@ backend/          — FastAPI application
                     top requests)
   api_sessions.py — /api/sessions*, transcript, sidecar
   api_export.py   — /api/export PNG render subprocess
+  api_context_impact.py — /api/context-impact: the files costing the most
+                    context over a window, from context_impact_rollup
   api_web_metrics.py — POST /api/metrics beacon sink and GET
                     /api/web-metrics p50/p75 readout
   constants.py    — dependency-free shared constants; keeps the
@@ -549,6 +551,8 @@ backend/          — FastAPI application
   target_paths.py — lexical target paths in the transcript's namespace
                     (Windows drive/UNC/device vs POSIX incl. Git-Bash
                     /c); no filesystem lookup
+  instruction_files.py — a transcript's start directory and the instruction
+                    files its attachments load (path and length only)
   bash_argv.py    — churn for ARGV-array commands (Codex `monitor`),
                     handed to bash_churn's scanners
   bash_reads.py   — read/write targets and whole-vs-slice from Bash text
@@ -599,6 +603,8 @@ backend/          — FastAPI application
   ingest_rollup_state.py — suppression, canonical flags,
                     replayed-model adoption, teammate resolution
   ingest_rollup_hourly.py — the seven hour-keyed rollup rebuilds
+  ingest_rollup_context.py — context_impact_rollup rebuild: per project-day
+                    and file, read and instruction characters times requests
   ingest_rollup_latency.py — latency_rollup and response_size_rollup
                     rebuilds
   ingest_rollup_web_metrics.py — web_metrics_rollup rebuilds, over the

@@ -108,4 +108,5 @@ FEATURE_SPECS = (
     FeatureSpec("project_picker", "CLAUDIT_FEATURE_PROJECT_PICKER"),
     FeatureSpec("export_png", "CLAUDIT_FEATURE_EXPORT_PNG"),
     FeatureSpec("live_updates", "CLAUDIT_FEATURE_LIVE_UPDATES"),
+    FeatureSpec("context_impact", "CLAUDIT_FEATURE_CONTEXT_IMPACT", collection_dependencies=("context_intake",)),
 )

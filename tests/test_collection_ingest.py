@@ -299,6 +299,7 @@ def test_disabled_rollups_are_cleared_without_rebuild(
     _config(monkeypatch, 'tool_error_kinds', 'dispatch_analytics', 'context_intake')
     assert flags.CONFIG.features['tool_error_rate']
     assert flags.CONFIG.features['agent_comparison']
+    assert not flags.CONFIG.features['context_impact']
     with patch.object(ingest, 'rebuild_tool_error_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_dispatch_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_context_impact_rollup', side_effect=AssertionError), \

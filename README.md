@@ -177,7 +177,7 @@ FastAPI  →  /api/dashboard, /api/cache,
             /api/me, /api/projects, /api/models,
             /api/tool-usage, /api/tool-error-rate,
             /api/activity-heatmap, /api/cost-by-context,
-            /api/cost-by-agent, /api/reply-latency,
+            /api/cost-by-agent, /api/context-impact, /api/reply-latency,
             /api/events SSE, /api/export
   ↓
 React + in-browser Babel  →  /  (served by FastAPI)
@@ -321,6 +321,7 @@ transcript objects and their disk-cache copies are unaffected.
 | `CLAUDIT_FEATURE_PROJECT_PICKER` | Project picker, project-list endpoint, and project-filter affordance |
 | `CLAUDIT_FEATURE_EXPORT_PNG` | PNG button and export endpoint |
 | `CLAUDIT_FEATURE_LIVE_UPDATES` | EventSource, live-update indicator, and SSE endpoint |
+| `CLAUDIT_FEATURE_CONTEXT_IMPACT` | Context Impact by File, and its endpoint; off whenever `CLAUDIT_COLLECT_CONTEXT_INTAKE` is |
 
 ### Client-side internet requirement
 
