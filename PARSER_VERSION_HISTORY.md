@@ -88,3 +88,8 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   targets and exec_command/monitor shell targets under context-intake
   collection, using each call object's workdir. Rejected calls clear their
   write targets; unwrapped function calls and line churn stay unchanged.
+- **119** — under context-intake collection each Claude transcript stores
+  the directory it started in and, per `instructions` attachment and listed
+  file, the file's path, length and the line range it stayed loaded over.
+  Lane formats and transcripts without an attachment store NULL; file content
+  is never kept and no other parse output changes.

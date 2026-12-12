@@ -36,7 +36,7 @@ def sample(fmt: str) -> bytes:
     if fmt == 'claude':
         return b''.join((FIX / name).read_bytes() for name in (
             'collection_reads.jsonl', 'collection_dispatch.jsonl', 'generation_s_last_line.jsonl',
-            'collection_noop.jsonl'))
+            'collection_noop.jsonl')) + b'{"type":"attachment","cwd":"/w","attachment":{"type":"instructions","files":[{"path":"/w/A","content":"ccccccc"}]}}\n'
     args = {'subagent_type': 'explore', 'agent_type': 'explorer',
             'model': 'haiku', 'name': 'finder',
             'prompt': 'Read /tmp/brief/task.md IN FULL.'}
@@ -113,7 +113,7 @@ def test_each_collection_group_nulls_exactly_its_fields(fmt, group):
             if supported and not (fmt == 'codex' and field in (
                     'dispatch_prompt_chars', 'dispatch_brief_ref')):
                 assert any(row[field] not in (None, [], 0, '') for row in rows), field
-            elif fmt == 'codex' and field.startswith('dispatch_'):
+            elif fmt == 'codex' and field.startswith('dispatch_') or not supported and fields is spec.file_fields:
                 assert all(row[field] is None for row in rows)
     off = parse.parse_file(KEY, blob, collection=policy(group))
     for on_rows, off_rows, fields in (
@@ -141,6 +141,8 @@ def test_each_collection_group_nulls_exactly_its_fields(fmt, group):
     ('claude', 'backend.bash_reads.scan_command', 'context_intake'),
     ('claude', 'backend.parse_tool_rows._tool_access', 'context_intake'),
     ('claude', 'backend.parse.resolve_rereads', 'context_intake'),
+    ('claude', 'backend.instruction_files.start_cwd', 'context_intake'),
+    ('claude', 'backend.instruction_files.InstructionFiles.observe', 'context_intake'),
     ('claude', 'backend.parse_tool_rows._result_size', 'context_intake'),
     ('claude', 'backend.parse_tool_rows._dispatch_prompt_shape', 'dispatch_analytics'),
     ('claude', 'backend.parse_collection.collected_models', 'file_extras'),

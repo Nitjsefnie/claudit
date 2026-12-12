@@ -10,6 +10,7 @@ from typing import Any
 from psycopg.types.numeric import NumericDumper
 
 from backend.file_timelines import ctx_columns
+from backend.instruction_files import CONTEXT_FIELDS
 from backend import (constants, db, dims, ingest_identity, ingest_rate_state,
                      key_layout, parse, r2, rate_fingerprint, turn_flag_bits,
                      uuid_split)
@@ -462,6 +463,7 @@ def _persist(obj, proj, parsed, parser_version) -> None:
             "agent_type": parsed.get("agent_type", parse.DEFAULT_AGENT_TYPE),
             "models": parsed.get("models", []),
             "teammate_name": parsed.get("teammate_name"),
+            **{name: parsed.get(name) for name in CONTEXT_FIELDS},
             "collection_flags": (list(stamp)
                                  if stamp is not None else None),
         })
