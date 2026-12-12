@@ -57,7 +57,12 @@ _FILE_INSERT = """
       rate_limit_hits,
       agent_type,
       models,
-      teammate_name)
+      teammate_name,
+      start_cwd,
+      instruction_lines,
+      instruction_until,
+      instruction_paths,
+      instruction_chars)
     VALUES (
       %(file_key)s,
       %(project_id)s,
@@ -79,7 +84,12 @@ _FILE_INSERT = """
       %(rate_limit_hits)s::jsonb,
       %(agent_type)s,
       %(models)s,
-      %(teammate_name)s)
+      %(teammate_name)s,
+      %(start_cwd)s,
+      %(instruction_lines)s::integer[],
+      %(instruction_until)s::integer[],
+      %(instruction_paths)s::text[],
+      %(instruction_chars)s::integer[])
     ON CONFLICT (file_key) DO NOTHING
     RETURNING file_id
 """
@@ -105,7 +115,12 @@ _FILE_MERGE = """
       rate_limit_hits = %(rate_limit_hits)s::jsonb,
       agent_type = %(agent_type)s,
       models = %(models)s,
-      teammate_name = %(teammate_name)s
+      teammate_name = %(teammate_name)s,
+      start_cwd = %(start_cwd)s,
+      instruction_lines = %(instruction_lines)s::integer[],
+      instruction_until = %(instruction_until)s::integer[],
+      instruction_paths = %(instruction_paths)s::text[],
+      instruction_chars = %(instruction_chars)s::integer[]
     WHERE file_key = %(file_key)s
 """
 

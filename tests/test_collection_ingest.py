@@ -359,6 +359,9 @@ def test_persist_defends_transport_stamp_without_null_coercion(
     _run()
     assert _rows('records', key)[0]['turn_flags']
     assert _rows('tool_uses', key)[0]['result_chars'] > 0
+    stored = _rows('files', key)[0]
+    assert (stored['instruction_paths'], stored['instruction_chars'], stored['instruction_until']) == (['/w/A'], [7], [None])
+    assert stored['start_cwd']
     groups = ('turn_context', 'context_intake', 'file_extras', 'generation_speed')
     spec_fields = {
         table: tuple(field for spec in COLLECTION_SPECS

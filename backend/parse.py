@@ -29,6 +29,7 @@ from backend.prompt_gate import _is_prompt_text
 from backend.parse_common import _to_dt, iter_lines, resolve_cache_writes
 from backend.parse_lanes import LANE_PARSERS, sniff_format, to_claudit
 from backend.rereads import resolve_rereads
+from backend.instruction_files import InstructionFiles, context_fields
 from backend.json_shape import as_dict, as_list, dict_list
 from backend.parse_projection import project_records
 from backend.reply_timing import GenerationTiming, ReplyTiming, failed_attempt
@@ -68,8 +69,7 @@ def _merge_key(obj: dict, msg: dict) -> str:
     API message shares its requestId. A transcript served by another
     endpoint (Z.ai) writes no requestId, so the message.id those lines
     still share is the key instead. Namespaced so a message id can never
-    collide with a requestId.
-    """
+    collide with a requestId."""
     req_id = obj.get("requestId", "") or ""
     if req_id:
         return req_id
@@ -83,8 +83,7 @@ def _flatten_usage(usage: dict) -> dict:
     Anthropic's API returns multi-turn responses (e.g. advisor_message
     iterations) as an ``iterations`` array. The top-level ``input_tokens``,
     ``output_tokens``, etc. in these records are partial snapshots — only
-    the sum across iterations reflects the true token spend.
-    """
+    the sum across iterations reflects the true token spend."""
     iters = usage.get("iterations")
     if not iters:
         return usage
@@ -122,8 +121,7 @@ class _LineWalk:
         self.seen_request: dict[str, dict] = {}
         self.records_in_order: list[dict] = []
         self.user_text_lines: list[int] = []
-        # Per-prompt timestamps, index-aligned with
-        # user_text_lines: a range's prompt total counts per own ts.
+        # Per-prompt timestamps, index-aligned with user_text_lines.
         self.user_text_ts: list[str | None] = []
         self.rate_limit_hits: list[dict] = []
         self.tool_uses: list[dict] = []
@@ -134,8 +132,7 @@ class _LineWalk:
         self.tool_result_text: dict[str, str] = {}
         # Optional result sizes include failures: their text also fills context.
         self.tool_result_chars: dict[str, int] = {}
-        # All non-interrupt user text anchors latency, independently of
-        # prompt counting. Interrupts, failed attempts and replies clear it.
+        # Non-interrupt user text anchors latency; interrupts, failed attempts and replies clear it.
         self.reply_timing = ReplyTiming()
         self.generation_timing = GenerationTiming() if collection.enabled("generation_speed") else None
         # A UUID on an earlier, different line is a replay; neither clock moves.
@@ -432,6 +429,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
     """Parse Claude JSONL, max-merging requestIds and retaining idless records.
     Account-cap detection follows _LineWalk.handle_rate_limit."""
     walk = _LineWalk(file_key, collection)
+    files = InstructionFiles() if walk.collect.context_intake else None
     for line_num, raw in enumerate(iter_lines(blob), 1):
         if not raw:
             continue
@@ -447,6 +445,8 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         if kind == "system" and obj.get("subtype") == "api_error":
             failed_attempt(walk.reply_timing, walk.generation_timing)
         if kind not in ("user", "assistant"):
+            if kind == "attachment" and files:
+                files.observe(obj, line_num)
             continue
         if walk.handle_rate_limit(obj, line_num):
             continue
@@ -484,7 +484,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         "agent_type": resolve_agent_type(walk),
         "agent_type_in_band": bool(walk.attribution_agents
                                    or walk.agent_setting),
-    }
+    } | context_fields(blob, files)
 
 
 def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:

@@ -143,7 +143,11 @@ def test_optional_fields_nullable_and_old_defaults_compatible(monkeypatch):
                     "dispatch_prompt_chars": 21, "dispatch_brief_ref": True,
                     "is_noop": True,
                 },
-                "files": {"models": ["synthetic"], "prompt_count": 3, "turn_count": 4},
+                "files": {
+                    "models": ["synthetic"], "prompt_count": 3, "turn_count": 4,
+                    "start_cwd": "/w", "instruction_lines": [1], "instruction_until": [None],
+                    "instruction_paths": ["/w/A"], "instruction_chars": [7],
+                },
             }
             registered = {table: set() for table in values}
             for spec in flags.ALL_COLLECTIONS_ON.specs:

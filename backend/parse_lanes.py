@@ -16,6 +16,7 @@ from backend import parse_codex, parse_kimi, parse_collection
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.agent_types import canonical_agent_type
 from backend.constants import DEFAULT_AGENT_TYPE
+from backend.instruction_files import CONTEXT_FIELDS
 from backend.parse_common import iter_lines
 
 # The lane parsers parse_file dispatches to, keyed by sniff_format's
@@ -221,7 +222,7 @@ def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COL
         tu.update(dict.fromkeys((
             "result_chars", "is_reread", "is_noop",
         )))
-    out = dict(parsed)
+    out = dict(parsed) | dict.fromkeys(CONTEXT_FIELDS)
     extras = "file_extras" not in collection.disabled
     out["prompt_count"] = (parsed.get("prompt_count") or 0) if extras else None
     out["models"] = parse_collection.collected_models(parsed["records"]) if extras else None

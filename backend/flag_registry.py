@@ -49,6 +49,8 @@ COLLECTION_SPECS = (
             "result_chars", "read_kind", "read_targets", "write_targets",
             "is_reread",
         ),
+        file_fields=("start_cwd", "instruction_lines", "instruction_until",
+                     "instruction_paths", "instruction_chars"),
     ),
     CollectionSpec(
         "error_text", "CLAUDIT_COLLECT_ERROR_TEXT",

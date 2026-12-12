@@ -5,6 +5,7 @@ import json
 import pytest
 
 from backend import parse, parse_codex, pricing
+from backend.instruction_files import CONTEXT_FIELDS
 from backend.parse_codex import _change_churn, _diff_churn
 from backend.parse_codex_churn import _CODEX_CMD_ARGV, _codex_json_values
 
@@ -295,7 +296,7 @@ def test_parse_file_returns_the_same_shape_it_does_for_a_kimi_wire():
     out = _parse("rollout_model_switch.jsonl")
     assert set(out) == {"records", "ctx_turns", "turn_count",
                         "prompt_count", "prompt_ts", "models", "rate_limit_hits",
-                        "tool_uses", "agent_type", "agent_type_in_band"}
+                        "tool_uses", "agent_type", "agent_type_in_band", *CONTEXT_FIELDS}
     for rec in out["records"]:
         assert set(rec) == RECORD_KEYS
         assert rec["file_key"] == "codex/rollout_model_switch.jsonl"
@@ -330,7 +331,7 @@ def test_an_empty_file_parses_to_an_empty_result():
     out = parse.parse_file("codex/empty.jsonl", b"")
     assert out == {"records": [], "ctx_turns": [], "turn_count": 0,
                    "prompt_count": 0, "prompt_ts": [], "models": [],
-                   "rate_limit_hits": [], "tool_uses": [], "agent_type": parse.DEFAULT_AGENT_TYPE, "agent_type_in_band": False}
+                   "rate_limit_hits": [], "tool_uses": [], "agent_type": parse.DEFAULT_AGENT_TYPE, "agent_type_in_band": False} | dict.fromkeys(CONTEXT_FIELDS)
 
 
 @pytest.mark.parametrize("index,expected", [
