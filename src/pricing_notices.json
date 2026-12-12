@@ -310,8 +310,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for qwen3-8-27b via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -690,9 +689,6 @@
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-8-27b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-8-max-0902": {
       "Alibaba": "2 endpoints at one current price"
