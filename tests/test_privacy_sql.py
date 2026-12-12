@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -101,6 +102,21 @@ def _numbers(results: list[list[str]]) -> list[int]:
 def test_every_sql_command_is_in_a_sql_block():
     outside = SQL_BLOCK.sub("", TEXT)
     assert not re.findall(rf"^[ \t]*{COMMAND}|[`\"'](?i:{COMMAND})", outside, re.M)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the command is for a POSIX shell")
+def test_the_cache_command_empties_the_cache_and_nothing_else(tmp_path):
+    command, = re.findall(r"^find .*CLAUDIT_R2_BLOB_CACHE.*$", TEXT, re.M)
+    entry, *others = (tmp_path / name for name in ("cache/ab/entry", "cache/README", "other/ab/entry"))
+    for path in (entry, *others):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    for value, left in ((None, True), ("", True), (" ", True), (str(tmp_path / "cache"), False)):
+        env = {k: v for k, v in os.environ.items() if k != "CLAUDIT_R2_BLOB_CACHE"}
+        done = subprocess.run(["bash", "-c", command], cwd=tmp_path / "other", check=False, capture_output=True,
+                              env=env if value is None else {**env, "CLAUDIT_R2_BLOB_CACHE": value})
+        assert (done.returncode != 0, entry.exists()) == (left, left), done.stderr
+        assert all(path.exists() for path in others)
 
 
 def test_lookups_return_the_subject_and_nobody_else(run):

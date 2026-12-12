@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import cache, db, ingest
+from backend import blob_cache, cache, db, ingest
 from tests import mini_mirror, scratch_db
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -26,33 +26,30 @@ def _mini_r2_env_fixture(monkeypatch):
     shutil.rmtree(tmp)
 
 
-def test_orphan_sweep_evicts_deleted_file_from_transcript_cache(
-        fresh_db, mini_r2_env):
-    """the sweep that drops a deleted file's rows must also
-    evict its cached transcript bytes — they are keyed by
-    cache.transcript_key(file_key, r2_etag), so
-    without the eviction the raw transcript stays served from cache
-    after its source object is deleted. A survivor's entry is
-    untouched."""
+def test_orphan_sweep_evicts_deleted_files_from_both_caches(
+        fresh_db, mini_r2_env, monkeypatch, tmp_path):
+    """A deleted transcript leaves memory and disk, one with a sidecar too;
+    a survivor's entries are untouched."""
+    monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(tmp_path))
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        rows = c.execute(
-            "SELECT file_key, r2_etag FROM files "
-            "WHERE file_key LIKE '%sess-B.jsonl' "
-            "OR file_key LIKE '%sess-A.jsonl'").fetchall()
-    keys = {Path(fk).name: cache.transcript_key(fk, etag)
-            for fk, etag in rows}
-    doomed, survivor = keys["sess-B.jsonl"], keys["sess-A.jsonl"]
-    assert doomed != survivor
-    cache.transcript_cache.put(doomed, b'{"doomed": true}\n')
-    cache.transcript_cache.put(survivor, b'{"survivor": true}\n')
+        etags = dict(c.execute("SELECT file_key, r2_etag FROM files").fetchall())
+    doomed = {"claude/projA/sess-B/sess-B.jsonl", "claude/projB/sess-C/agent-aaaa.jsonl"}
+    assert ["+" in etags[key] for key in sorted(doomed)] == [False, True]
+    for key, etag in etags.items():
+        cache.transcript_cache.put(cache.transcript_key(key, etag), b"body")
+        assert blob_cache.lookup(key, etag, None)
 
-    (mini_r2_env / "projA" / "sess-B" / "sess-B.jsonl").unlink()
+    for key in doomed:
+        (mini_r2_env.parent / key).unlink()
+    (mini_r2_env / "projB" / "sess-C" / "agent-aaaa.meta.json").unlink()
     result = ingest.run_ingest(trigger="manual")
-    assert result["deleted"] == 1
+    assert result["deleted"] == 2
 
-    assert cache.transcript_cache.get(doomed) is None
-    assert cache.transcript_cache.get(survivor) == b'{"survivor": true}\n'
+    for key, etag in etags.items():
+        cached = (cache.transcript_cache.get(cache.transcript_key(key, etag)),
+                  blob_cache.lookup(key, etag, None))
+        assert [body is None for body in cached] == [key in doomed] * 2, key
 
 
 def test_full_scope_orphan_sweep_evicts_cached_transcripts(

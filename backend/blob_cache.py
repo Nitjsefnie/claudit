@@ -6,8 +6,8 @@ directory. Bucket-qualified keys and listing etags define identity
 (SV-FILES-RECORDS). Store raw compressed bytes so cache hits still pay
 and stamp inflate work exactly as GETs do.
 
-Read failures are misses; failed stores are logged and dropped; prune
-never raises. An unusable cache must cost only one hash per fetch."""
+Read failures are misses, failed stores are dropped, and nothing here
+raises. An unusable cache must cost only one hash per fetch."""
 from __future__ import annotations
 
 
@@ -108,14 +108,26 @@ def store(key: str, etag: str, data: bytes) -> bool:
     return True
 
 
+def evict(key: str, etag: str) -> None:
+    """Remove one entry. A failure is logged: the bytes stay."""
+    if not enabled():
+        return
+    try:
+        os.unlink(_entry_path(key, etag))
+    except FileNotFoundError:
+        pass
+    except (OSError, ValueError) as exc:
+        log.warning("blob cache: evict of %s failed: %s",
+                    _log_safe(key), _log_safe(exc))
+
+
 def prune(cap_bytes: int | None = None) -> int:
     """Drop the oldest entries (mtime) until the cache fits the cap.
 
     `cap_bytes` defaults to CLAUDIT_R2_BLOB_CACHE_MAX_BYTES, then to
     DEFAULT_CAP_BYTES. In-flight temps count as entries: a crashed
     writer's temp is the oldest thing in the cache, so it leaves
-    first, and a live writer whose temp is taken has its store turn
-    False — best-effort, exactly like every other cache failure.
+    first, and a live writer whose temp is taken has its store fail.
     Returns the bytes removed; 0 when disabled or on any failure.
     """
     if not enabled():

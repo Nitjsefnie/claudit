@@ -45,15 +45,16 @@ it.
 
 | Store | What it holds | Erase route |
 |---|---|---|
-| R2 bucket objects | The transcripts themselves — the only store holding full message text | Operator deletes the objects (no delete API in the app) |
+| R2 bucket objects | The transcripts themselves, with the full message text | Operator deletes the objects (no delete API in the app) |
+| Disk blob cache (the directory `CLAUDIT_R2_BLOB_CACHE` names; off unless set) | Raw bytes of the transcripts an ingest fetched, with the full message text, one file per object version under a hashed name; the oldest go once the cache passes its size cap (`CLAUDIT_R2_BLOB_CACHE_MAX_BYTES`, 4 GiB by default) | Orphan sweep for the version the deleted row named; operator empties the directory for the others (step 3 below) |
 | `projects`, `files`, `records`, `records_price`, `tool_uses` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses`, and from `records` → `records_price` | Ingest orphan sweep, after the objects are gone |
-| `sessions` (app DB) | One row per project and session id. Cascades from `projects` only, so the rows outlive the files where an alias has folded them under a project that survives | Dropped with the project; otherwise operator `DELETE` after the ingest (step 2 below) |
+| `sessions` (app DB) | One row per project and session id. Cascades from `projects` only, so the rows outlive the files where an alias has folded them under a project that survives | Dropped with the project; otherwise operator `DELETE` after the ingest (step 3 below) |
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
 | Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
 | `ingest_runs`, `ingest_derived_state` (app DB) | Run metadata — trigger, counts, a count-only error summary. No transcript content | Nothing to erase |
-| `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 3 below) |
-| `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 6 below) |
-| `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 6 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
+| `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 4 below) |
+| `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 7 below) |
+| `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 7 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
 | `web_metrics_rollup` (app DB) | Count, p50, p75 and total of those beacons per time bucket, over all users together. No `user_id`. Kept indefinitely | Nothing to erase: no row names a person |
 | External auth DB `users` | `user_id` + `config` JSONB holding the PBKDF2 `web_password_hash` and `web_password_salt`. Read-only to claudit | Deleted by your user-management process, outside this app |
 | In-process caches | Raw transcript bytes (LRU keyed by etag), aggregate API responses, short-lived login-rate-limit and auth-config entries | Orphan sweep (transcript LRU), ingest invalidation, process restart, and 60 s / 5 min expiry |
@@ -231,8 +232,8 @@ in the service's environment).
 
 ## Erasing one person's data
 
-Do the steps in order. Steps 1–4 erase the transcript data and the
-config rows naming the person; steps 5–6 erase the account data and
+Do the steps in order. Steps 1–5 erase the transcript data and the
+config rows naming the person; steps 6–7 erase the account data and
 the page-performance rows stored under the same `user_id`.
 
 ### 1. Delete their objects from every configured bucket
@@ -288,18 +289,20 @@ A `vacuum_warning` changes nothing here. Restarting the service also
 kicks a fresh ingest; `/health` shows its `error` under `last_ingest`
 once `ingest_running` is `false`.
 
-The run lists every configured bucket, and the orphan sweep deletes every `files` row whose
-bucket-qualified key the listing did not show. The foreign keys cascade
-(`records` and `tool_uses` reference `files`, `records_price` references
-`records`), emptied `projects` rows are dropped, and each deleted file's
-`r2_etag` is evicted from the in-process transcript cache, so a deleted
-transcript cannot stay readable from the cache after its rows are gone.
-The transcript rollups are then rebuilt from what remains.
+The run lists every configured bucket, and the orphan sweep deletes
+every `files` row whose bucket-qualified key the listing did not show.
+The foreign keys cascade (`records` and `tool_uses` reference `files`,
+`records_price` references `records`) and emptied `projects` rows are
+dropped. The bytes cached under each deleted row's key and `r2_etag`
+leave the in-process transcript cache and the disk blob cache. The
+transcript rollups are then rebuilt from what remains.
 
-The sweep leaves `sessions` alone: a row there goes only with its
-project. Where an alias had folded the person's files under a project
-that survives, their session ids are still listed under it. When the
-ingest has finished, delete every session row that no stored file names:
+### 3. Delete what the sweep leaves behind
+
+**Session ids.** The sweep leaves `sessions` alone: a row there goes only
+with its project. Where an alias had folded the person's files under a
+project that survives, their session ids are still listed under it.
+Delete every session row that no stored file names:
 
 ```sql
 DELETE FROM sessions AS s
@@ -310,7 +313,22 @@ WHERE NOT EXISTS (SELECT 1 FROM files AS f JOIN projects AS p USING (project_id)
 No later ingest brings them back: it adds session rows only for the
 files it has stored.
 
-### 3. Remove the config rows naming them
+**Cached transcript versions.** Skip this if the service does not set
+`CLAUDIT_R2_BLOB_CACHE`. The sweep removed the one version of each file
+that its row named. A transcript that grew or was edited has an entry
+for each earlier version too, and a file that was fetched but failed to
+parse has an entry and no row. With the variable set to the value the
+service has, empty the directory:
+
+```bash
+find "${CLAUDIT_R2_BLOB_CACHE:?not set}" -mindepth 2 -maxdepth 2 -type f -delete
+```
+
+The command refuses an unset or empty variable, and it deletes files only
+at the depth where the cache keeps its entries. Nothing is lost: an
+ingest that needs an object again fetches it from the bucket.
+
+### 4. Remove the config rows naming them
 
 `project_aliases` can fold the person's directories — as the pattern
 that matched their slug and/or as a fold target. A pattern stores
@@ -331,7 +349,7 @@ row whose TARGET was the person's slug also un-folds, on later ingests
 or reparses, files other aliases had folded onto them — their project
 attribution moves back toward their own slugs; no data is deleted.)
 
-### 4. Verify nothing remains
+### 5. Verify nothing remains
 
 ```sql
 -- All counts must be 0. <prefix> is each bucket-qualified prefix you
@@ -362,9 +380,9 @@ The counts are proof only after an ingest that counts (step 2). After
 one that stopped early they can all be 0 while a rollup still names the
 person, because the rollups are rebuilt last. `records`, `records_price`
 and `tool_uses` cannot outlive `files` (the FKs cascade). If only the
-`sessions` count is above 0, run the `DELETE` of step 2 again.
+`sessions` count is above 0, run the `DELETE` of step 3 again.
 
-### 5. Delete the user in the external auth DB
+### 6. Delete the user in the external auth DB
 
 The `users` table is managed by your user-management process, outside
 this application (claudit holds only a read-only connection to it).
@@ -378,7 +396,7 @@ resolution rechecks the stored credential fingerprint against the auth
 DB through a 60-second cache, and a deleted or changed credential no
 longer matches.
 
-### 6. Delete their session and page-performance rows
+### 7. Delete their session and page-performance rows
 
 ```sql
 DELETE FROM user_session WHERE user_id = <user-id>;
@@ -398,7 +416,7 @@ rebuild more than 54 hours after they were sent. Guests have no row in
 die on restart — and their beacons all carry `user_id` 0, which names
 nobody.
 
-### 7. Logs and backups
+### 8. Logs and backups
 
 Access logs (journald for the service unit, nginx access logs, the
 Cloudflare edge) can carry the transcript URLs a browser or API client
@@ -409,8 +427,8 @@ repository: apply your retention and backup-rotation policy to them.
 ## A person who only appears inside other people's transcripts
 
 Someone who never signed in can still appear inside sessions other
-people wrote: their name or address in message text (which lives only
-in the bucket objects), in `tool_uses.error_text` (the leading 200
+people wrote: their name or address in message text (which is in the
+bucket objects, not in the databases), in `tool_uses.error_text` (the leading 200
 characters of a failed tool result), in `tool_uses.read_targets` /
 `write_targets` (the file paths a call named), in `tool_uses.dispatch_name`
 (the name a dispatch gave its agent), in `files.teammate_name` (a named
@@ -459,8 +477,8 @@ FROM context_impact_rollup AS c JOIN projects AS p USING (proj_id)
 WHERE c.path_key LIKE '%third.person%';
 ```
 
-The message text itself is only in the objects, so an exhaustive
-search mirrors the bucket and greps (subagent `meta.json` sidecars are
+No database holds the message text itself, so an exhaustive search
+mirrors the bucket and greps (subagent `meta.json` sidecars are
 plain JSON and can name a teammate, so they are searched too):
 
 ```bash
@@ -491,7 +509,7 @@ claudit has no transcript-editing feature and this runbook does not
 invent one. A mention lives inside the host session's objects, so the
 options are the operator's:
 
-- **Delete the host session's objects** (step 1 of the erasure
+- **Delete the host session's objects** (steps 1–3 of the erasure
   section, using the host session's own prefixes). This removes the
   mention — and with it the whole host session. The host is a separate
   data subject; whether their consent or cooperation is needed is an
@@ -499,7 +517,9 @@ options are the operator's:
 - **Edit the host session's objects** to remove the mention and put
   each object back under the same key. The next ingest sees the
   changed etag and reparses, which replaces the database rows from the
-  edited content. Edit whole JSONL lines only: the parsers skip a
+  edited content. The version before the edit stays in the disk blob
+  cache, so empty that afterwards as in step 3 of the erasure section.
+  Edit whole JSONL lines only: the parsers skip a
   malformed line silently, so a broken line quietly disappears from
   the statistics instead of raising an error.
 
@@ -534,4 +554,4 @@ documents where the mentions live and how to find them.
   section): the per-person find and verify steps are keyed by project
   slug or user id and never reach them.
 - **Logs and backups survive** until your operator policy says
-  otherwise (step 7).
+  otherwise (step 8).
