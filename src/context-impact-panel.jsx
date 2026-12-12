@@ -16,19 +16,21 @@ function ContextImpactPanel({ project, range, nonce }) {
     return window.dashboardFetch.whenSettled(() => fetch(`/api/context-impact?range=${range || 'all'}${q}`, { credentials: 'same-origin' })
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(setBody)
-      .catch(err => console.error('context-impact fetch failed', err)));
+      .catch(err => { setBody(null); console.error('context-impact fetch failed', err); }));
   }, [project, range, nonce]);
 
   const files = (body && body.rows) || [];
   const shown = files.slice(0, expanded ? files.length : IMPACT_VISIBLE);
   const tokens = v => window.humanFmt(v);
   const count = v => Math.round(v).toLocaleString('en-US');
-  const percent = (part, whole) => `${(part / whole * 100).toFixed(1)}%`;
+  const percent = (part, whole) => `${(part / whole * 100).toFixed(part / whole < 0.1 ? 2 : 1)}%`;
+  const withShare = v => tokens(v) + (body.input_tokens > 0 ? ` ${percent(v, body.input_tokens)}` : '');
   const rows = shown.map(f => ({
     label: body.project ? f.path : `${f.project_name}: ${f.path}`,
     value: f.total_token_requests,
     clipStart: true,
-    color: f.total_token_requests > 0 ? undefined : 'var(--muted)',
+    color: !f.total_token_requests ? 'var(--muted)'
+      : f.read_token_requests < f.instruction_token_requests ? IMPACT_INSTRUCTION : IMPACT_READ,
     segments: [
       { value: f.read_token_requests, color: IMPACT_READ },
       { value: f.instruction_token_requests, color: IMPACT_INSTRUCTION },
@@ -40,7 +42,7 @@ function ContextImpactPanel({ project, range, nonce }) {
       ['read token-requests', tokens(f.read_token_requests), IMPACT_READ],
       ['requests that loaded it', count(f.instruction_requests)],
       ['instruction token-requests', tokens(f.instruction_token_requests), IMPACT_INSTRUCTION],
-      ['total token-requests', tokens(f.total_token_requests)],
+      ['total token-requests', withShare(f.total_token_requests)],
     ],
   }));
 
@@ -90,7 +92,7 @@ function ContextImpactPanel({ project, range, nonce }) {
           embedded
           title="Context Impact by File"
           rows={rows}
-          fmt={r => tokens(r.value) + (body.input_tokens > 0 ? ` (${percent(r.value, body.input_tokens)})` : '')} />
+          fmt={r => withShare(r.value)} />
         {body && !files.length && (
           <div style={{ padding: 16, color: 'var(--muted)', fontFamily: 'var(--mono)', fontSize: 12 }}>
             no reads or instruction files in this range
