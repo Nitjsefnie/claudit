@@ -1,13 +1,13 @@
 name: lint
 
-# Lint gate: pylint + pycodestyle. Style is deliberately NOT
-# enforced (line-too-long off, max-line-length 10000) — this gate exists
-# for real defects, not formatting opinions. import-error and
-# no-name-in-module stay disabled in pylint on purpose: pyright (the
-# `types` workflow) is the one tool that owns unresolved-import reporting.
+# Lint gate: pylint, pycodestyle, and no elapsed wall time in a test.
+# Style is deliberately NOT enforced (line-too-long off, max-line-length
+# 10000): it exists for real defects, not formatting opinions.
+# import-error and no-name-in-module stay disabled in pylint on purpose:
+# pyright (the `types` workflow) owns unresolved-import reporting.
 # Separate workflow from tests so a lint failure is distinguishable from a
-# test failure at a glance. One job and one install serve both linters;
-# pycodestyle runs even when pylint is red.
+# test failure at a glance. One job and one install serve every check;
+# each runs even when another is red.
 
 on:
   workflow_call:
@@ -75,7 +75,11 @@ jobs:
         run: git ls-files '*.py' | xargs pylint
 
       - name: pycodestyle
-        # Runs even when pylint is red, so one push reports both gates —
+        # Runs even when pylint is red, so one push reports every gate —
         # but not when the install itself failed.
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: git ls-files '*.py' | xargs pycodestyle
+
+      - name: elapsed wall time
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: git ls-files ':(glob)tests/**/test_*.py' | xargs python scripts/ci/elapsed_wall_time.py
