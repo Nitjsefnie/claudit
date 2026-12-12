@@ -1,6 +1,6 @@
 name: lint
 
-# Lint gate: pylint, pycodestyle, and no elapsed wall time in a test.
+# Lint gate: pylint, pycodestyle, and no wall-clock margin in a test.
 # Style is deliberately NOT enforced (line-too-long off, max-line-length
 # 10000): it exists for real defects, not formatting opinions.
 # import-error and no-name-in-module stay disabled in pylint on purpose:
@@ -80,6 +80,6 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: git ls-files '*.py' | xargs pycodestyle
 
-      - name: elapsed wall time
+      - name: wall-clock margins
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: git ls-files ':(glob)tests/**/test_*.py' | xargs python scripts/ci/elapsed_wall_time.py
+        run: git ls-files ':(glob)tests/**/test_*.py' | xargs python scripts/ci/wall_clock_margins.py
