@@ -7,10 +7,7 @@ window.CacheView = function CacheView({ project, range }) {
     setErr(null);
     const q = new URLSearchParams({ range });
     if (project) q.set('project', project);
-    fetch(`/api/cache?${q}`, { credentials: 'same-origin' })
-      .then(r => r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`))
-      .then(setData)
-      .catch(e => setErr(String(e)));
+    return window.dashboardFetch.ifCurrent(window.dashboardFetch.getJson(`/api/cache?${q}`), setData, e => setErr(e.message));
   }, [project, range]);
 
   if (err) return <div className="err">cache fetch failed: {err}</div>;

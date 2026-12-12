@@ -7,10 +7,7 @@ window.ContextGrowthAgg = function ContextGrowthAgg({ project, range }) {
     setErr(null);
     const q = new URLSearchParams({ range });
     if (project) q.set('project', project);
-    fetch(`/api/context-growth/agg?${q}`, { credentials: 'same-origin' })
-      .then(r => r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`))
-      .then(setData)
-      .catch(e => setErr(String(e)));
+    return window.dashboardFetch.ifCurrent(window.dashboardFetch.getJson(`/api/context-growth/agg?${q}`), setData, e => setErr(e.message));
   }, [project, range]);
 
   if (err) return <div className="err">context-growth/agg fetch failed: {err}</div>;
@@ -58,11 +55,8 @@ window.ContextGrowthSessionDetail = function ContextGrowthSessionDetail({ sessio
     setData(null);
     setErr(null);
     if (!sessionId) return;
-    fetch(`/api/context-growth/session/${encodeURIComponent(sessionId)}`,
-          { credentials: 'same-origin' })
-      .then(r => r.ok ? r.json() : Promise.reject(`HTTP ${r.status}`))
-      .then(setData)
-      .catch(e => setErr(String(e)));
+    return window.dashboardFetch.ifCurrent(
+      window.dashboardFetch.getJson(`/api/context-growth/session/${encodeURIComponent(sessionId)}`), setData, e => setErr(e.message));
   }, [sessionId]);
 
   if (!sessionId) return null;

@@ -371,3 +371,24 @@ def test_apply_sees_the_selection_as_shown_and_a_throwing_apply_still_clears():
         console.log(JSON.stringify({at, shown: shown.current})); })();
     """)
     assert out == {"at": [["ok:/a", "/a"], ["bad", "/bad"], [{}, None]], "shown": None}, out
+
+
+@pytest.mark.parametrize("steps,log", [
+    pytest.param("held['/b'].resolve('B'); await tick(); held['/a'].resolve('A');", ["b:B"], id="older-answer-after-newer"),
+    pytest.param("held['/b'].resolve('B'); await tick(); held['/a'].reject('late');", ["b:B"], id="older-failure-after-newer"),
+    pytest.param("held['/b'].reject('x');", ["b!x"], id="current-failure"),
+    pytest.param("held['/b'].resolve('boom');", ["b:boom", "b!Error: apply"], id="throwing-apply-fails"),
+])
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_if_current_ignores_the_answer_and_the_failure_of_a_superseded_request(steps, log):
+    out = _node("""
+      const F = window.dashboardFetch, held = {}, log = [], tick = () => new Promise(done => setTimeout(done, 0));
+      const req = url => new Promise((resolve, reject) => { held[url] = {resolve, reject}; });
+      const draw = (url, tag) => F.ifCurrent(req(url), b => { log.push(tag + ':' + b); if (b === 'boom') throw new Error('apply'); }, e => log.push(tag + '!' + e));
+      (async () => {
+        const a = draw('/a', 'a'); a(); draw('/b', 'b');
+        %s await tick();
+        console.log(JSON.stringify(log));
+      })();
+    """ % steps)
+    assert out == log, out

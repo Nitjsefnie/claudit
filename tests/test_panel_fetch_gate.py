@@ -36,6 +36,10 @@ UNGATED = {
     ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/"),
 }
 
+# The Cache page's sections start at once and show loading and error text; they share the loader's guard, not its wait.
+SECTIONS = {("src/views/cache-view.jsx", "/api/cache"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"),
+            ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/")}
+SECTION = re.compile(r"return\s+window\.dashboardFetch\.ifCurrent(\()\s*window\.dashboardFetch\.getJson\(\s*$")
 GATE = re.compile(r"return\s+window\.dashboardFetch\.loadPanel(\()\s*shown\s*,\s*$")
 
 
@@ -112,3 +116,11 @@ def test_a_panel_without_an_answer_does_not_claim_an_empty_range():
         for phrase in phrases:
             assert re.search(rf"shown\.current\s*\?\s*'{phrase}'\s*:\s*'no data loaded'", src), (rel, phrase)
     assert re.search(r"shown\.current\s*\?\s*`Total: \$\{[^`]*`\s*:\s*'Total: \u2014'", extra)
+
+
+def test_every_cache_page_request_returns_the_loaders_guard_from_its_effect():
+    sites = _api_sites()
+    for site in SECTIONS:
+        src, at = sites[site][0]
+        gate = SECTION.search(src[:at])
+        assert gate and src[_closing_paren(src, gate.start(1)) + 1:].lstrip().startswith(";"), site
