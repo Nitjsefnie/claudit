@@ -225,10 +225,12 @@ rate row gains five appended entries per run — ×2, ×0.37, a per-row
 irregular factor, five independent per-field factors, and a
 single-field move, in seeded-shuffled row order — and the version
 constants are bumped, so a hidden dependency fails as a test, not as a
-broken refresh. Reviewers read each test for the shapes the leg may
-miss: a literal assigned to one of the three constants, a read of the
-committed document (`pricing.PRICING_JSON`), or a rate call naming a
-live model or host.
+broken refresh. Each seed also starts the Python children and threads of a
+third of the tests late (`scripts/ci/late_starts.py`), so a failure there
+can be a tight wall-clock margin instead of pinned data. Reviewers read
+each test for the shapes the leg may miss: a literal assigned to one of the
+three constants, a read of the committed document (`pricing.PRICING_JSON`),
+or a rate call naming a live model or host.
 
 ## Test fixtures stay small (SV-FIXTURE-SIZE)
 
