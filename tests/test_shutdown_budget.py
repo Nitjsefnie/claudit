@@ -27,12 +27,12 @@ _UNIT = (Path(__file__).resolve().parent.parent
 # this is the floor below which the shape is wrong, not a second source of truth.
 _MIN_FALLBACK_MARGIN_S = 1.0
 
-# The reap bound test's own arithmetic. The bound is read off the timeouts the
-# reap passes asyncio.wait_for (_record_reap_waits), never off wall time, so
-# runner load cannot flip it (the +1e-9 in the comparison absorbs clock
-# rounding). The accepted price: slowness that never passes that seam, such as
-# a sleep ahead of the loop, goes unseen.
-_REAP_BUDGET_S = 0.2
+# The bounds below are read off the delays the code asks for (_delays_of), never
+# off wall time, so runner load cannot flip them (the +1e-9 absorbs clock
+# rounding). The accepted price: a blocking call that names no delay, such as a
+# thread join or a slow query, goes unseen. The reap's budget here is wide
+# because its own clock still runs, and costs nothing because delays are skipped.
+_REAP_BUDGET_S = 15.0
 _WEDGED_CHILDREN = 3
 
 # Ends a teardown or a reap that never returns; far above any runner stall.
@@ -120,18 +120,23 @@ def _wedged_render(pid: int = 4242) -> _WedgedRender:
     return _WedgedRender(pid)
 
 
-def _record_reap_waits(monkeypatch) -> list[float | None]:
-    """The timeout of every bounded wait the reap gives a wedged child."""
-    waits: list[float | None] = []
-    real_wait_for = asyncio.wait_for
+async def _delays_of(work) -> list[float]:
+    """Run `work`; every delay it asks of the event loop or of time.sleep, each
+    skipped: the loop's clock jumps over it and what waits for it runs next."""
+    delays: list[float] = []
+    loop = asyncio.get_running_loop()
+    real_time = loop.time
 
-    async def recording_wait_for(aws, timeout=None, **kwargs):
-        if getattr(aws, "cr_code", None) is _WedgedRender.wait.__code__:
-            waits.append(timeout)
-        return await real_wait_for(aws, timeout, **kwargs)
+    def call_at(when, callback, *args, context=None):
+        delays.append(when - loop.time())
+        return loop.call_soon(callback, *args, context=context)
 
-    monkeypatch.setattr(asyncio, "wait_for", recording_wait_for)
-    return waits
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(loop, "time", lambda: real_time() + sum(delays))
+        patch.setattr(loop, "call_at", call_at)
+        patch.setattr("time.sleep", delays.append)
+        await work
+    return delays
 
 
 class _ExitingRender:
@@ -297,33 +302,29 @@ async def test_the_terms_the_teardown_uses_sum_to_the_stop_budget(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_the_reap_bounds_itself_as_a_whole_not_per_child(monkeypatch):
+async def test_the_reap_bounds_itself_as_a_whole_not_per_child():
     """`reap_live_renders(budget_s)` bounds the reap as a whole.
 
     A per-child wait drawn once per live child is what overran the stop
-    budget: with three wedged children it spends three times
-    the budget and the ingest row close behind it never runs. The bound is
-    read at the asyncio.wait_for seam — the timeouts the reap passes must
-    sum to at most ONE budget however many children are live. Every child
-    must still be KILLED — that is instant and free — so only the reaping of
-    a wedged one is what the budget governs.
+    budget: with three wedged children it spends three times the budget and
+    the ingest row close behind it never runs. The delays the reap asks for
+    must sum to at most ONE budget however many children are live. Every
+    child must still be KILLED — that is instant and free — so only the
+    reaping of a wedged one is what the budget governs.
     """
     children = [_wedged_render() for _ in range(_WEDGED_CHILDREN)]
-    waits = _record_reap_waits(monkeypatch)
-
     with _live_renders(children):
         # A reap that ignores the budget hangs on the first wedged child;
         # the outer bound turns that into a failure rather than a hung suite.
-        await asyncio.wait_for(
-            api_export.reap_live_renders(_REAP_BUDGET_S), timeout=_HANG_GUARD_S)
+        delays = await asyncio.wait_for(
+            _delays_of(api_export.reap_live_renders(_REAP_BUDGET_S)),
+            timeout=_HANG_GUARD_S)
 
-    assert waits, (
-        "the reap issued no bounded wait at the asyncio.wait_for seam: a "
-        "budget that never waits is the shape the companion test below "
-        "exists to catch, and an empty recording would pass the sum here "
-        "for free — if the reap moved to another wait primitive, this is "
-        "the assertion that says so")
-    waited = sum(t for t in waits if t is not None)
+    assert delays, (
+        "the reap asked the event loop for no bounded wait: an empty "
+        "recording would pass the sum here for free — if the reap moved to "
+        "another wait primitive, this is the assertion that says so")
+    waited = sum(delays)
     assert waited <= _REAP_BUDGET_S + 1e-9, (
         f"the reap's bounded waits summed to {waited:.2f}s against a "
         f"{_REAP_BUDGET_S}s budget: the wait is bounded per CHILD, so N live "
@@ -418,14 +419,15 @@ async def test_a_live_render_at_shutdown_still_leaves_the_row_closed(
     # teardown below is the thing that would have to release it.
     ingest._RUN_LOCK.acquire()  # pylint: disable=protected-access,consider-using-with
     children = [_wedged_render(4242), _wedged_render(4243)]
-    waits = _record_reap_waits(monkeypatch)
+    waits: list[float] = []
     real_wait = ingest.wait_for_run
     monkeypatch.setattr(app_mod.ingest, "wait_for_run",
                         lambda t: waits.append(t) or real_wait(t))
     try:
         with _live_renders(children):
             try:
-                await asyncio.wait_for(_teardown(), timeout=_HANG_GUARD_S)
+                delays = await asyncio.wait_for(
+                    _delays_of(_teardown()), timeout=_HANG_GUARD_S)
             except asyncio.TimeoutError:
                 pytest.fail(
                     "the teardown never returned: the render reap is "
@@ -441,11 +443,10 @@ async def test_a_live_render_at_shutdown_still_leaves_the_row_closed(
         "a stop must never leave finished_at NULL, whatever else the process "
         "was doing when the signal arrived")
     assert row[1] == "aborted: shutdown requested", row[1]
-    left = constants.SHUTDOWN_TEARDOWN_S - sum(t or 0.0 for t in waits)
+    left = constants.SHUTDOWN_TEARDOWN_S - sum(delays + waits)
     assert left >= _MIN_FALLBACK_MARGIN_S, (
-        f"the teardown waited {waits!r} and left {left:.2f}s of its "
-        f"{constants.SHUTDOWN_TEARDOWN_S}s share of the stop budget: the "
-        f"render reap ran ahead of the row close and spent the window the "
-        f"close needs (issue #414)")
+        f"the teardown waited {delays!r} and {waits!r} for the run, and left "
+        f"{left:.2f}s of its {constants.SHUTDOWN_TEARDOWN_S}s share of the stop "
+        f"budget: it spent the window the row close needs (issue #414)")
     assert all(child.killed for child in children), (
         "the live render children must still be killed")
