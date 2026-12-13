@@ -19,10 +19,9 @@ module's import-time snapshot.
 A current effective stamp skips all DDL and migration locks. A changed
 index-affecting collection choice changes the SQL/hash and reapplies the
 whole script without manual stamp deletion. Display switches and unrelated
-collection choices do not change this stamp. `records_turn_flags_idx`
-exists iff `turn_context` is collected; `tool_uses_read_targets_idx` and
-`tool_uses_reread_idx` exist iff `context_intake` is collected. Static SQL
-never creates those indexes, so fresh OFF startup never builds them.
+collection choices do not change this stamp. `tool_uses_read_targets_idx`
+and `tool_uses_reread_idx` exist iff `context_intake` is collected. Static
+SQL never creates those indexes, so fresh OFF startup never builds them.
 `records_request_idx` and `tool_uses_tool_idx` are unconditionally dropped:
 no app query needs them. Keep identity, timestamp, canonical and latency
 indexes intact.
@@ -63,7 +62,7 @@ paths, not stored data. Guarded, idempotent widening exceptions are:
   DELETE+INSERT-rebuilt state and the swap only widens. An older binary's
   `schema_widths.sql` guard does not recognise the wider column signature,
   so it drops the table and recreates it empty at its own width; its next
-  ingest rebuilds it from `records`.
+  ingest rebuilds it from `records` and `records_price`.
 - The int→bigint widening of `user_session.user_id`: not derived state,
   but inert for older binaries — they only wrote INTEGER-sized values
   and read ids into Python ints.
@@ -100,8 +99,9 @@ joined by `+`). Transcript and sidecar serving derive the bucket from
 the stored `file_key`, never the request; `r2._configured` refuses an
 unconfigured bucket. The bucket segment never leaves the server: every
 `file_key` in an API response goes through `r2.public_key`, which strips
-it (unchanged when the first segment is not a configured bucket). psql
-`file_key LIKE` filters over `records`/`tool_uses` start with the bucket.
+it (unchanged when the first segment is not a configured bucket). A psql
+`LIKE` filter over `records`/`tool_uses` is on `files.file_key`, joined on
+`file_id`, and starts with the bucket.
 
 The same object key in two buckets is two files but one project and
 session: rows dedup by uuid where the format has them (Claude, Codex),
@@ -136,38 +136,54 @@ slug (starts with `-`) is never folded.
 The schema is per-file, not per-session; ordered schema files are applied
 through `backend/schema_files.py`, starting with `backend/schema.sql`:
 
-- `files(file_key PK, project_id, session_id, is_main, r2_etag,
-  r2_size_bytes, r2_last_modified, parsed_at, parser_version,
+- `files(file_id PK, file_key UNIQUE, project_id, session_id, is_main,
+  r2_etag, r2_size_bytes, r2_last_modified, parsed_at, parser_version,
+  collection_flags TEXT[], agent_type, teammate_name, models TEXT[],
   ctx_ts TIMESTAMPTZ[], ctx_line INTEGER[], ctx_input INTEGER[],
-  ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], turn_count, start_cwd,
+  ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], prompt_count,
+  turn_count, rate_limit_hits, start_cwd,
   instruction_lines INTEGER[], instruction_until INTEGER[],
   instruction_paths TEXT[], instruction_chars INTEGER[])` — one row per
   ingested JSONL. The four context arrays have equal cardinality, with
   turn index and input delta derived by readers; the four instruction
   arrays have equal cardinality too (SV-CONTEXT-INTAKE).
-- `records(file_key, line_num, uuid, request_id, ts, model,
-  fresh_tokens, cache_creation_tokens, cache_read_tokens,
-  output_tokens, eph5_tokens, eph1h_tokens, cost_usd, request_fee_usd,
-  web_search_requests,
-  text_chars, reply_latency_s, stop_reason, effort, thinking_tokens,
-  cli_version, turn_flags, turn_tool_results, long_context,
-  long_context_input_mult, long_context_output_mult,
+- `records(file_id, line_num, uuid_col, seq, fallback, request_id, ts,
+  model_id, provider_id, fresh_tokens, cache_creation_tokens,
+  cache_read_tokens, cache_write_tokens, output_tokens, eph5_tokens,
+  eph1h_tokens, thinking_tokens, web_search_requests, text_chars,
+  reply_latency_s, generation_s, output_tokens_per_s, stop_reason_id,
+  effort_id, cli_version_id, turn_flags, turn_tool_results,
+  is_canonical, is_replay)` PK `(file_id, line_num)` — one row per
+  usage-bearing line after per-file Phase 1 max-merge on `request_id`.
+  `uuid_col`, `seq` and `fallback` are the line's uuid, split and rebuilt
+  by `backend/uuid_split.py`.
+- `records_price(file_id, line_num, cost_usd, request_fee_usd,
+  long_context, long_context_input_mult, long_context_output_mult,
   long_context_create_5m_mult, long_context_create_1h_mult,
-  long_context_read_mult, provider, pricing_version, rate_fingerprint)`
-  PK `(file_key, line_num)` — one row per usage-bearing line after
-  per-file Phase 1 max-merge on `request_id`.
+  long_context_read_mult, pricing_version_id, rate_fingerprint_id)`
+  PK `(file_id, line_num)` — the price of each `records` row, one to one,
+  apart so that a reprice rewrites only this table.
+- `sessions(ses_id PK, proj_id, session_id)` UNIQUE
+  `(proj_id, session_id)` — the integer id `usage_rollup` stores for a
+  session of a project (`projects.proj_id`).
+  `ingest_rollup_hourly.ensure_sessions` adds the pairs missing for the
+  stored `files` before each rebuild of that rollup; a row goes with its
+  project, not with its files.
+
+A label column `<name>_id` (`model_id`, `effort_id`) points into
+`dim_<name>(id, value)`, and a rule that names the label (`records.model`)
+means that `value`. `files` stores its labels as text.
 
 Cross-file dedup lives in `records.is_canonical` (SV-CANONICAL-FLAG).
-There is no `record_uuids`, `session_requests`, per-session rollup,
-materialized hourly view or `sessions` table. Reintroducing a persisted
-rollup or any cross-session table requires a new migration, not a quiet
-code change.
+There is no `record_uuids` or `session_requests` table, per-session rollup
+or materialized hourly view. Adding a persisted rollup or any cross-session
+table requires a new migration, not a quiet code change.
 
 ## Dedup is a flag, not a read-time sort (SV-CANONICAL-FLAG)
 
 `records.is_canonical` marks the row
-`DISTINCT ON (r.uuid) ORDER BY r.uuid, <replay-last>, <unattributed-last>,
-r.file_key` would select. A replayed copy loses to an original of the same
+`DISTINCT ON (uuid) ORDER BY uuid, <replay-last>, <unattributed-last>,
+files.file_key` would select. A replayed copy loses to an original of the same
 uuid whatever the key order: a forked Codex rollout re-journals its
 parent's requests in its replayed prefix, its `subagents/…` key sorts
 before the parent's `wire.jsonl`, and the prefix is attributed (the fork's
@@ -180,7 +196,7 @@ model is attributed beats an unattributed one — the lane fallback
 `unknown`, the Claude fallback `(unknown)`, the empty string and NULL
 all count unattributed, as does `<synthetic>` (Claude's
 harness-fabricated stub model: it names no model at all) — then
-`r.file_key`; `line_num` breaks ties within a `file_key`. NULL (every
+`files.file_key`; `line_num` breaks ties within a file. NULL (every
 non-Codex row and every row parsed before the replay flag existed) ranks
 as an original. NULL-`uuid` rows (legacy) are always canonical.
 
@@ -211,8 +227,8 @@ A replayed copy that loses also adopts the winner's model when the
 winner is an original — `adopt_original_models()`, the canonical pass's
 tail. The fork's first declaration is the model at the fork point, and
 only the parent's own copy carries the model the parent had in force for
-the record; the adoption rewrites `records.model` by uuid and
-`tool_uses.model` by `tool_use_id`, and extends `files.models` with the
+the record; the adoption rewrites `records.model_id` by uuid and
+`tool_uses.model_id` by `tool_use_id`, and extends `files.models` with the
 adopted models. With no original of the identity present, the fallback
 (the fork's first declared model) stands; a NULL winner model is never
 adopted; a replay promoted after the original's deletion keeps the model
@@ -226,11 +242,11 @@ the codex lane's record dedup (see SV-PARSER-SPEC).
 must not count. `ingest.purge_suppressed()` runs first in
 `_rebuild_derived_state()`, before the canonical pass, and DELETEs
 matching `records` plus `tool_uses` whose own `model` matches (and, for
-rows predating `tool_uses.model`, those on a matching record's line).
+rows whose `model_id` is NULL, those on a matching record's line).
 
 It is a delete, not a read-time predicate: every read and rollup treats
 `records` as the truth. The `tool_uses` half matches the call's own
-`model`, not a join on `(file_key, line_num)`, because most calls sit
+`model`, not a join on `(file_id, line_num)`, because most calls sit
 on lines with no record (a Claude tool_use usually follows its
 requestId's merged record; a lane call never shares a line with one)
 and would keep counting. A full rebuild checks every row; an
@@ -361,8 +377,9 @@ full rebuild is over 24 hours old, dirty files exceed the smaller of
 repricing changes any row's rate-derived data (a restamp-only pass
 changes nothing).
 
-After an out-of-band mutation of `records`, `tool_uses` or `files`, run
-`DELETE FROM ingest_derived_state`; the next ingest rebuilds fully.
+After an out-of-band mutation of `records`, `records_price`, `tool_uses`
+or `files`, run `DELETE FROM ingest_derived_state`; the next ingest
+rebuilds fully.
 
 The grain is load-bearing; do not "simplify" it:
 
@@ -396,9 +413,10 @@ uses it when `bucket_s >= 3600`, otherwise a live subquery with the same
 column names, so both paths share one query set. The 24h view (5-minute
 buckets) is live.
 
-It is derived state: anything mutating `records` outside ingest must
-rebuild or clear it. Its totals (requests, tokens, cost, distinct
-sessions) equal the `records` aggregate — keep that true.
+It is derived state: anything mutating `records` or `records_price`
+outside ingest must rebuild or clear it. Its totals (requests, tokens,
+cost, distinct sessions) equal the aggregate over those two tables — keep
+that true.
 
 `ctx_cost_rollup`, grain `(hour, project_id, model, ctx_bucket)` holding
 `requests`, `total_tokens` and `cost_usd`, serves cost-by-context:
