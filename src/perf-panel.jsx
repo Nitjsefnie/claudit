@@ -191,42 +191,45 @@ function WebMetricsPanel({ range, nonce }) {
       </div>
       {a11y.descText && <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>}
 
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: 8 }}>
-        <thead>
-          <tr>{header.map((h, i) => (
-            <th key={h} scope="col"
-              style={i === 0 ? PERF_HEAD : { ...PERF_HEAD, textAlign: 'right' }}>
-              {h}
-            </th>
-          ))}</tr>
-        </thead>
-        <tbody>
-          {journeys.map(j => {
-            const total = rowFor(j.metric, 'total');
-            const fetchRow = rowFor(j.metric, 'fetch');
-            const clientRow = rowFor(j.metric, 'client');
-            return (
-              <tr key={j.metric} data-hover-target="" data-journey={j.metric}
-                style={{
-                  background: tip && tip.title === j.label
-                    ? 'rgba(255,255,255,0.06)' : undefined,
-                }}>
-                <th scope="row" style={{ ...PERF_HEAD, color: 'var(--fg)' }}>{j.label}</th>
-                <td style={PERF_CELL}>{total ? total.n.toLocaleString() : '—'}</td>
-                <td style={PERF_CELL}>{perfPair(total, v => perfMs(v))}</td>
-                <td style={PERF_CELL}>{total ? perfMs(total.p75) : '—'}</td>
-                <td style={PERF_CELL}>{perfPair(fetchRow, v => perfMs(v))}</td>
-                <td style={PERF_CELL}>{fetchRow ? perfMs(fetchRow.p75) : '—'}</td>
-                <td style={PERF_CELL}>{perfPair(clientRow, v => perfMs(v))}</td>
-                <td style={PERF_CELL}>{clientRow ? perfMs(clientRow.p75) : '—'}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div role="region" aria-label="Journey timings" tabIndex={0}
+        style={{ overflowX: 'auto', marginTop: 8 }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <thead>
+            <tr>{header.map((h, i) => (
+              <th key={h} scope="col"
+                style={i === 0 ? PERF_HEAD : { ...PERF_HEAD, textAlign: 'right' }}>
+                {h}
+              </th>
+            ))}</tr>
+          </thead>
+          <tbody>
+            {journeys.map(j => {
+              const total = rowFor(j.metric, 'total');
+              const fetchRow = rowFor(j.metric, 'fetch');
+              const clientRow = rowFor(j.metric, 'client');
+              return (
+                <tr key={j.metric} data-hover-target="" data-journey={j.metric}
+                  style={{
+                    background: tip && tip.title === j.label
+                      ? 'rgba(255,255,255,0.06)' : undefined,
+                  }}>
+                  <th scope="row" style={{ ...PERF_HEAD, color: 'var(--fg)' }}>{j.label}</th>
+                  <td style={PERF_CELL}>{total ? total.n.toLocaleString() : '—'}</td>
+                  <td style={PERF_CELL}>{perfPair(total, v => perfMs(v))}</td>
+                  <td style={PERF_CELL}>{total ? perfMs(total.p75) : '—'}</td>
+                  <td style={PERF_CELL}>{perfPair(fetchRow, v => perfMs(v))}</td>
+                  <td style={PERF_CELL}>{fetchRow ? perfMs(fetchRow.p75) : '—'}</td>
+                  <td style={PERF_CELL}>{perfPair(clientRow, v => perfMs(v))}</td>
+                  <td style={PERF_CELL}>{clientRow ? perfMs(clientRow.p75) : '—'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
 
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(260px, 100%), 1fr))',
         gap: 12, marginTop: 12,
       }}>
         {[
@@ -253,7 +256,7 @@ function WebMetricsPanel({ range, nonce }) {
                 <tbody>
                   {block.by.map(([key, value]) => (
                     <tr key={key}>
-                      <td style={{ ...PERF_HEAD, fontWeight: 400 }}>{key.replace(/_/g, ' ')}</td>
+                      <td style={{ ...PERF_HEAD, fontWeight: 400, whiteSpace: 'normal' }}>{key.replace(/_/g, ' ')}</td>
                       <td style={PERF_CELL}>{block.fmt(value)}</td>
                     </tr>
                   ))}
