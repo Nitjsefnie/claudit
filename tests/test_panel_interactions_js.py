@@ -45,10 +45,7 @@ def _node(body: str):
         f"const mod = await import({json.dumps(url)});\n"
         f"{body}\n"
     )
-    proc = run_node(
-        ["node", "--input-type=module"], input=script, capture_output=True,
-        text=True, timeout=60, check=False, encoding="utf-8", errors="strict",
-    )
+    proc = run_node(["node", "--input-type=module"], input=script, capture_output=True, text=True, timeout=60, check=False, encoding="utf-8", errors="strict")
     assert proc.returncode == 0, proc.stderr or proc.stdout
     return json.loads(proc.stdout)
 
@@ -80,8 +77,7 @@ def test_every_ledger_entry_fires_on_the_defect_it_names():
         assert panel is not None, (
             f"the entry for #{issue} ({kind}) matches no known panel name; "
             "its regex and the rendered panels have drifted apart")
-        assert matched == issue, (
-            f"{kind} on {panel!r} classified as #{matched}, not #{issue}")
+        assert matched == issue, (f"{kind} on {panel!r} classified as #{matched}, not #{issue}")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -96,8 +92,7 @@ def test_the_ledger_does_not_over_match():
         unknownKind: mod.filedFor('Input Tokens', 'hover-blink'),
       }));
     """)
-    assert out == {"ttlTooltip": None, "ttlOverflow": None,
-                   "heatStyle": None, "unknownKind": None}, out
+    assert out == {"ttlTooltip": None, "ttlOverflow": None, "heatStyle": None, "unknownKind": None}, out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -124,8 +119,7 @@ def test_liveness_is_keyed_per_entry_not_per_issue_kind_pair():
         emptyAgain,
       }));
     """)
-    assert out == {"distinctScopes": True, "sameIssuePair": True,
-                   "nullPanelMatches": True, "emptyAgain": True}, out
+    assert out == {"distinctScopes": True, "sameIssuePair": True, "nullPanelMatches": True, "emptyAgain": True}, out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -196,8 +190,7 @@ def test_many_yields_at_least_thirty_distinct_models():
     """)
     assert out["cbmN"] >= 30, out
     assert out["selN"] >= 30, out
-    assert out["originals"] == 3, (
-        "every original model name survives the expansion unchanged")
+    assert out["originals"] == 3, ("every original model name survives the expansion unchanged")
     assert out["firstIsAlpha"], out
 
 
@@ -284,8 +277,7 @@ def test_a_one_row_growth_or_shrink_still_fails():
         nearShrink: mod.heightsAgree(339, 337),
       }));
     """)
-    assert out == {"grow": False, "shrink": False,
-                   "nearGrow": False, "nearShrink": False}, out
+    assert out == {"grow": False, "shrink": False, "nearGrow": False, "nearShrink": False}, out
 
 
 def test_the_height_loop_compares_through_the_noise_band():
@@ -306,14 +298,10 @@ def test_the_marks_are_pinned_at_source():
     view of what they cover."""
     charts = (ROOT / "src" / "dashboard-charts.jsx").read_text(encoding="utf-8")
     ttl = (ROOT / "src" / "cache-ttl-panel.jsx").read_text(encoding="utf-8")
-    extra = (ROOT / "src" / "dashboard-charts-extra.jsx").read_text(
-        encoding="utf-8")
-    assert charts.count("data-hover-target") >= 3, (
-        "the time-series, hbar and vbar bars lost their hover marks")
-    assert ttl.count("data-hover-target") >= 2, (
-        "the TTL panel's 1h/5m bars lost their hover marks")
-    assert extra.count("data-hover-target") >= 1, (
-        "the context-size bars lost their hover marks")
+    extra = (ROOT / "src" / "dashboard-charts-extra.jsx").read_text(encoding="utf-8")
+    assert charts.count("data-hover-target") >= 3, ("the time-series, hbar and vbar bars lost their hover marks")
+    assert ttl.count("data-hover-target") >= 2, ("the TTL panel's 1h/5m bars lost their hover marks")
+    assert extra.count("data-hover-target") >= 1, ("the context-size bars lost their hover marks")
     assert 'data-list-panel' in charts, (
         "the bar-list marker is gone; the height check would fail the "
         "list panels for growing with their own entries")
@@ -338,8 +326,7 @@ def test_the_capped_panels_declare_a_bound_the_guard_reads(module):
         f"{module} carries a listPanel prop -- that would exempt a "
         "panel the height category exists to fail")
     guard = MODULE.read_text(encoding="utf-8")
-    assert "closest('[data-max-h]')" in REPORT.read_text(encoding="utf-8"), (
-        "the guard no longer reads a panel's data-max-h bound")
+    assert "closest('[data-max-h]')" in REPORT.read_text(encoding="utf-8"), ("the guard no longer reads a panel's data-max-h bound")
     assert "&& breachesBound(h, bound)" in guard, (
         "the guard no longer feeds declared bounds through the "
         "comparison the node tests drive -- the && prefix names the "
@@ -372,8 +359,7 @@ def test_the_expand_toggle_gates_on_the_collapsed_fold():
     it is used. The gate reads the fold at the cap; the label switch
     reads expanded. Pinned at source -- node cannot render JSX and the
     rendered leg never clicks."""
-    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(
-        encoding="utf-8")
+    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(encoding="utf-8")
     assert "collapsedHidden > 0" in src, (
         "the toggle's gate no longer reads the fold at the cap; a gate "
         "on the current fold unmounts the expanded toggle")
@@ -387,8 +373,7 @@ def test_cost_by_agent_is_hidden_when_the_range_is_free():
     Cost by Model, in the panel that owns its own fetch: with every bar at
     $0 the cost list is a list of zeros, so it is dropped, while Tokens by
     Agent Type, which measures tokens, still renders."""
-    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(
-        encoding="utf-8")
+    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(encoding="utf-8")
     idx = src.index('title="Cost by Agent Type"')
     assert "total > 0 && (" in src[max(0, idx - 200):idx]
     tokens = src.index('title="Tokens by Agent Type"')
@@ -413,16 +398,13 @@ def test_the_agent_panel_modules_are_loaded_by_the_page():
 
 def test_the_workflow_runs_the_sweep():
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["panel-layout"]
-    assert {"id": "interactions", "script": "scripts/ci/panel_interactions.mjs",
-            "name": "interactions"} in job["strategy"]["matrix"]["sweep"], (
-        "panel-layout.yml no longer runs the interaction sweep")
+    assert {"id": "interactions", "script": "scripts/ci/panel_interactions.mjs", "name": "interactions"} in job["strategy"]["matrix"]["sweep"], ("panel-layout.yml no longer runs the interaction sweep")
 
 
 def test_interaction_widths_all_run_concurrently_in_their_own_contexts():
     src = MODULE.read_text(encoding="utf-8")
     assert "await Promise.all(WIDTHS.map(runWidth))" in src
-    sweep = src[src.index("const runWidth = async width =>"):
-                src.index("await Promise.all(WIDTHS.map(runWidth))")]
+    sweep = src[src.index("const runWidth = async width =>"): src.index("await Promise.all(WIDTHS.map(runWidth))")]
     assert "createSweepContext(browser," in sweep and "ctx.route(" in sweep
     assert "await ctx.close()" in sweep
 
@@ -432,8 +414,7 @@ def test_both_guards_share_one_server_module():
     guard that answers an endpoint the other never heard of."""
     assert "from './panel_server.mjs'" in LAYOUT.read_text(encoding="utf-8")
     assert "from './panel_server.mjs'" in MODULE.read_text(encoding="utf-8")
-    assert "const API = {" not in LAYOUT.read_text(encoding="utf-8"), (
-        "panel_layout.mjs grew a private copy of the /api fixture table")
+    assert "const API = {" not in LAYOUT.read_text(encoding="utf-8"), ("panel_layout.mjs grew a private copy of the /api fixture table")
 
 
 def test_both_primitives_render_identical_row_spans():
@@ -529,14 +510,10 @@ def test_the_page_performance_panel_answers_hover():
     assert "data-static-panel" not in src, (
         "perf-panel.jsx still declares data-static-panel — #834 fails a "
         "static declaration on a panel that renders data")
-    assert 'data-hover-target="" data-journey=' in src, (
-        "the journey rows lost their hover marks")
-    assert "DashTooltip" in src, (
-        "the rows' hover response is not the shared tooltip")
-    heat = (ROOT / "src" / "activity-heatmap-panel.jsx").read_text(
-        encoding="utf-8")
-    assert 'data-static-panel=""' in heat, (
-        "the heatmap legend lost its static declaration")
+    assert 'data-hover-target="" data-journey=' in src, ("the journey rows lost their hover marks")
+    assert "DashTooltip" in src, ("the rows' hover response is not the shared tooltip")
+    heat = (ROOT / "src" / "activity-heatmap-panel.jsx").read_text(encoding="utf-8")
+    assert 'data-static-panel=""' in heat, ("the heatmap legend lost its static declaration")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -565,41 +542,28 @@ def test_unhovered_targets_never_pass_silently():
     let an unhovered mark pass. The sweep defaults to unbounded; a biting
     cap and an unreachable target are both the unhovered-targets finding."""
     src = MODULE.read_text(encoding="utf-8")
-    assert "process.env.CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS || '0'" in src, (
-        "the target cap no longer defaults to unlimited")
-    assert src.count("unhovered-targets") >= 2, (
-        "a biting cap and an unreachable target must both record")
-    assert ("dropped — both hover points must sit inside the viewport"
-            not in src), (
-        "the sweep still drops off-viewport targets instead of failing")
+    assert "process.env.CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS || '0'" in src, ("the target cap no longer defaults to unlimited")
+    assert src.count("unhovered-targets") >= 2, ("a biting cap and an unreachable target must both record")
+    assert ("dropped — both hover points must sit inside the viewport" not in src), ("the sweep still drops off-viewport targets instead of failing")
 
 
 def test_the_reply_latency_outlier_dots_are_swept():
     """the outlier dots answer hover, so they carry a mark the sweep
     hovers, lit on the tip's datum, and the fixture carries outliers
     matching the bands' models."""
-    src = (ROOT / "src" / "reply-latency-panel.jsx").read_text(
-        encoding="utf-8")
+    src = (ROOT / "src" / "reply-latency-panel.jsx").read_text(encoding="utf-8")
     dots = src[src.index("plottedOutliers.map"):src.index("Hit circles")]
-    assert "data-hover-target" in dots, (
-        "the outlier dots lost their hover marks")
-    assert "tip.oi === i" in src, (
-        "the outlier dots no longer light on the tip's datum")
-    plotted = src[src.index("const plottedOutliers"):
-                  src.index("}, [visibleOutliers]")]
-    assert ("seen.has(" in plotted
-            and "return [...seen.values()]" in plotted), (
-        "the plotted-dots memo must compute AND return the deduped values")
-    fixture = json.loads(
-        (ROOT / "fixtures" / "layout" / "reply_latency.json")
-        .read_text(encoding="utf-8"))
+    assert "data-hover-target" in dots, ("the outlier dots lost their hover marks")
+    assert "tip.oi === i" in src, ("the outlier dots no longer light on the tip's datum")
+    plotted = src[src.index("const plottedOutliers"): src.index("}, [visibleOutliers]")]
+    assert ("seen.has(" in plotted and "return [...seen.values()]" in plotted), ("the plotted-dots memo must compute AND return the deduped values")
+    fixture = json.loads((ROOT / "fixtures" / "layout" / "reply_latency.json") .read_text(encoding="utf-8"))
     assert fixture["outliers"], (
         "the layout fixture renders no outlier dots — the marked dots "
         "would never be hovered by the rendered leg")
     models = {b["model"] for b in fixture["bands"]}
     for o in fixture["outliers"]:
-        assert o["model"] in models, (
-            f"outlier model {o['model']!r} matches no band model")
+        assert o["model"] in models, (f"outlier model {o['model']!r} matches no band model")
         for field in ("ts", "latency_s", "file_key", "line"):
             assert field in o
 
@@ -609,10 +573,8 @@ def test_the_no_targets_seed_recounts_through_the_real_mark_pass():
     rather than zeroing the node-side count, which would be red even when
     MARK's own count stops noticing a stripped panel."""
     src = MODULE.read_text(encoding="utf-8")
-    assert "panels[pi].nTargets = 0" not in src, (
-        "the seed still forces the node-side count to zero")
-    seeded = src[src.index("if (SEED === 'no-targets')"):
-                 src.index("if (!panels.length)")]
+    assert "panels[pi].nTargets = 0" not in src, ("the seed still forces the node-side count to zero")
+    seeded = src[src.index("if (SEED === 'no-targets')"): src.index("if (!panels.length)")]
     assert "evaluate(MARK)" in seeded, (
         "the no-targets seed does not re-run the in-page mark pass "
         "after the strip")
@@ -622,8 +584,7 @@ def test_the_two_style_channel_lists_agree():
     """the channels are stated inside MARK and restated inside
     READ (in-page functions carry no closure) — one-list edits fail."""
     src = MODULE.read_text(encoding="utf-8")
-    lists = [re.findall(r"'([a-z-]+)'", src[i:src.index('];', i)])
-             for i in (src.index("const MARK"), src.index("const READ"))]
+    lists = [re.findall(r"'([a-z-]+)'", src[i:src.index('];', i)]) for i in (src.index("const MARK"), src.index("const READ"))]
     assert lists[0] == lists[1], lists
     assert "background-color" in lists[0]
 
@@ -634,12 +595,9 @@ def test_the_seeded_runs_run_one_width_and_uncapped():
     each, uncapped."""
     runner = (ROOT / "scripts" / "ci" / "panel_interactions_seeds.mjs") \
         .read_text(encoding="utf-8")
-    assert "CLAUDIT_PANEL_LAYOUT_WIDTHS" in runner, (
-        "the seeds runner no longer pins each seeded run to one width")
-    assert "CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS" not in runner, (
-        "the seeds runner still caps the sweep's targets")
-    assert "spawnSync" not in runner, (
-        "the seeds runner drives the seeds sequentially again")
+    assert "CLAUDIT_PANEL_LAYOUT_WIDTHS" in runner, ("the seeds runner no longer pins each seeded run to one width")
+    assert "CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS" not in runner, ("the seeds runner still caps the sweep's targets")
+    assert "spawnSync" not in runner, ("the seeds runner drives the seeds sequentially again")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -653,17 +611,13 @@ def test_the_seeded_violations_are_wired_end_to_end():
     runner = (ROOT / "scripts" / "ci" / "panel_interactions_seeds.mjs") \
         .read_text(encoding="utf-8")
     for seed in seeds:
-        assert f"'{seed}'" in runner, (
-            f"the seeds runner never drives {seed}")
+        assert f"'{seed}'" in runner, (f"the seeds runner never drives {seed}")
     # The runner greps the finding kind each seed proves, so a seed
     # failing for the wrong reason is not a proof.
     for kind in ("no-targets", "other-region"):
-        assert f"'{kind}'" in runner, (
-            f"the seeds runner does not verify the {kind} kind by name")
+        assert f"'{kind}'" in runner, (f"the seeds runner does not verify the {kind} kind by name")
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["panel-layout"]
-    assert {"id": "seeds", "script": "scripts/ci/panel_interactions_seeds.mjs",
-            "name": "seeds"} in job["strategy"]["matrix"]["sweep"], (
-        "panel-layout.yml no longer runs the seeded-violation proof")
+    assert {"id": "seeds", "script": "scripts/ci/panel_interactions_seeds.mjs", "name": "seeds"} in job["strategy"]["matrix"]["sweep"], ("panel-layout.yml no longer runs the seeded-violation proof")
 
 
 def test_cold_load_shifts_are_attributed_in_the_guard_source():
@@ -673,7 +627,5 @@ def test_cold_load_shifts_are_attributed_in_the_guard_source():
     region."""
     src = MODULE.read_text(encoding="utf-8")
     shifts = src[src.index("const SHIFTS"):src.index("const LONGKEY")]
-    assert "cold.push(entry)" in shifts, (
-        "SHIFTS no longer returns the cold half's attributed entries")
-    assert "cold-load shift(s) resolve to" in src, (
-        "the sweep no longer asserts the cold load's shift attribution")
+    assert "cold.push(entry)" in shifts, ("SHIFTS no longer returns the cold half's attributed entries")
+    assert "cold-load shift(s) resolve to" in src, ("the sweep no longer asserts the cold load's shift attribution")

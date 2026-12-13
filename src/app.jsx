@@ -64,6 +64,8 @@ function App() {
   const [synth, setSynth] = useState(null);
   const [useSynth, setUseSynth] = useState(true);
   const [backendDash, setBackendDash] = useState(null);
+  const dashUrlRef = useRef(null);
+  const [dashStale, setDashStale] = useState(false);
   const [dashFetch, setDashFetch] = useState(() => window.dashboardFeaturesOn()
     ? window.dashboardFetch.start() : window.dashboardFetch.loaded());
   const [projects, setProjects] = useState(null);
@@ -196,7 +198,9 @@ function App() {
       .then(b => {
         if (!run.isCurrent()) return;
         window.perf.closeFetch('dashboard_open', { url, parse });
+        dashUrlRef.current = url;
         setBackendDash(b);
+        setDashStale(false);
         setDashFetch(window.dashboardFetch.loaded());
         // Announce only once the refetch the event asked for has
         // landed: the live region must never describe a load that is
@@ -216,6 +220,7 @@ function App() {
         // must not survive to mislabel the NEXT successful
         // announcement -- drop it and wait for the next event.
         refreshRef.current = null;
+        setDashStale(dashUrlRef.current !== null && dashUrlRef.current !== url);
         setDashFetch(window.dashboardFetch.failed(err && err.message));
       });
     return run.abort;
@@ -274,7 +279,7 @@ function App() {
         )}
         {/* Mounted as soon as the backend is known: Dashboard's four
             self-fetching panels must go out in parallel, not after. */}
-        {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} />}
+        {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} payloadStale={dashStale} />}
         {route === 'sessions' && dashData && (
           <window.SessionsList
             synth={dashData}

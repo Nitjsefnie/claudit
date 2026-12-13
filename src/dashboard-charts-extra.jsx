@@ -102,7 +102,7 @@ function shortModelName(m) {
   return s;
 }
 
-function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
+function ContextGrowthPanel({ events, realSessions, payloadStale, project, range, nonce }) {
   const ref = React.useRef(null);
   const [w, setW] = React.useState(1200);
   // Fetch traces separately so one panel does not inflate /api/dashboard.
@@ -159,6 +159,7 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
       }
       return out;
     }
+    if (payloadStale) return {};
     if (realSessions && realSessions.length) {
       const out = {};
       for (const s of realSessions) {
@@ -185,12 +186,11 @@ function ContextGrowthPanel({ events, realSessions, project, range, nonce }) {
     const m = buildSessionTurns(events);
     for (const k of Object.keys(m)) if (dropKey(k)) delete m[k];
     return m;
-  }, [events, realSessions, traces]);
+  }, [events, realSessions, traces, payloadStale]);
 
   const models = React.useMemo(() =>
     Object.entries(byModel)
-      .map(([m, ss]) => ({ model: m, count: ss.length }))
-      .sort((a, b) => b.count - a.count)
+      .map(([m, ss]) => ({ model: m, count: ss.length })).sort((a, b) => b.count - a.count)
   , [byModel]);
 
   // Selection = top 2 by session count, with explicit user toggles

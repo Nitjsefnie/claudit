@@ -13,29 +13,54 @@ ROOT = Path(__file__).resolve().parents[1]
 LOADED = [str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "model-group.js", "dashboard-charts.jsx", "context-impact-panel.jsx")]
 
 _HARNESS = """
-let PAYLOAD = %s; const PROJECT = %s, Babel = require(%s), urls = [], effects = [];
-let slots = [], slot = 0;  // the hook slots of the component being rendered
-const useState = init => { const own = slots, i = slot++; if (!(i in own)) own[i] = init; return [own[i], v => { own[i] = typeof v === 'function' ? v(own[i]) : v; }]; };
-const createElement = (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9).filter(k => k && k !== true) });
+let PAYLOAD = %s; const PROJECT = %s, Babel = require(%s), urls = [], effects = [], live = new Map(), observers = [];
+let slots = [], slot = 0, cur = null, dirty = false, ROOT = null, TREE = null;  // the hook slots of the component being rendered; the root and tree of a mounted app
+const same = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
+const hooks = { useState: init => { const own = slots, i = slot++; if (!(i in own)) own[i] = typeof init === 'function' ? init() : init;
+    return [own[i], v => { const next = typeof v === 'function' ? v(own[i]) : v; if (!Object.is(next, own[i])) { own[i] = next; dirty = true; } }]; },
+  useMemo: (f, deps) => { const own = slots, i = slot++; if (!own[i] || !same(own[i].deps, deps)) own[i] = { deps, v: f() }; return own[i].v; },
+  useRef: init => { const own = slots, i = slot++; return own[i] || (own[i] = { current: init === undefined ? null : init }); },
+  useEffect: (f, deps) => { effects.push(f); const own = slots, i = slot++, mine = cur; if (!mine) return; const r = own[i] || (own[i] = {}); if (!same(r.deps, deps)) { r.deps = deps; mine.todo.push([r, f]); } } };
+const createElement = (type, props, ...raw) => ({ type, props: props || {}, raw, kids: raw.flat(9).filter(k => k && k !== true) });
 Object.assign(globalThis, { window: globalThis, document: { documentElement: {} }, getComputedStyle: () => ({ getPropertyValue: () => '' }), monoAdvancePx: () => 7,
-  fetch: async url => { urls.push(url); return { ok: !!PAYLOAD, status: 500, text: async () => JSON.stringify(PAYLOAD), json: async () => PAYLOAD || { detail: 'x' } }; },
-  React: { useState, createElement, useRef: () => ({ current: null }), useId: () => 'i', useMemo: f => f(), useLayoutEffect() {}, useEffect: f => effects.push(f) }, });
+  fetch: async url => { urls.push(url); const body = typeof PAYLOAD === 'function' ? await PAYLOAD(url) : PAYLOAD;
+    return { ok: !!body, status: 500, text: async () => JSON.stringify(body), json: async () => body || { detail: 'x' } }; },
+  ResizeObserver: class { constructor(cb) { observers.push(cb); } observe() {} disconnect() {} }, deferred: { run: (v, cb) => cb(v) },
+  React: { ...hooks, createElement, useId: () => 'i', useLayoutEffect() {}, Fragment: Symbol('fragment') }, });
 const compile = file => Babel.transform(require('fs').readFileSync(file, 'utf8'), { presets: [['react', { runtime: 'classic' }]] }).code; %s.forEach(file => (0, eval)(compile(file)));
 const mount = type => { const own = []; return props => { [slots, slot] = [own, 0]; return type(props); }; }; const all = node => node.kids ? [node, ...node.kids.flatMap(all)] : [];
 const text = node => node.kids ? node.kids.map(text).join('') : String(node); const panel = mount(window.ContextImpactPanel), hbar = mount(window.HBar);
+// start(element) mounts a whole tree the way React would: components keep their state and run their effects (children first) while they stay at their place in it.
+const DOM = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 400 }), offsetParent: null };
+const unmount = inst => inst.hooks.forEach(h => h && typeof h.stop === 'function' && h.stop());
+const expand = (el, path, seen, commit) => {
+  if (Array.isArray(el)) return el.map((k, i) => expand(k, path + '.' + (k && k.props && k.props.key != null ? k.props.key : i), seen, commit));
+  if (!el || typeof el !== 'object') return el === true ? null : el;
+  if (typeof el.type !== 'function') { if (el.props.ref && typeof el.props.ref === 'object') el.props.ref.current = DOM;
+    return { type: el.type, props: el.props, kids: el.raw.map((k, i) => expand(k, path + '/' + i, seen, commit)).flat(9).filter(k => k && k !== true) }; }
+  let inst = live.get(path); if (inst && inst.type !== el.type) { unmount(inst); inst = null; }
+  if (!inst) live.set(path, inst = { type: el.type, hooks: [], todo: [] });
+  seen.add(path); [slots, slot, cur] = [inst.hooks, 0, inst]; const out = el.type(el.props); cur = null;
+  const mine = inst.todo; inst.todo = []; const res = expand(out, path + '/c', seen, commit); commit.push(...mine); return res; };
+const flush = () => { for (let n = 0; n < 30; n++) { dirty = false; const seen = new Set(), commit = []; TREE = expand(ROOT, '', seen, commit);
+    for (const [path, inst] of live) if (!seen.has(path)) { unmount(inst); live.delete(path); }
+    commit.forEach(([r]) => { if (r.stop) { r.stop(); r.stop = undefined; } }); commit.forEach(([r, f]) => { r.stop = f(); });
+    if (!dirty) return TREE; } throw new Error('render loop'); };
+const start = element => { ROOT = element; return flush(); }; const settle = async () => { do await new Promise(setImmediate); while (dirty && flush()); };
+const instances = name => [...live.values()].filter(inst => inst.type.name === name);
 const tree = () => panel({ project: PROJECT, range: '7d', nonce: 0 }); const find = type => all(tree()).find(n => n.type === type);
 const facts = () => text(tree()).split('token-requests =')[0]; const click = () => find('button').props.onClick();
 const load = async () => { tree(); effects[0](); await new Promise(setImmediate); };
 const bars = (draw = () => hbar(find(window.HBar).props)) => { const nodes = all(draw()), rows = nodes.filter(n => n.type === 'g'), tip = nodes.find(n => n.props.tip);
   return { labels: rows.map(g => g.kids[1].kids[0]), values: rows.map(g => text(g.kids.at(-1))),
     parts: rows.map(g => g.kids.filter(k => 'data-hover-target' in k.props).map(k => [k.props.x, k.props.width, k.props.fill])),
-    tip: tip && tip.props.tip, hover: i => rows[i].props.onMouseEnter(), }; }; load().then(async () => { %s }).then(out => console.log(JSON.stringify(out)));
+    tip: tip && tip.props.tip, hover: i => rows[i].props.onMouseEnter(), }; }; Promise.resolve().then(async () => { %s }).then(out => console.log(JSON.stringify(out)));
 """
 _EMPTY = "[text(tree()).includes('in this range · only Claude Code transcripts are counted'), facts(), bars().labels]"
 
 
-def _run(payload: object, steps: str, project: str = ""):
-    script = _HARNESS % (json.dumps(payload), json.dumps(project), json.dumps(str(ROOT / "public/vendor/babel.min.js")), json.dumps(LOADED), steps)
+def _run(payload: object, steps: str, project: str = "", loaded: list[str] = LOADED, ready: str = "await load();"):
+    script = _HARNESS % (json.dumps(payload), json.dumps(project), json.dumps(str(ROOT / "public/vendor/babel.min.js")), json.dumps(loaded), ready + steps)
     proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr or proc.stdout
     return json.loads(proc.stdout)

@@ -121,10 +121,7 @@ def test_load_carries_the_run_signal_and_credentials():
     assert out.get("creds") == "same-origin"
 
 
-@pytest.mark.parametrize("syntax_error", [
-    pytest.param("Unexpected token < in JSON", id="html-body"),
-    pytest.param("nope", id="invalid-json"),
-])
+@pytest.mark.parametrize("syntax_error", [pytest.param("Unexpected token < in JSON", id="html-body"), pytest.param("nope", id="invalid-json")])
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_load_raises_naming_the_status_on_a_500_text_body(syntax_error):
     """A 500 is text/plain, so the body cannot be trusted to parse."""
@@ -201,12 +198,7 @@ _GATE = """
 """
 
 
-@pytest.mark.parametrize("outcome,first", [
-    pytest.param("ok", "landed", id="success"),
-    pytest.param("http", "rejected", id="http-failure"),
-    pytest.param("network", "rejected", id="network-failure"),
-    pytest.param("abort", "rejected", id="abort"),
-])
+@pytest.mark.parametrize("outcome,first", [pytest.param("ok", "landed", id="success"), pytest.param("http", "rejected", id="http-failure"), pytest.param("network", "rejected", id="network-failure"), pytest.param("abort", "rejected", id="abort")])
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_a_panel_request_waits_for_the_dashboard_request_to_settle(outcome, first):
     out = _node(_GATE + f"""
@@ -274,11 +266,7 @@ def test_a_cancelled_panel_request_never_starts():
     assert out == ["settle", "landed"], out
 
 
-@pytest.mark.parametrize("outcome,last", [
-    pytest.param("ok", "landed", id="success"),
-    pytest.param("network", "rejected", id="network-failure"),
-    pytest.param("abort", "rejected", id="abort"),
-])
+@pytest.mark.parametrize("outcome,last", [pytest.param("ok", "landed", id="success"), pytest.param("network", "rejected", id="network-failure"), pytest.param("abort", "rejected", id="abort")])
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_a_waiting_panel_request_also_waits_for_a_dashboard_request_started_later(outcome, last):
     out = _node(_GATE + f"""
@@ -335,10 +323,7 @@ def test_a_non_2xx_answer_with_a_json_body_is_a_failure():
     assert out == {"log": [{}], "errs": ["/a failed"], "shown": None}, out
 
 
-@pytest.mark.parametrize("get", [
-    pytest.param("undefined", id="default-get"),
-    pytest.param("window.costByContext.fetch", id="cost-by-context-get"),
-])
+@pytest.mark.parametrize("get", [pytest.param("undefined", id="default-get"), pytest.param("window.costByContext.fetch", id="cost-by-context-get")])
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_panel_requests_wait_for_the_dashboard_request_and_not_for_each_other(get):
     """A waiting request starts only once the dashboard request settles, one superseded

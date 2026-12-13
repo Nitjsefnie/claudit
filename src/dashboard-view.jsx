@@ -62,7 +62,7 @@ function TokenBreakdownPanel({ events }) {
   );
 }
 
-function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashNonce, dashFetch, Stat }) {
+function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashNonce, dashFetch, payloadStale, Stat }) {
   // Render while `synth` is null so self-fetching panels can request
   // their endpoints in parallel with /api/dashboard.
   const hasData = !!synth;
@@ -294,7 +294,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
 
       {independentReady && window.featureOn('context_growth') && <div className="dash-context">
         <window.ContextGrowthPanel events={events} realSessions={sessionsOverride}
-            project={activeProject} range={activeRange} nonce={dashNonce} />
+            project={activeProject} range={activeRange} nonce={dashNonce} payloadStale={payloadStale} />
       </div>}
 
       {hasData && (<>

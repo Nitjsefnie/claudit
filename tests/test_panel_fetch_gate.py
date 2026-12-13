@@ -37,8 +37,7 @@ UNGATED = {
 }
 
 # The Cache page's sections start at once and show loading and error text; they share the loader's guard, not its wait.
-SECTIONS = {("src/views/cache-view.jsx", "/api/cache"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"),
-            ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/")}
+SECTIONS = {("src/views/cache-view.jsx", "/api/cache"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/")}
 SECTION = re.compile(r"return\s+window\.dashboardFetch\.ifCurrent(\()\s*window\.dashboardFetch\.getJson\(\s*$")
 GATE = re.compile(r"return\s+window\.dashboardFetch\.loadPanel(\()\s*shown\s*,\s*$")
 
@@ -109,16 +108,14 @@ def test_the_cost_by_context_panels_share_one_request_and_the_heatmap_defaults_a
 def test_a_panel_without_an_answer_does_not_claim_an_empty_range():
     """A failed or first request leaves `shown.current` null: the empty-range text and the zero total are for an answer."""
     extra = "src/dashboard-charts-extra.jsx"
-    for rel, phrase in [(extra, "no sessions in range"), (extra, "no tool data in range"), ("src/reply-latency-panel.jsx", "no reply-latency data in range"),
-                        ("src/tool-error-panel.jsx", "no tool calls in range")]:
+    for rel, phrase in [(extra, "no sessions in range"), (extra, "no tool data in range"), ("src/reply-latency-panel.jsx", "no reply-latency data in range"), ("src/tool-error-panel.jsx", "no tool calls in range")]:
         assert re.search(rf"(?<![!\w.])shown\.current\s*\?\s*'{phrase}'\s*:\s*'no data loaded'", _panel_src(rel)), (rel, phrase)
     assert re.search(r"(?<![!\w.])shown\.current\s*\?\s*`Total: \$\{[^`]*`\s*:\s*'Total: \u2014'", _panel_src(extra))
 
 
 def test_a_tooltip_neither_outlives_its_answer_nor_describes_a_panel_without_one():
     sites = _api_sites()
-    for site in GATED - {("src/context-impact-panel.jsx", "/api/context-impact"), ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"),
-                         ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces")}:
+    for site in GATED - {("src/context-impact-panel.jsx", "/api/context-impact"), ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"), ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces")}:
         src, at = sites[site][0]
         gate = GATE.search(src[:at])
         assert gate, site

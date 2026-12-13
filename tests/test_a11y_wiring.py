@@ -43,9 +43,7 @@ def _svg_bearing_jsx():
     comparison overlay. The glob is over src/**/*.jsx, so a panel added
     under src/views/ is covered too.
     """
-    return tuple(sorted(
-        path for path in (ROOT / "src").rglob("*.jsx")
-        if "<svg" in path.read_text(encoding="utf-8")))
+    return tuple(sorted(path for path in (ROOT / "src").rglob("*.jsx") if "<svg" in path.read_text(encoding="utf-8")))
 
 
 _SVG_FILES = _svg_bearing_jsx()
@@ -55,8 +53,7 @@ AA = 4.5
 
 def _hex_token(name: str) -> str:
     """The hex value app.css declares for a --token."""
-    m = re.search(rf"^\s*--{name}:\s*(#[0-9a-fA-F]{{6}})\s*;",
-                  CSS.read_text(encoding="utf-8"), re.M)
+    m = re.search(rf"^\s*--{name}:\s*(#[0-9a-fA-F]{{6}})\s*;", CSS.read_text(encoding="utf-8"), re.M)
     assert m, f"no hex --{name} token in app.css"
     return m.group(1)
 
@@ -94,10 +91,8 @@ def _surfaces() -> dict:
     the binding constraint for --muted) and --code-bg (<code> inherits
     .muted in the sessions page footer).
     """
-    surfaces = {name: _hex_token(name) for name in
-                ("bg", "bg-soft", "bg-card", "panel", "panel-2", "code-bg")}
-    m = re.search(r"linear-gradient\(to bottom,\s*(#[0-9a-fA-F]{6})",
-                  css_src())
+    surfaces = {name: _hex_token(name) for name in ("bg", "bg-soft", "bg-card", "panel", "panel-2", "code-bg")}
+    m = re.search(r"linear-gradient\(to bottom,\s*(#[0-9a-fA-F]{6})", css_src())
     assert m, "the topbar gradient's first stop is gone from app.css"
     surfaces["topbar-top"] = m.group(1)
     return surfaces
@@ -139,8 +134,7 @@ def test_fg2_meets_aa_where_it_paints_text():
     fg2 = _hex_token("fg-2")
     for name in ("bg", "bg-soft"):
         r = _ratio(fg2, _hex_token(name))
-        assert r >= AA, (
-            f"--fg-2 {fg2} over --{name} computes {r:.2f}:1, below AA")
+        assert r >= AA, (f"--fg-2 {fg2} over --{name} computes {r:.2f}:1, below AA")
 
 
 def test_muted2_has_no_non_decorative_text_use():
@@ -174,8 +168,7 @@ def test_theme_fallback_tracks_the_token_it_mirrors():
     mirror disagree with app.css the moment the stylesheet fails to
     load. The fallback must track the lifted token value.
     """
-    m = re.search(r"textDim: cssVar\('--muted',\s*'(#[0-9a-fA-F]{6})'\)",
-                  CHARTS.read_text(encoding="utf-8"))
+    m = re.search(r"textDim: cssVar\('--muted',\s*'(#[0-9a-fA-F]{6})'\)", CHARTS.read_text(encoding="utf-8"))
     assert m, "the TH.textDim cssVar fallback moved; relocate this guard"
     assert m.group(1) == _hex_token("muted"), (
         f"TH.textDim fallback {m.group(1)} disagrees with the --muted "
@@ -228,8 +221,7 @@ def test_every_chart_svg_is_named_or_explicitly_hidden():
                     f"the heatmap legend")
                 continue
             named += 1
-            assert 'role="img"' in tag, (
-                f"{path.name}:{line}: chart svg carries no role=\"img\"")
+            assert 'role="img"' in tag, (f"{path.name}:{line}: chart svg carries no role=\"img\"")
             assert "aria-label={" in tag, (
                 f"{path.name}:{line}: aria-label is not a data binding, "
                 f"so it cannot follow the panel's data")
@@ -237,8 +229,7 @@ def test_every_chart_svg_is_named_or_explicitly_hidden():
     assert total >= 14, (
         f"only {total} <svg> tags found -- the guard would pass "
         f"vacuously")
-    assert hidden <= 1, (
-        f"{hidden} svgs are aria-hidden -- only the heatmap legend may be")
+    assert hidden <= 1, (f"{hidden} svgs are aria-hidden -- only the heatmap legend may be")
     assert named >= 13, (
         f"only {named} named chart svgs -- the guard would pass "
         f"vacuously")
@@ -263,8 +254,7 @@ def test_describedby_sites_have_a_hidden_summary_element():
             assert expr != "undefined", (
                 f"{path.name}:{line}: aria-describedby=undefined binds "
                 f"nothing; the panel lost its summary")
-            span_re = re.compile(
-                r'<span className="sr-only" id=\{' + re.escape(expr) + r'\}>')
+            span_re = re.compile(r'<span className="sr-only" id=\{' + re.escape(expr) + r'\}>')
             assert span_re.search(src), (
                 f"{path.name}:{line}: aria-describedby={{{expr}}} has no "
                 f'<span className="sr-only" id={{{expr}}}> summary beside '
@@ -324,8 +314,7 @@ def test_helper_is_reachable_where_scripts_load_out_of_order():
         "loads before the helper's file")
 
 
-REGION_RE = re.compile(
-    r'<div aria-live="polite" aria-atomic="true" className="sr-only">')
+REGION_RE = re.compile(r'<div aria-live="polite" aria-atomic="true" className="sr-only">')
 
 
 def test_live_region_exists_outside_the_panel_tree():
@@ -362,17 +351,14 @@ def test_live_region_announces_only_after_the_refetch_lands():
     dep = "[backendOn, activeProject, activeRange, dashNonce]);"
     end = src.index(dep, i) + len(dep)
     effect = src[start:end]
-    assert "setBackendDash(b)" in effect, (
-        "the dashboard refetch effect moved; relocate this guard with it")
-    assert effect.index("setBackendDash(b)") < effect.index("refreshRef"), (
-        "the announcement fires before the refetch's data lands")
+    assert "setBackendDash(b)" in effect, ("the dashboard refetch effect moved; relocate this guard with it")
+    assert effect.index("setBackendDash(b)") < effect.index("refreshRef"), ("the announcement fires before the refetch's data lands")
     j = src.index("addEventListener('ingest_done', onIngest)")
     sse_start = src.rindex("useEffect(", 0, j)
     sse_dep = "}, [backendOn]);"
     sse_end = src.index(sse_dep, j) + len(sse_dep)
     sse = src[sse_start:sse_end]
-    assert "refreshRef.current = window.ingestChangeSummary(e)" in sse, (
-        "the SSE handler must record the pending what-changed line")
+    assert "refreshRef.current = window.ingestChangeSummary(e)" in sse, ("the SSE handler must record the pending what-changed line")
     assert "setDashNonce(n => n + 1)" in sse
     assert "setRefreshMsg" not in sse, (
         "the SSE handler must not set the announcement itself -- that "
@@ -407,10 +393,8 @@ def test_sr_only_hides_visually_but_not_from_readers():
     """
     body_m = re.search(r"\.sr-only\s*\{([^}]*)\}", css_src())
     assert body_m, "no .sr-only rule in app.css"
-    for prop in ("position: absolute", "width: 1px", "height: 1px",
-                 "overflow: hidden", "clip:"):
-        assert prop in body_m.group(1), (
-            f".sr-only lost {prop!r} -- it must hide visually only")
+    for prop in ("position: absolute", "width: 1px", "height: 1px", "overflow: hidden", "clip:"):
+        assert prop in body_m.group(1), (f".sr-only lost {prop!r} -- it must hide visually only")
 
 
 def test_sr_only_spans_exist_in_the_chart_files():
@@ -470,8 +454,7 @@ def test_inspector_timeline_is_a_reachable_listbox():
     assert "aria-activedescendant={" in tag, (
         "the timeline listbox names no active option; with focus on the "
         "container, screen readers cannot announce the highlighted row")
-    assert 'aria-label="' in tag, (
-        "the timeline listbox carries no accessible name")
+    assert 'aria-label="' in tag, ("the timeline listbox carries no accessible name")
 
 
 def test_inspector_rows_render_as_listbox_options():
@@ -506,10 +489,8 @@ def test_inspector_keys_drive_the_click_selection_path():
         "the timeline listbox binds no onKeyDown -- no key can reach the "
         "transcript rows")
     src = APP.read_text(encoding="utf-8")
-    handler_m = re.search(r"const onTimelineKeyDown = \(ev\) => \{(.*?)\n  \};",
-                          src, re.S)
-    assert handler_m, (
-        "the onTimelineKeyDown handler moved; relocate this guard with it")
+    handler_m = re.search(r"const onTimelineKeyDown = \(ev\) => \{(.*?)\n  \};", src, re.S)
+    assert handler_m, ("the onTimelineKeyDown handler moved; relocate this guard with it")
     handler = handler_m.group(1)
     for key in ("'ArrowDown'", "'ArrowUp'", "'Enter'", "' '"):
         assert key in handler, (
@@ -554,11 +535,9 @@ def test_every_select_has_an_accessible_name():
                 f"aria-labelledby or id -- its accessible name is empty")
             literal, bound = id_attr.group(1), id_attr.group(2)
             if literal is not None:
-                named = re.search(
-                    r"<label[^>]*htmlFor=\"" + re.escape(literal) + "\"", src)
+                named = re.search(r"<label[^>]*htmlFor=\"" + re.escape(literal) + "\"", src)
             else:
-                named = re.search(
-                    r"<label[^>]*htmlFor=\{" + re.escape(bound) + r"\}", src)
+                named = re.search(r"<label[^>]*htmlFor=\{" + re.escape(bound) + r"\}", src)
             assert named, (
                 f"{path.name}:{line}: <select> id={id_attr.group(0)} is "
                 f"named by no <label htmlFor> in the same file")
@@ -567,8 +546,7 @@ def test_every_select_has_an_accessible_name():
         f"guard would pass vacuously")
 
 
-def _oklch_over_hex(L: float, C: float, h_deg: float, alpha: float,
-                    over_hex: str) -> str:
+def _oklch_over_hex(L: float, C: float, h_deg: float, alpha: float, over_hex: str) -> str:
     """Composite an oklch(...) colour at `alpha` over an #rrggbb surface
     and return the 8-bit sRGB result as #rrggbb (CSS source-over: the
     gamma-encoded channels blend, as browsers paint it).
@@ -577,20 +555,15 @@ def _oklch_over_hex(L: float, C: float, h_deg: float, alpha: float,
     a, b = C * math.cos(h), C * math.sin(h)
     # oklch -> oklab -> cubed LMS -> linear sRGB, per the standard
     # Bjorn Ottosson matrices.
-    lms = [(L + 0.3963377774 * a + 0.2158037573 * b) ** 3,
-           (L - 0.1055613458 * a - 0.0638541728 * b) ** 3,
-           (L - 0.0894841775 * a - 1.2914855480 * b) ** 3]
-    rgb = (4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2],
-           -1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2],
-           -0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.7076147010 * lms[2])
+    lms = [(L + 0.3963377774 * a + 0.2158037573 * b) ** 3, (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, (L - 0.0894841775 * a - 1.2914855480 * b) ** 3]
+    rgb = (4.0767416621 * lms[0] - 3.3077115913 * lms[1] + 0.2309699292 * lms[2], -1.2684380046 * lms[0] + 2.6097574011 * lms[1] - 0.3413193965 * lms[2], -0.0041960863 * lms[0] - 0.7034186147 * lms[1] + 1.7076147010 * lms[2])
 
     def enc(c):
         c = max(0.0, min(1.0, c))
         return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
 
     over = [int(over_hex.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
-    comp = (round(alpha * enc(c) * 255 + (1 - alpha) * o)
-            for c, o in zip(rgb, over))
+    comp = (round(alpha * enc(c) * 255 + (1 - alpha) * o) for c, o in zip(rgb, over))
     return "#" + "".join(f"{v:02x}" for v in comp)
 
 
