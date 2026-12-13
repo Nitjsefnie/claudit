@@ -199,7 +199,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
         </div>
       </div>
 
-      {!buckets.length && (
+      {!buckets.length && !(body && body.unknown && body.unknown.length > 0) && (
         <div style={{ padding: 16, color: TH_X.textDim, fontFamily: 'monospace', fontSize: 12 }}>
           {shown.current ? 'no API errors in range' : 'no data loaded'}
         </div>
