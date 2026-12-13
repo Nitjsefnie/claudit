@@ -127,6 +127,8 @@ def test_stored_text_is_cut_at_200_and_a_known_kind_stores_none():
     pytest.param(_asst(_STUB, timestamp='nope'), {'ts': None}, id='malformed-timestamp'),
     pytest.param(_asst(_STUB, timestamp=[1]), {'ts': None}, id='timestamp-a-list'),
     pytest.param(_asst(_STUB, timestamp=1e30), {'ts': None}, id='timestamp-a-huge-number'),
+    pytest.param(_asst(_STUB, timestamp='0001-01-01T00:00:00Z'), {'ts': None}, id='timestamp-the-earliest'),
+    pytest.param(_asst(_STUB, timestamp='9999-12-31T23:59:59-12:00'), {'ts': None}, id='timestamp-past-the-latest'),
     pytest.param(_asst('a\x00b', error='c\x00d'), {'error': 'cd', 'error_text': 'ab'}, id='nul-stripped'),
     pytest.param(_asst(error='rate_limit') | {'message': {'content': [3, {'type': 'text', 'text': 4}, {'type': 'tool_use'}]}}, {'kind': 'rate_limit'}, id='odd-blocks'),
     pytest.param(_asst() | {'message': {'content': [{'type': 'text', 'text': t} for t in 'ab']}}, {'error_text': 'a b'}, id='blocks-joined-by-a-space'),

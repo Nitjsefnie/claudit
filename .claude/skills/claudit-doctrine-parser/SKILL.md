@@ -274,9 +274,11 @@ every field. It shares `TRANSIENT_RATE_LIMIT_MARKERS` with
 the two rate-limit rows stay first in the table, so a kind cannot disagree with
 a hit. An error no row matches is `unknown` and keeps its `error`, `apiError`,
 status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind stores none of
-them. A kind named later is one row plus a `PARSER_VERSION` bump, and the
-reparse re-kinds the stored errors. There is no browser mirror: `src/parser.js`
-does not read API errors.
+them. A time in the first or last year `datetime` can hold is stored as NULL,
+because the rollup intervals and time zones would push it out of range. A kind
+named later is one row plus a `PARSER_VERSION` bump, and the reparse re-kinds
+the stored errors. There is no browser mirror: `src/parser.js` does not read
+API errors.
 
 Ingest stores the rows in `api_errors`, counts an error copied into several
 files once (SV-CANONICAL-FLAG) and sums them in `api_error_rollup`
