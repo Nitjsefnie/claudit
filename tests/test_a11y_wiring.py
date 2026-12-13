@@ -52,7 +52,7 @@ def css_src() -> str:
 
 
 def _surfaces() -> dict:
-    """Every surface muted TEXT paints over, read from app.css (--panel-2 is the lightest, so the binding constraint for --muted)."""
+    """Every surface muted TEXT paints over, read from app.css (--bg-card under .drop-sub and the card headers, --code-bg under a <code> in the sessions footer; --panel-2 is the lightest, so the binding constraint for --muted)."""
     surfaces = {name: _hex_token(name) for name in ("bg", "bg-soft", "bg-card", "panel", "panel-2", "code-bg")}
     m = re.search(r"linear-gradient\(to bottom,\s*(#[0-9a-fA-F]{6})", css_src())
     assert m, "the topbar gradient's first stop is gone from app.css"
@@ -77,6 +77,7 @@ def test_muted_stays_below_fg2_and_fg():
 
 
 def test_fg2_meets_aa_where_it_paints_text():
+    """.logout-btn and .open-btn paint --fg-2 over --bg-soft; .trow-one, .ctx-summary and the cache tables' first columns over --bg."""
     fg2 = _hex_token("fg-2")
     for name in ("bg", "bg-soft"):
         r = _ratio(fg2, _hex_token(name))
