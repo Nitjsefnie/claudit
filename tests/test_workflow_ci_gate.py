@@ -17,9 +17,8 @@ check still reports. The invariants pinned here:
 - no `cache:` on any setup-python step (mirrored here so this file's
   contract is self-contained; `tests/test_workflow_pip_cache.py` owns
   the pip-cache shape repo-wide);
-- every step-running job in every workflow declares `timeout-minutes`
-  (GitHub's default is 360, so an undeclared bound lets a
-  hung step occupy a runner for six hours);
+- every step-running job's limit ends it soon after its longest step
+  limit, except that of the release job, which waits for other runs;
 - the deploy key is loaded only by top-level jobs that take it from
   the master-push environment — refresh-pricing.yml's, ratchet-push.yml's
   and the comment-share and size-baseline records pushes — never by a
@@ -255,7 +254,6 @@ def test_ratchet_push_workflow_pushes_with_the_deploy_key():
         "&& github.event.workflow_run.head_repository.full_name == github.repository "
         "&& github.event.workflow_run.conclusion == 'success'")
     assert job["environment"] == "master-push"
-    assert job["timeout-minutes"] == "15"
     assert job["permissions"] == {"actions": "read"}
     assert workflow["permissions"] == {}
     assert workflow["concurrency"] == {"group": "ratchet-push", "cancel-in-progress": "false", "queue": "max"}
@@ -520,31 +518,23 @@ def test_no_setup_python_step_owns_the_cache_anywhere():
                 assert "cache" not in (step.get("with") or {}), (path.name, job_id)
 
 
-def test_every_step_running_job_declares_timeout_minutes():
-    # GitHub's default is 360 minutes per job, so an
-    # undeclared bound lets a hung step occupy a runner for six hours.
-    # A reusable-call job cannot carry the key at all — the schema allows
-    # only name/uses/with/secrets/needs/if/permissions there — so the
-    # bound belongs to the callee's own jobs, which every workflow here
-    # declares.
+def test_every_job_limit_ends_the_job_soon_after_its_longest_step_limit():
+    # A runner that stops reporting ignores its step limits, so only the job
+    # limit ends the job. The rest of a healthy job takes at most 7 minutes;
+    # a job with no step limit may last as long as one with a 15-minute step.
+    # A reusable-call job cannot carry the key: its callee's jobs do.
+    waits_for_other_runs = {"release.yml:release": (45, 60)}  # minutes: its wait loop's deadline, its limit
+    jobs = {f"{path.name}:{job_id}": job for path in sorted(WORKFLOWS.glob("*.yml"))
+            for job_id, job in _load(path)["jobs"].items() if "uses" not in job}
+    assert set(waits_for_other_runs) <= set(jobs), set(waits_for_other_runs) - set(jobs)
     offenders = []
-    for path in sorted(WORKFLOWS.glob("*.yml")):
-        doc = _load(path)
-        for job_id, job in (doc.get("jobs") or {}).items():
-            job = job or {}
-            if "uses" in job:
-                continue
-            if not job.get("timeout-minutes"):
-                offenders.append(f"{path.name}:{job_id}")
-    assert not offenders, offenders
-
-
-def test_panel_layout_job_timeout_is_pinned_by_value():
-    # Presence alone cannot catch an undersized timeout. Pin the value
-    # so the job retains enough headroom for normal runs and slow steps.
-    jobs = _load(WORKFLOWS / "panel-layout.yml")["jobs"]
-    assert set(jobs) == {"panel-layout"}
-    assert jobs["panel-layout"]["timeout-minutes"] == "30"
+    for name, job in jobs.items():
+        limit = int(job.get("timeout-minutes", 0))
+        steps = [int(step["timeout-minutes"]) for step in job["steps"] if "timeout-minutes" in step]
+        above, at_most = waits_for_other_runs.get(name, (max(steps, default=0), max(steps, default=15) + 7))
+        if not above < limit <= at_most:
+            offenders.append(f"{name}: {limit} over steps {steps}")
+    assert not offenders, "\n".join(offenders)
 
 
 def test_ci_gate_aggregate_step_runs_the_module():

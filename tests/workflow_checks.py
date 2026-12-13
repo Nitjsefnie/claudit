@@ -152,14 +152,13 @@ def _cpu_counters(line: str) -> bool:
 
 
 def assert_shards_exec_pytest(job: dict, tmp_path: Path, options: list[str]) -> None:
-    """`Run tests`, bounded at 12 of the job's 40 minutes, prints the CPU model, count and
+    """`Run tests`, bounded at 12 minutes, prints the CPU model, count and
     counters, then execs pytest on each shard's files with `options`; the always()
     step after it prints the counters again."""
     steps = job["steps"]
     run, = [step for step in steps if step.get("name") == "Run tests"]
     after = (steps[steps.index(run) + 1:] or [{}])[0]
-    assert (str(run.get("timeout-minutes")), str(job["timeout-minutes"])) == ("12", "40"), (
-        run.get("timeout-minutes"), job["timeout-minutes"])
+    assert str(run.get("timeout-minutes")) == "12", run
     assert after.get("if") == "always()", after
     shards = []
     for shard in "1234":

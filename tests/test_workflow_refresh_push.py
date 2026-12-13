@@ -78,7 +78,6 @@ def test_jobs_are_exactly_refresh_suite_stage_push_and_verdict():
 def test_refresh_fetches_and_suite_runs_tests_without_the_key():
     job = _job("refresh")
     assert job["if"] == "github.ref == 'refs/heads/master'"
-    assert job["timeout-minutes"] == 30
     assert _step("refresh", "Fetch and append")["timeout-minutes"] == 10
     assert job["permissions"] == {"contents": "read"}
     assert not any("pytest" in step.get("run", "") for step in job["steps"])
@@ -254,7 +253,6 @@ def test_push_job_is_the_only_job_that_loads_the_key():
     assert job["if"] == "needs.refresh.outputs.moved == 'true'"
     assert job["environment"] == "master-push"
     assert job["runs-on"] == "ubuntu-latest"
-    assert job["timeout-minutes"] == 15
     assert job["permissions"] == {"contents": "read"}
     steps = job["steps"]
     assert len(steps) == 3
@@ -312,7 +310,6 @@ def test_verdict_job_turns_a_refused_fetch_red_even_when_nothing_moved():
     assert job["needs"] == ["refresh", "stage", "push"]
     assert job["if"] == "${{ always() }}"
     assert job["permissions"] == {}
-    assert job["timeout-minutes"] == 15
     step, = job["steps"]
     assert step["name"] == "Fail on a refusal"
     assert step["env"] == {"CLAUDIT_FETCH_RC": "${{ needs.refresh.outputs.fetch_rc }}"}

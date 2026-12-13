@@ -368,9 +368,13 @@ describes its measurement and ratchet rules.
 each language's merged total, floor and result, and the diff coverage
 of the lines the pull request adds. A fork's pull request, whose token
 cannot write the comment, gets it from the `test-ratchet-comment`
-workflow. Every CI job also
-declares `timeout-minutes`, so a hung step loses its runner in minutes
-rather than at GitHub's 360-minute default.
+workflow.
+
+Every CI job declares `timeout-minutes`, at most 7 minutes above its
+longest step limit, or at most 22 when no step has one: a runner that
+stops reporting ignores its step limits, so only the job limit ends the
+job, and GitHub's default is 360 minutes. Only the `release` job, which
+waits for the commit's other runs, may take longer.
 
 Run these against an environment with the **pinned** runtime deps
 installed too (`pip install -r backend/requirements.txt`, then the
