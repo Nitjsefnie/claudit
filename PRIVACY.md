@@ -59,7 +59,7 @@ it.
 | `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 7 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
 | `web_metrics_rollup` (app DB) | Count, p50, p75 and total of those beacons per time bucket, over all users together. No `user_id`. Kept indefinitely | Nothing to erase: no row names a person |
 | External auth DB `users` | `user_id` + `config` JSONB holding the PBKDF2 `web_password_hash` and `web_password_salt`. Read-only to claudit | Deleted by your user-management process, outside this app |
-| In-process caches | Raw transcript bytes (LRU keyed by etag), aggregate API responses, short-lived login-rate-limit and auth-config entries | Orphan sweep (transcript LRU), ingest invalidation, process restart, and 60 s / 5 min expiry |
+| In-process caches | Raw transcript bytes (LRU keyed by etag); API responses, which beside the statistics hold project names, session ids, the file paths of `/api/context-impact` and the error text `/api/api-errors` quotes; short-lived login-rate-limit and auth-config entries | Orphan sweep (transcript LRU), 60 s / 5 min expiry (login and auth entries), process restart (everything). An ingest only marks an API response stale: see [What legitimately survives](#what-legitimately-survives) |
 | Server and proxy logs, backups | Request lines (journald for the service, nginx access logs, Cloudflare edge), DB and bucket backups | Operator policy — outside this repo |
 
 The databases hold statistics and metadata, not message text — with a
@@ -720,13 +720,18 @@ them.
   no beacon is left. Earlier buckets keep the person's share of the
   count, p50, p75 and total, and nothing ties that share to them: the
   table holds no `user_id`, project or session.
-- **Cached aggregate responses.** The in-process response cache marks
-  its entries stale at the end of an ingest but keeps serving them
-  until refreshed, and each entry's hard TTL is one hour — so a
-  dashboard response may still show pre-erasure aggregate numbers for
-  up to an hour after step 2. A request during that window triggers the
-  background refresh, which recomputes from the rebuilt tables.
-  Restarting the service drops every in-process cache outright.
+- **Cached API responses, until a restart or a refresh.** The ingest of
+  step 2 marks every entry of the in-process response cache stale but
+  drops none, then recomputes the preset ranges over all projects
+  (unless `CLAUDIT_WARM_CACHE` is off). Any other entry, such as one for
+  the erased project, stays in memory with no time limit, until newer
+  entries push it out: the next request for the same range and filters
+  is still answered from it and starts its recomputation from the
+  rebuilt tables. If that fails, the entry stays. Such an answer holds
+  more than old totals. It can name the person's project, sessions and
+  files, and to a signed-in user `/api/api-errors` quotes the stored
+  text of an unrecognised error. Restart the service after step 4 to
+  drop every in-process cache outright.
 - **Login rate-limit histories** hold user ids, IP addresses and
   timestamps for five-minute windows in process memory and die with
   the process.
