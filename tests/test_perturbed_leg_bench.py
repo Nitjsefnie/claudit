@@ -54,17 +54,10 @@ def _seed_tree(tmp_path: Path) -> tuple[Path, Path, Path]:
     constants_path = tmp_path / "constants.py"
     parser_path = tmp_path / "parser_version.py"
     doc = seed_doc(models={"acme/acme-9": [{"from": None, **RATES}]}, fetched="2026-06-01T00:00:00Z")
-    pricing_path.write_text(
-        json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    pricing_path.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     constants_path.write_text(
-        '"""Synthetic constants."""\n'
-        'PRICING_VERSION = "5"\n'
-        'MARKER_READER_VERSION = "1"\n',
-        encoding="utf-8")
-    parser_path.write_text(
-        '"""Synthetic parser version."""\n'
-        'PARSER_VERSION = "81"\n',
-        encoding="utf-8")
+        '"""Synthetic constants."""\nPRICING_VERSION = "5"\nMARKER_READER_VERSION = "1"\n', encoding="utf-8")
+    parser_path.write_text('"""Synthetic parser version."""\nPARSER_VERSION = "81"\n', encoding="utf-8")
     return pricing_path, constants_path, parser_path
 
 
@@ -74,12 +67,8 @@ def _over(paths: tuple[Path, Path, Path]) -> list[str]:
 
 
 def _mini_suite(tmp_path: Path, *, passing: bool = True) -> list[str]:
-    body = ("def test_one():\n"
-            "    assert True\n" if passing else
-            "def test_one():\n"
-            "    assert False\n")
     mini = tmp_path / "test_mini.py"
-    mini.write_text(body, encoding="utf-8")
+    mini.write_text(f"def test_one():\n    assert {passing}\n", encoding="utf-8")
     return [str(mini), "-q", "--tb=no", "-p", "no:cacheprovider"]
 
 
@@ -109,9 +98,7 @@ def test_two_seeds_sum_and_start_pristine(tmp_path):
     for phase in bench.PHASES:
         for column in ("wall_s", "cpu_s"):
             total = Decimal(measurement["totals"][phase][column])
-            per_seed = sum(
-                (Decimal(run["phases"][phase][column])
-                 for run in measurement["seeds"]), Decimal("0"))
+            per_seed = sum((Decimal(run["phases"][phase][column]) for run in measurement["seeds"]), Decimal("0"))
             assert total == per_seed
     # The last seed's perturbation is the only one on disk: exactly
     # five appended entries per row, not ten -- seed 43 did not
@@ -135,8 +122,7 @@ def test_a_failing_suite_stops_the_run_and_is_the_exit(tmp_path):
         "--summary", str(tmp_path / "summary.md"),
     ])
     assert code == 1
-    measurement = json.loads(
-        (tmp_path / "leg-measurement.json").read_text(encoding="utf-8"))
+    measurement = json.loads((tmp_path / "leg-measurement.json").read_text(encoding="utf-8"))
     assert [run["seed"] for run in measurement["seeds"]] == [42]
     # The step summary names the seed that failed and its exit.
     rows = [line.strip("|").split("|") for line in (tmp_path / "summary.md").read_text(
@@ -147,12 +133,13 @@ def test_a_failing_suite_stops_the_run_and_is_the_exit(tmp_path):
 # First on every mini child's path: records each sleep the real one asks for, so nothing waits.
 RECORDER = """
 import builtins, os, runpy, threading, time
+setting = lambda name: os.environ.get(f"CLAUDIT_{name}", os.environ.get(name))
 def note(what):
-    with open(os.environ["RECORD"], "a", encoding="utf-8") as stream:
+    with open(setting("RECORD"), "a", encoding="utf-8") as stream:
         stream.write(what + "\\n")
 builtins.note = note
 time.sleep = lambda seconds: note("late " + ("child" if threading.current_thread() is threading.main_thread() else "thread")) if seconds > 0 else None
-runpy.run_path(os.environ["REAL_SITE"])
+runpy.run_path(setting("REAL_SITE"))
 """
 LATE_SUITE = """
 import subprocess, sys, threading, pytest
@@ -181,8 +168,8 @@ def test_three_consecutive_seeds_each_start_another_third_of_the_tests_late(tmp_
     mini = tmp_path / "test_mini.py"
     mini.write_text(LATE_SUITE, encoding="utf-8")
     monkeypatch.setenv("PYTHONPATH", str(tmp_path))
-    monkeypatch.setenv("RECORD", str(tmp_path / "record"))
-    monkeypatch.setenv("REAL_SITE", str(ROOT / "tests" / "child_site" / "sitecustomize.py"))
+    monkeypatch.setenv("CLAUDIT_RECORD", str(tmp_path / "record"))
+    monkeypatch.setenv("CLAUDIT_REAL_SITE", str(ROOT / "tests" / "child_site" / "sitecustomize.py"))
     monkeypatch.delenv("CLAUDIT_TEST_CHILD_DELAY_S", raising=False)  # this test may itself be a late one
     measurement = bench.measure([42, 43, 44], *_seed_tree(tmp_path), [str(mini), "-q", "-p", "no:cacheprovider"])
     assert [run["phases"]["suite"]["exit_code"] for run in measurement["seeds"]] == [0, 0, 0]
@@ -193,6 +180,21 @@ def test_three_consecutive_seeds_each_start_another_third_of_the_tests_late(tmp_
             for sleeps, start in zip(late, ("setup", f"child {index}", "portal", "teardown")):
                 expected += [*sleeps, start] if index % 3 == remainder else [start]
     assert (tmp_path / "record").read_text(encoding="utf-8").splitlines() == expected
+
+
+OLD, NEW = ({"RECORD": f"{age}-record", "REAL_SITE": f"{age}.py"} for age in ("old", "new"))
+
+
+@pytest.mark.parametrize("prefixed,bare,recorded", [
+    ({}, OLD, {"old-record": "old\n"}), (NEW, OLD, {"new-record": "new\n"}),
+    (NEW | {"RECORD": ""}, OLD, {}), (NEW | {"REAL_SITE": ""}, OLD, {}),
+], ids=["bare names alone", "both set", "empty record", "empty real site"])
+def test_the_recorder_reads_each_prefixed_name_and_falls_back_to_the_bare_one(tmp_path, prefixed, bare, recorded):
+    for age in ("old", "new"):
+        (tmp_path / f"{age}.py").write_text(f"note('{age}')\n", encoding="utf-8")
+    proc = subprocess.run([sys.executable, "-S", "-c", RECORDER], cwd=tmp_path, capture_output=True, text=True, check=False,
+                          env={**os.environ, **bare, **{f"CLAUDIT_{name}": value for name, value in prefixed.items()}})
+    assert {path.name: path.read_text(encoding="utf-8") for path in tmp_path.glob("*-record")} == recorded, proc.stderr
 
 
 def test_a_failure_under_late_starts_names_them_and_the_command_to_repeat_it(tmp_path):
@@ -344,8 +346,7 @@ def _synthetic_measurement() -> dict:
         "tests_tree_lines": 12345,
         "seeds": [{"seed": 42, "phases": {
             "perturb": {"wall_s": "0.2", "cpu_s": "0.2", "exit_code": 0},
-            "suite": {"wall_s": "421.0", "cpu_s": "376.4",
-                      "exit_code": 0}}}],
+            "suite": {"wall_s": "421.0", "cpu_s": "376.4", "exit_code": 0}}}],
         "totals": {"perturb": {"wall_s": "0.2", "cpu_s": "0.2"},
                    "suite": {"wall_s": "421.0", "cpu_s": "376.4"}},
     }
@@ -369,9 +370,7 @@ def test_the_summary_markdown_carries_the_table():
 
 
 def _workflow_doc():
-    return yaml.load(
-        (ROOT / ".github" / "workflows" / "test-data.yml").read_text(
-            encoding="utf-8"), Loader=yaml.BaseLoader) or {}
+    return yaml.load((ROOT / ".github" / "workflows" / "test-data.yml").read_text(encoding="utf-8"), Loader=yaml.BaseLoader) or {}
 
 
 def test_the_leg_runs_one_seed_and_shard_per_matrix_job():
@@ -394,8 +393,7 @@ def test_the_leg_runs_one_seed_and_shard_per_matrix_job():
     assert save["if"] == (
         "github.event_name == 'push' && github.ref == 'refs/heads/master' "
         "&& matrix.seed == '42' && matrix.shard == 1")
-    steps = [step for step in job["steps"]
-             if "perturbed_leg_bench" in (step.get("run") or "")]
+    steps = [step for step in job["steps"] if "perturbed_leg_bench" in (step.get("run") or "")]
     assert len(steps) == 1
     # Join backslash continuations, as the shell does.
     joined = steps[0]["run"].replace("\\\n", " ")
