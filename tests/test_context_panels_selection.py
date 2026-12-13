@@ -47,21 +47,21 @@ def _app(steps: str, sessions: bool = False):
 @needs_node
 @pytest.mark.parametrize("sessions", [False, True])
 def test_a_new_selection_whose_requests_fail_draws_nothing_from_the_selection_before(sessions):
-    first, failed, loading, fallback, empty, refreshed = _app("""
+    first, failed, loading, fallback, empty, refreshed, traced = _app("""
       ANS.dash = dash('hm-1'); ANS.traces = { traces: [] }; await boot(); const first = view();
       ANS.dash = null; ANS.traces = null; await pick('7d'); const failed = view(); await refresh(); const refreshed = view();
       const d = hold(), t = hold(); ANS.dash = d.promise; ANS.traces = t.promise; await pick('30d'); const loading = view();
       d.release(dash('hm-3')); t.release(null); await settle(); const fallback = view();
-      ANS.dash = null; ANS.traces = { traces: [] }; await pick('90d'); return [first, failed, loading, fallback, view(), refreshed];""", sessions)
+      ANS.dash = null; ANS.traces = { traces: [] }; await pick('90d'); const empty = view(); ANS.traces = { traces: [{ model: 'tm-1', turns: [10, 20] }] }; await pick('365d'); return [first, failed, loading, fallback, empty, refreshed, view()];""", sessions)
     assert first == (_drawn(None, "no sessions in range") if sessions else _drawn("hm-1"))
     assert failed == refreshed == loading == _drawn(None, "no data loaded")
     assert fallback == (_drawn(None, "no data loaded") if sessions else _drawn("hm-3"))
     assert empty == _drawn(None, "no sessions in range")
+    assert traced == _drawn("tm-1")
 
 
 @needs_node
-@pytest.mark.parametrize("held, name", [("events: [{ session_id: 'e1', model: 'em-1', ts: 1, input_tokens: 5 }]", "em-1"),
-                                        ("events: [], realSessions: [{ session_id: 's1', model: 'sm-1', turns: [{ t: 0, ctx: 10 }, { t: 1, ctx: 20 }] }]", "sm-1")])
+@pytest.mark.parametrize("held, name", [("events: [{ session_id: 'e1', model: 'em-1', ts: 1, input_tokens: 5 }]", "em-1"), ("events: [], realSessions: [{ session_id: 's1', model: 'sm-1', turns: [{ t: 0, ctx: 10 }, { t: 1, ctx: 20 }] }]", "sm-1")])
 def test_the_panel_stops_drawing_a_held_payload_the_moment_it_is_marked_stale(held, name):
     drawn, stale = _app(f"""ANS.traces = {{ traces: [] }}; const props = payloadStale => ({{ {held}, project: '', range: 'all', nonce: 0, payloadStale }});
       start(createElement(window.ContextGrowthPanel, props(false))); await settle(); const held = view(); start(createElement(window.ContextGrowthPanel, props(true))); return [held, view()];""")
@@ -91,10 +91,11 @@ _PANELS = "const panels = () => [...instances('ContextGrowthPanel'), ...instance
 
 
 @needs_node
-def test_a_live_refresh_of_an_empty_range_keeps_the_context_panels_and_their_answer():
-    out = _app(_PANELS + """
+@pytest.mark.parametrize("first", ["{ hourly: [] }", "null"])
+def test_a_live_refresh_of_an_empty_range_keeps_the_context_panels_and_their_answer(first):
+    out = _app(_PANELS + f"const FIRST = {first};" + """
       const d = hold(); ANS.dash = d.promise; ANS.traces = { traces: [] }; ANS.cost = { buckets: [], total_cost_usd: 0, total_tokens: 0 };
-      await boot(); const unresolved = panels().length; d.release({ hourly: [] }); await settle(); const mounted = panels(), answered = [text(TREE).includes('no sessions in range'), totals()];
+      await boot(); const unresolved = panels().length; d.release(FIRST); await settle(); const mounted = panels(), answered = [text(TREE).includes('no sessions in range'), totals()];
       const again = hold(); ANS.dash = again.promise; ANS.traces = null; ANS.cost = null; await refresh(); const reloading = panels().map((p, i) => p === mounted[i]);
       again.release({ hourly: [] }); await settle(); return [unresolved, mounted.length, answered, reloading, panels().map((p, i) => p === mounted[i]), text(TREE).includes('no data loaded'), text(TREE).includes('no sessions in range'), totals()];""")
     assert out == [0, 3, [True, ["Total: $0.00", "Total: 0"]], [True] * 3, [True] * 3, False, True, ["Total: $0.00", "Total: 0"]], out
