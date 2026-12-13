@@ -123,6 +123,13 @@ def _opening_tag(src: str, pos: int) -> str:
     return src[pos:i + 1]
 
 
+def _panel_src(name: str, src: str) -> str:
+    """One component's body, from `function <name>(` to the next top-level `function`/`window.` (a sibling panel cannot satisfy a pin)."""
+    start = src.index(f"function {name}(")
+    nxt = re.search(r"^(?:function |window\.)", src[start + 1:], re.M)
+    return src[start:start + 1 + nxt.start() if nxt else len(src)]
+
+
 def _svg_tags(path):
     """Every <svg ...> opening tag with its 1-based line number."""
     src = _strip_line_comments(path.read_text(encoding="utf-8"))
