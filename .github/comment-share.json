@@ -480,8 +480,8 @@
     737
   ],
   "backend/schema.sql": [
-    21832,
-    30460
+    21831,
+    30459
   ],
   "backend/schema_cache_write.sql": [
     861,
@@ -1248,8 +1248,8 @@
     1975
   ],
   "tests/test_long_context_fold.py": [
-    2264,
-    13302
+    2263,
+    13694
   ],
   "tests/test_model_colors.py": [
     689,
@@ -1468,8 +1468,8 @@
     17864
   ],
   "tests/test_reprice.py": [
-    3126,
-    14430
+    3108,
+    14502
   ],
   "tests/test_reprice_clean_restamp_guards.py": [
     2089,
@@ -1604,8 +1604,8 @@
     6357
   ],
   "tests/test_version.py": [
-    1518,
-    4954
+    1504,
+    5006
   ],
   "tests/test_version_guard.py": [
     581,
