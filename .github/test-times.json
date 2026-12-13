@@ -222,10 +222,14 @@
         10.87
       ],
       "tests/test_context_impact_panel.py": [
-        4.12
+        4.12,
+        5.56
       ],
       "tests/test_context_impact_rollup.py": [
         0.0
+      ],
+      "tests/test_context_panels_selection.py": [
+        14.82
       ],
       "tests/test_cost_buckets.py": [
         4.74,
@@ -636,7 +640,8 @@
       ],
       "tests/test_perturbed_leg_bench.py": [
         14.15,
-        10.22
+        10.22,
+        18.32
       ],
       "tests/test_perturbed_leg_combine.py": [
         1.26,
@@ -1400,10 +1405,14 @@
         9.41
       ],
       "tests/test_context_impact_panel.py": [
-        4.97
+        4.97,
+        3.65
       ],
       "tests/test_context_impact_rollup.py": [
         0.0
+      ],
+      "tests/test_context_panels_selection.py": [
+        10.67
       ],
       "tests/test_cost_buckets.py": [
         3.34,
@@ -2575,6 +2584,9 @@
       "tests/test_context_impact_rollup.py": [
         0.01
       ],
+      "tests/test_context_panels_selection.py": [
+        9.4
+      ],
       "tests/test_cost_buckets.py": [
         2.6,
         3.65,
@@ -3693,6 +3705,9 @@
       ],
       "tests/test_context_impact_rollup.py": [
         0.0
+      ],
+      "tests/test_context_panels_selection.py": [
+        13.08
       ],
       "tests/test_cost_buckets.py": [
         4.8,
@@ -4836,6 +4851,9 @@
       "tests/test_context_impact_rollup.py": [
         2.8
       ],
+      "tests/test_context_panels_selection.py": [
+        10.85
+      ],
       "tests/test_cost_buckets.py": [
         2.57,
         4.42,
@@ -5452,7 +5470,8 @@
         0.09
       ],
       "tests/test_provider_split_api.py": [
-        0.49
+        0.49,
+        1.83
       ],
       "tests/test_provider_wiring.py": [
         0.0
@@ -6065,6 +6084,9 @@
       ],
       "tests/test_context_impact_rollup.py": [
         0.03
+      ],
+      "tests/test_context_panels_selection.py": [
+        12.64
       ],
       "tests/test_cost_buckets.py": [
         5.18,
@@ -7232,6 +7254,9 @@
       ],
       "tests/test_context_impact_rollup.py": [
         0.03
+      ],
+      "tests/test_context_panels_selection.py": [
+        13.95
       ],
       "tests/test_cost_buckets.py": [
         4.4,
