@@ -161,10 +161,10 @@ Version bumps ship with their cause (SV-PARSER-VERSION, SV-REPRICE).
 - `ci-gate.yml` owns the push/PR surface and folds its gate legs into
   **`ci gate / aggregate`**; per-workflow catalogue, the registry-image
   cache and the Postgres composite: CONTRIBUTING.md. Documentation-only
-  changes (`*.md`, `PRESENTATION.txt`, `.claude/`, licences) skip the
-  expensive legs by classification and still pass; a documentation path a
-  leg reads, such as `PRIVACY.md` (the tests leg runs its SQL commands) or
-  `examples/claudit.service`, runs the full gate set.
+  changes (`*.md`, `PRESENTATION.txt`, `examples/`, `.claude/`, licences)
+  skip the expensive legs by classification and still pass, except a path a
+  leg reads: `PRIVACY.md` (the tests leg runs its SQL commands) or
+  `examples/claudit.service` runs the full gate set.
 - Deliberate shapes, not drift: the tests canary runs the suite-cost bench
   and gates it against committed instruction budgets
   (`scripts/ci/suite_bench.py`), and `refresh-pricing.yml` keeps its

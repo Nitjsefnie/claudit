@@ -9,7 +9,13 @@ SECTIONS = (
     ('AGENTS.md', 'Build and test commands'),
 )
 SERVER_START = 'python3 -m uvicorn'
-GUEST_LOGIN_ENV_LITERAL = 'CLAUDIT_GUEST_LOGIN'
+# Link literals tests/test_docs_setup.py asserts, per document.
+LINKS = {
+    'README.md': ('[`backend/.env.example`](backend/.env.example)',
+                  'PRIVACY.md#collection-switch-inventory'),
+    'AGENTS.md': ('README.md#configuration',
+                  'PRIVACY.md#collection-switch-inventory'),
+}
 
 
 def section(text: str, heading: str) -> str | None:
@@ -43,12 +49,13 @@ def setup_block(text: str, heading: str) -> str | None:
     return found if body is None else None
 
 
-def pin_facts(text: str, path: str, heading: str) -> tuple[str | bool, ...] | None:
-    """Section + README guest-setting presence; None on extraction failure."""
+def pin_facts(text: str, path: str, heading: str) -> tuple[object, ...] | None:
+    """Section, then each fact tests/test_docs_setup.py reads from the whole doc; None on extraction failure."""
     selected = section(text, heading)
     if selected is None or setup_block(text, heading) is None:
         return None
-    return (selected, GUEST_LOGIN_ENV_LITERAL in text) if path == 'README.md' else (selected,)
+    names = (frozenset(re.findall(r'CLAUDIT_\w+', text)),) if path == 'README.md' else ()
+    return (selected, *names, *(link in text for link in LINKS.get(path, ())))
 
 
 def classify(paths, event, run, refs, blob):

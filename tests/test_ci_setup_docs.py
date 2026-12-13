@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from scripts.ci import classify_changes as classify
+from scripts.ci.setup_docs import LINKS
 
 BASE = 'a' * 40
 HEAD = 'b' * 40
@@ -155,8 +156,21 @@ def test_readme_guest_setting_outside_section_is_pinned(tmp_path, replacement, e
     _assert_flags(outputs, setup=True)
 
 
-def test_readme_guest_setting_presence_allows_unrelated_prose_changes(tmp_path):
-    before = _doc(prose='CLAUDIT_GUEST_LOGIN\nCLAUDIT_GUEST_LOGIN')
-    after = _doc(prose='Guest setting: CLAUDIT_GUEST_LOGIN')
-    outputs = _classify(tmp_path, {'README.md': (before, after)})
+DOCS = [('README.md', 'Quick start'), ('AGENTS.md', 'Build and test commands')]
+SWITCH = 'CLAUDIT_COLLECT_NOOP_COMMANDS'
+PINS = [(*DOCS[0], SWITCH)] + [(path, heading, link) for path, heading in DOCS for link in LINKS[path]]
+
+
+@pytest.mark.parametrize('path,heading,pin', PINS)
+def test_switch_name_or_link_outside_section_is_pinned(tmp_path, path, heading, pin):
+    before = _doc(heading, prose=' '.join((SWITCH, *LINKS[path])))
+    outputs = _classify(tmp_path, {path: (before, before.replace(pin, pin[:-1]))})
+    _assert_flags(outputs, setup=True)
+
+
+@pytest.mark.parametrize('path,heading', DOCS)
+def test_pinned_facts_allow_unrelated_prose_changes(tmp_path, path, heading):
+    pins = ' '.join(('CLAUDIT_GUEST_LOGIN', *LINKS[path]))
+    outputs = _classify(tmp_path, {path: (_doc(heading, prose=f'{pins}\n{pins}'),
+                                          _doc(heading, prose=f'Reworded: {pins}'))})
     _assert_flags(outputs, docs=True)

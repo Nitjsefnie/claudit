@@ -1,11 +1,11 @@
-"""Pin the three docs' application-database setup blocks together.
+"""Pin the three docs' setup blocks together, and the switches and links the docs carry.
 
 The setup appears in README "Quick start", CONTRIBUTING "Getting it
 running" and AGENTS "Build and test commands". Like test_panel_wiring.py,
 these source-level pins run no commands or database work; no other test
 reads these docs, so drift passes elsewhere.
 
-Three guards:
+Four guards:
 
 1. Inventory floor. Each doc's setup block, independently, carries the
    two load-bearing auth-DB steps (the auth-database creation step and
@@ -18,6 +18,8 @@ Three guards:
    ORDERED lists, so an omission, an addition or a reorder in any
    direction fails, and the message prints every doc's list so the
    drifted doc is named.
+4. Registry switches: each is in backend/.env.example, compose.yaml and README
+   (collection ones in PRIVACY.md too); README and AGENTS carry `setup_docs.LINKS`.
 
 Section boundaries: each section runs from its `## <heading>` line to
 the next `^## ` heading (a `###` subheading does not end it). Inside a
@@ -27,7 +29,7 @@ blocks AFTER it are out of scope (CONTRIBUTING's file:// R2 fallback,
 AGENTS's admin-ingest curl). Today no section has a command block
 before the setup block.
 
-CI compares shared doc facts; changed facts run this guard, unreadable sections the full gate.
+CI compares the facts these guards read; changed facts run this file, unreadable sections the full gate.
 
 Normalization boundary: each command's trailing ` #...` inline
 comment is stripped, so a quoted or escaped ` #` literal inside a
@@ -42,8 +44,9 @@ from pathlib import Path
 
 import yaml
 
+from backend.flag_registry import COLLECTION_SPECS, FEATURE_SPECS
 from backend.guest_login import GUEST_LOGIN_ENV
-from scripts.ci.setup_docs import GUEST_LOGIN_ENV_LITERAL, SECTIONS, SERVER_START, section, setup_block
+from scripts.ci.setup_docs import LINKS, SECTIONS, SERVER_START, section, setup_block
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -104,7 +107,6 @@ def test_each_doc_names_both_env_vars_in_its_setup_section():
     line tells the reader which env values to edit; a doc whose section
     stopped naming one of them is the exact drift this issue closed.
     Guest-login config also names the same toggle the code reads."""
-    assert GUEST_LOGIN_ENV_LITERAL == GUEST_LOGIN_ENV, "shared setup-doc guest-setting literal drifted"
     for name, heading in SECTIONS:
         path = ROOT / name
         selected = section(path.read_text(encoding="utf-8"), heading)
@@ -141,3 +143,18 @@ def test_the_three_docs_setup_steps_are_identical():
         assert steps == reference, (
             f"{name}: setup steps diverge from {reference_name}'s "
             f"(issue #464) -- every doc's normalized step list:\n{listing}")
+
+
+def test_all_registry_envs_documented_and_compose_passed_through():
+    env_example, compose, readme, privacy = (
+        (ROOT / name).read_text(encoding="utf-8") for name in ("backend/.env.example", "compose.yaml", "README.md", "PRIVACY.md"))
+    for env_name in {spec.env for spec in (*COLLECTION_SPECS, *FEATURE_SPECS)} | {"CLAUDIT_HIDE_RATE_LIMITS"}:
+        default = "0" if env_name == "CLAUDIT_HIDE_RATE_LIMITS" else "1"
+        assert env_name in env_example
+        assert f"{env_name}: ${{{env_name}:-{default}}}" in compose
+        assert env_name in readme
+    assert all(spec.env in privacy for spec in COLLECTION_SPECS)
+    assert all(s in compose for s in ("CLAUDIT_R2_ENDPOINT: ${CLAUDIT_R2_ENDPOINT-${R2_ENDPOINT-file", '"${CLAUDIT_POSTGRES_HOST_PORT-${POSTGRES_HOST_PORT:-5432}}:5432"'))
+    for name, links in LINKS.items():
+        for link in links:
+            assert link in (ROOT / name).read_text(encoding="utf-8"), f"{name}: link {link} is gone"

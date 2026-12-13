@@ -210,31 +210,3 @@ if (window.featureOn('known') !== false) throw new Error('known false');
     helper_tag = '<script src="/src/feature-flags.js"></script>'
     first_consumer = '<script src="/src/parser-cache-write.js"></script>'
     assert index_html.index(helper_tag) < index_html.index(first_consumer)
-
-
-def test_all_registry_envs_documented_and_compose_passed_through():
-    root = Path(__file__).resolve().parents[1]
-    env_example = (root / "backend" / ".env.example").read_text()
-    compose = (root / "compose.yaml").read_text()
-    readme = (root / "README.md").read_text()
-    agents = (root / "AGENTS.md").read_text()
-    privacy = (root / "PRIVACY.md").read_text()
-    registry_envs = {
-        spec.env for spec in (*COLLECTION_SPECS, *FEATURE_SPECS)
-    } | {"CLAUDIT_HIDE_RATE_LIMITS"}
-
-    for env_name in registry_envs:
-        default = "0" if env_name == "CLAUDIT_HIDE_RATE_LIMITS" else "1"
-        assert env_name in env_example
-        assert f"{env_name}: ${{{env_name}:-{default}}}" in compose
-        assert env_name in readme
-
-    for spec in COLLECTION_SPECS:
-        assert spec.env in privacy
-
-    assert "CLAUDIT_R2_ENDPOINT: ${CLAUDIT_R2_ENDPOINT-${R2_ENDPOINT-file" in compose
-    assert '"${CLAUDIT_POSTGRES_HOST_PORT-${POSTGRES_HOST_PORT:-5432}}:5432"' in compose
-    assert "[`backend/.env.example`](backend/.env.example)" in readme
-    assert "PRIVACY.md#collection-switch-inventory" in readme
-    assert "README.md#configuration" in agents
-    assert "PRIVACY.md#collection-switch-inventory" in agents
