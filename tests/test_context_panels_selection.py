@@ -22,6 +22,9 @@ const pick = async range => { PICK.range(range); await settle(); };
 const refresh = async () => { SSE.at(-1)({}); await settle(); };
 const view = () => ({ legend: all(TREE).filter(n => n.type === 'label').map(text), medians: all(TREE).filter(n => n.type === 'polyline' && n.props.strokeWidth === '2').length,
   note: ['no data loaded', 'no sessions in range'].filter(t => text(TREE).includes(t)) });
+const tooltip = () => ({ box: all(TREE).some(n => n.props.className === 'chart-tooltip'), crosshair: all(TREE).some(n => n.type === 'line' && n.props.strokeDasharray === '2,3'),
+  column: all(TREE).some(n => n.props.fillOpacity === 0.12) });
+const hover = () => { all(TREE).find(n => n.props.onMouseMove).props.onMouseMove({ clientX: 600, clientY: 60 }); flush(); };
 const dash = model => ({ hourly: hourly(model), ...(SESSIONS ? { sessions: [{ session_id: 's-' + model, model, start_ts: 1, end_ts: 2, requests: 1 }] } : {}) });
 const hold = () => { let release; const promise = new Promise(r => { release = r; }); return { promise, release }; };
 """
@@ -69,3 +72,14 @@ def test_a_failed_live_refresh_of_the_same_selection_keeps_the_drawing(traces, n
     first, after = _app(f"""ANS.dash = dash('hm-1'); ANS.traces = {{ traces: {traces} }}; await boot(); const first = view();
       ANS.dash = null; ANS.traces = null; await refresh(); return [first, view()];""")
     assert first == after == _drawn(name)
+
+
+@needs_node
+def test_ticking_a_model_drops_the_tooltip_with_its_crosshair_and_column_but_a_render_without_one_keeps_it():
+    out = _app("""ANS.dash = dash('hm-1'); ANS.traces = { traces: ['tm-1', 'tm-1', 'tm-2', 'tm-2', 'tm-3'].map(model => ({ model, turns: [10, 20, 30] })) }; await boot();
+      const boxes = () => all(TREE).filter(n => n.type === 'input' && n.props.type === 'checkbox'), before = boxes().map(n => n.props.checked); hover(); const hovered = tooltip();
+      all(TREE).find(n => n.type === 'button' && text(n).startsWith('sessions')).props.onClick(); flush(); const chip = tooltip();
+      observers.forEach(resize => resize([{ contentRect: { width: 900 } }])); flush(); const resized = tooltip();
+      boxes()[2].props.onChange(); flush(); const ticked = tooltip(); return [before, hovered, chip, resized, ticked, boxes().map(n => n.props.checked)];""")
+    shown, gone = {"box": True, "crosshair": True, "column": True}, {"box": False, "crosshair": False, "column": False}
+    assert out == [[True, True, False], shown, shown, shown, gone, [True, True, True]]
