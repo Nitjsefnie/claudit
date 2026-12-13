@@ -52,7 +52,7 @@ it.
 | `dim_agent_type`, `dim_tool_name`, `dim_agent_model` (app DB) | One row per agent type, tool name and requested agent model seen in any transcript; other tables point at it by id. An agent, an MCP tool or a model can carry a name a person chose | Operator `DELETE` of the labels no row uses, after the ingest (step 3 below) |
 | `dim_model`, `dim_provider`, `dim_error_kind`, `dim_stop_reason`, `dim_effort`, `dim_cli_version`, `dim_pricing_version`, `dim_rate_fingerprint` (app DB) | The same for models, providers, error kinds, stop reasons, effort levels, client versions and the rate stamps of a cost | The labels stay (step 3 below says why) |
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
-| Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
+| Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`records_price`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
 | `ingest_runs`, `ingest_derived_state`, `schema_stamp` (app DB) | Run metadata — trigger, counts, a count-only error summary — and the stamp of the applied schema. No transcript content | Nothing to erase |
 | `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 4 below) |
 | `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 7 below) |
@@ -233,9 +233,9 @@ The page-performance rows are keyed by the person, not by a file:
 ```
 
 The rollups are not exported separately: the transcript rollups are pure
-recombinations of `records`/`tool_uses`/`files`, and `web_metrics_rollup`
-names no user. Run `psql` against the app DB (`CLAUDIT_DATABASE_URL_VIZ`
-in the service's environment).
+recombinations of `records`/`records_price`/`tool_uses`/`files`, and
+`web_metrics_rollup` names no user. Run `psql` against the app DB
+(`CLAUDIT_DATABASE_URL_VIZ` in the service's environment).
 
 ## Erasing one person's data
 
@@ -399,7 +399,8 @@ attribution moves back toward their own slugs; no data is deleted.)
 ### 5. Verify nothing remains
 
 ```sql
--- Every number must be 0; for project_aliases see below the block.
+-- Every number must be 0; for projects, lane_markers and
+-- project_aliases see below the block.
 -- <prefix> is each bucket-qualified prefix you deleted in step 1
 -- (e.g. <bucket>/-home-subject-example-app, or <bucket>/sessions/<hash>
 -- for a lane project), one run per prefix.
@@ -441,6 +442,11 @@ person, because the rollups are rebuilt last. `records`, `records_price`
 and `tool_uses` cannot outlive `files` (the FKs cascade). If only the
 `sessions` number or a label number is above 0, run the `DELETE`s of
 step 3 again.
+
+The `projects` and `lane_markers` numbers also count somebody else's
+project that is named after the person, and the `projects` number also
+one that an alias folded onto theirs; the section on a person in other
+people's transcripts says what removes that name.
 
 The `project_aliases` number ignores case, unlike the `DELETE` of step 4,
 so a row it still finds matches the slug only in another case. The
@@ -502,16 +508,23 @@ in `tool_uses.dispatch_name` (the name a dispatch gave its agent), in
 and `files.instruction_paths` (the directory a transcript started in and
 the instruction files it loaded), in `files.agent_type` and the labels of
 `dim_agent_type`, `dim_agent_model` and `dim_tool_name` (an agent, a model
-or a tool named after them), or in `context_impact_rollup.path_key` (the
-files a project read or loaded on a day). None of it is keyed by a user
-id, and the per-person steps above — keyed by project slug or user id —
-never reach it. Find it by content:
+or a tool named after them), in `context_impact_rollup.path_key` (the
+files a project read or loaded on a day), in `projects.project_id` /
+`display_name` and `lane_markers.path` (the slug and the path of a
+project directory named after them), in `files.file_key` (that slug, in
+the Claude layout; search it with the object-key query of the export
+section), or in `project_aliases.pattern` / `project_id` / `note` (an
+alias that folds such a project or folds others onto it, and the
+operator's remark on an alias). None of it is keyed by a user id, and the
+per-person steps above, which erase the person's own projects and
+account, leave it in place. Find it by content:
 
 ```sql
 -- Mentions in the database fragments. The needle is whatever
 -- identifies the person (here a hypothetical third.person address and
--- their notes directory). All of these return candidates to confirm
--- by opening the transcript, not exact matches.
+-- their notes directory). All of these return candidates, not exact
+-- matches: confirm a project, marker or alias by the name it shows, any
+-- other hit by opening the transcript.
 SELECT file_key, line_num, idx, k.value AS error_kind, error_text
 FROM tool_uses JOIN files USING (file_id)
 LEFT JOIN dim_error_kind AS k ON k.id = error_kind_id
@@ -553,29 +566,62 @@ WHERE f.agent_type LIKE '%third.person%' OR a.value LIKE '%third.person%'
 SELECT p.project_id, c.day, c.path_key
 FROM context_impact_rollup AS c JOIN projects AS p USING (proj_id)
 WHERE c.path_key LIKE '%third.person%';
+
+-- Projects named after them: the slug form on project_id, the raw form
+-- on display_name, as in the export section.
+SELECT project_id, display_name
+FROM projects
+WHERE project_id ILIKE '%third-person%'
+   OR display_name ILIKE '%third.person%';
+
+-- A project that an alias folded has no projects row of its own. Its
+-- marker still names the path of a lane project; the object-key query of
+-- the export section finds a Claude-layout one.
+SELECT marker_key, path
+FROM lane_markers WHERE path ILIKE '%third.person%';
+
+-- Aliases that fold such a project, fold others onto it, or name the
+-- person in their note. A pattern can hold a wildcard where the slug has
+-- '-', so search it with one.
+SELECT pattern, project_id, note
+FROM project_aliases
+WHERE pattern ILIKE '%third%person%' OR project_id ILIKE '%third-person%'
+   OR note ILIKE '%third.person%';
 ```
 
 No database holds the message text itself, so an exhaustive search
-mirrors the bucket and greps. A subagent's sidecar is plain JSON and can
-name a teammate, so it is searched too: `agent-<id>.meta.json` in the
-Claude layout, `meta.json` in the lane layout.
+mirrors the bucket and greps. It reads the transcripts and two kinds of
+plain JSON: a subagent's sidecar, which can name a teammate
+(`agent-<id>.meta.json` in the Claude layout, `meta.json` in the lane
+layout), and a lane project's marker, which names its directory path
+(`project.json`, the one name here that ingest does not read as `.xz`).
 
 ```bash
 aws s3 cp s3://<bucket>/ ./mirror/ --recursive    # or any S3 client
-find ./mirror -type f \( -name '*.jsonl' -o -name '*meta.json' \) \
+find ./mirror -type f \( -name '*.jsonl' -o -name '*meta.json' -o -name 'project.json' \) \
   -exec grep -l 'third.person' {} +
 find ./mirror -type f \( -name '*.jsonl.xz' -o -name '*meta.json.xz' \) \
   -exec sh -c 'xz -dc "$1" | grep -q "third.person" && echo "$1"' _ {} \;
 ```
 
-Resolve a hit to its host session and project:
+Resolve a hit to its host session and project. A marker or a `projects`
+row belongs to a whole project and has no `file_key`, so resolve it to
+all the files of that project:
 
 ```sql
 SELECT file_key, session_id, project_id
 FROM files WHERE file_key = '<the file_key of a hit>';
+
+-- For the marker <bucket>/sessions/<hash>/project.json.
+SELECT file_key, session_id, project_id
+FROM files WHERE file_key LIKE '<bucket>/sessions/<hash>/%';
+
+-- For a projects row.
+SELECT file_key, session_id, project_id
+FROM files WHERE project_id = '<the project_id of a hit>';
 ```
 
-A lane project whose bucket subtree carries no `project.json` marker
+A lane project with no `project.json` marker that an ingest could read
 (some legacy lane sessions) has no stored route from the hash segment
 of its keys back to a directory path: the searches above can find its
 files by content, but no query attributes them to a person by name.
@@ -585,8 +631,8 @@ hash prefix of a hit is what names the subtree to erase.
 ### What erasing such a mention takes
 
 claudit has no transcript-editing feature and this runbook does not
-invent one. A mention lives inside the host session's objects, so the
-options are the operator's:
+invent one. A mention in a transcript or a sidecar lives inside the host
+session's objects, so the options are the operator's:
 
 - **Delete the host session's objects** (steps 1–3 of the erasure
   section, using the host session's own prefixes). This removes the
@@ -602,16 +648,57 @@ options are the operator's:
   parsers skip a malformed line silently, so a broken line quietly
   disappears from the statistics instead of raising an error.
 
-Both change another person's session. Whether erasure of such mentions
-is required at all is a question for a specialist; this runbook only
-documents where the mentions live and how to find them.
+A project named after the person keeps its `projects` row until an ingest
+finds no stored file under that id. Remove the name from each place that
+gives files the id, aliases last, because a marker or an object key that
+still holds the name can bring it back:
+
+- **A lane marker.** Delete the lane project's whole subtree (steps 1–3 of
+  the erasure section), or edit the `path` in the marker and put it back
+  under the same key, in every bucket that holds it. The next ingest then
+  stores the new path in `lane_markers` and moves the project's files to
+  the project id that path gives. Deleting only the marker drops its
+  `lane_markers` row, but the files keep their project and its name.
+- **A Claude-layout object key.** The slug is part of every key, so the
+  name stays in the keys and in `files.file_key` until those objects are
+  deleted (steps 1–3). An alias that folds the project drops only its
+  `projects` row.
+- **An alias.** The row is your own configuration. If only its note holds
+  the name, clear the note; if only its pattern does, delete the row. If
+  its target holds it, rename the target as below: after a mere delete or
+  change of the row, the Claude-layout files it folded stay under the old
+  id until they are parsed again.
+
+To rename an alias target, choose an id that names nobody and that no
+project uses, because the fold would merge the two projects and deleting
+the aliases does not split them again. Fold the old id into it as well:
+
+```sql
+UPDATE project_aliases SET project_id = '<neutral-id>'
+WHERE project_id = '<alias-target>';
+INSERT INTO project_aliases (pattern, project_id)
+VALUES ('<alias-target>', '<neutral-id>') ON CONFLICT DO NOTHING;
+```
+
+After a complete run (step 2 of the erasure section), delete the
+temporary alias, and in the same way each renamed alias whose pattern
+holds the name too:
+
+```sql
+DELETE FROM project_aliases WHERE pattern = '<alias-target>';
+```
+
+Most of these change another person's data. Whether erasure of such
+mentions is required at all is a question for a specialist; this runbook
+only documents where the mentions live, how to find them and what removes
+them.
 
 ## What legitimately survives
 
 - **Transcript aggregates never outlive their sources.** Every rollup of
-  `records`/`files`/`tool_uses` is DELETE+INSERT-rebuilt from them on
-  each ingest, so once the source rows are gone the next rebuild cannot
-  contain the person.
+  `records`/`records_price`/`files`/`tool_uses` is DELETE+INSERT-rebuilt
+  from them on each ingest, so once the source rows are gone the next
+  rebuild cannot contain the person.
 - **Page-performance aggregates survive.** `web_metrics_rollup` is kept
   indefinitely. An ingest recomputes a stored time bucket only if the
   bucket starts at or after the oldest beacon still stored, and none if
@@ -628,9 +715,8 @@ documents where the mentions live and how to find them.
 - **Login rate-limit histories** hold user ids, IP addresses and
   timestamps for five-minute windows in process memory and die with
   the process.
-- **Mentions inside other people's transcripts survive** until the
-  host session's objects are deleted or edited (see the previous
-  section): the per-person find and verify steps are keyed by project
-  slug or user id and never reach them.
+- **Mentions in other people's transcripts, project names and aliases
+  survive** until you remove them as the previous section describes: the
+  per-person steps erase only the person's own projects and account.
 - **Logs and backups survive** until your operator policy says
   otherwise (step 8).
