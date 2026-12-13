@@ -435,7 +435,7 @@ def _persist(obj, proj, parsed, parser_version) -> None:
     project_id = proj["project_id"]
     with db.viz_conn() as c, c.cursor() as cur:
         # NUL strip BEFORE any SQL: the one gate every transcript-derived
-        # text value passes on its way into the three tables.
+        # text value passes on its way into a table.
         # (The project row's display_name merge rules live with its
         # statement, backend/ingest_identity.py.)
         proj = {k: v for k, v in proj.items() if k != "case_counts"}
