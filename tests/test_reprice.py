@@ -1,15 +1,15 @@
-"""records.pricing_version and the reprice pass.
+"""records_price.pricing_version_id and the reprice pass.
 
 A rate change must rePRICE stored records — recompute cost_usd from the
 stored token columns — instead of re-parsing every R2 object.
 
 - the reprice pass (backend/ingest_reprice.py, wired as a derived-state
   phase between suppression and the canonical pass): selects rows whose
-  stored pricing_version differs from constants.PRICING_VERSION (NULL
-  counts as stale) and recomputes their cost from STORED COLUMNS ONLY —
-  no R2 access, no reparse. Its PROOF is parity: repriced rows must
-  equal what a full reparse of the same bytes under the same rate
-  tables yields — that proof lives in tests/test_reprice_parity.py.
+  pricing_version_id is not dim_pricing_version's id for
+  constants.PRICING_VERSION (NULL counts as stale) and recomputes their
+  cost from STORED COLUMNS ONLY — no R2 access, no reparse. Its PROOF is
+  parity with a full reparse of the same bytes under the same rate
+  tables, in tests/test_reprice_parity.py.
 """
 from __future__ import annotations
 

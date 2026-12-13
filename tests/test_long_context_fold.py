@@ -4,8 +4,8 @@ A Codex record above the 272k threshold is stored at 2x input side /
 1.5x output, whatever plan served the rollout. Any endpoint
 that rebuilds per-component cost from the stored tokens must apply the
 same multipliers or its breakdown stops summing to the stored cost_usd
-(SV-DATED-RATES). records.long_context persists the decision; these
-tests pin the flag end to end: parse → ingest → /api/cache (the fold)
+(SV-DATED-RATES). records_price.long_context stores the decision; these
+tests pin it end to end: parse → ingest → /api/cache (the fold)
 and → /api/dashboard (the hourly grain the browser breakdown prices
 from).
 """

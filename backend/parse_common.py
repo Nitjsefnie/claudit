@@ -308,7 +308,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
         "cache_read_tokens": read,
         "output_tokens": output,
         "reasoning_output_tokens": reasoning,
-        # Persisted on records so a re-derived cost breakdown can apply
+        # Kept on records_price so a re-derived cost breakdown applies
         # the meter exactly as compute_cost did (SV-DATED-RATES).
         "long_context": long_context,
         "web_search_requests": web_search_requests,

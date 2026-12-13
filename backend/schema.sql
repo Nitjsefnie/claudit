@@ -544,11 +544,11 @@ ALTER TABLE usage_rollup
 -- re-derived breakdown can apply the meter per row (SV-DATED-RATES: a
 -- breakdown must reconcile with the stored total it decomposes).
 -- long_context is NOT NULL DEFAULT FALSE and rows group under
--- COALESCE(records.long_context, FALSE). The grain is the PRIMARY KEY, so
--- widening it means swapping the constraint: the DO block drops the old
+-- COALESCE(records_price.long_context, FALSE). The grain is the PRIMARY KEY,
+-- so widening it means swapping the constraint: the DO block drops the old
 -- four-column PK only when it does not already carry the flag, which makes
 -- the swap idempotent (ADD CONSTRAINT has no IF NOT EXISTS). Re-add is
--- safe on a fresh DB, whose CREATE above already built the new shape.
+-- safe on a fresh DB, whose CREATE above built the new shape.
 ALTER TABLE usage_rollup
   ADD COLUMN IF NOT EXISTS long_context BOOLEAN NOT NULL DEFAULT FALSE;
 DO $$
