@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import re
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -85,71 +84,61 @@ def _extract_arrow_body(src: str, name: str) -> str:
     return src[brace_start:_matching_brace(src, brace_start)]
 
 
-def _run_node(script: str) -> subprocess.CompletedProcess[str]:
-    if shutil.which("node") is None:
-        raise RuntimeError("node is not installed")
-    return run_node(
-        ["node", "-"], input=script, capture_output=True, text=True,
-        encoding="utf-8", timeout=60, check=False,
-    )
-
-
-def test_fetch_transcript_text_reports_http_errors_and_returns_success_body():
+def _run_main(body: str, *functions: str) -> None:
+    """Run `body` in an async main after app.jsx's named functions; a throw in it fails the test."""
     if shutil.which("node") is None:
         pytest.skip("node is not installed")
-
     src = APP.read_text(encoding="utf-8")
-    helper = _extract_function(src, "fetchTranscriptText")
+    extracted = "\n".join(_extract_function(src, name) for name in functions)
     script = f"""
-{helper}
+{extracted}
 const assert = require('assert');
-(async () => {{
-  await assert.rejects(
-    fetchTranscriptText('missing', async () => new Response(
-      '{{"detail":"session not found"}}', {{status: 404}})),
-    err => err instanceof Error && err.message ===
-      'HTTP 404: session not found');
-  await assert.rejects(
-    fetchTranscriptText('broken', async () => new Response('internal', {{status: 500}})),
-    err => err instanceof Error && err.message === 'HTTP 500');
-  await assert.rejects(
-    fetchTranscriptText('offline', async () => {{ throw new Error('network down'); }}),
-    /network down/);
-  const expected = '{{"type":"user"}}\\n';
-  const actual = await fetchTranscriptText(
-    'ok', async () => new Response(expected, {{status: 200}}));
-  assert.strictEqual(actual, expected);
-}})().catch(err => {{
+(async () => {{{body}}})().catch(err => {{
   console.error(err);
   process.exitCode = 1;
 }});
 """
-    proc = _run_node(script)
+    proc = run_node(
+        ["node", "-"], input=script, capture_output=True, text=True,
+        encoding="utf-8", timeout=60, check=False,
+    )
     assert proc.returncode == 0, proc.stderr
 
 
-def test_transcript_loader_starts_synchronously_and_parses_successful_text():
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
+def test_fetch_transcript_text_reports_http_errors_and_returns_success_body():
+    _run_main("""
+  await assert.rejects(
+    fetchTranscriptText('missing', async () => new Response(
+      '{"detail":"session not found"}', {status: 404})),
+    err => err instanceof Error && err.message ===
+      'HTTP 404: session not found');
+  await assert.rejects(
+    fetchTranscriptText('broken', async () => new Response('internal', {status: 500})),
+    err => err instanceof Error && err.message === 'HTTP 500');
+  await assert.rejects(
+    fetchTranscriptText('offline', async () => { throw new Error('network down'); }),
+    /network down/);
+  const expected = '{"type":"user"}\\n';
+  const actual = await fetchTranscriptText(
+    'ok', async () => new Response(expected, {status: 200}));
+  assert.strictEqual(actual, expected);
+""", "fetchTranscriptText")
 
-    src = APP.read_text(encoding="utf-8")
-    loader = _extract_function(src, "makeTranscriptLoader")
-    script = f"""
-{loader}
-const assert = require('assert');
-(async () => {{
+
+def test_transcript_loader_starts_synchronously_and_parses_successful_text():
+    _run_main("""
   const events = [];
   let resolveFetch;
-  const load = makeTranscriptLoader({{
-    fetchText: sessionId => {{
+  const load = makeTranscriptLoader({
+    fetchText: sessionId => {
       events.push(['fetch', sessionId]);
-      return new Promise(resolve => {{ resolveFetch = resolve; }});
-    }},
-    parse: text => {{ events.push(['parse', text]); return {{parsed: text.toUpperCase()}}; }},
+      return new Promise(resolve => { resolveFetch = resolve; });
+    },
+    parse: text => { events.push(['parse', text]); return {parsed: text.toUpperCase()}; },
     onStart: () => events.push(['start']),
     onSuccess: tx => events.push(['success', tx]),
     onError: (kind, err) => events.push(['error', kind, err]),
-  }});
+  });
 
   const pending = load('chosen');
   assert.deepStrictEqual(events, [['start'], ['fetch', 'chosen']]);
@@ -157,42 +146,26 @@ const assert = require('assert');
   await pending;
   assert.deepStrictEqual(events, [
     ['start'], ['fetch', 'chosen'], ['parse', 'fetched body'],
-    ['success', {{parsed: 'FETCHED BODY'}}],
+    ['success', {parsed: 'FETCHED BODY'}],
   ]);
-}})().catch(err => {{
-  console.error(err);
-  process.exitCode = 1;
-}});
-"""
-    proc = _run_node(script)
-    assert proc.returncode == 0, proc.stderr
+""", "makeTranscriptLoader")
 
 
 def test_transcript_loader_reports_http_error_without_parsing():
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-
-    src = APP.read_text(encoding="utf-8")
-    loader = _extract_function(src, "makeTranscriptLoader")
-    fetch = _extract_function(src, "fetchTranscriptText")
-    script = f"""
-{fetch}
-{loader}
-const assert = require('assert');
-(async () => {{
+    _run_main("""
   const events = [];
   let parseCalls = 0;
-  const load = makeTranscriptLoader({{
-    fetchText: sessionId => fetchTranscriptText(sessionId, async (url, options) => {{
+  const load = makeTranscriptLoader({
+    fetchText: sessionId => fetchTranscriptText(sessionId, async (url, options) => {
       assert.strictEqual(url, '/api/sessions/missing/transcript');
-      assert.deepStrictEqual(options, {{credentials: 'same-origin'}});
-      return new Response('{{"detail":"session not found"}}', {{status: 404}});
-    }}),
-    parse: text => {{ parseCalls++; return text; }},
+      assert.deepStrictEqual(options, {credentials: 'same-origin'});
+      return new Response('{"detail":"session not found"}', {status: 404});
+    }),
+    parse: text => { parseCalls++; return text; },
     onStart: () => events.push(['start']),
     onSuccess: tx => events.push(['success', tx]),
     onError: (kind, err) => events.push(['error', kind, err]),
-  }});
+  });
 
   await load('missing');
   assert.strictEqual(parseCalls, 0);
@@ -201,40 +174,24 @@ const assert = require('assert');
   assert.strictEqual(events[1][1], 'fetch');
   assert(events[1][2] instanceof Error);
   assert.strictEqual(events[1][2].message, 'HTTP 404: session not found');
-}})().catch(err => {{
-  console.error(err);
-  process.exitCode = 1;
-}});
-"""
-    proc = _run_node(script)
-    assert proc.returncode == 0, proc.stderr
+""", "fetchTranscriptText", "makeTranscriptLoader")
 
 
 def test_transcript_loader_reports_parse_error_after_successful_fetch():
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-
-    src = APP.read_text(encoding="utf-8")
-    loader = _extract_function(src, "makeTranscriptLoader")
-    fetch = _extract_function(src, "fetchTranscriptText")
-    script = f"""
-{fetch}
-{loader}
-const assert = require('assert');
-(async () => {{
+    _run_main("""
   const parseError = new Error('malformed transcript');
   const events = [];
   let parseInput;
-  const load = makeTranscriptLoader({{
-    fetchText: sessionId => fetchTranscriptText(sessionId, async (url, options) => {{
+  const load = makeTranscriptLoader({
+    fetchText: sessionId => fetchTranscriptText(sessionId, async (url, options) => {
       assert.strictEqual(url, '/api/sessions/bad/transcript');
-      return new Response('bad transcript', {{status: 200}});
-    }}),
-    parse: text => {{ parseInput = text; throw parseError; }},
+      return new Response('bad transcript', {status: 200});
+    }),
+    parse: text => { parseInput = text; throw parseError; },
     onStart: () => events.push(['start']),
     onSuccess: tx => events.push(['success', tx]),
     onError: (kind, err) => events.push(['error', kind, err]),
-  }});
+  });
 
   await load('bad');
   assert.deepStrictEqual(events[0], ['start']);
@@ -243,40 +200,26 @@ const assert = require('assert');
   assert.strictEqual(events[1][1], 'parse');
   assert.strictEqual(events[1][2], parseError);
   assert(events[1][2] instanceof Error);
-}})().catch(err => {{
-  console.error(err);
-  process.exitCode = 1;
-}});
-"""
-    proc = _run_node(script)
-    assert proc.returncode == 0, proc.stderr
+""", "fetchTranscriptText", "makeTranscriptLoader")
 
 
 def test_transcript_loader_ignores_superseded_success_and_failure():
-    if shutil.which("node") is None:
-        pytest.skip("node is not installed")
-
-    src = APP.read_text(encoding="utf-8")
-    loader = _extract_function(src, "makeTranscriptLoader")
-    script = f"""
-{loader}
-const assert = require('assert');
-function deferred() {{
-  let resolve;
-  let reject;
-  const promise = new Promise((res, rej) => {{ resolve = res; reject = rej; }});
-  return {{promise, resolve, reject}};
-}}
-(async () => {{
-  const pending = {{A: deferred(), B: deferred()}};
+    _run_main("""
+  function deferred() {
+    let resolve;
+    let reject;
+    const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+    return {promise, resolve, reject};
+  }
+  const pending = {A: deferred(), B: deferred()};
   const events = [];
-  const load = makeTranscriptLoader({{
+  const load = makeTranscriptLoader({
     fetchText: sessionId => pending[sessionId].promise,
-    parse: text => ({{parsed: text}}),
+    parse: text => ({parsed: text}),
     onStart: () => events.push('start'),
     onSuccess: tx => events.push(['success', tx.parsed]),
     onError: (kind, err) => events.push(['error', kind, err]),
-  }});
+  });
 
   const first = load('A');
   const second = load('B');
@@ -287,15 +230,15 @@ function deferred() {{
   await first;
   assert.deepStrictEqual(events, ['start', 'start', ['success', 'B body']]);
 
-  const successPending = {{A: deferred(), B: deferred()}};
+  const successPending = {A: deferred(), B: deferred()};
   const successes = [];
-  const loadSuccess = makeTranscriptLoader({{
+  const loadSuccess = makeTranscriptLoader({
     fetchText: sessionId => successPending[sessionId].promise,
-    parse: text => ({{parsed: text}}),
-    onStart: () => {{}},
+    parse: text => ({parsed: text}),
+    onStart: () => {},
     onSuccess: tx => successes.push(tx.parsed),
     onError: (kind, err) => assert.fail(err.message),
-  }});
+  });
   const slowSuccess = loadSuccess('A');
   const fastSuccess = loadSuccess('B');
   successPending.B.resolve('B body');
@@ -303,13 +246,7 @@ function deferred() {{
   successPending.A.resolve('A body');
   await slowSuccess;
   assert.deepStrictEqual(successes, ['B body']);
-}})().catch(err => {{
-  console.error(err);
-  process.exitCode = 1;
-}});
-"""
-    proc = _run_node(script)
-    assert proc.returncode == 0, proc.stderr
+""", "makeTranscriptLoader")
 
 
 def test_load_from_backend_uses_loader_without_fetching_directly():
