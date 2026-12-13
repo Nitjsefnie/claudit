@@ -243,36 +243,6 @@ def _unmeasured_row(summary: Path) -> dict:
     return dict(field.split("=") for field in fields.split())
 
 
-def test_a_refused_pricing_document_still_writes_a_summary_row(tmp_path):
-    pricing_path, summary, argv = _early(
-        tmp_path, "--seed", "1794300000", "--shard", "3", "--of", "4")
-    pricing_path.write_text("not json", encoding="utf-8", newline="\n")
-    assert bench.main(argv) == 1
-    assert _unmeasured_row(summary) == {"seed": "1794300000", "shard": "3", "of": "4"}
-
-
-def test_a_bad_shard_argument_still_writes_a_summary_row(tmp_path):
-    _, summary, argv = _early(tmp_path, "--seed", "7", "--shard", "5", "--of", "4")
-    assert bench.main(argv) == 1
-    assert _unmeasured_row(summary) == {"seed": "7", "shard": "5", "of": "4"}
-
-
-def test_an_uncaught_error_still_writes_a_summary_row(tmp_path, monkeypatch):
-    _, summary, argv = _early(tmp_path, "--seed", "11", "--seed", "12")
-    monkeypatch.setattr(bench, "measure", lambda *args, **kwargs: {}["uncaught"])
-    with pytest.raises(KeyError):
-        bench.main(argv)
-    assert _unmeasured_row(summary) == {"seed": "11,12"}
-
-
-def test_a_usage_error_past_the_parser_still_writes_a_summary_row(tmp_path):
-    _, summary, argv = _early(tmp_path, "--seed", "9", "--shard", "3")
-    with pytest.raises(SystemExit) as left:
-        bench.main(argv)
-    assert left.value.code == 2
-    assert _unmeasured_row(summary) == {"seed": "9", "shard": "3"}
-
-
 @pytest.mark.parametrize("suite_exit", [0, 1])
 def test_a_measured_run_writes_its_table_and_no_other_row(tmp_path, monkeypatch, suite_exit):
     _, summary, argv = _early(tmp_path, "--seed", "42")
@@ -298,34 +268,39 @@ def _append_reports(capsys, blocked: Path) -> list[str]:
     return [line for line in capsys.readouterr().err.splitlines() if str(blocked) in line]
 
 
-def test_a_refused_pricing_document_exits_one_when_the_row_cannot_be_appended(tmp_path, capsys):
-    pricing_path, blocked, argv = _blocked(tmp_path, "--seed", "7")
+def _corrupt(pricing_path: Path, _monkeypatch) -> None:
     pricing_path.write_text("not json", encoding="utf-8", newline="\n")
-    assert bench.main(argv) == 1
-    assert len(_append_reports(capsys, blocked)) == 1
 
 
-def test_a_bad_shard_argument_exits_one_when_the_row_cannot_be_appended(tmp_path, capsys):
-    _, blocked, argv = _blocked(tmp_path, "--seed", "7", "--shard", "5", "--of", "4")
-    assert bench.main(argv) == 1
-    assert len(_append_reports(capsys, blocked)) == 1
-
-
-def test_an_uncaught_error_stays_the_error_when_the_row_cannot_be_appended(
-        tmp_path, monkeypatch, capsys):
-    _, blocked, argv = _blocked(tmp_path, "--seed", "11")
+def _uncaught(_pricing_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(bench, "measure", lambda *args, **kwargs: {}["uncaught"])
-    with pytest.raises(KeyError):
-        bench.main(argv)
-    assert len(_append_reports(capsys, blocked)) == 1
 
 
-def test_a_usage_error_exits_two_when_the_row_cannot_be_appended(tmp_path, capsys):
-    _, blocked, argv = _blocked(tmp_path, "--seed", "9", "--shard", "3")
-    with pytest.raises(SystemExit) as left:
-        bench.main(argv)
-    assert left.value.code == 2
-    assert len(_append_reports(capsys, blocked)) == 1
+def _ending(argv: list[str]):
+    """The exit code main returns, or the type and argument of the error it leaves with."""
+    try:
+        return bench.main(argv)
+    except (KeyError, SystemExit) as left:
+        return type(left), left.args[0]
+
+
+@pytest.mark.parametrize("appendable", [True, False], ids=["row", "no row can be appended"])
+@pytest.mark.parametrize("argv,fault,ending,row", [
+    (("--seed", "1794300000", "--shard", "3", "--of", "4"), _corrupt, 1, {"seed": "1794300000", "shard": "3", "of": "4"}),
+    (("--seed", "7", "--shard", "5", "--of", "4"), None, 1, {"seed": "7", "shard": "5", "of": "4"}),
+    (("--seed", "11", "--seed", "12"), _uncaught, (KeyError, "uncaught"), {"seed": "11,12"}),
+    (("--seed", "9", "--shard", "3"), None, (SystemExit, 2), {"seed": "9", "shard": "3"}),
+], ids=["refused pricing document", "bad shard", "uncaught error", "usage error past the parser"])
+def test_an_unmeasured_run_keeps_its_ending_and_tries_a_summary_row(
+        tmp_path, monkeypatch, capsys, argv, fault, ending, row, appendable):
+    pricing_path, summary, args = (_early if appendable else _blocked)(tmp_path, *argv)
+    if fault:
+        fault(pricing_path, monkeypatch)
+    assert _ending(args) == ending
+    if appendable:
+        assert _unmeasured_row(summary) == row
+    else:
+        assert len(_append_reports(capsys, summary)) == 1
 
 
 def test_an_unwritable_table_stays_the_error_and_the_row_is_still_tried(
