@@ -1,28 +1,8 @@
 """Source-level guards for the page-performance panel.
 
-Same boundary as `tests/test_panel_wiring.py`: node cannot parse JSX and
-nothing here renders React, so a panel can pass every test while drawing
-nothing -- or while drawing something that reads as a measurement it never
-took. `tests/test_perf_js.py` covers the client that EMITS the beacons;
-this file covers the panel that reads them back and the call sites that
-wire them up, neither of which anything else in the suite can see.
+Same boundary as `tests/test_panel_wiring.py` (node cannot parse JSX, nothing renders React). `tests/test_perf_js.py` covers the client that EMITS the beacons; this file covers the panel that reads them back and the call sites that wire them up.
 
-Every assertion here was proven red before the code it guards existed: the
-panel's against a missing `src/perf-panel.jsx`, the call sites' against an
-`app.jsx` carrying none.
-
-The panel is a READOUT, and that is what most of the first half pin. It
-shows the percentiles `series` carries and never re-derives one in the
-browser; it says so when `exact` is false, because on the rollup pass
-`series` is an n-weighted blend of per-bucket percentiles and a panel
-that cannot tell them apart would be drawing an approximation as a
-measurement. It hides entirely when `series` is empty, so an unmeasured
-range and a measured one cannot look the same. And a part the client
-never measured renders as an em dash rather than a zero.
-
-The second half pins the four journeys' call sites, because a journey
-that is opened and never closed reports nothing, and one closed on mount
-reports a page that rendered nothing.
+The panel is a READOUT: it shows the percentiles `series` carries and never re-derives one, says so when `exact` is false (the rollup pass blends per-bucket percentiles), hides entirely when `series` is empty, and renders a part the client never measured as an em dash, not a zero. The second half pins the four journeys' call sites: a journey opened and never closed reports nothing, and one closed on mount reports a page that rendered nothing.
 """
 from __future__ import annotations
 
@@ -33,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from test_perf_js import _run
+from tests.test_a11y_wiring import _panel_src as _a11y_panel_src
 from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,107 +21,74 @@ PANEL = ROOT / "src" / "perf-panel.jsx"
 APP = ROOT / "src" / "app.jsx"
 
 
-# What an unmeasured part renders as. Named so the assertions below never
-# have to spell the character literally.
+# What an unmeasured part renders as.
 EM_DASH = "\u2014"
 
 
 def _panel_src(name: str) -> str:
-    """Just ONE component's body.
+    """ONE component's body, as test_panel_wiring._panel_src slices it (a whole-file search can check the wrong component)."""
+    return _a11y_panel_src(name, _strip_line_comments(PANEL.read_text(encoding="utf-8")))
 
-    Slice from the component to the next top-level `function`/`window.`,
-    exactly as test_panel_wiring._panel_src does: searching the whole file
-    is how a guard silently checks the wrong component when several of
-    them define a handler with the same name.
-    """
-    src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
-    start = src.index(f"function {name}(")
-    nxt = re.search(r"^(?:function |window\.)", src[start + 1:], re.M)
-    end = start + 1 + nxt.start() if nxt else len(src)
-    return src[start:end]
+
+def _app_src() -> str:
+    """The comment-stripped sources the app's wiring is spread over."""
+    return _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
 
 
 def test_the_panel_file_defines_the_panel_it_registers():
-    """The component and the global the app mounts must be the same
-    name: app.jsx references `window.WebMetricsPanel`, and a rename that
-    touched only one of them mounts `undefined` and renders nothing."""
+    """app.jsx mounts `window.WebMetricsPanel`; a rename touching only one side mounts `undefined`."""
     src = PANEL.read_text(encoding="utf-8")
     assert "function WebMetricsPanel(" in src, "perf-panel.jsx no longer defines WebMetricsPanel"
     assert "window.WebMetricsPanel = WebMetricsPanel;" in src, "perf-panel.jsx no longer registers the global app.jsx mounts"
 
 
 def test_the_panel_hides_entirely_when_nothing_was_measured():
-    """A telemetry panel that draws zeros for "we have never measured
-    this" is exactly the failure the cost panels are already gated
-    against, and an empty dashboard and an unmeasured one must not look
-    the same."""
+    """An unmeasured range must not look like a measured one full of zeros."""
     src = _panel_src("WebMetricsPanel")
-    assert "if (!series.length) return null;" in src, (
-        "the panel renders with an empty series -- an unmeasured range "
-        "would be indistinguishable from a measured one full of zeros")
-    # ..and the emptiness test is on series, not on the response object:
-    # a payload with buckets but no pooled rows is still unmeasured.
-    assert re.search(r"const series = \(?.*\)?\.series\) \|\| \[\]", src) or \
-        re.search(r"const series = .*\|\| \[\]", src), (
-        "the panel must default a missing `series` key to [] so the "
-        "empty-state guard cannot read it as undefined")
+    assert "if (!series.length) return null;" in src, "the panel renders with an empty series"
+    # The emptiness test is on series, not on the response object: buckets without pooled rows are still unmeasured.
+    assert re.search(r"const series = \(?.*\)?\.series\) \|\| \[\]", src) or re.search(r"const series = .*\|\| \[\]", src), "the panel must default a missing `series` key to []"
 
 
 def test_the_readout_never_re_derives_a_percentile_in_the_browser():
-    """The percentiles are computed over the population server-side and
-    pooled there. `series` on the rollup pass is an n-weighted BLEND of
-    per-bucket percentiles -- re-averaging it in the browser would
-    invent a percentile nobody measured."""
+    """`series` is pooled server-side (an n-weighted blend on the rollup pass); re-averaging it in the browser would invent a percentile."""
     src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
     for banned in ("percentile(", "sort((a, b) => a - b)", ".p50s", ".p75s"):
-        assert banned not in src, (
-            f"the panel computes a percentile itself ({banned!r}); the "
-            "values in `series` are already the measurement")
+        assert banned not in src, f"the panel computes a percentile itself ({banned!r})"
 
 
 def test_the_panel_says_when_its_percentiles_are_approximate():
-    """`exact` is true only on the live pass. On the rollup pass `series`
-    is a blend, and a readout that cannot tell them apart is drawing an
-    approximation as a measurement."""
+    """`exact` is true only on the live pass; the rollup pass is a blend."""
     src = _panel_src("WebMetricsPanel")
-    assert re.search(r"exact\b", src), (
-        "the panel never reads `exact`, so it cannot distinguish a true "
-        "percentile from an n-weighted blend")
+    assert re.search(r"exact\b", src), "the panel never reads `exact`"
     assert re.search(r"!exact\b", src), "the panel never branches on exact being false"
 
 
 def test_a_part_that_was_never_measured_renders_an_em_dash():
-    """src/perf.js never sends a part it did not time, so a missing row
-    is real information. Rendering it as 0 would read as a measurement."""
+    """src/perf.js never sends a part it did not time, so a missing row renders an em dash, never a 0."""
     src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
     assert EM_DASH in src, "a missing series row must render an em dash, not a zero"
-    # ..and the em dash must be what a MISSING row yields, not what a
-    # measured zero yields: the condition reads the row, never the value.
+    # The em dash is what a MISSING row yields, not a measured zero: the condition reads the row, never the value.
     assert re.search(r"!row\s*\?\s*['\"]" + EM_DASH + r"['\"]", src), "the em dash is not wired to the missing-row branch"
     assert not re.search(r"!row\)\s*return\s*['\"]0", src), "a missing row renders a zero"
 
 
 def test_the_panel_fetches_its_own_endpoint_through_the_same_origin_loader():
-    """The sink sits behind the auth middleware, so the panel's request must
-    carry the session: `loadPanel` sends `credentials: 'same-origin'`."""
+    """The sink is behind the auth middleware: `loadPanel` must send `credentials: 'same-origin'`."""
     assert "/api/web-metrics?range=" in _panel_src("WebMetricsPanel"), "the panel does not fetch /api/web-metrics"
     assert "dashboardFetch.loadPanel(" in _panel_src("WebMetricsPanel")
-    assert "credentials: 'same-origin'" in (ROOT / "src" / "dashboard-fetch.js").read_text(encoding="utf-8"), (
-        "the shared loader drops the same-origin credentials every panel needs")
+    assert "credentials: 'same-origin'" in (ROOT / "src" / "dashboard-fetch.js").read_text(encoding="utf-8"), "the shared loader drops the same-origin credentials"
 
 
 def test_the_journey_rows_cover_all_three_journeys():
-    """The endpoint's journey table is closed; a panel that names fewer
-    than the sink accepts silently omits rows from the readout."""
+    """The endpoint's journey table is closed; a panel naming fewer omits rows."""
     src = _panel_src("WebMetricsPanel")
     for name in ("dashboard_open", "inspector_open", "signin"):
         assert f"'{name}'" in src, f"the readout omits the {name} journey"
 
 
 def test_the_split_that_separates_server_from_browser_is_shown():
-    """The whole point of item (1): a total that regressed
-    while its client share did not is a different problem. Both parts
-    must be read, from the rows themselves."""
+    """A total that regressed while its client share did not is a different problem: every part is read from the rows."""
     src = _panel_src("WebMetricsPanel")
     for part in ("'total'", "'fetch'", "'client'", "'network'", "'parse'", "'wait'"):
         assert part in src, f"the journey readout never reads the {part} part"
@@ -185,105 +133,76 @@ def test_the_table_and_its_tooltip_render_the_payload():
 
 
 def test_layout_shift_and_longtask_totals_are_summed_not_averaged():
-    """A cumulative layout shift is a SUM of shift values and a blocking
-    figure is a SUM of task durations -- neither is a percentile, and
-    the panel must not sort them into one."""
+    """A cumulative layout shift and a blocking figure are SUMS, not percentiles."""
     src = _panel_src("WebMetricsPanel")
-    assert "layout_shift" in src and "longtask" in src, (
-        "the panel reports neither layout stability nor main-thread "
-        "blocking")
-    assert re.search(r"\.reduce\(", src), (
-        "the observed metrics are not summed -- a cumulative layout "
-        "shift is a sum, not a mean")
+    assert "layout_shift" in src and "longtask" in src, "the panel reports neither layout stability nor main-thread blocking"
+    assert re.search(r"\.reduce\(", src), "the observed metrics are not summed"
     assert re.search(r"\.total\b", src), "the panel reads the rows' summed `total`, not their percentiles"
 
 
 def test_the_observed_metrics_are_broken_down_by_region_and_phase():
-    """The breakdown is which part of the page shifted, and whether it
-    was before first paint or after usable."""
+    """The breakdown is which part of the page shifted, before first paint or after usable."""
     src = _panel_src("WebMetricsPanel")
     for key in ("region", "phase"):
         assert f"'{key}'" in src or f".{key}" in src, f"the observed metrics carry no {key} breakdown"
 
 
 def test_the_panel_calls_the_a11y_helper():
-    """Every other chart panel takes its label/summary/description from
-    the shared helper, whose id comes from useId so two instances cannot
-    collide."""
+    """Like every chart panel, label and description come from the shared useId-based helper."""
     src = _panel_src("WebMetricsPanel")
     assert "window.useChartA11y(" in src, "the panel skips useChartA11y, so it has no accessible label"
     assert "a11y.label" in src and "a11y.descId" in src, "useChartA11y's return value is computed and then unused"
 
 
 def test_the_panel_adds_no_css():
-    """The panel uses only classes public/app.css already defines; a panel that needed a new
-    class would silently not be styled in the served page."""
+    """The panel uses only classes public/app.css already defines."""
     src = PANEL.read_text(encoding="utf-8")
     assert "app.css" not in src, "the panel references a stylesheet"
     css = (ROOT / "public" / "app.css").read_text(encoding="utf-8")
     for name in re.findall(r'className="([a-z0-9 _-]+)"', src):
         for cls in name.split():
-            assert re.search(rf"\.{re.escape(cls)}\b", css), (
-                f"the panel uses .{cls}, which app.css does not define -- "
-                "app.css is frozen for this issue")
+            assert re.search(rf"\.{re.escape(cls)}\b", css), f"the panel uses .{cls}, which app.css does not define"
 
 
 def test_the_app_mounts_the_panel_once_with_the_other_backend_panels():
-    """It is a self-fetching panel: it goes out in parallel with
-    /api/dashboard rather than waiting for it, like the four the
-    Dashboard's own comment names."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """A self-fetching panel: it goes out in parallel with /api/dashboard."""
+    src = _app_src()
     assert src.count("<window.WebMetricsPanel") == 1, "the panel is mounted more than once, or not at all"
     window = src[src.index("<window.WebMetricsPanel") - 260: src.index("<window.WebMetricsPanel")]
-    assert "backendOn" in window, (
-        "the panel mounts with no backend guard -- there is no endpoint "
-        "to fetch without one")
+    assert "backendOn" in window, "the panel mounts with no backend guard"
     for prop in ("range={activeRange}", "nonce={dashNonce}"):
         assert prop in src[src.index("<window.WebMetricsPanel"): src.index("<window.WebMetricsPanel") + 260], f"the panel is mounted without {prop}"
 
 
 def test_the_panel_mounts_only_for_an_operator():
-    """the readout is operator-only, and an ordinary user must not
-    even be offered the panel — the endpoint would refuse it anyway, but
-    a page that fetches into a 403 shows an empty panel where telemetry
-    should be. node parses no JSX, so the mount CONDITION is pinned here at
-    source level, beside the guard above."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """The readout is operator-only: an ordinary user must not be offered a panel that fetches into a 403."""
+    src = _app_src()
     window = src[src.index("<window.WebMetricsPanel") - 260: src.index("<window.WebMetricsPanel")]
-    assert "window.IS_OPERATOR" in window, (
-        "the panel mounts for everyone -- it is operator-only, and the "
-        "server refuses the readout to anyone else")
+    assert "window.IS_OPERATOR" in window, "the panel mounts for everyone"
 
 
 def test_the_app_still_fetches_the_dashboard_exactly_once():
-    """The wiring guards slice the one /api/dashboard fetch's effect;
-    a second site would make the slice ambiguous."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """The wiring guards slice the one /api/dashboard effect; a second site would make the slice ambiguous."""
+    src = _app_src()
     assert src.count("/api/dashboard?range=") == 1
 
 
-# --- the call sites ---------------------------------------------------
-# A journey that is opened and never closed reports nothing at all, and
-# one closed on mount reports a page that rendered nothing -- neither is
-# catchable from the panel side, because the panel faithfully draws
-# whatever the sink returns.
+# --- the call sites: the panel faithfully draws whatever the sink returns, so these are not catchable from its side ---
 
 INDEX = ROOT / "public" / "index.html"
 
 
 def _effect_for(marker: str, deps: str) -> str:
     """The effect around `marker`, comments stripped, up to its deps."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    src = _app_src()
     i = src.index(marker)
     start = src.rindex("useEffect(", 0, i)
     return src[start:src.index(deps, i) + len(deps)]
 
 
 def test_the_dashboard_journey_brackets_the_dashboard_fetch():
-    """openJourney sits above the request and closeFetch in its success
-    path, after the supersede guard -- a superseded run must not close a
-    journey the run that replaced it owns."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """openJourney sits above the request, closeFetch in its success path after the supersede guard (a superseded run must not close its replacement's journey)."""
+    src = _app_src()
     i = src.index("window.perf.openJourney('dashboard_open')")
     assert "window.dashboardFetch.load(" in src[i:i + 200], "the dashboard journey opens AFTER the fetch it is timing"
     fetch = src[i:src.index(".catch(err =>", i)]
@@ -292,135 +211,69 @@ def test_the_dashboard_journey_brackets_the_dashboard_fetch():
         "the dashboard request no longer hands its parse time to `parse`")
     close_call = re.search(r"window\.perf\.closeFetch\(\s*'dashboard_open'\s*,\s*\{\s*url\s*,\s*parse\s*,?\s*\}\s*,?\s*\)", fetch)
     assert close_call, "closeFetch no longer passes the request url and its parse time"
-    close = close_call.start()
-    assert guard < close, (
-        "closeFetch runs before the supersede guard, so an abandoned "
-        "response ends the journey the live one is still waiting on")
+    assert guard < close_call.start(), "closeFetch runs before the supersede guard, so an abandoned response ends the live journey"
 
 
 def test_the_dashboard_journey_closes_on_the_first_data_bearing_render():
-    """The dashboard mounts immediately so its self-fetching panels can
-    fan out, long before any data exists. Closing on mount would report a
-    page that rendered nothing; closing on a request that has merely
-    STARTED would close the previous journey early. So the close is
-    keyed on the response having landed."""
+    """The dashboard mounts long before any data exists, so the close is keyed on the response having landed, not on mount or on a request that merely STARTED."""
     effect = _effect_for("window.perf.closeJourney('dashboard_open')", "[hasData, dashFetch]);")
-    assert "if (dashFetch.status === window.dashboardFetch.LOADING) return;" in effect, (
-        "the effect fires while the request is still STARTING, so every "
-        "refetch closes the journey before its own data lands")
-    assert "hasData && dashFetch.status === window.dashboardFetch.READY" in effect, (
-        "the close is not gated on a data-bearing READY, so a journey ends "
-        "on an empty render or a failed one over stale `synth`")
-    assert "window.perf.markUsable()" in effect, (
-        "the phase never leaves pre_paint -- every observed shift would "
-        "be attributed to the first paint")
+    assert "if (dashFetch.status === window.dashboardFetch.LOADING) return;" in effect, "the effect fires while the request is still STARTING"
+    assert "hasData && dashFetch.status === window.dashboardFetch.READY" in effect, "the close is not gated on a data-bearing READY"
+    assert "window.perf.markUsable()" in effect, "the phase never leaves pre_paint"
 
 
 def test_the_phase_leaves_pre_paint_on_a_range_with_no_rows():
-    """markUsable is about the request RESOLVING, not about data arriving.
-
-    Gating it on `hasData` left a deploy with no data in pre-paint
-    forever, and an adopted sign-in journey -- which closes on
-    markUsable -- never closing at all. The fix is that the early return
-    above keys on LOADING alone.
-    """
+    """markUsable is about the request RESOLVING, not data arriving: gating it on `hasData` leaves an empty deploy in pre-paint and an adopted sign-in journey never closing."""
     effect = _effect_for("window.perf.closeJourney('dashboard_open')", "[hasData, dashFetch]);")
     before, _, usable = effect.partition("window.perf.markUsable()")
     assert usable, "the effect does not reach markUsable at all"
-    assert "hasData" not in before, (
-        "markUsable is gated on data existing, so an empty range never "
-        "leaves pre-paint and an adopted sign-in journey never closes")
+    assert "hasData" not in before, "markUsable is gated on data existing"
 
 
 def test_the_inspector_journey_brackets_the_transcript_load():
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    src = _app_src()
     loader = src[src.index("makeTranscriptLoader({"): src.index("onStart: () => {")]
-    assert "window.perf.closeFetch('inspector_open')" in loader, (
-        "the Inspector journey never records its network wait, so the "
-        "split cannot tell a slow server from a slow parser")
+    assert "window.perf.closeFetch('inspector_open')" in loader, "the Inspector journey never records its network wait"
     assert "fetchText: fetchTranscriptText," in loader, "the loader stopped using the shared, checked transcript fetch"
-    assert "window.perf.openJourney('inspector_open')" in src[src.index(
-        "function loadFromBackend("):src.index("function loadFromBackend(") + 300], (
-        "the Inspector journey does not open where the load is requested")
+    assert "window.perf.openJourney('inspector_open')" in src[src.index("function loadFromBackend("):src.index("function loadFromBackend(") + 300], "the Inspector journey does not open where the load is requested"
 
 
 def test_the_inspector_journey_closes_after_its_early_return():
-    """SessionView returns early when it holds no transcript. A hook
-    added AFTER that return changes the hook count between renders and
-    React refuses to render the component at all."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """A hook added AFTER SessionView's early return changes the hook count between renders and React refuses to render."""
+    src = _app_src()
     view = src[src.index("function SessionView("): src.index("function SessionHeader(")]
     guard = view.index("if (!tx) {")
     hook = view.index("window.perf.closeJourney('inspector_open')")
-    assert hook < guard, (
-        "the close's hook sits after SessionView's `if (!tx)` early "
-        "return -- React throws 'rendered more hooks than during the "
-        "previous render' the moment a transcript arrives")
+    assert hook < guard, "the close's hook sits after SessionView's `if (!tx)` early return"
     assert "useRef" in view[:hook] and "useEffect" in view[:hook], "the close has no ref/effect guarding it above the early return"
 
 
 def test_the_sse_tick_moves_the_phase():
-    """A shift during the SSE-driven repaint is a different defect from
-    one during the first paint, so `ingest_done` is where the phase
-    moves."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """A shift during the SSE-driven repaint differs from one in the first paint: `ingest_done` moves the phase."""
+    src = _app_src()
     handler = src[src.index("const onIngest = e => {"):]
     handler = handler[:handler.index("};")]
     assert "window.perf.sseUpdate()" in handler, "ingest_done does not move the observed-metric phase"
 
 
 def test_the_regions_the_panel_groups_by_are_actually_marked_up():
-    """`perf.region()` walks up to `data-perf-region`. A region nothing
-    carries means every observed metric is attributed to `other` and the
-    panel's breakdown has one row."""
-    src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
-    # The project strip lives in src/picker.jsx;
-    # both strips carry the region, wherever the file sits.
+    """`perf.region()` walks up to `data-perf-region`; a region nothing carries is attributed to `other`."""
+    src = _app_src()
     picker_src = _strip_line_comments((ROOT / "src" / "picker.jsx").read_text(encoding="utf-8"))
-    assert 'data-perf-region="panel_grid"' in src, (
-        "the panel grid carries no region, so its shifts are attributed "
-        "to `other`")
-    assert 'data-perf-region="inspector"' in src, (
-        "the Inspector carries no region, so its shifts are attributed "
-        "to `other`")
-    assert 'data-perf-region="topbar"' in src, (
-        "the top bar carries no region, so its shifts are attributed "
-        "to `other` (#733)")
-    # the range strip and the project strip do not share
-    # `project_picker` -- a beacon naming it could not say which strip
-    # shifted. Each names its own term, so the range strip's shifts do not
-    # read as the project strip's.
-    assert picker_src.count('data-perf-region="project_picker"') == 1, (
-        "the project strip carries no `project_picker` region, or carries "
-        "it more than once (#733/#755)")
-    assert src.count('data-perf-region="project_picker"') == 0, (
-        "another mount still carries `project_picker` -- a shift in it "
-        "would read as the project strip's (#755)")
-    assert src.count('data-perf-region="range_picker"') == 1, (
-        "the range preset strip carries no region of its own, so its "
-        "shifts are attributed to another strip's term (#755)")
-    # The summary strip renders in three places: the numeric strip in
-    # app.jsx, and OverviewStatus's two `.dash-summary` returns (the
-    # loading/empty/error strip and the failed-over-stale-data strip) in
-    # dashboard-summary.jsx. Every one must name the term, or the
-    # unmarked state still inherits the grid's `panel_grid`. The
-    # counts are exact per site, not a floor: a sum lets any ONE of the
-    # three regress with the assertion still green.
+    for region in ("panel_grid", "inspector", "topbar"):
+        assert f'data-perf-region="{region}"' in src, f"the {region} carries no region, so its shifts are attributed to `other`"
+    # The range and project strips each name their own term, so a beacon says which strip shifted.
+    assert picker_src.count('data-perf-region="project_picker"') == 1, "the project strip carries no `project_picker` region, or carries it more than once"
+    assert src.count('data-perf-region="project_picker"') == 0, "another mount still carries `project_picker`"
+    assert src.count('data-perf-region="range_picker"') == 1, "the range preset strip carries no region of its own"
+    # The summary strip renders in three places (app.jsx's numeric strip, OverviewStatus's two returns); exact counts per site, because a sum lets any ONE regress.
     summary_src = _strip_line_comments((ROOT / "src" / "dashboard-summary.jsx").read_text(encoding="utf-8"))
-    assert src.count('data-perf-region="summary_strip"') == 1, (
-        "the numeric summary strip in app.jsx does not carry exactly one "
-        "`summary_strip` region (#755)")
-    assert summary_src.count('data-perf-region="summary_strip"') == 2, (
-        "OverviewStatus's two `.dash-summary` returns do not both carry "
-        "`summary_strip`, so a summary state still reports the whole-grid "
-        "`panel_grid` (#755)")
+    assert src.count('data-perf-region="summary_strip"') == 1, "the numeric summary strip in app.jsx does not carry exactly one `summary_strip` region"
+    assert summary_src.count('data-perf-region="summary_strip"') == 2, "OverviewStatus's two `.dash-summary` returns do not both carry `summary_strip`"
 
 
 def test_the_client_and_the_panel_are_loaded_before_the_app():
-    """index.html loads each /src file as a classic script, in order. A
-    panel that loads after app.jsx mounts is undefined at the first
-    render; a client that loads after the panels misses the first-paint
-    entries its buffered observers exist to recover."""
+    """Classic scripts load in order: a panel after app.jsx is undefined at first render, a client after the panels misses the first-paint entries."""
     html = INDEX.read_text(encoding="utf-8")
     for name in ("/src/perf.js", "/src/panel-gating.js", "/src/perf-panel.jsx", "/src/app.jsx"):
         assert f'"{name}"' in html, f"index.html never loads {name}"
@@ -430,10 +283,8 @@ def test_the_client_and_the_panel_are_loaded_before_the_app():
 
 
 def test_the_relocated_helpers_are_still_the_ones_the_tree_uses():
-    """These two live in a plain-JS module, so every call site must go
-    through the global, or `no-undef` fires in CI and the page throws at
-    runtime."""
-    app = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, APP.parent / "dashboard-view.jsx", APP.parent / "app-navigation.jsx")))
+    """These two live in a plain-JS module: every call site must go through the global."""
+    app = _app_src()
     gating = (ROOT / "src" / "panel-gating.js").read_text(encoding="utf-8")
     for name in ("tokenPanels", "hasSeries"):
         assert f"window.{name} = {name};" in gating, f"panel-gating.js no longer publishes window.{name}"
@@ -441,56 +292,29 @@ def test_the_relocated_helpers_are_still_the_ones_the_tree_uses():
 
 
 def test_the_panel_surfaces_the_window_the_answer_was_read_over():
-    """`since` is in the payload for this line and nowhere else.
-
-    The rollup holds only closed buckets, so a range wider than the raw
-    table is answered over less than it asked for. The endpoint clamps and
-    reports the window; if the panel drops it, a reader sees a 30-day label
-    over 4 days of data with nothing saying so. The backend docstring names
-    the panel as the thing that shows it, so this is that claim pinned.
-    """
+    """The endpoint clamps a range wider than the raw table and reports `since`; the panel must show it, or a 30-day label sits over 4 days of data."""
     src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
-    assert "body.since" in src, (
-        "the panel never reads `since`, so the window the answer was read "
-        "over is never shown")
+    assert "body.since" in src, "the panel never reads `since`"
     assert "window from" in src, "`since` is read but not rendered — the clamp is still invisible"
 
 
 def test_the_panel_says_how_much_of_its_traffic_is_anonymous():
-    """Disclosure, not exclusion — and a skewed panel must LOOK skewed.
-
-    Every anonymous session shares one `user_id`, so a panel whose numbers
-    are mostly one anonymous caller reads as a population when it is not.
-    Guests stay IN the readout (this host is guest-heavy; blinding the panel
-    to its own traffic is the worse failure) and the share is rendered, so
-    the skew is visible rather than silently trusted.
-    """
+    """Disclosure, not exclusion: anonymous sessions share one `user_id`, so guests stay IN the readout and their share is rendered, making a skewed panel look skewed."""
     src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
     assert "body.guests" in src, "the panel never reads the guest count"
     assert "body.beacons" in src, "the panel never reads the total"
-    assert "from guests" in src, (
-        "the guest share is computed but never shown, which is disclosure "
-        "nobody can see")
+    assert "from guests" in src, "the guest share is computed but never shown"
 
 
 def test_the_observed_blocks_are_labelled_as_sums():
-    """A summed layout shift is not a CLS, and summed blocking is not a
-    per-view time. Both totals are over every visit in the range, across
-    every user, so the labels say summed."""
+    """A summed layout shift is not a CLS and summed blocking is not a per-view time: the labels say summed."""
     src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
-    assert "layout shift, summed" in src, (
-        "the layout-shift block is labelled as a per-view instability score; "
-        "it is a sum over every visit in the range")
-    assert "main-thread blocking, summed" in src, (
-        "the blocking block is labelled as main-thread blocking per view; it "
-        "is a sum over every long task in the range")
+    assert "layout shift, summed" in src, "the layout-shift block is not labelled as a sum"
+    assert "main-thread blocking, summed" in src, "the blocking block is not labelled as a sum"
 
 
 def test_the_panel_does_not_send_a_project_the_endpoint_ignores():
-    """A parameter the server drops is worse than none: the URL claims a
-    narrowing the answer does not have."""
+    """A parameter the server drops is worse than none: the URL claims a narrowing the answer lacks."""
     src = _strip_line_comments(PANEL.read_text(encoding="utf-8"))
     assert "project=" not in src, "the panel appends a project filter the endpoint silently ignores"
-    assert "WebMetricsPanel({ range, nonce })" in src, (
-        "the panel still takes a `project` prop, so the call site is still "
-        "passing one the endpoint will not honour")
+    assert "WebMetricsPanel({ range, nonce })" in src, "the panel still takes a `project` prop"
