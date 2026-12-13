@@ -371,7 +371,7 @@ changed files add their record hours to the scope because
 `api_error_rollup` counts the canonical `api_errors` that have a `ts`, at
 grain `(hour, project, api_error_kind)`, bounded by the kinds of
 `error_records.KINDS` and `unknown`. Its `n` is a pure count, so it composes
-over any window of whole hours. An error names no model, so
+over any window of whole hours. An error row stores no model, so
 SV-SUPPRESSED-MODELS never removes one.
 
 `context_impact_rollup` is the one day-keyed rollup, grain
