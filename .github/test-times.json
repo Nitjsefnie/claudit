@@ -34,6 +34,15 @@
       "tests/test_api_details.py": [
         0.0
       ],
+      "tests/test_api_errors.py": [
+        0.0
+      ],
+      "tests/test_api_errors_ingest.py": [
+        0.0
+      ],
+      "tests/test_api_errors_panel.py": [
+        10.98
+      ],
       "tests/test_api_export_argv.py": [
         0.03
       ],
@@ -315,6 +324,9 @@
       ],
       "tests/test_env_prefix_scripts.py": [
         1.07
+      ],
+      "tests/test_error_records.py": [
+        0.04
       ],
       "tests/test_eslint_targets_js.py": [
         0.0
@@ -1218,6 +1230,15 @@
       "tests/test_api_details.py": [
         0.0
       ],
+      "tests/test_api_errors.py": [
+        0.0
+      ],
+      "tests/test_api_errors_ingest.py": [
+        0.0
+      ],
+      "tests/test_api_errors_panel.py": [
+        13.16
+      ],
       "tests/test_api_export_argv.py": [
         0.02,
         1.28
@@ -1505,6 +1526,9 @@
       "tests/test_env_prefix_scripts.py": [
         0.36,
         1.55
+      ],
+      "tests/test_error_records.py": [
+        0.06
       ],
       "tests/test_eslint_targets_js.py": [
         0.0
@@ -2413,6 +2437,15 @@
       "tests/test_api_details.py": [
         0.0
       ],
+      "tests/test_api_errors.py": [
+        0.0
+      ],
+      "tests/test_api_errors_ingest.py": [
+        0.0
+      ],
+      "tests/test_api_errors_panel.py": [
+        8.74
+      ],
       "tests/test_api_export_argv.py": [
         0.03
       ],
@@ -2675,6 +2708,9 @@
       ],
       "tests/test_env_prefix_scripts.py": [
         0.48
+      ],
+      "tests/test_error_records.py": [
+        0.03
       ],
       "tests/test_eslint_targets_js.py": [
         0.0
@@ -3536,6 +3572,15 @@
       "tests/test_api_details.py": [
         0.0
       ],
+      "tests/test_api_errors.py": [
+        0.0
+      ],
+      "tests/test_api_errors_ingest.py": [
+        0.0
+      ],
+      "tests/test_api_errors_panel.py": [
+        9.53
+      ],
       "tests/test_api_export_argv.py": [
         0.03
       ],
@@ -3798,6 +3843,9 @@
       ],
       "tests/test_env_prefix_scripts.py": [
         0.5
+      ],
+      "tests/test_error_records.py": [
+        0.01
       ],
       "tests/test_eslint_targets_js.py": [
         0.0
@@ -4665,6 +4713,15 @@
         4.07,
         8.1
       ],
+      "tests/test_api_errors.py": [
+        2.42
+      ],
+      "tests/test_api_errors_ingest.py": [
+        2.41
+      ],
+      "tests/test_api_errors_panel.py": [
+        7.37
+      ],
       "tests/test_api_export_argv.py": [
         0.02,
         1.24
@@ -4859,7 +4916,8 @@
         2.8
       ],
       "tests/test_context_panels_selection.py": [
-        10.85
+        10.85,
+        16.57
       ],
       "tests/test_cost_buckets.py": [
         2.57,
@@ -4951,6 +5009,9 @@
       ],
       "tests/test_env_prefix_scripts.py": [
         0.37
+      ],
+      "tests/test_error_records.py": [
+        0.06
       ],
       "tests/test_eslint_targets_js.py": [
         0.0
@@ -5911,6 +5972,15 @@
       "tests/test_api_details.py": [
         0.0
       ],
+      "tests/test_api_errors.py": [
+        0.0
+      ],
+      "tests/test_api_errors_ingest.py": [
+        0.0
+      ],
+      "tests/test_api_errors_panel.py": [
+        11.4
+      ],
       "tests/test_api_export_argv.py": [
         0.05
       ],
@@ -6188,6 +6258,9 @@
       "tests/test_env_prefix_scripts.py": [
         0.67,
         3.69
+      ],
+      "tests/test_error_records.py": [
+        0.06
       ],
       "tests/test_eslint_targets_js.py": [
         0.01
@@ -7085,6 +7158,15 @@
       "tests/test_api_details.py": [
         0.0
       ],
+      "tests/test_api_errors.py": [
+        0.0
+      ],
+      "tests/test_api_errors_ingest.py": [
+        0.0
+      ],
+      "tests/test_api_errors_panel.py": [
+        17.09
+      ],
       "tests/test_api_export_argv.py": [
         0.04
       ],
@@ -7270,7 +7352,8 @@
         0.03
       ],
       "tests/test_context_panels_selection.py": [
-        13.95
+        13.95,
+        17.87
       ],
       "tests/test_cost_buckets.py": [
         4.4,
@@ -7360,6 +7443,9 @@
       "tests/test_env_prefix_scripts.py": [
         0.64,
         1.66
+      ],
+      "tests/test_error_records.py": [
+        0.06
       ],
       "tests/test_eslint_targets_js.py": [
         0.01
