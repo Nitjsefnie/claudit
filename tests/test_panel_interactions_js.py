@@ -391,6 +391,7 @@ def test_the_agent_panel_modules_are_loaded_by_the_page():
         "window.agentListCaps is undefined at render and the panel "
         "throws")
     assert '/src/context-impact-panel.jsx' in index, "the Context Impact by File panel is not loaded"
+    assert '/src/api-errors-panel.jsx' in index, "the API Errors panel is not loaded"
     assert '/src/cost-by-agent-panel.jsx' in index, (
         "cost-by-agent-panel.jsx is not loaded by the page, so the "
         "Cost by Agent Type panel silently disappears from the Overview")

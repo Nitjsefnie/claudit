@@ -12,6 +12,7 @@
     context_comparison: ['cost_by_context_size', 'tokens_by_context_size'],
     tool_usage: ['tool_usage_ratio'], reply_latency: ['reply_latency'],
     page_performance: ['page_performance'], tool_error_rate: ['tool_error_rate'],
+    api_errors: ['api_errors'],
     agent_comparison: ['cost_by_agent_type', 'tokens_by_agent_type'],
     context_impact: ['context_impact_by_file'],
     activity_heatmap: ['activity_heatmap', 'activity_heatmap_legend'],

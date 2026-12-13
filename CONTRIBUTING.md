@@ -738,6 +738,9 @@ src/              — served at /src/* (in-browser Babel)
   context-growth-view.jsx — context growth components
   context-impact-panel.jsx — Context Impact by File: /api/context-impact's
                     rows, each bar split into reads and instruction loads
+  api-errors-panel.jsx — API Errors: /api/api-errors's counts stacked by
+                    kind (the kinds' labels and colours), and the list of
+                    unrecognised errors
   detail-pane.jsx — session detail / inspector
   sessions-list.jsx — sessions page: sortable table of reconstructed
                     sessions

@@ -62,7 +62,7 @@ function TokenBreakdownPanel({ events }) {
   );
 }
 
-function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashNonce, dashFetch, payloadStale, Stat }) {
+function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashNonce, dashFetch, payloadStale, onOpenSession, Stat }) {
   // Render while `synth` is null so self-fetching panels can request
   // their endpoints in parallel with /api/dashboard.
   const hasData = !!synth;
@@ -374,6 +374,16 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
             project={activeProject}
             range={activeRange}
             nonce={dashNonce} />
+        </div>
+      )}
+
+      {backendOn && window.featureOn('api_errors') && (
+        <div className="dash-resp">
+          <window.ApiErrorsPanel
+            project={activeProject}
+            range={activeRange}
+            nonce={dashNonce}
+            onOpen={onOpenSession} />
         </div>
       )}
 
