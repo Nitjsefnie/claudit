@@ -2,8 +2,9 @@
 //
 // So this drives the REAL page: the same public/index.html, the same
 // src/*.jsx, the same in-browser Babel, against a frozen fixture dataset
-// (fixtures/layout/, captured from the backend over a generated mirror —
-// never a live meter, never the box's Postgres).
+// (fixtures/layout/, captured from the backend over a generated mirror
+// but for one hand-made web-metrics row — never a live meter, never the
+// box's Postgres).
 //
 // ONE generic check over every panel, not a suite per panel. The document
 // must be no wider than the viewport, whatever element widens it. Each
@@ -23,6 +24,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { featureSurfaces } from './feature_surfaces.mjs';
+import { settleDashboard, trackLayoutRequests } from './layout_waits.mjs';
 import { API, FIXTURES, serve, WIDTHS } from './panel_server.mjs';
 
 // The one route that draws charts. Every panel on it lives here; the
@@ -190,17 +192,17 @@ async function sweepWidth(browser, base, width, counters) {
   page.on('pageerror', err => bootstrapErrors.push(err.message));
   page.on('console', msg => { if (msg.type() === 'error') bootstrapErrors.push(msg.text()); });
   page.on('requestfailed', req => bootstrapErrors.push(`${req.url()}: ${req.failure()?.errorText}`));
+  await trackLayoutRequests(page);
   for (const route of ROUTES) {
     await page.goto(base + '/', { waitUntil: 'load' });
     if (route.nav) {
       await page.getByRole('button', { name: route.nav, exact: true }).click();
     }
-    await page.waitForSelector('[data-panel]', { timeout: 30_000 })
-      .catch(() => { });
-    // The self-fetching panels mount in parallel with /api/dashboard
-    // and re-render when their own response lands; wait for the
-    // layout to settle before reading any box.
-    await page.waitForTimeout(1_500);
+    // Counted, not thrown: the NO PANELS diagnosis below must still print.
+    await settleDashboard(page, { call: route.name }).catch(error => {
+      counters.failures += 1;
+      console.log(`UNSETTLED  ${width}px ${route.name}  ${error.message}`);
+    });
     const doc = await page.evaluate(() => {
       const { scrollWidth, clientWidth } = document.documentElement;
       return { scrollWidth, clientWidth };
