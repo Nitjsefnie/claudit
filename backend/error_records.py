@@ -20,7 +20,7 @@ class _Present:
 
 PRESENT = _Present()
 
-# A deny-list: an allow-list would miss a changed cap wording silently.
+# A deny-list, so a changed cap wording still counts.
 TRANSIENT_RATE_LIMIT_MARKERS = (
     "server is temporarily limiting requests",
     "request rejected (429)",
@@ -95,7 +95,7 @@ def _fields_match(row: KindRow, src: dict) -> bool:
 def _ts(obj: dict) -> datetime | None:
     value = obj.get("timestamp")
     ts = _to_dt(value) if isinstance(value, str) else None
-    # Rollups shift it hours; Postgres refuses +16:00.
+    # A shift of hours overflows years 1 and 9999; Postgres refuses +16:00.
     return ts.astimezone(timezone.utc) if ts is not None and MINYEAR < ts.year < MAXYEAR else None
 
 
