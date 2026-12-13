@@ -722,16 +722,19 @@ them.
   table holds no `user_id`, project or session.
 - **Cached API responses, until a restart or a refresh.** The ingest of
   step 2 marks every entry of the in-process response cache stale but
-  drops none, then recomputes the preset ranges over all projects
-  (unless `CLAUDIT_WARM_CACHE` is off). Any other entry, such as one for
-  the erased project, stays in memory with no time limit, until newer
-  entries push it out: the next request for the same range and filters
-  is still answered from it and starts its recomputation from the
-  rebuilt tables. If that fails, the entry stays. Such an answer holds
-  more than old totals. It can name the person's project, sessions and
-  files, and to a signed-in user `/api/api-errors` quotes the stored
-  text of an unrecognised error. Restart the service after step 4 to
-  drop every in-process cache outright.
+  drops none. Unless `CLAUDIT_WARM_CACHE` is off, it then recomputes the
+  unfiltered answers (every project, every model) of the project and
+  model lists and of most Overview panels, for the preset ranges. Every
+  other entry stays in memory with no time limit, until newer entries
+  push it out: one for the erased project, and any of Cost and Tokens by
+  Agent Type, Cost and Tokens by Context Size or the Cache page. The
+  next request for the same range and filters is still answered from
+  such an entry and starts its recomputation from the rebuilt tables. If
+  that fails, the entry stays. Such an answer holds more than old
+  totals. It can name the person's project, sessions and files, and to a
+  signed-in user `/api/api-errors` quotes the stored text of an
+  unrecognised error. Restart the service after step 4 to drop every
+  in-process cache outright.
 - **Login rate-limit histories** hold user ids, IP addresses and
   timestamps for five-minute windows in process memory and die with
   the process.
