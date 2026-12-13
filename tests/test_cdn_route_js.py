@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import sys
 from pathlib import Path
 
@@ -296,26 +297,28 @@ def test_sweep_server_serves_backend_bytes_and_cleans_up():
         assert.equal((await fetch(base + '/absent.js')).status, 404);
       } finally { await new Promise(resolve => server.close(resolve)); }
       await assert.rejects(() => fs.stat(output), {code: 'ENOENT'});
+      const handled = ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'].filter(name => process.listenerCount(name));
+      assert.deepEqual(handled, [], 'a closed server must release its signal handlers');
       console.log(JSON.stringify({served: Object.keys(expected).length}));
     """, cdn_page=False)
     assert out["served"] == len(expected)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_sweep_server_cleans_up_on_immediate_exit():
-    out = _node("""
+@pytest.mark.parametrize("phase", ["startup", "ready"])
+def test_sweep_server_cleans_up_on_exit(phase: str):
+    out = _node(f"const phase = {json.dumps(phase)};\n" + """
       const {default: childProcess} = await import('node:child_process');
       const {syncBuiltinESMExports} = await import('node:module');
-      let output;
       const execOriginal = childProcess.execFile;
       childProcess.execFile = (...args) => {
-        output = args[1].at(-1);
+        console.log(JSON.stringify({output: args[1].at(-1)}));
+        if (phase === 'startup') process.exit(0);
         return execOriginal(...args);
       };
       syncBuiltinESMExports();
       const {serve} = await import('./scripts/ci/panel_server.mjs');
       const server = await serve();
-      console.log(JSON.stringify({output}));
       server.close();
       process.exit(0);
     """, cdn_page=False)
@@ -325,30 +328,13 @@ def test_sweep_server_cleans_up_on_immediate_exit():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_sweep_server_cleans_up_on_startup_exit():
-    out = _node("""
-      const {default: childProcess} = await import('node:child_process');
-      const {syncBuiltinESMExports} = await import('node:module');
-      childProcess.execFile = (...args) => {
-        console.log(JSON.stringify({output: args[1].at(-1)}));
-        process.exit(0);
-      };
-      syncBuiltinESMExports();
-      const {serve} = await import('./scripts/ci/panel_server.mjs');
-      await serve();
-    """, cdn_page=False)
-    output = Path(out["output"])
-    assert not output.is_relative_to(ROOT)
-    assert not output.exists()
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-@pytest.mark.skipif(os.name != "posix", reason="requires POSIX ps and real SIGTERM delivery")
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX ps and real signal delivery")
 @pytest.mark.parametrize("phase", ["startup", "ready"])
-def test_sweep_server_cleans_up_on_sigterm(tmp_path: Path, phase: str):
+@pytest.mark.parametrize("name", ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"])
+def test_sweep_server_cleans_up_on_signals(tmp_path: Path, name: str, phase: str):
     script = tmp_path / "sweep-server.mjs"
     script.write_text(
-        "const phase = " + json.dumps(phase) + ";\n"
+        f"const phase = {json.dumps(phase)}, name = {json.dumps(name)};\n"
         + "const python = " + json.dumps(sys.executable) + ";\n" + """
       import childProcess from 'node:child_process';
       import {syncBuiltinESMExports} from 'node:module';
@@ -356,6 +342,9 @@ def test_sweep_server_cleans_up_on_sigterm(tmp_path: Path, phase: str):
       childProcess.execFile = (...args) => {
         if (phase === 'startup') args[1][1] = 'import time; time.sleep(30)\\n' + args[1][1];
         const child = execOriginal(python, ...args.slice(1));
+        const kill = child.kill.bind(child);
+        // Repeat the signal while the first one is still being handled.
+        child.kill = (...sent) => { child.kill = kill; process.kill(process.pid, name); return kill(...sent); };
         console.log(JSON.stringify({phase: 'startup', output: args[1].at(-1), child: child.pid}));
         return child;
       };
@@ -364,7 +353,8 @@ def test_sweep_server_cleans_up_on_sigterm(tmp_path: Path, phase: str):
         + "await serve(); console.log(JSON.stringify({phase: 'ready'}));\n",
         encoding="utf-8",
     )
-    out = _node(f"const script = {json.dumps(str(script))}, phase = {json.dumps(phase)};\n" + """
+    out = _node(f"const script = {json.dumps(str(script))}, phase = {json.dumps(phase)};\n"
+                f"const name = {json.dumps(name)}, expected = {128 + signal.Signals[name]};\n" + """
       const {spawn, execFileSync} = await import('node:child_process');
       const {once} = await import('node:events');
       const {createInterface} = await import('node:readline');
@@ -383,9 +373,9 @@ def test_sweep_server_cleans_up_on_sigterm(tmp_path: Path, phase: str):
         const command = execFileSync('ps', ['-ww', '-p', String(child.pid), '-o', 'args='],
           {encoding: 'utf8'});
         assert.ok(command.includes(script), command);
-        child.kill('SIGTERM');
+        child.kill(name);
         const [code, signal] = await closed;
-        assert.equal(code, 143, errors);
+        assert.equal(code, expected, errors);
         assert.equal(signal, null);
         assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
         assert.throws(() => process.kill(transform, 0), {code: 'ESRCH'});
