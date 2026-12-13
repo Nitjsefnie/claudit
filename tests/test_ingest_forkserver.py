@@ -470,12 +470,14 @@ def test_pool_timing_parts_are_disjoint_slices(fresh_db, mini_r2_env, monkeypatc
     assert _ms("wait_persist") == 0, line
 
 
-def _safe_initializer(monkeypatch) -> types.SimpleNamespace:
+def _safe_initializer(monkeypatch, request) -> types.SimpleNamespace:
+    # os.close is patched process-wide, and collecting an earlier test's pool calls it too: open this first, assert on it only.
+    descriptor = os.open(os.devnull, os.O_RDONLY)
     state = types.SimpleNamespace(
         prctl=Mock(return_value=0), exit=Mock(side_effect=SystemExit(0)),
-        close=Mock(wraps=os.close),
+        close=Mock(wraps=os.close), descriptor=descriptor,
         service=types.SimpleNamespace(pid=23, is_alive=Mock(return_value=True)),
-        server=types.SimpleNamespace(_forkserver_alive_fd=None))
+        server=types.SimpleNamespace(_forkserver_alive_fd=descriptor))
     state.parent = Mock(return_value=state.service)
     monkeypatch.setattr(ctypes, "CDLL", lambda *_args, **_kw: state)
     monkeypatch.setattr(signal, "SIGKILL", 9, raising=False)
@@ -487,11 +489,12 @@ def _safe_initializer(monkeypatch) -> types.SimpleNamespace:
     monkeypatch.setattr(multiprocessing, "parent_process", state.parent)
     monkeypatch.setattr(forkserver, "_forkserver", state.server)
     monkeypatch.setattr(_timing, "TIMING_ON", False)
+    request.addfinalizer(lambda: call(descriptor) in state.close.call_args_list or state.close(descriptor))
     return state
 
 
-def test_initializer_exits_before_service_checks_when_parent_mismatches(monkeypatch):
-    state = _safe_initializer(monkeypatch)
+def test_initializer_exits_before_service_checks_when_parent_mismatches(monkeypatch, request):
+    state = _safe_initializer(monkeypatch, request)
     with pytest.raises(SystemExit):
         ingest_workers.parse_worker_init(-1, 23, {"NEW_SETTING": "new"})
     state.exit.assert_called_once_with(0)
@@ -499,34 +502,28 @@ def test_initializer_exits_before_service_checks_when_parent_mismatches(monkeypa
     assert os.environ == {"OLD_SETTING": "old", "CLAUDIT_TIMING": "0"}
 
 
-def test_initializer_exits_before_cleanup_when_service_is_gone(monkeypatch):
-    state = _safe_initializer(monkeypatch)
+def test_initializer_exits_before_cleanup_when_service_is_gone(monkeypatch, request):
+    state = _safe_initializer(monkeypatch, request)
     state.service.is_alive.return_value = False
     with pytest.raises(SystemExit):
         ingest_workers.parse_worker_init(17, 23, {"NEW_SETTING": "new"})
     state.exit.assert_called_once_with(0)
-    state.close.assert_not_called()
+    assert call(state.descriptor) not in state.close.call_args_list
     assert os.environ == {"OLD_SETTING": "old", "CLAUDIT_TIMING": "0"}
 
 
-def test_initializer_arms_parent_death_and_closes_alive_fd(monkeypatch):
-    state = _safe_initializer(monkeypatch)
-    descriptor = os.open(os.devnull, os.O_RDONLY)
-    setattr(state.server, "_forkserver_alive_fd", descriptor)
-    try:
-        ingest_workers.parse_worker_init(17, 23)
-        state.prctl.assert_called_once_with(1, 9, 0, 0, 0)
-        with pytest.raises(OSError) as error:
-            os.fstat(descriptor)
-        assert error.value.errno == errno.EBADF
-        assert getattr(state.server, "_forkserver_alive_fd") is None
-    finally:
-        if call(descriptor) not in state.close.call_args_list:
-            state.close(descriptor)
+def test_initializer_arms_parent_death_and_closes_alive_fd(monkeypatch, request):
+    state = _safe_initializer(monkeypatch, request)
+    ingest_workers.parse_worker_init(17, 23)
+    state.prctl.assert_called_once_with(1, 9, 0, 0, 0)
+    with pytest.raises(OSError) as error:
+        os.fstat(state.descriptor)
+    assert error.value.errno == errno.EBADF
+    assert getattr(state.server, "_forkserver_alive_fd") is None
 
 
-def test_initializer_replaces_environment_and_rereads_timing(monkeypatch):
-    _safe_initializer(monkeypatch)
+def test_initializer_replaces_environment_and_rereads_timing(monkeypatch, request):
+    _safe_initializer(monkeypatch, request)
     snapshot = {"NEW_SETTING": "new", "CLAUDIT_TIMING": "1"}
     ingest_workers.parse_worker_init(17, environment=snapshot)
     assert os.environ == {"NEW_SETTING": "new", "CLAUDIT_TIMING": "1"}
