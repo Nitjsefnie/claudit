@@ -31,6 +31,7 @@ OWN, FOLDED = "-home-Subject-Example-Third-Person-app", "C--Users-Subject-Exampl
 OTHER, OTHER_OWN = "-home-bystander-lib", "-home-bystander-app"
 CASED = FOLDED.upper()  # another person's alias, which differs from the subject's only in case
 SUBJECT_ID, OTHER_ID = 10**17 + 1, 10**17 + 2
+ERROR_FIELDS = ("error_text", "error", "api_error", "api_error_status", "api_error_type")  # one row names the person in each
 SUBJECT = re.compile(rf"subject|third\.person|{SUBJECT_ID}", re.I)
 
 
@@ -71,8 +72,8 @@ def _store(monkeypatch, key: str, person: str) -> None:
                     "error_text": person, "dispatch_name": person,
                     "read_targets": [path], "write_targets": [path], **(labels if own else {})},
                    {**parsed["tool_uses"][2], "tool_use_id": f"{key} plain"}],  # its labels are NULL
-        api_errors=[{"line_num": 31, "uuid": key, "ts": obj.last_modified, "is_system": False, "kind": "unknown", "error_text": person,
-                     "error": None, "api_error": None, "api_error_status": None, "api_error_type": None}],
+        api_errors=[{"line_num": 31 + n, "uuid": key, "ts": obj.last_modified, "is_system": False, "kind": "unknown",
+                     **dict.fromkeys(ERROR_FIELDS), field: person} for n, field in enumerate(ERROR_FIELDS)],
         agent_type=f"{person} role" if own else "explorer", teammate_name=person,
         start_cwd=path, instruction_lines=[1], instruction_until=[None],
         instruction_paths=[f"/srv/{person}/CLAUDE.md"], instruction_chars=[9])
@@ -179,6 +180,7 @@ def test_lookups_return_the_subject_and_nobody_else(run):
         assert all(SUBJECT.search(row) for row in rows), (header, rows)
     found = {header: len(rows) for header, *rows in results}
     assert (found["project_id|display_name"], found["pattern|project_id|note"]) == (2, 5), "each OR arm finds rows the other misses"
+    assert [n for header, n in found.items() if header.startswith("file_key|line_num|error|")] == [3 * len(ERROR_FIELDS)], "a searched column is lost"
 
 
 def test_an_alias_target_is_renamed_for_good(run):
@@ -226,10 +228,10 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
             ("pattern", "project_aliases"), ("pattern", "suppressed_models"), ("marker_key", "lane_markers"),
             ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
-            ("value", "dim_agent_model"), ("value", "dim_tool_name"), ("error_text", "api_errors"))]
+            ("value", "dim_agent_model"), ("value", "dim_tool_name"), (f"concat({', '.join(ERROR_FIELDS)})", "api_errors"))]
     assert left == [
         [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("bystander-hash", "s5"), ("shared", "s3")],
         [(OTHER,), ("-rare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
         [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)],
-        [("fourth.person",)] * 3]
+        [("fourth.person",)] * 3 * len(ERROR_FIELDS)]
