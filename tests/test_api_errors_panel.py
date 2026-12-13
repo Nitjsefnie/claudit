@@ -72,12 +72,12 @@ def test_the_request_names_the_selection_and_is_sent_again_after_an_ingest():
 
 @needs_node
 def test_a_bounded_range_is_drawn_whole_and_an_empty_one_is_no_failure():
-    late, empty, failed = _panel("""const late = await draw([{ ts: new Date(Date.now() - 3 * DAY).toISOString(), kind: 'connection_lost', n: 1 }], { range: '30d' });
-      const empty = await draw([]); return [late, empty, await draw(null)];""")
+    late, empty, failed, unlisted = _panel("""const late = await draw([{ ts: new Date(Date.now() - 3 * DAY).toISOString(), kind: 'connection_lost', n: 1 }], { range: '30d' });
+      const empty = await draw([]); return [late, empty, await draw(null), await draw([], { unknown: [g(0)] })];""")  # the list is read live, the chart from the rollup
     x, _, w, _ = late["plot"]
     (left, _, width, _, _), = late["bars"]
     assert left + width / 2 == pytest.approx(x + w * 27 / 30, abs=0.1) and width == pytest.approx(w / 30 * 0.9, abs=0.1) and (late["head"], late["ticks"]) == ("1 error · 1 lost response", ["0", "1"]), late
-    assert (empty["note"], empty["head"], empty["bars"]) == (["no API errors in range"], None, []) and (failed["note"], failed["bars"]) == (["no data loaded"], [])
+    assert (empty["note"], empty["head"], empty["bars"]) == (["no API errors in range"], None, []) and (failed["note"], failed["bars"]) == (["no data loaded"], []) and (unlisted["note"], unlisted["head"], len(unlisted["rows"])) == ([], None, 1), unlisted
 
 
 @needs_node
