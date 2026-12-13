@@ -174,7 +174,7 @@ FROM files WHERE file_key ILIKE '%subject-example%';
 -- files now sit; a row whose target IS the person's slug folds other
 -- projects onto them. There may be no projects row for a folded slug
 -- at all; the object-key query above still finds the files themselves.
--- A row found only by its NOTE folds other projects, but the
+-- A row found only by its NOTE does not fold this slug, but the
 -- operator's remark on it may name the person. A note is free text, so
 -- search it for whatever names them (here the raw path form) and
 -- confirm the hit by eye.
@@ -391,11 +391,12 @@ the slug finds nothing; test the slug AGAINST the pattern, which is
 the fold's own matching rule. That rule is case-sensitive, so
 `<project-slug>` is the slug in its stored form: a Windows slug in
 lowercase, any other in the case of its path. The pattern is itself
-personal data, and so is a note that names the person. The alias query of
-[the export section](#find-their-projects-and-sessions) also finds an
-alias by its note alone. The `DELETE` below does not reach such a row:
-clear its note as
-[What erasing such a mention takes](#what-erasing-such-a-mention-takes)
+personal data, and so is a note that names the person. The `DELETE` below
+removes only the rows that match the slug in its stored form. The alias
+query of [the export section](#find-their-projects-and-sessions) also
+lists a row that matches it only in another case or is found only by its
+note. If the note of any row the `DELETE` leaves names the person, clear
+it as [What erasing such a mention takes](#what-erasing-such-a-mention-takes)
 says. Run this once per slug of theirs:
 
 ```sql
