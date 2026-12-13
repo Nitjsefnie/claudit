@@ -42,8 +42,8 @@ ports those matplotlib-only offline visualisations into a hosted SVG/React app
 with multi-user auth, R2 ingest, and live updates.
 
 Panels with no upstream counterpart — Activity Heatmap, Lines Added/Deleted,
-Cost/Tokens by Context Size, Cost/Tokens by Agent Type and Context Impact by
-File — originate here.
+Cost/Tokens by Context Size, Cost/Tokens by Agent Type, Context Impact by File
+and API Errors — originate here.
 
 ## Features
 
@@ -86,6 +86,10 @@ File — originate here.
   client tool calls.
 - **Tool Error Rate over Time** — per-model EMA progression with
   per-tool toggleable lines (top-3 default ON), plus an Aggregate line.
+- **API Errors** — failed requests over time, stacked by kind, each kind
+  toggleable, with the count of lost responses (answers that broke off
+  mid-way) beside the total. Errors of a kind claudit does not recognise
+  are listed below the chart with their stored fields and text.
 - **Reply Latency over Time** — per-(bucket, model) p10–p90 ribbon
   with a median line and top/bottom 1% outlier dots (only when the
   bucket has ≥100 replies); log y-axis from 0.1s to max p90. Latency

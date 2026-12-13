@@ -37,6 +37,7 @@ export const API = {
   '/api/cost-by-context': 'cost_by_context.json',
   '/api/cost-by-agent': 'cost_by_agent.json',
   '/api/context-impact': 'context_impact.json',
+  '/api/api-errors': 'api_errors.json',
   '/api/web-metrics': 'web_metrics.json',
 };
 

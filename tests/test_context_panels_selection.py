@@ -10,12 +10,12 @@ from tests.test_context_impact_panel import ROOT, _run
 
 _FILES = (
     "dashboard-fetch.js human-format.js model-group.js dashboard-shape.js ctx-axis.js model-select.js per-turn-stats.js panel-layout.js panel-gating.js cost-by-context.js "
-    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx rate-series.js reply-latency-panel.jsx tool-error-panel.jsx dashboard-view.jsx app.jsx")
+    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx rate-series.js reply-latency-panel.jsx tool-error-panel.jsx api-errors-panel.jsx dashboard-view.jsx app.jsx")
 SRC = [str(ROOT / "src" / name) for name in _FILES.split()]
 # The page's own App with its pickers, summary and perf hooks stubbed; ANS holds each endpoint's answer (null = HTTP 500, a promise = still in flight).
 _APP = """
 const ON = new Set(['sessions', 'context_growth', 'context_comparison', 'live_updates']), ANS = {}, PICK = {}, SSE = [], hourly = model => [{ hour: '2026-01-0' + (1 + model.length) + 'T00:00:00Z', model, input_tokens: 5, cost_usd: 1 }];
-PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : url.startsWith('/api/tool') || url.startsWith('/api/reply') ? ANS.panel : {};
+PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : url.startsWith('/api/tool') || url.startsWith('/api/reply') || url.startsWith('/api/api-errors') ? ANS.panel : {};
 Object.assign(window, { BACKEND_URL: '/b', IS_GUEST: false, featureOn: k => ON.has(k), perf: new Proxy({}, { get: () => () => {} }), ingestChangeSummary: () => '', TopBar: () => null,
   RangePicker: p => (PICK.range = p.onChange, null), ProjectPicker: () => null, OverviewStatus: () => null, EventSource: class { addEventListener(_, f) { SSE.push(f); } removeEventListener() {} close() {} } });
 const boot = async () => { start(createElement(window.App)); await settle(); };
@@ -116,6 +116,7 @@ _SIBLINGS = {
                        [_BOX0, "button('none').props.onClick()"]),
     "ReplyLatencyPanel": ({"bucket_s": 86400, "outliers": [], "bands": [{"ts": d, "model": m, "n": 9, "p10": 1, "p50": 4, "p90": 16} for d, m in _ROWS]}, [_BOX0]),
     "ToolErrorRatePanel": ({"bucket_s": 86400, "buckets": [{"ts": d, "model": m, "tool": t, "n_total": 10, "n_error": 2} for d, m in _ROWS for t in ("Read", "Edit")]}, [_BOX0, _TICK_TOOL, _CHIP]),
+    "ApiErrorsPanel": ({"bucket_s": 86400, "range": "all", "buckets": [{"ts": d, "kind": k, "n": 3} for d, _ in _ROWS[::2] for k in ("connection_lost", "unknown")]}, [_BOX0]),
 }
 
 

@@ -20,6 +20,7 @@ EXTRA = ROOT / "src" / "dashboard-charts-extra.jsx"
 TOOL_PANEL = ROOT / "src" / "tool-error-panel.jsx"
 REPLY_PANEL = ROOT / "src" / "reply-latency-panel.jsx"
 RSIZES_PANEL = ROOT / "src" / "response-sizes-panel.jsx"
+ERRORS_PANEL = ROOT / "src" / "api-errors-panel.jsx"
 HEATMAP_PANEL = ROOT / "src" / "activity-heatmap-panel.jsx"
 APP = ROOT / "src" / "app.jsx"
 CSS = ROOT / "public" / "app.css"
@@ -27,7 +28,7 @@ CSS = ROOT / "public" / "app.css"
 
 def _legend_srcs() -> list[str]:
     """Every module that may hold legend checkbox rows; a handwritten row must not hide in one."""
-    return [_strip_line_comments(path.read_text(encoding="utf-8")) for path in (EXTRA, TOOL_PANEL, REPLY_PANEL, RSIZES_PANEL)]
+    return [_strip_line_comments(path.read_text(encoding="utf-8")) for path in (EXTRA, TOOL_PANEL, REPLY_PANEL, RSIZES_PANEL, ERRORS_PANEL)]
 
 
 def _checkbox_row() -> tuple[str, str]:
@@ -54,7 +55,7 @@ def test_legend_rows_never_dim_their_text():
     """Any `opacity` on the row <label> is banned: --muted over --bg-card has no room to dim (full opacity 4.84:1, 0.95 drops to 4.51:1 and 0.9 to 4.15:1, under AA's 4.5:1)."""
     label_tag = _checkbox_row()[0]
     assert "opacity" not in label_tag, f"a legend row label dims its text: {label_tag.strip()!r}; the on/off affordance belongs on the checkbox"
-    assert _legend_call_sites() == 7, f"{_legend_call_sites()} of the 7 legend rows use the shared LegendCheckboxRow"
+    assert _legend_call_sites() == 8, f"{_legend_call_sites()} of the 8 legend rows use the shared LegendCheckboxRow"
 
 
 def test_legend_rows_keep_a_nontext_state_affordance():
@@ -115,8 +116,8 @@ def test_legend_rows_keep_the_sc_2_5_8_spacing_exception():
     """The 24px circles around undersized targets must not touch: consecutive centres at least 25px apart, taking the checkbox edge as the band (a taller child only adds separation); the column gap is bounded the same way."""
     box = _legend_box_px(_checkbox_row()[1])
     gaps = [g for src in _legend_srcs() for g in _legend_container_gaps(src)]
-    # Seven call sites share six containers (ToolUsagePanel shares one for per-tool and Other rows).
-    assert len(gaps) == 6, f"{len(gaps)} of the 6 legend containers read as a wrapping flex row with an explicit px gap"
+    # Eight call sites share seven containers (ToolUsagePanel shares one for per-tool and Other rows).
+    assert len(gaps) == 7, f"{len(gaps)} of the 7 legend containers read as a wrapping flex row with an explicit px gap"
     for row_gap, col_gap in gaps:
         assert box + row_gap >= _LEGEND_MIN_CENTRE_SEP_PX, f"a legend container spaces its rows {row_gap}px ({box}px box), under the {_LEGEND_MIN_CENTRE_SEP_PX}px SC 2.5.8 spacing exception"
         assert box + col_gap >= _LEGEND_MIN_CENTRE_SEP_PX, f"a legend container spaces its columns {col_gap}px ({box}px box), under the {_LEGEND_MIN_CENTRE_SEP_PX}px SC 2.5.8 spacing exception"
