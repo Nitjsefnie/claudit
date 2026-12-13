@@ -43,6 +43,16 @@ TRICKY_BLOBS = [
 ]
 
 
+def _node_json(script: str):
+    """What `script` prints, parsed."""
+    proc = run_node(
+        ["node", "-e", script], capture_output=True, text=True, timeout=60,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
+
+
 @lru_cache(maxsize=1)
 def _browser_lane_output() -> dict:  # live document: its costs are compared with the backend's
     fixtures = {p.name: p.read_text(encoding="utf-8") for p in LANE_FIXTURES}
@@ -146,12 +156,7 @@ def _node_long_context(plan_type: str | None) -> dict:  # live document: its cos
         cost: s.cost,
       }}));
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
+    return _node_json(script)
 
 
 def _node_long_context_shape(blob: str, meters: dict) -> list:
@@ -167,12 +172,7 @@ def _node_long_context_shape(blob: str, meters: dict) -> list:
         meta.filter(m => m.type === 'assistant_usage')
             .map(m => m.long_context)));
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
+    return _node_json(script)
 
 
 def _node_sniff(blobs: list[bytes]) -> list[str]:
@@ -183,12 +183,7 @@ def _node_sniff(blobs: list[bytes]) -> list[str]:
       const blobs = {json.dumps([b.decode('utf-8', 'surrogateescape') for b in blobs])};
       console.log(JSON.stringify(blobs.map(b => window.sniffTranscriptFormat(b))));
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
+    return _node_json(script)
 
 
 APP_JSX = ROOT / "src" / "dashboard-shape.js"
@@ -352,12 +347,7 @@ class TestNodeDrivenLaneParsers:
           require({str(CODEX_JS)!r});
           console.log(JSON.stringify(window.LONG_CONTEXT_THRESHOLD));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        assert json.loads(proc.stdout) == pricing.LONG_CONTEXT_THRESHOLD
+        assert _node_json(script) == pricing.LONG_CONTEXT_THRESHOLD
 
     def test_browser_threshold_and_flag_decide_per_model(self):
         """The threshold and Claude flag follow the model's meter."""
@@ -380,12 +370,7 @@ class TestNodeDrivenLaneParsers:
             fallbackFactors: window.longContextFactorsFor('acme-test-1', 260000),
           }}));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        assert json.loads(proc.stdout) == {
+        assert _node_json(script) == {
             "override": 200_000,
             "fallback": pricing.LONG_CONTEXT_THRESHOLD,
             "above": True,
@@ -460,12 +445,7 @@ class TestNodeDrivenLaneParsers:
           }}
           console.log(JSON.stringify(out));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        got = json.loads(proc.stdout)[name]
+        got = _node_json(script)[name]
 
         assert set(got["event_types"]) <= {
             "user_message", "assistant_text", "thinking",
@@ -519,12 +499,7 @@ class TestNodeDrivenLaneParsers:
             output: bd.rows.find(r => r.label === 'Output'),
           }}));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        got = json.loads(proc.stdout)
+        got = _node_json(script)
         assert got["costTotal"] == pytest.approx(expected_lc + expected_flat)
         assert got["input"]["cost"] == pytest.approx(
             (lc_fresh * pricing.LONG_CONTEXT_INPUT_MULT + flat_fresh)
@@ -546,12 +521,7 @@ class TestNodeDrivenLaneParsers:
             out: window.LONG_CONTEXT_OUTPUT_MULT,
           }}));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        got = json.loads(proc.stdout)
+        got = _node_json(script)
         assert got["in"] == pricing.LONG_CONTEXT_INPUT_MULT
         assert got["out"] == pricing.LONG_CONTEXT_OUTPUT_MULT
 
@@ -582,11 +552,6 @@ class TestNodeDrivenLaneParsers:
             cost: dash.events.reduce((s, e) => s + e.cost_usd, 0),
           }}));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        got = json.loads(proc.stdout)
+        got = _node_json(script)
         assert got["turns"] == 1
         assert got["cost"] == pytest.approx(expected)
