@@ -50,6 +50,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
+    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-12-06T21:55:50Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -190,7 +191,6 @@
     "kimi-k3-1-pro via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
     "kimi-k3-1-pro via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/mxfp4' over service tiers 'inference-net/fast'",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (service tier): took the standard endpoint 'moonshotai/mxfp4' over service tiers 'moonshotai/highspeed'",
-    "kimi-k3-1-pro via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
     "kimi-k3-1-pro via Particle AI: rule-resolved (service tier): took the standard endpoint 'particle-ai/mxfp4' over service tiers 'particle-ai/mxfp4/fast'",
     "kimi-k3-1-pro via PrimaLabs: rule-resolved (service tier): took the standard endpoint 'primalabs/mxfp4' over service tiers 'primalabs/fast'",
     "kimi-k3-1-pro via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
@@ -295,7 +295,7 @@
     "tag 'mistral/zdr' names neither a known region nor a quantization: glm-5-3 via Mistral",
     "tag 'modal/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Modal",
     "tag 'moonshotai/highspeed' names neither a known region nor a quantization: kimi-k2-7-code via Moonshot AI, kimi-k3-1-pro via Moonshot AI",
-    "tag 'morph/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Morph, kimi-k3-1-pro via Morph",
+    "tag 'morph/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Morph",
     "tag 'morph/turbo' names neither a known region nor a quantization: glm-5-3-flash via Morph",
     "tag 'openai/fast' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-3-codex via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-2-astra via OpenAI, gpt-6-2-astra-pro via OpenAI, gpt-6-2-sol via OpenAI, gpt-6-2-sol-pro via OpenAI, gpt-6-3-astra via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
     "tag 'openai/flex' names neither a known region nor a quantization: gpt-5-1 via OpenAI, gpt-5-2 via OpenAI, gpt-5-4 via OpenAI, gpt-5-4-mini via OpenAI, gpt-5-4-nano via OpenAI, gpt-5-5 via OpenAI, gpt-5-6-luna via OpenAI, gpt-5-6-luna-pro via OpenAI, gpt-5-6-sol via OpenAI, gpt-5-6-sol-pro via OpenAI, gpt-5-6-terra via OpenAI, gpt-5-6-terra-pro via OpenAI, gpt-6-1-sol via OpenAI, gpt-6-1-sol-pro via OpenAI, gpt-6-1-terra via OpenAI, gpt-6-1-terra-pro via OpenAI, gpt-6-astra via OpenAI, gpt-6-astra-pro via OpenAI, gpt-6-luna via OpenAI, gpt-6-luna-pro via OpenAI, gpt-6-sol via OpenAI, gpt-6-sol-pro via OpenAI",
@@ -312,7 +312,9 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -656,6 +658,9 @@
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
     },
+    "gpt-oss-20b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
@@ -670,6 +675,9 @@
     },
     "qwen-plus": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
