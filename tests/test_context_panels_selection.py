@@ -83,3 +83,24 @@ def test_ticking_a_model_drops_the_tooltip_with_its_crosshair_and_column_but_a_r
       boxes()[2].props.onChange(); flush(); const ticked = tooltip(); return [before, hovered, chip, resized, ticked, boxes().map(n => n.props.checked)];""")
     shown, gone = {"box": True, "crosshair": True, "column": True}, {"box": False, "crosshair": False, "column": False}
     assert out == [[True, True, False], shown, shown, shown, gone, [True, True, True]]
+
+
+_PANELS = "const panels = () => [...instances('ContextGrowthPanel'), ...instances('CostByContextPanel')], totals = () => all(TREE).filter(n => n.type === 'text' && text(n).startsWith('Total:')).map(text);"
+
+
+@needs_node
+def test_a_live_refresh_of_an_empty_range_keeps_the_context_panels_and_their_answer():
+    out = _app(_PANELS + """
+      const d = hold(); ANS.dash = d.promise; ANS.traces = { traces: [] }; ANS.cost = { buckets: [], total_cost_usd: 0, total_tokens: 0 };
+      await boot(); const unresolved = panels().length; d.release({ hourly: [] }); await settle(); const mounted = panels(), answered = [text(TREE).includes('no sessions in range'), totals()];
+      const again = hold(); ANS.dash = again.promise; ANS.traces = null; ANS.cost = null; await refresh(); const reloading = panels().map((p, i) => p === mounted[i]);
+      again.release({ hourly: [] }); await settle(); return [unresolved, mounted.length, answered, reloading, panels().map((p, i) => p === mounted[i]), text(TREE).includes('no data loaded'), text(TREE).includes('no sessions in range'), totals()];""")
+    assert out == [0, 3, [True, ["Total: $0.00", "Total: 0"]], [True] * 3, [True] * 3, False, True, ["Total: $0.00", "Total: 0"]], out
+
+
+@needs_node
+def test_the_cost_panel_stays_hidden_for_a_range_that_cost_nothing():
+    out = _app(_PANELS + """ON.add('summary'); ANS.traces = { traces: [] }; ANS.cost = { buckets: [] };
+      ANS.dash = { hourly: [{ hour: '2026-01-01T00:00:00Z', model: 'hm-1', input_tokens: 5, cost_usd: 0 }] }; await boot(); const free = instances('CostByContextPanel').length;
+      ANS.dash = { hourly: hourly('hm-1') }; await refresh(); return [free, instances('CostByContextPanel').length];""")
+    assert out == [1, 2], out
