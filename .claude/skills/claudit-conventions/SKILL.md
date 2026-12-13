@@ -31,7 +31,8 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
 - **Rollup grains** (SV-ROLLUP): `usage_rollup` (session × hour × model ×
   provider × is_main × long_context × the stored long-context factors:
   the input/output pair and three cache factors), `tool_rollup` (hour × project × model
-  × tool), `tool_error_rollup` (+ error_kind), `dispatch_rollup` (hour ×
+  × tool), `tool_error_rollup` (+ error_kind), `api_error_rollup` (hour ×
+  project × API error kind), `dispatch_rollup` (hour ×
   project × agent_type × agent_model), `dispatch_brief_rollup` (hour ×
   project × agent_type × brief_ref, with summed prompt length),
   `ctx_cost_rollup` and `agent_rollup` (both carry `total_tokens` beside

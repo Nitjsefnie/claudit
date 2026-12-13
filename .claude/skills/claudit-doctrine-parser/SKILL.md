@@ -278,6 +278,13 @@ them. A kind named later is one row plus a `PARSER_VERSION` bump, and the
 reparse re-kinds the stored errors. There is no browser mirror: `src/parser.js`
 does not read API errors.
 
+Ingest stores the rows in `api_errors`, counts an error copied into several
+files once (SV-CANONICAL-FLAG) and sums them in `api_error_rollup`
+(SV-ROLLUP). `CLAUDIT_COLLECT_API_ERRORS` OFF builds no row, so the result's
+`api_errors` is None: the reparse deletes the file's stored rows, and the
+rollup is emptied. `rate_limit_hits` and the `api_error` turn flag do not
+depend on this switch.
+
 ## The parser and pricing versions are code, never the environment (SV-PARSER-VERSION)
 
 `parser_version.PARSER_VERSION` lives in `backend/parser_version.py`, a

@@ -37,9 +37,9 @@ later catalog state is intact. The schema stamp is separate from code
 parser versions and `files.collection_flags` collection metadata.
 
 `ingest_derived_state` is likewise `CREATE TABLE IF NOT EXISTS`. Ingest
-commits `complete = FALSE` before mutating `files`, `records` or
-`tool_uses`, and marks the fingerprint complete only after every
-derived phase, `_close_run`, notification and `warm_common` succeed.
+commits `complete = FALSE` before mutating `files`, `records`,
+`tool_uses` or `api_errors`, and marks the fingerprint complete only after
+every derived phase, `_close_run`, notification and `warm_common` succeed.
 The full-rebuild time (`last_full_at`) advances only if the scope was
 full when the first hour-keyed rollup began. A later promotion, or an
 aborted, failed or interrupted run, leaves the marker incomplete,
@@ -163,6 +163,11 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
   long_context_read_mult, pricing_version_id, rate_fingerprint_id)`
   PK `(file_id, line_num)` — the price of each `records` row, one to one,
   apart so that a reprice rewrites only this table.
+- `api_errors(ts, file_id, line_num, api_error_kind_id, uuid, error,
+  api_error, api_error_status, api_error_type, error_text, is_system,
+  is_canonical)` PK `(file_id, line_num)` — one row per API error record of a
+  Claude transcript (SV-API-ERRORS), written by
+  `ingest_api_errors.replace_rows`; project and session come from `files`.
 - `sessions(ses_id PK, proj_id, session_id)` UNIQUE
   `(proj_id, session_id)` — the integer id `usage_rollup` stores for a
   session of a project (`projects.proj_id`).
@@ -222,6 +227,16 @@ the same pass — a compaction sidecar (`agent-acompact-*`) replays the
 main file's tool_use blocks. NULL-`tool_use_id` rows are canonical.
 Every rollup and live read over `tool_uses` must filter
 `tu.is_canonical`.
+
+`api_errors.is_canonical` is the same rule keyed on the error's `uuid`,
+which a forked session's main file repeats: the lowest `files.file_key`,
+then `line_num`, wins, because an error is never a Codex replay and names no
+model to rank on. A row without a uuid is canonical.
+`ingest_api_errors.settle_canonical` runs in the same pass and ranks the
+whole table in an incremental run too (it holds errors only, so it is
+small); it writes only the flags that flip and adds their project-hours to
+the scope. Every rollup and live read over `api_errors` must filter
+`is_canonical`.
 
 A replayed copy that loses also adopts the winner's model when the
 winner is an original — `adopt_original_models()`, the canonical pass's
@@ -321,11 +336,12 @@ long_context_read_mult)`, rebuilt by
 
 A run's derived scope is the dirty file keys, affected record UUIDs and
 tool-use ids, the files whose records' canonical flag flipped, and the
-union of dirty `(project_id, hour)` keys from `records` and `tool_uses`.
+union of dirty `(project_id, hour)` keys from `records`, `tool_uses` and
+`api_errors`, so an hour that holds only errors is rebuilt too.
 Ingest captures old contributions before reparse or orphan deletion, and
 current ones after persistence and identity moves. Scope stores every hour
 as a UTC-aware instant, so distinct fall-back folds survive; full-rebuild
-grouping uses `date_trunc` in the DB session timezone. The seven hour-keyed
+grouping uses `date_trunc` in the DB session timezone. The eight hour-keyed
 rollups delete by exact `(project_id, hour)` instant equality; the scoped
 source query joins merged, disjoint, widened UTC intervals and requires
 each candidate's own `(project_id, date_trunc('hour', ts))` to match a
@@ -352,6 +368,12 @@ Teammate resolution runs its full query every time;
 changed files add their record hours to the scope because
 `agent_rollup` reads `files.agent_type`.
 
+`api_error_rollup` counts the canonical `api_errors` that have a `ts`, at
+grain `(hour, project, api_error_kind)`, bounded by the kinds of
+`error_records.KINDS` and `unknown`. Its `n` is a pure count, so it composes
+over any window of whole hours. An error names no model, so
+SV-SUPPRESSED-MODELS never removes one.
+
 `context_impact_rollup` is the one day-keyed rollup, grain
 `(day, project_id, path_key)`, bounded by the distinct paths a project-day
 read or loaded (terms: SV-CONTEXT-INTAKE). `day` is the date in the DB
@@ -377,8 +399,8 @@ full rebuild is over 24 hours old, dirty files exceed the smaller of
 repricing changes any row's rate-derived data (a restamp-only pass
 changes nothing).
 
-After an out-of-band mutation of `records`, `records_price`, `tool_uses`
-or `files`, run `DELETE FROM ingest_derived_state`; the next ingest
+After an out-of-band mutation of `records`, `records_price`, `tool_uses`,
+`api_errors` or `files`, run `DELETE FROM ingest_derived_state`; the next ingest
 rebuilds fully.
 
 The grain is load-bearing; do not "simplify" it:
