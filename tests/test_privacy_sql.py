@@ -185,7 +185,7 @@ def test_an_alias_target_is_renamed_for_good(run):
         run(block)
         ingest._rebuild_derived_state()  # pylint: disable=protected-access
         with db.viz_conn() as conn:
-            ids = [project_id for project_id, in conn.execute("SELECT project_id FROM projects ORDER BY 1")]
+            ids = sorted(project_id for project_id, in conn.execute("SELECT project_id FROM projects"))
             aliases = dict(conn.execute("SELECT project_id, count(*) FROM project_aliases GROUP BY 1").fetchall())
         assert ids == ["", OWN, OTHER_OWN, "bystander-hash", "neutral", "subject-hash"]
         assert aliases == {"neutral": 3 + (block != clean), FOLDED.lower(): 1, CASED: 1}
