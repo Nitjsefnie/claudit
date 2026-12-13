@@ -3,6 +3,8 @@ import { createSweepContext } from './cdn_route.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
+import { renderTurn, settleDashboard, trackLayoutRequests } from './layout_waits.mjs';
 import { API, FIXTURES } from './panel_server.mjs';
 
 const GROUPS = {
@@ -36,6 +38,7 @@ const SHELL = {
 };
 export const FEATURE_KEYS = [...Object.keys(GROUPS), 'summary', 'rate_limits', ...Object.keys(SHELL)];
 const panel = title => `[data-panel=${JSON.stringify(title)}]`;
+const settleShell = (page, call) => settleDashboard(page, {call, panels: false});
 
 // Exported so an injected broken helper can prove this oracle fails closed.
 export async function requireAbsent(page, selectors, label) {
@@ -97,6 +100,7 @@ async function scenarioPage(browser, base, policy, options = {}) {
     if (!API[path]) return route.fulfill({ json: {} });
     const data = JSON.parse(await readFile(join(FIXTURES, API[path]), 'utf8'));
     if (path === '/api/web-metrics') {
+      if (options.webMetricsDelayMs) await setTimeout(options.webMetricsDelayMs);
       const titles = [...Object.values(GROUPS).flat(), 'Context Chart'];
       for (const title of titles) data.series.push({metric:'layout_shift', region:
         'panel_' + title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''),
@@ -117,6 +121,7 @@ async function scenarioPage(browser, base, policy, options = {}) {
   const diagnostics = [];
   page.on('console', msg => { if (msg.type() === 'error') diagnostics.push(msg.text()); });
   page.on('requestfailed', req => diagnostics.push(`${req.url()}: ${req.failure()?.errorText}`));
+  await trackLayoutRequests(page);
   await page.goto(base + '/', { waitUntil: 'load' });
   try {
     await page.waitForSelector('.dashboard');
@@ -127,7 +132,8 @@ async function scenarioPage(browser, base, policy, options = {}) {
     throw new Error(`feature bootstrap ${JSON.stringify(policy)}: ${errors.join('; ')}; ${JSON.stringify(globals)}; ${diagnostics.join('; ')}; ${body.slice(0, 300)}`, {cause:error});
   }
   await page.waitForFunction(() => !document.querySelector('.dash-summary')?.textContent.includes('loading'));
-  await page.waitForTimeout(500);
+  await settleDashboard(page, {call: `features ${JSON.stringify(policy)}`,
+    panels: Object.keys(GROUPS).some(key => policy[key] !== false)});
   return { ctx, page, requests, errors };
 }
 
@@ -142,7 +148,7 @@ async function enterShell(page, key) {
     }
   }
   if (key === 'export_png') await page.getByRole('button', { name: 'Export PNG', exact: true }).click();
-  await page.waitForTimeout(100);
+  await settleShell(page, `${key} shell`);
 }
 
 function telemetryRegionsFor(key) {
@@ -162,9 +168,9 @@ async function checkTelemetryRegions(on, off, key) {
   return regions.length;
 }
 
-export async function telemetryRegionScenario(browser, base, key, referenceSeed = false) {
+export async function telemetryRegionScenario(browser, base, key, referenceSeed = false, webMetricsDelayMs = 0) {
   const on = await scenarioPage(browser, base, {});
-  const off = await scenarioPage(browser, base, {[key]:false}, {referenceSeed});
+  const off = await scenarioPage(browser, base, {[key]:false}, {referenceSeed, webMetricsDelayMs});
   try { await checkTelemetryRegions(on.page, off.page, key); }
   finally { await on.ctx.close(); await off.ctx.close(); }
 }
@@ -176,6 +182,7 @@ export async function inspectorGuidanceScenario(browser, base) {
     for (const target of [on, off]) {
       await target.page.getByRole('button', {name:'Inspector', exact:true}).click();
       await target.page.waitForSelector('.drop-sub');
+      await settleShell(target.page, 'Inspector guidance');
     }
     assert.match(await on.page.locator('.drop-sub').innerText(), /Pick a session from the Sessions list/);
     assert.doesNotMatch(await off.page.locator('.drop-sub').innerText(), /Sessions list/,
@@ -192,6 +199,7 @@ export async function inspectorTelemetryScenario(browser, base) {
     const row = on.page.locator('[data-journey="inspector_open"]');
     assert.equal(await row.count(), 1);
     await row.hover();
+    await renderTurn(on.page);
     assert.equal(await on.page.getByText('Inspector open', {exact:true}).count(), 2);
     assert.equal(await off.page.getByText('Inspector open', {exact:true}).count(), 0,
       'disabled Inspector remains in performance journey/tooltip');
@@ -253,6 +261,7 @@ export async function featureSurfaces(browser, base) {
         assert.equal(await on.page.getByText('Rate limit hit', {exact:true}).count(), 2); positives++;
         await off.page.locator('[data-panel="Session Burn Rate"]').scrollIntoViewIfNeeded();
         await off.page.mouse.move(box.x, box.y + 10);
+        await renderTurn(off.page);
         assert.equal(await off.page.getByText('Rate limit hit', {exact:true}).count(), 0);
       }
       if (key === 'context_growth') {
@@ -270,10 +279,12 @@ export async function featureSurfaces(browser, base) {
       }
       if (key === 'inspector') {
         await on.page.getByRole('button', {name:'Sessions', exact:true}).click();
+        await settleShell(on.page, 'Sessions with Inspector on');
         assert.equal(await on.page.locator('.srow.shead > div').count(), 8); positives++;
         assert.ok(await on.page.locator('.open-btn').count()); positives++;
         assert.equal(await on.page.locator('.page-foot').count(), 1); positives++;
         await off.page.getByRole('button', {name:'Sessions', exact:true}).click();
+        await settleShell(off.page, 'Sessions with Inspector off');
         assert.equal(await off.page.locator('.open-btn, .page-foot').count(), 0);
         assert.equal(await off.page.locator('.srow.shead > div').count(), 7);
       }
@@ -307,6 +318,7 @@ export async function featureSurfaces(browser, base) {
         const app = root[key].stateNode.current.child;
         app.memoizedState.queue.dispatch(route);
       }, route);
+      await settleShell(shellOff.page, `stale ${route} route`);
       await shellOff.page.waitForFunction(() => document.querySelector('.navbtn[aria-current="page"]')?.textContent === 'Overview');
       await requireAbsent(shellOff.page, ['.sessions-page', '.cache-view', '.ctx-agg', '.session-view', '.session-empty', '.open-btn', '.page-foot'], 'tabs_and_shell_disabled');
     }
@@ -356,6 +368,11 @@ export async function featureSurfaces(browser, base) {
     await assert.rejects(() => requireAbsent(seeded.page, GROUPS.usage_timeseries.map(panel), 'seed'), /residual/);
     scenarios++; positives++;
   } finally { await seeded.ctx.close(); }
+  // A late answer delays the check, never skips it.
+  for (const key of ['tool_usage', 'reply_latency']) {
+    await assert.rejects(() => telemetryRegionScenario(browser, base, key, true, 2_000), /residual telemetry/);
+    scenarios++; positives++;
+  }
   assert.ok(scenarios >= 70 && positives > 0, 'zero or incomplete browser controls');
   console.log(`feature-surfaces: ${scenarios} scenarios, ${positives} positive assertions; seeded violation detected`);
 }
