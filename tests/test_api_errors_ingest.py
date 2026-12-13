@@ -100,7 +100,7 @@ def test_an_hour_of_errors_alone_is_rolled_up_and_dropped_in_the_same_ingest(fre
 def test_every_column_is_stored_and_hostile_text_is_safe(fresh_db, mini_r2_env):
     long = 'x' * 300
     _put(mini_r2_env, 'ae-p/s',
-         _lost('a\x00b', error='new\x00', apiError='kind', apiErrorStatus=402, apiErrorType='billing', message={'content': [{'type': 'text', 'text': long}]}),
+         _lost('a\x00b', timestamp='2026-01-02T06:30:00+20:00', error='new\x00', apiError='kind', apiErrorStatus=402, apiErrorType='billing', message={'content': [{'type': 'text', 'text': long}]}),
          _failed('\x00', status=529, type='overloaded', message=long), _failed('\x00', message='Connection error.'), _lost(long, 11))
     assert ingest.run_ingest('manual')['error'] is None
     with db.viz_conn() as conn:
