@@ -94,19 +94,23 @@ def test_unknown_errors_group_by_every_stored_field(serve):
         p_s=[_unknown('a1', old, **wire), _unknown('a2', new, **wire), _lost('known', timestamp=new.isoformat()),
              _failed('sys', status=402, type='billing', message='boom') | {'timestamp': new.isoformat()},
              _unknown('b', new, **wire | {'error': 'z'}), _unknown('c', new, **wire | {'apiError': 'y'}),
-             _unknown('d', new, **wire | {'apiErrorStatus': '401'}), _unknown('e', new, **wire | {'apiErrorType': None}), _unknown('f', new, 'aaa', **wire)],
-        q_t=[_unknown('a3', new, **wire), _unknown('a4', NOW, **wire | {'error': 'z'})])
+             _unknown('d', new, **wire | {'apiErrorStatus': '401'}), _unknown('e', new, **wire | {'apiErrorType': None}), _unknown('f', new, 'aaa', **wire),
+             _unknown('c2', new, **wire | {'apiError': 'y'})],
+        q_t=[_unknown('g', new, 'bbb', **wire), _unknown('a3', new, **wire), _unknown('a4', NOW, **wire | {'error': 'z'})])
+    with db.viz_conn() as conn:  # the first of c's two lines now comes last in the heap
+        conn.execute("UPDATE api_errors SET uuid = uuid WHERE uuid = 'c'")
+        conn.commit()
     body = get(range='30d')
     assert [tuple(g[f] for f in _FIELDS) + (g['n'], g['session_id']) for g in body['unknown']] == [
         ('assistant', 'z', None, '402', 'billing', 'boom', 2, 't'), ('assistant', None, None, '402', 'billing', 'boom', 3, 's'),
-        ('system', None, None, '402', 'billing', 'boom', 1, 's'), ('assistant', None, 'y', '402', 'billing', 'boom', 1, 's'),
+        ('system', None, None, '402', 'billing', 'boom', 1, 's'), ('assistant', None, 'y', '402', 'billing', 'boom', 2, 's'),
         ('assistant', None, None, '401', 'billing', 'boom', 1, 's'), ('assistant', None, None, '402', None, 'boom', 1, 's'),
-        ('assistant', None, None, '402', 'billing', 'aaa', 1, 's')]
+        ('assistant', None, None, '402', 'billing', 'aaa', 1, 's'), ('assistant', None, None, '402', 'billing', 'bbb', 1, 't')]
     newest, second = body['unknown'][:2]
     assert (newest['project'], newest['project_name'], _at(newest['first_ts']), _at(newest['last_ts'])) == ('ae-q', 'AE-Q', new, NOW)
     assert (second['project'], second['project_name'], _at(second['first_ts']), _at(second['last_ts'])) == ('ae-p', 'AE-P', old, new)
     assert body['unknown_omitted'] == 0
-    assert sum(g['n'] for g in body['unknown']) == sum(b['n'] for b in body['buckets'] if b['kind'] == 'unknown') == 10
+    assert sum(g['n'] for g in body['unknown']) == sum(b['n'] for b in body['buckets'] if b['kind'] == 'unknown') == 12
 
 
 def test_the_list_stops_at_fifty_groups(serve):
