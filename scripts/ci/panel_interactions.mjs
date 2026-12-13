@@ -74,6 +74,8 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { API, FIXTURES, serve, WIDTHS } from './panel_server.mjs';
+import { renderTurn, settleDashboard, trackLayoutRequests } from './layout_waits.mjs';
+import { plantLateAnswer } from './panel_interactions_late.mjs';
 import { reportLines, snapshotWorld } from './panel_interactions_report.mjs';
 
 // Defects this guard FOUND on panels that predate it, each filed as its
@@ -124,11 +126,9 @@ export function filedFor(panel, kind) {
 }
 
 // The two height renders run in separate headless contexts, and
-// Chromium's sub-pixel box rounding is not reproducible between them:
-// the guard reds a one-pixel wobble (run 37427168152 on master —
-// Cost/Tokens by Project 339px -> 338px at 1024px, a SHRINK failing a
-// growth check). Heights agree within ±HEIGHT_NOISE_PX; a real
-// per-entry row growth is many pixels, far outside the band.
+// Chromium's sub-pixel box rounding is not reproducible between them.
+// Heights agree within ±HEIGHT_NOISE_PX; a real per-entry row growth
+// is many pixels, far outside the band.
 export const HEIGHT_NOISE_PX = 1;
 
 export function heightsAgree(twoPx, manyPx) {
@@ -210,12 +210,10 @@ export function variantsFrom(base) {
 
 const MAX_TARGETS = Number(process.env.CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS || '0');
 
-// Each category has a seed that plants ONE
-// violation of its category and must turn the sweep red — proven red
-// locally and in panel-layout.yml's seeded step (driven by
-// scripts/ci/panel_interactions_seeds.mjs, which asserts exit 1 per
-// seed). A seed name outside the table is a setup error, refused.
-export const SEEDS = ['no-targets', 'other-region', 'cold-region'];
+// Each seed plants ONE violation and must turn the sweep red — proven in
+// panel-layout.yml's seeded step (scripts/ci/panel_interactions_seeds.mjs,
+// which asserts exit 1 per seed). A name outside the table is refused.
+export const SEEDS = ['no-targets', 'other-region', 'cold-region', 'late-answer'];
 const SEED = process.env.CLAUDIT_PANEL_INTERACTIONS_SEED || '';
 
 if (SEED && !SEEDS.includes(SEED)) {
@@ -531,9 +529,8 @@ async function main() {
 
   try {
     const runWidth = async width => {
-      // (skipped under a seed: the seeded run proves the sweep's
-      // classifiers, and the two extra renders would double its cost
-      // for nothing)
+      // (skipped under a seed: it proves the sweep's classifiers, and
+      // the two extra renders would double its cost for nothing)
       if (!SEED) {
         const heights = {};
         for (const set of ['two', 'many']) {
@@ -597,7 +594,6 @@ async function main() {
               + 'models but not with 30+ — the panel or its gating broke');
           }
         }
-
       }
 
       // Swept over the MANY variant, not the base fixtures: it carries
@@ -608,18 +604,24 @@ async function main() {
         viewport: { width, height: 1000 },
       });
       await ctx.route('**/api/**', routeTo('many'));
-      // The seed marker lands before INSTALL's script, so INSTALL sees
-      // it: init scripts evaluate in the order they were added.
+      // Before INSTALL: init scripts evaluate in the order they were added.
       if (SEED === 'other-region' || SEED === 'cold-region') {
-        await ctx.addInitScript(
-          `window.__swSeed = ${JSON.stringify(SEED)};`);
+        await ctx.addInitScript(`window.__swSeed = ${JSON.stringify(SEED)};`);
       }
+      const late = SEED === 'late-answer' ? await plantLateAnswer(ctx) : null;
       await ctx.addInitScript(INSTALL);
       const page = await ctx.newPage();
+      await trackLayoutRequests(page);
       await page.goto(origin, { waitUntil: 'load' });
-      await page.waitForSelector('[data-panel]', { timeout: 60_000 })
-        .catch(() => { });
-      await page.waitForTimeout(1_500);
+      // Counted, not thrown: the NO PANELS diagnosis below must still print.
+      await settleDashboard(page, { timeoutMs: 60_000, call: 'sweep' }).catch(error => {
+        failures += 1;
+        console.log(`UNSETTLED  ${width}px sweep  ${error.message}`);
+      });
+      if (late && !(late.planted && late.delayed)) {
+        failures += 1;
+        console.log(`SEED GONE   ${width}px  no journey-row mark to remove in perf-panel.jsx, or no answer to delay`);
+      }
       const t0 = await page.evaluate(() => performance.now());
       let panels = await page.evaluate(MARK);
       if (SEED === 'no-targets') {
@@ -713,10 +715,8 @@ async function main() {
             // commit (the lit target, the tooltip's second positioning
             // commit) and a READ that races it measures the PREVIOUS
             // hover — a stale tooltip reads visible and an unlit target
-            // reads hover-style. Two animation frames bound the commit;
-            // rAF is the page's own clock, not a sleep.
-            await page.evaluate(() => new Promise(r => requestAnimationFrame(
-              () => requestAnimationFrame(r))));
+            // reads hover-style. Two animation frames bound the commit.
+            await renderTurn(page);
             const got = await page.evaluate(
               READ, { id: t.id, panelIdx: pi });
             if (got.gone) break;
