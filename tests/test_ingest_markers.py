@@ -90,8 +90,7 @@ def test_second_ingest_fetches_no_unchanged_marker(fresh_db, lane_tree, marker_g
     marker_gets.clear()
     second = ingest.run_ingest(trigger="manual")
     assert second["error"] is None
-    assert sum(marker_gets.values()) == 0, (
-        f"unchanged markers were fetched again: {dict(marker_gets)}")
+    assert sum(marker_gets.values()) == 0, f"unchanged markers were fetched again: {dict(marker_gets)}"
 
 
 def test_cached_paths_resolve_projects_exactly_as_fetched_ones(fresh_db, lane_tree, marker_gets):
@@ -107,17 +106,14 @@ def test_cached_paths_resolve_projects_exactly_as_fetched_ones(fresh_db, lane_tr
     expected_paths = {"aaaa1111": "/home/me/alpha", "bbbb2222": "/home/me/beta", "0000wire": "/home/me/wireless"}
 
     _, markers = ingest._scan_objects()  # pylint: disable=protected-access
-    fetched = ingest._resolve_project_paths(  # pylint: disable=protected-access
-        markers, 1, [])
+    fetched = ingest._resolve_project_paths(markers, 1, [])  # pylint: disable=protected-access
     assert fetched == expected_paths
     assert sum(marker_gets.values()) == 6
 
     marker_gets.clear()
-    cached = ingest._resolve_project_paths(  # pylint: disable=protected-access
-        markers, 1, [])
+    cached = ingest._resolve_project_paths(markers, 1, [])  # pylint: disable=protected-access
     assert cached == expected_paths
-    assert sum(marker_gets.values()) == 0, (
-        "a malformed marker is a successful read and is not re-fetched")
+    assert sum(marker_gets.values()) == 0, "a malformed marker is a successful read and is not re-fetched"
 
     ingest.run_ingest(trigger="manual")
     projects, files = _projects(), _file_projects()
@@ -125,8 +121,7 @@ def test_cached_paths_resolve_projects_exactly_as_fetched_ones(fresh_db, lane_tr
     assert _projects() == projects
     assert _file_projects() == files
     assert ("-home-me-alpha", "/home/me/alpha") in projects
-    assert ("cccc3333", "cccc3333") in projects, (
-        "a malformed marker still displays the project id")
+    assert ("cccc3333", "cccc3333") in projects, "a malformed marker still displays the project id"
 
 
 def test_an_etag_change_refetches_that_marker_once(fresh_db, lane_tree, marker_gets):
@@ -138,10 +133,8 @@ def test_an_etag_change_refetches_that_marker_once(fresh_db, lane_tree, marker_g
     marker_gets.clear()
     result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
-    assert marker_gets == Counter(
-        {f"claude/sessions/aaaa1111/{_MARKER}": 1})
-    assert _marker_rows()[f"claude/sessions/aaaa1111/{_MARKER}"] == (
-        "/home/me/gamma")
+    assert marker_gets == Counter({f"claude/sessions/aaaa1111/{_MARKER}": 1})
+    assert _marker_rows()[f"claude/sessions/aaaa1111/{_MARKER}"] == "/home/me/gamma"
     with db.viz_conn() as c:
         pid = _scalar(c, "SELECT DISTINCT project_id FROM files "
                          "WHERE file_key LIKE '%%/aaaa1111/%%'")
@@ -182,8 +175,7 @@ def test_a_reader_version_change_refetches_every_marker(fresh_db, lane_tree, mar
     # Any changed reader version refetches; derived from the committed
     # constant so the bump target can never collide with it.
     monkeypatch.setattr(
-        constants, "MARKER_READER_VERSION",
-        str(int(constants.MARKER_READER_VERSION) + 1))
+        constants, "MARKER_READER_VERSION", str(int(constants.MARKER_READER_VERSION) + 1))
 
     marker_gets.clear()
     ingest.run_ingest(trigger="manual")
@@ -199,8 +191,7 @@ def test_one_marker_key_in_two_buckets_is_two_rows(tmp_path, fresh_db, marker_ge
     """The same object key in two configured buckets is two markers: each
     keeps its own row and path, and a change in one bucket fetches only
     that bucket's copy."""
-    for bucket, path in (("alpha", "/home/me/alpha"),
-                         ("beta", "/home/me/beta")):
+    for bucket, path in (("alpha", "/home/me/alpha"), ("beta", "/home/me/beta")):
         _lane_project(tmp_path / "r2" / bucket, "aaaa1111", _path_marker(path))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
     monkeypatch.setenv("CLAUDIT_R2_BUCKET", "alpha+beta")
@@ -209,8 +200,7 @@ def test_one_marker_key_in_two_buckets_is_two_rows(tmp_path, fresh_db, marker_ge
     ingest.run_ingest(trigger="manual")
     marker_gets.clear()
     ingest.run_ingest(trigger="manual")
-    assert sum(marker_gets.values()) == 0, (
-        "each bucket's copy is cached under its own key")
+    assert sum(marker_gets.values()) == 0, "each bucket's copy is cached under its own key"
     assert _marker_rows() == {alpha: "/home/me/alpha", beta: "/home/me/beta"}
 
     _rewrite_marker(tmp_path / "r2" / "beta", "aaaa1111", _path_marker("/home/me/gamma"))
@@ -230,10 +220,7 @@ def test_a_marker_that_left_the_listing_drops_its_row(fresh_db, lane_tree):
     assert list(_marker_rows()) == [f"claude/sessions/aaaa1111/{_MARKER}"]
 
 
-@pytest.mark.parametrize("exc", [
-    RuntimeError("marker GET dropped"),
-    ingest.VanishedObject("gone"),
-], ids=["failed", "vanished"])
+@pytest.mark.parametrize("exc", [RuntimeError("marker GET dropped"), ingest.VanishedObject("gone")], ids=["failed", "vanished"])
 def test_a_failed_or_vanished_marker_is_not_cached(fresh_db, lane_tree, marker_gets, monkeypatch, exc):
     """A marker whose GET failed or found nothing leaves no row, supplies
     no path to that run, and is fetched again on the next one."""
@@ -277,14 +264,12 @@ def test_a_failed_refetch_keeps_no_stale_path_for_that_run(fresh_db, lane_tree, 
     monkeypatch.setattr(ingest, "_fetch_with_retry", fetch)
     _, markers = ingest._scan_objects()  # pylint: disable=protected-access
     failed: list = []
-    paths = ingest._resolve_project_paths(  # pylint: disable=protected-access
-        markers, 1, failed)
+    paths = ingest._resolve_project_paths(markers, 1, failed)  # pylint: disable=protected-access
     assert "aaaa1111" not in paths
     assert [key for key, _ in failed] == [failing]
 
     monkeypatch.setattr(ingest, "_fetch_with_retry", real_fetch)
-    paths = ingest._resolve_project_paths(  # pylint: disable=protected-access
-        markers, 1, [])
+    paths = ingest._resolve_project_paths(markers, 1, [])  # pylint: disable=protected-access
     assert paths["aaaa1111"] == "/home/me/gamma"
 
 

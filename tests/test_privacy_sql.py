@@ -19,34 +19,37 @@ from tests.persist_fact_fixture import persist_fact_fixture
 TEXT = (Path(__file__).resolve().parents[1] / "PRIVACY.md").read_text(encoding="utf-8")
 SQL_BLOCK = re.compile(r"^```sql\n(.*?)^```$", re.M | re.S)
 BLOCKS = SQL_BLOCK.findall(TEXT)
-ERASE = [b for b in BLOCKS if "DELETE FROM" in b]
+RENAME = [b for b in BLOCKS if "'<alias-target>'" in b]
+ERASE = [b for b in BLOCKS if "DELETE FROM" in b and b not in RENAME]
 VERIFY, = [b for b in BLOCKS if "count(*)" in b and b not in ERASE]
-LOOKUP = [b for b in BLOCKS if b not in (*ERASE, VERIFY)]
+LOOKUP = [b for b in BLOCKS if b not in (*ERASE, *RENAME, VERIFY)]
 COMMAND = r"(?:\\copy|COPY|WITH|SELECT|INSERT|UPDATE|DELETE|TRUNCATE)\s.*"
 
 # The subject has a project of their own and one an alias folds into "shared", where
-# the other person's files are too. Windows slugs, so keys and project ids differ in case.
-OWN, FOLDED = "C--Users-Subject-Example-app", "C--Users-Subject-Example-lib"
+# the other person's files are too. FOLDED is a Windows slug, so its keys and project id differ in case.
+OWN, FOLDED = "-home-Subject-Example-Third-Person-app", "C--Users-Subject-Example-Third-Person-lib"
 OTHER, OTHER_OWN = "-home-bystander-lib", "-home-bystander-app"
 CASED = FOLDED.upper()  # another person's alias, which differs from the subject's only in case
 SUBJECT_ID, OTHER_ID = 10**17 + 1, 10**17 + 2
 SUBJECT = re.compile(rf"subject|third\.person|{SUBJECT_ID}", re.I)
 
 
-def _key(slug: str, session_id: str) -> str:
-    return f"claude/{slug}/{session_id}/{session_id}.jsonl"
-
+# The path each lane marker names. OWN names third.person in its project id only, this lane in its display name only.
+LANES = {"subject-hash": "C:/Users/Subject.Example/Third.Person", "bystander-hash": "C:/Users/Bystander.Example/lane"}
+_key = "claude/{0}/{1}/{1}.jsonl".format  # of a project slug and a session id
 
 # Session id s2 is in both people's projects.
 FILES = {_key(OWN, "s1"): "third.person", _key(FOLDED, "s2"): "third.person",
-         _key(OTHER, "s3"): "fourth.person", _key(OTHER_OWN, "s2"): "fourth.person"}
+         "claude/sessions/subject-hash/s4/wire.jsonl": "third.person",
+         _key(OTHER, "s3"): "fourth.person", _key(OTHER_OWN, "s2"): "fourth.person",
+         "claude/sessions/bystander-hash/s5/wire.jsonl": "fourth.person"}
 OTHERS_FILES = [key for key in FILES if "bystander" in key]
 
 # What an operator puts in each <placeholder> of the document.
 VALUES = {
     "project-slug": FOLDED.lower(), "session-id": "s1", "user-id": str(SUBJECT_ID),
-    "prefix": f"claude/{FOLDED}", "file-key-prefix": f"claude/{FOLDED}",
-    "the file_key of a hit": _key(FOLDED, "s2"), "bucket": "claude", "hash": "subject-hash",
+    "prefix": f"claude/{FOLDED}", "file-key-prefix": f"claude/{FOLDED}", "bucket": "claude", "hash": "subject-hash",
+    "the file_key of a hit": _key(FOLDED, "s2"), "the project_id of a hit": OWN, "alias-target": "shared", "neutral-id": "neutral",
 }
 
 
@@ -58,7 +61,7 @@ def _fresh_db_fixture(monkeypatch):
 def _store(monkeypatch, key: str, person: str) -> None:
     obj, proj, parsed, _ = persist_fact_fixture(monkeypatch)
     obj.key, path = key, f"/home/{person}/notes"
-    project = key_layout.canonical_project_id(key.split("/")[1])
+    project = key_layout.canonical_project_id(key.split("/")[-3])
     # Each person's own project has labels only they use; "shared" has common ones.
     own = "-app/" in key
     labels = {label: f"{person} {label}" for label in ("tool_name", "agent_type", "agent_model")}
@@ -71,7 +74,7 @@ def _store(monkeypatch, key: str, person: str) -> None:
         agent_type=f"{person} role" if own else "explorer", teammate_name=person,
         start_cwd=path, instruction_lines=[1], instruction_until=[None],
         instruction_paths=[f"/srv/{person}/CLAUDE.md"], instruction_chars=[9])
-    ingest._persist(obj, {**proj, "project_id": project, "display_name": project},  # pylint: disable=protected-access
+    ingest._persist(obj, {**proj, "project_id": project, "display_name": LANES.get(project, project)},  # pylint: disable=protected-access
                     parsed, parser_version.PARSER_VERSION)
 
 
@@ -82,17 +85,16 @@ def _run_fixture(fresh_db, monkeypatch, tmp_path):
         _store(monkeypatch, key, person)
     with db.viz_conn() as conn:
         conn.cursor().executemany(
-            "INSERT INTO project_aliases (pattern, project_id) VALUES (%s, %s)",
-            [(FOLDED.lower(), "shared"), ("-never-%", FOLDED.lower()), (OTHER, "shared"), (CASED, "shared")])
+            "INSERT INTO project_aliases (pattern, project_id, note) VALUES (%s, %s, %s)",
+            [(FOLDED.lower().replace("d-p", "d%p"), "shared", None), ("-never-%", FOLDED.lower(), None),
+             (OTHER, "shared", "seen by Third.Person"), (CASED, "shared", None), ("-rare-%", CASED, None)])
         conn.execute("INSERT INTO suppressed_models (pattern) VALUES ('never-%')")
         for user_id in (SUBJECT_ID, OTHER_ID):
             web_metrics.store(conn, user_id, [("signin", "total", "", "", 1.0)])
+            session.get_or_create_session_row(user_id, "fingerprint")
         conn.commit()
-    for user_id in (SUBJECT_ID, OTHER_ID):
-        session.get_or_create_session_row(user_id, "fingerprint")
     markers: dict[str, tuple[str, str | None]] = {
-        f"claude/sessions/{name}-hash/project.json": ("etag", f"C:/Users/{name.title()}.Example/lane")
-        for name in ("subject", "bystander")}
+        f"claude/sessions/{lane}/project.json": ("etag", path) for lane, path in LANES.items()}
     lane_markers.save_markers(markers, set(markers))
     ingest._rebuild_derived_state()  # pylint: disable=protected-access
 
@@ -158,9 +160,9 @@ def test_the_cache_command_empties_the_cache_and_nothing_else(tmp_path):
 def test_the_bucket_search_reads_every_transcript_and_sidecar(tmp_path):
     search, = re.findall(r"^(find \./mirror .*?)^```$", TEXT, re.M | re.S)
     keys = [key + xz for key in ("p/s/s.jsonl", "p/s/subagents/agent-a.meta.json", "sessions/h/s/wire.jsonl",
-                                 "sessions/h/s/subagents/a/meta.json") for xz in ("", ".xz")]
+                                 "sessions/h/s/subagents/a/meta.json") for xz in ("", ".xz")] + ["sessions/h/project.json"]
     for key in keys:
-        assert key_layout.classify(key) or key_layout.sidecar_stem(key)
+        assert key_layout.classify(key) or key_layout.sidecar_stem(key) or key_layout.project_marker(key)
         (tmp_path / "mirror" / key).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / "mirror" / key).write_bytes(lzma.compress(b"third.person") if key.endswith(".xz") else b"third.person")
     found = subprocess.run(["bash", "-c", search], cwd=tmp_path, check=False, capture_output=True, text=True)
@@ -169,10 +171,24 @@ def test_the_bucket_search_reads_every_transcript_and_sidecar(tmp_path):
 
 def test_lookups_return_the_subject_and_nobody_else(run):
     results = [result for block in LOOKUP for result in run(block, **{"project-slug": FOLDED})]
-    assert len(results) == 17, "a lookup or export was added or dropped: if that is meant, set the new number"
+    assert len(results) == 22, "a lookup or export was added or dropped: if that is meant, set the new number"
     for header, *rows in results:
         assert rows, header
         assert all(SUBJECT.search(row) for row in rows), (header, rows)
+    found = {header: len(rows) for header, *rows in results}
+    assert (found["project_id|display_name"], found["pattern|project_id|note"]) == (2, 5), "each OR arm finds rows the other misses"
+
+
+def test_an_alias_target_is_renamed_for_good(run):
+    move, clean = RENAME
+    for block in (move * 2, clean):  # a repeated rename is harmless
+        run(block)
+        ingest._rebuild_derived_state()  # pylint: disable=protected-access
+        with db.viz_conn() as conn:
+            ids = [project_id for project_id, in conn.execute("SELECT project_id FROM projects ORDER BY 1")]
+            aliases = dict(conn.execute("SELECT project_id, count(*) FROM project_aliases GROUP BY 1").fetchall())
+        assert ids == ["", OWN, OTHER_OWN, "bystander-hash", "neutral", "subject-hash"]
+        assert aliases == {"neutral": 3 + (block != clean), FOLDED.lower(): 1, CASED: 1}
 
 
 def test_exported_rows_carry_the_values_stored_in_other_tables(run):
@@ -180,8 +196,7 @@ def test_exported_rows_carry_the_values_stored_in_other_tables(run):
     record, call = next(csv.DictReader(records)), next(c for c in csv.DictReader(calls) if c["error_kind"])
     assert (record["file_key"], record["model"]) == (_key(FOLDED, "s2"), "copy-model-雪")
     assert float(record["cost_usd"]) > 0
-    assert (call["file_key"], call["tool_name"], call["error_kind"]) == (
-        _key(FOLDED, "s2"), "Read", "tool_error")
+    assert (call["file_key"], call["tool_name"], call["error_kind"]) == (_key(FOLDED, "s2"), "Read", "tool_error")
 
 
 def test_erasure_removes_the_subject_and_nobody_else(run):
@@ -200,8 +215,8 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
 
     assert [n for block in ERASE for n in _numbers(run(block))] == [0, 0]
     for prefix in prefixes:
-        # The one left is the other person's alias, for the operator to judge.
-        assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 5 + [1] + [0] * 4
+        # The two left are the other person's aliases, for the operator to judge.
+        assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 5 + [2] + [0] * 4
     with db.viz_conn() as conn:
         left = [sorted(conn.execute(db.sql_text(f"SELECT {column} FROM {table}")).fetchall()) for column, table in (
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
@@ -209,7 +224,7 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
             ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
             ("value", "dim_agent_model"), ("value", "dim_tool_name"))]
     assert left == [
-        [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("shared", "s3")],
-        [(OTHER,), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
+        [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("bystander-hash", "s5"), ("shared", "s3")],
+        [(OTHER,), ("-rare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
         [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)]]
