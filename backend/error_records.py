@@ -14,7 +14,7 @@ UNKNOWN = "unknown"
 
 
 class _Present:
-    """Matches a field that is there and not null."""
+    """Any non-null value."""
 
 
 PRESENT = _Present()
@@ -36,6 +36,7 @@ class KindRow(NamedTuple):
 
 
 KINDS = (
+    # rate_limit first: no later row may name a rate_limit_hits record.
     KindRow("rate_limit_transient", ASSISTANT, {"error": "rate_limit"}, TRANSIENT_RATE_LIMIT_MARKERS),
     KindRow("rate_limit", ASSISTANT, {"error": "rate_limit"}),
     KindRow("connection_lost", ASSISTANT, {"apiError": "connection_failed"}),
@@ -68,7 +69,7 @@ def _nested_answer(err: dict) -> dict:
 
 
 def _stored(value: object) -> str | None:
-    """JSON text unless a string, NUL-free, cut at ERROR_TEXT_MAX."""
+    """As JSON text unless a string, then cut."""
     if value is None:
         return None
     if not isinstance(value, str):
