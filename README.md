@@ -158,17 +158,20 @@ R2 (one or more buckets: claude, codex, kimi, …)
   ↓  hourly ingest  (APScheduler @ :15 UTC, or POST /admin/ingest)
 Postgres `claudit`
   • projects     (project_id PK)
-  • files        (file_key PK = <bucket>/<object-key>, ctx_ts TIMESTAMPTZ[],
+  • files        (file_id PK, file_key UNIQUE = <bucket>/<object-key>,
+                  ctx_ts TIMESTAMPTZ[],
                   ctx_line/ctx_input/ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[],
                   rate_limit_hits JSONB)
-  • records      (file_key, line_num PK, per-request tokens + cost
+  • records      (file_id, line_num PK, per-request tokens
                   + text_chars for visible-response size
                   + reply_latency_s for the user→assistant gap
                   + generation_s / output_tokens_per_s (stored only)
-                  + stop_reason / effort / thinking_tokens
-                  + long_context for the Codex meter
-                  + cli_version / turn_flags / turn_tool_results)
-  • tool_uses    (file_key, line_num, idx PK, ts, tool_name, model,
+                  + stop_reason_id / effort_id / thinking_tokens
+                  + cli_version_id / turn_flags / turn_tool_results)
+  • records_price (file_id, line_num PK, cost_usd per request
+                  + long_context and the meter factors it billed at
+                  + pricing_version_id / rate_fingerprint_id)
+  • tool_uses    (file_id, line_num, idx PK, ts, tool_name_id, model_id,
                   tool_use_id, is_canonical, is_error, result_chars,
                   read_targets, read_kind, is_reread)
   • ingest_runs  (audit log)
@@ -552,9 +555,9 @@ documented in [`PRIVACY.md`](PRIVACY.md).
 - `src/` — React JSX modules. Served at `/src/*` with mtime-based
   cache-bust.
 - `scripts/` — `plots/ccusage_plot_db.py`, our DB-backed usage-plotting
-  script (queries the claudit Postgres `records` table), and `ci/`, the
-  CI entry points that are too big to live inside a workflow's `run:`
-  block (`smoke.py`, `suite_bench.py`).
+  script (queries the claudit Postgres `records` and `records_price`
+  tables), and `ci/`, the CI entry points that are too big to live inside
+  a workflow's `run:` block (`smoke.py`, `suite_bench.py`).
 - `tests/` — pytest suite (parser fixtures, ingest, API).
 - `fixtures/` — small JSONL + zip samples for parser tests.
 - `examples/` — sample systemd service file.

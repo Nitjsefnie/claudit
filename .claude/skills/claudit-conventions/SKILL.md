@@ -50,7 +50,7 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
   272k), the record bills at the factors of the highest band its prompt
   exceeds (a band may give cache writes and reads their own factors, each
   defaulting to the band's input factor), a Claude-format row of a meter member
-  carries the flag too, and the flag persists on `records.long_context`
+  carries the flag too, and the flag persists on `records_price.long_context`
   beside its band's stored factors (SV-DATED-RATES).
 - **The rest is doctrine**; read the rule before touching its area: cost
   split (SV-COST-SPLIT), canonical dedup (SV-CANONICAL-FLAG), suppression

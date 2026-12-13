@@ -637,8 +637,8 @@ backend/          — FastAPI application
   ingest_rollups.py — compatibility re-exports of the derived rebuilds (their order
                     lives in ingest.py)
   ingest_reprice.py — the reprice pass: recomputes cost_usd,
-                    records.long_context and the stored meter factors in
-                    place, no R2 fetch (SV-REPRICE)
+                    long_context and the stored meter factors of
+                    records_price in place, no R2 fetch (SV-REPRICE)
   ingest_orphans.py — orphan sweeps: file rows whose R2 key is gone,
                     unreferenced projects
   ingest_scan.py  — the ingest's listing scan: transcripts paired with
@@ -741,8 +741,8 @@ src/              — served at /src/* (in-browser Babel)
   views/          — cache-view.jsx, context-growth-view-v2.jsx
 
 scripts/plots/    — DB-backed usage plot (ccusage_plot_db.py, _render.py,
-                    _timeline.py) over `records`; visual parity with
-                    upstream nhz-io/ccusage-plot
+                    _timeline.py) over `records` and `records_price`;
+                    visual parity with upstream nhz-io/ccusage-plot
 
 native/           — claudit_json, the backend's C JSON extension, built
                     by setuptools (pyproject.toml) from the hash-pinned
