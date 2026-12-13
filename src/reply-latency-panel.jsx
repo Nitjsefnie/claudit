@@ -68,6 +68,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
     }
     return s;
   }, [series, overrides]);
+  React.useEffect(() => { setTip(null); }, [sel]);
   function toggle(k) {
     setOverrides(prev => ({ ...prev, [k]: !sel.has(k) }));
   }

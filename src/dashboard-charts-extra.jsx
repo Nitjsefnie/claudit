@@ -435,10 +435,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
     return { buckets, perBucket, totalsByTool, promoted };
   }, [data]);
 
-  const promotedList = React.useMemo(
-    () => [...promoted].sort((a, b) => (totalsByTool.get(b) || 0) - (totalsByTool.get(a) || 0)),
-    [promoted, totalsByTool]
-  );
+  const promotedList = React.useMemo(() => [...promoted].sort((a, b) => (totalsByTool.get(b) || 0) - (totalsByTool.get(a) || 0)), [promoted, totalsByTool]);
   const otherTools = React.useMemo(
     () => [...totalsByTool.keys()]
       .filter(t => !promoted.has(t))
@@ -458,6 +455,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
     }
     return s;
   }, [promotedList, overrides]);
+  React.useEffect(() => { setTip(null); }, [sel]);
   function toggle(k) {
     setOverrides(prev => ({ ...prev, [k]: !sel.has(k) }));
   }

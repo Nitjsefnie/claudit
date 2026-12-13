@@ -1,6 +1,7 @@
 """The Context panels follow the selection on screen: the real App, Dashboard and panels run under the stub React of test_context_impact_panel."""
 from __future__ import annotations
 
+import json
 import shutil
 
 import pytest
@@ -9,12 +10,12 @@ from tests.test_context_impact_panel import ROOT, _run
 
 _FILES = (
     "dashboard-fetch.js human-format.js model-group.js dashboard-shape.js ctx-axis.js model-select.js per-turn-stats.js panel-layout.js panel-gating.js cost-by-context.js "
-    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx dashboard-view.jsx app.jsx")
+    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx rate-series.js reply-latency-panel.jsx tool-error-panel.jsx dashboard-view.jsx app.jsx")
 SRC = [str(ROOT / "src" / name) for name in _FILES.split()]
 # The page's own App with its pickers, summary and perf hooks stubbed; ANS holds each endpoint's answer (null = HTTP 500, a promise = still in flight).
 _APP = """
 const ON = new Set(['sessions', 'context_growth', 'context_comparison', 'live_updates']), ANS = {}, PICK = {}, SSE = [], hourly = model => [{ hour: '2026-01-0' + (1 + model.length) + 'T00:00:00Z', model, input_tokens: 5, cost_usd: 1 }];
-PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : {};
+PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : url.startsWith('/api/tool') || url.startsWith('/api/reply') ? ANS.panel : {};
 Object.assign(window, { BACKEND_URL: '/b', IS_GUEST: false, featureOn: k => ON.has(k), perf: new Proxy({}, { get: () => () => {} }), ingestChangeSummary: () => '', TopBar: () => null,
   RangePicker: p => (PICK.range = p.onChange, null), ProjectPicker: () => null, OverviewStatus: () => null, EventSource: class { addEventListener(_, f) { SSE.push(f); } removeEventListener() {} close() {} } });
 const boot = async () => { start(createElement(window.App)); await settle(); };
@@ -24,7 +25,8 @@ const view = () => ({ legend: all(TREE).filter(n => n.type === 'label').map(text
   note: ['no data loaded', 'no sessions in range'].filter(t => text(TREE).includes(t)) });
 const tooltip = () => ({ box: all(TREE).some(n => n.props.className === 'chart-tooltip'), crosshair: all(TREE).some(n => n.type === 'line' && n.props.strokeDasharray === '2,3'),
   column: all(TREE).some(n => n.props.fillOpacity === 0.12) });
-const hover = () => { all(TREE).find(n => n.props.onMouseMove).props.onMouseMove({ clientX: 600, clientY: 60 }); flush(); };
+const hover = () => { const move = all(TREE).find(n => n.props.onMouseMove).props.onMouseMove;
+  for (const y of [60, 100, 140, 180, 220, 260]) { move({ clientX: 600, clientY: y, currentTarget: DOM }); flush(); if (tooltip().box) return; } };
 const dash = model => ({ hourly: hourly(model), ...(SESSIONS ? { sessions: [{ session_id: 's-' + model, model, start_ts: 1, end_ts: 2, requests: 1 }] } : {}) });
 const hold = () => { let release; const promise = new Promise(r => { release = r; }); return { promise, release }; };
 """
@@ -104,3 +106,28 @@ def test_the_cost_panel_stays_hidden_for_a_range_that_cost_nothing():
       ANS.dash = { hourly: [{ hour: '2026-01-01T00:00:00Z', model: 'hm-1', input_tokens: 5, cost_usd: 0 }] }; await boot(); const free = instances('CostByContextPanel').length;
       ANS.dash = { hourly: hourly('hm-1') }; await refresh(); return [free, instances('CostByContextPanel').length];""")
     assert out == [1, 2], out
+
+
+_ROWS = [(day, name) for day in ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z") for name in ("m-1", "m-2")]
+_BOX0, _TICK_TOOL, _CHIP = "boxes()[0].props.onChange()", "boxes().at(-1).props.onChange()", "button('per-tool').props.onClick()"
+_SIBLINGS = {
+    "ToolUsagePanel": ({"bucket_s": 86400, "buckets": [{"ts": d, "tool": t, "n": n} for d, ts in (("2026-01-01T00:00:00Z", (3, 2, 1)), ("2026-01-02T00:00:00Z", (2, 2, 2))) for t, n in zip(("Read", "Edit", "Bash"), ts)]},
+                       [_BOX0, "button('none').props.onClick()"]),
+    "ReplyLatencyPanel": ({"bucket_s": 86400, "outliers": [], "bands": [{"ts": d, "model": m, "n": 9, "p10": 1, "p50": 4, "p90": 16} for d, m in _ROWS]}, [_BOX0]),
+    "ToolErrorRatePanel": ({"bucket_s": 86400, "buckets": [{"ts": d, "model": m, "tool": t, "n_total": 10, "n_error": 2} for d, m in _ROWS for t in ("Read", "Edit")]}, [_BOX0, _TICK_TOOL, _CHIP]),
+}
+
+
+@needs_node
+@pytest.mark.parametrize("panel", _SIBLINGS)
+def test_ticking_a_tool_or_model_drops_the_tooltip_with_its_marks_but_a_render_without_one_keeps_it(panel):
+    answer, actions = _SIBLINGS[panel]
+    out = _app(f"""ANS.panel = {json.dumps(answer)}; start(createElement(window.{panel}, {{ models: [], project: '', range: 'all', nonce: 0 }})); await settle();
+      const boxes = () => all(TREE).filter(n => n.type === 'input' && n.props.type === 'checkbox'), button = label => all(TREE).find(n => n.type === 'button' && text(n).startsWith(label));
+      const act = [{", ".join("() => " + a for a in actions)}], out = [];
+      hover(); const hovered = tooltip(); observers.forEach(resize => resize([{{ contentRect: {{ width: 900 }} }}])); flush(); const resized = tooltip();
+      for (const step of act) {{ hover(); const before = tooltip(); step(); flush(); out.push([before, tooltip()]); }} return [hovered, resized, out];""")
+    hovered, resized, out = out
+    gone = {"box": False, "crosshair": False, "column": False}
+    assert hovered["box"] and (hovered["crosshair"] or hovered["column"]) and resized == hovered, out
+    assert [after for _, after in out] == [gone] * len(actions) and all(before["box"] for before, _ in out), out
