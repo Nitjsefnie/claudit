@@ -205,11 +205,12 @@ SELECT file_key FROM files WHERE session_id = '<session-id>';
 
 ### Export the derived rows
 
-`records`, `tool_uses` and `api_errors` name their file by `file_id`, and
-their model, tool and error kind by an id into a `dim_*` table; the cost of a record
-is in `records_price`, beside the rate version and the long-context
-factors it came from, which are not exported. The commands join the rest
-back, so each exported row carries its `file_key` and readable values:
+`records`, `tool_uses` and `api_errors` name their file by `file_id`,
+and their model, tool and error kind by an id into a `dim_*` table; the
+cost of a record is in `records_price`, beside the rate version and the
+long-context factors it came from, which are not exported. The commands
+join the rest back, so each exported row carries its `file_key` and
+readable values:
 
 ```sql
 \copy (SELECT * FROM files WHERE file_key LIKE '<file-key-prefix>/%') TO 'files.csv' CSV HEADER
@@ -239,7 +240,8 @@ The page-performance rows are keyed by the person, not by a file:
 ```
 
 The rollups are not exported separately: the transcript rollups are pure
-recombinations of `records`/`records_price`/`tool_uses`/`api_errors`/`files`, and
+recombinations of
+`records`/`records_price`/`tool_uses`/`api_errors`/`files`, and
 `web_metrics_rollup` names no user. Run `psql` against the app DB
 (`CLAUDIT_DATABASE_URL_VIZ` in the service's environment).
 
@@ -350,13 +352,13 @@ run they use no other. If a foreign key refuses the `DELETE`, a rollup
 still holds an erased label: go back to step 2.
 
 The other `dim_*` tables keep their labels. `dim_error_kind` and
-`dim_api_error_kind` hold fixed words of the parser, and `dim_pricing_version` and `dim_rate_fingerprint` hold
-claudit's own version numbers and hashes. The models, providers, stop
-reasons, effort levels and client versions are what the API or the client
-wrote into the transcript, shared by everyone who uses the same ones. The
-exception is a model that somebody named after a person: delete its row
-from `dim_model` by hand, which the foreign keys allow once no row uses
-it.
+`dim_api_error_kind` hold fixed words of the parser, and
+`dim_pricing_version` and `dim_rate_fingerprint` hold claudit's own
+version numbers and hashes. The models, providers, stop reasons, effort
+levels and client versions are what the API or the client wrote into the
+transcript, shared by everyone who uses the same ones. The exception is
+a model that somebody named after a person: delete its row from
+`dim_model` by hand, which the foreign keys allow once no row uses it.
 
 **Cached transcript versions.** Skip this only if the service has never
 set `CLAUDIT_R2_BLOB_CACHE`: a directory it used before still holds its
@@ -444,10 +446,10 @@ SELECT
 
 The numbers prove something only after a complete run (step 2). After
 one that stopped early they can all be 0 while a rollup still names the
-person, because the rollups are rebuilt last. `records`, `records_price`,
-`tool_uses` and `api_errors` cannot outlive `files` (the FKs cascade). If only the
-`sessions` number or a label number is above 0, run the `DELETE`s of
-step 3 again.
+person, because the rollups are rebuilt last. `records`,
+`records_price`, `tool_uses` and `api_errors` cannot outlive `files`
+(the FKs cascade). If only the `sessions` number or a label number is
+above 0, run the `DELETE`s of step 3 again.
 
 The `projects` and `lane_markers` numbers also count somebody else's
 project that is named after the person, and the `projects` number also
@@ -509,23 +511,24 @@ people wrote: their name or address in message text (which is in the
 bucket objects, not in the databases), in `tool_uses.error_text` (the
 leading 200 characters of a failed tool result), in
 `api_errors.error_text`, `error`, `api_error`, `api_error_status` or
-`api_error_type` (the message and the fields of an API error claudit does
-not recognise), in `tool_uses.read_targets` / `write_targets` (the file
-paths a call named), in `tool_uses.dispatch_name` (the name a dispatch gave its agent), in
-`files.teammate_name` (a named teammate's marking), in `files.start_cwd`
-and `files.instruction_paths` (the directory a transcript started in and
-the instruction files it loaded), in `files.agent_type` and the labels of
-`dim_agent_type`, `dim_agent_model` and `dim_tool_name` (an agent, a model
-or a tool named after them), in `context_impact_rollup.path_key` (the
-files a project read or loaded on a day), in `projects.project_id` /
-`display_name` and `lane_markers.path` (the slug and the path of a
-project directory named after them), in `files.file_key` (that slug, in
-the Claude layout; search it with the object-key query of the export
-section), or in `project_aliases.pattern` / `project_id` / `note` (an
-alias that folds such a project or folds others onto it, and the
-operator's remark on an alias). None of it is keyed by a user id, and the
-per-person steps above, which erase the person's own projects and
-account, leave it in place. Find it by content:
+`api_error_type` (the message and the fields of an API error claudit
+does not recognise), in `tool_uses.read_targets` / `write_targets` (the
+file paths a call named), in `tool_uses.dispatch_name` (the name a
+dispatch gave its agent), in `files.teammate_name` (a named teammate's
+marking), in `files.start_cwd` and `files.instruction_paths` (the
+directory a transcript started in and the instruction files it loaded),
+in `files.agent_type` and the labels of `dim_agent_type`,
+`dim_agent_model` and `dim_tool_name` (an agent, a model or a tool named
+after them), in `context_impact_rollup.path_key` (the files a project
+read or loaded on a day), in `projects.project_id` / `display_name` and
+`lane_markers.path` (the slug and the path of a project directory named
+after them), in `files.file_key` (that slug, in the Claude layout;
+search it with the object-key query of the export section), or in
+`project_aliases.pattern` / `project_id` / `note` (an alias that folds
+such a project or folds others onto it, and the operator's remark on an
+alias). None of it is keyed by a user id, and the per-person steps
+above, which erase the person's own projects and account, leave it in
+place. Find it by content:
 
 ```sql
 -- Mentions in the database fragments. The needle is whatever
@@ -708,9 +711,9 @@ them.
 ## What legitimately survives
 
 - **Transcript aggregates never outlive their sources.** Every rollup of
-  `records`/`records_price`/`files`/`tool_uses`/`api_errors` is DELETE+INSERT-rebuilt
-  from them on each ingest, so once the source rows are gone the next
-  rebuild cannot contain the person.
+  `records`/`records_price`/`files`/`tool_uses`/`api_errors` is
+  DELETE+INSERT-rebuilt from them on each ingest, so once the source rows
+  are gone the next rebuild cannot contain the person.
 - **Page-performance aggregates survive.** `web_metrics_rollup` is kept
   indefinitely. An ingest recomputes a stored time bucket only if the
   bucket starts at or after the oldest beacon still stored, and none if
