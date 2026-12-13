@@ -678,11 +678,12 @@ still holds the name can bring it back:
   name stays in the keys and in `files.file_key` until those objects are
   deleted (steps 1–3). An alias that folds the project drops only its
   `projects` row.
-- **An alias.** The row is your own configuration. If only its note holds
-  the name, clear the note; if only its pattern does, delete the row. If
-  its target holds it, rename the target as below: after a mere delete or
-  change of the row, the Claude-layout files it folded stay under the old
-  id until they are parsed again.
+- **An alias.** The row is your own configuration. If its note holds the
+  name, clear the note whatever else the row holds: a renamed alias keeps
+  its note. If its target holds the name, rename the target as below: after
+  a mere delete or change of the row, the Claude-layout files it folded
+  stay under the old id until they are parsed again. If its pattern holds
+  the name but its target does not, delete the row.
 
 To rename an alias target, choose an id that names nobody and that no
 project uses, because the fold would merge the two projects and deleting
