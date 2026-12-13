@@ -1018,6 +1018,9 @@
       "tests/test_teammate_agent_type.py": [
         0.01
       ],
+      "tests/test_time_bounds.py": [
+        19.5
+      ],
       "tests/test_time_series_geometry.py": [
         0.13
       ],
@@ -1237,7 +1240,8 @@
         0.0
       ],
       "tests/test_api_errors_panel.py": [
-        13.16
+        13.16,
+        9.66
       ],
       "tests/test_api_export_argv.py": [
         0.02,
@@ -1321,7 +1325,8 @@
       "tests/test_cdn_route_js.py": [
         2.83,
         4.85,
-        6.55
+        6.55,
+        9.96
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.03
@@ -2226,6 +2231,9 @@
       "tests/test_teammate_agent_type.py": [
         0.01
       ],
+      "tests/test_time_bounds.py": [
+        18.75
+      ],
       "tests/test_time_series_geometry.py": [
         0.34
       ],
@@ -2444,7 +2452,8 @@
         0.0
       ],
       "tests/test_api_errors_panel.py": [
-        8.74
+        8.74,
+        11.46
       ],
       "tests/test_api_export_argv.py": [
         0.03
@@ -2622,7 +2631,8 @@
         0.01
       ],
       "tests/test_context_panels_selection.py": [
-        9.4
+        9.4,
+        12.82
       ],
       "tests/test_cost_buckets.py": [
         2.6,
@@ -3371,6 +3381,9 @@
       "tests/test_teammate_agent_type.py": [
         0.01
       ],
+      "tests/test_time_bounds.py": [
+        16.58
+      ],
       "tests/test_time_series_geometry.py": [
         0.07
       ],
@@ -3579,7 +3592,8 @@
         0.0
       ],
       "tests/test_api_errors_panel.py": [
-        9.53
+        9.53,
+        13.4
       ],
       "tests/test_api_export_argv.py": [
         0.03
@@ -3658,7 +3672,8 @@
       ],
       "tests/test_cdn_route_js.py": [
         2.29,
-        3.62
+        3.62,
+        6.43
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.09
@@ -4500,6 +4515,9 @@
       "tests/test_teammate_agent_type.py": [
         0.01
       ],
+      "tests/test_time_bounds.py": [
+        16.28
+      ],
       "tests/test_time_series_geometry.py": [
         0.08
       ],
@@ -4714,13 +4732,16 @@
         8.1
       ],
       "tests/test_api_errors.py": [
-        2.42
+        2.42,
+        4.52
       ],
       "tests/test_api_errors_ingest.py": [
-        2.41
+        2.41,
+        4.16
       ],
       "tests/test_api_errors_panel.py": [
-        7.37
+        7.37,
+        13.38
       ],
       "tests/test_api_export_argv.py": [
         0.02,
@@ -4807,7 +4828,8 @@
       ],
       "tests/test_cdn_route_js.py": [
         3.69,
-        2.15
+        2.15,
+        6.62
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.06
@@ -5384,7 +5406,8 @@
       ],
       "tests/test_picker_layout_rules_js.py": [
         3.11,
-        4.86
+        4.86,
+        6.13
       ],
       "tests/test_picker_space_js.py": [
         0.05
@@ -5455,7 +5478,8 @@
         0.19
       ],
       "tests/test_privacy_sql.py": [
-        2.03
+        2.03,
+        3.81
       ],
       "tests/test_project_aliases.py": [
         7.21,
@@ -5753,6 +5777,9 @@
         3.36,
         10.45
       ],
+      "tests/test_time_bounds.py": [
+        17.26
+      ],
       "tests/test_time_series_geometry.py": [
         0.09
       ],
@@ -5979,7 +6006,8 @@
         0.0
       ],
       "tests/test_api_errors_panel.py": [
-        11.4
+        11.4,
+        17.39
       ],
       "tests/test_api_export_argv.py": [
         0.05
@@ -6597,7 +6625,8 @@
       ],
       "tests/test_picker_layout_rules_js.py": [
         7.47,
-        4.93
+        4.93,
+        9.35
       ],
       "tests/test_picker_space_js.py": [
         0.08
@@ -6961,6 +6990,9 @@
       "tests/test_teammate_agent_type.py": [
         0.01
       ],
+      "tests/test_time_bounds.py": [
+        21.4
+      ],
       "tests/test_time_series_geometry.py": [
         0.21
       ],
@@ -7165,7 +7197,8 @@
         0.0
       ],
       "tests/test_api_errors_panel.py": [
-        17.09
+        17.09,
+        9.34
       ],
       "tests/test_api_export_argv.py": [
         0.04
@@ -8117,6 +8150,9 @@
       ],
       "tests/test_teammate_agent_type.py": [
         0.02
+      ],
+      "tests/test_time_bounds.py": [
+        16.82
       ],
       "tests/test_time_series_geometry.py": [
         0.2
