@@ -1,16 +1,16 @@
 // The static server the rendered dashboard guards share.
 //
 // Shared so the layout and interaction guards serve the same REAL page:
-// the same public/index.html, the same src/*.jsx, the same in-browser Babel — against the same frozen
-// fixture dataset. Both guards read one copy of the /api path table, so
-// an endpoint the frontend starts fetching cannot be added to one guard
+// the same public/index.html, src/*.jsx and in-browser Babel, against the
+// same frozen fixture dataset. Both read one /api path table, so an
+// endpoint the frontend starts fetching cannot be added to one guard
 // and forgotten in the other.
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { dirname, extname, join, sep } from 'node:path';
-import { tmpdir } from 'node:os';
+import { constants, tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -68,6 +68,8 @@ for path in source.rglob('*'):
         target.write_bytes(minify_js(path.read_bytes().decode('utf-8')).encode('utf-8'))
 `;
 
+const SIGNALS = ['SIGTERM', 'SIGINT', 'SIGHUP', 'SIGQUIT'];
+
 export async function serve() {
   const transformed = mkdtempSync(join(tmpdir(), 'claudit-panel-src-'));
   let child;
@@ -75,21 +77,23 @@ export async function serve() {
     child?.kill('SIGKILL');
     rmSync(transformed, {recursive: true, force: true, maxRetries: 3, retryDelay: 10});
   };
-  const terminate = () => {
+  const terminate = signal => {
+    const exit = () => process.exit(128 + constants.signals[signal]);
     if (child) {
-      child.once('close', () => process.exit(143));
+      child.once('close', exit);
       child.kill('SIGKILL');
-    } else process.exit(143);
+    } else exit();
   };
   const release = () => {
     cleanup();
     process.off('exit', cleanup);
-    process.off('SIGTERM', terminate);
+    for (const signal of SIGNALS) process.off(signal, terminate);
   };
-  // Own the directory before startup can yield; exit handlers are synchronous.
+  // Own the directory before startup can yield.
   // The child creates descendants only, so it cannot recreate a deleted root.
   process.once('exit', cleanup);
-  process.once('SIGTERM', terminate);
+  // `on`, not `once`: a repeated signal would otherwise kill node before the removal.
+  for (const signal of SIGNALS) process.on(signal, terminate);
   try {
     if (transformed.startsWith(REPO + sep)) {
       throw new Error('Sweep temporary sources must be outside the repository');
