@@ -591,7 +591,7 @@ def test_the_two_style_channel_lists_agree():
 
 
 def test_the_seeded_runs_run_one_width_and_uncapped():
-    """re-driving the full sweep for each of the three seeds costs half the
+    """re-driving the full sweep for each seed costs half the
     leg's wall, so the runner drives the seeds concurrently at one width
     each, uncapped."""
     runner = (ROOT / "scripts" / "ci" / "panel_interactions_seeds.mjs") \
@@ -608,7 +608,7 @@ def test_the_seeded_violations_are_wired_end_to_end():
     exists to prove; the workflow runs it beside the sweep. A seed
     without the runner leg is a self-check nobody runs."""
     seeds = _node("console.log(JSON.stringify(mod.SEEDS));")
-    assert seeds == ["no-targets", "other-region", "cold-region"], seeds
+    assert seeds == ["no-targets", "other-region", "cold-region", "late-answer"], seeds
     runner = (ROOT / "scripts" / "ci" / "panel_interactions_seeds.mjs") \
         .read_text(encoding="utf-8")
     for seed in seeds:
