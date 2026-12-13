@@ -61,7 +61,7 @@
     "deepseek-v4-1-flash via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
     "deepseek-v4-1-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash via Parasail: rule-resolved (service tier): took the standard endpoint 'parasail/fp8' over service tiers 'parasail/fast'",
-    "deepseek-v4-1-flash via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/turbo'",
+    "deepseek-v4-1-flash via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
     "deepseek-v4-1-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "deepseek-v4-1-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
     "deepseek-v4-1-flash-1017 via BaseTen: rule-resolved (service tier): took the standard endpoint 'baseten' over service tiers 'baseten/fast'",
@@ -305,12 +305,14 @@
     "tag 'primalabs/fast' names neither a known region nor a quantization: kimi-k3-1-pro via PrimaLabs",
     "tag 'primeintellect/fast' names neither a known region nor a quantization: inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'primeintellect/flex' names neither a known region nor a quantization: inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
-    "tag 'relace/prime' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Relace",
-    "tag 'relace/turbo' names neither a known region nor a quantization: deepseek-v4-1-flash via Relace",
+    "tag 'relace/prime' names neither a known region nor a quantization: deepseek-v4-1-flash via Relace, deepseek-v4-1-flash-1017 via Relace",
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for glm-5-3 via Inceptron; the host was sampled",
+    "the listing lags the listed-pricing log for glm-5-3-flash via Inceptron; the host was sampled",
+    "the listing lags the listed-pricing log for gpt-oss-120b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -476,10 +478,12 @@
     "glm-5-3": {
       "BaseTen": "2 endpoints at one current price",
       "Fireworks": "2 endpoints at one current price",
+      "Inceptron": "listing lags log",
       "InferenceNet": "2 endpoints at one current price"
     },
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
+      "Inceptron": "listing lags log",
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -652,7 +656,8 @@
       "OpenAI": "log series count mismatch"
     },
     "gpt-oss-120b": {
-      "BaseTen": "2 endpoints at one current price"
+      "BaseTen": "2 endpoints at one current price",
+      "PrimeIntellect": "listing lags log"
     },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
