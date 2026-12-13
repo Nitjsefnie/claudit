@@ -89,8 +89,8 @@ def _run_fixture(fresh_db, monkeypatch, tmp_path):
     with db.viz_conn() as conn:
         conn.cursor().executemany(
             "INSERT INTO project_aliases (pattern, project_id, note) VALUES (%s, %s, %s)",
-            [(FOLDED.lower().replace("d-p", "d%p"), "shared", None), ("-never-%", FOLDED.lower(), None),
-             (OTHER, "shared", "seen by Subject.Example, Third.Person"), (CASED, "shared", None), ("-rare-%", CASED, None)])
+            [(FOLDED.lower().replace("d-p", "d%p"), "shared", None), ("-never-%", FOLDED.lower(), None), (CASED, "shared", None),
+             (OTHER, "shared", "seen by Subject.Example, Third.Person"), ("-rare-%", CASED, None), ("-spare-%", "spare", "seen by Fourth.Person")])
         conn.execute("INSERT INTO suppressed_models (pattern) VALUES ('never-%')")
         for user_id in (SUBJECT_ID, OTHER_ID):
             web_metrics.store(conn, user_id, [("signin", "total", "", "", 1.0)])
@@ -192,7 +192,7 @@ def test_an_alias_target_is_renamed_for_good(run):
             ids = sorted(project_id for project_id, in conn.execute("SELECT project_id FROM projects"))
             aliases = dict(conn.execute("SELECT project_id, count(*) FROM project_aliases GROUP BY 1").fetchall())
         assert ids == ["", OWN, OTHER_OWN, "bystander-hash", "neutral", "subject-hash"]
-        assert aliases == {"neutral": 3 + (block != clean), FOLDED.lower(): 1, CASED: 1}
+        assert aliases == {"neutral": 3 + (block != clean), FOLDED.lower(): 1, CASED: 1, "spare": 1}
 
 
 def test_exported_rows_carry_the_values_stored_in_other_tables(run):
@@ -231,7 +231,7 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
             ("value", "dim_agent_model"), ("value", "dim_tool_name"), (f"concat({', '.join(ERROR_FIELDS)})", "api_errors"))]
     assert left == [
         [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("bystander-hash", "s5"), ("shared", "s3")],
-        [(OTHER,), ("-rare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
+        [(OTHER,), ("-rare-%",), ("-spare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
         [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)],
         [("fourth.person",)] * 3 * len(ERROR_FIELDS)]
