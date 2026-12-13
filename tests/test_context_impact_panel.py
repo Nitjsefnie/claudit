@@ -67,8 +67,7 @@ def _run(payload: object, steps: str, project: str = "", loaded: list[str] = LOA
 
 
 def _payload(n: int, n_files: int, **over: object) -> dict:
-    rows = [{"project": "p-id", "project_name": "atlas", "path": f"src/{'deep/' * 30}f{i}.py", "read_calls": 1200 + i, "read_chars": 3500.4, "instruction_requests": 7,
-             "read_token_requests": (n - i) * 30.0, "instruction_token_requests": (n - i) * 10.0, "total_token_requests": (n - i) * 40.0} for i in range(n)]
+    rows = [{"project": "p-id", "project_name": "atlas", "path": f"src/{'deep/' * 30}f{i}.py", "read_calls": 1200 + i, "read_chars": 3500.4, "instruction_requests": 7, "read_token_requests": (n - i) * 30.0, "instruction_token_requests": (n - i) * 10.0, "total_token_requests": (n - i) * 40.0} for i in range(n)]
     return {"rows": rows, "n_files": n_files, "input_tokens": 10_000, "read_token_requests": 2100.0, "instruction_token_requests": 1230.0, **over}
 
 
@@ -96,8 +95,7 @@ def test_a_bar_is_its_two_parts_end_to_end_and_its_tooltip_is_the_row():
         assert (x2, w1) == pytest.approx((x1 + w1, width)), out
     assert out["labels"][0].startswith("…") and out["labels"][0].endswith("deep/f0.py") and out["values"][0] == "120 1.20%", out
     assert out["tip"]["accent"] != out["second"] and [part[2] for part in out["parts"][0]] == [out["tip"]["accent"], out["second"]] and out["tip"]["title"] == "atlas: " + payload["rows"][0]["path"]
-    assert {key: value for key, value, *_ in out["tip"]["lines"]} == {
-        "project": "atlas", "read calls": "1,200", "characters read": "3,500", "read token-requests": "90", "requests that loaded it": "7", "instruction token-requests": "30", "total token-requests": "120 1.20%"}, out
+    assert {key: value for key, value, *_ in out["tip"]["lines"]} == {"project": "atlas", "read calls": "1,200", "characters read": "3,500", "read token-requests": "90", "requests that loaded it": "7", "instruction token-requests": "30", "total token-requests": "120 1.20%"}, out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
