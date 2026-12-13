@@ -32,11 +32,11 @@ provider), listed by `rate_boundaries` — and by `COALESCE(long_context,
 FALSE)` (the Codex meter multiplies the whole input side by 2 and output
 by 1.5; a fold ignoring it drifts from `SUM(cost_usd)`) and by the
 stored long-context factors. Reprice batches commit independently, so
-records can carry different factors during an interrupted reprice;
-`records.long_context_input_mult` and `records.long_context_output_mult`
+records can carry different factors during an interrupted reprice; in
+`records_price`, `long_context_input_mult` and `long_context_output_mult`
 preserve the input/output pair that priced each record, and
-`records.long_context_create_5m_mult`, `records.long_context_create_1h_mult`
-and `records.long_context_read_mult` the cache factors its band carried. A
+`long_context_create_5m_mult`, `long_context_create_1h_mult` and
+`long_context_read_mult` the cache factors its band carried. A
 NULL pair on a metered row is a legacy row priced at the global defaults;
 a NULL cache factor is the row's stored input factor. Totals always come from stored `cost_usd`; never recompute them at read time. The
 bare first-party id of a tracked vendor row resolves through that row
@@ -268,7 +268,7 @@ web-search note text as a price. `web_search` is the priced USD-per-search
 field and resolves from the record's own `ts`, through the same history
 and epoch machinery as token rates. `pricing.compute_cost` adds
 `web_search_requests * web_search` to token cost. The legacy
-`records.request_fee_usd` column remains additive and nullable, but ingest
+`records_price.request_fee_usd` column remains additive and nullable, but ingest
 does not write it and repricing sets it to NULL. `rate_fingerprint`
 covers the per-search rate. The `/api/cache` fold groups by its epochs and
 adds a separate `web_search` bucket, so the token TTL split stays intact
@@ -824,12 +824,12 @@ repricing can move rollups outside the dirty files. No endpoint, panel
 or rollup reads `pricing_version`. The recomputed state is `cost_usd`
 (token cost plus `web_search_requests * web_search`, SV-RATE-DATA), the
 legacy `request_fee_usd` column set to NULL, the stored long-context
-factors, and the long-context flag (`records.long_context` — membership-keyed: a member
-row re-derives whatever its stored flag, so a refresh fold move
-converting the pre-fold NULL rows lands exactly what a reparse stores;
-a non-member row keeps its stored flag — except a stored TRUE, which
-only the Codex path's threshold test can have written, re-derived so a
-lapsed member's TRUE unbills). The search count is reused
+factors, and the long-context flag (`records_price.long_context` —
+membership-keyed: a member row re-derives whatever its stored flag, so a
+refresh fold move converting the pre-fold NULL rows lands exactly what a
+reparse stores; a non-member row keeps its stored flag — except a stored
+TRUE, which only the Codex path's threshold test can have written,
+re-derived so a lapsed member's TRUE unbills). The search count is reused
 from the stored record column. The completion marker follows
 SV-SCHEMA-AUTOAPPLY.
 
