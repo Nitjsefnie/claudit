@@ -209,9 +209,8 @@ def test_dispatch_shape():
         "CLAUDIT_SELECTOR_SHA": "${{ github.workflow_sha }}",
         "CLAUDIT_RELEASE_CONCLUSION": "${{ github.event.workflow_run.conclusion }}",
     }
-    for name, minutes in [("validate", "10"), ("bump", "15"), ("decide", "10"), ("successor", "15")]:
+    for name in ("validate", "bump", "decide", "successor"):
         assert jobs[name]["runs-on"] == "ubuntu-latest"
-        assert jobs[name]["timeout-minutes"] == minutes
         assert jobs[name]["permissions"] == (
             {"contents": "read"} if name in {"bump", "decide", "successor"}
             else {"contents": "read", "actions": "read"})

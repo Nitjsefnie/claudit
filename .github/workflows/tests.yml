@@ -34,7 +34,7 @@ jobs:
     needs: plan
     strategy: {fail-fast: false, matrix: {shard: "${{ fromJSON(needs.plan.outputs.canary).shard }}"}}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
     env: {PGHOST: localhost, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -79,7 +79,7 @@ jobs:
   baselines:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -116,7 +116,7 @@ jobs:
   reparse-gate:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -140,7 +140,7 @@ jobs:
     needs: [test, pytest-thresholds]
     if: ${{ !cancelled() && (needs.test.result == 'success' || needs.pytest-thresholds.result == 'success') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -173,7 +173,7 @@ jobs:
     if: inputs.thresholds_only == 'true'
     name: pytest thresholds subset (canary, pinned 3.15.2)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     env: {PGHOST: localhost, PGPORT: "5432", PGUSER: postgres, PGPASSWORD: postgres}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -203,7 +203,7 @@ jobs:
     needs: [test, reparse-gate, suite-bench]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.test.result == 'success' && needs.reparse-gate.result == 'success' && needs.suite-bench.result == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {fetch-depth: 0, persist-credentials: false}
@@ -324,7 +324,7 @@ jobs:
     if: inputs.thresholds_only != 'true'
     name: claudit_json (portable build, sanitizer fuzz)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: {persist-credentials: false}

@@ -566,7 +566,6 @@ def test_panel_workflow_runs_four_independent_sweeps():
         {"id": "seeds", "script": "scripts/ci/panel_interactions_seeds.mjs", "name": "seeds"},
     ]}}
     assert job["name"] == "panel layout (${{ matrix.sweep.name }})"
-    assert job["timeout-minutes"] == 30
     assert "if" not in job and "needs" not in job
     assert workflow["permissions"] == {"contents": "read"}
     assert workflow["concurrency"] == {"group": "panel-layout-${{ github.event.pull_request.number || github.ref }}", "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}

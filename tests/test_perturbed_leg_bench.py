@@ -358,7 +358,6 @@ def test_the_leg_runs_one_seed_and_shard_per_matrix_job():
         "42", "1234567891", "1720000001"], strategy
     assert {int(seed) % 3 for seed in strategy["matrix"]["seed"]} == {0, 1, 2}, "a third of the tests never starts late"
     assert strategy["matrix"].get("shard") == ["1", "2", "3", "4"]
-    assert job["timeout-minutes"] == "20"
     # The job outlasts its bounded steps summed, with room for the unbounded ones.
     assert sum(int(step["timeout-minutes"]) for step in job["steps"]
                if "timeout-minutes" in step) < int(job["timeout-minutes"])

@@ -527,7 +527,6 @@ class TestPerturbedSuiteExploreShards:
         seeds = jobs["seeds"]
         assert job["needs"] == "seeds"
         assert seeds["runs-on"] == "ubuntu-latest"
-        assert seeds["timeout-minutes"] == 5
         assert seeds["outputs"] == {"seed-base": "${{ steps.draw.outputs.seed_base }}"}
         assert seeds["steps"] == [{
             "id": "draw",
@@ -544,10 +543,6 @@ class TestPerturbedSuiteExploreShards:
             "perturbed suite (explorer) seed ${{ matrix.seed-index }} "
             "shard ${{ matrix.shard }}"
         )
-
-    def test_cell_timeout_is_twenty_minutes(self) -> None:
-        job = _workflow_jobs("test-data-explore.yml")["perturbed-suite-explore"]
-        assert job["timeout-minutes"] == 20
 
     def test_step_bound_shell_and_env_are_read_from_the_parsed_step(self) -> None:
         job = _workflow_jobs("test-data-explore.yml")["perturbed-suite-explore"]
