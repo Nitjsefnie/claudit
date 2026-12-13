@@ -264,16 +264,19 @@ A Claude Code transcript, main or subagent, has two error shapes: an
 `assistant` record with `isApiErrorMessage` true and a `system` record with
 `subtype` `api_error`. `parse_file()['api_errors']` has a row for each (None
 for the lane formats), built by `backend/error_records.error_row`. The one
-table `error_records.KINDS` names the kind: the first matching row wins, a
-row matches on the shape and field values, and text only where the older
-clients wrote no field that tells (the three text rows, bound to an absent
-`apiError`). An error no row matches is `unknown` and keeps its `error`,
-`apiError`, status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind
-stores none of them. A kind named later is one row plus a `PARSER_VERSION`
-bump, and the reparse re-kinds the stored errors. The account-cap test of
-`rate_limit_hits` is `error_records.is_account_cap`, which the two
-rate-limit rows share, so a hit and its kind cannot disagree. There is no
-browser mirror: `src/parser.js` does not read API errors.
+table `error_records.KINDS` names the kind: the first matching row wins, and a
+row matches on the shape and field values. Four rows read the text too. Three
+name what older clients wrote no field for (`connection_lost`,
+`prompt_too_long`, `safeguard`) and are bound to an absent `apiError`. The
+fourth is `rate_limit_transient`: a transient 429 and an account cap agree in
+every field. It shares `TRANSIENT_RATE_LIMIT_MARKERS` with
+`error_records.is_account_cap`, the account-cap test of `rate_limit_hits`, and
+the two rate-limit rows stay first in the table, so a kind cannot disagree with
+a hit. An error no row matches is `unknown` and keeps its `error`, `apiError`,
+status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind stores none of
+them. A kind named later is one row plus a `PARSER_VERSION` bump, and the
+reparse re-kinds the stored errors. There is no browser mirror: `src/parser.js`
+does not read API errors.
 
 ## The parser and pricing versions are code, never the environment (SV-PARSER-VERSION)
 
