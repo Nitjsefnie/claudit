@@ -31,10 +31,7 @@ def _node(body: str):
     """
     # STDIN avoids Windows' command-line limit for embedded JSON.
     # UTF-8/strict decoding preserves node's ellipsis on cp1252 Windows hosts.
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=60,
-        check=False, encoding="utf-8", errors="strict",
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False, encoding="utf-8", errors="strict")
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -78,10 +75,7 @@ def _ctx_node(body: str):
       require({str(CTX_JS)!r});
       {body}
     """
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=60,
-        check=False, encoding="utf-8", errors="strict",
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False, encoding="utf-8", errors="strict")
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -91,26 +85,18 @@ def _ctx_node(body: str):
 # turn nor the last one -- so "take the last", "take the first" and
 # "take the longest session" all give a different wrong answer than
 # "take the largest ctx" does.
-BUNDLE = json.dumps([
-    {"seq": [{"t": 0, "ctx": 12_000}, {"t": 1, "ctx": 48_500},
-             {"t": 2, "ctx": 31_000}]},
-    {"seq": [{"t": 0, "ctx": 9_000}, {"t": 1, "ctx": 210_000}]},
-])
+BUNDLE = json.dumps([{"seq": [{"t": 0, "ctx": 12_000}, {"t": 1, "ctx": 48_500}, {"t": 2, "ctx": 31_000}]}, {"seq": [{"t": 0, "ctx": 9_000}, {"t": 1, "ctx": 210_000}]}])
 
 # A second model whose peak is higher than BUNDLE's, so a comparison
 # that folds it must move and one that does not must not.
-TALLER = json.dumps([
-    {"seq": [{"t": 0, "ctx": 500_000}, {"t": 1, "ctx": 4_000}]},
-])
+TALLER = json.dumps([{"seq": [{"t": 0, "ctx": 500_000}, {"t": 1, "ctx": 4_000}]}])
 
 
 def _y_axis_expression(path: Path) -> str:
     """Extract the window.ctxAxis RHS for node evaluation, or fail.
     Anchoring on the shared call detects panels reverting to private scales."""
     src = _strip_js_comments(path.read_text(encoding="utf-8"))
-    match = re.search(
-        r"const yMax(?:Abs)? = (window\.ctxAxis\.ctxAxis(?:Top|TopFor)\([^;]*\));",
-        src)
+    match = re.search(r"const yMax(?:Abs)? = (window\.ctxAxis\.ctxAxis(?:Top|TopFor)\([^;]*\));", src)
     assert match, (
         f"{path.name} no longer derives its context y axis from "
         "window.ctxAxis.ctxAxisTop/ctxAxisTopFor; the shared rule was "
@@ -123,9 +109,7 @@ def _series_expression(path: Path) -> str:
     Its sessions field feeds the axis. Test-built series would hide a missing
     sessions field and silently compare MIN_TOP against real data."""
     src = _strip_js_comments(path.read_text(encoding="utf-8"))
-    match = re.search(
-        r"const series = React\.useMemo\(\(\) => (.*?), \[models, byModel\]\);",
-        src, re.S)
+    match = re.search(r"const series = React\.useMemo\(\(\) => (.*?), \[models, byModel\]\);", src, re.S)
     assert match, (
         f"{path.name} no longer builds `series` the way this test extracts "
         "it; the axis is checked against something the panel does not use")
@@ -141,8 +125,7 @@ def _cap_readers(root: Path) -> list[str]:
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix not in {".js", ".jsx", ".mjs", ".html"}:
             continue
-        for n, line in enumerate(_strip_js_comments(
-                path.read_text(encoding="utf-8")).splitlines(), 1):
+        for n, line in enumerate(_strip_js_comments(path.read_text(encoding="utf-8")).splitlines(), 1):
             if any(name in line for name in CAP_NAMES):
                 found.append(f"{path.relative_to(root)}:{n}")
     return found
@@ -214,10 +197,7 @@ class TestNodeDrivenPanelAndCtxAxis:
         assert got["w"] <= 239
         assert got["text"].endswith("…") or got["count"].endswith("…")
         # The rule still follows the SHORTENED text, not the original one.
-        assert got["w"] == pytest.approx(
-            9 + len(got["text"]) * ADV + 8 + 16 + 6 + len(got["count"]) * ADV,
-            abs=0.01,
-        )
+        assert got["w"] == pytest.approx(9 + len(got["text"]) * ADV + 8 + 16 + 6 + len(got["count"]) * ADV, abs=0.01)
 
     def test_a_shortened_cluster_keeps_its_identity_and_loses_only_the_text(self):
         # The panel keys its React children and looks the model's colour up
@@ -240,8 +220,7 @@ class TestNodeDrivenPanelAndCtxAxis:
             texts: [a.text, b.text]}}));
         """)
         assert got["labels"][0] != got["labels"][1]
-        assert got["texts"][0] == got["texts"][1], (
-            "both shorten alike; only the identity keeps them apart")
+        assert got["texts"][0] == got["texts"][1], ("both shorten alike; only the identity keeps them apart")
 
     def test_the_slot_budget_is_divided_by_the_advance_not_compared_with_it(self):
         # `adv` is a WIDTH per character. Treating it as a character count
@@ -319,17 +298,13 @@ class TestNodeDrivenPanelAndCtxAxis:
           console.log(JSON.stringify({{x: c.x, y: c.y, label: c.label,
             text: c.text, countText: c.countText, width: c.width}}));
         """)
-        assert got == {"x": 0, "y": 0, "label": "gpt-5-codex",
-                       "text": "gpt-5-codex",
-                       "countText": "median (8 files)", "width": got["width"]}
+        assert got == {"x": 0, "y": 0, "label": "gpt-5-codex", "text": "gpt-5-codex", "countText": "median (8 files)", "width": got["width"]}
         assert got["width"] <= 239
 
     def test_nothing_to_legend_is_no_rows_rather_than_a_crash(self):
         # An empty comparison ("select models above to compare") must render
         # the panel, not throw inside the pack.
-        got = _node(
-            "console.log(JSON.stringify(window.panelLayout.packLegend([], 6, 239, 16, 18)))"
-        )
+        got = _node("console.log(JSON.stringify(window.panelLayout.packLegend([], 6, 239, 16, 18)))")
         assert got == {"rows": [], "width": 0, "height": 0}
 
     def test_a_single_cluster_wider_than_the_slot_still_gets_a_row(self):
@@ -396,8 +371,7 @@ class TestNodeDrivenCtxAxis:
             f"{got['headroom']}; src/ctx-axis.js states 1.1 is the factor the "
             "per-session view already used, so a session's curve keeps the "
             "height it had")
-        for label, got_top, want in (("200k", got["at200k"], 220_000),
-                                     ("1M", got["at1m"], 1_100_000)):
+        for label, got_top, want in (("200k", got["at200k"], 220_000), ("1M", got["at1m"], 1_100_000)):
             assert abs(got_top - want) <= want * 1e-9, (
                 f"ctxAxisTop at {label} is {got_top}, which is not "
                 f"{want} (a peak of 10% under the headroom)")
@@ -446,8 +420,7 @@ class TestNodeDrivenCtxAxis:
             ticks = entry["ticks"]
             assert entry["uniform"], f"ticks for {entry['top']} step unevenly: {ticks}"
             assert ticks[0] == 0, f"ticks for {entry['top']} do not start at 0: {ticks}"
-            assert ticks[-1] <= entry["top"], (
-                f"a tick for {entry['top']} lies past the axis top: {ticks}")
+            assert ticks[-1] <= entry["top"], (f"a tick for {entry['top']} lies past the axis top: {ticks}")
             # A tick above the peak would sit in the headroom band; the top
             # itself may be a tick, and anything higher is spare room drawn
             # as a gridline.
@@ -565,8 +538,7 @@ def test_the_removed_cap_elements_are_gone_from_every_context_view():
         # saying so.
         text = _strip_js_comments(view.read_text(encoding="utf-8"))
         for needle in needles:
-            assert needle not in text, (
-                f"{view.name} still contains {needle!r}")
+            assert needle not in text, (f"{view.name} still contains {needle!r}")
 
 
 def test_the_axis_module_is_loaded_by_the_page():
@@ -597,18 +569,14 @@ def test_panel_workflow_runs_four_independent_sweeps():
     assert job["timeout-minutes"] == 30
     assert "if" not in job and "needs" not in job
     assert workflow["permissions"] == {"contents": "read"}
-    assert workflow["concurrency"] == {
-        "group": "panel-layout-${{ github.event.pull_request.number || github.ref }}",
-        "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
-    }
+    assert workflow["concurrency"] == {"group": "panel-layout-${{ github.event.pull_request.number || github.ref }}", "cancel-in-progress": "${{ github.event_name == 'pull_request' }}"}
     _, _, install, sanitize, _, sweep = job["steps"]
     assert install["run"] == "scripts/ci/retry.sh timeout -k 5 120 npm ci --no-audit --no-fund"
     assert_apt_sanitizer(ROOT, sanitize)
     assert "run" not in sanitize
     assert sanitize["timeout-minutes"] > 0
     assert sweep["run"] == "node ${{ matrix.sweep.script }}"
-    assert all("if" not in step and "continue-on-error" not in step
-               for step in job["steps"])
+    assert all("if" not in step and "continue-on-error" not in step for step in job["steps"])
 
 
 def test_layout_widths_join_before_feature_surfaces():

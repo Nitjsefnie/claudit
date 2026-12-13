@@ -90,50 +90,38 @@ def test_each_effect_run_owns_its_request():
     response.
     """
     helper = _mint_run_signal_helper()
-    assert "new AbortController()" in helper, (
-        "the shared helper must mint a fresh AbortController per call")
-    assert "signal.aborted" in helper, (
-        "the helper's isCurrent must read its controller's signal")
+    assert "new AbortController()" in helper, ("the shared helper must mint a fresh AbortController per call")
+    assert "signal.aborted" in helper, ("the helper's isCurrent must read its controller's signal")
     assert "ctrl.abort()" in helper, (
         "the helper's abort must fire the controller -- a neutered "
         "abort never flips isCurrent, so both races return behind a "
         "green suite")
     for effect in (_dashboard_effect(), _projects_effect()):
-        assert "const run = mintRunSignal();" in effect, (
-            "each guarded effect run must mint its own run guard")
+        assert "const run = mintRunSignal();" in effect, ("each guarded effect run must mint its own run guard")
         # Dashboard uses dashboardFetch.load while projects calls fetch
         # directly. Both must carry the run signal, so match either shape.
         m = re.search(r"(?:fetch|window\.dashboardFetch\.load)"
                       r"\((?:`[^`]*`|url), \{([^}]*)\}[,)]", effect)
         assert m, "the effect's request call moved"
-        assert "signal: run.signal" in m.group(1), (
-            "the run's request must carry its run guard's signal")
+        assert "signal: run.signal" in m.group(1), ("the run's request must carry its run guard's signal")
         assert re.search(r"return run\.abort;", effect), (
             "the effect must abort its request in a cleanup, so a dep "
             "change kills the superseded request")
 
 
-@pytest.mark.parametrize("effect_helper,setter", [
-    pytest.param(_dashboard_effect, "setBackendDash(b)", id="dashboard"),
-    pytest.param(_projects_effect, "setProjects(", id="projects"),
-])
+@pytest.mark.parametrize("effect_helper,setter", [pytest.param(_dashboard_effect, "setBackendDash(b)", id="dashboard"), pytest.param(_projects_effect, "setProjects(", id="projects")])
 def test_a_stale_response_never_applies(effect_helper, setter):
     """A superseded response must return before applying its payload."""
     then = _then_block(effect_helper())
     m = re.search(r"if \(!run\.isCurrent\(\)\) return;", then)
     assert m, "the .then must return early once its run is superseded"
-    assert m.start() < then.index(setter), (
-        f"the superseded guard must sit BEFORE {setter}")
+    assert m.start() < then.index(setter), (f"the superseded guard must sit BEFORE {setter}")
 
 
-@pytest.mark.parametrize("effect_helper,side_effect", [
-    pytest.param(_dashboard_effect, "refreshRef.current = null", id="dashboard"),
-    pytest.param(_projects_effect, "console.error(", id="projects"),
-])
+@pytest.mark.parametrize("effect_helper,side_effect", [pytest.param(_dashboard_effect, "refreshRef.current = null", id="dashboard"), pytest.param(_projects_effect, "console.error(", id="projects")])
 def test_an_aborted_request_is_not_a_failure(effect_helper, side_effect):
     """A superseded catch must return before clearing state or logging."""
     body = _catch_body(effect_helper())
     m = re.search(r"if \(!run\.isCurrent\(\)\) return;", body)
     assert m, "the catch must return early on a superseded run"
-    assert m.start() < body.index(side_effect), (
-        f"the superseded early-return must sit BEFORE {side_effect}")
+    assert m.start() < body.index(side_effect), (f"the superseded early-return must sit BEFORE {side_effect}")

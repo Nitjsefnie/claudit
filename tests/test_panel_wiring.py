@@ -34,9 +34,7 @@ def _col_keys() -> set[str]:
 def test_col_palette_is_never_indexed_numerically():
     """COL_X[0] is undefined -> a black bar, not an error."""
     for path in (CHARTS, EXTRA, TTL):
-        hits = re.findall(
-            r"\bCOL(?:_X)?\[\s*\d+\s*\]",
-            _strip_line_comments(path.read_text(encoding="utf-8")))
+        hits = re.findall(r"\bCOL(?:_X)?\[\s*\d+\s*\]", _strip_line_comments(path.read_text(encoding="utf-8")))
         assert not hits, f"{path.name} indexes the COL palette numerically: {hits}"
 
 
@@ -46,9 +44,7 @@ def test_every_referenced_palette_key_exists():
     assert known, "COL parsed as empty - the guard would pass vacuously"
     used: set[str] = set()
     for path in (EXTRA, TTL):
-        used |= set(re.findall(
-            r"\bCOL(?:_X)?\.(\w+)",
-            _strip_line_comments(path.read_text(encoding="utf-8"))))
+        used |= set(re.findall(r"\bCOL(?:_X)?\.(\w+)", _strip_line_comments(path.read_text(encoding="utf-8"))))
     unknown = used - known
     assert not unknown, f"panels reference undefined COL keys: {sorted(unknown)}"
 
@@ -71,16 +67,14 @@ def test_cumulative_line_is_anchored_to_bucket_edges():
     zero, then step to each bucket's right edge.
     """
     src = _strip_line_comments(EXTRA.read_text(encoding="utf-8"))
-    m = re.search(r"const cumPath = React\.useMemo\(\(\) => \{(.*?)\}, \[",
-                  src, re.S)
+    m = re.search(r"const cumPath = React\.useMemo\(\(\) => \{(.*?)\}, \[", src, re.S)
     assert m, "could not locate the cumPath builder"
     body = m.group(1)
     assert "bw / 2" not in body, (
         "cumPath centre-anchors its points; a cumulative value belongs on "
         "the bucket's right edge")
     assert "(i + 1) * bw" in body, "cumPath must step to each bucket's right edge"
-    assert re.search(r"\$\{padL\},\$\{yShare\(0\)\}", body), (
-        "cumPath must start at the left edge of the first bar at zero")
+    assert re.search(r"\$\{padL\},\$\{yShare\(0\)\}", body), ("cumPath must start at the left edge of the first bar at zero")
 
 
 def _panel_src(name: str) -> str:
@@ -141,9 +135,7 @@ def test_cost_by_context_hover_matches_the_reference():
     m = re.search(r"function onMove\(e\) \{(.*?)\n  \}", src, re.S)
     assert m, "could not locate the panel's hover handler"
     body = m.group(1)
-    assert ("svgRef.current.getBoundingClientRect()" in body
-            and "sy < padT || sy > padT + plotH" in body), (
-        "hover must hit-test and guard in the svg frame (#645)")
+    assert ("svgRef.current.getBoundingClientRect()" in body and "sy < padT || sy > padT + plotH" in body), ("hover must hit-test and guard in the svg frame (#645)")
     assert "ref.current.getBoundingClientRect()" in body, "the tooltip must still position in container coordinates"
     assert "ref={svgRef}" in src, "the svg must carry the hit-test frame's ref"
     assert "onMouseMove={onMove}" in src and "onMouseLeave" in src
@@ -200,9 +192,7 @@ _GATED_PANELS = {
 # the 5m/1h tiers: with no TTL-split write it draws two empty series and a
 # 5m-share strip over nothing, so it stays hidden for an unsplit-only
 # range, which still draws Cache Create.
-_GATED_ELEMENTS = {
-    "window.CacheTTLPanel": "panels.cacheTtl",
-}
+_GATED_ELEMENTS = {"window.CacheTTLPanel": "panels.cacheTtl"}
 
 
 def test_every_dash_grid_panel_is_gated_on_having_data():
@@ -355,11 +345,7 @@ def test_browser_prices_an_undeclared_ttl_at_the_1h_rate():
     the 1h rate — or the breakdown disagrees with the stored total it is
     meant to decompose (SV-COST-SPLIT)."""
     # Both browser pricing folds, in their current modules.
-    src = "\n".join((
-        _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE))),
-        _strip_line_comments(
-            (APP.parent / "token-breakdown.js").read_text(encoding="utf-8")),
-    ))
+    src = "\n".join((_strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE))), _strip_line_comments((APP.parent / "token-breakdown.js").read_text(encoding="utf-8"))))
     assert "(eph1h + unsplit) * r.c1h" in src
     assert "c.ccUnsplit += unsplit                  * r.c1h * lc1h;" in src
     assert "(eph5 + unsplit) * r.c5" not in src
@@ -377,10 +363,7 @@ def test_panel_totals_render_in_the_top_left_corner():
     charts = _strip_line_comments(CHARTS.read_text(encoding="utf-8"))
     start = charts.index("function TimeSeriesPanel(")
     end = charts.index("function HBar(", start)
-    sites = [
-        ("dashboard-charts.jsx", charts[start:end]),
-        ("dashboard-charts-extra.jsx", _panel_src("CostByContextPanel")),
-    ]
+    sites = [("dashboard-charts.jsx", charts[start:end]), ("dashboard-charts-extra.jsx", _panel_src("CostByContextPanel"))]
     for fname, src in sites:
         assert 'data-total-badge=""' in src, (
             f"{fname}: the Total badge lost its data-total-badge marker -- "
@@ -493,8 +476,7 @@ def _dashboard_effect(src: str) -> str:
     Overview's fetch state and the supersede guard in each handler."""
     assert "window.dashboardFetch.load(" in src, "app.jsx no longer drives the Overview's state through the module"
     i = src.index("window.dashboardFetch.load(url")
-    return src[src.rindex("useEffect(", 0, i):src.index(
-        "}, [backendOn, activeProject, activeRange, dashNonce]);", i)]
+    return src[src.rindex("useEffect(", 0, i):src.index("}, [backendOn, activeProject, activeRange, dashNonce]);", i)]
 
 
 def test_dashboard_fetch_state_is_written_at_every_outcome():
@@ -525,8 +507,7 @@ def test_dashboard_fetch_state_is_written_at_every_outcome():
     # success handler never runs, so a failed request records nothing and
     # the Overview sits on "loading…" forever -- this issue's symptom.
     then_part, catch_part = body.split(".catch(", 1)
-    assert "setDashFetch(window.dashboardFetch.loaded());" in then_part, (
-        "the ready write is not in the handler a landed response reaches")
+    assert "setDashFetch(window.dashboardFetch.loaded());" in then_part, ("the ready write is not in the handler a landed response reaches")
     assert "setDashFetch(window.dashboardFetch.failed(" in catch_part, (
         "the error write is not in the failure handler, so a rejected "
         "request records nothing")
@@ -585,8 +566,7 @@ def test_dashboard_error_state_names_its_status():
     rendered, and so is the detail naming it."""
     status = _strip_line_comments(SUMMARY.read_text(encoding="utf-8"))
     assert 'label="status" value="error"' in status, "the error state shows no status line"
-    assert re.search(r'label="detail"\s+value=\{summary\.detail\}', status), (
-        "the error state names no detail, so a 503 and a 500 look alike")
+    assert re.search(r'label="detail"\s+value=\{summary\.detail\}', status), ("the error state names no detail, so a 503 and a 500 look alike")
 
 
 def test_error_banner_does_not_double_with_the_status_line():
@@ -644,8 +624,7 @@ def test_the_comparison_panel_measures_its_advance_off_a_fixed_probe():
     an ellipsis, whose glyph is a different width, so the measured average
     moves, the pack changes, and the panel re-renders forever."""
     src = _strip_line_comments(COMPARISON.read_text(encoding="utf-8"))
-    assert "getComputedTextLength() / PROBE_CHARS.length" in src, (
-        "the advance is not measured off the fixed probe string")
+    assert "getComputedTextLength() / PROBE_CHARS.length" in src, ("the advance is not measured off the fixed probe string")
     assert src.count('x="-9999"') == 2, "both probes must be parked off-canvas, or they draw"
     assert "querySelector('text')" not in src, "the advance is measured off the laid-out text, which is circular"
 

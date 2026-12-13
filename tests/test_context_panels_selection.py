@@ -1,0 +1,71 @@
+"""The Context panels follow the selection on screen: the real App, Dashboard and panels run under the stub React of test_context_impact_panel."""
+from __future__ import annotations
+
+import shutil
+
+import pytest
+
+from tests.test_context_impact_panel import ROOT, _run
+
+_FILES = (
+    "dashboard-fetch.js human-format.js model-group.js dashboard-shape.js ctx-axis.js model-select.js per-turn-stats.js panel-layout.js panel-gating.js cost-by-context.js "
+    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx dashboard-view.jsx app.jsx")
+SRC = [str(ROOT / "src" / name) for name in _FILES.split()]
+# The page's own App with its pickers, summary and perf hooks stubbed; ANS holds each endpoint's answer (null = HTTP 500, a promise = still in flight).
+_APP = """
+const ON = new Set(['sessions', 'context_growth', 'context_comparison', 'live_updates']), ANS = {}, PICK = {}, SSE = [], hourly = model => [{ hour: '2026-01-0' + (1 + model.length) + 'T00:00:00Z', model, input_tokens: 5, cost_usd: 1 }];
+PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : {};
+Object.assign(window, { BACKEND_URL: '/b', IS_GUEST: false, featureOn: k => ON.has(k), perf: new Proxy({}, { get: () => () => {} }), ingestChangeSummary: () => '', TopBar: () => null,
+  RangePicker: p => (PICK.range = p.onChange, null), ProjectPicker: () => null, OverviewStatus: () => null, EventSource: class { addEventListener(_, f) { SSE.push(f); } removeEventListener() {} close() {} } });
+const boot = async () => { start(createElement(window.App)); await settle(); };
+const pick = async range => { PICK.range(range); await settle(); };
+const refresh = async () => { SSE.at(-1)({}); await settle(); };
+const view = () => ({ legend: all(TREE).filter(n => n.type === 'label').map(text), medians: all(TREE).filter(n => n.type === 'polyline' && n.props.strokeWidth === '2').length,
+  note: ['no data loaded', 'no sessions in range'].filter(t => text(TREE).includes(t)) });
+const dash = model => ({ hourly: hourly(model), ...(SESSIONS ? { sessions: [{ session_id: 's-' + model, model, start_ts: 1, end_ts: 2, requests: 1 }] } : {}) });
+const hold = () => { let release; const promise = new Promise(r => { release = r; }); return { promise, release }; };
+"""
+
+
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+NONE = {"legend": [], "medians": 0}
+
+
+def _drawn(name: str | None, note: str | None = None) -> dict:
+    return {**({"legend": [f"{name}(1)"], "medians": 1} if name else NONE), "note": [note] if note else []}
+
+
+def _app(steps: str, sessions: bool = False):
+    return _run({}, steps, loaded=SRC, ready=_APP + f"const SESSIONS = {str(sessions).lower()};")
+
+
+@needs_node
+@pytest.mark.parametrize("sessions", [False, True])
+def test_a_new_selection_whose_requests_fail_draws_nothing_from_the_selection_before(sessions):
+    first, failed, loading, fallback, empty, refreshed = _app("""
+      ANS.dash = dash('hm-1'); ANS.traces = { traces: [] }; await boot(); const first = view();
+      ANS.dash = null; ANS.traces = null; await pick('7d'); const failed = view(); await refresh(); const refreshed = view();
+      const d = hold(), t = hold(); ANS.dash = d.promise; ANS.traces = t.promise; await pick('30d'); const loading = view();
+      d.release(dash('hm-3')); t.release(null); await settle(); const fallback = view();
+      ANS.dash = null; ANS.traces = { traces: [] }; await pick('90d'); return [first, failed, loading, fallback, view(), refreshed];""", sessions)
+    assert first == (_drawn(None, "no sessions in range") if sessions else _drawn("hm-1"))
+    assert failed == refreshed == loading == _drawn(None, "no data loaded")
+    assert fallback == (_drawn(None, "no data loaded") if sessions else _drawn("hm-3"))
+    assert empty == _drawn(None, "no sessions in range")
+
+
+@needs_node
+@pytest.mark.parametrize("held, name", [("events: [{ session_id: 'e1', model: 'em-1', ts: 1, input_tokens: 5 }]", "em-1"),
+                                        ("events: [], realSessions: [{ session_id: 's1', model: 'sm-1', turns: [{ t: 0, ctx: 10 }, { t: 1, ctx: 20 }] }]", "sm-1")])
+def test_the_panel_stops_drawing_a_held_payload_the_moment_it_is_marked_stale(held, name):
+    drawn, stale = _app(f"""ANS.traces = {{ traces: [] }}; const props = payloadStale => ({{ {held}, project: '', range: 'all', nonce: 0, payloadStale }});
+      start(createElement(window.ContextGrowthPanel, props(false))); await settle(); const held = view(); start(createElement(window.ContextGrowthPanel, props(true))); return [held, view()];""")
+    assert drawn == _drawn(name) and stale == _drawn(None, "no sessions in range")
+
+
+@needs_node
+@pytest.mark.parametrize("traces, name", [("[{ model: 'tm-1', turns: [10, 20, 30] }]", "tm-1"), ("[]", "hm-1")])
+def test_a_failed_live_refresh_of_the_same_selection_keeps_the_drawing(traces, name):
+    first, after = _app(f"""ANS.dash = dash('hm-1'); ANS.traces = {{ traces: {traces} }}; await boot(); const first = view();
+      ANS.dash = null; ANS.traces = null; await refresh(); return [first, view()];""")
+    assert first == after == _drawn(name)
