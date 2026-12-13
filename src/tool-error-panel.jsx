@@ -238,6 +238,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   }, [showPerTool, toolPickerEntries, selTools, plotW, adv, otherTools.length]);
 
   const [tip, setTip] = React.useState(null);
+  React.useEffect(() => { setTip(null); }, [selModels, selTools, showPerTool]);
 
   function onMove(e) {
     const rect = e.currentTarget.getBoundingClientRect();
