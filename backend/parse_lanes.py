@@ -222,7 +222,7 @@ def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COL
         tu.update(dict.fromkeys((
             "result_chars", "is_reread", "is_noop",
         )))
-    out = dict(parsed) | dict.fromkeys(CONTEXT_FIELDS)
+    out = dict(parsed) | dict.fromkeys(CONTEXT_FIELDS) | {"api_errors": None}
     extras = "file_extras" not in collection.disabled
     out["prompt_count"] = (parsed.get("prompt_count") or 0) if extras else None
     out["models"] = parse_collection.collected_models(parsed["records"]) if extras else None

@@ -530,9 +530,12 @@ backend/          — FastAPI application
   turn_flags.py   — pre-request events, folded onto the NEXT request as
                     records.turn_flags
   parse.py        — JSONL → records, ctx_turns, rate_limit_hits,
-                    tool_uses (incl. per-call churn); the SV-PARSER-SPEC
+                    api_errors, tool_uses (incl. per-call churn); the SV-PARSER-SPEC
                     Claude path; parse_file() sniffs the format and
                     dispatches lane formats
+  error_records.py — API error records of a Claude transcript: the one kind
+                    table (SV-API-ERRORS) and one record's row; also the
+                    account-cap test of rate_limit_hits
   agent_sidecar.py — agent meta.json sidecar classification: role,
                     teammate marking, teammate_name; parses no transcript
   prompt_gate.py  — XML-open deny-by-default prompt gate: a user text

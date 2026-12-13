@@ -9,7 +9,7 @@ under `.claude/skills/`, loaded with the Skill tool before work in its area:
 
 - `claudit-doctrine-parser` — the parse spec, tool-row columns and the version
   constants (`SV-PARSER-SPEC`, `SV-BASH-CHURN`, `SV-CONTEXT-INTAKE`,
-  `SV-WHY-COLUMNS`, `SV-PARSER-VERSION`).
+  `SV-WHY-COLUMNS`, `SV-API-ERRORS`, `SV-PARSER-VERSION`).
 - `claudit-doctrine-ingest` — schema, identity, dedup and rollups
   (`SV-SCHEMA-AUTOAPPLY`, `SV-SCHEMA-FAIL-FAST`, `SV-FILES-RECORDS`,
   `SV-CANONICAL-FLAG`, `SV-SUPPRESSED-MODELS`, `SV-PROJECT-ALIASES`,
