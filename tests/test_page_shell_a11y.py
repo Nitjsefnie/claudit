@@ -23,6 +23,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from backend.app import app
+from tests.test_a11y_wiring import _panel_src
 from tests.test_panel_wiring import _strip_line_comments
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,17 +46,6 @@ def _src_files() -> list[Path]:
     """
     return sorted(p for p in (ROOT / "src").rglob("*")
                   if p.suffix in (".js", ".jsx"))
-
-
-def _panel_src(name: str, src: str) -> str:
-    """One component's body: from its `function <name>(` to the next
-    top-level `function`/`window.` -- the shared a11y-guard helper, so
-    a sibling occurrence in another panel cannot satisfy a pin.
-    """
-    start = src.index(f"function {name}(")
-    nxt = re.search(r"^(?:function |window\.)", src[start + 1:], re.M)
-    end = start + 1 + nxt.start() if nxt else len(src)
-    return src[start:end]
 
 
 # -- One h1 per page ---------------------------------------
