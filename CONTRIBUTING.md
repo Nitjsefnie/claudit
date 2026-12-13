@@ -616,6 +616,8 @@ backend/          — FastAPI application
   ingest_walk.py  — project identity and stored-version helpers
   ingest_persist.py — `_persist`: one file per transaction, rows
                     written by COPY
+  ingest_api_errors.py — a file's api_errors rows, and which copy of an
+                    error counts (SV-CANONICAL-FLAG)
   ingest_progress.py — /health: progress readout, the cache block
                     (outcome counters + pool gauges), last-ingest row
   ingest_timing.py — per-run timing state
@@ -630,7 +632,7 @@ backend/          — FastAPI application
                     error classes; split from ingest_fetch for size
   ingest_rollup_state.py — suppression, canonical flags,
                     replayed-model adoption, teammate resolution
-  ingest_rollup_hourly.py — the seven hour-keyed rollup rebuilds
+  ingest_rollup_hourly.py — the eight hour-keyed rollup rebuilds
   ingest_rollup_context.py — context_impact_rollup rebuild: per project-day
                     and file, read and instruction characters times requests
   ingest_rollup_latency.py — latency_rollup and response_size_rollup
