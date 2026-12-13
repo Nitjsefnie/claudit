@@ -7,7 +7,7 @@
     "backend/api.py": 587,
     "backend/bash_churn.py": 857,
     "backend/ingest.py": 598,
-    "backend/parse.py": 505,
+    "backend/parse.py": 492,
     "backend/schema.sql": 753,
     "public/app.css": 683,
     "scripts/ci/panel_interactions.mjs": 860,

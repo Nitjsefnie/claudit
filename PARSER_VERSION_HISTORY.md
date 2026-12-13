@@ -94,3 +94,9 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   A transcript without an attachment stores NULL arrays and keeps its
   directory; lane formats store NULL in all five. File content is never kept
   and no other parse output changes.
+- **120** — every Claude transcript's API error records (an `assistant`
+  record with `isApiErrorMessage` and a `system` `api_error` record) are
+  parsed into `api_errors` rows with a kind from the table in
+  `backend/error_records.py` (SV-API-ERRORS); lane formats give None. An
+  `unknown` error keeps its fields. Rate-limit hits, turn flags and timing
+  are unchanged; reparse stored files for the new rows.

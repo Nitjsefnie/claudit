@@ -1,0 +1,2 @@
+{"type":"assistant","uuid":"e1","timestamp":"2026-06-23T10:00:00Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error: The model's safeguards flagged this message"}]},"error":"invalid_request","refusingModel":"test-model","isApiErrorMessage":true}
+{"type":"assistant","uuid":"e2","timestamp":"2026-06-23T10:00:00Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error: The model's safeguards flagged this message"}]},"error":"invalid_request","isApiErrorMessage":true}

@@ -30,21 +30,10 @@ from backend.parse_common import _to_dt, iter_lines, resolve_cache_writes
 from backend.parse_lanes import LANE_PARSERS, sniff_format, to_claudit
 from backend.rereads import resolve_rereads
 from backend.instruction_files import InstructionFiles, context_fields
-from backend.json_shape import as_dict, as_list, dict_list
+from backend.json_shape import as_dict, dict_list
 from backend.parse_projection import project_records
 from backend.reply_timing import GenerationTiming, ReplyTiming, failed_attempt
-
-
-# An assistant isApiErrorMessage with error=rate_limit is an account-cap
-# hit unless its text matches an exception below. Deny-list transient
-# 429s and model-availability errors: an allow-list silently misses a
-# changed cap wording, while a missed exception over-counts visibly.
-# Proxy per-request 429s are not account-cap hits either.
-_TRANSIENT_RATE_LIMIT_MARKERS = (
-    "server is temporarily limiting requests",
-    "request rejected (429)",
-    "currently unavailable",
-)
+from backend.error_records import assistant_text, error_row, is_account_cap
 
 
 def _merge_usage_max(existing, incoming):
@@ -124,6 +113,7 @@ class _LineWalk:
         # Per-prompt timestamps, index-aligned with user_text_lines.
         self.user_text_ts: list[str | None] = []
         self.rate_limit_hits: list[dict] = []
+        self.api_errors: list[dict] = []
         self.tool_uses: list[dict] = []
         self.seen_tool_ids: set[str] = set()
         # Tool results settle the pending tool calls after the line walk.
@@ -190,31 +180,26 @@ class _LineWalk:
             self.reply_timing.anchor(ts_dt)
 
     def handle_rate_limit(self, obj: dict, line_num: int) -> bool:
-        """Book a rate-limit hit if this record is one. Returns True when
-        the record was consumed — a rate-limit error record carries no
-        usage, so there is nothing else to do with it.
+        """Book an assistant API error's row and, for an account cap, a
+        rate-limit hit. Returns True when the record was consumed: a
+        rate-limit error record carries no usage, so there is nothing else
+        to do with it. Any other error record is booked and read on as a
+        message line.
 
         Detection: hits live on type:"assistant" records with
         isApiErrorMessage=True and error="rate_limit". That shape IS
-        the signal; the text is consulted only to drop the transient
-        per-minute 429 (_TRANSIENT_RATE_LIMIT_MARKERS), which is a
-        retry rather than an account cap.
+        the signal; error_records.is_account_cap reads the text only to
+        drop the transient per-minute 429, which is a retry rather than an
+        account cap.
         """
-        if not (
-            obj.get("type", "") == "assistant"
-            and obj.get("isApiErrorMessage") is True
-            and obj.get("error") == "rate_limit"
-        ):
+        if obj.get("isApiErrorMessage") is not True or obj.get("type", "") != "assistant":
+            return False
+        self.api_errors.append(error_row(obj, line_num))
+        if obj.get("error") != "rate_limit":
             return False
         message = as_dict(obj.get("message"))
-        content_list = as_list(message.get("content") or [])
-        joined = " ".join(
-            str(c.get("text", ""))
-            for c in content_list
-            if isinstance(c, dict) and c.get("type") == "text"
-        )
-        low = joined.lower()
-        if not any(m in low for m in _TRANSIENT_RATE_LIMIT_MARKERS):
+        joined = assistant_text(obj)
+        if is_account_cap(joined):
             self.rate_limit_hits.append({
                 "line": line_num,
                 "ts": obj.get("timestamp", "") or "",
@@ -444,6 +429,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         walk.observe_metadata(obj, kind)
         if kind == "system" and obj.get("subtype") == "api_error":
             failed_attempt(walk.reply_timing, walk.generation_timing)
+            walk.api_errors.append(error_row(obj, line_num))
         if kind not in ("user", "assistant"):
             if kind == "attachment" and files:
                 files.observe(obj, line_num)
@@ -480,6 +466,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         # suppressed ones: the only trace that a session changed lanes.
         "models": parse_collection.collected_models(records) if walk.collect.file_extras else None,
         "rate_limit_hits": walk.rate_limit_hits,
+        "api_errors": walk.api_errors,
         "tool_uses": walk.tool_uses,
         "agent_type": resolve_agent_type(walk),
         "agent_type_in_band": bool(walk.attribution_agents
