@@ -13,7 +13,7 @@ VERSION = re.compile(rb'''PRICING_VERSION\s*=\s*(['"])([0-9]+)\1\s*''')
 # javascript-typescript setupFilters (HTML/JS/TS enums; YAML minus the
 # JS pass's -**/*.lock — the actions pass re-includes actions.lock;
 # JSON names, index-filter patterns); zizmor (.y(a)ml names, covered by
-# the YAML members); the tests leg's *requirements* sweep.
+# the YAML members); the tests leg's *requirements* sweep and PRIVACY.md SQL.
 LEG_READ_SUFFIXES = frozenset({'.py', '.pyw', '.htm', '.html', '.xhtm',
                                '.xhtml', '.vue', '.hbs', '.ejs', '.njk',
                                '.erb', '.jsp', '.dot', '.js', '.jsx', '.mjs',
@@ -52,7 +52,7 @@ def leg_reads(path: str) -> bool:
             or name in LEG_READ_BASENAMES
             or any(fnmatch.fnmatchcase(name, pattern)
                    for pattern in LEG_READ_PATTERNS)
-            or path == 'examples/claudit.service'):
+            or path in ('examples/claudit.service', 'PRIVACY.md')):
         return True
     if os.path.splitext(path)[1] != '':
         return False

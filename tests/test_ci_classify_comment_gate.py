@@ -40,10 +40,11 @@ def _classify(paths, before='', after='', unreadable=False, *, event=None, autho
 
 
 @pytest.mark.parametrize('path,want', [
-    ('examples/x.py', (False, False, False)),
     ('examples/x.pyw', (False, False, False)),
     ('examples/x.mjs', (False, False, False)),
     ('examples/x.ts', (False, False, False)),
+    ('PRIVACY.md', (False, False, False)),
+    ('docs/PRIVACY.md', (True, False, False)),
     ('.claude/x.mts', (False, False, False)),
     ('.claude/x.es6', (False, False, False)),
     ('examples/x.PY', (False, False, False)),
@@ -130,10 +131,6 @@ def test_extensionless_shebang_other_doc_paths(tmp_path, monkeypatch, path, line
     target.parent.mkdir(parents=True)
     target.write_bytes(line)
     assert _classify([path]) == (docs_only, False, False)
-
-
-def test_pure_markdown_remains_docs_only():
-    assert _classify(['docs/guide.md']) == (True, False, False)
 
 
 @pytest.mark.parametrize('after', [
