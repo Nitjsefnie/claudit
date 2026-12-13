@@ -10,12 +10,11 @@ Reparse trigger per FILE: missing row, changed etag, parser version or
 collection policy — never a NEWER stored parser_version: an older binary's
 ingest rewrites each file's rows with its own column list, which would
 NULL every column the older binary does not know. Orphan
-files (R2 key gone) are deleted. CASCADE drops records.
+files (R2 key gone) are deleted. CASCADE drops their rows.
 
 Per-session work spans TWO transactions:
-  1. DELETE FROM records WHERE file_id=... + INSERT INTO files (UPSERT)
-     + bulk INSERT INTO records — all in one transaction so a crash
-     mid-loop leaves either the old state or the new state.
+  1. One file's `files` UPSERT and the rewrite of its fact rows, so a
+     crash leaves either the old state or the new one.
   2. (Implicit) The orphan delete + projects upserts also commit in
      their own scopes; partial progress is fine because the sessions
      row's etag is only updated when the per-file txn lands.
@@ -64,12 +63,12 @@ from backend.ingest_walk import (  # noqa: F401  (re-export)  # pylint: disable=
 )
 # Re-export canonical helpers for ingest callers and test patch seams.
 from backend.ingest_rollups import (  # noqa: F401  (re-export)
-    purge_suppressed, rebuild_agent_rollup, rebuild_context_impact_rollup,
-    rebuild_ctx_cost_rollup, rebuild_dispatch_brief_rollup,
-    rebuild_dispatch_rollup, rebuild_latency_rollup,
-    rebuild_response_size_rollup, rebuild_rollup, rebuild_tool_error_rollup,
-    rebuild_tool_rollup, rebuild_web_metrics_rollup, recompute_canonical,
-    resolve_teammate_agent_types,
+    purge_suppressed, rebuild_agent_rollup, rebuild_api_error_rollup,
+    rebuild_context_impact_rollup, rebuild_ctx_cost_rollup,
+    rebuild_dispatch_brief_rollup, rebuild_dispatch_rollup,
+    rebuild_latency_rollup, rebuild_response_size_rollup, rebuild_rollup,
+    rebuild_tool_error_rollup, rebuild_tool_rollup, rebuild_web_metrics_rollup,
+    recompute_canonical, resolve_teammate_agent_types,
 )
 from backend.ingest_scope import (  # noqa: F401  (re-export)
     begin_scope, current_scope, finish_scope, mark_complete,
@@ -305,6 +304,7 @@ def _rebuild_derived_state() -> int:
         ("usage_rollup", rebuild_rollup),
         ("tool_rollup", rebuild_tool_rollup),
         ("tool_error_rollup", rebuild_tool_error_rollup),
+        ("api_error_rollup", rebuild_api_error_rollup),
         ("dispatch_rollup", rebuild_dispatch_rollup),
         ("dispatch_brief_rollup", rebuild_dispatch_brief_rollup),
         ("latency_rollup", rebuild_latency_rollup),

@@ -234,6 +234,14 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
         scope.add_contribution_hour(contribution, project_id, hour)
         if tool_use_id is not None:
             contribution.tool_use_ids.add(tool_use_id)
+    for file_key, project_id, hour in conn.execute(
+        """
+        SELECT DISTINCT f.file_key, f.project_id, date_trunc('hour', e.ts)
+          FROM api_errors e JOIN files f ON f.file_id = e.file_id
+         WHERE f.file_key = ANY(%s)
+        """, (list(file_keys),),
+    ).fetchall():
+        scope.add_contribution_hour(contributions[file_key], project_id, hour)
     return contributions
 
 

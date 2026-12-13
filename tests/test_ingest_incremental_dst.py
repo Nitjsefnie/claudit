@@ -47,6 +47,7 @@ def _change_records_and_compare(times: tuple[str, str]) -> None:
             )
         conn.execute("UPDATE tool_uses t SET ts = %s FROM files f WHERE t.file_id = f.file_id "
                      "AND f.file_key = 'a' AND t.ts IS NOT NULL", (times[0],))
+        conn.execute("UPDATE api_errors e SET ts = %s FROM files f WHERE f.file_id = e.file_id AND f.file_key = 'a'", (times[1],))
         conn.commit()
     _rebuild_rollups()
 

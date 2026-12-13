@@ -18,6 +18,7 @@ class ParseCollection:
     file_extras: bool = True
     error_text: bool = True
     noop_commands: bool = True
+    api_errors: bool = True
 
 
 ALL_PARSE_COLLECTION = ParseCollection()
@@ -37,6 +38,7 @@ def parse_collection(collection: CollectionPolicy) -> ParseCollection:
         file_extras='file_extras' not in disabled,
         error_text='error_text' not in disabled,
         noop_commands='noop_commands' not in disabled,
+        api_errors='api_errors' not in disabled,
     )
 
 

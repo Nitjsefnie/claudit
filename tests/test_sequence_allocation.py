@@ -36,7 +36,7 @@ FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
 _DIM_TABLES = ("dim_model", "dim_provider", "dim_tool_name",
                "dim_agent_type", "dim_agent_model", "dim_error_kind",
                "dim_stop_reason", "dim_effort", "dim_rate_fingerprint",
-               "dim_pricing_version", "dim_cli_version")
+               "dim_pricing_version", "dim_cli_version", "dim_api_error_kind")
 _IDENTITY_SEQUENCES = ("projects_proj_id_seq", "files_file_id_seq",
                        "sessions_ses_id_seq")
 _FILE_KEY = "claude/seq-test/sess-a/sess-a.jsonl"

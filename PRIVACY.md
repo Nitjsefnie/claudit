@@ -47,12 +47,12 @@ it.
 |---|---|---|
 | R2 bucket objects | The transcripts themselves, with the full message text | Operator deletes the objects (no delete API in the app) |
 | Disk blob cache (the directory `CLAUDIT_R2_BLOB_CACHE` names; off unless set) | Raw bytes of the transcripts an ingest fetched, with the full message text, one file per object version under a hashed name; the oldest go once the cache passes its size cap (`CLAUDIT_R2_BLOB_CACHE_MAX_BYTES`, 4 GiB by default) | Orphan sweep for the version the deleted row named; operator empties the directory for the others (step 3 below) |
-| `projects`, `files`, `records`, `records_price`, `tool_uses` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses`, and from `records` → `records_price` | Ingest orphan sweep, after the objects are gone |
+| `projects`, `files`, `records`, `records_price`, `tool_uses`, `api_errors` (app DB) | Parsed rows derived from those transcripts, including stored-only `records.generation_s` and `records.output_tokens_per_s`; cascade from `projects` → `files` → `records`/`tool_uses`/`api_errors`, and from `records` → `records_price` | Ingest orphan sweep, after the objects are gone |
 | `sessions` (app DB) | One row per project and session id. Cascades from `projects` only, so the rows outlive the files where an alias has folded them under a project that survives | Dropped with the project; otherwise operator `DELETE` after the ingest (step 3 below) |
 | `dim_agent_type`, `dim_tool_name`, `dim_agent_model` (app DB) | One row per agent type, tool name and requested agent model seen in any transcript; other tables point at it by id. An agent, an MCP tool or a model can carry a name a person chose | Operator `DELETE` of the labels no row uses, after the ingest (step 3 below) |
-| `dim_model`, `dim_provider`, `dim_error_kind`, `dim_stop_reason`, `dim_effort`, `dim_cli_version`, `dim_pricing_version`, `dim_rate_fingerprint` (app DB) | The same for models, providers, error kinds, stop reasons, effort levels, client versions and the rate stamps of a cost | The labels stay (step 3 below says why) |
+| `dim_model`, `dim_provider`, `dim_error_kind`, `dim_api_error_kind`, `dim_stop_reason`, `dim_effort`, `dim_cli_version`, `dim_pricing_version`, `dim_rate_fingerprint` (app DB) | The same for models, providers, tool and API error kinds, stop reasons, effort levels, client versions and the rate stamps of a cost | The labels stay (step 3 below says why) |
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
-| Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`records_price`/`files`/`tool_uses` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
+| Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `api_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`records_price`/`files`/`tool_uses`/`api_errors` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
 | `ingest_runs`, `ingest_derived_state`, `schema_stamp` (app DB) | Run metadata — trigger, counts, a count-only error summary — and the stamp of the applied schema. No transcript content | Nothing to erase |
 | `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 4 below) |
 | `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 7 below) |
@@ -65,9 +65,12 @@ it.
 The databases hold statistics and metadata, not message text — with a
 few deliberate fragments. `tool_uses.error_text` (the leading 200
 characters of a failed tool result), `tool_uses.read_targets` /
-`write_targets` (file paths a call named) and `tool_uses.dispatch_name`
-(the name a dispatch gave its agent) cascade away with their `files`
-row; `files.start_cwd` (the directory a transcript started in) and
+`write_targets` (file paths a call named), `tool_uses.dispatch_name`
+(the name a dispatch gave its agent) and, for an API error of a kind
+claudit does not recognise, `api_errors.error_text` (the leading 200
+characters of its message) with its `api_errors.error`, `api_error`,
+`api_error_status` and `api_error_type` values cascade away with their
+`files` row; `files.start_cwd` (the directory a transcript started in) and
 `files.instruction_paths` (the instruction files it loaded) are columns
 of that row and go with it; `context_impact_rollup.path_key` (the paths
 of files read or loaded, relative to the start directory where they lie
@@ -82,9 +85,10 @@ bucket.
 
 The `CLAUDIT_COLLECT_*` switches govern optional parsed data in the app
 database. They are read at process startup; after a restart, the next
-successful ingest sets the listed columns to SQL `NULL` when a group is OFF.
-Optional rollups listed below are emptied and stop rebuilding. Existing values
-remain until that ingest runs.
+successful ingest sets the listed columns to SQL `NULL` when a group is OFF; the
+API errors are a table of their own, and OFF deletes its rows. Optional rollups
+listed below are emptied and stop rebuilding. Existing values remain until that
+ingest runs.
 
 The stored disabled-key stamp joins etag and parser version in the reparse
 decision, so unchanged transcripts are reparsed when a collection switch flips
@@ -115,6 +119,7 @@ transition as complete.
 | `CLAUDIT_COLLECT_DISPATCH_ANALYTICS` | `tool_uses.agent_model_id`, `tool_uses.dispatch_prompt_chars`, `tool_uses.dispatch_brief_ref` | `dispatch_rollup`, `dispatch_brief_rollup` |
 | `CLAUDIT_COLLECT_GENERATION_SPEED` | `records.generation_s`, `records.output_tokens_per_s` (all formats; backend parser only, stored only) | None |
 | `CLAUDIT_COLLECT_NOOP_COMMANDS` | `tool_uses.is_noop` (Claude format; backend parser only, stored only) | None |
+| `CLAUDIT_COLLECT_API_ERRORS` | None; every row of `api_errors` is deleted (Claude format; backend parser only) | `api_error_rollup` |
 
 A column ending in `_id` points into the `dim_*` table of its name
 (`records.effort_id` into `dim_effort`). OFF clears the column; the label
@@ -200,8 +205,8 @@ SELECT file_key FROM files WHERE session_id = '<session-id>';
 
 ### Export the derived rows
 
-`records` and `tool_uses` name their file by `file_id`, and their model,
-tool and error kind by an id into a `dim_*` table; the cost of a record
+`records`, `tool_uses` and `api_errors` name their file by `file_id`, and
+their model, tool and error kind by an id into a `dim_*` table; the cost of a record
 is in `records_price`, beside the rate version and the long-context
 factors it came from, which are not exported. The commands join the rest
 back, so each exported row carries its `file_key` and readable values:
@@ -210,6 +215,7 @@ back, so each exported row carries its `file_key` and readable values:
 \copy (SELECT * FROM files WHERE file_key LIKE '<file-key-prefix>/%') TO 'files.csv' CSV HEADER
 \copy (SELECT file_key, m.value AS model, p.cost_usd, r.* FROM records r JOIN files USING (file_id) JOIN dim_model m ON m.id = r.model_id LEFT JOIN records_price p USING (file_id, line_num) WHERE file_key LIKE '<file-key-prefix>/%') TO 'records.csv' CSV HEADER
 \copy (SELECT file_key, n.value AS tool_name, k.value AS error_kind, t.* FROM tool_uses t JOIN files USING (file_id) JOIN dim_tool_name n ON n.id = t.tool_name_id LEFT JOIN dim_error_kind k ON k.id = t.error_kind_id WHERE file_key LIKE '<file-key-prefix>/%') TO 'tool_uses.csv' CSV HEADER
+\copy (SELECT file_key, k.value AS api_error_kind, e.* FROM api_errors e JOIN files USING (file_id) JOIN dim_api_error_kind k ON k.id = e.api_error_kind_id WHERE file_key LIKE '<file-key-prefix>/%') TO 'api_errors.csv' CSV HEADER
 ```
 
 The other dimension ids (`provider_id`, `effort_id`, `agent_type_id` and
@@ -233,7 +239,7 @@ The page-performance rows are keyed by the person, not by a file:
 ```
 
 The rollups are not exported separately: the transcript rollups are pure
-recombinations of `records`/`records_price`/`tool_uses`/`files`, and
+recombinations of `records`/`records_price`/`tool_uses`/`api_errors`/`files`, and
 `web_metrics_rollup` names no user. Run `psql` against the app DB
 (`CLAUDIT_DATABASE_URL_VIZ` in the service's environment).
 
@@ -301,8 +307,8 @@ once `ingest_running` is `false`.
 
 The run lists every configured bucket, and the orphan sweep deletes
 every `files` row whose bucket-qualified key the listing did not show.
-The foreign keys cascade (`records` and `tool_uses` reference `files`,
-`records_price` references `records`) and emptied `projects` rows are
+The foreign keys cascade (`records`, `tool_uses` and `api_errors` reference
+`files`, `records_price` references `records`) and emptied `projects` rows are
 dropped. The bytes cached under each deleted row's key and `r2_etag`
 leave the in-process transcript cache and the disk blob cache. The
 transcript rollups are then rebuilt from what remains.
@@ -343,8 +349,8 @@ The rollups take their labels from those two tables, so after a complete
 run they use no other. If a foreign key refuses the `DELETE`, a rollup
 still holds an erased label: go back to step 2.
 
-The other `dim_*` tables keep their labels. `dim_error_kind` has three
-fixed words, and `dim_pricing_version` and `dim_rate_fingerprint` hold
+The other `dim_*` tables keep their labels. `dim_error_kind` and
+`dim_api_error_kind` hold fixed words of the parser, and `dim_pricing_version` and `dim_rate_fingerprint` hold
 claudit's own version numbers and hashes. The models, providers, stop
 reasons, effort levels and client versions are what the API or the client
 wrote into the transcript, shared by everyone who uses the same ones. The
@@ -438,8 +444,8 @@ SELECT
 
 The numbers prove something only after a complete run (step 2). After
 one that stopped early they can all be 0 while a rollup still names the
-person, because the rollups are rebuilt last. `records`, `records_price`
-and `tool_uses` cannot outlive `files` (the FKs cascade). If only the
+person, because the rollups are rebuilt last. `records`, `records_price`,
+`tool_uses` and `api_errors` cannot outlive `files` (the FKs cascade). If only the
 `sessions` number or a label number is above 0, run the `DELETE`s of
 step 3 again.
 
@@ -502,8 +508,10 @@ Someone who never signed in can still appear inside sessions other
 people wrote: their name or address in message text (which is in the
 bucket objects, not in the databases), in `tool_uses.error_text` (the
 leading 200 characters of a failed tool result), in
-`tool_uses.read_targets` / `write_targets` (the file paths a call named),
-in `tool_uses.dispatch_name` (the name a dispatch gave its agent), in
+`api_errors.error_text`, `error`, `api_error`, `api_error_status` or
+`api_error_type` (the message and the fields of an API error claudit does
+not recognise), in `tool_uses.read_targets` / `write_targets` (the file
+paths a call named), in `tool_uses.dispatch_name` (the name a dispatch gave its agent), in
 `files.teammate_name` (a named teammate's marking), in `files.start_cwd`
 and `files.instruction_paths` (the directory a transcript started in and
 the instruction files it loaded), in `files.agent_type` and the labels of
@@ -529,6 +537,10 @@ SELECT file_key, line_num, idx, k.value AS error_kind, error_text
 FROM tool_uses JOIN files USING (file_id)
 LEFT JOIN dim_error_kind AS k ON k.id = error_kind_id
 WHERE error_text LIKE '%third.person%';
+
+SELECT file_key, line_num, error, api_error, api_error_status, api_error_type, error_text
+FROM api_errors JOIN files USING (file_id)
+WHERE concat_ws(' ', error, api_error, api_error_status, api_error_type, error_text) LIKE '%third.person%';
 
 SELECT file_key, line_num, idx, read_targets, write_targets
 FROM tool_uses JOIN files USING (file_id)
@@ -696,7 +708,7 @@ them.
 ## What legitimately survives
 
 - **Transcript aggregates never outlive their sources.** Every rollup of
-  `records`/`records_price`/`files`/`tool_uses` is DELETE+INSERT-rebuilt
+  `records`/`records_price`/`files`/`tool_uses`/`api_errors` is DELETE+INSERT-rebuilt
   from them on each ingest, so once the source rows are gone the next
   rebuild cannot contain the person.
 - **Page-performance aggregates survive.** `web_metrics_rollup` is kept

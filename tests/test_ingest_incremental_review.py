@@ -20,7 +20,7 @@ def _rebuild_rollups(scope: ingest_scope.Scope | None = None) -> None:
         "rebuild_dispatch_rollup", "rebuild_dispatch_brief_rollup",
         "rebuild_latency_rollup", "rebuild_response_size_rollup",
         "rebuild_ctx_cost_rollup", "rebuild_agent_rollup",
-        "rebuild_context_impact_rollup",
+        "rebuild_context_impact_rollup", "rebuild_api_error_rollup",
     ):
         getattr(ingest, name)(scope)
 
@@ -47,6 +47,7 @@ def _seed_rollups() -> None:
         read_tool = dims_seed.dim_id(conn, "dim_tool_name", "Read")
         failed_kind = dims_seed.dim_id(conn, "dim_error_kind", "failed")
         worker_type = dims_seed.dim_id(conn, "dim_agent_type", "worker")
+        lost = dims_seed.dim_id(conn, "dim_api_error_kind", "connection_lost")
         for file_key, ts in (
             ("a", "2026-01-01T13:15:00Z"),
             ("z", "2026-01-02T14:45:00Z"),
@@ -62,6 +63,8 @@ def _seed_rollups() -> None:
             conn.execute(
                 "INSERT INTO records_price (file_id, line_num) "
                 "VALUES (%s, 1), (%s, 2)", (fid, fid))
+            conn.execute("INSERT INTO api_errors (file_id, line_num, ts, api_error_kind_id, uuid, is_system) "
+                         "VALUES (%s, 5, %s, %s, 'shared-error', FALSE)", (fid, ts, lost))
             conn.execute(
                 "INSERT INTO tool_uses (file_id, line_num, idx, "
                 "tool_name_id, tool_use_id, ts, model_id, is_error, "

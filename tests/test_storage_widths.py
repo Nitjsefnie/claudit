@@ -70,7 +70,7 @@ TOOL_USES_ORDER = (
 DIM_TABLES = (
     "dim_model", "dim_provider", "dim_tool_name", "dim_agent_type",
     "dim_agent_model", "dim_error_kind", "dim_stop_reason", "dim_effort",
-    "dim_rate_fingerprint", "dim_pricing_version", "dim_cli_version",
+    "dim_rate_fingerprint", "dim_pricing_version", "dim_cli_version", "dim_api_error_kind",
 )
 
 # Every FK column referencing a dim table stores SMALLINT too.
@@ -83,6 +83,8 @@ SMALLINT_COLUMNS = {
     "usage_rollup": ("model_id", "provider_id"),
     "tool_rollup": ("model_id", "tool_name_id"),
     "tool_error_rollup": ("model_id", "tool_name_id", "error_kind_id"),
+    "api_errors": ("api_error_kind_id",),
+    "api_error_rollup": ("api_error_kind_id",),
     "dispatch_rollup": ("agent_type_id", "agent_model_id"),
     "dispatch_brief_rollup": ("agent_type_id",),
     "ctx_cost_rollup": ("model_id",),
@@ -104,6 +106,8 @@ INTEGER_COLUMNS = {
     "usage_rollup": ("ses_id", "proj_id"),
     "tool_rollup": ("proj_id",),
     "tool_error_rollup": ("proj_id",),
+    "api_errors": ("file_id", "line_num"),
+    "api_error_rollup": ("proj_id",),
     "dispatch_rollup": ("proj_id",),
     "dispatch_brief_rollup": ("proj_id",),
     "ctx_cost_rollup": ("proj_id",),

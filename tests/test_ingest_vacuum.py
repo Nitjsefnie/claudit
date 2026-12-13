@@ -34,10 +34,10 @@ _REPO = Path(__file__).resolve().parents[1]
 # family alone must be exactly the tables vacuumed for it.
 _FAMILY_CASES = [
     ("reparse", 10, {},
-     {"records", "tool_uses", "records_price", "files", "projects"}),
+     {"records", "tool_uses", "records_price", "api_errors", "files", "projects"}),
     ("reprice", 0, {"reprice": 5}, {"records_price"}),
     ("canonical", 0, {"canonical": 3},
-     {"records", "tool_uses", "files"}),
+     {"records", "tool_uses", "api_errors", "files"}),
     ("suppressed", 0, {"suppressed": 7},
      {"records", "tool_uses", "records_price"}),
     ("aliases", 0, {"aliases": 2}, {"files", "projects"}),
@@ -46,6 +46,7 @@ _FAMILY_CASES = [
     ("tool_rollup", 0, {"tool_rollup": 4}, {"tool_rollup"}),
     ("tool_error_rollup", 0, {"tool_error_rollup": 4},
      {"tool_error_rollup"}),
+    ("api_error_rollup", 0, {"api_error_rollup": 4}, {"api_error_rollup"}),
     ("dispatch_rollup", 0, {"dispatch_rollup": 4}, {"dispatch_rollup"}),
     ("dispatch_brief_rollup", 0, {"dispatch_brief_rollup": 4},
      {"dispatch_brief_rollup"}),
@@ -114,7 +115,7 @@ def test_the_rebuild_records_every_phase_row_count(fresh_db, mini_r2_env, monkey
     rows = ingest_vacuum.take_phase_rows()
     assert set(rows) == {
         "suppressed", "reprice", "aliases", "canonical", "teammates",
-        "usage_rollup", "tool_rollup", "tool_error_rollup",
+        "usage_rollup", "tool_rollup", "tool_error_rollup", "api_error_rollup",
         "dispatch_rollup", "dispatch_brief_rollup", "latency_rollup",
         "response_size_rollup", "ctx_cost_rollup", "agent_rollup",
         "context_impact_rollup", "web_metrics_rollup",

@@ -1,4 +1,4 @@
-"""Seven hour-keyed rollups, sharing their full and scoped SELECT bodies."""
+"""Eight hour-keyed rollups, sharing their full and scoped SELECT bodies."""
 from __future__ import annotations
 
 import logging
@@ -9,7 +9,7 @@ from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH
 from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
-_SOURCE_TABLES = {"r": "records", "tu": "tool_uses"}
+_SOURCE_TABLES = {"r": "records", "tu": "tool_uses", "ae": "api_errors"}
 
 
 def _phase_scope(scope: Scope | None) -> Scope | None:
@@ -310,6 +310,26 @@ def rebuild_tool_error_rollup(scope: Scope | None = None) -> int:
         "tu", scope,
     )
     log.info("rebuild_tool_error_rollup: %d rows", written)
+    return written
+
+
+def rebuild_api_error_rollup(scope: Scope | None = None) -> int:
+    scope = _phase_scope(scope)
+    written = _run_hourly(
+        "api_error_rollup",
+        """
+        INSERT INTO api_error_rollup (hour, proj_id, api_error_kind_id, n)
+        {scope_cte}
+        SELECT date_trunc('hour', ae.ts) AS hour, p.proj_id,
+               ae.api_error_kind_id, COUNT(*) AS n
+          FROM {source_from}
+          JOIN projects p ON p.project_id = f.project_id
+         WHERE {scope_filter}ae.ts IS NOT NULL AND ae.is_canonical
+         GROUP BY 1, 2, 3
+        """,
+        "ae", scope,
+    )
+    log.info("rebuild_api_error_rollup: %d rows", written)
     return written
 
 

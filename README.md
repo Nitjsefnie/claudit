@@ -174,6 +174,8 @@ Postgres `claudit`
   • tool_uses    (file_id, line_num, idx PK, ts, tool_name_id, model_id,
                   tool_use_id, is_canonical, is_error, result_chars,
                   read_targets, read_kind, is_reread)
+  • api_errors   (file_id, line_num PK, ts, api_error_kind_id, uuid,
+                  is_canonical; an unknown kind's fields and text)
   • ingest_runs  (audit log)
   ↓  on-demand
 FastAPI  →  /api/dashboard, /api/cache,
@@ -291,6 +293,7 @@ events continue to be collected and stored.
 | `CLAUDIT_COLLECT_DISPATCH_ANALYTICS` | Dispatch model/prompt metadata and its optional rollups |
 | `CLAUDIT_COLLECT_GENERATION_SPEED` | Generation duration and output tokens per second for all formats; backend parser only, stored only |
 | `CLAUDIT_COLLECT_NOOP_COMMANDS` | Whether a Claude-format shell call did nothing (`true`, `:`, literal `echo`/`printf`); backend parser only, stored only |
+| `CLAUDIT_COLLECT_API_ERRORS` | API errors of Claude-format transcripts, each with a kind, and the text and fields of an unrecognised one; their optional rollup |
 
 The exact stored columns and rollup tables for each group are listed in the
 [collection switch inventory](PRIVACY.md#collection-switch-inventory). Raw

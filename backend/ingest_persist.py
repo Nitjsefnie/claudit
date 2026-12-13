@@ -11,9 +11,9 @@ from psycopg.types.numeric import NumericDumper
 
 from backend.file_timelines import ctx_columns
 from backend.instruction_files import CONTEXT_FIELDS
-from backend import (constants, db, dims, ingest_identity, ingest_rate_state,
-                     key_layout, parse, r2, rate_fingerprint, turn_flag_bits,
-                     uuid_split)
+from backend import (constants, db, dims, ingest_api_errors, ingest_identity,
+                     ingest_rate_state, key_layout, parse, r2, rate_fingerprint,
+                     turn_flag_bits, uuid_split)
 from backend.flags import CollectionPolicy
 from backend.flag_registry import COLLECTION_SPECS
 from backend.parse_collection import mask_collected_fields
@@ -475,4 +475,5 @@ def _persist(obj, proj, parsed, parser_version) -> None:
         cur.execute("DELETE FROM tool_uses WHERE file_id = %s", (file_id,))
         _resolve_dims(cur, parsed)
         _write_facts(cur, parsed, file_id)
+        ingest_api_errors.replace_rows(cur, file_id, parsed.get("api_errors"))
         c.commit()

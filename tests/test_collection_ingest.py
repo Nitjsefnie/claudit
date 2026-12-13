@@ -77,7 +77,7 @@ _DIM_VALUES = {
     "stop_reason": "dim_stop_reason", "effort": "dim_effort",
     "cli_version": "dim_cli_version", "tool_name": "dim_tool_name",
     "error_kind": "dim_error_kind", "agent_type": "dim_agent_type",
-    "agent_model": "dim_agent_model",
+    "agent_model": "dim_agent_model", "api_error_kind": "dim_api_error_kind",
 }
 
 
@@ -196,15 +196,16 @@ def test_collection_flip_off_and_on_replaces_stored_rows(
     key = _put(mirror, layout, _blob())
     spec = next(s for s in COLLECTION_SPECS if s.key == group)
     _run()
-    before = {t: _rows(t, key) for t in ('records', 'tool_uses', 'files')}
-    assert before['records'] and before['tool_uses']
+    before = {t: _rows(t, key) for t in ('records', 'tool_uses', 'files', 'api_errors')}
+    assert before['records'] and before['tool_uses'] and before['api_errors']
     fields = {'records': spec.record_fields, 'tool_uses': spec.tool_fields,
-              'files': spec.file_fields}
+              'files': () if group == 'api_errors' else spec.file_fields}  # its field is the rows of a table
     if spec.rollup_tables:
         assert all(n > 0 for n in _counts(spec.rollup_tables).values())
     _config(monkeypatch, group)
     assert _run()['reparsed'] == 1
     _assert_masked(before, key, fields)
+    assert _rows('api_errors', key) == ([] if group == 'api_errors' else before['api_errors'])
     assert _rows('files', key)[0]['collection_flags'] == [group]
     if spec.rollup_tables:
         assert all(n == 0 for n in _counts(spec.rollup_tables).values())
@@ -290,19 +291,20 @@ def test_disabled_rollups_are_cleared_without_rebuild(
         fresh_db, mirror, monkeypatch):
     _put(mirror, CLAUDE_KEY, _blob())
     _run()
-    optional = ('tool_error_rollup', 'dispatch_rollup', 'dispatch_brief_rollup', 'context_impact_rollup')
+    optional = ('tool_error_rollup', 'dispatch_rollup', 'dispatch_brief_rollup', 'context_impact_rollup', 'api_error_rollup')
     retained = ('usage_rollup', 'tool_rollup', 'agent_rollup', 'latency_rollup')
     assert all(n > 0 for n in _counts(optional + retained).values())
     with db.viz_conn() as conn:
         saved = {t: conn.execute(sql.SQL('SELECT * FROM {}').format(sql.Identifier(t))).fetchall() for t in optional}
     on_marker = _marker()
-    _config(monkeypatch, 'tool_error_kinds', 'dispatch_analytics', 'context_intake')
+    _config(monkeypatch, 'tool_error_kinds', 'dispatch_analytics', 'context_intake', 'api_errors')
     assert flags.CONFIG.features['tool_error_rate']
     assert flags.CONFIG.features['agent_comparison']
     assert not flags.CONFIG.features['context_impact']
     with patch.object(ingest, 'rebuild_tool_error_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_dispatch_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_context_impact_rollup', side_effect=AssertionError), \
+            patch.object(ingest, 'rebuild_api_error_rollup', side_effect=AssertionError), \
             patch.object(ingest, 'rebuild_dispatch_brief_rollup', side_effect=AssertionError):
         assert _run()['reparsed'] == 1
         assert all(n == 0 for n in _counts(optional).values())
