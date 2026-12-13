@@ -19,6 +19,7 @@ from backend.api_tool_panels import router as tool_panels_router, tool_usage, to
 from backend.api_cache import router as cache_router
 from backend.api_ctx_growth import router as ctx_growth_router
 from backend.api_context_impact import router as context_impact_router
+from backend.api_errors import router as api_errors_router
 from backend.api_common import HEATMAP_TZ, _bucket_seconds, _iso, _parse_range
 from backend.api_dashboard import router as dashboard_router
 from backend.api_export import router as export_router
@@ -31,14 +32,9 @@ from backend.sse import event_stream_body
 __all__ = ["tool_usage", "tool_error_rate"]
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_enabled)])
-router.include_router(tool_panels_router)
-router.include_router(export_router)
-router.include_router(dashboard_router)
-router.include_router(sessions_router)
-router.include_router(cache_router)
-router.include_router(ctx_growth_router)
-router.include_router(web_metrics_router)
-router.include_router(context_impact_router)
+for _sub_router in (tool_panels_router, export_router, dashboard_router, sessions_router, cache_router,
+                    ctx_growth_router, web_metrics_router, context_impact_router, api_errors_router):
+    router.include_router(_sub_router)
 
 
 @router.get("/me")

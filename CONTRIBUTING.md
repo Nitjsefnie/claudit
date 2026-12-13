@@ -523,6 +523,8 @@ backend/          — FastAPI application
   api_export.py   — /api/export PNG render subprocess
   api_context_impact.py — /api/context-impact: the files costing the most
                     context over a window, from context_impact_rollup
+  api_errors.py   — /api/api-errors: API errors per bucket and kind, and
+                    the unrecognised ones as a list guests do not get
   api_web_metrics.py — POST /api/metrics beacon sink and GET
                     /api/web-metrics p50/p75 readout
   constants.py    — dependency-free shared constants; keeps the

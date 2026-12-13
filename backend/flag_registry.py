@@ -114,4 +114,5 @@ FEATURE_SPECS = (
     FeatureSpec("export_png", "CLAUDIT_FEATURE_EXPORT_PNG"),
     FeatureSpec("live_updates", "CLAUDIT_FEATURE_LIVE_UPDATES"),
     FeatureSpec("context_impact", "CLAUDIT_FEATURE_CONTEXT_IMPACT", collection_dependencies=("context_intake",)),
+    FeatureSpec("api_errors", "CLAUDIT_FEATURE_API_ERRORS", collection_dependencies=("api_errors",)),
 )

@@ -37,6 +37,7 @@ ENDPOINT_FEATURES = {
     "/api/export": "export_png",
     "/api/events": "live_updates",
     "/api/context-impact": "context_impact",
+    "/api/api-errors": "api_errors",
 }
 
 
