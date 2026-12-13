@@ -302,11 +302,22 @@ jobs:
         if: github.event_name == 'push' && github.ref == 'refs/heads/master' && matrix.shard == '1/2'
         with: {"path": "~/.cache/pip\n~/Library/Caches/pip\n~\\AppData\\Local\\pip\\Cache\n", "key": "pip-${{ runner.os }}-${{ matrix.python-version }}-${{ hashFiles('backend/requirements.txt', 'requirements-test.txt', 'requirements-pyyaml.txt', 'requirements-build.txt') }}"}
 
+      - name: CPU counters before the tests
+        if: runner.os == 'Linux'
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          nproc
+          grep '^cpu ' /proc/stat
+
       - name: Run tests
         env: {PGHOST: "${{ runner.temp }}", CLAUDIT_DEBUG_NODE_STALL: "1"} # No socket here: fail without Windows TCP connect timeouts.
         timeout-minutes: 15
         uses: Nitjsefnie-Actions/test-ratchet/run@0d132f68155afa0c2fa30558d4b5bbd919695709 # v2.6.0
         with: {runner: pytest, tests: "tests/**/test_*.py", times: .github/test-times.json, cell: "${{ matrix.os }}-${{ matrix.python-version }}", shard: "${{ matrix.shard }}", source: backend, args: "-n 0 -q --tb=short -ra -m \"not db\" -o faulthandler_timeout=240 --durations=20 -p scripts.ci.time_bounds --test-bound=360 --run-bound=780"}
+
+      - name: CPU counters after the tests
+        if: always() && runner.os == 'Linux'
+        run: grep '^cpu ' /proc/stat
 
   codec:
     # claudit_json built without SSE2 or __int128 (the scalar scans, and the portable multiply MSVC compiles) runs its suite; libFuzzer then drives its decoder and encoder, default paths, under ASan and UBSan.

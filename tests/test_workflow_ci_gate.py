@@ -425,17 +425,17 @@ def test_parallel_canary_jobs_keep_the_gate_step_order():
     database = ["actions/checkout", "Start cached Postgres", "actions/setup-python",
                 "actions/setup-node", "Resolve the threshold base", "Restore the pip cache",
                 "Install dependencies"]
+    shard = ["Save the pip cache", "CPU counters before the tests", "Run tests", "CPU counters after the tests"]
     expected = {
         "plan": ["actions/checkout", "canary", "portable"],
-        "test": [*database, "Save the pip cache", "CPU counters before the tests", "Run tests",
-                 "CPU counters after the tests"],
+        "test": [*database, *shard],
         "baselines": [*preparation, "Pylint suppression baseline",
                       "Threshold direction guard"],
         "reparse-gate": [*preparation, "Reparse CPU gate"],
         "suite-bench": [*preparation, "Save the pip cache", "Measure and gate the suite cost",
                         "Upload the suite measurement"],
         "pytest-thresholds": [*database, "Run tests"],
-        "test-portable": [*preparation, "Save the pip cache", "Run tests"],
+        "test-portable": [*preparation, *shard],
         "ratchet": [*preparation, "actions/setup-node", "Install the JS toolchain from the lockfile",
                     "$/.github/actions/artifact-download", "$/.github/actions/artifact-download",
                     "Ratchet the thresholds", "Stage the ratchet data", "Upload the ratchet data"],
