@@ -54,7 +54,7 @@ it.
 | `lane_markers` (app DB) | The directory path each lane project marker named | Dropped when the marker object leaves the bucket and an ingest runs |
 | Derived rollups (`usage_rollup`, `tool_rollup`, `tool_error_rollup`, `api_error_rollup`, `dispatch_rollup`, `dispatch_brief_rollup`, `ctx_cost_rollup`, `agent_rollup`, `context_impact_rollup`, `latency_rollup`, `response_size_rollup`) | Pre-summed aggregates rebuilt from `records`/`records_price`/`files`/`tool_uses`/`api_errors` at every ingest; `context_impact_rollup` names the files read or loaded | Automatic: rebuilt from what remains after the sweep |
 | `ingest_runs`, `ingest_derived_state`, `schema_stamp` (app DB) | Run metadata — trigger, counts, a count-only error summary — and the stamp of the applied schema. No transcript content | Nothing to erase |
-| `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. `project_aliases` rows (pattern and fold target) can carry a person's slug where an alias is configured | Operator `DELETE` of the rows naming them (step 4 below) |
+| `suppressed_models`, `project_aliases` (app DB) | Operator config, ships empty. The pattern and fold target of a `project_aliases` row can carry a person's slug, and its note, the operator's free text, can name a person | Operator `DELETE` of the alias rows whose pattern or fold target carries the slug (step 4 below). A name in a note goes when the operator clears the note: see [What erasing such a mention takes](#what-erasing-such-a-mention-takes) |
 | `user_session` (app DB) | Per-user session secret, generation counter, credential fingerprint | Operator `DELETE` (step 7 below) |
 | `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 7 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
 | `web_metrics_rollup` (app DB) | Count, p50, p75 and total of those beacons per time bucket, over all users together. No `user_id`. Kept indefinitely | Nothing to erase: no row names a person |
@@ -386,7 +386,9 @@ the slug finds nothing; test the slug AGAINST the pattern, which is
 the fold's own matching rule. That rule is case-sensitive, so
 `<project-slug>` is the slug in its stored form: a Windows slug in
 lowercase, any other in the case of its path. The pattern is itself
-personal data. Run this once per slug of theirs:
+personal data, and so is a note that names the person. The slug does not
+find a note: [What erasing such a mention takes](#what-erasing-such-a-mention-takes)
+says how to clear one. Run this once per slug of theirs:
 
 ```sql
 DELETE FROM project_aliases
