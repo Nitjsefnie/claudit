@@ -5,16 +5,15 @@
 // (fixtures/layout/, captured from the backend over a generated mirror —
 // never a live meter, never the box's Postgres).
 //
-// ONE generic check over every panel, not a suite per panel. Each panel
-// marks its regions with `data-role` (title / legend / axis / plot); for
-// every marked region this asserts:
+// ONE generic check over every panel, not a suite per panel. The document
+// must be no wider than the viewport, whatever element widens it. Each
+// panel marks its regions with `data-role` (title / legend / axis / plot);
+// for every marked region this asserts:
 //
 //   1. containment — the region lies inside its own panel's box, so
-//      nothing the panel drew is clipped away by the svg edge or spills
-//      into the neighbouring panel;
+//      nothing is clipped by the svg edge or spills into a neighbour;
 //   2. pairwise non-intersection — no two marked regions of the same
-//      panel overlap, so a legend never sits on the plot it explains and
-//      an axis caption never runs into a tick label.
+//      panel overlap, so a legend never sits on the plot it explains.
 //
 // A role marked on an element that CONTAINS another marked element is
 // skipped as a pair: an element's box includes its descendants, so a
@@ -202,6 +201,15 @@ async function sweepWidth(browser, base, width, counters) {
     // and re-render when their own response lands; wait for the
     // layout to settle before reading any box.
     await page.waitForTimeout(1_500);
+    const doc = await page.evaluate(() => {
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return { scrollWidth, clientWidth };
+    });
+    if (doc.scrollWidth > doc.clientWidth) {
+      counters.failures += 1;
+      console.log(`OVERFLOW   ${width}px ${route.name}  document`
+        + ` scroll ${doc.scrollWidth}/${doc.clientWidth}px`);
+    }
     const stats = await page.evaluate(SUMMARY_PROBE);
     counters.stats += stats.length;
     if (!stats.length) {
