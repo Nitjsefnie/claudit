@@ -43,7 +43,7 @@ ENDPOINTS = (
     ("/cache", "cache"), ("/sessions", "sessions"),
     ("/sessions/sess-A", "inspector"), ("/sessions/sess-A/transcript", "inspector"),
     ("/sessions/sess-A/sidecar", "inspector"), ("/projects", "project_picker"),
-    ("/export", "export_png"), ("/context-impact", "context_impact"),
+    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"),
 )
 
 
@@ -238,7 +238,7 @@ def test_warming_skips_disabled_targets(policy, monkeypatch):
     monkeypatch.setattr(cache, "warm", lambda fn, **kw: calls.append((fn, kw)))
     ingest_warm.warm_common()
     on = list(calls)
-    assert len(on) == 1 + 9 * len(ingest_warm.WARM_RANGES)
+    assert len(on) == 1 + 10 * len(ingest_warm.WARM_RANGES)
     assert on[0] == (api.list_models, {})
     assert (api.tool_usage, {"rng": "all"}) in on
     calls.clear()

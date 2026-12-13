@@ -22,7 +22,11 @@ description: Use before changing sign-in, password hashing, cookies, sessions, u
   reserve history capacity and live windows are never evicted.
 - **Guest mode**: `user_id=0` sessions use a per-process secret, so cookies
   die on restart. Guests are blocked from `/api/projects`, `/api/context-impact`,
-  `/api/sessions*`, `/api/export*` and `?project=`.
+  `/api/sessions*`, `/api/export*` and `?project=`. `/api/api-errors` serves
+  them the counts per kind and withholds the `unknown` list and
+  `unknown_omitted`: each entry names a project and a session and quotes the
+  transcript. One cached body serves every caller, so a route that withholds
+  fields removes them from a copy, after the cache.
 - **Server-side logout, credential-bound sessions**: each user's session
   secret, `generation` and credential fingerprint live in claudit's
   `user_session` table. A token needs a matching generation, and the auth-DB

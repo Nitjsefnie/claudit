@@ -257,6 +257,7 @@ def test_cost_by_context_buckets_and_cumulative_share(app_with_data):
     pytest.param("/api/activity-heatmap", "bogus", id="heatmap"),
     pytest.param("/api/cost-by-agent", "banana", id="agent"),
     pytest.param("/api/context-impact", "banana", id="impact"),
+    pytest.param("/api/api-errors", "banana", id="api-errors"),
 ])
 def test_cost_by_context_bad_range_400(app_with_data, endpoint, rng):
     assert app_with_data.get(endpoint, params={"range": rng}).status_code == 400
