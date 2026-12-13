@@ -174,9 +174,14 @@ FROM files WHERE file_key ILIKE '%subject-example%';
 -- files now sit; a row whose target IS the person's slug folds other
 -- projects onto them. There may be no projects row for a folded slug
 -- at all; the object-key query above still finds the files themselves.
+-- A row found only by its NOTE folds other projects, but the
+-- operator's remark on it may name the person. A note is free text, so
+-- search it for whatever names them (here the raw path form) and
+-- confirm the hit by eye.
 SELECT pattern, project_id, note
 FROM project_aliases
-WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>';
+WHERE '<project-slug>' ILIKE pattern OR project_id ILIKE '<project-slug>'
+   OR note ILIKE '%subject.example%';
 ```
 
 ### Export the transcripts
@@ -386,11 +391,12 @@ the slug finds nothing; test the slug AGAINST the pattern, which is
 the fold's own matching rule. That rule is case-sensitive, so
 `<project-slug>` is the slug in its stored form: a Windows slug in
 lowercase, any other in the case of its path. The pattern is itself
-personal data, and so is a note that names the person. The slug does not
-find a note: the `project_aliases` query in
-[A person who only appears inside other people's transcripts](#a-person-who-only-appears-inside-other-peoples-transcripts)
-does, and [What erasing such a mention takes](#what-erasing-such-a-mention-takes)
-says how to clear it. Run this once per slug of theirs:
+personal data, and so is a note that names the person. The alias query of
+[the export section](#find-their-projects-and-sessions) also finds an
+alias by its note alone. The `DELETE` below does not reach such a row:
+clear its note as
+[What erasing such a mention takes](#what-erasing-such-a-mention-takes)
+says. Run this once per slug of theirs:
 
 ```sql
 DELETE FROM project_aliases
@@ -466,7 +472,8 @@ find one). It ignores case, unlike the `DELETE` of step 4, so a row it
 still finds matches the slug only in another case. The directory of
 somebody else can have the same name in another case: look at the row
 with the alias query, and only if it is the person's, delete it by its
-exact pattern.
+exact pattern. That query also lists an alias found only by its note,
+which this number does not count.
 
 ### 6. Delete the user in the external auth DB
 

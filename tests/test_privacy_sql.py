@@ -90,7 +90,7 @@ def _run_fixture(fresh_db, monkeypatch, tmp_path):
         conn.cursor().executemany(
             "INSERT INTO project_aliases (pattern, project_id, note) VALUES (%s, %s, %s)",
             [(FOLDED.lower().replace("d-p", "d%p"), "shared", None), ("-never-%", FOLDED.lower(), None),
-             (OTHER, "shared", "seen by Third.Person"), (CASED, "shared", None), ("-rare-%", CASED, None)])
+             (OTHER, "shared", "seen by Subject.Example, Third.Person"), (CASED, "shared", None), ("-rare-%", CASED, None)])
         conn.execute("INSERT INTO suppressed_models (pattern) VALUES ('never-%')")
         for user_id in (SUBJECT_ID, OTHER_ID):
             web_metrics.store(conn, user_id, [("signin", "total", "", "", 1.0)])
@@ -178,9 +178,9 @@ def test_lookups_return_the_subject_and_nobody_else(run):
     for header, *rows in results:
         assert rows, header
         assert all(SUBJECT.search(row) for row in rows), (header, rows)
-    found = {header: len(rows) for header, *rows in results}
-    assert (found["project_id|display_name"], found["pattern|project_id|note"]) == (2, 5), "each OR arm finds rows the other misses"
-    assert [n for header, n in found.items() if header.startswith("file_key|line_num|error|")] == [3 * len(ERROR_FIELDS)], "a searched column is lost"
+    found = {header: [len(rows) for name, *rows in results if name == header] for header, *_ in results}
+    assert (found["project_id|display_name"], found["pattern|project_id|note"]) == ([2], [5, 5]), "each OR arm finds rows the other misses"
+    assert [n for header, n in found.items() if header.startswith("file_key|line_num|error|")] == [[3 * len(ERROR_FIELDS)]], "a searched column is lost"
 
 
 def test_an_alias_target_is_renamed_for_good(run):
