@@ -79,6 +79,11 @@ COLLECTION_SPECS = (
         "noop_commands", "CLAUDIT_COLLECT_NOOP_COMMANDS",
         tool_fields=("is_noop",),
     ),
+    CollectionSpec(
+        "api_errors", "CLAUDIT_COLLECT_API_ERRORS",
+        file_fields=("api_errors",),  # of the parse result: rows of their own table
+        rollup_tables=("api_error_rollup",),
+    ),
 )
 
 

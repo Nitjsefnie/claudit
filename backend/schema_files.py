@@ -19,7 +19,8 @@ SCHEMA_PATH = _HERE / "schema.sql"
 # shape being converted. schema_types then converges surrogate column
 # types; schema_records_price handles either in-row or split price storage.
 # schema_timelines follows identity conversions and converges file timelines
-# and latency outlier arrays; schema_response_sizes needs proj_id.
+# and latency outlier arrays; schema_response_sizes needs proj_id and
+# schema_api_errors needs file_id and its kind dimension.
 # Ordering does not weaken transaction atomicity.
 SCHEMA_PATHS = (SCHEMA_PATH, _HERE / "schema_web_metrics.sql",
                 _HERE / "schema_request_fee.sql",
@@ -38,7 +39,8 @@ SCHEMA_PATHS = (SCHEMA_PATH, _HERE / "schema_web_metrics.sql",
                 _HERE / "schema_timelines.sql",
                 _HERE / "schema_response_sizes.sql",
                 _HERE / "schema_rollup_pair.sql",
-                _HERE / "schema_meter_components.sql")
+                _HERE / "schema_meter_components.sql",
+                _HERE / "schema_api_errors.sql")
 
 
 def read_schema() -> str:

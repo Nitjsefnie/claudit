@@ -71,6 +71,8 @@ def _store(monkeypatch, key: str, person: str) -> None:
                     "error_text": person, "dispatch_name": person,
                     "read_targets": [path], "write_targets": [path], **(labels if own else {})},
                    {**parsed["tool_uses"][2], "tool_use_id": f"{key} plain"}],  # its labels are NULL
+        api_errors=[{"line_num": 31, "uuid": key, "ts": obj.last_modified, "is_system": False, "kind": "unknown", "error_text": person,
+                     "error": None, "api_error": None, "api_error_status": None, "api_error_type": None}],
         agent_type=f"{person} role" if own else "explorer", teammate_name=person,
         start_cwd=path, instruction_lines=[1], instruction_until=[None],
         instruction_paths=[f"/srv/{person}/CLAUDE.md"], instruction_chars=[9])
@@ -125,10 +127,10 @@ def test_every_name_the_document_uses_is_in_the_schema(fresh_db):
     stores = " ".join(re.findall(r"^\| (.*?) \|", inventory, re.M))
     assert set(re.findall(r"`(\w+)`", stores)) - {"users", "CLAUDIT_R2_BLOB_CACHE"} == {t for t, _ in columns}
 
-    switches = {env: (set(re.findall(r"`(\w+\.\w+)`", fields)), set(re.findall(r"`(\w+)`", rollups)))
+    switches = {env: (set(re.findall(r"`(\w+(?:\.\w+)?)`", fields)), set(re.findall(r"`(\w+)`", rollups)))
                 for env, fields, rollups in re.findall(r"^\| `(CLAUDIT_COLLECT_\w+)` \| (.*?) \| (.*?) \|$", TEXT, re.M)}
     assert switches == {spec.env: (
-        {f"{table}.{field}" if (table, field) in columns else f"{table}.{field}_id" for table, fields in (
+        {field if field == "api_errors" else f"{table}.{field}" if (table, field) in columns else f"{table}.{field}_id" for table, fields in (
             ("records", spec.record_fields), ("tool_uses", spec.tool_fields), ("files", spec.file_fields)) for field in fields},
         set(spec.rollup_tables)) for spec in COLLECTION_SPECS}
 
@@ -171,7 +173,7 @@ def test_the_bucket_search_reads_every_transcript_and_sidecar(tmp_path):
 
 def test_lookups_return_the_subject_and_nobody_else(run):
     results = [result for block in LOOKUP for result in run(block, **{"project-slug": FOLDED})]
-    assert len(results) == 22, "a lookup or export was added or dropped: if that is meant, set the new number"
+    assert len(results) == 24, "a lookup or export was added or dropped: if that is meant, set the new number"
     for header, *rows in results:
         assert rows, header
         assert all(SUBJECT.search(row) for row in rows), (header, rows)
@@ -192,7 +194,9 @@ def test_an_alias_target_is_renamed_for_good(run):
 
 
 def test_exported_rows_carry_the_values_stored_in_other_tables(run):
-    _files, records, calls = run(next(b for b in LOOKUP if "records.csv" in b))
+    _files, records, calls, errors = run(next(b for b in LOOKUP if "records.csv" in b))
+    error = next(csv.DictReader(errors))
+    assert (error["file_key"], error["api_error_kind"], error["error_text"]) == (_key(FOLDED, "s2"), "unknown", "third.person")
     record, call = next(csv.DictReader(records)), next(c for c in csv.DictReader(calls) if c["error_kind"])
     assert (record["file_key"], record["model"]) == (_key(FOLDED, "s2"), "copy-model-雪")
     assert float(record["cost_usd"]) > 0
@@ -222,9 +226,10 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
             ("pattern", "project_aliases"), ("pattern", "suppressed_models"), ("marker_key", "lane_markers"),
             ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
-            ("value", "dim_agent_model"), ("value", "dim_tool_name"))]
+            ("value", "dim_agent_model"), ("value", "dim_tool_name"), ("error_text", "api_errors"))]
     assert left == [
         [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("bystander-hash", "s5"), ("shared", "s3")],
         [(OTHER,), ("-rare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
-        [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)]]
+        [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)],
+        [("fourth.person",)] * 3]

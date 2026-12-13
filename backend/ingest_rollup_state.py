@@ -8,6 +8,7 @@ from datetime import datetime
 
 from backend import db, uuid_split
 from backend.constants import DEFAULT_AGENT_TYPE
+from backend.ingest_api_errors import settle_canonical
 from backend.ingest_model_adoption import adopt_original_models
 from backend.ingest_scope import Scope, current_scope
 
@@ -324,6 +325,7 @@ def recompute_canonical(
                 ).fetchall()
                 _updated_tool_hours(incremental_scope, rows)
                 changed += len(rows)
+        changed += settle_canonical(conn, incremental_scope)
         conn.commit()
     if changed:
         log.info("recompute_canonical: %d rows reflagged", changed)

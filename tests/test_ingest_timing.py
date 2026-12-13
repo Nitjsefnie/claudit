@@ -19,7 +19,7 @@ _MIRROR = mini_mirror.counts()["transcripts"]
 
 _DERIVED_PHASES = (
     "suppressed", "reprice", "aliases", "canonical", "teammates",
-    "usage_rollup", "tool_rollup", "tool_error_rollup",
+    "usage_rollup", "tool_rollup", "tool_error_rollup", "api_error_rollup",
     "dispatch_rollup", "dispatch_brief_rollup", "latency_rollup",
     "response_size_rollup", "ctx_cost_rollup", "agent_rollup", "context_impact_rollup",
 )

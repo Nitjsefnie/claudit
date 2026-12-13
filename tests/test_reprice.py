@@ -411,7 +411,7 @@ def test_reprice_phase_runs_between_suppression_and_canonical(monkeypatch):
     phases = ("purge_suppressed", "reprice_stale", "rekey_folded_projects",
               "recompute_canonical",
               "resolve_teammate_agent_types", "rebuild_rollup",
-              "rebuild_tool_rollup", "rebuild_tool_error_rollup",
+              "rebuild_tool_rollup", "rebuild_tool_error_rollup", "rebuild_api_error_rollup",
               "rebuild_dispatch_rollup", "rebuild_dispatch_brief_rollup",
               "rebuild_latency_rollup", "rebuild_response_size_rollup",
               "rebuild_ctx_cost_rollup", "rebuild_agent_rollup",

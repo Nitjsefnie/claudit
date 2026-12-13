@@ -220,7 +220,7 @@ def test_reserved_rows_stand_for_the_empty_grain_keys(monkeypatch):
             for table in ("dim_model", "dim_provider", "dim_tool_name",
                           "dim_agent_type", "dim_agent_model",
                           "dim_error_kind", "dim_stop_reason", "dim_effort",
-                          "dim_rate_fingerprint", "dim_pricing_version"):
+                          "dim_rate_fingerprint", "dim_pricing_version", "dim_api_error_kind"):
                 assert conn.execute(
                     f"SELECT 1 FROM {table} LIMIT 1"  # noqa: S608
                 ) is not None, table

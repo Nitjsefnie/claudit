@@ -123,6 +123,10 @@ CREATE TABLE IF NOT EXISTS dim_error_kind (
   id    SMALLSERIAL PRIMARY KEY,
   value TEXT        NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS dim_api_error_kind (
+  id    SMALLSERIAL PRIMARY KEY,
+  value TEXT        NOT NULL UNIQUE
+);
 CREATE TABLE IF NOT EXISTS dim_stop_reason (
   id    SMALLSERIAL PRIMARY KEY,
   value TEXT        NOT NULL UNIQUE
@@ -348,6 +352,15 @@ CREATE TABLE IF NOT EXISTS tool_error_rollup (
 );
 CREATE INDEX IF NOT EXISTS tool_error_rollup_hour_idx
   ON tool_error_rollup (hour);
+
+CREATE TABLE IF NOT EXISTS api_error_rollup (
+  hour               TIMESTAMPTZ NOT NULL,
+  proj_id            INTEGER     NOT NULL REFERENCES projects(proj_id)
+                                  ON DELETE CASCADE,
+  api_error_kind_id  SMALLINT    NOT NULL REFERENCES dim_api_error_kind(id),
+  n                  BIGINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (hour, proj_id, api_error_kind_id)
+);
 
 CREATE TABLE IF NOT EXISTS dispatch_rollup (
   hour            TIMESTAMPTZ NOT NULL,

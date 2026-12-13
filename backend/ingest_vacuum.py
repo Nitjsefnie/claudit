@@ -45,11 +45,10 @@ REPARSE_ROWS_PER_FILE = 150
 # Batching bounds the backlog without paying a heap scan per file.
 VACUUM_BATCH_FILES = 4096
 
-# What one reparsed file rewrites: its records, tool_uses and
-# records_price rows are deleted and re-inserted, and files/projects
-# are upserted (a new row version either way).
-REPARSE_TABLES = ("records", "tool_uses", "records_price", "files",
-                  "projects")
+# What one reparsed file rewrites: its fact rows are deleted and
+# re-inserted, and files/projects are upserted (a new row version either way).
+REPARSE_TABLES = ("records", "tool_uses", "records_price", "api_errors",
+                  "files", "projects")
 
 # Which tables each derived-state phase rewrites, keyed by the phase
 # name the rebuild loop records (its rows are what the phase returned).
@@ -59,11 +58,12 @@ _PHASE_TABLES: dict[str, tuple[str, ...]] = {
     "aliases": ("files", "projects"),
     # adopt_original_models UPDATEs files.models beside the records'
     # model_id, so the canonical family covers the small files table too.
-    "canonical": ("records", "tool_uses", "files"),
+    "canonical": ("records", "tool_uses", "api_errors", "files"),
     "teammates": ("files",),
     "usage_rollup": ("usage_rollup",),
     "tool_rollup": ("tool_rollup",),
     "tool_error_rollup": ("tool_error_rollup",),
+    "api_error_rollup": ("api_error_rollup",),
     "dispatch_rollup": ("dispatch_rollup",),
     "dispatch_brief_rollup": ("dispatch_brief_rollup",),
     "latency_rollup": ("latency_rollup",),

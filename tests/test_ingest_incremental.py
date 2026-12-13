@@ -105,6 +105,9 @@ _ROLLUPS = {
     "context_impact_rollup": (
         "SELECT c.*, p.project_id FROM context_impact_rollup c "
         "JOIN projects p ON p.proj_id = c.proj_id ORDER BY c.day, p.project_id, c.path_key"),
+    "api_error_rollup": (
+        "SELECT a.hour, p.project_id, k.value, a.n FROM api_error_rollup a JOIN projects p ON p.proj_id = a.proj_id "
+        "JOIN dim_api_error_kind k ON k.id = a.api_error_kind_id ORDER BY 1, 2, 3"),
 }
 _MEMBER_RELATIVE = (
     "projT/sess-t/subagents/"
@@ -149,6 +152,10 @@ def _derived_snapshot() -> dict[str, list[tuple]]:
             "SELECT f.file_key, t.line_num, t.idx, t.is_canonical "
             "FROM tool_uses t JOIN files f ON f.file_id = t.file_id "
             "ORDER BY f.file_key, t.line_num, t.idx"
+        ).fetchall()
+        snapshot["api_errors.is_canonical"] = conn.execute(
+            "SELECT f.file_key, e.line_num, e.is_canonical "
+            "FROM api_errors e JOIN files f ON f.file_id = e.file_id ORDER BY 1, 2"
         ).fetchall()
         snapshot["files.agent_type"] = conn.execute(
             "SELECT file_key, agent_type FROM files ORDER BY file_key"

@@ -32,7 +32,7 @@ class _PlanCaptureConnection:
 
     def execute(self, sql: Any, params: Any = None) -> Any:
         statement = str(sql).strip()
-        match = re.search(r"INSERT INTO (usage_rollup|tool_rollup)\b", statement)
+        match = re.search(r"INSERT INTO (usage_rollup|tool_rollup|api_error_rollup)\b", statement)
         if match:
             table = match.group(1)
             query_start = statement.find("WITH scoped_source AS MATERIALIZED")
@@ -85,7 +85,10 @@ def test_actual_scoped_insert_plans_use_timestamp_indexes(
             (dims_seed.dim_id(conn, "dim_tool_name", "Read"),
              dims_seed.dim_id(conn, "dim_model", "model")),
         )
-        for table in ("records", "tool_uses", "files"):
+        conn.execute("INSERT INTO api_errors (file_id, line_num, ts, api_error_kind_id, is_system) "
+                     "SELECT file_id, line_num, ts, %s, FALSE FROM tool_uses WHERE line_num > 5",
+                     (dims_seed.dim_id(conn, "dim_api_error_kind", "connection_lost"),))
+        for table in ("records", "tool_uses", "api_errors", "files"):
             conn.execute(f"ANALYZE {table}")
         conn.commit()
 
@@ -102,11 +105,13 @@ def test_actual_scoped_insert_plans_use_timestamp_indexes(
     monkeypatch.setattr(db, "viz_conn", explained)
     assert ingest.rebuild_rollup(scope) == 200
     assert ingest.rebuild_tool_rollup(scope) == 1
+    assert ingest.rebuild_api_error_rollup(scope) == 1
     ingest.rebuild_context_impact_rollup(scope)
 
     failures = []
     for table, source in (("usage_rollup", "records"),
                           ("tool_rollup", "tool_uses"),
+                          ("api_error_rollup", "api_errors"),
                           ("context_impact_rollup", "records"),
                           ("context_impact_rollup", "tool_uses")):
         plan = plans[table]

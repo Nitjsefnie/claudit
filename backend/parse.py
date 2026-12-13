@@ -186,15 +186,13 @@ class _LineWalk:
         to do with it. Any other error record is booked and read on as a
         message line.
 
-        Detection: hits live on type:"assistant" records with
-        isApiErrorMessage=True and error="rate_limit". That shape IS
-        the signal; error_records.is_account_cap reads the text only to
-        drop the transient per-minute 429, which is a retry rather than an
-        account cap.
+        error="rate_limit" IS the signal of a hit; is_account_cap reads the
+        text only to drop the transient per-minute 429, which is a retry.
         """
         if obj.get("isApiErrorMessage") is not True or obj.get("type", "") != "assistant":
             return False
-        self.api_errors.append(error_row(obj, line_num))
+        if self.collect.api_errors:
+            self.api_errors.append(error_row(obj, line_num))
         if obj.get("error") != "rate_limit":
             return False
         message = as_dict(obj.get("message"))
@@ -429,7 +427,8 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         walk.observe_metadata(obj, kind)
         if kind == "system" and obj.get("subtype") == "api_error":
             failed_attempt(walk.reply_timing, walk.generation_timing)
-            walk.api_errors.append(error_row(obj, line_num))
+            if walk.collect.api_errors:
+                walk.api_errors.append(error_row(obj, line_num))
         if kind not in ("user", "assistant"):
             if kind == "attachment" and files:
                 files.observe(obj, line_num)
@@ -479,8 +478,8 @@ def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL
 
     sniff_format chooses _parse_claude or the Codex/Kimi lane parser;
     parse_lanes.to_claudit projects lane rows. Return records, ctx_turns,
-    turn_count, prompt_count, models, rate_limit_hits, tool_uses and
-    agent_type, plus agent_type_in_band for agent_sidecar classification.
+    turn_count, prompt_count, models, rate_limit_hits, api_errors, tool_uses
+    and agent_type, plus agent_type_in_band for agent_sidecar classification.
     Claude requests max-merge by requestId."""
     fmt = sniff_format(blob)
     parsed = (_parse_claude(file_key, blob, collection) if fmt == "claude" else

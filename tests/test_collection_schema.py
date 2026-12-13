@@ -153,7 +153,7 @@ def test_optional_fields_nullable_and_old_defaults_compatible(monkeypatch):
             for spec in flags.ALL_COLLECTIONS_ON.specs:
                 registered["records"].update(spec.record_fields)
                 registered["tool_uses"].update(spec.tool_fields)
-                registered["files"].update(spec.file_fields)
+                registered["files"].update(f for f in spec.file_fields if f != "api_errors")  # a table, not a column
             assert registered == {table: set(fields) for table, fields in values.items()}
             for table, fields in values.items():
                 _roundtrip_fields(conn, table, fields)

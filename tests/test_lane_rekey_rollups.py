@@ -36,7 +36,7 @@ _HASH = "aaaa1111"
 _PATH = "/home/me/alpha"
 
 # Every rollup keyed by proj_id (the FK list, plus sessions' own).
-_ROLLUPS = ("usage_rollup", "tool_rollup", "tool_error_rollup",
+_ROLLUPS = ("usage_rollup", "tool_rollup", "tool_error_rollup", "api_error_rollup",
             "dispatch_rollup", "dispatch_brief_rollup", "ctx_cost_rollup",
             "agent_rollup", "context_impact_rollup", "latency_rollup", "response_size_rollup")
 

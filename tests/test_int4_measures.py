@@ -30,6 +30,7 @@ ROLLUP_BIGINT = {
     "tool_rollup": ("n_total", "n_rated", "n_error",
                     "lines_added", "lines_deleted"),
     "tool_error_rollup": ("n",),
+    "api_error_rollup": ("n",),
     "dispatch_rollup": ("n",),
     "dispatch_brief_rollup": ("n", "prompt_chars"),
     "ctx_cost_rollup": ("requests", "total_tokens"),

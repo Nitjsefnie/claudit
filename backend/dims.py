@@ -23,9 +23,10 @@ from backend import db
 # schema creates (checked before any interpolation, so an unknown name
 # is refused here rather than reaching SQL).
 _DIM_TABLES = frozenset({
-    "dim_agent_model", "dim_agent_type", "dim_cli_version", "dim_effort",
-    "dim_error_kind", "dim_model", "dim_pricing_version", "dim_provider",
-    "dim_rate_fingerprint", "dim_stop_reason", "dim_tool_name",
+    "dim_agent_model", "dim_agent_type", "dim_api_error_kind",
+    "dim_cli_version", "dim_effort", "dim_error_kind", "dim_model",
+    "dim_pricing_version", "dim_provider", "dim_rate_fingerprint",
+    "dim_stop_reason", "dim_tool_name",
 })
 
 
