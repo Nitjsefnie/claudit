@@ -54,15 +54,14 @@ def test_constants_version_matches_the_file():
 
 
 def test_version_is_not_tracked_as_ignored():
-    # The deny-by-default .gitignore names files back one at a time. A
-    # VERSION that git cannot see would let release.yml tag a version the
-    # repo never records.
+    # .gitignore denies all, then names files back. release.yml reads VERSION
+    # from the commit. Without --no-index git skips tracked paths.
     git_meta.require_own_git_metadata(REPO_ROOT)
     proc = subprocess.run(
-        ["git", "check-ignore", "-q", "VERSION"],
+        ["git", "check-ignore", "--no-index", "-q", "VERSION"],
         cwd=REPO_ROOT, check=False,
     )
-    assert proc.returncode != 0, ".gitignore hides VERSION from git"
+    assert proc.returncode == 1, f"git check-ignore exited {proc.returncode}: 0 means .gitignore hides VERSION, above 1 an error"
 
 
 @pytest.mark.parametrize("version_text", [None, "   \n"],
