@@ -280,8 +280,8 @@
     725
   ],
   "backend/ingest.py": [
-    8448,
-    20560
+    8388,
+    20571
   ],
   "backend/ingest_abort.py": [
     387,
@@ -308,8 +308,8 @@
     2340
   ],
   "backend/ingest_persist.py": [
-    3584,
-    12443
+    3576,
+    12752
   ],
   "backend/ingest_progress.py": [
     1487,
@@ -344,8 +344,8 @@
     2177
   ],
   "backend/ingest_vacuum.py": [
-    4358,
-    8542
+    4328,
+    8679
   ],
   "backend/ingest_walk.py": [
     1933,
@@ -400,8 +400,8 @@
     2346
   ],
   "backend/parse.py": [
-    5941,
-    17186
+    5616,
+    16853
   ],
   "backend/parse_codex.py": [
     4575,
@@ -492,8 +492,8 @@
     837
   ],
   "backend/schema_dims.sql": [
-    6896,
-    18773
+    6080,
+    18304
   ],
   "backend/schema_files.py": [
     1237,
@@ -972,8 +972,8 @@
     9090
   ],
   "tests/test_a11y_wiring.py": [
-    6492,
-    20881
+    3258,
+    16146
   ],
   "tests/test_adopt_plan.py": [
     1104,
@@ -1220,8 +1220,8 @@
     21044
   ],
   "tests/test_js_toolchain.py": [
-    7562,
-    19128
+    3098,
+    11270
   ],
   "tests/test_key_layout.py": [
     951,
@@ -1272,12 +1272,12 @@
     11309
   ],
   "tests/test_overview_a11y_wiring.py": [
-    6123,
-    15388
+    2816,
+    9629
   ],
   "tests/test_page_shell_a11y.py": [
-    2115,
-    6597
+    1948,
+    6281
   ],
   "tests/test_panel_interactions_js.py": [
     6991,
@@ -1356,8 +1356,8 @@
     21684
   ],
   "tests/test_perf_panel_wiring.py": [
-    7107,
-    23511
+    3901,
+    17738
   ],
   "tests/test_picker_fit_js.py": [
     4362,
