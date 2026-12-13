@@ -403,8 +403,9 @@ def test_layout_timing_prefixed_switch_preserves_results_and_errors():
     ('frame-1', 'frames'), ('frame-2', 'frames'), ('fonts', 'fonts'),
     ('idle', 'idle'), ('frame-3', 'frames'), ('frame-4', 'frames'),
 ])
-def test_readiness_deadline_covers_every_stage(blocked, stage):
-    out = _wait_node("const blocked = " + json.dumps(blocked) + ";" + """
+@pytest.mark.parametrize('options', [{}, {'panels': False}], ids=['default', 'no-panels'])
+def test_readiness_deadline_covers_every_stage(blocked, stage, options):
+    out = _wait_node(f"const blocked = {json.dumps(blocked)}, options = {json.dumps(options)};" + """
       let frame = 0;
       globalThis.requestAnimationFrame = fn => {
         if (blocked !== `frame-${++frame}`) queueMicrotask(fn);
@@ -419,12 +420,15 @@ def test_readiness_deadline_covers_every_stage(blocked, stage):
         evaluate: fn => blocked === 'evaluate' ? never : fn()});
       await waits.trackLayoutRequests(page);
       if (blocked === 'requests') apiRequest('projects', 'http://test/api/projects');
-      const result = observe(waits.settleDashboard(page, {timeoutMs: 10}));
+      const result = observe(waits.settleDashboard(page, {timeoutMs: 10, ...options}));
       await flush(); await advance(9);
       const before = result.status;
       await advance(1);
       console.log(JSON.stringify({before, result, timers: timers.size}));
     """)
+    if options and blocked == 'panel':
+        assert out == {'before': 'fulfilled', 'result': {'status': 'fulfilled'}, 'timers': 0}
+        return
     assert out['before'] == 'pending'
     assert out['result']['status'] == 'rejected', out
     assert 'dashboard' in out['result']['error']

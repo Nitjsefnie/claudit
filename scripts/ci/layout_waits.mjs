@@ -63,8 +63,9 @@ export function renderTurn(page, timeoutMs = 30_000) {
 }
 
 export async function settleDashboard(page, options = {}) {
-  if (Object(options) !== options) throw new TypeError(`settleDashboard takes {timeoutMs, call}, not ${options}`);
-  const {timeoutMs = 30_000, call = ''} = options;
+  if (Object(options) !== options) throw new TypeError(`settleDashboard takes {timeoutMs, call, panels}, not ${options}`);
+  // `panels: false` is for a page that renders no [data-panel] by design.
+  const {timeoutMs = 30_000, call = '', panels = true} = options;
   const tracked = trackedByPage.get(page);
   if (!tracked) throw new Error('settleDashboard needs trackLayoutRequests(page) first');
   // Every stage spends the same end-to-end budget, including panel startup.
@@ -78,13 +79,15 @@ export async function settleDashboard(page, options = {}) {
   await wait('current document', async () => {
     tracked.loaderId = (await tracked.cdp.send('Page.getFrameTree')).frameTree.frame.loaderId;
   });
-  await wait('visible panel', () => page.waitForFunction(() => {
-    const panel = document.querySelector('[data-panel]');
-    if (!panel) return false;
-    const box = panel.getBoundingClientRect();
-    return box.width > 0 && box.height > 0
-      && getComputedStyle(panel).visibility !== 'hidden';
-  }, null, {timeout: timeoutMs}));
+  if (panels) {
+    await wait('visible panel', () => page.waitForFunction(() => {
+      const panel = document.querySelector('[data-panel]');
+      if (!panel) return false;
+      const box = panel.getBoundingClientRect();
+      return box.width > 0 && box.height > 0
+        && getComputedStyle(panel).visibility !== 'hidden';
+    }, null, {timeout: timeoutMs}));
+  }
   do {
     await wait('API requests', () => Promise.all(current().map((r) => r.promise)));
     // Effects can start child-panel requests after the parent renders.

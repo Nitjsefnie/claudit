@@ -196,7 +196,7 @@ def test_a_positional_timeout_is_refused():
       console.log(JSON.stringify(result));
     """)
     assert out == {"status": "rejected",
-                   "error": "settleDashboard takes {timeoutMs, call}, not 10"}
+                   "error": "settleDashboard takes {timeoutMs, call, panels}, not 10"}
 
 
 @pytest.mark.parametrize("case", ["untracked-page", "failing-label", "stalled-tracking"])
