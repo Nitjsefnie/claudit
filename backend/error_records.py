@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from datetime import MAXYEAR, MINYEAR, datetime
 from typing import NamedTuple
 
 from backend.json_shape import as_dict, as_list
@@ -91,9 +92,11 @@ def _fields_match(row: KindRow, src: dict) -> bool:
     return True
 
 
-def _ts(obj: dict):
+def _ts(obj: dict) -> datetime | None:
     value = obj.get("timestamp")
-    return _to_dt(value) if isinstance(value, str) else None
+    ts = _to_dt(value) if isinstance(value, str) else None
+    # Rollups and time zones move it by hours.
+    return ts if ts is not None and MINYEAR < ts.year < MAXYEAR else None
 
 
 def error_row(obj: dict, line_num: int) -> dict:
