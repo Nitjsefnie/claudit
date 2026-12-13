@@ -89,7 +89,7 @@ def test_the_list_says_how_much_it_leaves_out(n, omitted, more):
 
 @needs_node
 def test_a_session_opens_in_the_inspector_only_where_that_is_on_and_a_guest_gets_the_chart_alone():
-    off, on, guest = _panel("""const some = [b(1, 'unknown', 1)], list = { unknown: [g(0)], unknown_omitted: 0 }; const off = await draw(some, list); ON.add('inspector'); flush(); await press('session-');
+    off, on, guest = _panel("""const some = [b(1, 'unknown', 1)], list = { unknown: [g(0, { session_id: 'session-a#b?c%41 d/e' })], unknown_omitted: 0 }; const off = await draw(some, list); ON.add('inspector'); flush(); await press('session-');
       const asked = urls.at(-1); window.IS_GUEST = true; return [off.buttons, asked, await draw(some)];""")
-    assert off == [] and on.startswith("/api/sessions/session-number-0/transcript")
+    assert off == [] and on == "/api/sessions/session-a%23b%3Fc%2541%20d%2Fe/transcript"
     assert len(guest["bars"]) == 1 and guest["rows"] == guest["buttons"] == [] and guest["head"] == "1 error · 0 lost responses"
