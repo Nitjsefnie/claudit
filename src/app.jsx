@@ -15,7 +15,7 @@ function mintRunSignal() {
 }
 
 async function fetchTranscriptText(sessionId, fetchImpl = fetch) {
-  const r = await fetchImpl(`/api/sessions/${sessionId}/transcript`,
+  const r = await fetchImpl(`/api/sessions/${encodeURIComponent(sessionId)}/transcript`,
                            { credentials: 'same-origin' });
   if (!r.ok) {
     let message = 'HTTP ' + r.status;
