@@ -14,7 +14,7 @@ var PROBE_CHARS = '0123456789abcdefghij';
 function ComparisonRow({ models, byModel, w, h, showSessions }) {
   const ref = React.useRef(null);
   const [tip, setTip] = React.useState(null);
-  React.useEffect(() => { setTip(null); }, [byModel]);
+  React.useEffect(() => { setTip(null); }, [byModel, models]);
   // Measured advance of this panel's two monospace text roles, read off a
   // real rendered string each. Predicted advances disagree with the real
   // one, and both the legend packing and the title fit are arithmetic on

@@ -212,7 +212,7 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
   const cmpW = w;
   const cmpH = 240;
 
-  const cmpModels = models.filter(m => sel.has(m.model));
+  const cmpModels = React.useMemo(() => models.filter(m => sel.has(m.model)), [models, sel]);
 
   const [showSessions, setShowSessions] = React.useState(false);
 
