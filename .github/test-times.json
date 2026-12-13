@@ -229,7 +229,8 @@
         0.0
       ],
       "tests/test_context_panels_selection.py": [
-        14.82
+        14.82,
+        9.64
       ],
       "tests/test_cost_buckets.py": [
         4.74,
@@ -1406,7 +1407,8 @@
       ],
       "tests/test_context_impact_panel.py": [
         4.97,
-        3.65
+        3.65,
+        6.38
       ],
       "tests/test_context_impact_rollup.py": [
         0.0
@@ -3703,13 +3705,15 @@
       ],
       "tests/test_context_impact_panel.py": [
         5.47,
-        3.97
+        3.97,
+        2.74
       ],
       "tests/test_context_impact_rollup.py": [
         0.0
       ],
       "tests/test_context_panels_selection.py": [
-        13.08
+        13.08,
+        7.66
       ],
       "tests/test_cost_buckets.py": [
         4.8,
@@ -6030,7 +6034,8 @@
       ],
       "tests/test_ci_threshold_base.py": [
         5.93,
-        4.41
+        4.41,
+        9.03
       ],
       "tests/test_ci_thresholds.py": [
         0.73,
@@ -6086,7 +6091,8 @@
       ],
       "tests/test_context_impact_panel.py": [
         5.76,
-        4.31
+        4.31,
+        7.59
       ],
       "tests/test_context_impact_rollup.py": [
         0.03
