@@ -69,12 +69,12 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   // The fetch state, not the data: an empty or failed range has still
   // resolved, and the sections below show their own states then.
   const dashLoading = dashFetch.status === window.dashboardFetch.LOADING;
-  const independentReady = hasData || !dashLoading;
   // The invisible reservation below is for the FIRST load only: a
   // later range change re-enters LOADING while the previous range's
   // sections are on screen, and hiding those would blank the page on
   // every filter switch.
   const everLoaded = React.useRef(false);
+  const independentReady = hasData || !dashLoading || everLoaded.current;
   useEffect(() => { if (!dashLoading) everLoaded.current = true; }, [dashLoading]);
   // the page is USABLE once the request RESOLVES, an empty range
   // included -- a deploy with no data would otherwise never leave pre-paint.
