@@ -21,9 +21,6 @@
 -- (first-seen order, not lexicographic). Dim FKs are nullable; where a
 -- grain key was NOT NULL TEXT with '' for "none", the grain keeps a NOT
 -- NULL dim id with the RESERVED id 0 standing for '' (R8), seeded here.
--- issue #958's five indexes are deliberately not recreated here, and
--- their schema.sql statements are gone: this file rebuilds the tables
--- they sat on, so leaving them out is what keeps them gone.
 
 -- file_key stays the UNIQUE stored identity (SV-FILES-RECORDS). Safe now:
 -- both fact tables holding the old FK on files(file_key) are gone above.
@@ -142,10 +139,7 @@ CREATE TABLE IF NOT EXISTS dim_pricing_version (
   id    SMALLSERIAL PRIMARY KEY,
   value TEXT        NOT NULL UNIQUE
 );
--- The Claude Code build that sent the request (#951 analysis-only
--- column, now a dimension): 182 distinct values of ~7 bytes, NULL for a
--- lane or a transcript that carried no version. No reserved '' row —
--- NULL already stands for "absent", so the vocabulary needs no R8 id 0.
+-- The Claude Code build that sent the request. NULL stands for "absent".
 CREATE TABLE IF NOT EXISTS dim_cli_version (
   id    SMALLSERIAL PRIMARY KEY,
   value TEXT        NOT NULL UNIQUE
@@ -242,25 +236,18 @@ CREATE TABLE IF NOT EXISTS records (
         ELSE TRUE END))
 ) WITH (fillfactor = 100);
 
--- records_uuid_idx stays gone (header above); no replacement.
 CREATE INDEX IF NOT EXISTS records_ts_idx ON records (ts);
 CREATE INDEX IF NOT EXISTS records_canonical_ts_idx
   ON records (ts) WHERE is_canonical;
--- Moved here from schema.sql: it keys on model_id now.
 CREATE INDEX IF NOT EXISTS records_model_idx ON records (model_id);
--- Moved here from schema.sql: file_key became file_id.
 CREATE INDEX IF NOT EXISTS records_latency_idx ON records (ts)
   INCLUDE (model_id, reply_latency_s, file_id, line_num)
   WHERE reply_latency_s IS NOT NULL;
 
--- 8. tool_uses: file_id FK + PK (file_id, line_num, idx); dimensions
--- become dim FKs (tool_name_id keeps the old NOT NULL; analysis columns
--- stay nullable so a switched-off writer leaves NULL). Widest-first
--- order as in records above. read_kind is BOOLEAN (task 7): the parser
--- emits exactly 'whole', 'slice' or NULL — two values plus absence —
--- and the column asks the boolean question directly, TRUE = the whole
--- file went into context. Empty read_targets/write_targets arrays are
--- stored as NULL by the writer (absent ≡ empty for every reader).
+-- 8. tool_uses: analysis columns are nullable so a switched-off writer
+-- leaves NULL. Widest-first order as in records above. read_kind: TRUE =
+-- the whole file went into context, FALSE = a slice. Empty target arrays
+-- are stored as NULL by the writer (absent ≡ empty for every reader).
 CREATE TABLE IF NOT EXISTS tool_uses (
   ts                    TIMESTAMPTZ,
   file_id               INTEGER    NOT NULL REFERENCES files(file_id)
@@ -294,7 +281,6 @@ CREATE TABLE IF NOT EXISTS tool_uses (
 CREATE INDEX IF NOT EXISTS tool_uses_ts_idx ON tool_uses (ts);
 CREATE INDEX IF NOT EXISTS tool_uses_tool_use_id_idx
   ON tool_uses (tool_use_id) WHERE tool_use_id IS NOT NULL;
--- Moved here from schema.sql: keyed on the dim FKs now.
 CREATE INDEX IF NOT EXISTS tool_uses_error_kind_idx
   ON tool_uses (error_kind_id, ts) WHERE error_kind_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tool_uses_agent_type_idx
@@ -330,7 +316,6 @@ CREATE TABLE IF NOT EXISTS usage_rollup (
   PRIMARY KEY (ses_id, hour, model_id, provider_id, is_main, long_context)
 );
 CREATE INDEX IF NOT EXISTS usage_rollup_hour_idx ON usage_rollup (hour);
--- Moved here from schema.sql: project_id became proj_id.
 CREATE INDEX IF NOT EXISTS usage_rollup_project_idx
   ON usage_rollup (proj_id, hour);
 
