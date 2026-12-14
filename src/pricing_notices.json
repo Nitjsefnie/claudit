@@ -72,7 +72,6 @@
     "deepseek-v4-1-flash-1017 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash-1017 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1017 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
-    "deepseek-v4-1-flash-1017 via Particle AI: rule-resolved (data region): the global data region leaves 'particle-ai/global'; dropped 'particle-ai/us', 'particle-ai/us/fast', 'particle-ai/us/flex'",
     "deepseek-v4-1-flash-1017 via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
     "deepseek-v4-1-flash-1017 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/spot'",
@@ -271,7 +270,6 @@
     "tag 'anthropic/fast' names neither a known region nor a quantization: claude-fable-5-2 via Anthropic, claude-opus-5 via Anthropic, claude-opus-5-5 via Anthropic",
     "tag 'baseten/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via BaseTen, glm-5-2 via BaseTen, glm-5-3 via BaseTen",
     "tag 'baseten/us/fast' names neither a known region nor a quantization: glm-5-2 via BaseTen, glm-5-3 via BaseTen",
-    "tag 'cohere/zdr/fp8' names neither a known region nor a quantization: deepseek-v4-flash via Cohere",
     "tag 'crusoe/fp8/fast' names neither a known region nor a quantization: deepseek-v4-1-flash via Crusoe, deepseek-v4-1-flash-1017 via Crusoe",
     "tag 'deepinfra/bf16/flex' names neither a known region nor a quantization: gemma-3-12b-it via DeepInfra, gemma-3-4b-it via DeepInfra, gpt-oss-20b via DeepInfra, llama-guard-4-12b via DeepInfra, nemotron-3-super-120b-a12b via DeepInfra, qwen3-5-9b via DeepInfra",
     "tag 'deepinfra/bf16/priority' names neither a known region nor a quantization: gemma-3-12b-it via DeepInfra, gemma-3-4b-it via DeepInfra, llama-guard-4-12b via DeepInfra, nemotron-3-super-120b-a12b via DeepInfra, qwen3-5-9b via DeepInfra",
@@ -306,7 +304,6 @@
     "tag 'particle-ai/mxfp4/fast' names neither a known region nor a quantization: kimi-k3-1-pro via Particle AI",
     "tag 'particle-ai/nvfp4/fast' names neither a known region nor a quantization: glm-5-3-flash via Particle AI",
     "tag 'particle-ai/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Particle AI",
-    "tag 'particle-ai/us/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Particle AI",
     "tag 'primeintellect/fast' names neither a known region nor a quantization: inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'primeintellect/flex' names neither a known region nor a quantization: inkling-2-mini via PrimeIntellect, inkling-2-small via PrimeIntellect, qwen3-5-9b via PrimeIntellect, qwen3-6-35b-a3b via PrimeIntellect, qwen3-8-27b via PrimeIntellect, qwen4-35b-a3b via PrimeIntellect",
     "tag 'relace/prime' names neither a known region nor a quantization: deepseek-v4-1-flash via Relace, deepseek-v4-1-flash-1017 via Relace, deepseek-v4-1-flash-1214 via Relace, kimi-k3-1-pro via Relace",
@@ -751,6 +748,7 @@
       "NextBit",
       "Novita",
       "OpenInference",
+      "Particle AI",
       "Pearl Research",
       "Phala",
       "PrimeIntellect",
@@ -764,10 +762,12 @@
       "Decart",
       "DeepSeek",
       "DekaLLM",
+      "Featherless",
       "GMICloud",
       "Krea",
       "Novita",
       "OpenInference",
+      "Particle AI",
       "Phala"
     ],
     "deepseek-v4-flash": [
@@ -911,6 +911,7 @@
       "Io Net",
       "Krea",
       "Morph",
+      "Nex AGI",
       "Novita",
       "OpenInference",
       "Phala",
@@ -1011,6 +1012,7 @@
     "kimi-k3-1-pro": [
       "Decart",
       "Io Net",
+      "Nex AGI",
       "Phala"
     ],
     "mimo-v2-6-flash": [
