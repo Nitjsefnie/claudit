@@ -314,7 +314,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -668,6 +669,9 @@
     },
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
+    },
+    "gpt-oss-20b": {
+      "PrimeIntellect": "listing lags log"
     },
     "inkling-2-mini": {
       "Inferact vLLM": "2 endpoints selected"
@@ -1033,7 +1037,8 @@
     "kimi-k3-1-pro": [
       "Decart",
       "Io Net",
-      "Phala"
+      "Phala",
+      "PrimaLabs"
     ],
     "mimo-v2-6-flash": [
       "Cohere",
