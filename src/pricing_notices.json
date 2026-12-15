@@ -76,6 +76,7 @@
     "deepseek-v4-1-flash-1017 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/spot'",
     "deepseek-v4-1-flash-1017 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
+    "deepseek-v4-1-flash-1214 via Fireworks: rule-resolved (service tier): took the standard endpoint 'fireworks' over service tiers 'fireworks/ultrafast'",
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "deepseek-v4-1-flash-1214 via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
     "deepseek-v4-flash via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -283,7 +284,7 @@
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
     "tag 'fireworks/spot/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
-    "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks",
+    "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks",
     "tag 'fireworks/us/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, kimi-k3-1-pro via Fireworks",
     "tag 'friendli/zdr' names neither a known region nor a quantization: gemma-4-31b-it via Friendli, glm-5-2 via Friendli, glm-5-3 via Friendli, glm-5-3-flash via Friendli, glm-5-4 via Friendli",
     "tag 'google-ai-studio/flex' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-argon via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
@@ -785,10 +786,6 @@
       "OpenInference",
       "Particle AI",
       "Phala"
-    ],
-    "deepseek-v4-1-flash-1214": [
-      "PrimeIntellect",
-      "Tenstorrent"
     ],
     "deepseek-v4-flash": [
       "Alibaba",
