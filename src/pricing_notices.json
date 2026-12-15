@@ -51,7 +51,6 @@
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
     "alternating price: deepseek-v4-1-flash-1017 via InferenceNet: the listed rates equal the entry from 2026-12-12T19:53:57Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: deepseek-v4-pro via Baidu: the listed rates equal the entry from 2026-12-11T11:35:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -73,6 +72,7 @@
     "deepseek-v4-1-flash-1017 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/us'",
     "deepseek-v4-1-flash-1017 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1017 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
+    "deepseek-v4-1-flash-1017 via Particle AI: rule-resolved (data region): the global data region leaves 'particle-ai/global'; dropped 'particle-ai/us', 'particle-ai/us/fast'",
     "deepseek-v4-1-flash-1017 via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
     "deepseek-v4-1-flash-1017 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/spot'",
@@ -291,7 +291,6 @@
     "tag 'fireworks/spot/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks",
     "tag 'fireworks/us/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, kimi-k3-1-pro via Fireworks",
-    "tag 'friendli/zdr' names neither a known region nor a quantization: gemma-4-31b-it via Friendli, glm-5-2 via Friendli, glm-5-3 via Friendli, glm-5-3-flash via Friendli, glm-5-4 via Friendli",
     "tag 'google-ai-studio/flex' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
     "tag 'google-ai-studio/priority' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio",
     "tag 'google-vertex/global/flex' names neither a known region nor a quantization: gemini-3-1-flash-lite via Google, gemini-3-1-pro-preview via Google, gemini-3-5-flash via Google, gemini-3-5-flash-lite via Google, gemini-3-6-flash via Google, gemini-3-7-flash via Google, gemini-3-8-flash via Google, gemini-3-flash-preview via Google",
@@ -317,8 +316,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-pro via Baidu; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -429,6 +427,7 @@
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
+      "Particle AI": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-1-flash-1214": {
@@ -440,9 +439,6 @@
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
-    },
-    "deepseek-v4-pro": {
-      "Baidu": "listing lags log"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
@@ -782,6 +778,7 @@
     ],
     "deepseek-v4-1-flash-1017": [
       "Ant Digital",
+      "AnyScale",
       "AtlasCloud",
       "Chutes",
       "Decart",
@@ -792,7 +789,6 @@
       "Krea",
       "Novita",
       "OpenInference",
-      "Particle AI",
       "Phala"
     ],
     "deepseek-v4-flash": [
@@ -950,6 +946,7 @@
     "glm-5-3-flash": [
       "AtlasCloud",
       "Cloudflare",
+      "Darkbloom",
       "Decart",
       "DekaLLM",
       "GMICloud",
@@ -1041,7 +1038,8 @@
     "kimi-k3-1-pro": [
       "Decart",
       "Io Net",
-      "Phala"
+      "Phala",
+      "PrimaLabs"
     ],
     "mimo-v2-6-flash": [
       "Cohere",
@@ -1101,6 +1099,7 @@
       "Venice"
     ],
     "nemotron-3-5-super-vl": [
+      "Io Net",
       "PrimeIntellect",
       "Venice"
     ],
