@@ -245,7 +245,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-pro via Relace; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -314,9 +313,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -432,16 +429,12 @@
     "deepseek-v4-1-flash-1214": {
       "DeepSeek": "endpoint schedule",
       "InferenceNet": "2 endpoints at one current price",
-      "Pareto Inference": "endpoint schedule",
-      "PrimaLabs": "log series count mismatch"
+      "Pareto Inference": "endpoint schedule"
     },
     "deepseek-v4-flash-0731": {
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
-    },
-    "deepseek-v4-pro": {
-      "Relace": "no matching log state"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
@@ -483,9 +476,6 @@
     },
     "gemini-4-neon": {
       "Google": "log series count mismatch"
-    },
-    "gemma-4-26b-a4b-it": {
-      "PrimeIntellect": "listing lags log"
     },
     "gemma-4-31b-it": {
       "Inferact vLLM": "2 endpoints selected"
@@ -703,9 +693,6 @@
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-6-35b-a3b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
