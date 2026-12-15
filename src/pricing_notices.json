@@ -51,9 +51,6 @@
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
     "alternating price: deepseek-v4-1-flash-1017 via InferenceNet: the listed rates equal the entry from 2026-12-12T19:53:57Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: deepseek-v4-pro via Baidu: the listed rates equal the entry from 2026-12-11T09:40:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: deepseek-v4-pro via Relace: the listed rates equal the entry from 2026-12-14T09:05:32Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-12-15T13:05:33Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -79,7 +76,7 @@
     "deepseek-v4-1-flash-1017 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/spot'",
     "deepseek-v4-1-flash-1017 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
-    "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (service tier): took the standard endpoint 'doubleword/fp8' over service tiers 'doubleword/fast'",
+    "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (service tier): took the standard endpoint 'doubleword/fp4' over service tiers 'doubleword/fast'",
     "deepseek-v4-1-flash-1214 via Fireworks: rule-resolved (service tier): took the standard endpoint 'fireworks' over service tiers 'fireworks/ultrafast'",
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "deepseek-v4-1-flash-1214 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
@@ -148,7 +145,7 @@
     "glm-5-3-flash via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
     "glm-5-3-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3-flash via Parasail: rule-resolved (service tier): took the standard endpoint 'parasail/fp8' over service tiers 'parasail/fast'",
-    "glm-5-3-flash via Particle AI: stale pin tag 'particle-ai/nvfp4' is not listed; listed tags: 'particle-ai/global', 'particle-ai/nvfp4/fast', 'particle-ai/nvfp4/us'; selecting as unpinned; rule-resolved past a stale pin; glm-5-3-flash via Particle AI: rule-resolved (service tier): took the standard endpoint 'particle-ai/global' over service tiers 'particle-ai/nvfp4/fast'",
+    "glm-5-3-flash via Particle AI: stale pin tag 'particle-ai/nvfp4' is not listed; listed tags: 'particle-ai/nvfp4/fast', 'particle-ai/nvfp4/us'; selecting as unpinned; rule-resolved past a stale pin; glm-5-3-flash via Particle AI: rule-resolved (data region): the global data region leaves 'particle-ai/nvfp4/fast'; dropped 'particle-ai/nvfp4/us'",
     "glm-5-3-flash via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/us'",
     "glm-5-3-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "glm-5-3-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/nvfp4'; dropped 'wafer/us'",
@@ -318,10 +315,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-pro via Baidu; the host was sampled",
-    "the listing lags the listed-pricing log for deepseek-v4-pro via Relace; the host was sampled",
-    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -444,10 +438,6 @@
       "BaseTen": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
     },
-    "deepseek-v4-pro": {
-      "Baidu": "listing lags log",
-      "Relace": "listing lags log"
-    },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
       "DeepSeek": "endpoint schedule"
@@ -503,7 +493,6 @@
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "Particle AI": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
     "glm-5-4": {
@@ -680,9 +669,6 @@
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
     },
-    "gpt-oss-20b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "inkling-2-mini": {
       "Inferact vLLM": "2 endpoints selected"
     },
@@ -785,7 +771,8 @@
       "Phala",
       "PrimeIntellect",
       "Sail Research",
-      "StreamLake"
+      "StreamLake",
+      "Venice"
     ],
     "deepseek-v4-1-flash-1017": [
       "Ant Digital",
@@ -839,7 +826,8 @@
       "Phala",
       "PrimeIntellect",
       "Reka",
-      "Together"
+      "Together",
+      "Venice"
     ],
     "deepseek-v4-flash-vision-exp": [
       "SiliconFlow"
@@ -965,7 +953,8 @@
       "Phala",
       "PrimeIntellect",
       "StreamLake",
-      "Tenstorrent"
+      "Tenstorrent",
+      "Venice"
     ],
     "glm-5-3-flashx": [
       "Novita"
@@ -1055,7 +1044,8 @@
       "Io Net",
       "Novita",
       "Relace",
-      "Tenstorrent"
+      "Tenstorrent",
+      "Venice"
     ],
     "mimo-v2-6-pro": [
       "GMICloud",
