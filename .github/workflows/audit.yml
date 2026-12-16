@@ -38,5 +38,5 @@ jobs:
           sdist-wheels-for: 'backend/requirements.txt requirements-test.txt'
           ignore-vulns: ''
           ecosystems: 'python npm'
-          node-version: '24.22.3'
+          node-version: '24.24.0'
           pnpm-version: '12.23.0'
