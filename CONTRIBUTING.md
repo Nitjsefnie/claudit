@@ -464,9 +464,9 @@ Artifact uploads and downloads go through the local `.github/actions/artifact-up
 directly: the upstream artifact client raises ENOTFOUND, ECONNRESET, ETIMEDOUT, ECONNREFUSED and
 EHOSTUNREACH without retrying, so one transient artifact-service error fails the step. A composite
 runs the pinned action up to three times, 5 s then 10 s apart (`scripts/ci/retry.sh`'s bounds), and
-a retry overwrites. `scorecard.yml` uploads its results artifact up to three times inline for the
-same reason: Scorecard publishing restricts its job to listed actions with no run steps, so it
-retries back to back, with no local action or wait step. These retries are shipped behaviour; do
+an upload retry overwrites. `scorecard.yml` uploads its results artifact up to three times inline
+for the same reason: Scorecard publishing restricts its job to listed actions with no run steps, so
+it retries back to back, with no local action or wait step. These retries are shipped behaviour; do
 not remove them.
 
 If you are changing dependencies, run `pip-audit -r backend/requirements.txt
