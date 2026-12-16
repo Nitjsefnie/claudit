@@ -50,8 +50,8 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
-    "alternating price: deepseek-v4-1-flash-1017 via StreamLake: the listed rates equal the entry from 2026-12-10T01:15:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: gemma-4-31b-it via Inferact vLLM: the listed rates equal the entry from 2026-12-15T20:53:46Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: qwen3-5-9b via PrimeIntellect: the listed rates equal the entry from 2026-12-09T02:20:54Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -320,8 +320,7 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-1-flash-1017 via StreamLake; the host was sampled",
-    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -433,10 +432,10 @@
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
       "Particle AI": "2 endpoints at one current price",
-      "Sail Research": "2 endpoints at one current price",
-      "StreamLake": "listing lags log"
+      "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-1-flash-1214": {
+      "Alibaba": "endpoint schedule",
       "DeepSeek": "endpoint schedule",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule"
@@ -677,16 +676,12 @@
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
     },
-    "gpt-oss-20b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "inkling-2-mini": {
       "Inferact vLLM": "2 endpoints selected"
     },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price",
-      "Particle AI": "log series count mismatch"
+      "InferenceNet": "2 endpoints at one current price"
     },
     "kimi-k3-1-pro": {
       "Inferact vLLM": "2 endpoints selected",
@@ -700,6 +695,9 @@
     },
     "qwen-plus": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
