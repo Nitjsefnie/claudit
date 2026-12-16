@@ -113,7 +113,7 @@ jobs:
         with:
           # tests.yml's and eslint.yml's node: espree parses under the node
           # the JS gates ran on.
-          node-version: "24.22.3"
+          node-version: "24.24.0"
 
       - name: Install the JS tokenizer
         # The comment-only class strips JS/JSX comments with espree. It

@@ -1,10 +1,9 @@
-"""rerun-abandoned.yml re-runs a failed ci gate run whose only failures are
-jobs that never got a hosted runner (cancelled, no runner, no steps).
+"""rerun-abandoned.yml re-runs a failed or cancelled ci gate run whose only failures are jobs that never got a
+hosted runner (cancelled, no runner, no steps) or lost it (cancelled on a runner mid-step at the job's time limit).
 
-Each table row differs from the real failure's shape in one field. A lone
-non-abandoned job trips two clauses at once, so the "beside one" rows isolate
-the every-other-failure clause. The entry point runs over a stand-in `gh` that
-answers the raw API pages and refuses anything else.
+Each table row differs from a real run's shape in one field. A lone non-abandoned job trips two clauses at once, so
+the "beside one" rows isolate the every-other-failure clause. The entry point runs over a stand-in `gh` that answers
+the raw API pages and refuses anything else.
 """
 from __future__ import annotations
 
@@ -26,6 +25,12 @@ LEG = {"name": "lint / pylint", "status": "completed", "conclusion": "success",
 # The shape of the real failure: a macOS cell never got a runner.
 ABANDONED = {"name": "tests / pytest (macos-latest, 3.14, shard 2)", "status": "completed",
              "conclusion": "cancelled", "runner_name": "", "steps": []}
+# ci gate run 49451315996's smoke job: its runner stopped reporting mid-step until the time limit cancelled it.
+LOST = {"id": 152225326333, "name": "smoke / smoke", "status": "completed", "conclusion": "cancelled",
+        "runner_name": "GitHub Actions 1000244938", "steps": [  # 1-5 done, 6 (Install dependencies) running, the rest pending
+            {"number": n, "status": status, "conclusion": "success" if status == "completed" else None}
+            for n, status in zip((1, 2, 3, 4, 5, 6, 7, 8, 15, 16), ["completed"] * 5 + ["in_progress"] + ["pending"] * 4)]}
+NOTES = {LOST["id"]: ["The job has exceeded the maximum execution time of 20m0s"], 2: ["The operation was canceled."]}
 
 
 def _aggregate(failing=rerun.FOLD_STEP, **conclusions):
@@ -44,11 +49,19 @@ def _jobs(*jobs, attempt=1, aggregate=None):
 
 FRESHNESS = GATE["jobs"]["aggregate"]["steps"][3]["name"]
 RUN = {"id": 7, "conclusion": "failure", "run_attempt": 1, "head_branch": "fix/x", "event": "pull_request", "workflow_id": 42}
+PUSH = {**RUN, "conclusion": "cancelled", "head_branch": "master", "event": "push"}
 ROWS = {
     "the real failure": (RUN, _jobs(ABANDONED), True, True),
     "a second attempt": ({**RUN, "run_attempt": 2}, _jobs(ABANDONED, attempt=2), True, True),
     "a null runner name": (RUN, _jobs({**ABANDONED, "runner_name": None}), True, True),
-    "a cancelled run": ({**RUN, "conclusion": "cancelled"}, _jobs(ABANDONED), True, False),
+    "the real runner loss": (PUSH, _jobs(LOST), True, True),
+    "a runner loss in a failed run": (RUN, _jobs(LOST), True, True),
+    "a cancelled run with no runner loss": ({**RUN, "conclusion": "cancelled"}, _jobs(ABANDONED), True, False),
+    "a superseded runner loss": (PUSH, _jobs(LOST), False, False),
+    "a lost job's steps all done": (PUSH, _jobs({**LOST, "steps": [{**s, "status": "completed"} for s in LOST["steps"]]}), True, False),
+    "a lost job with no annotation": (PUSH, _jobs({**LOST, "id": 1}), True, False),
+    "a lost job cancelled otherwise": (PUSH, _jobs({**LOST, "id": 2}), True, False),
+    "a lost job with no runner": (PUSH, _jobs({**LOST, "runner_name": ""}), True, False),
     "the third attempt": ({**RUN, "run_attempt": 3}, _jobs(ABANDONED, attempt=3), True, False),
     "jobs of an older attempt": ({**RUN, "run_attempt": 2}, _jobs(ABANDONED), True, False),
     "a superseded run": (RUN, _jobs(ABANDONED), False, False),
@@ -69,8 +82,8 @@ ROWS = {
 
 
 @pytest.mark.parametrize("run,jobs,newest,expected", ROWS.values(), ids=ROWS)
-def test_only_runs_whose_failures_never_got_a_runner_are_re_run(run, jobs, newest, expected):
-    decision, reason = rerun.decide(run, jobs, newest)
+def test_only_runs_whose_failures_never_got_or_lost_a_runner_are_re_run(run, jobs, newest, expected):
+    decision, reason = rerun.decide(run, jobs, newest, NOTES)
     assert (decision, bool(reason)) == (expected, True)
 
 
@@ -80,8 +93,8 @@ def test_the_trigger_and_the_fold_step_name_what_ci_gate_runs():
     aggregate = GATE["jobs"][rerun.AGGREGATE_JOB]  # the job id is its check name only while it has no `name:`
     assert aggregate["steps"][-1]["name"] == rerun.FOLD_STEP and "name" not in aggregate
     job, = workflow["jobs"].values()
-    assert (workflow["permissions"], job["permissions"]) == ({}, {"actions": "write", "contents": "read"})
-    assert job["if"] == "github.event.workflow_run.conclusion == 'failure'"
+    assert (workflow["permissions"], job["permissions"]) == ({}, {"actions": "write", "checks": "read", "contents": "read"})
+    assert job["if"] == "github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'"
     assert workflow["concurrency"] == {"group": "rerun-abandoned-${{ github.event.workflow_run.id }}",
                                        "cancel-in-progress": "false"}
     _, step = job["steps"]
@@ -114,14 +127,17 @@ print("".join(json.dumps(page) for page in (pages if "--paginate" in args else p
 TIMEOUT = '#!/bin/sh\n[ "$1" = -k ] && [ "$3" -gt 0 ] || exit 125\nshift 3\nBOUND=yes exec "$@"\n'
 JOBS_URL = "repos/o/r/actions/runs/7/attempts/1/jobs?per_page=100"
 RUNS_URL = "repos/o/r/actions/workflows/42/runs?branch=fix%2Fx&event=pull_request&per_page=10"
+NOTES_URL = f"repos/o/r/check-runs/{LOST['id']}/annotations?per_page=100"
 
 
 @pytest.mark.skipif(sys.platform.startswith("win"), reason="the stand-ins are POSIX executables")
-@pytest.mark.parametrize("latest,newer,reran,refused", [(1, 6, True, 0), (1, 8, False, 0), (2, 6, False, 0), (1, 6, True, 4)])
-def test_the_entry_point_reads_every_page_and_re_runs_only_on_yes(tmp_path, latest, newer, reran, refused):
-    jobs = _jobs(ABANDONED)  # the triggering attempt 1's, the abandoned job on the second page
-    urls = {"repos/o/r/actions/runs/7": [{**RUN, "run_attempt": latest}], JOBS_URL: [{"jobs": jobs[:2]}, {"jobs": jobs[2:]}],
-            RUNS_URL: [{"workflow_runs": [{**RUN, "id": newer}, RUN]}]}
+@pytest.mark.parametrize("latest,newer,reran,refused,lost", [
+    (1, 6, 1, 0, 0), (1, 8, 0, 0, 0), (2, 6, 0, 0, 0), (1, 6, 1, 4, 0), (1, 6, 1, 0, 1)])
+def test_the_entry_point_reads_every_page_and_re_runs_only_on_yes(tmp_path, latest, newer, reran, refused, lost):
+    jobs = _jobs(LOST if lost else ABANDONED)  # the triggering attempt 1's, the cancelled job on the second page
+    urls = {"repos/o/r/actions/runs/7": [{**RUN, "run_attempt": latest, "conclusion": ("failure", "cancelled")[lost]}],
+            JOBS_URL: [{"jobs": jobs[:2]}, {"jobs": jobs[2:]}], RUNS_URL: [{"workflow_runs": [{**RUN, "id": newer}, RUN]}],
+            NOTES_URL: [[{"message": "Node.js 20 is deprecated"}], [{"message": NOTES[LOST["id"]][0]}]]}
     (tmp_path / "state").write_text(json.dumps({"urls": urls, "rerun_exit": refused}), encoding="utf-8")
     for name, body in (("gh", STUB_GH), ("timeout", TIMEOUT), ("sleep", "#!/bin/sh\n")):
         (tmp_path / name).write_text(body, encoding="utf-8")
@@ -131,5 +147,5 @@ def test_the_entry_point_reads_every_page_and_re_runs_only_on_yes(tmp_path, late
     done = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True, timeout=60, check=False)
     assert (done.returncode != 0, "stand-in gh: transient failure" in done.stderr) == (bool(refused), True), done.stderr
     log = (tmp_path / "state.log").read_text(encoding="utf-8").splitlines()
-    assert log == ["read repos/o/r/actions/runs/7 yes", f"read {JOBS_URL} yes", f"read {RUNS_URL} yes",
-                   *["rerun 7 o/r True yes"] * reran]
+    assert log == ["read repos/o/r/actions/runs/7 yes", f"read {JOBS_URL} yes", *[f"read {NOTES_URL} yes"] * lost,
+                   f"read {RUNS_URL} yes", *["rerun 7 o/r True yes"] * reran]
