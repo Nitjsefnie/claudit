@@ -20,13 +20,26 @@ class _Present:
 
 PRESENT = _Present()
 
+
+class Status(NamedTuple):
+    """A status in lo..hi, given as a number or a string of ASCII digits."""
+    lo: int
+    hi: int
+
+    def matches(self, value: object) -> bool:
+        if isinstance(value, str) and value.isascii() and value.isdigit() and len(value) < 10:  # int() refuses over 4300 digits
+            value = int(value)
+        return isinstance(value, int) and not isinstance(value, bool) and self.lo <= value <= self.hi
+
+
 # A deny-list, so a changed cap wording still counts.
 TRANSIENT_RATE_LIMIT_MARKERS = (
     "server is temporarily limiting requests",
     "request rejected (429)",
     "currently unavailable",
 )
-_LOST = ("connection lost mid-response", "connection closed mid-response")
+_LOST = ("connection lost mid-response", "connection closed mid-response", "the response stopped arriving",
+         "server error mid-response")
 
 
 class KindRow(NamedTuple):
@@ -48,6 +61,18 @@ KINDS = (
     KindRow("safeguard", ASSISTANT, {"error": "invalid_request", "refusingModel": PRESENT}),
     KindRow("safeguard", ASSISTANT, {"error": "invalid_request", "apiError": None}, ("safeguards flagged",)),
     KindRow("connection_error", SYSTEM, {"status": None, "message": "Connection error."}),
+    KindRow("rate_limit_transient", SYSTEM, {"status": Status(429, 429)}),
+    KindRow("overloaded", ASSISTANT, {"apiErrorStatus": Status(529, 529)}),
+    KindRow("overloaded", SYSTEM, {"status": Status(529, 529)}),
+    # After the overloaded rows, so 529 is overloaded.
+    KindRow("server_error", ASSISTANT, {"apiErrorStatus": Status(500, 599)}),
+    KindRow("server_error", SYSTEM, {"status": Status(500, 599)}),
+    KindRow("auth", ASSISTANT, {"error": "authentication_failed"}),
+    KindRow("auth", SYSTEM, {"status": Status(401, 401)}),
+    KindRow("org_access_disabled", ASSISTANT, {"error": "oauth_org_not_allowed"}),
+    KindRow("malformed_response", ASSISTANT, {"error": "unknown", "apiErrorStatus": None, "apiError": None}, ("empty or malformed response",)),
+    KindRow("max_output_tokens", ASSISTANT, {"apiError": "max_output_tokens"}),
+    KindRow("connection_error", ASSISTANT, {"error": "server_error", "apiErrorStatus": None, "apiError": None}, ("reach the api server",)),
 )
 _BY_SHAPE = {shape: tuple(r for r in KINDS if r.shape == shape) for shape in (ASSISTANT, SYSTEM)}
 
@@ -85,6 +110,8 @@ def _fields_match(row: KindRow, src: dict) -> bool:
             ok = got is not None
         elif want is None:
             ok = got is None
+        elif isinstance(want, Status):
+            ok = want.matches(got)
         else:
             ok = got == want
         if not ok:

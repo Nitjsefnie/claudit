@@ -1,3 +1,3 @@
 from __future__ import annotations
 
-PARSER_VERSION = "120"
+PARSER_VERSION = "121"

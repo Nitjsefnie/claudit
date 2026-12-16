@@ -265,20 +265,28 @@ A Claude Code transcript, main or subagent, has two error shapes: an
 `subtype` `api_error`. `parse_file()['api_errors']` has a row for each (None
 for the lane formats), built by `backend/error_records.error_row`. The one
 table `error_records.KINDS` names the kind: the first matching row wins, and a
-row matches on the shape and field values. Four rows read the text too. Three
-name what older clients wrote no field for (`connection_lost`,
-`prompt_too_long`, `safeguard`) and are bound to an absent `apiError`. The
-fourth is `rate_limit_transient`: a transient 429 and an account cap agree in
-every field. It shares `TRANSIENT_RATE_LIMIT_MARKERS` with
-`error_records.is_account_cap`, the account-cap test of `rate_limit_hits`, and
-the two rate-limit rows stay first in the table, so a kind cannot disagree with
-a hit. An error no row matches is `unknown` and keeps its `error`, `apiError`,
-status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind stores none of
-them. A time in the first or last year `datetime` can hold is stored as NULL,
-because the rollup intervals and time zones would push it out of range. A kind
-named later is one row plus a `PARSER_VERSION` bump, and the reparse re-kinds
-the stored errors. There is no browser mirror: `src/parser.js` does not read
-API errors.
+row matches on the shape and field values first. A status row (`Status`)
+matches `apiErrorStatus` of an `assistant` record or `status` of a `system`
+record's error, given as a number or a string of ASCII digits (never a bool
+or a float), and may be a range: `server_error` is 500 to 599, after the
+`overloaded` 529 rows so 529 stays `overloaded`. A `system` 429 is
+`rate_limit_transient` on its status alone. The text is read only where no
+field tells two kinds apart. Most text rows name what clients wrote no field
+for (`connection_lost`, `prompt_too_long`, `safeguard`, `malformed_response`
+and the `assistant` `connection_error`) and are bound to an absent
+`apiError`. The `assistant` `rate_limit_transient` row reads it because a
+transient 429 and an account cap agree in every field. It shares
+`TRANSIENT_RATE_LIMIT_MARKERS` with `error_records.is_account_cap`, the
+account-cap test of `rate_limit_hits` for `assistant` records, and the two
+rate-limit rows stay first in the table, so a kind cannot disagree with a
+hit. Rows are appended after the existing ones, so a record that has a kind
+keeps it. An error no row matches is `unknown` and keeps its `error`,
+`apiError`, status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind
+stores none of them. A time in the first or last year `datetime` can hold is
+stored as NULL, because the rollup intervals and time zones would push it out
+of range. A kind named later is one row plus a `PARSER_VERSION` bump, and the
+reparse re-kinds the stored errors. There is no browser mirror:
+`src/parser.js` does not read API errors.
 
 Ingest stores the rows in `api_errors`, counts an error copied into several
 files once (SV-CANONICAL-FLAG) and sums them in `api_error_rollup` (SV-ROLLUP);
