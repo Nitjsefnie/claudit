@@ -23,7 +23,7 @@ concurrency:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
 
     env:
       PGHOST: localhost
@@ -59,6 +59,7 @@ jobs:
             pip-${{ runner.os }}-3.15-
 
       - name: Install dependencies
+        timeout-minutes: 8
         run: |
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt && scripts/ci/build_native.sh
 
@@ -76,4 +77,5 @@ jobs:
           key: pip-${{ runner.os }}-3.15-${{ hashFiles('backend/requirements.txt', 'requirements-pyyaml.txt', 'requirements-build.txt') }}
 
       - name: Boot the server and check it serves
+        timeout-minutes: 5
         run: python3 scripts/ci/smoke.py
