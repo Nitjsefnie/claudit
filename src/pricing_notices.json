@@ -803,7 +803,8 @@
       "Phala"
     ],
     "deepseek-v4-1-flash-1214": [
-      "Io Net"
+      "Io Net",
+      "Tenstorrent"
     ],
     "deepseek-v4-flash": [
       "Alibaba",
