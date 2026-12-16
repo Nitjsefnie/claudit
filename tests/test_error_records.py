@@ -89,7 +89,7 @@ def test_other_errors_are_no_rate_limit_hits():
     ('Connection lost mid-response', {'error': 'server_error', 'apiError': 'other'}, 'unknown'),
     (_STUB, {'error': 'invalid_request', 'refusingModel': 'm'}, 'safeguard'),
     (_STUB, {'error': 'invalid_request'}, 'unknown'), (_STUB, {'error': 'server_error'}, 'unknown'),
-    (_STUB, {'error': 'server_error', 'refusingModel': 'm'}, 'unknown'),
+    (_STUB, {'error': 'server_error', 'refusingModel': 'm'}, 'unknown'), ("Can't reach the API server", {'error': 'server_error', 'apiErrorStatus': 400}, 'unknown'),
     ('Connection lost mid-response', {'error': 'server_error'}, 'connection_lost'),
     ('Prompt is too long', {'error': 'unknown'}, 'unknown'), ('Prompt is too long', {'error': 'rate_limit', 'apiError': 'prompt_too_long'}, 'rate_limit'),
     ('The response stopped arriving', {'error': 'server_error', 'apiError': 'other'}, 'unknown'), ('Rate limited', {'error': 'rate_limit', 'apiErrorStatus': 529}, 'rate_limit'),
@@ -103,10 +103,10 @@ def test_text_rows_bind_to_an_absent_api_error(text, kw, kind):
 
 @pytest.mark.parametrize('status,asst_kind,sys_kind', [*((s, 'server_error', 'server_error') for s in (500, 599, '502')), (529, 'overloaded', 'overloaded'), ('529', 'overloaded', 'overloaded'),
                                                        (429, 'unknown', 'rate_limit_transient'), (401, 'unknown', 'auth'), pytest.param('9' * 5000, 'unknown', 'unknown', id='digits-past-the-int-limit'),
-                                                       *((s, 'unknown', 'unknown') for s in (499, 600, 502.0, 429.0, ' 502', '\uff15\uff10\uff12', [502], None))])
+                                                       *((s, 'unknown', 'unknown') for s in (499, 600, 502.0, 429.0, ' 502', '\uff15\uff10\uff12', [502], None, True))])
 def test_a_status_matches_as_a_number_or_a_digit_string(status, asst_kind, sys_kind):
     assert [r['kind'] for r in _errors(_asst(_STUB, apiErrorStatus=status), _sys({'status': status}))] == [asst_kind, sys_kind]
-    assert error_records.Status(0, 1).matches(1) and not error_records.Status(0, 1).matches(True)
+    assert status is not True or not error_records.Status(1, 1).matches(status)  # no row takes status 1, so only the matcher shows a bool is none
 
 
 def test_only_assistant_errors_and_api_error_system_records_count():
