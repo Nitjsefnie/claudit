@@ -125,7 +125,8 @@
         2.29,
         4.87,
         6.46,
-        8.21
+        8.21,
+        11.35
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.1
@@ -239,7 +240,8 @@
       ],
       "tests/test_context_panels_selection.py": [
         14.82,
-        9.64
+        9.64,
+        20.12
       ],
       "tests/test_cost_buckets.py": [
         4.74,
@@ -267,7 +269,8 @@
         0.07
       ],
       "tests/test_dashboard_fetch_js.py": [
-        1.95
+        1.95,
+        3.04
       ],
       "tests/test_dashboard_fetch_wiring.py": [
         0.01
@@ -2432,7 +2435,8 @@
       ],
       "tests/test_agent_list_caps_js.py": [
         0.42,
-        2.26
+        2.26,
+        3.93
       ],
       "tests/test_agent_sidecar.py": [
         0.04
@@ -3339,7 +3343,8 @@
         0.0
       ],
       "tests/test_served_scripts.py": [
-        1.5
+        1.5,
+        2.51
       ],
       "tests/test_session.py": [
         0.01
@@ -3721,7 +3726,8 @@
         0.03
       ],
       "tests/test_ci_suppression_baseline.py": [
-        0.37
+        0.37,
+        1.78
       ],
       "tests/test_ci_threshold_base.py": [
         0.98
@@ -4466,7 +4472,8 @@
         0.12
       ],
       "tests/test_secrecy_check_script.py": [
-        0.28
+        0.28,
+        1.43
       ],
       "tests/test_security_headers.py": [
         0.18
@@ -4748,7 +4755,8 @@
       ],
       "tests/test_api_errors_ingest.py": [
         2.41,
-        4.16
+        4.16,
+        5.53
       ],
       "tests/test_api_errors_panel.py": [
         7.37,
@@ -5105,7 +5113,8 @@
         7.77
       ],
       "tests/test_ingest_blob_cache.py": [
-        0.42
+        0.42,
+        1.62
       ],
       "tests/test_ingest_cache_evict.py": [
         1.05,
@@ -5492,7 +5501,8 @@
       ],
       "tests/test_privacy_sql.py": [
         2.03,
-        3.81
+        3.81,
+        5.75
       ],
       "tests/test_project_aliases.py": [
         7.21,
@@ -6841,7 +6851,8 @@
         16.44,
         11.71,
         21.39,
-        8.75
+        8.75,
+        27.3
       ],
       "tests/test_rate_boundaries.py": [
         0.0

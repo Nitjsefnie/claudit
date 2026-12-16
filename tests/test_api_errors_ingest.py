@@ -101,7 +101,7 @@ def test_every_column_is_stored_and_hostile_text_is_safe(fresh_db, mini_r2_env):
     long = 'x' * 300
     _put(mini_r2_env, 'ae-p/s',
          _lost('a\x00b', timestamp='2026-01-02T06:30:00+20:00', error='new\x00', apiError='kind', apiErrorStatus=402, apiErrorType='billing', message={'content': [{'type': 'text', 'text': long}]}),
-         _failed('\x00', status=529, type='overloaded', message=long), _failed('\x00', message='Connection error.'), _lost(long, 11))
+         _failed('\x00', status=413, type='too_large', message=long), _failed('\x00', message='Connection error.'), _lost(long, 11))
     assert ingest.run_ingest('manual')['error'] is None
     with db.viz_conn() as conn:
         rows = conn.execute(
@@ -109,7 +109,7 @@ def test_every_column_is_stored_and_hostile_text_is_safe(fresh_db, mini_r2_env):
             "ts = '2026-01-01T10:30Z' FROM api_errors JOIN dim_api_error_kind ON id = api_error_kind_id ORDER BY 1").fetchall()
     assert rows == [
         (1, 'unknown', 'ab', 'new', 'kind', '402', 'billing', long[:200], False, True, True),
-        (2, 'unknown', None, None, None, '529', 'overloaded', long[:200], True, True, True),
+        (2, 'unknown', None, None, None, '413', 'too_large', long[:200], True, True, True),
         (3, 'connection_error', None, None, None, None, None, None, True, True, True),
         (4, 'connection_lost', long, None, None, None, None, None, False, True, False)]
 

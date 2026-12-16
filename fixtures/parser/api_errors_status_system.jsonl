@@ -1,0 +1,4 @@
+{"type":"system","subtype":"api_error","error":{"status":429,"headers":{},"error":{"type":"error","error":{"type":"rate_limit_error","message":"Rate limited"}}},"uuid":"e1","timestamp":"2026-06-23T10:00:00Z"}
+{"type":"system","subtype":"api_error","error":{"status":529,"headers":{},"error":{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}},"uuid":"e2","timestamp":"2026-06-23T10:00:00Z"}
+{"type":"system","subtype":"api_error","error":{"message":"503 credential validation failed","status":503,"connection":null},"uuid":"e3","timestamp":"2026-06-23T10:00:00Z"}
+{"type":"system","subtype":"api_error","error":{"status":401,"headers":{},"error":{"type":"error","error":{"type":"authentication_error","message":"Invalid credentials"}}},"uuid":"e4","timestamp":"2026-06-23T10:00:00Z"}

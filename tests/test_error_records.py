@@ -39,9 +39,11 @@ def _fixture(name, key='p/s/s.jsonl') -> list[dict]:
     ('connection', [('assistant', 'connection_lost'), ('assistant', 'connection_lost'), ('system', 'connection_error')]),
     ('rate_limit', [('assistant', 'rate_limit'), ('assistant', 'rate_limit_transient')]),
     ('refusals', [('assistant', 'prompt_too_long'), ('assistant', 'prompt_too_long'), ('assistant', 'account_mismatch')]),
-    ('safeguard', [('assistant', 'safeguard'), ('assistant', 'safeguard')]),
-    ('unknown_assistant', [('assistant', 'unknown'), ('assistant', 'unknown')]),
-    ('unknown_system', [('system', 'unknown'), ('system', 'unknown')]),
+    ('safeguard', [('assistant', 'safeguard'), ('assistant', 'safeguard')]), ('unknown_assistant', [('assistant', 'unknown')]), ('unknown_system', [('system', 'unknown')]),
+    ('status_system', [('system', 'rate_limit_transient'), ('system', 'overloaded'), ('system', 'server_error'), ('system', 'auth')]),
+    ('status_assistant', [('assistant', 'overloaded'), ('assistant', 'server_error')]), ('account', [('assistant', 'auth'), ('assistant', 'org_access_disabled')]),
+    ('response', [('assistant', 'malformed_response'), ('assistant', 'max_output_tokens')]),
+    ('server_error_text', [('assistant', 'connection_error'), ('assistant', 'connection_lost'), ('assistant', 'connection_lost')]),
 ])
 @pytest.mark.parametrize('key', ['p/s/s.jsonl', 'p/s/subagents/agent-a1.jsonl'])
 def test_fixture_error_kinds(name, expected, key):
@@ -56,11 +58,9 @@ def test_unknown_errors_keep_their_fields_and_known_ones_none():
     got = [tuple(r[f] for f in fields) for name in ('unknown_assistant', 'unknown_system') for r in _fixture(name)]
     assert got == [
         ('unknown', None, '402', 'billing_error', 'API Error: 402 This request would exceed your available credits'),
-        ('max_output_tokens', 'max_output_tokens', None, None, 'API Error: The response exceeded the output limit'),
-        (None, None, '503', None, '503 credential validation failed'),
-        (None, None, '529', 'overloaded_error', 'Overloaded'),
+        (None, None, None, None, 'Request timed out.'),
     ]
-    for name in ('connection', 'rate_limit', 'refusals', 'safeguard'):
+    for name in ('connection', 'rate_limit', 'refusals', 'safeguard', 'status_system', 'status_assistant', 'account', 'response', 'server_error_text'):
         assert all(r[f] is None for r in _fixture(name) for f in fields), name
 
 
@@ -88,15 +88,25 @@ def test_other_errors_are_no_rate_limit_hits():
     ("The model's safeguards flagged it", {'error': 'invalid_request', 'apiError': 'other'}, 'unknown'),
     ('Connection lost mid-response', {'error': 'server_error', 'apiError': 'other'}, 'unknown'),
     (_STUB, {'error': 'invalid_request', 'refusingModel': 'm'}, 'safeguard'),
-    (_STUB, {'error': 'invalid_request'}, 'unknown'),
-    (_STUB, {'error': 'server_error'}, 'unknown'),
-    (_STUB, {'error': 'server_error', 'refusingModel': 'm'}, 'unknown'),
+    (_STUB, {'error': 'invalid_request'}, 'unknown'), (_STUB, {'error': 'server_error'}, 'unknown'),
+    (_STUB, {'error': 'server_error', 'refusingModel': 'm'}, 'unknown'), ("Can't reach the API server", {'error': 'server_error', 'apiErrorStatus': 400}, 'unknown'),
     ('Connection lost mid-response', {'error': 'server_error'}, 'connection_lost'),
-    ('Prompt is too long', {'error': 'unknown'}, 'unknown'),
-    ('Prompt is too long', {'error': 'rate_limit', 'apiError': 'prompt_too_long'}, 'rate_limit'),
+    ('Prompt is too long', {'error': 'unknown'}, 'unknown'), ('Prompt is too long', {'error': 'rate_limit', 'apiError': 'prompt_too_long'}, 'rate_limit'),
+    ('The response stopped arriving', {'error': 'server_error', 'apiError': 'other'}, 'unknown'), ('Rate limited', {'error': 'rate_limit', 'apiErrorStatus': 529}, 'rate_limit'),
+    ("API Error: Can\u2019t reach the API server", {'error': 'server_error'}, 'connection_error'), ("Can't reach the API server", {'error': 'server_error', 'apiError': 'other'}, 'unknown'),
+    ("Can't reach the API server", {'error': 'server_error', 'apiErrorStatus': 503}, 'server_error'), ('API returned an empty or malformed response', {'error': 'server_error'}, 'unknown'),
+    *(('API returned an empty or malformed response', {'error': 'unknown'} | kw, 'unknown') for kw in ({'apiError': 'other'}, {'apiErrorStatus': 400})),
 ])
 def test_text_rows_bind_to_an_absent_api_error(text, kw, kind):
     assert [r['kind'] for r in _errors(_asst(text, **kw))] == [kind]
+
+
+@pytest.mark.parametrize('status,asst_kind,sys_kind', [*((s, 'server_error', 'server_error') for s in (500, 599, '502')), (529, 'overloaded', 'overloaded'), ('529', 'overloaded', 'overloaded'),
+                                                       (429, 'unknown', 'rate_limit_transient'), (401, 'unknown', 'auth'), pytest.param('9' * 5000, 'unknown', 'unknown', id='digits-past-the-int-limit'),
+                                                       *((s, 'unknown', 'unknown') for s in (499, 600, 502.0, 429.0, ' 502', '\uff15\uff10\uff12', [502], None, True))])
+def test_a_status_matches_as_a_number_or_a_digit_string(status, asst_kind, sys_kind):
+    assert [r['kind'] for r in _errors(_asst(_STUB, apiErrorStatus=status), _sys({'status': status}))] == [asst_kind, sys_kind]
+    assert status is not True or not error_records.Status(1, 1).matches(status)  # no row takes status 1, so only the matcher shows a bool is none
 
 
 def test_only_assistant_errors_and_api_error_system_records_count():
@@ -116,31 +126,19 @@ def test_stored_text_is_cut_at_200_and_a_known_kind_stores_none():
 @pytest.mark.parametrize('rec,expected', [
     pytest.param(_asst(_STUB, message='x'), {'kind': 'unknown', 'error_text': None}, id='message-not-a-dict'),
     pytest.param(_asst(error='rate_limit') | {'message': {'content': 'a string'}}, {'kind': 'rate_limit', 'error_text': None}, id='content-a-string'),
-    pytest.param(_asst(_STUB, error=[1, {'a': 2}]), {'error': '[1, {"a": 2}]'}, id='error-a-list'),
-    pytest.param(_asst(_STUB, apiError={'a': 1}), {'kind': 'unknown', 'api_error': '{"a": 1}'}, id='apierror-a-dict'),
-    pytest.param(_asst(_STUB, apiErrorStatus='429', apiErrorType=7), {'api_error_status': '429', 'api_error_type': '7'}, id='status-a-string'),
-    pytest.param(_asst(_STUB, apiErrorStatus=429.5), {'api_error_status': '429.5'}, id='status-a-float'),
-    pytest.param({k: v for k, v in _asst(_STUB).items() if k != 'uuid'}, {'uuid': None}, id='no-uuid'),
-    pytest.param(_asst(_STUB, uuid=5), {'uuid': None}, id='uuid-not-a-string'),
-    pytest.param(_asst(_STUB, uuid=''), {'uuid': None}, id='uuid-empty'),
+    pytest.param(_asst(_STUB, error=[1, {'a': 2}]), {'error': '[1, {"a": 2}]'}, id='error-a-list'), pytest.param(_asst(_STUB, apiError={'a': 1}), {'kind': 'unknown', 'api_error': '{"a": 1}'}, id='apierror-a-dict'),
+    pytest.param(_asst(_STUB, apiErrorStatus='429', apiErrorType=7), {'api_error_status': '429', 'api_error_type': '7'}, id='status-a-string'), pytest.param(_asst(_STUB, apiErrorStatus=429.5), {'api_error_status': '429.5'}, id='status-a-float'),
+    pytest.param({k: v for k, v in _asst(_STUB).items() if k != 'uuid'}, {'uuid': None}, id='no-uuid'), *(pytest.param(_asst(_STUB, uuid=u), {'uuid': None}, id=f'uuid-{i}') for i, u in (('not-a-string', 5), ('empty', ''))),
     pytest.param({k: v for k, v in _asst(_STUB).items() if k != 'timestamp'}, {'ts': None}, id='no-timestamp'),
-    pytest.param(_asst(_STUB, timestamp='nope'), {'ts': None}, id='malformed-timestamp'),
-    pytest.param(_asst(_STUB, timestamp=[1]), {'ts': None}, id='timestamp-a-list'),
-    pytest.param(_asst(_STUB, timestamp=1e30), {'ts': None}, id='timestamp-a-huge-number'),
-    pytest.param(_asst(_STUB, timestamp='0001-01-01T00:00:00Z'), {'ts': None}, id='timestamp-the-earliest'),
-    pytest.param(_asst(_STUB, timestamp='9999-12-31T23:59:59-12:00'), {'ts': None}, id='timestamp-past-the-latest'),
+    *(pytest.param(_asst(_STUB, timestamp=t), {'ts': None}, id=i) for i, t in (('malformed-timestamp', 'nope'), ('timestamp-a-list', [1]), ('timestamp-a-huge-number', 1e30), ('timestamp-the-earliest', '0001-01-01T00:00:00Z'), ('timestamp-past-the-latest', '9999-12-31T23:59:59-12:00'))),
     pytest.param(_asst('a\x00b', error='c\x00d'), {'error': 'cd', 'error_text': 'ab'}, id='nul-stripped'),
     pytest.param(_asst(error='rate_limit') | {'message': {'content': [3, {'type': 'text', 'text': 4}, {'type': 'tool_use'}]}}, {'kind': 'rate_limit'}, id='odd-blocks'),
     pytest.param(_asst() | {'message': {'content': [{'type': 'text', 'text': t} for t in 'ab']}}, {'error_text': 'a b'}, id='blocks-joined-by-a-space'),
-    pytest.param(_sys('boom'), {'kind': 'unknown', 'api_error_status': None, 'error_text': None}, id='system-error-a-string'),
-    pytest.param(_sys(None), {'kind': 'unknown'}, id='system-error-null'),
-    pytest.param(_sys([1]), {'kind': 'unknown'}, id='system-error-a-list'),
+    pytest.param(_sys('boom'), {'kind': 'unknown', 'api_error_status': None, 'error_text': None}, id='system-error-a-string'), pytest.param(_sys(None), {'kind': 'unknown'}, id='system-error-null'), pytest.param(_sys([1]), {'kind': 'unknown'}, id='system-error-a-list'),
     pytest.param(_sys({'message': {'a': 1}, 'status': [2], 'type': 3}), {'api_error_status': '[2]', 'api_error_type': '3', 'error_text': '{"a": 1}'}, id='system-fields-odd'),
     pytest.param(_sys({'message': 'Connection error.', 'status': 0}), {'kind': 'unknown', 'api_error_status': '0'}, id='status-zero-is-a-status'),
-    pytest.param(_sys({'message': 'own', 'type': 'own_type', 'error': {'error': {'message': 'nested', 'type': 'nested_type'}}}),
-                 {'error_text': 'own', 'api_error_type': 'own_type'}, id='own-fields-before-the-nested-answer'),
-    pytest.param(_sys({'status': 500, 'error': {'error': 'x'}}), {'api_error_type': None, 'error_text': None}, id='nested-answer-not-a-dict'),
-    pytest.param(_sys({'message': 'Connection error.', 'status': None}), {'kind': 'connection_error'}, id='null-status-is-none'),
+    pytest.param(_sys({'message': 'own', 'type': 'own_type', 'error': {'error': {'message': 'nested', 'type': 'nested_type'}}}), {'error_text': 'own', 'api_error_type': 'own_type'}, id='own-fields-before-the-nested-answer'),
+    pytest.param(_sys({'status': 413, 'error': {'error': 'x'}}), {'kind': 'unknown', 'api_error_type': None, 'error_text': None}, id='nested-answer-not-a-dict'), pytest.param(_sys({'message': 'Connection error.', 'status': None}), {'kind': 'connection_error'}, id='null-status-is-none'),
 ])
 def test_hostile_values_parse_into_a_row(rec, expected):
     (row,) = _errors(rec)

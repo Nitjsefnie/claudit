@@ -1,0 +1,2 @@
+{"type":"assistant","uuid":"e1","timestamp":"2026-06-23T10:00:00Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error: Overloaded. This is a server-side issue, try again."}]},"error":"server_error","apiErrorStatus":529,"isApiErrorMessage":true}
+{"type":"assistant","uuid":"e2","timestamp":"2026-06-23T10:00:00Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error: 502 Bad Gateway"}]},"error":"server_error","apiErrorStatus":502,"isApiErrorMessage":true}
