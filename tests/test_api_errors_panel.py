@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import pytest
 
+from backend import error_records
 from tests.test_context_impact_panel import ROOT
 from tests.test_context_panels_selection import _app, needs_node
 
@@ -31,8 +32,9 @@ def _panel(steps: str):
 
 
 @needs_node
-def test_a_bucket_stacks_its_kinds_over_the_lost_responses_and_spans_its_own_time():
-    out = _panel("return await draw([b(1, 'unknown', 1), b(1, 'rate_limit', 2), b(1, 'brand_new', 1), b(3, 'connection_lost', 4), b(3, 'unknown', 4)]);")
+def test_a_bucket_stacks_its_kinds_each_in_its_own_colour_over_the_lost_responses_and_spans_its_own_time():
+    every = sorted({row.kind for row in error_records.KINDS} | {error_records.UNKNOWN})
+    out, each = _panel(f"return [await draw([b(1, 'unknown', 1), b(1, 'rate_limit', 2), b(1, 'brand_new', 1), b(3, 'connection_lost', 4), b(3, 'unknown', 4)]), await draw({every}.map(k => b(1, k, 1)))];")
     x, y, w, h = out["plot"]
     assert out["legend"] == ["lost response(4)", "account rate limit(2)", "unknown(5)", "brand new(1)"] and out["head"] == "12 errors · 4 lost responses", out
     first, second = out["bars"][:3], out["bars"][3:]
@@ -43,6 +45,7 @@ def test_a_bucket_stacks_its_kinds_over_the_lost_responses_and_spans_its_own_tim
         assert all(rect[0] + rect[2] / 2 == pytest.approx(x + w * (day + 0.5) / 3) and rect[2] == pytest.approx(w / 3 * 0.9) for rect in stack), out
     assert second[-1][4] == "var(--err)" and len({rect[4] for rect in out["bars"]}) == 4 and out["ticks"] == ["0", "2", "4", "6", "8"], out
     assert [day for day, _ in out["days"]] == ["Jan 2", "Jan 3", "Jan 4"] and [at for _, at in out["days"]] == pytest.approx([x + w * n / 3 for n in (1, 2, 3)]), out
+    assert len(set(each["legend"])) == len({rect[4] for rect in each["bars"]} - {"var(--fg-2)"}) == len(every), each  # an unlisted kind is drawn var(--fg-2)
 
 
 @needs_node
@@ -89,8 +92,7 @@ def test_unknown_errors_are_listed_as_text_eight_first():
         ["Jan 02 09:30", "Jan 01 08:00", "2", "system · apiError k · status 402 · type billing<b>x</b>", "atlassession-…"],
         ["Jan 02 09:30", "Jan 01 08:00", "3", "assistant · error new", "atlassession-…"]], shut
     assert len(wide["rows"]) == 50 and (shut["buttons"], wide["buttons"]) == (["show newest 50"], ["show fewer"])
-    panel = (ROOT / "src" / "api-errors-panel.jsx").read_text(encoding="utf-8")
-    assert "InnerHTML" not in panel
+    assert "InnerHTML" not in (ROOT / "src" / "api-errors-panel.jsx").read_text(encoding="utf-8")
 
 
 @needs_node

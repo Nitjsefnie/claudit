@@ -10,6 +10,12 @@ const ERROR_KINDS = [
   { id: 'prompt_too_long', label: 'prompt too long', color: '#1f975a' },
   { id: 'safeguard', label: 'safeguard refusal', color: '#b39ef0' },
   { id: 'account_mismatch', label: 'account mismatch', color: '#53cdb1' },
+  { id: 'overloaded', label: 'overloaded', color: '#1d999e' },
+  { id: 'server_error', label: 'server error', color: '#839204' },
+  { id: 'auth', label: 'auth failure', color: '#3aa9dd' },
+  { id: 'org_access_disabled', label: 'org access disabled', color: '#905ea9' },
+  { id: 'malformed_response', label: 'malformed response', color: '#5a7a00' },
+  { id: 'max_output_tokens', label: 'output token limit', color: '#b072df' },
   { id: 'unknown', label: 'unknown', color: '#868c9b' },
 ];
 const UNKNOWN_VISIBLE = 8;
