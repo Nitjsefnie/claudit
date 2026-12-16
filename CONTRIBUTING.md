@@ -459,6 +459,16 @@ pull-request checkout, so untrusted PR code could write the cross-run
 cache a later master run installs from.
 `tests/test_workflow_pip_cache.py` pins the shape.
 
+Artifact uploads and downloads go through the local `.github/actions/artifact-upload` and
+`artifact-download` composites, never `actions/upload-artifact` or `actions/download-artifact`
+directly: the upstream artifact client raises ENOTFOUND, ECONNRESET, ETIMEDOUT, ECONNREFUSED and
+EHOSTUNREACH without retrying, so one transient artifact-service error fails the step. A composite
+runs the pinned action up to three times, 5 s then 10 s apart (`scripts/ci/retry.sh`'s bounds), and
+a retry overwrites. `scorecard.yml` uploads its results artifact up to three times inline for the
+same reason: Scorecard publishing restricts its job to listed actions with no run steps, so it
+retries back to back, with no local action or wait step. These retries are shipped behaviour; do
+not remove them.
+
 If you are changing dependencies, run `pip-audit -r backend/requirements.txt
 -r requirements-test.txt`, then `pip-audit -r requirements-dev.txt`,
 `pip-audit -r requirements-pyyaml.txt` and `pip-audit -r requirements-build.txt`, too.
