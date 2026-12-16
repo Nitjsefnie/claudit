@@ -107,19 +107,13 @@ def _run_step(name: str, stub: str, env: dict[str, str], cwd: Path = ROOT) -> su
     return subprocess.run(
         ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c",
          TIMEOUT_STUB + stub + "\n" + _step(name)["run"]],
-        env={"PATH": os.environ["PATH"], "CLAUDIT_REPO": "example/claudit",
-             "GITHUB_OUTPUT": os.devnull,
+        env={"PATH": os.environ["PATH"], "CLAUDIT_REPO": "example/claudit", "GITHUB_OUTPUT": os.devnull,
              "CLAUDIT_VERSION": "9.9.9", **env},
-        cwd=cwd, capture_output=True, text=True, encoding="utf-8",
-        check=False, timeout=30,
-    )
+        cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False, timeout=30)
 
 
 def _git(path: Path, *args: str) -> str:
-    proc = subprocess.run(
-        ["git", "-C", str(path), *args], capture_output=True,
-        text=True, encoding="utf-8", check=True, timeout=30,
-    )
+    proc = subprocess.run(["git", "-C", str(path), *args], capture_output=True, text=True, encoding="utf-8", check=True, timeout=30)
     return proc.stdout.strip()
 
 
@@ -172,9 +166,7 @@ def test_dispatch_shape():
     workflow = _load()
     assert workflow["name"] == "release dispatch"
     assert set(workflow["on"]) == {"workflow_dispatch", "workflow_run"}
-    assert workflow["on"]["workflow_run"] == {
-        "workflows": ["release"], "types": ["completed"],
-    }
+    assert workflow["on"]["workflow_run"] == {"workflows": ["release"], "types": ["completed"]}
     inputs = workflow["on"]["workflow_dispatch"]["inputs"]
     assert set(inputs) == {"version"}
     assert inputs["version"]["required"] == "true"
@@ -198,33 +190,24 @@ def test_dispatch_shape():
     assert "environment" not in jobs["decide"]
     assert len(jobs["decide"]["steps"]) == 2
     assert jobs["decide"]["steps"][1] == _step(POST_RELEASE)
-    assert jobs["decide"]["outputs"] == {
-        "version": "${{ steps.decide.outputs.version }}",
-        "successor": "${{ steps.decide.outputs.successor }}",
-    }
+    assert jobs["decide"]["outputs"] == {"version": "${{ steps.decide.outputs.version }}",
+                                         "successor": "${{ steps.decide.outputs.successor }}"}
     assert _step(POST_RELEASE)["id"] == "decide"
     assert _step(POST_RELEASE)["env"] == {
         "GH_TOKEN": "${{ github.token }}", "CLAUDIT_REPO": "${{ github.repository }}",
-        "CLAUDIT_SHA": "${{ github.event.workflow_run.head_sha }}",
-        "CLAUDIT_SELECTOR_SHA": "${{ github.workflow_sha }}",
-        "CLAUDIT_RELEASE_CONCLUSION": "${{ github.event.workflow_run.conclusion }}",
-    }
+        "CLAUDIT_SHA": "${{ github.event.workflow_run.head_sha }}", "CLAUDIT_SELECTOR_SHA": "${{ github.workflow_sha }}",
+        "CLAUDIT_RELEASE_CONCLUSION": "${{ github.event.workflow_run.conclusion }}"}
     for name in ("validate", "bump", "decide", "successor"):
         assert jobs[name]["runs-on"] == "ubuntu-latest"
         assert jobs[name]["permissions"] == (
             {"contents": "read"} if name in {"bump", "decide", "successor"}
             else {"contents": "read", "actions": "read"})
     assert jobs["bump"]["outputs"] == {"sha": "${{ steps.push.outputs.sha }}"}
-    assert jobs["validate"]["outputs"] == {
-        "successor": "${{ steps.decide.outputs.successor }}",
-    }
+    assert jobs["validate"]["outputs"] == {"successor": "${{ steps.decide.outputs.successor }}"}
     assert _step(DECIDE)["id"] == "decide"
     assert _step(SUCCESSOR)["env"] == {
-        "CLAUDIT_MASTER_PUSH_DEPLOY_KEY": "${{ secrets.MASTER_PUSH_DEPLOY_KEY }}",
-        "CLAUDIT_REPO": "${{ github.repository }}",
-        "CLAUDIT_VERSION": "${{ needs.decide.outputs.version }}",
-        "CLAUDIT_SUCCESSOR": "${{ needs.decide.outputs.successor }}",
-    }
+        "CLAUDIT_MASTER_PUSH_DEPLOY_KEY": "${{ secrets.MASTER_PUSH_DEPLOY_KEY }}", "CLAUDIT_REPO": "${{ github.repository }}",
+        "CLAUDIT_VERSION": "${{ needs.decide.outputs.version }}", "CLAUDIT_SUCCESSOR": "${{ needs.decide.outputs.successor }}"}
     assert jobs["bump"]["steps"][1]["id"] == "push"
     assert jobs["validate"]["steps"][0]["name"] == "Refuse a dispatch that is not on master"
     assert jobs["validate"]["steps"][0]["if"] == "${{ github.ref != 'refs/heads/master' }}"
@@ -250,10 +233,8 @@ def test_key_jobs_and_checkout_boundary():
     checkouts = [step for job in jobs.values() for step in job["steps"] if "uses" in step]
     assert len(checkouts) == 1
     assert "scripts/ci/release_dispatch.py decide" in _step(DECIDE)["run"]
-    assert _step(DECIDE)["env"] == {
-        "GH_TOKEN": "${{ github.token }}", "CLAUDIT_REPO": "${{ github.repository }}",
-        "CLAUDIT_VERSION": "${{ inputs.version }}",
-    }
+    assert _step(DECIDE)["env"] == {"GH_TOKEN": "${{ github.token }}", "CLAUDIT_REPO": "${{ github.repository }}",
+                                    "CLAUDIT_VERSION": "${{ inputs.version }}"}
 
 
 @ubuntu_step_body
