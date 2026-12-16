@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-        uses: Nitjsefnie-Actions/size-ratchet@84009b67a653bd057115a0318b61da7b937d810a # v4.0.3
+        uses: Nitjsefnie-Actions/size-ratchet@ffe8e8a3b55ee22005272efc43251442fccfb03d # v4.0.5
         with:
           ceilings: ''
           # Tests keep the 700-line ceiling issue #123's in-tree ratchet set and
