@@ -41,7 +41,8 @@
         0.0
       ],
       "tests/test_api_errors_panel.py": [
-        10.98
+        10.98,
+        18.21
       ],
       "tests/test_api_export_argv.py": [
         0.03
@@ -673,7 +674,8 @@
       "tests/test_picker_layout_rules_js.py": [
         5.42,
         7.15,
-        4.05
+        4.05,
+        10.51
       ],
       "tests/test_picker_space_js.py": [
         0.07
@@ -5973,7 +5975,8 @@
       ],
       "tests/test_workflow_rerun_abandoned.py": [
         3.13,
-        4.14
+        4.14,
+        5.39
       ],
       "tests/test_workflow_retried_reads.py": [
         2.26
@@ -7837,7 +7840,8 @@
       ],
       "tests/test_picker_layout_rules_js.py": [
         7.34,
-        4.97
+        4.97,
+        9.23
       ],
       "tests/test_picker_space_js.py": [
         0.08
