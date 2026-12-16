@@ -125,7 +125,8 @@
         2.29,
         4.87,
         6.46,
-        8.21
+        8.21,
+        11.35
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.1
@@ -239,7 +240,8 @@
       ],
       "tests/test_context_panels_selection.py": [
         14.82,
-        9.64
+        9.64,
+        20.12
       ],
       "tests/test_cost_buckets.py": [
         4.74,
@@ -267,7 +269,8 @@
         0.07
       ],
       "tests/test_dashboard_fetch_js.py": [
-        1.95
+        1.95,
+        3.04
       ],
       "tests/test_dashboard_fetch_wiring.py": [
         0.01
@@ -2432,7 +2435,8 @@
       ],
       "tests/test_agent_list_caps_js.py": [
         0.42,
-        2.26
+        2.26,
+        3.93
       ],
       "tests/test_agent_sidecar.py": [
         0.04
@@ -4468,7 +4472,8 @@
         0.12
       ],
       "tests/test_secrecy_check_script.py": [
-        0.28
+        0.28,
+        1.43
       ],
       "tests/test_security_headers.py": [
         0.18
@@ -5496,7 +5501,8 @@
       ],
       "tests/test_privacy_sql.py": [
         2.03,
-        3.81
+        3.81,
+        5.75
       ],
       "tests/test_project_aliases.py": [
         7.21,
