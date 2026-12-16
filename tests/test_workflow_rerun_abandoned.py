@@ -82,7 +82,7 @@ ROWS = {
 
 
 @pytest.mark.parametrize("run,jobs,newest,expected", ROWS.values(), ids=ROWS)
-def test_only_runs_whose_failures_never_got_a_runner_are_re_run(run, jobs, newest, expected):
+def test_only_runs_whose_failures_never_got_or_lost_a_runner_are_re_run(run, jobs, newest, expected):
     decision, reason = rerun.decide(run, jobs, newest, NOTES)
     assert (decision, bool(reason)) == (expected, True)
 
@@ -93,7 +93,7 @@ def test_the_trigger_and_the_fold_step_name_what_ci_gate_runs():
     aggregate = GATE["jobs"][rerun.AGGREGATE_JOB]  # the job id is its check name only while it has no `name:`
     assert aggregate["steps"][-1]["name"] == rerun.FOLD_STEP and "name" not in aggregate
     job, = workflow["jobs"].values()
-    assert (workflow["permissions"], job["permissions"]) == ({}, {"actions": "write", "contents": "read"})
+    assert (workflow["permissions"], job["permissions"]) == ({}, {"actions": "write", "checks": "read", "contents": "read"})
     assert job["if"] == "github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'"
     assert workflow["concurrency"] == {"group": "rerun-abandoned-${{ github.event.workflow_run.id }}",
                                        "cancel-in-progress": "false"}
