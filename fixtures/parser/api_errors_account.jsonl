@@ -1,0 +1,2 @@
+{"type":"assistant","uuid":"e1","timestamp":"2026-06-23T10:00:00Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"Login expired \u00b7 Please run /login"}]},"error":"authentication_failed","isApiErrorMessage":true}
+{"type":"assistant","uuid":"e2","timestamp":"2026-06-23T10:00:00Z","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"API Error: 403 Your organization has disabled subscription access"}]},"error":"oauth_org_not_allowed","apiErrorStatus":403,"isApiErrorMessage":true}

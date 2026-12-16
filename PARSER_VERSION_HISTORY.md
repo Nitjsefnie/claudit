@@ -100,3 +100,12 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `backend/error_records.py` (SV-API-ERRORS); lane formats give None. An
   `unknown` error keeps its fields. Rate-limit hits, turn flags and timing
   are unchanged; reparse stored files for the new rows.
+- **121** — most API errors that were `unknown` gain a kind: a `system`
+  429 is `rate_limit_transient`, a 529 in either shape `overloaded`, any
+  other 5xx `server_error`, and `auth`, `org_access_disabled`,
+  `malformed_response`, `max_output_tokens` are new; `connection_lost`
+  takes the "response stopped arriving" and "server error mid-response"
+  wordings and `connection_error` an `assistant` "can't reach the API
+  server". A status matches as a number or a digit string. The reparse
+  re-kinds the stored errors, and an error that gains a kind loses its
+  stored fields and text.
