@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: Nitjsefnie-Actions/freshness/publish@44b9c75f04adeae14f83cfc1b6692f3b21ca346f # v1.1.1
+      - uses: Nitjsefnie-Actions/freshness/publish@1e872a05b05219c830a944659d9e61cbfd1d6ce3 # v1.2.0
         with:
           github-token: ${{ github.token }}
           gate-paths: |
