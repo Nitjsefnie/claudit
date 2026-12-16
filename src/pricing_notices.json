@@ -50,7 +50,8 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
-    "alternating price: gemma-4-31b-it via Inferact vLLM: the listed rates equal the entry from 2026-12-15T20:53:46Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gemma-4-31b-it via PrimeIntellect: the listed rates equal the entry from 2026-12-10T09:45:50Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-12-16T07:05:34Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -196,6 +197,7 @@
     "kimi-k3 via Parasail: rule-resolved (service tier): took the standard endpoint 'parasail/fp4' over service tiers 'parasail/fast'",
     "kimi-k3 via Wafer: rule-resolved (service tier): took the standard endpoint 'wafer' over service tiers 'wafer/fast'",
     "kimi-k3-1-pro via Alibaba: rule-resolved (data region): took the global endpoint 'alibaba' over 'alibaba/prime'",
+    "kimi-k3-1-pro via Doubleword: rule-resolved (data region): the global data region leaves 'doubleword/mxfp4'; dropped 'doubleword/mxfp4/eu'",
     "kimi-k3-1-pro via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
     "kimi-k3-1-pro via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/mxfp4' over service tiers 'inference-net/fast'",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (service tier): took the standard endpoint 'moonshotai/mxfp4' over service tiers 'moonshotai/highspeed'",
@@ -287,6 +289,7 @@
     "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
     "tag 'deepinfra/turbo' names neither a known region nor a quantization: gemma-4-31b-it via DeepInfra, llama-3-3-70b-instruct via DeepInfra, qwen3-coder via DeepInfra",
     "tag 'doubleword/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword, glm-5-3 via Doubleword",
+    "tag 'doubleword/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
@@ -320,8 +323,8 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for inkling-2-mini via Io Net; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-8-27b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -438,6 +441,7 @@
     "deepseek-v4-1-flash-1214": {
       "Alibaba": "endpoint schedule",
       "DeepSeek": "endpoint schedule",
+      "Doubleword": "2 endpoints at one current price",
       "Inferact vLLM": "2 endpoints selected",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule"
@@ -489,7 +493,8 @@
       "Google": "log series count mismatch"
     },
     "gemma-4-31b-it": {
-      "Inferact vLLM": "2 endpoints selected"
+      "Inferact vLLM": "2 endpoints selected",
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -678,15 +683,18 @@
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
     },
+    "gpt-oss-20b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "inkling-2-mini": {
-      "Inferact vLLM": "2 endpoints selected",
-      "Io Net": "listing lags log"
+      "Inferact vLLM": "2 endpoints selected"
     },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
     },
     "kimi-k3-1-pro": {
+      "Doubleword": "2 endpoints at one current price",
       "Inferact vLLM": "2 endpoints selected",
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
@@ -719,9 +727,6 @@
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-8-27b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-8-flash": {
       "Alibaba": "2 endpoints at one current price"
@@ -797,10 +802,14 @@
       "DekaLLM",
       "Featherless",
       "GMICloud",
+      "Ionstream",
       "Krea",
       "Novita",
       "OpenInference",
       "Phala"
+    ],
+    "deepseek-v4-1-flash-1214": [
+      "Io Net"
     ],
     "deepseek-v4-flash": [
       "Alibaba",
