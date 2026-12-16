@@ -391,7 +391,8 @@
       ],
       "tests/test_ingest_fetch.py": [
         1.53,
-        3.55
+        3.55,
+        5.24
       ],
       "tests/test_ingest_forkserver.py": [
         16.92,
@@ -1679,7 +1680,8 @@
         0.3
       ],
       "tests/test_layout_waits_js.py": [
-        0.64
+        0.64,
+        2.27
       ],
       "tests/test_line_decoders.py": [
         0.11
@@ -3012,7 +3014,8 @@
         0.2
       ],
       "tests/test_parser_js_web_search.py": [
-        0.85
+        0.85,
+        1.87
       ],
       "tests/test_parser_performance.py": [
         1.01
@@ -6139,7 +6142,8 @@
       "tests/test_ci_threshold_base.py": [
         5.93,
         4.41,
-        9.03
+        9.03,
+        14.22
       ],
       "tests/test_ci_thresholds.py": [
         0.73,
@@ -6155,7 +6159,8 @@
       ],
       "tests/test_ci_thresholds_removed.py": [
         14.19,
-        7.37
+        7.37,
+        24.96
       ],
       "tests/test_ci_thresholds_reparse.py": [
         1.77
@@ -7051,7 +7056,8 @@
         0.07
       ],
       "tests/test_vendor_fold.py": [
-        0.54
+        0.54,
+        1.9
       ],
       "tests/test_vendor_rate_refresh.py": [
         0.91
@@ -8158,7 +8164,8 @@
         0.02
       ],
       "tests/test_time_bounds.py": [
-        16.82
+        16.82,
+        21.51
       ],
       "tests/test_time_series_geometry.py": [
         0.2
