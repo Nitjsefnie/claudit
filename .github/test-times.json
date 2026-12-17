@@ -1295,7 +1295,8 @@
         0.0
       ],
       "tests/test_bash_write_targets.py": [
-        0.05
+        0.05,
+        2.22
       ],
       "tests/test_blob_cache.py": [
         0.02
@@ -1744,7 +1745,8 @@
       ],
       "tests/test_panel_interactions_js.py": [
         1.18,
-        2.46
+        2.46,
+        3.6
       ],
       "tests/test_panel_interactions_report_js.py": [
         0.6
@@ -5255,7 +5257,8 @@
       "tests/test_long_context_fold.py": [
         3.46,
         1.76,
-        6.17
+        6.17,
+        8.72
       ],
       "tests/test_long_context_meters.py": [
         0.01
@@ -5279,7 +5282,8 @@
         3.06,
         6.39,
         8.38,
-        10.55
+        10.55,
+        15.23
       ],
       "tests/test_noop_command.py": [
         0.0
@@ -5685,7 +5689,8 @@
         5.7,
         8.32,
         3.16,
-        17.29
+        17.29,
+        23.52
       ],
       "tests/test_reprice_clean_restamp_guards.py": [
         0.27,
@@ -5743,7 +5748,8 @@
       ],
       "tests/test_sequence_allocation.py": [
         1.87,
-        3.5
+        3.5,
+        6.3
       ],
       "tests/test_served_scripts.py": [
         1.7
