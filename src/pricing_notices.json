@@ -54,7 +54,7 @@
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-11T21:05:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T11:53:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: gpt-oss-120b via BaseTen: the listed rates equal the entry from 2026-12-16T10:53:59Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: qwen3-5-9b via PrimeIntellect: the listed rates equal the entry from 2026-12-15T23:40:39Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: qwen3-5-9b via PrimeIntellect: the listed rates equal the entry from 2026-12-15T17:20:32Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -296,7 +296,7 @@
     "tag 'doubleword/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword, glm-5-3 via Doubleword",
     "tag 'doubleword/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
-    "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
+    "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
     "tag 'fireworks/spot/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks",
@@ -328,6 +328,7 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for kimi-k3-1-pro via PrimaLabs; the host was sampled",
     "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
@@ -698,6 +699,7 @@
       "Doubleword": "2 endpoints at one current price",
       "Inferact vLLM": "2 endpoints selected",
       "InferenceNet": "2 endpoints at one current price",
+      "PrimaLabs": "listing lags log",
       "Sail Research": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
