@@ -234,7 +234,8 @@
       ],
       "tests/test_context_impact_panel.py": [
         4.12,
-        5.56
+        5.56,
+        3.01
       ],
       "tests/test_context_impact_rollup.py": [
         0.0
@@ -1186,7 +1187,8 @@
       "tests/test_workflow_rerun_abandoned.py": [
         7.25,
         4.75,
-        3.36
+        3.36,
+        10.77
       ],
       "tests/test_workflow_retried_reads.py": [
         6.1,
@@ -3555,7 +3557,8 @@
       ],
       "tests/test_workflow_rerun_abandoned.py": [
         4.75,
-        2.77
+        2.77,
+        6.04
       ],
       "tests/test_workflow_retried_reads.py": [
         2.37
@@ -4725,7 +4728,8 @@
       ],
       "tests/test_agent_list_caps_js.py": [
         0.12,
-        1.28
+        1.28,
+        2.29
       ],
       "tests/test_agent_sidecar.py": [
         5.83,
