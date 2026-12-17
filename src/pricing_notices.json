@@ -54,7 +54,6 @@
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-11T21:05:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T11:53:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: gpt-oss-120b via BaseTen: the listed rates equal the entry from 2026-12-16T10:53:59Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: qwen3-5-9b via PrimeIntellect: the listed rates equal the entry from 2026-12-15T17:20:32Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -327,9 +326,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for kimi-k3-1-pro via PrimaLabs; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -699,7 +696,6 @@
       "Doubleword": "2 endpoints at one current price",
       "Inferact vLLM": "2 endpoints selected",
       "InferenceNet": "2 endpoints at one current price",
-      "PrimaLabs": "listing lags log",
       "Sail Research": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
@@ -708,9 +704,6 @@
     },
     "qwen-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-5-9b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
@@ -815,7 +808,8 @@
       "OpenInference",
       "Pareto Inference",
       "Particle AI",
-      "Phala"
+      "Phala",
+      "PrimaLabs"
     ],
     "deepseek-v4-1-flash-1214": [
       "Featherless",
@@ -1076,7 +1070,6 @@
     "kimi-k3-1-pro": [
       "Decart",
       "Inworld",
-      "Io Net",
       "Phala"
     ],
     "mimo-v2-6-flash": [
