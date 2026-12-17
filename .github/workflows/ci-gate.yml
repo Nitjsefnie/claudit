@@ -327,9 +327,13 @@ jobs:
       - name: Require the head to carry every master commit touching a file a required check reads
         # In this job for the reason the step above gives.
         if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
-        uses: Nitjsefnie-Actions/freshness@1e872a05b05219c830a944659d9e61cbfd1d6ce3 # v1.2.0
+        uses: Nitjsefnie-Actions/freshness@bdf5152dd12b0c116a179ef59598d0ba7defd00e # v1.4.0
         with:
           exclude-paths: .github/test-times.json
+          bot-paths: |
+            41898282+github-actions[bot]@users.noreply.github.com src/pricing.json
+            41898282+github-actions[bot]@users.noreply.github.com src/pricing_notices.json
+            41898282+github-actions[bot]@users.noreply.github.com backend/constants.py
 
       - name: Fold the leg results into one verdict
         env:
