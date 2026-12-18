@@ -57,7 +57,7 @@
     "alternating price: deepseek-v4-1-flash-1214 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T11:53:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: gemma-4-31b-it via Inferact vLLM: the listed rates equal the entry from 2026-12-15T20:53:46Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: glm-5-4 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T16:55:38Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: gpt-oss-20b via PrimeIntellect: the listed rates equal the entry from 2026-12-11T09:00:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: qwen3-6-35b-a3b via PrimeIntellect: the listed rates equal the entry from 2026-12-12T17:05:32Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -270,7 +270,7 @@
     "qwen3-30b-a3b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-32b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-5-27b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
-    "qwen3-5-35b-a3b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
+    "qwen3-5-35b-a3b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-5-397b-a17b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-5-9b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex', 'deepinfra/bf16/priority'",
     "qwen3-5-9b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/bf16' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
@@ -296,7 +296,7 @@
     "tag 'deepinfra/fp4/flex' names neither a known region nor a quantization: deepseek-chat via DeepInfra, deepseek-r1-0528 via DeepInfra, glm-4-6 via DeepInfra, glm-4-7 via DeepInfra, glm-5-2 via DeepInfra, glm-5-3 via DeepInfra, kimi-k2-6 via DeepInfra, nemotron-3-ultra-550b-a55b via DeepInfra",
     "tag 'deepinfra/fp4/priority' names neither a known region nor a quantization: glm-5-2 via DeepInfra, kimi-k2-6 via DeepInfra, nemotron-3-ultra-550b-a55b via DeepInfra",
     "tag 'deepinfra/fp8/flex' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-1-flash-1017 via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, minimax-m3 via DeepInfra, qwen-2-5-72b-instruct via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-35b-a3b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
-    "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
+    "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-35b-a3b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
     "tag 'deepinfra/turbo' names neither a known region nor a quantization: gemma-4-31b-it via DeepInfra, llama-3-3-70b-instruct via DeepInfra, qwen3-coder via DeepInfra",
     "tag 'doubleword/eu/fast' names neither a known region nor a quantization: glm-5-3 via Doubleword",
     "tag 'doubleword/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword, glm-5-3 via Doubleword",
@@ -335,7 +335,8 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gpt-oss-20b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -503,6 +504,9 @@
     },
     "gemini-4-neon": {
       "Google": "log series count mismatch"
+    },
+    "gemma-4-26b-a4b-it": {
+      "PrimeIntellect": "listing lags log"
     },
     "gemma-4-31b-it": {
       "Inferact vLLM": "2 endpoints selected"
@@ -697,9 +701,6 @@
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
     },
-    "gpt-oss-20b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
@@ -722,6 +723,9 @@
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-6-35b-a3b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
@@ -823,7 +827,6 @@
       "Phala"
     ],
     "deepseek-v4-1-flash-1214": [
-      "Anyscale",
       "Io Net",
       "PrimaLabs",
       "Tinfoil"
@@ -994,7 +997,6 @@
       "Decart",
       "DekaLLM",
       "GMICloud",
-      "Hyperbolic",
       "Morph",
       "NextBit",
       "Novita",
