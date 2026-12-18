@@ -3,7 +3,7 @@
 A shape leaves out (False) only a member that no other backend module names
 (tests/test_line_decoders.py) and whose object no parser was seen to iterate,
 copy or size in a trace over the fixtures and an archive sample; members it
-does not list are built.
+does not list are built, unless a None key gives their shape.
 """
 from __future__ import annotations
 
@@ -21,7 +21,8 @@ CLAUDE: Shape = {
     "isSidechain": False, "lastPrompt": False, "params": False, "parentUuid": False,
     "permissionDecision": False, "promptId": False, "rendered": False, "requestDigest": False,
     "requestRef": False, "shape": False, "shapeHash": False, "snapshot": False,
-    "sourceToolAssistantUUID": False, "toolUseResult": False, "userType": False, "wireToolInputs": False,
+    "sourceToolAssistantUUID": False, "userType": False, "wireToolInputs": False,
+    "toolUseResult": {"structuredPatch": True, None: False},
     "attachment": {"addedLines": False, "entries": False, "hookEvent": False, "hookName": False,
                    "names": False, "toolUseID": False, "turnReminder": False},
     "message": {"content": [{"signature": False, "thinking": False}]},

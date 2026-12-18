@@ -96,8 +96,11 @@ hold.
 ## Bash line churn is an estimate from command text (SV-BASH-CHURN)
 
 Count payload lines for heredocs, patches, Python edits and literal
-printf/echo/sed output. Python replacements and Edit calls count one
-occurrence, diffed: `bash_churn.replace_churn` line-diffs old against
+printf/echo/sed output. An Edit whose result record carries a non-empty
+`toolUseResult.structuredPatch` counts the `+` and `-` lines of its
+hunks, exact for `replace_all` too; the decoder builds that member and
+nothing else of the result. Python replacements and any other Edit count
+one occurrence, diffed: `bash_churn.replace_churn` line-diffs old against
 new, so context repeated on both sides is not churn, and a payload
 ending mid-line changes that whole line (git's count). No match
 multiplication; a successful exit does not prove a line changed. A

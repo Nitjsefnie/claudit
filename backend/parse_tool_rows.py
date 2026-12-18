@@ -26,17 +26,15 @@ def _line_count(s: str) -> int:
 
 
 def _tool_churn(name: str, tool_input: dict) -> tuple[int, int]:
-    """Attempted edit/write churn from call arguments, not result prose.
+    """Attempted edit/write churn from call arguments, not result prose;
+    an Edit's recorded patch replaces it (_patch_churn).
+    Added and deleted counts are separate positive series.
+    Bash uses BashCommand.churn scanners for literal heredocs, patches
+    and replacements, zero whenever only execution would know the count.
 
-    Arguments carry old/new content reliably; structured result diffs are
-    optional. Added and deleted counts are separate positive series.
-    Edit/Write use this path; Bash uses BashCommand.churn scanners for
-    literal heredocs, patches and replacements, returning zero whenever
-    execution would be required to know the count.
-
-    replace_churn excludes repeated context. replace_all counts one
-    occurrence because the call does not say how many exist. A Write's
-    prior contents are absent, so overwrites record zero deletions."""
+    replace_churn excludes repeated context; replace_all counts one
+    occurrence. A Write's prior contents are absent, so overwrites
+    record zero deletions."""
     if name == "Edit":
         return replace_churn(
             str(tool_input.get("old_string", "") or ""),
@@ -48,6 +46,12 @@ def _tool_churn(name: str, tool_input: dict) -> tuple[int, int]:
             0,
         )
     return 0, 0
+
+
+def _patch_churn(patch: list) -> tuple[int, int]:
+    """(+, -) lines in a patch's hunks."""
+    marks = "".join(str(line)[:1] for hunk in patch for line in as_dict(hunk).get("lines") or ())
+    return marks.count("+"), marks.count("-")
 
 
 def _tool_access(name: str, tool_input: dict) -> tuple[str | None, list[str], list[str]]:
@@ -177,13 +181,14 @@ def _dispatch_name(name: str, args: dict) -> str | None:
 def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                          tool_result_text: dict | None = None,
                          tool_result_chars: dict | None = None, *,
-                         error_text: bool = True) -> None:
+                         error_text: bool = True, patches: dict | None = None) -> None:
     """Resolve tool_result.is_error onto each tool_uses entry by
     tool_use_id. Unmatched entries keep is_error=None and are
     excluded from rate denominators at query time, and keep churn: the
     file may end before the result. An errored call wrote nothing, bar
     a shell `Exit code N`, which ran: it keeps its targets, and its churn
     if `bash_churn_errors.churn_survives_error` says so."""
+    patches = patches or {}
     for tu in tool_uses:
         # Kept on the row: ingest dedups compaction-sidecar replays on it.
         tu["tool_use_id"] = tu_id = tu.get("tool_use_id") or None
@@ -201,14 +206,18 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                     tu["lines_added"], tu["lines_deleted"] = 0, 0
                 if not ran:
                     tu["write_targets"] = []  # wrote nothing
+            elif tu_id in patches and tu["tool_name"] == "Edit":
+                tu["lines_added"], tu["lines_deleted"] = _patch_churn(patches[tu_id])
 
 
 def note_tool_result(blk: dict, outcomes: dict, texts: dict, sizes: dict,
-                     context_intake: bool) -> None:
+                     context_intake: bool, result: object, patches: dict) -> None:
     """Keep full failures for survival decisions, size results only when collected."""
     tu_id = blk.get("tool_use_id")
     if not tu_id:
         return
+    if isinstance(result, dict) and isinstance(patch := result.get("structuredPatch"), list) and patch:
+        patches[str(tu_id)] = patch
     is_err = bool(blk.get("is_error", False))
     outcomes[str(tu_id)] = is_err
     if context_intake:
