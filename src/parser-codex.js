@@ -116,6 +116,7 @@ function parseLaneCodex(blob, opts) {
     model: firstDeclaredModel,
     sessionId: null,
     lastRlKind: null,
+    usageRecord: null,
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -203,6 +204,10 @@ function parseLaneCodex(blob, opts) {
     } else if (rtype === 'session_meta') {
       // First one wins: a rollout declares its own thread once, at the head.
       if (st.sessionId === null && payload.session_id) st.sessionId = String(payload.session_id);
+    } else if (rtype === 'token_usage_record') {
+      st.usageRecord = { lineNum, tsIso, payload };
+    } else if (rtype === 'compacted' && st.usageRecord && st.usageRecord.lineNum === lineNum - 1) {
+      laneCodexCompaction(st, meta, fileKey);
     }
   }
 
@@ -284,29 +289,47 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   if (LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0)
       && st.webSearchRequests === 0) return;
 
+  laneCodexBook(st, meta, lineNum, tsIso,
+    st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`,
+    delta, st.webSearchRequests || null);
+  st.webSearchRequests = 0;
+}
+
+// A compaction's own request (backend _codex_compaction).
+function laneCodexCompaction(st, meta, fileKey) {
+  const { lineNum, tsIso, payload } = st.usageRecord;
+  const raw = laneIsPlainObject(payload.usage) ? payload.usage : {};
+  if (Object.keys(raw).length === 0) return;
+  const usage = {};
+  for (const k of LANE_CODEX_USAGE_KEYS) usage[k] = laneInt(raw[k]);
+  const responseId = payload.response_id;
+  laneCodexBook(st, meta, lineNum, tsIso,
+    st.sessionId && responseId ? `${st.sessionId}:${responseId}` : `${fileKey}:${lineNum}`,
+    usage, null);
+}
+
+function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests) {
   // Trap 3: cached and cache-write inputs are SUBSETS of input_tokens.
-  const totalIn = Math.max(0, delta.input_tokens);
-  const read = Math.max(0, delta.cached_input_tokens);
-  const create = Math.max(0, delta.cache_write_input_tokens);
+  const totalIn = Math.max(0, usage.input_tokens);
+  const read = Math.max(0, usage.cached_input_tokens);
+  const create = Math.max(0, usage.cache_write_input_tokens);
   const fresh = Math.max(0, totalIn - read - create);
-  const output = Math.max(0, delta.output_tokens);
-  const reasoning = Math.max(0, delta.reasoning_output_tokens);
+  const output = Math.max(0, usage.output_tokens);
+  const reasoning = Math.max(0, usage.reasoning_output_tokens);
 
   // The long-context meter is a property of the model's rate card, not of
   // the plan that served the request — every record is billed as if it
   // were an API call, so a subscription rollout above the
   // threshold bills the meter exactly as an API-key one does.
   const record = laneUsageMeta(
-    lineNum, tsIso,
-    st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`,
+    lineNum, tsIso, uuid,
     laneCodexModel(st.model),
     fresh, create, read, output,
     totalIn > window.longContextThresholdFor(st.model),
-    st.webSearchRequests || null,
+    webSearchRequests,
   );
   record.thinking_tokens = reasoning;
   meta.push(record);
-  st.webSearchRequests = 0;
 }
 
 // Book a rate-limit hit, if this token_count reports one (backend

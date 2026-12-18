@@ -51,6 +51,7 @@ class _CodexState(_ParseState):
     session_id: str | None = None
     thread_id: str | None = None
     thread_seen: bool = False
+    usage_record: tuple[int, datetime | None, dict] | None = None
 
 
 @dataclass

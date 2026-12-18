@@ -50,6 +50,7 @@ _CODEX_ZERO_USAGE = dict.fromkeys(_CODEX_USAGE_KEYS, 0)
 RECORD_TYPES = frozenset({
     "session_meta", "turn_context", "event_msg", "response_item",
     "world_state", "compacted", "inter_agent_communication_metadata",
+    "token_usage_record",
 })
 
 
@@ -103,16 +104,26 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     if not advancing and not st.web_search_requests:
         return  # Trap 2: duplicate token_count, or a non-advancing snapshot.
 
+    _codex_book(st, line_num, ts, _codex_record_uuid(st, cumulative, line_num), delta,
+                st.web_search_requests or None,
+                st.lane_generation.bind()
+                if advancing and st.lane_generation is not None else None)
+    st.web_search_requests = 0
+
+
+def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
+                usage: dict, web_search_requests: int | None = None,
+                generation_s: float | None = None) -> None:
     # Cached and cache-write input are subsets of input_tokens. Keep
     # cache writes in their own billed bucket: folding into fresh underbills
     # writes, while folding into cached uses the wrong rate. The field is
     # billable even when a transcript reports zero writes.
-    total_in = max(0, delta["input_tokens"])
-    read = max(0, delta["cached_input_tokens"])
-    create = max(0, delta["cache_write_input_tokens"])
+    total_in = max(0, usage["input_tokens"])
+    read = max(0, usage["cached_input_tokens"])
+    create = max(0, usage["cache_write_input_tokens"])
     fresh = max(0, total_in - read - create)
     # Subset of output, not an addend — carried, never added to cost.
-    reasoning = max(0, delta["reasoning_output_tokens"])
+    reasoning = max(0, usage["reasoning_output_tokens"])
     # Trap 4: the payload names no model; the surrounding turn_context does.
 
     # The long-context meter is a property of the model's rate card, not of
@@ -121,16 +132,13 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     # threshold bills the meter exactly as an API-key one does.
     _append_usage_record(
         st, line_num, ts,
-        _codex_record_uuid(st, cumulative, line_num),
+        uuid,
         _codex_model(st.model),
-        (fresh, create, read, max(0, delta["output_tokens"])),
+        (fresh, create, read, max(0, usage["output_tokens"])),
         reasoning=reasoning,
         long_context=(total_in > pricing.long_context_threshold(st.model)),
-        web_search_requests=st.web_search_requests or None,
-        generation_s=(st.lane_generation.bind()
-                      if advancing and st.lane_generation is not None else None),
+        web_search_requests=web_search_requests, generation_s=generation_s,
     )
-    st.web_search_requests = 0
 
 
 def _codex_rate_limit(st: _CodexState, line_num: int, ts: datetime | None,
@@ -267,6 +275,24 @@ def _codex_rare_event(st: _CodexState, ptype: str, payload: dict) -> None:
             st.web_search_requests += 1
 
 
+def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
+                      ts: datetime | None, payload: dict) -> None:
+    """No token_count reports a compaction: book its token_usage_record."""
+    if rtype == "token_usage_record":
+        st.usage_record = (line_num, ts, payload)
+        return
+    if st.usage_record is None or st.usage_record[0] != line_num - 1:
+        return
+    rec_line, rec_ts, rec = st.usage_record
+    usage = as_dict(rec.get("usage"))
+    if usage:
+        response_id = rec.get("response_id")
+        _codex_book(st, rec_line, rec_ts,
+                    f"{st.session_id}:{response_id}" if st.session_id and response_id
+                    else f"{st.file_key}:{rec_line}",
+                    {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
+
+
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
                          ts: datetime | None, payload: dict) -> None:
     clock = st.lane_generation
@@ -326,8 +352,9 @@ def _codex_dispatch(st: _CodexState, rtype: str, line_num: int,
             st.thread_id = thread_id
         if thread_id == st.thread_id:
             _note_agent_role(st, _codex_session_role(payload))
-    # world_state / compacted / inter_agent_communication_metadata: no
-    # billing or tool consequence.
+    elif rtype in ("token_usage_record", "compacted"):
+        _codex_compaction(st, rtype, line_num, ts, payload)
+    # world_state / inter_agent_communication_metadata: no consequence.
     #
     # mcp_tool_call_end is deliberately NOT a tool_uses row: it shares no
     # call_id with the tool calls but is the server side of the same call, and

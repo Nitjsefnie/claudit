@@ -123,3 +123,13 @@ def test_a_forks_replayed_patch_counts_once_beside_its_parent(fresh_db, mini_r2_
         c.execute("UPDATE tool_uses SET is_canonical = FALSE WHERE patch_ids IS NOT NULL")
         c.commit()
     assert ingest.recompute_canonical(scope) == 1 and {h for _, h in scope.dirty_hours} == {datetime(2026, 9, 1, 10, tzinfo=timezone.utc)}
+
+
+def test_a_codex_compaction_request_is_canonical_beside_its_turns_request(fresh_db, mini_r2_env):
+    wire = mini_r2_env / "sessions/projP/sess-P/wire.jsonl"
+    wire.parent.mkdir(parents=True)
+    shutil.copyfile(FIX / "rollout_compaction_usage.jsonl", wire)
+    ingest.run_ingest(trigger="manual")
+    sql = "SELECT r.output_tokens, r.is_canonical FROM records r JOIN files f USING (file_id) WHERE f.file_key LIKE %s ORDER BY 1"
+    with db.viz_conn() as c:
+        assert c.execute(sql, ("%/sess-P/wire.jsonl",)).fetchall() == [(1000, True), (4000, True)]

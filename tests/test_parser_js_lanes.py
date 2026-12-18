@@ -40,6 +40,7 @@ TRICKY_BLOBS = [
      b'"kind":"quota_exhausted","message":"out of quota"}\n'),
     b"",
     b'{"unidentified": true}\n',
+    b'{"type":"token_usage_record","payload":{}}\n',
 ]
 
 
