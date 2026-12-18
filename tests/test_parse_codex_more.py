@@ -73,83 +73,21 @@ def test_the_long_context_meter_doubles_input_and_multiplies_output_by_1_5(monke
     assert long_out == pytest.approx(base_out * 1.5, rel=1e-9)
 
 
-@pytest.mark.parametrize("lines,expected", [
-    ([
-        {
-            "timestamp": "2026-06-14T12:00:01.000Z",
-            "type": "turn_context",
-            "payload": {"model": "gpt-5.6-sol"},
-        },
-        {
-            "timestamp": "2026-06-14T12:00:02.000Z",
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call",
-                "call_id": "sol-call",
-                "input": "tools.exec_command({})",
-            },
-        },
-        {
-            "timestamp": "2026-06-14T12:00:03.000Z",
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call_output",
-                "call_id": "sol-call",
-                "output": "ok",
-            },
-        },
-        {
-            "timestamp": "2026-06-14T12:00:04.000Z",
-            "type": "turn_context",
-            "payload": {"model": "gpt-5.6-terra"},
-        },
-        {
-            "timestamp": "2026-06-14T12:00:05.000Z",
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call",
-                "call_id": "terra-call",
-                "input": "tools.exec_command({})",
-            },
-        },
-        {
-            "timestamp": "2026-06-14T12:00:06.000Z",
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call_output",
-                "call_id": "terra-call",
-                "output": "ok",
-            },
-        },
-    ], ["gpt-5.6-sol", "gpt-5.6-terra"]),
-    ([
-        {
-            "timestamp": "2026-06-14T12:00:01.000Z",
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call",
-                "call_id": "prefix-call",
-                "input": "tools.exec_command({})",
-            },
-        },
-        {
-            "timestamp": "2026-06-14T12:00:02.000Z",
-            "type": "response_item",
-            "payload": {
-                "type": "custom_tool_call_output",
-                "call_id": "prefix-call",
-                "output": "ok",
-            },
-        },
-        {
-            "timestamp": "2026-06-14T12:00:03.000Z",
-            "type": "turn_context",
-            "payload": {"model": "gpt-5.6-terra"},
-        },
-    ], ["gpt-5.6-terra"]),
+@pytest.mark.parametrize("steps,expected", [
+    ([("ctx", "gpt-5.6-sol"), ("call", "sol-call"), ("ctx", "gpt-5.6-terra"), ("call", "terra-call")],
+     ["gpt-5.6-sol", "gpt-5.6-terra"]),
+    ([("call", "prefix-call"), ("ctx", "gpt-5.6-terra")], ["gpt-5.6-terra"]),
 ], ids=["event-time-model-switch", "call-before-first-declaration"])
-def test_codex_tool_uses_preserve_event_time_models(lines, expected):
-    blob = b"".join(json.dumps(line).encode() + b"\n" for line in lines)
+def test_codex_tool_uses_preserve_event_time_models(steps, expected):
+    recs = []
+    for kind, arg in steps:
+        if kind == "ctx":
+            recs.append(("turn_context", {"model": arg}))
+        else:
+            recs += [("response_item", {"type": "custom_tool_call", "call_id": arg, "input": "tools.exec_command({})"}),
+                     ("response_item", {"type": "custom_tool_call_output", "call_id": arg, "output": "ok"})]
+    blob = b"".join(json.dumps({"timestamp": f"2026-06-14T12:00:{i:02d}.000Z", "type": kind, "payload": payload}).encode()
+                    + b"\n" for i, (kind, payload) in enumerate(recs, 1))
     out = parse_codex.parse("codex/tool_models.jsonl", blob)
     assert [tool_use.get("model") for tool_use in out["tool_uses"]] == expected
 
@@ -214,13 +152,22 @@ def test_a_filechange_item_is_counted_as_churn():
         (0, 0),   # status=failed changed nothing
         (4, 0),
     ]
+    assert [t["is_error"] for t in patches] == [False, True, False]
 
 
-def test_a_failed_filechange_contributes_no_churn_and_is_an_error():
-    out = _parse("rollout_item_completed.jsonl")
-    failed = [t for t in out["tool_uses"] if t["is_error"]]
-    assert len(failed) == 1
-    assert (failed[0]["lines_added"], failed[0]["lines_deleted"]) == (0, 0)
+@pytest.mark.parametrize("flat", [False, True])
+@pytest.mark.parametrize("ok,expected", [(True, (2, False, None)), (False, (0, True, "failed"))])
+def test_a_patch_event_whose_id_is_a_booked_calls_id_merges_into_its_row(flat, ok, expected):
+    rows = [json.loads(line) for line in (FIX / "rollout_patch_call_id.jsonl").read_text().splitlines()]
+    item = rows[4]["payload"]["item"]
+    item["status"] = "completed" if ok else "failed"
+    if flat:
+        rows[4]["payload"] = {"type": "patch_apply_end", "call_id": "call-1", "turn_id": "u1",
+                              "success": ok, "changes": item["changes"]}
+    blob = "\n".join(map(json.dumps, rows)).encode()
+    tools = _parse_file_norefusal("codex/call_id.jsonl", blob)["tool_uses"]
+    assert [(t["tool_name"], t["tool_use_id"], t["lines_added"], t["is_error"], t["error_kind"])
+            for t in tools] == [("exec_command", "call-1") + expected]
 
 
 def test_filechange_churn_lands_on_the_apply_patch_call_of_the_same_turn():

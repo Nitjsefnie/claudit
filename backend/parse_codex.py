@@ -198,7 +198,7 @@ def _codex_item_completed(st: _CodexState, line_num: int,
     if itype == "FileChange":
         # FileChange status expresses success as completed, not a boolean.
         _codex_patch(st, line_num, ts, item.get("status") == "completed",
-                     item.get("changes"), payload.get("turn_id"))
+                     item.get("changes"), payload.get("turn_id"), item.get("id"))
     elif itype == "AgentMessage":
         st.text_chars_since_turn += len(_codex_item_text(item))
         _mark_assistant_event(st, ts)
@@ -245,7 +245,7 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _mark_assistant_event(st, ts)
     elif ptype == "patch_apply_end":
         _codex_patch(st, line_num, ts, bool(payload.get("success")),
-                     payload.get("changes"), payload.get("turn_id"))
+                     payload.get("changes"), payload.get("turn_id"), payload.get("call_id"))
     elif ptype == "item_completed":
         _codex_item_completed(st, line_num, ts, payload)
     elif ptype == "thread_settings_applied":
