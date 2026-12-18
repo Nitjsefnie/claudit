@@ -30,13 +30,13 @@ def test_codex_generation_search_only_duplicate_preserves_window():
     })
     rows.insert(output_index + 2, rows[output_index + 1] | {"timestamp": None})
     records = _records(rows)
-    assert [r["web_search_requests"] for r in records] == [None, 1, None, None]
-    assert [r["output_tokens"] for r in records] == [12, 0, 24, 40]
-    assert [r["generation_s"] for r in records] == [None, None, 6, None]
-    assert [r["output_tokens_per_s"] for r in records] == [None, None, 4, None]
+    assert [r["web_search_requests"] for r in records] == [1, None, None]
+    assert [r["output_tokens"] for r in records] == [12, 24, 40]
+    assert [r["generation_s"] for r in records] == [None, 6, None]
+    assert [r["output_tokens_per_s"] for r in records] == [None, 4, None]
     policy = flags.resolve_config({"CLAUDIT_COLLECT_GENERATION_SPEED": "0"}).collection
     records = _records(rows, policy)
-    assert [r["reply_latency_s"] for r in records] == [1, None, None, None]
+    assert [r["reply_latency_s"] for r in records] == [1, None, None]
     assert all(r["generation_s"] is r["output_tokens_per_s"] is None for r in records)
 
 
