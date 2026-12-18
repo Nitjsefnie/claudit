@@ -109,3 +109,8 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   the API server". A status matches as a number or a digit string. The
   reparse re-kinds the stored errors, and an error that gains a kind loses
   its stored fields and text.
+- **122** — a Claude Code call the harness refused (its errored result
+  carries a `<tool_use_error>` wrapper) never ran, so whatever the tool it
+  stores no `write_targets` and zero line churn. A shell result opening
+  `Exit code N` still keeps its targets and its churn-survival check, and
+  `error_kind` values are unchanged.

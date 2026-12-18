@@ -180,10 +180,10 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                          error_text: bool = True) -> None:
     """Resolve tool_result.is_error onto each tool_uses entry by
     tool_use_id. Unmatched entries keep is_error=None and are
-    excluded from rate denominators at query time. An errored call
-    changed nothing on disk, so its churn is zeroed (an unmatched
-    call keeps its churn: the file may simply end before the result
-    record) — unless `bash_churn_errors.churn_survives_error` says otherwise."""
+    excluded from rate denominators at query time, and keep churn: the
+    file may end before the result. An errored call wrote nothing, bar
+    a shell `Exit code N`, which ran: it keeps its targets, and its churn
+    if `bash_churn_errors.churn_survives_error` says so."""
     for tu in tool_uses:
         # Kept on the row: ingest dedups compaction-sidecar replays on it.
         tu["tool_use_id"] = tu_id = tu.get("tool_use_id") or None
@@ -196,7 +196,7 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                 text = (tool_result_text or {}).get(tu_id, "")
                 tu["error_kind"] = _classify_error(text)
                 tu["error_text"] = (text[:ERROR_TEXT_MAX] or None) if error_text else None
-                ran = tu["error_kind"] == ERROR_KIND_TOOL_ERROR
+                ran = tu["error_kind"] == ERROR_KIND_TOOL_ERROR and "<tool_use_error>" not in text
                 if not (ran and bash_churn_errors.churn_survives_error(command, text)):
                     tu["lines_added"], tu["lines_deleted"] = 0, 0
                 if not ran:

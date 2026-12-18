@@ -429,16 +429,15 @@ def test_rate_limit_detection_is_shape_based_not_wording_based():
     pytest.param("bash_churn.jsonl", "k/sess-bash/sess-bash.jsonl",
                  {"tool_name": "Bash", "is_error": False, "lines_added": 3, "lines_deleted": 0},
                  id="bash-heredoc"),
+    pytest.param("tool_use_error_refused.jsonl", "claude/p/s/s.jsonl",
+                 [{"tool_name": name, "error_kind": "tool_error", "write_targets": [],
+                   "lines_added": 0, "lines_deleted": 0} for name in ("Edit", "Bash", "Write")],
+                 id="tool-use-error-refused"),
 ])
 def test_tool_call_churn(fixture, file_key, expected):
-    out = parse.parse_file(file_key, _read(fixture))
-    assert len(out["tool_uses"]) == 1
-    tool = out["tool_uses"][0]
-    for field, value in expected.items():
-        if field == "is_error":
-            assert tool[field] is value
-        else:
-            assert tool[field] == value
+    rows = expected if isinstance(expected, list) else [expected]
+    tools = parse.parse_file(file_key, _read(fixture))["tool_uses"]
+    assert [{field: tool[field] for field in row} for tool, row in zip(tools, rows, strict=True)] == rows
 
 
 def test_dated_rate_prices_each_record_at_its_own_timestamp(synthetic_dated_rate):
