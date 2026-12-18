@@ -20,13 +20,17 @@ CLAUDE_FIXTURE = ROOT / "fixtures" / "parser" / "web_search.jsonl"
 
 @pytest.mark.parametrize("name", [
     "rollout_web_search.jsonl", "rollout_web_search_end.jsonl",
-    "rollout_model_switch.jsonl", "kimi_single_turn.jsonl",
+    "rollout_model_switch.jsonl", "kimi_single_turn.jsonl", "rollout_web_search_fold.jsonl",
 ])
 def test_browser_search_counts_match_each_lane_backend_record(name):
     backend = _backend_records(name)
     browser = _browser_records(name)
     assert [record["web_search_requests"] for record in browser] == [
         record["web_search_requests"] for record in backend]
+
+
+def test_browser_folds_a_search_on_a_non_advancing_snapshot_into_the_previous_request():
+    assert [(r["fresh"], r["web_search_requests"]) for r in _browser_records("rollout_web_search_fold.jsonl")] == [(100_000, 2)]
 
 
 @pytest.mark.parametrize("name", [

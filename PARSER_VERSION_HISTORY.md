@@ -137,7 +137,12 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   (SV-CANONICAL-FLAG). A standalone `web.run` search, which writes only a
   `web_search_end` event, counts one search when its id is a code-mode
   `exec-` id or a booked `web.run` call's; any other end still counts
-  nothing. A compaction's own request, which no `token_count` reports, is
-  booked from the `token_usage_record` on the line just before the
-  `compacted` record, under the session id and its `response_id`, split
-  and priced like any other request, long-context meter included.
+  nothing. Searches pending at a `token_count` that does not advance the
+  cumulative counter join the request booked before it in the file,
+  which is repriced with their fee, instead of booking a zero-token
+  record under that request's uuid that lost the canonical pass; with no
+  request booked yet, the snapshot still books the fee record. A
+  compaction's own request, which no `token_count` reports, is booked
+  from the `token_usage_record` on the line just before the `compacted`
+  record, under the session id and its `response_id`, split and priced
+  like any other request, long-context meter included.
