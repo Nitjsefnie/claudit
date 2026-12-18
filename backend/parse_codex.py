@@ -294,7 +294,7 @@ def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
                     {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
         # Not a reply: keep the turn's anchor.
         st.pending_turn_begin_ts, st.first_assistant_event_ts = anchor
-        st.records[-1]["reply_latency_s"] = None
+        st.records[-1] |= {"reply_latency_s": None, "text_chars": 0}
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,

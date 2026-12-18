@@ -57,8 +57,8 @@ def test_codex_compaction_request_is_booked_from_its_token_usage_record():
             unsplit_create=0, read=0, ts=rec["ts"], adjustments=pricing.CostAdjustments(long_context=metered)), 6), rel=1e-9)
     assert parse.sniff_format(b'{"type":"token_usage_record","payload":{}}\n') == "codex"
     gap = _parse("rollout_compaction_gap.jsonl")["records"]
-    assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"], r["web_search_requests"]) for r in gap] == [
-        ("s-2:1100", 1000, 100, None), ("s-2:resp-2", 2000, 50, None), ("s-2:4160", 3000, 60, 1)]
+    assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"], r["web_search_requests"], r["text_chars"]) for r in gap] == [
+        ("s-2:1100", 1000, 100, None, 0), ("s-2:resp-2", 2000, 50, None, 0), ("s-2:4160", 3000, 60, 1, 5)]
     lat = _parse("rollout_compaction_latency.jsonl")["records"]
     assert [(r["uuid"], r["reply_latency_s"]) for r in lat] == [("s-3:resp-c", None), ("s-3:1100", pytest.approx(31.9))]
 
