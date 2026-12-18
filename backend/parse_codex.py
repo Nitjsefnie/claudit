@@ -70,8 +70,7 @@ def _codex_record_uuid(st: _CodexState, cumulative: dict,
     """Request identity shared by every file replaying the same thread history.
 
     Use thread id and cumulative-counter position: replay reproduces both.
-    A file_key/line identity cannot dedup resumed or forked rollouts, and
-    summing their per-file records counts the same requests repeatedly.
+    A file_key/line identity cannot dedup resumed or forked rollouts.
     Ingest resolves this uuid to one is_canonical row.
 
     Without session_meta, a fragment has no shared thread identity and
@@ -101,14 +100,28 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
     advancing = max(delta.values()) > 0
-    if not advancing and not st.web_search_requests:
-        return  # Trap 2: duplicate token_count, or a non-advancing snapshot.
+    if not advancing:
+        if not st.web_search_requests:
+            return  # Trap 2: a duplicate or non-advancing snapshot.
+        if st.records:  # a fee record would lose to that request's uuid
+            _codex_fold_searches(st, st.records[-1])
+            return
 
     _codex_book(st, line_num, ts, _codex_record_uuid(st, cumulative, line_num), delta,
                 st.web_search_requests or None,
                 st.lane_generation.bind()
                 if advancing and st.lane_generation is not None else None)
     st.web_search_requests = 0
+
+
+def _codex_fold_searches(st: _CodexState, rec: dict) -> None:
+    rec["web_search_requests"] = searches = (rec["web_search_requests"] or 0) + st.web_search_requests
+    st.web_search_requests = 0
+    rec["cost_usd"] = round(pricing.compute_cost(  # as _append_usage_record does
+        rec["model"], fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
+        unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"], ts=rec["ts"],
+        adjustments=pricing.CostAdjustments(long_context=rec["long_context"],
+                                            web_search_requests=searches)), 6)
 
 
 def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,

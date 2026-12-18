@@ -117,6 +117,7 @@ function parseLaneCodex(blob, opts) {
     sessionId: null,
     lastRlKind: null,
     usageRecord: null,
+    lastRecord: null,
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -286,8 +287,15 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   const delta = {};
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];
   st.prevUsage = cumulative;
-  if (LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0)
-      && st.webSearchRequests === 0) return;
+  if (LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0)) {
+    if (st.webSearchRequests === 0) return;
+    // Searches join the previous request (backend _codex_fold_searches).
+    if (st.lastRecord) {
+      st.lastRecord.web_search_requests = (st.lastRecord.web_search_requests || 0) + st.webSearchRequests;
+      st.webSearchRequests = 0;
+      return;
+    }
+  }
 
   laneCodexBook(st, meta, lineNum, tsIso,
     st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`,
@@ -330,6 +338,7 @@ function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests)
   );
   record.thinking_tokens = reasoning;
   meta.push(record);
+  st.lastRecord = record;
 }
 
 // Book a rate-limit hit, if this token_count reports one (backend

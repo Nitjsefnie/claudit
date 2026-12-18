@@ -63,6 +63,18 @@ def test_codex_compaction_request_is_booked_from_its_token_usage_record():
     assert [(r["uuid"], r["reply_latency_s"]) for r in lat] == [("s-3:resp-c", None), ("s-3:1100", pytest.approx(31.9))]
 
 
+def test_a_search_on_a_non_advancing_snapshot_folds_into_the_previous_request():
+    blob = (FIX / "rollout_web_search_fold.jsonl").read_bytes()
+    (rec,) = _parse_file_norefusal("codex/fold.jsonl", blob)["records"]
+    assert (rec["uuid"], rec["line_num"], rec["fresh_tokens"], rec["web_search_requests"]) == ("s-1:101000", 5, 100_000, 2)
+    assert rec["cost_usd"] == pytest.approx(round(pricing.compute_cost(
+        "gpt-5.6-luna", fresh=100_000, output=1_000, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=rec["ts"],
+        adjustments=pricing.CostAdjustments(long_context=rec["long_context"], web_search_requests=2)), 6), rel=1e-9)
+    lines = blob.splitlines(keepends=True)  # no request booked before it: the snapshot books the fee itself
+    alone = b"".join(lines[:4] + lines[5:]).replace(b'"last_token_usage":{"input', b'"_":{"input')
+    assert [(r["fresh_tokens"], r["web_search_requests"]) for r in _parse_file_norefusal("codex/a.jsonl", alone)["records"]] == [(0, 2)]
+
+
 def test_a_rollout_without_a_session_meta_header_is_still_detected():
     """The patch fixtures model a window out of the middle of a rollout —
     no session_meta, no turn_context. Detection has to work off the record
