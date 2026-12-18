@@ -37,6 +37,7 @@ plausible.
 | `rollout_web_search.jsonl` | 5 | one `response_item` `web_search_call` with an `id`, `status`, and `action: {type: "search", query: ...}`, followed by two cumulative `token_count` replies; the count is 1 on the first reply and NULL on the second, proving it resets |
 | `rollout_web_search_end.jsonl` | 14 | standalone `web.run` searches, which write only a `web_search_end` event: two with code-mode `exec-` ids (one `exec` program calling `tools.web__run`) and one whose id is a booked `web` / `run` function call's; the same replies carry a hosted-shaped `ws_synth_1` end and an end whose id is an `exec_command` call's, which add nothing. Counts per reply: 2, 1, NULL |
 | `rollout_compaction_usage.jsonl` | 8 | one `token_count` request, then two `token_usage_record` lines: the first repeats that request, the second sits right before a `compacted` record and is the compaction's own request, which no `token_count` reports. Two records: the second books 310,000 input and 4,000 output under `s-1:resp-2` |
+| `rollout_compaction_gap.jsonl` | 13 | a `token_usage_record` booked by the `compacted` right after it, with a `web_search_call` pending before it, then a `token_usage_record` with a `world_state` between it and the next `compacted`, which books nothing. The closing `token_count` carries the pending search and differences from the counter's own baseline: records `s-2:1100`, `s-2:resp-2`, `s-2:4160` with searches NULL, NULL, 1 |
 
 ## Invariants an edit must preserve
 
