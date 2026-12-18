@@ -828,7 +828,6 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
-      "Tenstorrent",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -1035,6 +1034,7 @@
     "gpt-oss-120b": [
       "Fireworks",
       "Mancer 2",
+      "Together",
       "Venice"
     ],
     "hy4": [
