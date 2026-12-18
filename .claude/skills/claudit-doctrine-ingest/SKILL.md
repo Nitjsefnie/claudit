@@ -213,11 +213,11 @@ full rebuild ranks the full tables; an incremental run ranks only UUIDs,
 tool-use ids and patch ids contributed by dirty files before or after
 mutation, so deleting a former winner still promotes the next row. Dirty
 files' NULL-identity rows (a tool row also without patch ids) are set
-canonical. The UPDATE touches only rows whose
-flag flips, and each flip adds its project-hour to the rollup scope via
-the UTC-instant normalizer, so both folds of a repeated local hour stay
-distinct. The column defaults to TRUE, so a migrated-but-unrecomputed DB
-over-counts rather than drops rows.
+canonical. The UPDATE touches only rows whose flag flips, and each flip
+adds its project-hour to the rollup scope via the UTC-instant normalizer,
+so both folds of a repeated local hour stay distinct. The column defaults
+to TRUE, so a migrated-but-unrecomputed DB over-counts rather than drops
+rows.
 
 Changing the winner rule changes `recompute_canonical()` and
 `src/record-dedup.js` (the browser dedup parser.js calls) in lockstep
@@ -342,9 +342,10 @@ long_context_read_mult)`, rebuilt by
 `recompute_canonical()` (it reads `is_canonical`).
 
 A run's derived scope is the dirty file keys, affected record UUIDs,
-tool-use ids and patch ids, the files whose records' canonical flag flipped, and the
-union of dirty `(project_id, hour)` keys from `records`, `tool_uses` and
-`api_errors`, so an hour that holds only errors is rebuilt too.
+tool-use ids and patch ids, the files whose records' canonical flag
+flipped, and the union of dirty `(project_id, hour)` keys from `records`,
+`tool_uses` and `api_errors`, so an hour that holds only errors is
+rebuilt too.
 Ingest captures old contributions before reparse or orphan deletion, and
 current ones after persistence and identity moves. Scope stores every hour
 as a UTC-aware instant, so distinct fall-back folds survive; full-rebuild
