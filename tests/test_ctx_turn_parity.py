@@ -19,17 +19,14 @@ RATES_JS = ROOT / "src" / "rates.js"
 CONTEXT_GROWTH_JSX = ROOT / "src" / "context-growth-view.jsx"
 
 
-@pytest.mark.parametrize(
-    ("name", "expected"),
-    [
-        ("ctx_reply_before_prompt.jsonl", [(1, 100, 100), (3, 200, 100)]),
-        ("ctx_out_of_order_ts.jsonl", [(2, 100, 100), (4, 200, 100)]),
-        (
-            "ctx_prompt_inside_merged_request.jsonl",
-            [(2, 200, 200), (5, 300, 100)],
-        ),
-    ],
-)
+@pytest.mark.parametrize(("name", "expected"), [
+    ("ctx_reply_before_prompt.jsonl", [(1, 100, 100), (3, 200, 100)]),
+    ("ctx_out_of_order_ts.jsonl", [(2, 100, 100), (4, 200, 100)]),
+    ("ctx_prompt_inside_merged_request.jsonl", [(2, 200, 200), (5, 300, 100)]),
+    ("prompt_is_meta_injected.jsonl", [(9, 2010, 2010)]),
+    ("prompt_is_meta_scheduled_wake.jsonl", [(4, 1510, 1510)]),
+    ("prompt_is_meta_typed_command.jsonl", [(3, 1010, 1010)]),
+])
 def test_backend_context_turns_use_file_order(name, expected):
     """Leading, out-of-order, and merged requests retain line-order turns."""
     result = parse.parse_file(name, (FIXTURE_DIR / name).read_bytes())
@@ -83,15 +80,8 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
         "__FIXTURE_PATHS__",
         json.dumps([str(path) for path in fixtures]),
     )
-    proc = run_node(
-        ["node", "-"],
-        input=BOUNDED_PRICING + script,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "-"], input=BOUNDED_PRICING + script, capture_output=True,
+                    text=True, encoding="utf-8", timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -123,10 +113,7 @@ def test_browser_context_turns_match_backend_for_claude_fixtures():
     } <= names
 
     result = _browser_context_stats([path for path, _ in fixtures])
-    browser_by_name = {
-        fixture["name"]: fixture["turns"]
-        for fixture in result["fixtures"]
-    }
+    browser_by_name = {fixture["name"]: fixture["turns"] for fixture in result["fixtures"]}
     disagreements = []
     for path, backend_turns in fixtures:
         expected = [(turn["line"], turn["input"]) for turn in backend_turns]

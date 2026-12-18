@@ -112,6 +112,9 @@ class _LineWalk:
         self.user_text_lines: list[int] = []
         # Per-prompt timestamps, index-aligned with user_text_lines.
         self.user_text_ts: list[str | None] = []
+        # isMeta text is harness-written: a prompt only as a typed command's expansion.
+        self.counts_prompt = True
+        self.after_command = False
         self.rate_limit_hits: list[dict] = []
         self.api_errors: list[dict] = []
         self.tool_uses: list[dict] = []
@@ -148,13 +151,9 @@ class _LineWalk:
     def handle_user_text(
         self, text: str, line_num: int, ts_str: str, mutate_anchor: bool = True
     ) -> None:
-        """Apply instrumentation/interrupt/anchor logic to a user text string.
-
-        Mirrors the string-content branch for list-form text blocks.
-        Replayed user records pass ``mutate_anchor=False`` so they still
-        count toward ``prompt_count`` and ctx-turn boundaries but never
-        touch the latency anchor.
-        """
+        """Interrupt, anchor and prompt logic for one user text string, as
+        _handle_user_blocks does per text block. A replay
+        (``mutate_anchor=False``) still counts but never moves the anchor."""
         if not text.strip():
             return
         stripped = text.lstrip()
@@ -174,9 +173,10 @@ class _LineWalk:
         """Book ONE prompt: the count line, its timestamp and the
         reply-latency anchor land together, once per counted record.
         Injected text anchors separately without booking a prompt."""
-        self.user_text_lines.append(line_num)
         ts_dt = _to_dt(ts_str)
-        self.user_text_ts.append(ts_dt.isoformat() if ts_dt is not None else None)
+        if self.counts_prompt:
+            self.user_text_lines.append(line_num)
+            self.user_text_ts.append(ts_dt.isoformat() if ts_dt is not None else None)
         if mutate_anchor:
             self.reply_timing.anchor(ts_dt)
 
@@ -233,6 +233,10 @@ class _LineWalk:
 
         content = msg.get("content")
         ts_str = obj.get("timestamp", "") or ""
+        is_meta = obj.get("isMeta") is True
+        self.counts_prompt = self.after_command or not is_meta
+        # Claude Code writes a typed command's record as string content.
+        self.after_command = not is_meta and isinstance(content, str) and "<command-name>" in content
         if isinstance(content, str) and content.strip():
             self.handle_user_text(
                 content, line_num, ts_str, mutate_anchor=mutate_anchor
@@ -243,12 +247,10 @@ class _LineWalk:
     def _handle_user_blocks(self, blocks, line_num: int, ts_str: str,
                             mutate_anchor: bool, result: object) -> None:
         """List-content records: tool-result bookkeeping per block, then
-        ONE prompt decision per record. A record counts
-        once when any top-level block is human — a text block passing
-        the prompt gate, or an image block. An image inside a tool_result
-        is result payload, never a prompt. An interrupt marker still
-        clears the latency anchor without counting the record. Injected
-        text also anchors, but never counts or splits a context turn."""
+        ONE prompt decision per record: a gate-passing text block or an
+        image block counts it once; a tool_result image never does. An
+        interrupt marker clears the latency anchor; injected text anchors
+        without counting."""
         saw_human = False
         saw_text = False
         for blk in map(as_dict, blocks):

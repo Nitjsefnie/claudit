@@ -380,6 +380,10 @@ def test_turn_flags_attach_window_events_to_next_request(fixture, file_key, expe
                  [["user_prompt"]], id="image-only"),
     pytest.param("turn_flags_user_prompt_excludes_is_meta_text.jsonl", "k/s/s.jsonl",
                  [[]], id="excludes-meta-text"),
+    pytest.param("prompt_is_meta_injected.jsonl", "k/s/s.jsonl",
+                 [["user_prompt"], ["stop_hook_block"], []], id="meta-injections"),
+    pytest.param("prompt_is_meta_typed_command.jsonl", "k/s/s.jsonl",
+                 [["user_prompt"]], id="meta-typed-command"),
     pytest.param("prompt_rerender.jsonl", "k/sess-pr/sess-pr.jsonl", [
         ["user_prompt"],
         ["cwd_rebuild", "cwd_switch", "system_change", "user_prompt"],

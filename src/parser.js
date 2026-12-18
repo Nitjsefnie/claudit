@@ -67,6 +67,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   // Cross-file dedup (src/record-dedup.js): seen map + per-line stamps.
   const seenUuids = (opts && opts.seenUuids) || null;
   const dedupStamps = new Map();
+  let afterCommand = false;
 
   function detectRefs(text) {
     if (!text || typeof text !== 'string') return [];
@@ -102,18 +103,16 @@ window.parseTranscript = function parseTranscript(text, opts) {
     return refs;
   }
 
-  function pushUserContent(content, toolUseResult, lineNum, ts) {
+  function pushUserContent(content, toolUseResult, lineNum, ts, countsPrompt) {
     if (typeof content === 'string') {
-      if (!shouldPushUserText(content)) return;
+      if (!countsPrompt || !shouldPushUserText(content)) return;
       const refs = detectRefs(content);
       events.push({ line: lineNum, type: 'user_message', ts, detail: content, refs });
       return;
     }
     if (!Array.isArray(content)) return;
-    // ONE user_message per record: any gate-passing text
-    // block or image block makes the record one prompt, mirroring
-    // backend parse.py's per-record count. An image inside a
-    // tool_result below is result payload and never joins the detail.
+    // ONE user_message per record, as parse.py counts: a gate-passing
+    // text or image block, never a tool_result image.
     const texts = [];
     let sawImage = false;
     for (const c of content) {
@@ -146,7 +145,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
         sawImage = true;
       }
     }
-    if (texts.length || sawImage) {
+    if (countsPrompt && (texts.length || sawImage)) {
       const detail = texts
         .concat(sawImage ? ['[image attachment]'] : [])
         .join('\n\n');
@@ -237,7 +236,10 @@ window.parseTranscript = function parseTranscript(text, opts) {
     const content = m.content || '';
 
     if (role === 'user') {
-      pushUserContent(content, obj.toolUseResult, i + 1, ts);
+      // isMeta text is a prompt only as a typed command's expansion (parse.py).
+      const isMeta = obj.isMeta === true;
+      pushUserContent(content, obj.toolUseResult, i + 1, ts, afterCommand || !isMeta);
+      afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
       const usage = window.parserUsage.flattenUsage(m.usage);
       // Skip synthetic stubs — Claude Code emits these after `/exit` and

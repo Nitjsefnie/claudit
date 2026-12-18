@@ -82,6 +82,8 @@ class TurnWindow:
         self._last_flags: list[str] | None = None            # the list take() last returned
         self._snapshot: tuple[bytes, bytes] | None = None   # (tools, system) digests
         self._turn_cwd: str | None = None                   # cwd at the last turn-opening request
+        self._prompt_ok = True                              # parse.py's isMeta prompt rule
+        self._after_command = False
 
     def observe(self, obj: dict) -> None:
         kind = obj.get("type")
@@ -164,6 +166,9 @@ class TurnWindow:
         if not isinstance(message, dict):
             message = {}
         content = message.get("content")
+        meta = obj.get("isMeta") is True
+        self._prompt_ok = self._after_command or not meta
+        self._after_command = not meta and isinstance(content, str) and "<command-name>" in content
         if isinstance(content, str):
             self._observe_user_text(obj, content)
             return
@@ -175,7 +180,7 @@ class TurnWindow:
             btype = blk.get("type")
             if btype == "text":
                 self._observe_user_text(obj, str(blk.get("text") or ""))
-            elif btype == "image":
+            elif btype == "image" and self._prompt_ok:
                 # One image block counts the record as a prompt,
                 # so the next request carries user_prompt for it too.
                 self.flags.add(FLAG_USER_PROMPT)
@@ -194,9 +199,8 @@ class TurnWindow:
             self.flags.add(FLAG_INTERRUPT)
         elif obj.get("isMeta") and stripped.startswith("Stop hook feedback"):
             self.flags.add(FLAG_STOP_HOOK_BLOCK)
-        elif not obj.get("isMeta") and _is_prompt_text(text):
-            # The shared predicate from backend.prompt_gate covers pasted
-            # content. Images are handled in the block walk.
+        elif self._prompt_ok and _is_prompt_text(text):
+            # Pasted content passes the shared gate; images: the block walk.
             self.flags.add(FLAG_USER_PROMPT)
 
     def take(self, obj: dict) -> tuple[list[str], int, str | None]:

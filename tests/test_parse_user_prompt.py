@@ -28,7 +28,11 @@ def _read(name):
     ("prompt_image_with_injected_text.jsonl", 1,
      ["2026-06-23T11:00:00+00:00"], None, [10.0]),
     ("prompt_multi_text_block.jsonl", 1, None, None, []),
-], ids=["image-only", "image-with-injected-text", "multiple-text-blocks"])
+    ("prompt_is_meta_injected.jsonl", 1, ["2026-12-01T10:00:00+00:00"], 3, [2.0, 2.0, 2.0]),
+    ("prompt_is_meta_scheduled_wake.jsonl", 1, ["2026-12-01T12:00:00+00:00"], 2, [2.0, 2.0]),
+    ("prompt_is_meta_typed_command.jsonl", 1, ["2026-12-01T11:00:00+00:00"], 1, [2.0]),
+], ids=["image-only", "image-with-injected-text", "multiple-text-blocks",
+        "is-meta-injected", "is-meta-scheduled-wake", "is-meta-typed-command"])
 def test_human_blocks_count_once_per_user_record(
         name, count, timestamps, record_count, latencies):
     out = parse.parse_file(f"k/sess-prompt/{name}", _read(name))
