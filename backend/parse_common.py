@@ -355,7 +355,7 @@ def _resolve_tool_errors(tool_uses: list[dict],
     A settled failure also carries its (error_kind, error_text) pair from
     `error_info`, so lane failures count in the error-kind breakdowns and
     not only in the is_error rate. Calls that never ran lose their write
-    targets, while tool_error calls retain targets as on the Claude path."""
+    targets; a lane tool_error ran and keeps them."""
     for tu in tool_uses:
         # The id stays on the row: parse_lanes.to_claudit renames it to
         # claudit's tool_use_id, and ingest keys is_canonical on it.

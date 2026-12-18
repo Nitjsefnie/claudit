@@ -222,11 +222,13 @@ what a dispatch asked for:
 - `error_kind` — `rejected` | `tool_error` | `failed`, NULL unless the
   call errored. Harness-generic: a PreToolUse hook denial carries the
   deploy's wording, so it lands in `failed`; never add a kind for one
-  operator's hooks. `tool_error` means the call ran (a
-  `<tool_use_error>` wrapper, or a Bash result opening `Exit code N`).
-  `rejected`/`failed` never ran, so they carry no `write_targets` and no
-  churn. Lane wires have no status field, so the lane classifier reads
-  the failure text: errored and not a recognizable rejection →
+  operator's hooks. `tool_error` is a `<tool_use_error>` wrapper or a
+  Bash result opening `Exit code N`. Only the second ran: it keeps its
+  `write_targets` and goes through the churn-survival check. A
+  `<tool_use_error>` refusal, `rejected` and `failed` never ran, so they
+  carry no `write_targets` and no churn. Lane wires have no status
+  field, so the lane classifier reads the failure text: errored and not
+  a recognizable rejection →
   `tool_error`; errored with no readable text → `failed`.
 - `error_text` — the first `parse.ERROR_TEXT_MAX` chars of the failed
   result. Grouping on it separates hook denials from real failures, so
