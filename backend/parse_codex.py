@@ -248,11 +248,23 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
                      payload.get("changes"), payload.get("turn_id"), payload.get("call_id"))
     elif ptype == "item_completed":
         _codex_item_completed(st, line_num, ts, payload)
-    elif ptype == "thread_settings_applied":
+    else:
+        _codex_rare_event(st, ptype, payload)
+
+
+def _codex_rare_event(st: _CodexState, ptype: str, payload: dict) -> None:
+    """The event_msg types that are neither per-turn nor per-reply."""
+    if ptype == "thread_settings_applied":
         settings = as_dict(payload.get("thread_settings"))
         model = settings.get("model")
         if model:
             st.model = str(model)
+    elif ptype == "web_search_end":
+        # A standalone web.run search: its end event is the only record. A
+        # hosted web_search_call writes none, so any other id adds nothing.
+        call_id = str(payload.get("call_id") or "")
+        if call_id.startswith("exec-") or call_id in st.web_run_calls:
+            st.web_search_requests += 1
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
@@ -317,13 +329,9 @@ def _codex_dispatch(st: _CodexState, rtype: str, line_num: int,
     # world_state / compacted / inter_agent_communication_metadata: no
     # billing or tool consequence.
     #
-    # mcp_tool_call_end and web_search_end are deliberately NOT tool_uses
-    # rows. They share no call_id with the tool calls (0 of 324 and 0 of 11),
-    # but every file that makes MCP calls through exec shows the two counts
-    # matching exactly (11/11, 4/4) — they are the server side of the same
-    # call, and a row each would count it twice. A response_item/web_search_call
-    # is counted separately in web_search_requests; web_search_end never adds
-    # another search count.
+    # mcp_tool_call_end is deliberately NOT a tool_uses row: it shares no
+    # call_id with the tool calls but is the server side of the same call, and
+    # a row each would count it twice.
 
 
 def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:

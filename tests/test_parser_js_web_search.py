@@ -19,7 +19,7 @@ CLAUDE_FIXTURE = ROOT / "fixtures" / "parser" / "web_search.jsonl"
 
 
 @pytest.mark.parametrize("name", [
-    "rollout_web_search.jsonl",
+    "rollout_web_search.jsonl", "rollout_web_search_end.jsonl",
     "rollout_model_switch.jsonl", "kimi_single_turn.jsonl",
 ])
 def test_browser_search_counts_match_each_lane_backend_record(name):

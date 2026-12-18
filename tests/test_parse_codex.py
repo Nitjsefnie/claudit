@@ -37,38 +37,12 @@ def _billed_input(rec):
 
 @pytest.mark.parametrize("name,expected", [
     ("rollout_web_search.jsonl", [1, None]),
+    ("rollout_web_search_end.jsonl", [2, 1, None]),
     ("rollout_model_switch.jsonl", [None, None, None, None, None]),
-], ids=["search-call-once-per-reply", "no-search-calls"])
-def test_codex_search_call_item_is_counted_once_per_reply(name, expected):
+], ids=["search-call-once-per-reply", "standalone-search-end", "no-search-calls"])
+def test_codex_search_count_per_reply(name, expected):
     out = _parse(name)
     assert [record["web_search_requests"] for record in out["records"]] == expected
-
-
-def test_codex_web_search_end_without_response_item_stays_null():
-    usage = {
-        "input_tokens": 100, "cached_input_tokens": 0,
-        "cache_write_input_tokens": 0, "output_tokens": 20,
-        "reasoning_output_tokens": 0, "total_tokens": 120,
-    }
-    lines = [
-        {"timestamp": "2026-06-14T12:00:00Z", "type": "session_meta",
-         "payload": {"id": "00000000-0000-4000-8000-0000000000f2",
-                     "session_id": "00000000-0000-4000-8000-0000000000f2"}},
-        {"timestamp": "2026-06-14T12:00:01Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-sol"}},
-        {"timestamp": "2026-06-14T12:00:02Z", "type": "event_msg",
-         "payload": {"type": "web_search_end", "call_id": "ws_synth_1",
-                     "query": "synthetic query", "action": "search"}},
-        {"timestamp": "2026-06-14T12:00:03Z", "type": "event_msg",
-         "payload": {"type": "token_count", "info": {
-             "total_token_usage": usage, "last_token_usage": usage}}},
-    ]
-    blob = b"".join(json.dumps(line).encode() + b"\n" for line in lines)
-
-    out = parse.parse_file("codex/web_search_end_only.jsonl", blob)
-
-    assert len(out["records"]) == 1
-    assert out["records"][0]["web_search_requests"] is None
 
 
 def test_a_rollout_without_a_session_meta_header_is_still_detected():
