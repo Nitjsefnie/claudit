@@ -59,7 +59,7 @@ TOOL_USES_ORDER = (
     "tool_name_id", "model_id", "error_kind_id", "agent_type_id",
     "agent_model_id",
     "tool_use_id", "error_text", "dispatch_name",
-    "read_targets", "write_targets",        # TEXT[] (4, var)
+    "read_targets", "write_targets", "patch_ids",  # TEXT[] (4, var)
     "read_kind", "is_error", "dispatch_brief_ref", "is_reread",
     "is_replay", "is_noop", "is_canonical",  # boolean (1), trailing
 )

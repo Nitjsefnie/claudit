@@ -166,14 +166,20 @@ def test_a_patch_event_whose_id_is_a_booked_calls_id_merges_into_its_row(flat, o
                               "success": ok, "changes": item["changes"]}
     blob = "\n".join(map(json.dumps, rows)).encode()
     tools = _parse_file_norefusal("codex/call_id.jsonl", blob)["tool_uses"]
-    assert [(t["tool_name"], t["tool_use_id"], t["lines_added"], t["is_error"], t["error_kind"])
-            for t in tools] == [("exec_command", "call-1") + expected]
+    assert [(t["tool_name"], t["tool_use_id"], t["lines_added"], t["is_error"], t["error_kind"], t["patch_ids"])
+            for t in tools] == [("exec_command", "call-1") + expected + (["call-1"],)]
+
+
+def test_a_forks_replayed_patch_row_carries_its_parents_patch_id():
+    rows = [t for name in ("rollout_patch_fork_parent.jsonl", "rollout_patch_fork.jsonl")
+            for t in _parse(name)["tool_uses"]]
+    assert [(t["tool_use_id"], t["is_replay"], t["patch_ids"]) for t in rows] == [
+        ("call-p", None, ["exec-p"]), (None, True, ["exec-p"])]
 
 
 def test_filechange_churn_lands_on_the_apply_patch_call_of_the_same_turn():
-    """item.id is "exec-<uuid>" and shares no namespace with call_id (0 of
-    2,623 FileChange ids matched a call_id on the reference corpus), so the
-    turn carries the attribution exactly as patch_apply_end's did."""
+    """An item.id naming no booked call ("exec-<uuid>") leaves the
+    attribution to the turn, as patch_apply_end's does."""
     out = _parse("rollout_item_completed.jsonl")
     assert len(out["tool_uses"]) == 3
     linked = out["tool_uses"][0]

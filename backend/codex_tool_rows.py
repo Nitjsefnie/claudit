@@ -179,14 +179,14 @@ def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
                  ok: bool, changes: object, turn_id: object, call_id: str | None) -> None:
     """Attribute applied-patch churn from flat events or FileChange envelopes.
 
-    The caller supplies success and changes for either spelling. An id
-    that is a booked call's own (an exec_command running apply_patch)
-    takes the churn onto that call's row, and a failed patch marks it
-    failed. Otherwise attach churn to the most recent apply_patch call of
-    the SAME turn, summing multiple patches per exec. Without such a call,
+    An id that is a booked call's own (an exec_command running
+    apply_patch) takes the churn onto that call's row, and a failed patch
+    marks it failed; otherwise the most recent apply_patch call of the
+    SAME turn takes it, summing several patches per exec. Without either,
     retain a separate row: parent rollouts can carry subagent patch events
-    without the subagent's tool calls. Failed patches contribute zero, as
-    rejected edits do."""
+    without the subagent's tool calls. Failed patches add zero. The row
+    keeps the id in patch_ids, which ranks a fork's replayed copy."""
+    call_id = _nonempty_str(call_id)
     added = deleted = 0
     if ok and isinstance(changes, dict):
         for change in changes.values():
@@ -207,6 +207,8 @@ def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
     if tool_use is not None:
         tool_use["lines_added"] += added
         tool_use["lines_deleted"] += deleted
+        if call_id:
+            tool_use.setdefault("patch_ids", []).append(call_id)
         return
     # No tool_call_id: _resolve_tool_errors must leave this row's is_error,
     # which is settled here and nowhere else, alone. A failed patch
@@ -218,3 +220,4 @@ def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
     )
     st.tool_uses[-1]["is_error"] = not ok
     st.tool_uses[-1]["error_kind"] = None if ok else ERROR_KIND_FAILED
+    st.tool_uses[-1]["patch_ids"] = [call_id] if call_id else None

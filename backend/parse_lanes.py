@@ -217,7 +217,7 @@ def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COL
         tu["dispatch_name"] = None
         tu.setdefault("is_replay", None)
         tu.update(dict.fromkeys((
-            "read_kind", "read_targets", "write_targets",
+            "read_kind", "read_targets", "write_targets", "patch_ids",
         )) | tu)
         tu.update(dict.fromkeys((
             "result_chars", "is_reread", "is_noop",

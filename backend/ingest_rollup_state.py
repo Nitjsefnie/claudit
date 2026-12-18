@@ -56,6 +56,41 @@ def _winner_order(fact_alias: str) -> str:
             f"f.file_key, {fact_alias}.line_num")
 
 
+def _patch_winners_sql(scoped: bool) -> str:
+    """Flag each id-less row carrying patch ids canonical iff it wins every
+    patch id it carries: a row with a tool_use_id outranks any id-less row,
+    then _winner_order. Scoped to rows carrying %(patch_ids)s, ranked
+    against every row sharing one of their ids."""
+    cand = "AND t.patch_ids && %(patch_ids)s::text[]" if scoped else ""
+    shared = ("AND t.patch_ids && (SELECT array_agg(DISTINCT x.id) FROM cand,"
+              " unnest(cand.patch_ids) AS x(id))") if scoped else ""
+    return f"""
+        WITH cand AS (
+          SELECT t.file_id, t.line_num, t.idx, t.patch_ids FROM tool_uses t
+           WHERE t.tool_use_id IS NULL AND t.patch_ids IS NOT NULL {cand}
+        ), ranked AS (
+          SELECT t.file_id, t.line_num, t.idx, ROW_NUMBER() OVER (
+                   PARTITION BY p.id
+                   ORDER BY t.tool_use_id IS NULL, {_winner_order('t')}, t.idx
+                 ) = 1 AS won
+            FROM tool_uses t
+            CROSS JOIN LATERAL unnest(t.patch_ids) AS p(id)
+            JOIN files f ON f.file_id = t.file_id
+            LEFT JOIN dim_model dm ON dm.id = t.model_id
+           WHERE t.patch_ids IS NOT NULL {shared}
+        ), winners AS (
+          SELECT c.file_id, c.line_num, c.idx, bool_and(r.won) AS canon
+            FROM cand c JOIN ranked r USING (file_id, line_num, idx)
+           GROUP BY c.file_id, c.line_num, c.idx
+        )
+        UPDATE tool_uses t SET is_canonical = w.canon
+          FROM winners w JOIN files f ON f.file_id = w.file_id
+         WHERE t.file_id = w.file_id AND t.line_num = w.line_num
+           AND t.idx = w.idx AND t.is_canonical IS DISTINCT FROM w.canon
+        RETURNING f.project_id, date_trunc('hour', t.ts)
+        """
+
+
 def _phase_scope(scope: Scope | None) -> Scope | None:
     return scope if scope is not None else current_scope()
 
@@ -205,6 +240,7 @@ def recompute_canonical(
     if incremental_scope is not None and not (
             incremental_scope.affected_uuids
             or incremental_scope.affected_tool_use_ids
+            or incremental_scope.affected_patch_ids
             or incremental_scope.dirty_files):
         return 0
     changed = 0
@@ -238,12 +274,14 @@ def recompute_canonical(
                       FROM tool_uses t
                       JOIN files f ON f.file_id = t.file_id
                       LEFT JOIN dim_model dm ON dm.id = t.model_id
+                     WHERE t.tool_use_id IS NOT NULL OR t.patch_ids IS NULL
                   ) w
                  WHERE t.file_id = w.file_id AND t.line_num = w.line_num
                    AND t.idx = w.idx
                    AND t.is_canonical IS DISTINCT FROM w.canon
                 """))
             changed += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+            changed += len(conn.execute(db.sql_text(_patch_winners_sql(False))).fetchall())
         else:
             assert incremental_scope is not None
             if incremental_scope.affected_uuids:
@@ -312,6 +350,11 @@ def recompute_canonical(
                 ).fetchall()
                 _updated_tool_hours(incremental_scope, rows)
                 changed += len(rows)
+            if incremental_scope.affected_patch_ids:
+                rows = conn.execute(db.sql_text(_patch_winners_sql(True)), {
+                    "patch_ids": sorted(incremental_scope.affected_patch_ids)}).fetchall()
+                _updated_tool_hours(incremental_scope, rows)
+                changed += len(rows)
             if incremental_scope.dirty_files:
                 rows = conn.execute(
                     """
@@ -319,6 +362,7 @@ def recompute_canonical(
                       FROM files f
                      WHERE t.file_id = f.file_id
                        AND f.file_key = ANY(%s) AND t.tool_use_id IS NULL
+                       AND t.patch_ids IS NULL
                        AND t.is_canonical IS DISTINCT FROM TRUE
                     RETURNING f.project_id, date_trunc('hour', t.ts)
                     """, (sorted(incremental_scope.dirty_files),),

@@ -1,0 +1,7 @@
+{"timestamp":"2026-09-01T10:00:00.000Z","type":"session_meta","payload":{"id":"t-fork","session_id":"s-1","forked_from_id":"t-parent"}}
+{"timestamp":"2026-09-01T10:00:00.000Z","type":"event_msg","payload":{"type":"patch_apply_end","call_id":"exec-p","turn_id":"p1","success":true,"changes":{"notes.txt":{"type":"add","content":"one\ntwo\n"}}}}
+{"timestamp":"2026-09-01T10:00:00.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"output_tokens":100,"total_tokens":1100},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"output_tokens":100,"total_tokens":1100}}}}
+{"timestamp":"2026-09-01T10:00:01.000Z","type":"event_msg","payload":{"type":"task_started","turn_id":"f1"}}
+{"timestamp":"2026-09-01T10:00:01.100Z","type":"turn_context","payload":{"model":"gpt-5.6-luna","turn_id":"f1"}}
+{"timestamp":"2026-09-01T10:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":2000,"cached_input_tokens":0,"output_tokens":200,"total_tokens":2200},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"output_tokens":100,"total_tokens":1100}}}}
+{"timestamp":"2026-09-01T10:00:06.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"f1"}}

@@ -147,11 +147,12 @@ class _CopyNumericDumper(NumericDumper):
 
 def _write_facts(cur, parsed, file_id: int) -> None:
     if parsed.get("tool_uses"):
-        # is_replay is Codex-only (codex_fork.mark_replay); every
-        # other path's rows lack the key and store NULL, which the
-        # winner rule ranks as an original.
+        # is_replay and patch_ids are Codex-only; every other path's
+        # rows lack the keys and store NULL (is_replay NULL ranks as
+        # an original).
         for tu in parsed["tool_uses"]:
             tu.setdefault("is_replay", None)
+            tu.setdefault("patch_ids", None)
             for column in _TOOL_INT4:
                 tu[column] = _int4(tu[column], f"tool_uses.{column}")
             # Empty target arrays store as NULL: every reader treats absent as
@@ -194,7 +195,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
               write_targets,
               is_reread,
               is_replay,
-              is_noop) FROM STDIN
+              is_noop,
+              patch_ids) FROM STDIN
             """
         ) as copy:
             copy.set_types([
@@ -221,7 +223,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                 "text[]",
                 "bool",
                 "bool",
-                "bool"])
+                "bool",
+                "text[]"])
             for tu in parsed["tool_uses"]:
                 copy.write_row((
                     tu["file_id"],
@@ -247,7 +250,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                     tu["write_targets"],
                     tu["is_reread"],
                     tu["is_replay"],
-                    tu["is_noop"]))
+                    tu["is_noop"],
+                    tu["patch_ids"]))
     if parsed["records"]:
         cur.adapters.register_dumper(None, _CopyNumericDumper)
         # long_context is the lane or Claude meter-member decision; other

@@ -131,4 +131,6 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   running `apply_patch`) adds its churn to that call's row and books no
   row of its own; a failed one marks the call `failed` through its later
   output. With no matching call the same-turn `apply_patch` rule and the
-  separate row stay.
+  separate row stay. The row holding a patch's churn stores the patch's
+  id in the new `tool_uses.patch_ids`, which ranks a fork's replayed
+  copy of the patch below its parent's (SV-CANONICAL-FLAG).
