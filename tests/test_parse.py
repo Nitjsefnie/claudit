@@ -414,15 +414,9 @@ def test_rate_limit_detection_is_shape_based_not_wording_based():
 
 
 @pytest.mark.parametrize("fixture,file_key,expected", [
-    pytest.param("edit_churn.jsonl", "k/sess-edit/sess-edit.jsonl",
-                 {"tool_name": "Edit", "is_error": False, "lines_added": 2, "lines_deleted": 0},
-                 id="edit-diffs-context"),
-    pytest.param("write_churn.jsonl", "k/sess-write/sess-write.jsonl",
-                 {"tool_name": "Write", "lines_added": 3, "lines_deleted": 0},
-                 id="write-whole-content"),
-    pytest.param("edit_error.jsonl", "k/sess-editerr/sess-editerr.jsonl",
-                 {"is_error": True, "lines_added": 0, "lines_deleted": 0},
-                 id="errored-edit"),
+    pytest.param("edit_churn.jsonl", "k/sess-edit/sess-edit.jsonl", {"tool_name": "Edit", "is_error": False, "lines_added": 2, "lines_deleted": 0}, id="edit-diffs-context"),
+    pytest.param("write_churn.jsonl", "k/sess-write/sess-write.jsonl", {"tool_name": "Write", "lines_added": 3, "lines_deleted": 0}, id="write-whole-content"),
+    pytest.param("edit_error.jsonl", "k/sess-editerr/sess-editerr.jsonl", {"is_error": True, "lines_added": 0, "lines_deleted": 0}, id="errored-edit"),
     pytest.param("tool_success.jsonl", "k/sess-ok/sess-ok.jsonl",
                  {"tool_name": "Bash", "lines_added": 0, "lines_deleted": 0},
                  id="non-edit"),
@@ -434,6 +428,7 @@ def test_rate_limit_detection_is_shape_based_not_wording_based():
                    "lines_added": 0, "lines_deleted": 0} for name in ("Edit", "Bash", "Write")],
                  id="tool-use-error-refused"),
     pytest.param("bash_exit_code_echoes_tool_use_error.jsonl", "k/s/s.jsonl", {"write_targets": ["/w/d.txt"], "lines_added": 1}, id="exit-code-echoes-tool-use-error"),
+    pytest.param("edit_structured_patch_churn.jsonl", "claude/p/s/s.jsonl", [{"lines_added": a, "lines_deleted": d} for a, d in ((1, 0), (1, 1), (0, 0), (1, 0))], id="edit-structured-patch-churn"),
 ])
 def test_tool_call_churn(fixture, file_key, expected):
     rows = expected if isinstance(expected, list) else [expected]

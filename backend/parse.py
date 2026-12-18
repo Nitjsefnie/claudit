@@ -122,6 +122,7 @@ class _LineWalk:
         self.tool_result_text: dict[str, str] = {}
         # Optional result sizes include failures: their text also fills context.
         self.tool_result_chars: dict[str, int] = {}
+        self.tool_result_patch: dict[str, list] = {}
         # Non-interrupt user text anchors latency; interrupts, failed attempts and replies clear it.
         self.reply_timing = ReplyTiming()
         self.generation_timing = GenerationTiming() if collection.enabled("generation_speed") else None
@@ -237,10 +238,10 @@ class _LineWalk:
                 content, line_num, ts_str, mutate_anchor=mutate_anchor
             )
         elif isinstance(content, list):
-            self._handle_user_blocks(content, line_num, ts_str, mutate_anchor)
+            self._handle_user_blocks(content, line_num, ts_str, mutate_anchor, obj.get("toolUseResult"))
 
     def _handle_user_blocks(self, blocks, line_num: int, ts_str: str,
-                            mutate_anchor: bool) -> None:
+                            mutate_anchor: bool, result: object) -> None:
         """List-content records: tool-result bookkeeping per block, then
         ONE prompt decision per record. A record counts
         once when any top-level block is human — a text block passing
@@ -253,7 +254,7 @@ class _LineWalk:
         for blk in map(as_dict, blocks):
             btype = blk.get("type")
             if btype == "tool_result":
-                self._note_tool_result(blk)
+                self._note_tool_result(blk, result)
             elif btype == "text":
                 text = blk.get("text", "") or ""
                 if isinstance(text, str) and text.strip():
@@ -270,12 +271,13 @@ class _LineWalk:
         elif saw_text and mutate_anchor:
             self.reply_timing.anchor(_to_dt(ts_str))
 
-    def _note_tool_result(self, blk) -> None:
+    def _note_tool_result(self, blk, result: object) -> None:
         """Book one tool_result block: settle the call's error flag,
         result size and (for failures) the error text."""
         parse_tool_rows.note_tool_result(
             blk, self.tool_result_is_error, self.tool_result_text,
-            self.tool_result_chars, self.collect.context_intake)
+            self.tool_result_chars, self.collect.context_intake,
+            result, self.tool_result_patch)
 
     def handle_assistant_line(self, obj: dict, msg: dict,
                               line_num: int) -> None:
@@ -443,7 +445,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
 
     _resolve_tool_errors(walk.tool_uses, walk.tool_result_is_error,
                          walk.tool_result_text, walk.tool_result_chars,
-                         error_text=walk.collect.error_text)
+                         error_text=walk.collect.error_text, patches=walk.tool_result_patch)
     if walk.collect.context_intake:
         resolve_rereads(walk.tool_uses)
     records = project_records(

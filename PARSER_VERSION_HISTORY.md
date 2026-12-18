@@ -113,4 +113,9 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   carries a `<tool_use_error>` wrapper) never ran, so whatever the tool it
   stores no `write_targets` and zero line churn. A shell result opening
   `Exit code N` still keeps its targets and its churn-survival check, and
-  `error_kind` values are unchanged.
+  `error_kind` values are unchanged. An Edit whose result record carries a
+  non-empty `toolUseResult.structuredPatch` counts the `+` and `-` lines of
+  its hunks rather than diffing its arguments, so an edit that appends
+  after a whole-line match no longer counts that line as changed and a
+  `replace_all` counts every occurrence; an Edit without a patch, or with
+  an empty one, and every other tool keep their counts.
