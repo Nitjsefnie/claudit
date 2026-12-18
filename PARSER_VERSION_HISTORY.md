@@ -118,4 +118,10 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   its hunks rather than diffing its arguments, so an edit that appends
   after a whole-line match no longer counts that line as changed and a
   `replace_all` counts every occurrence; an Edit without a patch, or with
-  an empty one, and every other tool keep their counts.
+  an empty one, and every other tool keep their counts. A Claude Code user
+  record marked `isMeta` (Stop-hook feedback, a peer message, a skill body,
+  a scheduled wake) is harness-written: it adds no `prompt_count` or
+  `prompt_ts` entry, starts no context turn and raises no `user_prompt`
+  flag, unless the user record just before it is a non-meta one holding
+  `<command-name>`, whose expansion it is and which it counts as one
+  prompt, now with `user_prompt`. Such text still anchors reply latency.

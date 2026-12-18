@@ -54,6 +54,9 @@ def _user_messages(name):
     pytest.param("prompt_image_with_injected_text.jsonl", ["[image attachment]"], 1, None, id="image-with-injected-text"),
     pytest.param("prompt_multi_text_block.jsonl", ["first half\n\nsecond half"], 1, None, id="multi-text-block"),
     pytest.param("prompt_image_in_tool_result.jsonl", [], 0, 1, id="image-in-tool-result"),
+    pytest.param("prompt_is_meta_injected.jsonl", ["fix the bug"], 1, None, id="is-meta-injected"),
+    pytest.param("prompt_is_meta_scheduled_wake.jsonl", ["watch the build"], 1, None, id="is-meta-scheduled-wake"),
+    pytest.param("prompt_is_meta_typed_command.jsonl", ["Base directory for this skill: /x\n\nDo the thing.\n\nARGUMENTS: hello"], 1, None, id="is-meta-typed-command"),
 ])
 def test_browser_prompt_image_only_record_counts_once(fixture, details, user_msgs, tool_results):
     """Human blocks count once per record; tool-result images never count."""
