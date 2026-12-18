@@ -115,7 +115,8 @@ function parseLaneCodex(blob, opts) {
   }
   const st = {
     prevUsage: null,      // previous cumulative snapshot, for differencing
-    webSearchRequests: 0, // response_item/web_search_call since last usage row
+    webSearchRequests: 0, // searches counted since last usage row
+    webRunCalls: new Set(), // call_ids of booked web.run function calls
     // Model in force: opened as the file's first declared model (the
     // replayed fork prefix's attribution), then the latest
     // declaration wins.
@@ -159,6 +160,11 @@ function parseLaneCodex(blob, opts) {
           }
           events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: parts.join('\n') });
         }
+      } else if (ptype === 'web_search_end') {
+        // A standalone web.run search: counted when its id is a code-mode
+        // exec- id or a booked web.run call's (backend _codex_event_msg).
+        const callId = String(payload.call_id || '');
+        if (callId.startsWith('exec-') || st.webRunCalls.has(callId)) st.webSearchRequests++;
       }
     } else if (rtype === 'response_item') {
       const ptype = payload.type || '';
@@ -178,6 +184,9 @@ function parseLaneCodex(blob, opts) {
           toolInput = { _raw: program };
         } else {
           name = String(payload.name || '');
+          if (payload.call_id && payload.namespace === 'web' && name === 'run') {
+            st.webRunCalls.add(String(payload.call_id));
+          }
           toolInput = laneIsPlainObject(payload.input) ? payload.input
             : (payload.input == null ? {} : { _raw: payload.input });
         }

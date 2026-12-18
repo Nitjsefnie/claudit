@@ -34,6 +34,7 @@ plausible.
 | `rollout_patch_fork_parent.jsonl` | 8 | a parent whose `exec` call runs `apply_patch`, with a `patch_apply_end` whose `call_id` (`exec-p`) is not the call's own: the same-turn rule puts its churn and patch id on the call's row |
 | `rollout_patch_fork.jsonl` | 7 | a fork of that parent replaying its `patch_apply_end` before the fork's first model declaration: an id-less replayed row carrying the parent's patch id, which ranks it below the parent's call (`tests/test_tool_canonical.py`) |
 | `rollout_web_search.jsonl` | 5 | one `response_item` `web_search_call` with an `id`, `status`, and `action: {type: "search", query: ...}`, followed by two cumulative `token_count` replies; the count is 1 on the first reply and NULL on the second, proving it resets |
+| `rollout_web_search_end.jsonl` | 14 | standalone `web.run` searches, which write only a `web_search_end` event: two with code-mode `exec-` ids (one `exec` program calling `tools.web__run`) and one whose id is a booked `web` / `run` function call's; the same replies carry a hosted-shaped `ws_synth_1` end and an end whose id is an `exec_command` call's, which add nothing. Counts per reply: 2, 1, NULL |
 
 ## Invariants an edit must preserve
 
@@ -77,10 +78,10 @@ being able to catch a wrong parser, which is what these rules are for.
    moved ahead of the replay would give the prefix a model and silently
    retire the fixture from testing the unattributed replay the canonical
    winner has to beat.
-9. **Web search is counted from response items, not end events.** A
-   `web_search_call` response item is one billable call; the legacy
-   `web_search_end` event alone is telemetry and does not create a billed
-   record.
+9. **A search is a `web_search_call` item or a standalone `web_search_end`.**
+   A hosted search writes the item and no end event; a standalone `web.run`
+   search writes only the end, with an `exec-` id (code mode) or a booked
+   `web.run` call's id. Any other end counts nothing.
 
 ## What they deliberately do NOT cover
 

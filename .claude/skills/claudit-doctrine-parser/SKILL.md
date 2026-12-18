@@ -24,8 +24,10 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   implausible context.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
-  each `response_item/web_search_call` once and ignores its companion
-  `web_search_end`; both Kimi wires store NULL because they carry no count.
+  each `response_item/web_search_call` once, plus each standalone `web.run`
+  `web_search_end` (an `exec-` call id, or a booked `web.run` call's); any
+  other `web_search_end` counts nothing; both Kimi wires store NULL because
+  they carry no count.
 - Rate resolution (normalisation, key matching, window selection) over
   `src/pricing.json` (SV-RATE-DATA).
 

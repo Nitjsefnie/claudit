@@ -143,6 +143,8 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
     else:
         apis = [str(payload.get("name") or "")]
         name = apis[0]
+        if payload.get("call_id") and (payload.get("namespace"), name) == ("web", "run"):
+            st.web_run_calls.add(str(payload["call_id"]))
     _append_tool_use(
         st, line_num, ts, name, str(payload.get("call_id") or ""), churn,
         model=_codex_model(st.model),
