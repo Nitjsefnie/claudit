@@ -53,9 +53,10 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
+    "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-11T21:05:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: gemma-4-31b-it via Inferact vLLM: the listed rates equal the entry from 2026-12-15T20:53:46Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: glm-5-4 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T16:55:38Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: qwen3-5-9b via PrimeIntellect: the listed rates equal the entry from 2026-12-11T16:15:51Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: qwen3-8-27b via PrimeIntellect: the listed rates equal the entry from 2026-12-11T18:05:51Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -85,6 +86,7 @@
     "deepseek-v4-1-flash-1214 via BaseTen: rule-resolved (service tier): took the standard endpoint 'baseten' over service tiers 'baseten/fast'",
     "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (service tier): took the standard endpoint 'doubleword/fp4' over service tiers 'doubleword/fast'",
     "deepseek-v4-1-flash-1214 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
+    "deepseek-v4-1-flash-1214 via Inferact vLLM: rule-resolved (service tier): took the standard endpoint 'inferact-vllm/openrouter' over service tiers 'inferact-vllm/fast'",
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "deepseek-v4-1-flash-1214 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1214 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
@@ -262,6 +264,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Inferact vLLM; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -311,6 +314,7 @@
     "tag 'google-vertex/global/flex' names neither a known region nor a quantization: gemini-3-1-flash-lite via Google, gemini-3-1-pro-preview via Google, gemini-3-5-flash via Google, gemini-3-5-flash-lite via Google, gemini-3-6-flash via Google, gemini-3-7-flash via Google, gemini-3-8-flash via Google, gemini-3-flash-preview via Google",
     "tag 'google-vertex/global/priority' names neither a known region nor a quantization: gemini-3-1-flash-lite via Google, gemini-3-1-pro-preview via Google, gemini-3-5-flash via Google, gemini-3-5-flash-lite via Google, gemini-3-6-flash via Google, gemini-3-7-flash via Google, gemini-3-8-flash via Google, gemini-3-flash-preview via Google, gemini-4-argon via Google, gemini-4-carbon via Google, gemini-4-hydrogen via Google, gemini-4-neon via Google",
     "tag 'hyperbolic/zdr/bf16' names neither a known region nor a quantization: glm-5-3-flash via Hyperbolic",
+    "tag 'inferact-vllm/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Inferact vLLM",
     "tag 'inferact-vllm/openrouter' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Inferact vLLM, gemma-4-31b-it via Inferact vLLM, glm-5-4 via Inferact vLLM, inkling-2-mini via Inferact vLLM, kimi-k3-1-pro via Inferact vLLM",
     "tag 'inference-net/fast' names neither a known region nor a quantization: kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'inference-net/us/fast' names neither a known region nor a quantization: kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
@@ -335,7 +339,7 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for qwen3-8-27b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -452,7 +456,9 @@
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints at one current price",
       "DeepSeek": "endpoint schedule",
+      "DekaLLM": "log series count mismatch",
       "Doubleword": "2 endpoints at one current price",
+      "Inferact vLLM": "no matching log state",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
@@ -710,11 +716,14 @@
       "InferenceNet": "2 endpoints at one current price",
       "Minimax": "endpoint schedule"
     },
+    "muse-glimmer-30b": {
+      "ModelRun": "log series count mismatch"
+    },
+    "nemotron-3-5-lightning": {
+      "ModelRun": "log series count mismatch"
+    },
     "qwen-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-5-9b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
@@ -736,6 +745,9 @@
     },
     "qwen3-7-plus": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-8-27b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-8-flash": {
       "Alibaba": "2 endpoints at one current price"
@@ -989,7 +1001,6 @@
       "Cloudflare",
       "Darkbloom",
       "Decart",
-      "DekaLLM",
       "GMICloud",
       "Morph",
       "NextBit",
