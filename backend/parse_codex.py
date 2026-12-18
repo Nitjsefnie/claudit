@@ -287,10 +287,14 @@ def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
     usage = as_dict(rec.get("usage"))
     if usage:
         response_id = rec.get("response_id")
+        anchor = st.pending_turn_begin_ts, st.first_assistant_event_ts
         _codex_book(st, rec_line, rec_ts,
                     f"{st.session_id}:{response_id}" if st.session_id and response_id
                     else f"{st.file_key}:{rec_line}",
                     {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
+        # Not a reply: keep the turn's anchor.
+        st.pending_turn_begin_ts, st.first_assistant_event_ts = anchor
+        st.records[-1]["reply_latency_s"] = None
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
