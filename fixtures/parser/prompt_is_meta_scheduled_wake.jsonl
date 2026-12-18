@@ -1,4 +1,5 @@
-{"type":"user","uuid":"w1","sessionId":"s3","timestamp":"2026-12-01T12:00:00.000Z","message":{"role":"user","content":"watch the build"}}
-{"type":"assistant","uuid":"c1","sessionId":"s3","requestId":"p1","timestamp":"2026-12-01T12:00:02.000Z","message":{"id":"o1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"waiting"}],"usage":{"input_tokens":10,"cache_read_input_tokens":1000,"output_tokens":5}}}
-{"type":"user","uuid":"w2","sessionId":"s3","isMeta":true,"scheduledTaskId":"t1","wakeupSource":"schedule","timestamp":"2026-12-01T12:10:00.000Z","message":{"role":"user","content":"check the build"}}
-{"type":"assistant","uuid":"c2","sessionId":"s3","requestId":"p2","timestamp":"2026-12-01T12:10:02.000Z","message":{"id":"o2","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"green"}],"usage":{"input_tokens":10,"cache_read_input_tokens":1500,"output_tokens":5}}}
+{"type":"user","uuid":"w1","timestamp":"2026-12-01T12:00:00.000Z","message":{"role":"user","content":"<command-name>/w</command-name>"}}
+{"type":"user","uuid":"w2","isMeta":true,"timestamp":"2026-12-01T12:00:00.000Z","message":{"role":"user","content":"watch the build"}}
+{"type":"assistant","requestId":"p1","timestamp":"2026-12-01T12:00:02.000Z","message":{"id":"o1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"waiting"}],"usage":{"input_tokens":10,"cache_read_input_tokens":1000,"output_tokens":5}}}
+{"type":"user","uuid":"w3","isMeta":true,"scheduledTaskId":"t1","wakeupSource":"schedule","timestamp":"2026-12-01T12:10:00.000Z","message":{"role":"user","content":"check the build"}}
+{"type":"assistant","requestId":"p2","timestamp":"2026-12-01T12:10:02.000Z","message":{"id":"o2","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"green"}],"usage":{"input_tokens":10,"cache_read_input_tokens":1500,"output_tokens":5}}}

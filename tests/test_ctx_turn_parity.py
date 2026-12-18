@@ -24,7 +24,7 @@ CONTEXT_GROWTH_JSX = ROOT / "src" / "context-growth-view.jsx"
     ("ctx_out_of_order_ts.jsonl", [(2, 100, 100), (4, 200, 100)]),
     ("ctx_prompt_inside_merged_request.jsonl", [(2, 200, 200), (5, 300, 100)]),
     ("prompt_is_meta_injected.jsonl", [(9, 2010, 2010)]),
-    ("prompt_is_meta_scheduled_wake.jsonl", [(4, 1510, 1510)]),
+    ("prompt_is_meta_scheduled_wake.jsonl", [(5, 1510, 1510)]),
     ("prompt_is_meta_typed_command.jsonl", [(3, 1010, 1010)]),
 ])
 def test_backend_context_turns_use_file_order(name, expected):
