@@ -334,7 +334,9 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for kimi-k3-1-pro via Particle AI; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -504,7 +506,8 @@
       "Google": "log series count mismatch"
     },
     "gemma-4-31b-it": {
-      "Inferact vLLM": "2 endpoints selected"
+      "Inferact vLLM": "2 endpoints selected",
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -704,6 +707,7 @@
       "Doubleword": "2 endpoints at one current price",
       "Inferact vLLM": "2 endpoints selected",
       "InferenceNet": "2 endpoints at one current price",
+      "Particle AI": "listing lags log",
       "Sail Research": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
@@ -819,7 +823,6 @@
       "Phala"
     ],
     "deepseek-v4-1-flash-1214": [
-      "Anyscale",
       "Io Net",
       "PrimaLabs",
       "Tinfoil"
