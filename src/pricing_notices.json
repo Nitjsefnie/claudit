@@ -261,6 +261,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for gemini-4-hydrogen via Google AI Studio; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -451,7 +452,6 @@
       "BaseTen": "2 endpoints at one current price",
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
-      "Inferact vLLM": "2 endpoints selected",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
@@ -497,7 +497,8 @@
       "Google": "log series count mismatch"
     },
     "gemini-4-hydrogen": {
-      "Google": "log series count mismatch"
+      "Google": "log series count mismatch",
+      "Google AI Studio": "no matching log state"
     },
     "gemini-4-neon": {
       "Google": "log series count mismatch"
