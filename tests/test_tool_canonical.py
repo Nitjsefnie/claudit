@@ -1,17 +1,21 @@
 """tool_uses.is_canonical (SV-CANONICAL-FLAG, tool half) and the
 latency rollup's canonical filter. Split out of test_ingest.py, which is
 at pylint's module-length limit."""
+import shutil
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import api, constants, db, ingest
+from backend import api, constants, db, ingest, timing
+from backend.ingest_scope import Scope
 # Importing the fixture functions registers them here under their
 # @pytest.fixture(name=...) names.
 from tests.test_ingest import (  # noqa: F401  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture, _scalar,
 )
+from tests.test_ingest_incremental import _derived_snapshot, _force_full_and_compare, _run_and_assert_scope
+from tests.test_parse_codex import FIX
 
 
 def test_tool_uses_canonical_dedups_shared_tool_use_id(fresh_db, mini_r2_env):
@@ -22,17 +26,10 @@ def test_tool_uses_canonical_dedups_shared_tool_use_id(fresh_db, mini_r2_env):
     records use, and the rollups count it once."""
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        rows = c.execute(
-            "SELECT f.file_key, t.is_canonical FROM tool_uses t "
-            "JOIN files f ON f.file_id = t.file_id "
-            "WHERE t.tool_use_id = 'toolu_shared' ORDER BY f.file_key"
-        ).fetchall()
-        rolled = _scalar(c,
-                         "SELECT COALESCE(SUM(n_total), 0) "
-                         "FROM tool_rollup tr "
-                         "JOIN dim_tool_name dtn "
-                         "  ON dtn.id = tr.tool_name_id "
-                         "WHERE dtn.value = 'Bash'")
+        rows = c.execute("SELECT f.file_key, t.is_canonical FROM tool_uses t JOIN files f ON f.file_id = t.file_id "
+                         "WHERE t.tool_use_id = 'toolu_shared' ORDER BY f.file_key").fetchall()
+        rolled = _scalar(c, "SELECT COALESCE(SUM(n_total), 0) FROM tool_rollup tr "
+                            "JOIN dim_tool_name dtn ON dtn.id = tr.tool_name_id WHERE dtn.value = 'Bash'")
     assert [r[1] for r in rows] == [True, False], rows
     assert rows[0][0].endswith("agent-aaaa.jsonl")
     assert rolled == 1
@@ -97,3 +94,32 @@ def test_files_models_survive_suppression(fresh_db, mini_r2_env):
                            "ON m ILIKE s.pattern)")
     assert left == 0
     assert named > 0
+
+
+def test_a_forks_replayed_patch_counts_once_beside_its_parent(fresh_db, mini_r2_env, monkeypatch, caplog):
+    """The parent's call and the fork's id-less replayed row carry one patch id: the call alone is
+    canonical after an incremental run and a full rebuild alike; the fork's copy alone stays canonical."""
+    monkeypatch.setattr(timing, "TIMING_ON", True)
+    parent, fork = mini_r2_env / "sessions/projP/sess-P/wire.jsonl", mini_r2_env / "sessions/projP/sess-P/subagents/f/wire.jsonl"
+    fork.parent.mkdir(parents=True)
+    shutil.copyfile(FIX / "rollout_patch_fork_parent.jsonl", parent)
+    _run_and_assert_scope(caplog, "full")
+    shutil.copyfile(FIX / "rollout_patch_fork.jsonl", fork)
+    sql = "SELECT tool_use_id, lines_added, is_canonical FROM tool_uses WHERE 'exec-p' = ANY(patch_ids) ORDER BY 1"
+    for unlink, expected in ((None, [("call-p", 2, True), (None, 2, False)]), (parent, [(None, 2, True)])):
+        if unlink:
+            unlink.unlink()
+        caplog.clear()
+        _run_and_assert_scope(caplog, "incremental")
+        snapshot = _derived_snapshot()
+        with db.viz_conn() as c:
+            assert c.execute(sql).fetchall() == expected
+            # A full rebuild settles a stored copy flagged canonical whose is_replay is unset.
+            c.execute("UPDATE tool_uses SET is_canonical = TRUE, is_replay = FALSE WHERE tool_use_id IS NULL")
+            c.commit()
+        _force_full_and_compare(caplog, snapshot)
+    scope = Scope(False, "t", 2000, affected_patch_ids={"exec-p"})
+    with db.viz_conn() as c:
+        c.execute("UPDATE tool_uses SET is_canonical = FALSE WHERE patch_ids IS NOT NULL")
+        c.commit()
+    assert ingest.recompute_canonical(scope) == 1 and {h for _, h in scope.dirty_hours} == {datetime(2026, 9, 1, 10, tzinfo=timezone.utc)}

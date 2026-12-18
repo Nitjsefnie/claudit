@@ -209,10 +209,11 @@ Reads must filter `WHERE is_canonical` and must not reintroduce
 `DISTINCT ON (uuid)`: that re-sorts the whole table per read.
 
 `ingest.recompute_canonical()` runs after every successful ingest. A
-full rebuild ranks the full tables; an incremental run ranks only UUIDs
-and tool-use ids contributed by dirty files before or after mutation, so
-deleting a former winner still promotes the next row. Dirty files'
-NULL-identity rows are set canonical. The UPDATE touches only rows whose
+full rebuild ranks the full tables; an incremental run ranks only UUIDs,
+tool-use ids and patch ids contributed by dirty files before or after
+mutation, so deleting a former winner still promotes the next row. Dirty
+files' NULL-identity rows (a tool row also without patch ids) are set
+canonical. The UPDATE touches only rows whose
 flag flips, and each flip adds its project-hour to the rollup scope via
 the UTC-instant normalizer, so both folds of a repeated local hour stay
 distinct. The column defaults to TRUE, so a migrated-but-unrecomputed DB
@@ -224,7 +225,13 @@ Changing the winner rule changes `recompute_canonical()` and
 
 `tool_uses.is_canonical` is the same rule keyed on `tool_use_id`, set in
 the same pass — a compaction sidecar (`agent-acompact-*`) replays the
-main file's tool_use blocks. NULL-`tool_use_id` rows are canonical.
+main file's tool_use blocks. A NULL-`tool_use_id` row is canonical unless
+it carries `patch_ids`, the ids of the Codex patches whose churn a row
+holds: then it is canonical only if it wins every patch id it carries,
+where a row with a `tool_use_id` outranks any id-less row and id-less
+rows otherwise take the order above. A forked rollout replays its
+parent's patch events as id-less rows, so its copy of a patch the parent
+holds loses whatever its `is_replay`, and a fork stored alone keeps it.
 Every rollup and live read over `tool_uses` must filter
 `tu.is_canonical`.
 
@@ -334,8 +341,8 @@ long_context_read_mult)`, rebuilt by
 `ingest.rebuild_rollup()` after every successful ingest, after
 `recompute_canonical()` (it reads `is_canonical`).
 
-A run's derived scope is the dirty file keys, affected record UUIDs and
-tool-use ids, the files whose records' canonical flag flipped, and the
+A run's derived scope is the dirty file keys, affected record UUIDs,
+tool-use ids and patch ids, the files whose records' canonical flag flipped, and the
 union of dirty `(project_id, hour)` keys from `records`, `tool_uses` and
 `api_errors`, so an hour that holds only errors is rebuilt too.
 Ingest captures old contributions before reparse or orphan deletion, and

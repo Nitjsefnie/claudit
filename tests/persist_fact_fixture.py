@@ -55,7 +55,7 @@ def persist_fact_fixture(monkeypatch):
         "dispatch_brief_ref": True, "dispatch_name": "équipe 猫",
         "result_chars": 456, "read_kind": "whole",
         "read_targets": ["/tmp/雪,猫", 'quote"\\tab\tline\n', "", "NULL"],
-        "write_targets": [], "is_reread": True, "is_noop": True,
+        "write_targets": [], "is_reread": True, "is_noop": True, "patch_ids": ["exec-雪\\\t,{}", "NULL"],
     }
     records = [
         record,
@@ -81,7 +81,7 @@ def persist_fact_fixture(monkeypatch):
               "is_error": False, "error_kind": None, "error_text": None,
               "agent_type": None, "agent_model": None, "dispatch_prompt_chars": None,
               "dispatch_brief_ref": None, "dispatch_name": None,
-              "result_chars": None, "is_reread": None, "is_replay": True, "is_noop": None}]
+              "result_chars": None, "is_reread": None, "is_replay": True, "is_noop": None, "patch_ids": None}]
     expected = _fact_expectations(records, tools, ids, no_provider_fp, uid)
     obj = SimpleNamespace(key="claude/copy-project/copy-session/copy-session.jsonl",
                           etag="copy-etag", size=123, last_modified=ts)

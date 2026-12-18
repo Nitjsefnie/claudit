@@ -29,6 +29,7 @@ class Scope:
     dirty_hours: set[tuple[str, datetime | None]] = field(default_factory=set)
     affected_uuids: set[str] = field(default_factory=set)
     affected_tool_use_ids: set[str] = field(default_factory=set)
+    affected_patch_ids: set[str] = field(default_factory=set)
     flipped_files: set[int] = field(default_factory=set)
     latency_null: bool = False
     reason: str = "incremental"
@@ -73,6 +74,7 @@ class Scope:
                 self.add_hour(project_id, hour)
             self.affected_uuids.update(contribution.uuids)
             self.affected_tool_use_ids.update(contribution.tool_use_ids)
+            self.affected_patch_ids.update(contribution.patch_ids)
             self.latency_null = self.latency_null or contribution.latency_null
 
     def check_dirty_threshold(self, file_keys: set[str]) -> None:
@@ -91,6 +93,7 @@ class Contribution:
     hours: set[tuple[str, datetime | None]] = field(default_factory=set)
     uuids: set[str] = field(default_factory=set)
     tool_use_ids: set[str] = field(default_factory=set)
+    patch_ids: set[str] = field(default_factory=set)
     latency_null: bool = False
 
 
@@ -222,10 +225,10 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
             contribution.uuids.add(record_uuid)
         if latency is not None and ts is None:
             contribution.latency_null = True
-    for file_key, project_id, hour, tool_use_id in conn.execute(
+    for file_key, project_id, hour, tool_use_id, patch_ids in conn.execute(
         """
         SELECT f.file_key, f.project_id, date_trunc('hour', tu.ts),
-               tu.tool_use_id
+               tu.tool_use_id, tu.patch_ids
           FROM tool_uses tu JOIN files f ON f.file_id = tu.file_id
          WHERE f.file_key = ANY(%s)
         """, (list(file_keys),),
@@ -234,6 +237,7 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
         scope.add_contribution_hour(contribution, project_id, hour)
         if tool_use_id is not None:
             contribution.tool_use_ids.add(tool_use_id)
+        contribution.patch_ids.update(patch_ids or ())
     for file_key, project_id, hour in conn.execute(
         """
         SELECT DISTINCT f.file_key, f.project_id, date_trunc('hour', e.ts)

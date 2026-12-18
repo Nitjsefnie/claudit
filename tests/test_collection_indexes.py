@@ -23,7 +23,7 @@ ANALYSIS = {
 RETAINED = {
     "records_pkey", "records_ts_idx",
     "records_canonical_ts_idx", "records_latency_idx", "tool_uses_pkey",
-    "tool_uses_ts_idx", "tool_uses_tool_use_id_idx",
+    "tool_uses_ts_idx", "tool_uses_tool_use_id_idx", "tool_uses_patch_ids_idx",
 }
 OBSOLETE = {"records_request_idx", "tool_uses_tool_idx"}
 

@@ -31,6 +31,8 @@ plausible.
 | `rollout_patch_subagent.jsonl` | 12 | a `patch_apply_end` with **no** `apply_patch` tool call anywhere in the file — a subagent's edit, which the parent rollout journals without the call that made it |
 | `rollout_item_completed.jsonl` | 15 | the post-2026-08-18 spelling: two `item_completed` `FileChange` items — one linked to an `apply_patch` call by turn, one `status: "failed"` and one unlinked — carrying all three change types (`update` with a `unified_diff`, `add` and `delete` with `content`), plus two `AgentMessage` items in place of `agent_message`. No `patch_apply_end` and no `event_msg/agent_message`, because no real file mixes the spellings |
 | `rollout_patch_call_id.jsonl` | 8 | one `exec_command` `function_call` running `apply_patch`, then a `FileChange` item whose `id` is that call's `call_id`, then the call's output: the patch event's churn belongs on the call's row and books no row of its own |
+| `rollout_patch_fork_parent.jsonl` | 8 | a parent whose `exec` call runs `apply_patch`, with a `patch_apply_end` whose `call_id` (`exec-p`) is not the call's own: the same-turn rule puts its churn and patch id on the call's row |
+| `rollout_patch_fork.jsonl` | 7 | a fork of that parent replaying its `patch_apply_end` before the fork's first model declaration: an id-less replayed row carrying the parent's patch id, which ranks it below the parent's call (`tests/test_tool_canonical.py`) |
 | `rollout_web_search.jsonl` | 5 | one `response_item` `web_search_call` with an `id`, `status`, and `action: {type: "search", query: ...}`, followed by two cumulative `token_count` replies; the count is 1 on the first reply and NULL on the second, proving it resets |
 
 ## Invariants an edit must preserve
