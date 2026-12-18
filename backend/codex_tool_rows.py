@@ -170,19 +170,23 @@ def _codex_tool_result(st: _CodexState, payload: dict) -> None:
     text = _codex_output_text(payload)
     head = text.split("\n", 1)[0] if text else ""
     is_err = head.startswith(_CODEX_FAILURE_HEADS)
+    if not is_err and st.tool_result_is_error.get(call_id):
+        return  # a failed patch already marked this call; a clean output keeps it
     _settle_lane_tool_result(st, call_id, is_err, text if is_err else "")
 
 
 def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
-                 ok: bool, changes: object, turn_id: object) -> None:
+                 ok: bool, changes: object, turn_id: object, call_id: str | None) -> None:
     """Attribute applied-patch churn from flat events or FileChange envelopes.
 
-    The caller supplies success and changes for either spelling. Patch
-    ids do not share tool-call identity: attach churn to the most recent
-    apply_patch call of the SAME turn, summing multiple patches per exec.
-    Without such a call, retain a separate row: parent rollouts can carry
-    subagent patch events without the subagent's tool calls. Failed
-    patches contribute zero, as rejected edits do."""
+    The caller supplies success and changes for either spelling. An id
+    that is a booked call's own (an exec_command running apply_patch)
+    takes the churn onto that call's row, and a failed patch marks it
+    failed. Otherwise attach churn to the most recent apply_patch call of
+    the SAME turn, summing multiple patches per exec. Without such a call,
+    retain a separate row: parent rollouts can carry subagent patch events
+    without the subagent's tool calls. Failed patches contribute zero, as
+    rejected edits do."""
     added = deleted = 0
     if ok and isinstance(changes, dict):
         for change in changes.values():
@@ -191,8 +195,16 @@ def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
                 added += a
                 deleted += d
     target = st.patch_target
-    if target is not None and target[1] == turn_id:
+    tool_use = None
+    if call_id:
+        tool_use = next((t for t in reversed(st.tool_uses) if t["tool_call_id"] == call_id), None)
+        if tool_use is not None and not ok:
+            # The call's own output text carries no failure head: pin the mark.
+            st.tool_result_is_error[call_id] = True
+            st.tool_result_error_info.setdefault(call_id, (ERROR_KIND_FAILED, None))
+    if tool_use is None and target is not None and target[1] == turn_id:
         tool_use = st.tool_uses[target[0]]
+    if tool_use is not None:
         tool_use["lines_added"] += added
         tool_use["lines_deleted"] += deleted
         return

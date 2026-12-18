@@ -1,0 +1,8 @@
+{"timestamp":"2026-12-01T10:00:00.000Z","type":"session_meta","payload":{"id":"t-1","session_id":"s-1"}}
+{"timestamp":"2026-12-01T10:00:00.100Z","type":"event_msg","payload":{"type":"task_started","turn_id":"u1"}}
+{"timestamp":"2026-12-01T10:00:00.200Z","type":"turn_context","payload":{"model":"gpt-5.6-luna","turn_id":"u1"}}
+{"timestamp":"2026-12-01T10:00:02.000Z","type":"response_item","payload":{"type":"function_call","name":"exec_command","call_id":"call-1","arguments":"{\"cmd\":\"apply_patch <<'PATCH'\\n*** Begin Patch\\n*** Add File: notes.txt\\n+one\\n+two\\n*** End Patch\\nPATCH\"}"}}
+{"timestamp":"2026-12-01T10:00:02.500Z","type":"event_msg","payload":{"type":"item_completed","turn_id":"u1","item":{"type":"FileChange","id":"call-1","status":"completed","changes":{"notes.txt":{"type":"add","content":"one\ntwo\n"}}}}}
+{"timestamp":"2026-12-01T10:00:03.000Z","type":"response_item","payload":{"type":"function_call_output","call_id":"call-1","output":"Success. Updated the following files:\nA notes.txt"}}
+{"timestamp":"2026-12-01T10:00:05.000Z","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"output_tokens":100,"total_tokens":1100},"last_token_usage":{"input_tokens":1000,"cached_input_tokens":0,"output_tokens":100,"total_tokens":1100}}}}
+{"timestamp":"2026-12-01T10:00:20.000Z","type":"event_msg","payload":{"type":"task_complete","turn_id":"u1"}}

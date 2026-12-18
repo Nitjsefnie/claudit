@@ -126,3 +126,9 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   before it is a non-meta one holding `<command-name>`, whose expansion it
   is and which it counts as one prompt, now with `user_prompt`. Such text
   still anchors reply latency.
+- **123** — a Codex `FileChange` item or `patch_apply_end` event whose id is
+  the `call_id` of a call already booked in the file (an `exec_command`
+  running `apply_patch`) adds its churn to that call's row and books no
+  row of its own; a failed one marks the call `failed` through its later
+  output. With no matching call the same-turn `apply_patch` rule and the
+  separate row stay.
