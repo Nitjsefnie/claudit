@@ -400,8 +400,8 @@
     2346
   ],
   "backend/parse.py": [
-    5616,
-    16853
+    5515,
+    17144
   ],
   "backend/parse_codex.py": [
     4575,
@@ -416,8 +416,8 @@
     1850
   ],
   "backend/parse_common.py": [
-    7076,
-    13799
+    7056,
+    13874
   ],
   "backend/parse_kimi.py": [
     5506,
@@ -432,8 +432,8 @@
     2348
   ],
   "backend/parse_tool_rows.py": [
-    2735,
-    7294
+    2658,
+    7816
   ],
   "backend/pricing.py": [
     5182,
@@ -552,8 +552,8 @@
     2088
   ],
   "backend/turn_flags.py": [
-    3540,
-    8223
+    3527,
+    8427
   ],
   "backend/uuid_split.py": [
     3065,
@@ -880,8 +880,8 @@
     5539
   ],
   "src/parser.js": [
-    4165,
-    14846
+    4123,
+    15044
   ],
   "src/per-turn-stats.js": [
     320,
