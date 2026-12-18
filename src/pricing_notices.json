@@ -56,8 +56,8 @@
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-11T21:05:52Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T11:53:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: gemma-4-31b-it via Inferact vLLM: the listed rates equal the entry from 2026-12-15T20:53:46Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gemma-4-31b-it via PrimeIntellect: the listed rates equal the entry from 2026-12-14T17:20:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: glm-5-4 via Inferact vLLM: the listed rates equal the entry from 2026-12-16T16:55:38Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: qwen3-6-35b-a3b via PrimeIntellect: the listed rates equal the entry from 2026-12-12T17:05:32Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -335,8 +335,7 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
+    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -505,11 +504,9 @@
     "gemini-4-neon": {
       "Google": "log series count mismatch"
     },
-    "gemma-4-26b-a4b-it": {
-      "PrimeIntellect": "listing lags log"
-    },
     "gemma-4-31b-it": {
-      "Inferact vLLM": "2 endpoints selected"
+      "Inferact vLLM": "2 endpoints selected",
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -724,9 +721,6 @@
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
     },
-    "qwen3-6-35b-a3b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
     },
@@ -828,7 +822,6 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
-      "PrimaLabs",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
