@@ -8,7 +8,7 @@ from backend.json_shape import as_dict
 from backend.noop_command import SHELL_TOOLS, is_noop
 from backend.parse_common import _dispatch_prompt_shape
 from backend.parse_collection import ALL_PARSE_COLLECTION, ParseCollection
-from backend.tool_errors import (ERROR_KIND_TOOL_ERROR, ERROR_TEXT_MAX,
+from backend.tool_errors import (ERROR_TEXT_MAX, _EXIT_CODE_RE,
                                  _classify_error, _flatten_result_text,
                                  _pg_text, _result_size)
 
@@ -196,7 +196,7 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                 text = (tool_result_text or {}).get(tu_id, "")
                 tu["error_kind"] = _classify_error(text)
                 tu["error_text"] = (text[:ERROR_TEXT_MAX] or None) if error_text else None
-                ran = tu["error_kind"] == ERROR_KIND_TOOL_ERROR and "<tool_use_error>" not in text
+                ran = _EXIT_CODE_RE.match(text) is not None
                 if not (ran and bash_churn_errors.churn_survives_error(command, text)):
                     tu["lines_added"], tu["lines_deleted"] = 0, 0
                 if not ran:
