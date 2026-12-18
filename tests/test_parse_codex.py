@@ -56,6 +56,9 @@ def test_codex_compaction_request_is_booked_from_its_token_usage_record():
             "gpt-5.6-luna", fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
             unsplit_create=0, read=0, ts=rec["ts"], adjustments=pricing.CostAdjustments(long_context=metered)), 6), rel=1e-9)
     assert parse.sniff_format(b'{"type":"token_usage_record","payload":{}}\n') == "codex"
+    gap = _parse("rollout_compaction_gap.jsonl")["records"]
+    assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"], r["web_search_requests"]) for r in gap] == [
+        ("s-2:1100", 1000, 100, None), ("s-2:resp-2", 2000, 50, None), ("s-2:4160", 3000, 60, 1)]
 
 
 def test_a_rollout_without_a_session_meta_header_is_still_detected():
