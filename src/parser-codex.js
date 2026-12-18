@@ -1,14 +1,7 @@
-// Browser parser for the Codex rollout lane (backend/parse_codex.py).
-// Split out of src/parser-lanes.js: the codex section is the size
-// ratchet's largest JS member and the fork/replay head (
-//) is codex-only. Same lockstep SV-PARSER-SPEC keeps parser-lanes
-// and parser.js in with the backend parsers: the emitted shapes are the
-// lane shapes parser-lanes.js documents —
-// events: user_message / assistant_text / thinking / tool_call / tool_result
-// meta: assistant_usage plus rate_limit entries
-// with one added, sparse field: a fork's replayed prefix entries carry
-// isReplay: true, the copy the canonical rank (src/record-dedup.js)
-// demotes behind the parent rollout's originals.
+// Browser parser for the Codex rollout lane (backend/parse_codex.py), split
+// out of src/parser-lanes.js, in SV-PARSER-SPEC lockstep. It emits the lane
+// shapes parser-lanes.js documents, plus isReplay: true on a fork's replayed
+// prefix, which src/record-dedup.js ranks below the parent's originals.
 
 // The shared lane helpers, bound off window (parser-lanes.js loads first
 // and exposes them). Top-level var, NOT const: this is a classic script
@@ -144,9 +137,7 @@ function parseLaneCodex(blob, opts) {
       } else if (ptype === 'agent_message') {
         events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(payload.message || '') });
       } else if (ptype === 'thread_settings_applied') {
-        // A model switch can be carried by the settings record alone;
-        // update the model in force from it exactly as from a
-        // turn_context (backend _codex_event_msg), non-empty only.
+        // A settings-only model switch (backend _codex_rare_event).
         const settings = laneIsPlainObject(payload.thread_settings)
           ? payload.thread_settings : {};
         if (settings.model) st.model = String(settings.model);
@@ -162,7 +153,7 @@ function parseLaneCodex(blob, opts) {
         }
       } else if (ptype === 'web_search_end') {
         // A standalone web.run search: counted when its id is a code-mode
-        // exec- id or a booked web.run call's (backend _codex_event_msg).
+        // exec- id or a booked web.run call's (backend _codex_rare_event).
         const callId = String(payload.call_id || '');
         if (callId.startsWith('exec-') || st.webRunCalls.has(callId)) st.webSearchRequests++;
       }
