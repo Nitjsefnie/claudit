@@ -9,7 +9,8 @@ carried across the fixture set so they read as one corpus.
 
 What is *not* invented is the grammar. Record `type` values
 (`session_meta`, `turn_context`, `event_msg`, `response_item`,
-`world_state`, `compacted`, `inter_agent_communication_metadata`), the
+`world_state`, `compacted`, `inter_agent_communication_metadata`,
+`token_usage_record`), the
 `payload.type` discriminators — including the `item.type` second
 discriminator the `item_completed` envelope adds — the field names, and
 the arithmetic relating `total_token_usage` to `last_token_usage` are
@@ -35,6 +36,7 @@ plausible.
 | `rollout_patch_fork.jsonl` | 7 | a fork of that parent replaying its `patch_apply_end` before the fork's first model declaration: an id-less replayed row carrying the parent's patch id, which ranks it below the parent's call (`tests/test_tool_canonical.py`) |
 | `rollout_web_search.jsonl` | 5 | one `response_item` `web_search_call` with an `id`, `status`, and `action: {type: "search", query: ...}`, followed by two cumulative `token_count` replies; the count is 1 on the first reply and NULL on the second, proving it resets |
 | `rollout_web_search_end.jsonl` | 14 | standalone `web.run` searches, which write only a `web_search_end` event: two with code-mode `exec-` ids (one `exec` program calling `tools.web__run`) and one whose id is a booked `web` / `run` function call's; the same replies carry a hosted-shaped `ws_synth_1` end and an end whose id is an `exec_command` call's, which add nothing. Counts per reply: 2, 1, NULL |
+| `rollout_compaction_usage.jsonl` | 8 | one `token_count` request, then two `token_usage_record` lines: the first repeats that request, the second sits right before a `compacted` record and is the compaction's own request, which no `token_count` reports. Two records: the second books 310,000 input and 4,000 output under `s-1:resp-2` |
 
 ## Invariants an edit must preserve
 

@@ -119,6 +119,7 @@ const LANE_CODEX_RECORD_TYPES = {
   world_state: true,
   compacted: true,
   inter_agent_communication_metadata: true,
+  token_usage_record: true,
 };
 const LANE_KIMI_CODE_TYPES = [
   'context.append_message', 'context.append_loop_event',

@@ -45,6 +45,19 @@ def test_codex_search_count_per_reply(name, expected):
     assert [record["web_search_requests"] for record in out["records"]] == expected
 
 
+def test_codex_compaction_request_is_booked_from_its_token_usage_record():
+    recs = _parse("rollout_compaction_usage.jsonl")["records"]
+    assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"]) for r in recs] == [
+        ("s-1:301000", 300_000, 1_000), ("s-1:resp-2", 310_000, 4_000)]
+    for rec in recs:
+        metered = _billed_input(rec) > pricing.long_context_threshold("gpt-5.6-luna")
+        assert rec["long_context"] is metered and rec["generation_s"] is None
+        assert rec["cost_usd"] == pytest.approx(round(pricing.compute_cost(
+            "gpt-5.6-luna", fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
+            unsplit_create=0, read=0, ts=rec["ts"], adjustments=pricing.CostAdjustments(long_context=metered)), 6), rel=1e-9)
+    assert parse.sniff_format(b'{"type":"token_usage_record","payload":{}}\n') == "codex"
+
+
 def test_a_rollout_without_a_session_meta_header_is_still_detected():
     """The patch fixtures model a window out of the middle of a rollout —
     no session_meta, no turn_context. Detection has to work off the record
@@ -402,29 +415,13 @@ def test_cache_writes_come_out_of_fresh_input_not_on_top_of_it():
 
 
 # --------------------------------------------------------------------------
-# Pricing
-# --------------------------------------------------------------------------
-
-
-# --------------------------------------------------------------------------
-# Tool calls and line churn
-# --------------------------------------------------------------------------
-
-
-# --------------------------------------------------------------------------
-# Turns, context growth, rate limits
-# --------------------------------------------------------------------------
-
-
-# --------------------------------------------------------------------------
 # Return-shape contract — unchanged from the Kimi formats
 # --------------------------------------------------------------------------
 
 
 RECORD_KEYS = {
     "file_key", "line_num", "uuid", "request_id", "ts", "model",
-    "fresh_tokens", "cache_creation_tokens", "cache_read_tokens",
-    "cache_write_tokens",
+    "fresh_tokens", "cache_creation_tokens", "cache_read_tokens", "cache_write_tokens",
     "output_tokens", "thinking_tokens", "long_context", "cost_usd",
     "text_chars", "reply_latency_s", "ctx_input", "stop_reason", "effort",
     "generation_s", "output_tokens_per_s",
@@ -435,15 +432,10 @@ TOOL_USE_KEYS = {
     "file_key", "line_num", "idx", "ts", "tool_name", "model", "tool_use_id",
     "is_error", "error_kind", "error_text", "lines_added", "lines_deleted",
     "agent_type", "agent_model", "dispatch_prompt_chars",
-    "dispatch_brief_ref", "dispatch_name", "result_chars", "read_kind",
-    "read_targets",
+    "dispatch_brief_ref", "dispatch_name", "result_chars", "read_kind", "read_targets",
     "write_targets", "is_reread", "is_replay", "is_noop", "patch_ids",
 }
 
-
-# --------------------------------------------------------------------------
-# Shell churn inside the JS program
-# --------------------------------------------------------------------------
 
 def test_the_fork_head_advances_and_counts_like_the_parse_loop():
     """Two codex_fork.head_scan edges: a line
