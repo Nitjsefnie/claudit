@@ -810,7 +810,6 @@
     "deepseek-v4-1-flash-1017": [
       "Ant Digital",
       "AnyScale",
-      "Anyscale",
       "AtlasCloud",
       "Chutes",
       "Decart",
@@ -828,6 +827,7 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
+      "Tenstorrent",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
