@@ -170,8 +170,8 @@ class _LineWalk:
 
     def _count_prompt(self, line_num: int, ts_str: str,
                       mutate_anchor: bool) -> None:
-        """Book ONE prompt: the count line, its timestamp and the
-        reply-latency anchor land together, once per counted record.
+        """Anchor reply latency; book ONE prompt (count line and
+        timestamp together) only when ``counts_prompt`` holds.
         Injected text anchors separately without booking a prompt."""
         ts_dt = _to_dt(ts_str)
         if self.counts_prompt:
