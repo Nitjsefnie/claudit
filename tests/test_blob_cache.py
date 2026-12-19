@@ -107,8 +107,7 @@ def test_prune_drops_the_least_recently_used(cache_root, read_old):
     assert entry_of(cache_root, "claude/new", "e").exists() is not read_old
 
 
-def test_note_fetched_prunes_once_the_step_is_crossed(
-        cache_root, monkeypatch):
+def test_note_fetched_prunes_once_the_step_is_crossed(cache_root, monkeypatch):
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE_MAX_BYTES", "640")
     monkeypatch.setattr(blob_cache, "_fetched", 0)
     for n in range(7):
@@ -119,6 +118,9 @@ def test_note_fetched_prunes_once_the_step_is_crossed(
     blob_cache.note_fetched(1)
     assert len(list(cache_root.glob("*/*"))) == 6
     assert not entry_of(cache_root, "claude/0", "e").exists()
+    blob_cache.store("claude/7", "e", b"x" * 100)
+    blob_cache.note_fetched(9)
+    assert len(list(cache_root.glob("*/*"))) == 7
 
 
 def entry_of(root: Path, key: str, etag: str) -> Path:
@@ -153,7 +155,7 @@ def _is_control(ch: str) -> bool:
     return code < 0x20 or 0x7F <= code <= 0x9F
 
 
-def _store_failure_record(caplog, key):
+def _assert_store_failure_log_is_clean(caplog, key):
     with caplog.at_level(logging.DEBUG, logger="claudit.blob_cache"):
         assert blob_cache.store(key, "e", b"x") is False
     record, = [r for r in caplog.records if r.name == "claudit.blob_cache"]
@@ -162,8 +164,7 @@ def _store_failure_record(caplog, key):
     assert not [ch for ch in message if _is_control(ch)], message
 
 
-def test_store_failure_log_carries_no_control_characters(
-        monkeypatch, tmp_path, caplog):
+def test_store_failure_log_carries_no_control_characters(monkeypatch, tmp_path, caplog):
     """A key can come from a user query param: no control character may
     reach the log record."""
     blocker = tmp_path / "blocker"
@@ -171,12 +172,11 @@ def test_store_failure_log_carries_no_control_characters(
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(blocker / "cache"))
     key = ("claude/p/s/w.jsonl.xz\r\ninjected\x07\x1bline\x00end"
            "\x7f\x85nel")
-    _store_failure_record(caplog, key)
+    _assert_store_failure_log_is_clean(caplog, key)
     assert blob_cache.lookup("claude/k", "e", 1) is None
 
 
-def test_store_failure_log_scrubs_the_exception_text(
-        cache_root, monkeypatch, caplog):
+def test_store_failure_log_scrubs_the_exception_text(cache_root, monkeypatch, caplog):
     """The exception text is tainted like the key: force a failure whose
     message carries control characters, with a clean key."""
     raised = []
@@ -187,5 +187,5 @@ def test_store_failure_log_scrubs_the_exception_text(
         raise exc
 
     monkeypatch.setattr(blob_cache.os, "replace", boom)
-    _store_failure_record(caplog, "claude/k")
+    _assert_store_failure_log_is_clean(caplog, "claude/k")
     assert any(_is_control(ch) for ch in str(raised[0])), str(raised[0])
