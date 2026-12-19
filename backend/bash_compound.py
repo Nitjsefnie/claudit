@@ -43,8 +43,8 @@ _WRAPPERS = {
 }
 
 
-def _wrapped_start(segment: list[str], name: str, flags: str, valued: str) -> int | None:
-    idx = 1
+def _wrapped_start(segment: list[str], at: int, name: str, flags: str, valued: str) -> int | None:
+    idx = at + 1
     while idx < len(segment) and len(word := segment[idx]) > 1 and word.startswith("-"):
         idx += 1
         if word == "--":
@@ -63,11 +63,13 @@ def _wrapped_start(segment: list[str], name: str, flags: str, valued: str) -> in
 
 def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
     """Past each wrapper with known options; a `bash -c` body scans nested."""
-    while segment and (spec := _WRAPPERS.get(name := posixpath.basename(segment[0]))):
-        start = _wrapped_start(segment, name, *spec)
+    at = 0
+    while at < len(segment) and (spec := _WRAPPERS.get(name := posixpath.basename(segment[at]))):
+        start = _wrapped_start(segment, at, name, *spec)
         if start is None or start >= len(segment) or getattr(segment[start], "operator", False):
             break
-        segment = segment[start:]
+        at = start
+    segment = segment[at:]
     if (len(segment) > 2 and posixpath.basename(segment[0]) in _SHELL_PROGS
             and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)):
         if state.depth >= MAX_NESTED_GROUP_DEPTH:

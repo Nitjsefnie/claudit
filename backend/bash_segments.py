@@ -290,11 +290,15 @@ def _operand_name(word: str) -> str | None:
 
 
 def reassigned_names(name: str, words: list[str]) -> list[str]:
-    if name in ("builtin", "command"):
-        while words and words[0] in (("--", "-p") if name == "command" else ("--",)):
-            words = words[1:]
-        inner = posixpath.basename(words[0]) if words and words[0][:1] != "-" else ""
-        return reassigned_names(inner, words[1:]) if inner in REASSIGNING else []
+    at = 0
+    while name in ("builtin", "command"):
+        while at < len(words) and words[at] in (("--", "-p") if name == "command" else ("--",)):
+            at += 1
+        name = posixpath.basename(words[at]) if at < len(words) and words[at][:1] != "-" else ""
+        if name not in REASSIGNING:
+            return []
+        at += 1
+    words = words[at:]
     if name == "let":
         return expression_names(words)
     if name == "printf":
