@@ -308,8 +308,8 @@
     2340
   ],
   "backend/ingest_persist.py": [
-    3576,
-    12752
+    3562,
+    12804
   ],
   "backend/ingest_progress.py": [
     1487,
@@ -404,8 +404,8 @@
     17144
   ],
   "backend/parse_codex.py": [
-    4575,
-    11903
+    4566,
+    13770
   ],
   "backend/parse_codex_churn.py": [
     1066,
@@ -868,8 +868,8 @@
     1326
   ],
   "src/parser-codex.js": [
-    4747,
-    12093
+    4571,
+    13161
   ],
   "src/parser-kimi.js": [
     2171,
@@ -1300,12 +1300,12 @@
     22835
   ],
   "tests/test_parse_codex.py": [
-    6662,
-    18384
+    6025,
+    18800
   ],
   "tests/test_parse_codex_more.py": [
-    2469,
-    13161
+    2393,
+    13385
   ],
   "tests/test_parse_codex_pricing.py": [
     1328,
