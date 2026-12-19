@@ -254,6 +254,10 @@ class _Scan:
         for path in targets:
             self.add(self.writes, path)
 
+    def unbind_arithmetic(self, words: list[str]) -> None:
+        if self.arithmetic:
+            self.env.update(dict.fromkeys(arithmetic_assigned_names(words)))
+
     def segment(self, raw_segment: list[str]) -> None:
         """One command segment: a capture, a group, or a plain command.
 
@@ -266,8 +270,7 @@ class _Scan:
         body = raw_segment
         if body and getattr(body[0], "operator", False) and body[0] == "{":
             body = body[1:]
-        if self.arithmetic:
-            self.env.update(dict.fromkeys(arithmetic_assigned_names(body)))
+        self.unbind_arithmetic(body)
         if body and getattr(body[0], "operator", False) and body[0] == "(":
             self._subshell(body)
             return
