@@ -161,8 +161,8 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   transcript records, so it is left out instead of booked as a literal `~`
   directory under the cwd; a quoted `'~/f'` is still that literal name.
   A bare `cd`, `cd ~` or `cd -` leaves the cwd unknown, past any
-  `-L`/`-P`/`-e`/`-@`/`--`: later relative targets are left out, absolute
-  ones still book.
+  `-L`/`-P`/`-e` options up to a `--`, and so does an option bash rejects
+  (`cd -@ x`): later relative targets are left out, absolute ones still book.
   A `python3 -c` script or a heredoc fed to `python3 -` resolves the paths
   it writes against the cwd of its own command, not the cwd the whole call
   ends in; one the scan cannot tie to its command resolves against the
