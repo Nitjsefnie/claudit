@@ -63,7 +63,7 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
             and state.depth < MAX_NESTED_GROUP_DEPTH):
         nested = state.nested()
         nested.env = {}  # the child sees only exported names, which are not tracked
-        nested.run(_segments(shell_tokens(segment[2], recover_braces=True)))
+        nested.run(shell_tokens(segment[2], recover_braces=True))
         state.absorb(nested)
     return segment
 
@@ -96,22 +96,28 @@ def substitutions(segment: list[str]) -> tuple[list[str], list[list[ShellWord]]]
     return outer, inners
 
 
-def _arm_start(seg: list[ShellWord], k: int) -> int | None:
-    """Index past a case arm's `PATTERN)` starting at seg[k], or None."""
-    for idx in range(k, len(seg)):
-        if seg[idx].operator and not (idx == k and seg[idx] == "("):
-            # `(cmd)` alone is a subshell, not a `(pat)` arm.
-            parens = seg[k] == "(" and (idx + 1 == len(seg) or seg[idx + 1].operator)
-            return idx + 1 if seg[idx] == ")" and not parens else None
-    return None
+def _arm_starts(tokens: list[ShellWord]) -> set[int]:
+    """ids of the first token after each `;;`, `;&` or `;;&`."""
+    starts: set[int] = set()
+    pending = False
+    for prev, tok in zip([None, *tokens], tokens):
+        if tok.operator and tok in (";", "&"):
+            pending |= (prev is not None and prev.operator and prev == ";" and not prev.newline
+                        and not tok.newline)
+        elif pending:
+            starts.add(id(tok))
+            pending = False
+    return starts
 
 
 class _Walk:
     """Frames hold each open compound's opening cwd."""
 
-    def __init__(self, state: _Scan, segments: list[list[ShellWord]]) -> None:
+    def __init__(self, state: _Scan, segments: list[list[ShellWord]], arms: set[int]) -> None:
         self.state = state
         self.segments = segments
+        self.arms = arms
+        self.pattern = False  # an arm pattern split by `|` goes on
         self.frames: list[tuple[str, str | None, bool]] = []
 
     def run(self) -> None:
@@ -121,7 +127,8 @@ class _Walk:
 
     def segment(self, i: int) -> int:
         seg = self.segments[i]
-        k = self.arm(seg, 0) if self.frames and self.frames[-1][0] == "case" else 0
+        k = (self.arm(seg, 0) if self.frames and self.frames[-1][0] == "case" and seg[0] != "esac"
+             and (self.pattern or id(seg[0]) in self.arms) else 0)
         while k < len(seg) and seg[k] in _KEYWORDS and seg[k].operator == (seg[k] == "{"):
             word = seg[k]
             if word in _CLOSERS and k == 0:
@@ -136,7 +143,9 @@ class _Walk:
             if word == "case":
                 k = self.arm(seg, k + 3) if seg[k + 2:k + 3] == ["in"] else len(seg)
             else:
-                k += 1 + (word == "time" and seg[k + 1:k + 2] == ["-p"])
+                k += 1
+                while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
+                    k += 1
         if k < len(seg):
             self.scan(seg[k:])
         return i + 1
@@ -145,10 +154,14 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def arm(self, seg: list[ShellWord], k: int) -> int:
-        if (start := _arm_start(seg, k)) is None:
-            return k
+        """Index past the arm's `PATTERN)` from seg[k]."""
         self.branch()
-        return start
+        for idx in range(k, len(seg)):
+            if seg[idx].operator and not (idx == k and seg[idx] == "("):
+                self.pattern = False
+                return idx + 1 if seg[idx] == ")" else k
+        self.pattern = True
+        return len(seg)
 
     def branch(self) -> None:
         if self.frames and self.state.base != self.frames[-1][1]:
@@ -205,11 +218,12 @@ class _Walk:
         self.state.repeats = outer * max(len(words or ()), 2)
         for word in words or ():
             self.state.env[name] = str(word)
-            _Walk(self.state, self.segments[i + 1:end]).run()
+            _Walk(self.state, self.segments[i + 1:end], self.arms).run()
         self.state.repeats = outer
         self.frames.append((seg[k], opened, True))
         return end
 
 
-def walk(state: _Scan, segments: list[list[str]]) -> None:
-    _Walk(state, cast("list[list[ShellWord]]", segments)).run()
+def walk(state: _Scan, tokens: list[ShellWord]) -> None:
+    arms = _arm_starts(tokens) if "case" in tokens else set()
+    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), arms).run()

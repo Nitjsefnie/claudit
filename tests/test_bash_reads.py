@@ -479,10 +479,12 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("for d in a; do cd $d; done > log; touch f", ['/w/log', '/w/a/f'], id="compound-redirect-at-opening-cwd"),
     pytest.param("case $x in a|b) touch a;; (c) touch c;; esac; ! touch d", ['/w/a', '/w/c', '/w/d'], id="case-arms-and-bang"),
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
-    pytest.param("f=x; time -p for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
+    pytest.param("f=x; time -p -- for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
     pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),
     pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g", [], id="read-names-unknown"),
     pytest.param("case $x in a) echo; (touch a);; esac", ['/w/a'], id="subshell-in-case-arm"),
+    pytest.param("case $x in\n(a)\n  cd s\n  ;;\n(b)\n  touch f\n  ;;\nesac; cd /w; case $x in (a) cd s;; (b)\n touch f;; esac; cd /w; case $x in (a) (touch a);; esac; case $x in b)\n touch b\n\n touch c;; esac", ['/w/a', '/w/b', '/w/c'], id="case-arms-by-position"),
+    pytest.param("f=x; read -r f <<< y; touch $f; g=x; read -r g 0<<< y; touch $g; h=x; read h < <(echo y); touch $h", [], id="read-names-past-redirects"),
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):
     assert scan(command, '/w')[2] == expected
