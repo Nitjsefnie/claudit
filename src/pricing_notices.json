@@ -210,7 +210,7 @@
     "kimi-k3 via Wafer: rule-resolved (service tier): took the standard endpoint 'wafer' over service tiers 'wafer/fast'",
     "kimi-k3-1-pro via Alibaba: rule-resolved (data region): took the global endpoint 'alibaba' over 'alibaba/prime'",
     "kimi-k3-1-pro via Doubleword: rule-resolved (data region): the global data region leaves 'doubleword/mxfp4'; dropped 'doubleword/mxfp4/eu'",
-    "kimi-k3-1-pro via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
+    "kimi-k3-1-pro via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
     "kimi-k3-1-pro via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/mxfp4' over service tiers 'inference-net/fast'",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (service tier): took the standard endpoint 'moonshotai/mxfp4' over service tiers 'moonshotai/highspeed'",
     "kimi-k3-1-pro via Particle AI: rule-resolved (service tier): took the standard endpoint 'particle-ai/mxfp4' over service tiers 'particle-ai/mxfp4/fast'",
@@ -307,7 +307,7 @@
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
     "tag 'fireworks/spot/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
-    "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks",
+    "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, kimi-k3-1-pro via Fireworks",
     "tag 'fireworks/us/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, kimi-k3-1-pro via Fireworks",
     "tag 'google-ai-studio/flex' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio, gemini-helium via Google AI Studio",
     "tag 'google-ai-studio/priority' names neither a known region nor a quantization: gemini-2-5-flash-lite via Google AI Studio, gemini-3-1-flash-lite via Google AI Studio, gemini-3-1-flash-lite-preview via Google AI Studio, gemini-3-1-pro-preview via Google AI Studio, gemini-3-5-flash via Google AI Studio, gemini-3-5-flash-lite via Google AI Studio, gemini-3-6-flash via Google AI Studio, gemini-3-7-flash via Google AI Studio, gemini-3-8-flash via Google AI Studio, gemini-3-flash-preview via Google AI Studio, gemini-4-carbon via Google AI Studio, gemini-4-hydrogen via Google AI Studio, gemini-4-neon via Google AI Studio, gemini-helium via Google AI Studio",
@@ -338,7 +338,9 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -510,7 +512,8 @@
       "Google": "log series count mismatch"
     },
     "gemma-4-31b-it": {
-      "Inferact vLLM": "2 endpoints selected"
+      "Inferact vLLM": "2 endpoints selected",
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -719,6 +722,9 @@
     "qwen-plus": {
       "Alibaba": "long-context band"
     },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
     },
@@ -826,6 +832,7 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
+      "Krea",
       "Tenstorrent",
       "Tinfoil"
     ],
