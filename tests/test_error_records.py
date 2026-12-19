@@ -159,9 +159,9 @@ def test_kimi_code_errors_are_rows_and_the_other_lanes_have_none():
 @pytest.mark.parametrize('kind,expected', [('quota_exhausted', 'rate_limit'), ('rate_limit', 'rate_limit_transient'), ('overloaded', 'overloaded'), ('5xx_server', 'server_error'), ('auth', 'auth'), ('context_overflow', 'prompt_too_long'),
                                            ('empty_response', 'malformed_response'), *((k, 'unknown') for k in ('network', 'timeout', '4xx_client', 'other', 'a later kind', ['auth']))])
 def test_a_kimi_code_kind_maps_to_a_claudit_kind(kind, expected):
-    error = {'type': 'llm.error', 'kind': kind, 'statusCode': 503, 'errorName': 'E', 'message': 'm' * 300, 'time': 253402300799000}  # 9999-12-31, out of range
-    out = parse.parse_file('p/s/w.jsonl', _blob({'type': 'metadata', 'created_at': 1}, error))
+    error = {'type': 'llm.error', 'kind': kind, 'statusCode': 503, 'errorName': 'E', 'message': 'm' * 300, 'time': 1785000001000}
+    out = parse.parse_file('p/s/w.jsonl', _blob({'type': 'metadata', 'created_at': 1785000000000}, error))
     (row,) = out['api_errors']
-    assert (row['kind'], row['ts'], len(out['rate_limit_hits'])) == (expected, None, int(kind == 'quota_exhausted'))
+    assert (row['kind'], row['ts'], len(out['rate_limit_hits'])) == (expected, datetime.fromtimestamp(1785000001, timezone.utc), int(kind == 'quota_exhausted'))
     unknown = (kind if isinstance(kind, str) else json.dumps(kind), None, '503', 'E', 'm' * 200)
     assert tuple(row[f] for f in _KC_FIELDS[1:]) == (unknown if expected == 'unknown' else (None,) * 5)
