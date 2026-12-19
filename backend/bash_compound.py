@@ -153,6 +153,13 @@ class _Unknown(dict[str, str | None]):
     def __contains__(self, key: object) -> bool:
         return dict.__contains__(self, key) or key in self.before
 
+    def __missing__(self, key: str) -> None:
+        if key not in self.before:
+            raise KeyError(key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self[key] if key in self else default
+
     def __setitem__(self, key: str, value: str | None) -> None:
         super().__setitem__(key, None)
 
