@@ -139,7 +139,7 @@ class _Walk:
         self.state = state
         self.segments = segments
         self.edges = edges
-        self.frames: list[tuple[str, str | None, bool]] = []
+        self.frames: list[tuple[str, str | None, bool, int]] = []
 
     def run(self) -> None:
         i = 0
@@ -156,7 +156,7 @@ class _Walk:
             if word in _LOOPS:
                 return self.loop(i, k)
             if word in _OPENERS:
-                self.frames.append((word, self.state.base, False))
+                self.frames.append((word, self.state.base, False, len(self.state.assigned)))
             elif word in ("elif", "else"):
                 self.branch()
             k += 1
@@ -170,16 +170,24 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def branch(self) -> None:
-        if self.frames and self.state.base != self.frames[-1][1]:
-            self.state.base = None
+        if self.frames:
+            self.forget(self.frames[-1][3])
+            if self.state.base != self.frames[-1][1]:
+                self.state.base = None
+
+    def forget(self, start: int) -> None:
+        self.state.env.update(dict.fromkeys(self.state.assigned[start:]))
+        del self.state.assigned[start:]
 
     def close(self, seg: list[ShellWord]) -> None:
         """The closer's redirects open at the compound's opening cwd."""
         if not self.frames:
             self.scan(seg)
             return
-        _, opened, certain = self.frames.pop()
+        _, opened, certain, start = self.frames.pop()
         certain &= id(seg[-1]) not in self.edges
+        if not certain:
+            self.forget(start)
         after = self.state.base if certain or self.state.base == opened else None
         self.state.base = opened
         self.scan(seg)
@@ -215,18 +223,20 @@ class _Walk:
         end = self.done(i) if words is not None else None
         outer = self.state.repeats
         opened = self.state.base
+        start = len(self.state.assigned)
         if end is None or outer * max(len(words or ()), 2) > MAX_LOOP_ITERATIONS or any(
                 "break" in s or "continue" in s for s in self.segments[i + 1:end]):
             # `for ((…))` assigns the names its header mentions.
             self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
-            self.frames.append((seg[k], opened, False))
+            self.frames.append((seg[k], opened, False, start))
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
         for word in words or ():
             self.state.env[name] = str(word)
+            self.state.assigned.append(name)
             _Walk(self.state, self.segments[i + 1:end], self.edges).run()
         self.state.repeats = outer
-        self.frames.append((seg[k], opened, id(seg[0]) not in self.edges))
+        self.frames.append((seg[k], opened, id(seg[0]) not in self.edges, start))
         return end
 
 

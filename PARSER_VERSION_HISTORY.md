@@ -177,14 +177,15 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the
   cwd as bash does unless the loop is piped or backgrounded; any other
   loop leaves the variable unknown. A `do` among the words of a `for` list
-  is one of them, for the heredoc count too. A `cd` in a body that may not
-  run leaves the cwd unknown after the compound, and one inside a
-  substitution or `bash -c` does not leave it. A variable assigned a
-  captured `$( … )`, named in a `for ((…))` header, or set or unset by
-  `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`, `(( … ))`
-  or `unset` is unknown instead of keeping its earlier value. Writes after
-  a Bash `case` word are not booked: `case` arms are not modelled, so from
-  the first unquoted `case` in command position on, a command (or a
-  `bash -c` string) books no further write or read, a `python3` script
-  after it included, while everything before it books as before;
-  `echo case` is an ordinary word.
+  is one of them, for the heredoc count too. A `cd` or an assignment in a
+  body that may not run (an `if` branch, a `while`/`until` body, a `for`
+  body that does not unroll) leaves the cwd or the variable unknown after
+  it, and a `cd` inside a substitution or `bash -c` does not leave it. A
+  variable assigned a captured `$( … )`, named in a `for ((…))` header, or
+  set or unset by `read`, `mapfile`/`readarray`, `getopts`, `printf -v`,
+  `let`, `(( … ))` or `unset` is unknown instead of keeping its earlier
+  value. Writes after a Bash `case` word are not booked: `case` arms are
+  not modelled, so from the first unquoted `case` in command position on,
+  a command (or a `bash -c` string) books no further write or read, a
+  `python3` script after it included, while everything before it books as
+  before; `echo case` is an ordinary word.
