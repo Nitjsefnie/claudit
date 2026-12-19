@@ -419,7 +419,7 @@ _KC_ASSISTANT_EVENTS = {
 
 
 @pytest.mark.parametrize("event", [*sorted(_KC_ASSISTANT_EVENTS), None])
-def test_kimi_code_latency_ends_at_the_first_assistant_event(event):
+def test_kimi_code_latency_ends_at_the_first_assistant_event_or_the_record(event):
     seen = (_kc_line(3500, _KC_ASSISTANT_EVENTS[event])
             + _kc_line(4000, _KC_ASSISTANT_EVENTS["assistant message"])) if event else b""
     blob = (_kc_line(0, '"type":"metadata","protocol_version":"1.4","created_at":1783000000000')
@@ -585,24 +585,20 @@ _LEGACY_ASSISTANT_EVENTS = {
 }
 
 
-@pytest.mark.parametrize("event", sorted(_LEGACY_ASSISTANT_EVENTS))
-def test_legacy_kimi_latency_ends_at_the_first_assistant_event(event):
-    msg_type, payload = _LEGACY_ASSISTANT_EVENTS[event]
+@pytest.mark.parametrize("event", [*sorted(_LEGACY_ASSISTANT_EVENTS), None])
+def test_legacy_kimi_latency_ends_at_the_first_assistant_event_or_the_record(event):
+    seen = (_legacy_line(1.5, *_LEGACY_ASSISTANT_EVENTS[event])
+            + _legacy_line(3, "ContentPart", '"type": "text", "text": "x"')) if event else b""
     blob = (b'{"type": "metadata", "protocol_version": "1.10"}\n'
-            + _legacy_line(0, "TurnBegin", '"user_input": "hi"')
-            + _legacy_line(1.5, msg_type, payload)
-            + _legacy_line(3, "ContentPart", '"type": "text", "text": "x"')
+            + _legacy_line(0, "TurnBegin", '"user_input": "hi"') + seen
             + _legacy_line(900, "StatusUpdate", _LEGACY_STATUS))
     out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [1.5]
+    assert [r["reply_latency_s"] for r in out["records"]] == [1.5 if event else 900.0]
 
 
-def test_legacy_kimi_latency_without_an_assistant_event_ends_at_the_record():
-    blob = (b'{"type": "metadata", "protocol_version": "1.10"}\n'
-            + _legacy_line(0, "TurnBegin", '"user_input": "hi"')
-            + _legacy_line(4, "StatusUpdate", _LEGACY_STATUS))
-    out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [4.0]
+def test_legacy_steer_times_its_reply_like_a_turn_begin():
+    records = _lane("kimi_legacy_steer.jsonl")["records"]
+    assert [(r["reply_latency_s"], r["generation_s"]) for r in records] == [(5.0, 5.0)] * 2
 
 
 @pytest.mark.parametrize("name,expected", [
