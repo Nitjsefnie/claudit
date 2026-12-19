@@ -160,8 +160,9 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   (`~/f`, `~user/f`, or a variable assigned one) is under HOME, which no
   transcript records, so it is left out instead of booked as a literal `~`
   directory under the cwd; a quoted `'~/f'` is still that literal name.
-  A bare `cd`, `cd ~`, `cd -` or `cd` with an option leaves the cwd
-  unknown: later relative targets are left out, absolute ones still book.
+  A bare `cd`, `cd ~` or `cd -` leaves the cwd unknown, past any
+  `-L`/`-P`/`-e`/`-@`/`--`: later relative targets are left out, absolute
+  ones still book.
   A `python3 -c` script or a heredoc fed to `python3 -` resolves the paths
   it writes against the cwd of its own command, not the cwd the whole call
   ends in; one the scan cannot tie to its command resolves against the

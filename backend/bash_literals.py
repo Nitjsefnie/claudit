@@ -13,7 +13,8 @@ from backend.bash_braces import brace_words
 MAX_LITERAL_CHARS = 100_000
 NULL_SINKS = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
 _WORD = re.compile(r'''(?:'[^']*'|"(?:\\.|[^"\\])*"|\$\{[^}]*\}|\\[\s\S]|[^\s'"\\|;&<>()])+''')
-_RUNTIME = re.compile(r'''\$|`|[*?\[]|^~|^[A-Za-z_][A-Za-z0-9_]*=~''')
+_RUNTIME = re.compile(r'''\$|`|[*?\[]|^~''')
+_TILDE = re.compile(r"~|[A-Za-z_][A-Za-z0-9_]*=~")
 _PART = re.compile(r'''('[^']*'|"(?:\\.|[^"\\])*"|\\[\s\S]|[^'"\\]+)''')
 _QUOTING = re.compile(r'''['"\\\x00]''')
 _BRACE_RANGE = re.compile(r"(?:-?[0-9]+\.\.-?[0-9]+|[a-zA-Z]\.\.[a-zA-Z])(?:\.\.-?[0-9]+)?")
@@ -29,6 +30,7 @@ class ShellWord(str):
     double_paren: bool
     brace_unknown: bool
     brace_raw: str
+    tilde = False
 
     def __new__(cls, value: str, literal: bool = True,
                 operator: bool = False) -> ShellWord:
@@ -48,6 +50,8 @@ def _decode_word(raw: str) -> ShellWord:
     if not _QUOTING.search(raw):
         word = ShellWord(raw, not bool(_RUNTIME.search(raw)))
         word.unquoted_expansion = "$" in raw or "`" in raw
+        if "~" in raw:
+            word.tilde = bool(_TILDE.match(raw))
         return word
     parts: list[str] = []
     literal = True
@@ -70,6 +74,8 @@ def _decode_word(raw: str) -> ShellWord:
     word = ShellWord(expansion.replace("\x00", "$"), literal)
     word.expansion = expansion
     word.unquoted_expansion = unquoted_expansion
+    if "~" in raw:
+        word.tilde = bool(_TILDE.match(raw))
     return word
 
 

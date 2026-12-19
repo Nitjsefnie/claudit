@@ -489,6 +489,9 @@ def test_windows_cd_does_not_duplicate_the_recorded_cwd():
     pytest.param("python3 -c \"open('a.txt','w')\" && cd sub && true", '/w', (None, [], ['/w/a.txt']), id="dash-c-before-cd"),
     pytest.param("python3 - <<'PY'\nopen('h.txt','w')\nPY\ncd sub && python3 -c \"open('c.txt','w')\"; cd ..; python3 -c \"open('c.txt','w')\"", '/w', (None, [], ['/w/h.txt', '/w/sub/c.txt', '/w/c.txt']), id="scripts-at-their-cwd"),
     pytest.param("true <&-; cd sub; python3 - <<'PY'\nopen('h.txt','w')\nPY", '/w', (None, [], []), id="untied-script-after-cd"),
+    pytest.param("true <&-; cd a; python3 - <<'PY'\nopen('h.txt','w')\nPY\necho \"<<EOF\"\nEOF", '/w', (None, [], []), id="shifted-heredoc-marker"),
+    pytest.param('D=x; echo a > "~/$D"', '/w', (None, [], ['/w/~/x']), id="quoted-tilde-with-variable"),
+    pytest.param("cd -P x && touch a; cd /w; cd -L -- y && touch b", '/w', (None, [], ['/w/x/a', '/w/y/b']), id="cd-options-keep-cwd"),
 ])
 def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     assert scan(command, cwd) == expected
