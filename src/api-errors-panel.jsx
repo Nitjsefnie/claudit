@@ -201,7 +201,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
           </div>
         )}
         <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
-          failed requests in Claude Code transcripts · a lost response broke off mid-answer, so the request is sent again
+          failed requests in Claude Code and kimi-code transcripts · a lost response broke off mid-answer, so the request is sent again
         </div>
       </div>
 
