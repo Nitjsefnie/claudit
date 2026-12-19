@@ -556,3 +556,26 @@ class TestNodeDrivenLaneParsers:
         got = _node_json(script)
         assert got["turns"] == 1
         assert got["cost"] == pytest.approx(expected)
+
+    def test_codex_emits_user_message_events(self):
+        """parseLaneCodex emits user_message events for event_msg user_message lines."""
+        rollout = "\n".join([
+            json.dumps({"timestamp": "2026-12-01T12:00:00.000Z", "type": "session_meta", "payload": {"id": "t-1", "cwd": "/w"}}),
+            json.dumps({"timestamp": "2026-12-01T12:00:00.160Z", "type": "event_msg", "payload": {"type": "user_message", "message": "fix the bug"}}),
+            json.dumps({"timestamp": "2026-12-01T12:00:02.000Z", "type": "event_msg", "payload": {"type": "agent_message", "message": "done"}}),
+        ]) + "\n"
+        script = f"""
+          global.window = {{ shortModelName: m => m }};
+          require({str(LANES_JS)!r});
+          require({str(CODEX_JS)!r});
+          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+          const tx = window.parseTranscript({json.dumps(rollout)});
+          const stats = window.computeSessionStats(tx.events, tx.meta);
+          console.log(JSON.stringify({{
+            userEvents: tx.events.filter(e => e.type === 'user_message').map(e => e.detail),
+            userMsgs: stats.userMsgs,
+          }}));
+        """
+        got = _node_json(script)
+        assert got["userEvents"] == ["fix the bug"]
+        assert got["userMsgs"] == 1
