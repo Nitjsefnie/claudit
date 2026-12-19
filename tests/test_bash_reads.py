@@ -461,7 +461,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
     pytest.param("f=x; time -p -- for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
     pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),
-    pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g; i=x; read -ai; touch $i; j=x; builtin read j <<< z; touch $j; k=x; command unset k; touch $k; l=x; command -p read l; touch $l; m=x; command -- read m <<< z; touch $m; foo=x; read -rafoo; touch $foo", [], id="read-names-unknown"),
+    pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g; i=x; read -ai; touch $i; j=x; builtin read j <<< z; touch $j; k=x; command unset k; touch $k; p=x; builtin -- read p <<< z; touch $p; l=x; command -p read l; touch $l; m=x; command -- read m <<< z; touch $m; foo=x; read -rafoo; touch $foo", [], id="read-names-unknown"),
     pytest.param("case $x in a) echo; (touch a);; esac", ['/w/a'], id="subshell-in-case-arm"),
     pytest.param("case $x in\n(a)\n  cd s\n  ;;\n(b)\n  touch f\n  ;;\nesac; cd /w; case $x in (a) cd s;; (b)\n touch f;; esac; cd /w; case $x in (a) (touch a);; esac; case $x in b)\n touch b\n\n touch c;; esac", ['/w/a', '/w/b', '/w/c'], id="case-arms-by-position"),
     pytest.param("case $x in esac; cd s; echo x > f; cd /w; case $x in a) case $y in\nesac\ncd t; echo x > g;; esac; cd /w; case $x\nin a) cd s;; esac; touch h; cd /w; case $x\nin a) touch a;; esac; case $x in a) case $y in esac; cd u; echo x > h;; esac", ['/w/s/f', '/w/t/g', '/w/a', '/w/u/h'], id="empty-case-and-in-on-next-line"),
@@ -470,7 +470,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("f=x; read -r f <<< y; touch $f; g=x; read -r g 0<<< y; touch $g; h=x; read h < <(echo y); touch $h", [], id="read-names-past-redirects"),
     pytest.param("f=x; printf -v f y; touch $f; g=x; printf -v 'g[1]' %s y; touch $g; h=x; printf -vh y; touch $h", [], id="printf-v-names-unknown"),
     pytest.param("f=x; let f=2; touch $f; g=x; let 'g = 2' h++; touch $g", [], id="let-names-unknown"),
-    pytest.param("f=x; (( f = 2 )); touch $f; g=x; ((g+=1)) && touch $g; h=x; (( h++ , i = 1 )); touch $h; j=x; echo $((j=2)); touch $j; k=x; m=$((k++)); touch $k; n=x; echo \"$((n+=1))\"; touch $n", [], id="arithmetic-command-names-unknown"),
+    pytest.param("f=x; (( f = 2 )); touch $f; g=x; ((g+=1)) && touch $g; h=x; (( h++ , i = 1 )); touch $h; j=x; echo $((j=2)); touch $j; k=x; m=$((k++)); touch $k; n=x; echo \"$((n+=1))\"; touch $n; o=x; echo \"$((1))\"$((o=2)); touch $o", [], id="arithmetic-command-names-unknown"),
     pytest.param("f=x; getopts ab f; touch $f; g=x; getopts ab g -a; touch $g; OPTARG=y; OPTIND=z; getopts ab g; touch $OPTARG $OPTIND", [], id="getopts-names-unknown"),
     pytest.param("f=x; mapfile -t f < l; touch $f; g=x; readarray g < l; touch $g; MAPFILE=y; mapfile < l; touch $MAPFILE", [], id="mapfile-names-unknown"),
     pytest.param("f=x; unset f; touch $f; g=x; unset -v g; touch $g", [], id="unset-names-unknown"),
@@ -593,6 +593,21 @@ print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
     assert result == [None, [], []]
     assert not tokens_were_computed
     assert elapsed < 5.0
+
+
+@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"'])
+def test_unclosed_arithmetic_expansions_stay_linear(command):
+    code = """
+import sys
+import time
+from backend.bash_reads import scan
+started = time.process_time()
+assert scan(sys.stdin.read(), '/w') == (None, [], [])
+print(time.process_time() - started)
+"""
+    completed = _run_limited_python(code, command, timeout=60.0)
+    assert completed.returncode == 0, completed.stderr
+    assert float(completed.stdout) < 5.0
 
 
 def test_command_at_size_limit_is_still_scanned():

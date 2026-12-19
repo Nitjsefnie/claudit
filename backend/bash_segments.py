@@ -272,8 +272,8 @@ def arithmetic_assigned_names(words: list[str]) -> list[str]:
             continue
         if "$((" in word:
             texts.append(word.partition("$((")[2])
-        elif (word.endswith("$") and idx < len(words) and words[idx] == "("
-              and getattr(words[idx], "double_paren", False)):
+        if (word.endswith("$") and idx < len(words) and words[idx] == "("
+                and getattr(words[idx], "double_paren", False)):
             close = _matching_paren(words, idx)
             end = len(words) if close is None else close - 1
             texts.append(" ".join(words[idx + 2:end]))
@@ -291,7 +291,7 @@ def _operand_name(word: str) -> str | None:
 
 def reassigned_names(name: str, words: list[str]) -> list[str]:
     if name in ("builtin", "command"):
-        while name == "command" and words[:1] in (["-p"], ["--"]):
+        while words and words[0] in (("--", "-p") if name == "command" else ("--",)):
             words = words[1:]
         inner = posixpath.basename(words[0]) if words and words[0][:1] != "-" else ""
         return reassigned_names(inner, words[1:]) if inner in REASSIGNING else []
