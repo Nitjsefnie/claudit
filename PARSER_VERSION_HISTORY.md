@@ -189,15 +189,18 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `printf -v`, `let`, `(( … ))` or `unset` is unknown instead of keeping its
   earlier value. In a command holding a compound keyword, `!`, a wrapper,
   `$(`, `bash -c`, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or
-  `||`, each `|`, `|&` or background `&` leaves the cwd and every name
-  assigned so far unknown from there on, as pipelines and background jobs run
-  in subshells, and a compound's closing redirects open at its opening cwd and
-  expand before its body runs, so a closer that expands a word leaves the
-  names its body assigned unknown, to it and after it. Writes after a Bash
-  `case` word are not booked: `case` arms are not modelled, so from the first
-  unquoted `case` in command position on, a command (or a `bash -c` string)
-  books no further write or read, a `python3` script after it included, while
-  everything before it books as before; `echo case` is an ordinary word.
-  Nested scans and unrolled loop passes share a budget of the command's length
-  plus 65536 tokens: a substitution, subshell or `bash -c` scan past it books
-  nothing, and a loop past it does not unroll.
+  `||`, the cwd and every name are unknown from the first `|`, `|&` or
+  background `&` to the end of the command, a later `cd` or assignment
+  included, as pipelines and background jobs run in subshells: only a literal
+  absolute path, a closing redirect and the commands of a `( … )`, `$( … )` or
+  `bash -c`, which track their own `cd` and names, still book; a compound's
+  closing redirects open at its opening cwd and expand before its body runs,
+  so a closer that expands a word leaves the names its body assigned unknown,
+  to it and after it. Writes after a Bash `case` word are not booked: `case`
+  arms are not modelled, so from the first unquoted `case` in command position
+  on, a command (or a `bash -c` string) books no further write or read, a
+  `python3` script after it included, while everything before it books as
+  before; `echo case` is an ordinary word. Nested scans and unrolled loop
+  passes share a budget of the command's length plus 65536 tokens: a
+  substitution, subshell or `bash -c` scan past it books nothing, and a loop
+  past it does not unroll.
