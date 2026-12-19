@@ -19,11 +19,12 @@ NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|f
                         r"|time|nohup|nice|timeout|(?:ba|z|da|k|a)?sh)(?![\w.-])")
 
 _OPENERS = frozenset({"if", "while", "until"})
-_PASS = frozenset({"then", "do", "!", "{"})
+_PASS = frozenset({"then", "do", "!", "{", "time"})
 _CLOSERS = frozenset({"fi", "done", "esac"})
 _LOOPS = frozenset({"for", "select"})
 _KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else", "case"}
-MAX_LOOP_ITERATIONS = 16  # product over nested unrolled loops
+MAX_LOOP_ITERATIONS = 16  # product over every enclosing unrolled loop
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 # Wrapper: (its flags, its options taking a value); the wrapped command follows.
 _WRAPPERS = {
@@ -99,17 +100,18 @@ def _arm_start(seg: list[ShellWord], k: int) -> int | None:
     """Index past a case arm's `PATTERN)` starting at seg[k], or None."""
     for idx in range(k, len(seg)):
         if seg[idx].operator and not (idx == k and seg[idx] == "("):
-            return idx + 1 if seg[idx] == ")" else None
+            # `(cmd)` alone is a subshell, not a `(pat)` arm.
+            parens = seg[k] == "(" and (idx + 1 == len(seg) or seg[idx + 1].operator)
+            return idx + 1 if seg[idx] == ")" and not parens else None
     return None
 
 
 class _Walk:
     """Frames hold each open compound's opening cwd."""
 
-    def __init__(self, state: _Scan, segments: list[list[ShellWord]], repeats: int = 1) -> None:
+    def __init__(self, state: _Scan, segments: list[list[ShellWord]]) -> None:
         self.state = state
         self.segments = segments
-        self.repeats = repeats
         self.frames: list[tuple[str, str | None, bool]] = []
 
     def run(self) -> None:
@@ -134,7 +136,7 @@ class _Walk:
             if word == "case":
                 k = self.arm(seg, k + 3) if seg[k + 2:k + 3] == ["in"] else len(seg)
             else:
-                k += 1
+                k += 1 + (word == "time" and seg[k + 1:k + 2] == ["-p"])
         if k < len(seg):
             self.scan(seg[k:])
         return i + 1
@@ -192,17 +194,19 @@ class _Walk:
         if words and any(w.tilde or getattr(w, "brace_raw", None) is not None for w in words):
             words = None  # the count holds, but the values expand at runtime
         end = self.done(i) if words is not None else None
-        repeats = self.repeats * max(len(words or ()), 2)
+        outer = self.state.repeats
         opened = self.state.base
-        if end is None or repeats > MAX_LOOP_ITERATIONS or any(
+        if end is None or outer * max(len(words or ()), 2) > MAX_LOOP_ITERATIONS or any(
                 "break" in s or "continue" in s for s in self.segments[i + 1:end]):
-            if name:
-                self.state.env[name] = None
+            # `for ((…))` assigns the names its header mentions.
+            self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
             self.frames.append((seg[k], opened, False))
             return i + 1
+        self.state.repeats = outer * max(len(words or ()), 2)
         for word in words or ():
             self.state.env[name] = str(word)
-            _Walk(self.state, self.segments[i + 1:end], repeats).run()
+            _Walk(self.state, self.segments[i + 1:end]).run()
+        self.state.repeats = outer
         self.frames.append((seg[k], opened, True))
         return end
 

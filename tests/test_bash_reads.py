@@ -95,6 +95,16 @@ def test_copy_destination_spellings(program, operands, expected):
     ('D={a,b} E=destination; mkdir "$D" "$E"', ["/tmp/{a,b}", "/tmp/destination"]),
     ("mkdir D={a,b}", ["/tmp/D=a", "/tmp/D=b"]),
     ('export D={a,b}; mkdir "$D"', ["/tmp/b"]),
+    ("gh repo clone o/r /tmp/d", ["/tmp/d"]),
+    ("gh repo clone o/r", ["/tmp/r"]),
+    ("gh repo clone https://example.test/o/r.git", ["/tmp/r"]),
+    ("gh repo clone --branch topic o/r checkout", ["/tmp/checkout"]),
+    ("gh repo clone o/r -- --branch main ignored", ["/tmp/r"]),
+    ("gh repo clone o/r checkout -- --depth 1 ignored", ["/tmp/checkout"]),
+    ("gh repo clone o/r -- $UNKNOWN", ["/tmp/r"]),
+    ("cd elsewhere; gh repo clone o/r checkout", ["/tmp/elsewhere/checkout"]),
+    ("gh repo view o/r", []),
+    ("gh repo clone --unknown o/r", []),
 ])
 def test_brace_expansion_write_targets(command, expected):
     assert scan(command, "/tmp")[2] == expected
@@ -114,22 +124,6 @@ def test_brace_recovery_in_captured_substitutions(inner, expected, quote):
     assert command.churn() == (0, 0)
 
 
-@pytest.mark.parametrize("command,expected", [
-    ("gh repo clone o/r /tmp/d", ["/tmp/d"]),
-    ("gh repo clone o/r", ["/tmp/r"]),
-    ("gh repo clone https://example.test/o/r.git", ["/tmp/r"]),
-    ("gh repo clone --branch topic o/r checkout", ["/tmp/checkout"]),
-    ("gh repo clone o/r -- --branch main ignored", ["/tmp/r"]),
-    ("gh repo clone o/r checkout -- --depth 1 ignored", ["/tmp/checkout"]),
-    ("gh repo clone o/r -- $UNKNOWN", ["/tmp/r"]),
-    ("cd elsewhere; gh repo clone o/r checkout", ["/tmp/elsewhere/checkout"]),
-    ("gh repo view o/r", []),
-    ("gh repo clone --unknown o/r", []),
-])
-def test_gh_repo_clone_write_targets(command, expected):
-    assert scan(command, "/tmp")[2] == expected
-
-
 def test_brace_target_scan_preserves_unknown_heredoc_repeat_count():
     command = BashCommand(
         "echo {x,y}; for i in a b; do cat > out <<EOF\none\ntwo\nEOF\ndone")
@@ -137,53 +131,6 @@ def test_brace_target_scan_preserves_unknown_heredoc_repeat_count():
     assert scan_command(command, "/tmp")[2] == ["/tmp/out"]
     assert command.heredoc_repeats == [1]
     assert command.churn() == (2, 0)
-
-
-@pytest.mark.parametrize("command,expected", [
-    pytest.param('cp src.txt dst.txt 2>&1', ['/work/dst.txt'], id="input-or-fd-0"),
-    pytest.param('cp src.txt dst.txt < input.txt', ['/work/dst.txt'], id="input-or-fd-1"),
-    pytest.param('cp src.txt dst.txt 0<&3', ['/work/dst.txt'], id="input-or-fd-2"),
-    pytest.param('cp src.txt dst.txt <&-', ['/work/dst.txt'], id="input-or-fd-3"),
-    pytest.param('cp src.txt dst.txt 3< input.txt', ['/work/dst.txt'], id="input-or-fd-4"),
-    pytest.param('cp src.txt dst.txt 2>&-', ['/work/dst.txt'], id="input-or-fd-5"),
-    pytest.param('install -m 644 src.txt dst.txt 2>&1', ['/work/dst.txt'], id="input-or-fd-6"),
-    pytest.param('install -m 644 src.txt dst.txt < input.txt', ['/work/dst.txt'], id="input-or-fd-7"),
-    pytest.param('install -m 644 src.txt dst.txt 0<&3', ['/work/dst.txt'], id="input-or-fd-8"),
-    pytest.param('install -m 644 src.txt dst.txt <&-', ['/work/dst.txt'], id="input-or-fd-9"),
-    pytest.param('install -m 644 src.txt dst.txt 3< input.txt', ['/work/dst.txt'], id="input-or-fd-10"),
-    pytest.param('install -m 644 src.txt dst.txt 2>&-', ['/work/dst.txt'], id="input-or-fd-11"),
-    pytest.param('mv README.new.md README.md 2>&1', ['/work/README.md'], id="input-or-fd-12"),
-    pytest.param('mv README.new.md README.md < input.txt', ['/work/README.md'], id="input-or-fd-13"),
-    pytest.param('mv README.new.md README.md 0<&3', ['/work/README.md'], id="input-or-fd-14"),
-    pytest.param('mv README.new.md README.md <&-', ['/work/README.md'], id="input-or-fd-15"),
-    pytest.param('mv README.new.md README.md 3< input.txt', ['/work/README.md'], id="input-or-fd-16"),
-    pytest.param('mv README.new.md README.md 2>&-', ['/work/README.md'], id="input-or-fd-17"),
-    pytest.param("sed -i 's/a/b/' README 2>&1", ['/work/README'], id="input-or-fd-18"),
-    pytest.param("sed -i 's/a/b/' README < input.txt", ['/work/README'], id="input-or-fd-19"),
-    pytest.param("sed -i 's/a/b/' README 0<&3", ['/work/README'], id="input-or-fd-20"),
-    pytest.param("sed -i 's/a/b/' README <&-", ['/work/README'], id="input-or-fd-21"),
-    pytest.param("sed -i 's/a/b/' README 3< input.txt", ['/work/README'], id="input-or-fd-22"),
-    pytest.param("sed -i 's/a/b/' README 2>&-", ['/work/README'], id="input-or-fd-23"),
-    pytest.param("perl -pi -e 's/a/b/' README 2>&1", ['/work/README'], id="input-or-fd-24"),
-    pytest.param("perl -pi -e 's/a/b/' README < input.txt", ['/work/README'], id="input-or-fd-25"),
-    pytest.param("perl -pi -e 's/a/b/' README 0<&3", ['/work/README'], id="input-or-fd-26"),
-    pytest.param("perl -pi -e 's/a/b/' README <&-", ['/work/README'], id="input-or-fd-27"),
-    pytest.param("perl -pi -e 's/a/b/' README 3< input.txt", ['/work/README'], id="input-or-fd-28"),
-    pytest.param("perl -pi -e 's/a/b/' README 2>&-", ['/work/README'], id="input-or-fd-29"),
-    pytest.param("cp src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-0"),
-    pytest.param("install -m 644 src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-1"),
-    pytest.param("mv src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-2"),
-    pytest.param("sed -i 's/a/b/' '2>&1'", ['/work/2>&1'], id="quoted-fd-3"),
-    pytest.param("perl -pi -e 's/a/b/' '2>&1'", ['/work/2>&1'], id="quoted-fd-4"),
-    pytest.param('cp src.txt dst.txt > log.txt 2>&1 < input.txt', ['/work/log.txt', '/work/dst.txt'], id="combined-file-input-fd"),
-])
-def test_redirects_preserve_write_operands(command, expected):
-    assert scan(command, "/work")[2] == expected
-
-
-@pytest.mark.parametrize("redirect", ["<>", "><", "2>&", "<", ")"])
-def test_unsupported_or_incomplete_redirects_refuse_operand_inference(redirect):
-    assert not scan("cp src.txt dst.txt " + redirect, "/work")[2]
 
 
 @pytest.mark.parametrize("command,cwd,expected", [
@@ -248,6 +195,8 @@ def test_variable_write_operands(command, cwd, expected):
     pytest.param("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    p=unknown", ['/work/old.md'], id="body-binding-3"),
     pytest.param("for p in ['a.md']:\n    if (p := 'b.md'):\n        open(p,'w')\n    else:\n        open(p,'w')", [], id="condition-literal"),
     pytest.param("for p in ['a.md']:\n    if (p := unknown):\n        open(p,'w')\n    else:\n        open(p,'w')", [], id="condition-unknown"),
+    pytest.param("for p in " + repr([f"{idx}.md" for idx in range(1000)]) + ":\n    open(p,'w')", [], id="flat-count-bound"),
+    pytest.param("".join("    " * depth + "for p in ['a.md','b.md']:\n" for depth in range(10)) + "    " * 10 + "open(p,'w')", [], id="nesting-depth-bound"),
 ])
 def test_python_literal_path_iterations(body, expected):
     assert scan("python3 - <<'PY'\n" + body + "\nPY", "/work")[2] == expected
@@ -291,18 +240,46 @@ def test_python_literal_path_iterations(body, expected):
     ("printf x 2> errors.txt", ["/work/errors.txt"]),
     ("echo '>' example.txt", []),
     ("cd /other && mv a.md README.md", ["/other/README.md"]),
+    pytest.param('cp src.txt dst.txt 2>&1', ['/work/dst.txt'], id="input-or-fd-0"),
+    pytest.param('cp src.txt dst.txt < input.txt', ['/work/dst.txt'], id="input-or-fd-1"),
+    pytest.param('cp src.txt dst.txt 0<&3', ['/work/dst.txt'], id="input-or-fd-2"),
+    pytest.param('cp src.txt dst.txt <&-', ['/work/dst.txt'], id="input-or-fd-3"),
+    pytest.param('cp src.txt dst.txt 3< input.txt', ['/work/dst.txt'], id="input-or-fd-4"),
+    pytest.param('cp src.txt dst.txt 2>&-', ['/work/dst.txt'], id="input-or-fd-5"),
+    pytest.param('install -m 644 src.txt dst.txt 2>&1', ['/work/dst.txt'], id="input-or-fd-6"),
+    pytest.param('install -m 644 src.txt dst.txt < input.txt', ['/work/dst.txt'], id="input-or-fd-7"),
+    pytest.param('install -m 644 src.txt dst.txt 0<&3', ['/work/dst.txt'], id="input-or-fd-8"),
+    pytest.param('install -m 644 src.txt dst.txt <&-', ['/work/dst.txt'], id="input-or-fd-9"),
+    pytest.param('install -m 644 src.txt dst.txt 3< input.txt', ['/work/dst.txt'], id="input-or-fd-10"),
+    pytest.param('install -m 644 src.txt dst.txt 2>&-', ['/work/dst.txt'], id="input-or-fd-11"),
+    pytest.param('mv README.new.md README.md 2>&1', ['/work/README.md'], id="input-or-fd-12"),
+    pytest.param('mv README.new.md README.md < input.txt', ['/work/README.md'], id="input-or-fd-13"),
+    pytest.param('mv README.new.md README.md 0<&3', ['/work/README.md'], id="input-or-fd-14"),
+    pytest.param('mv README.new.md README.md <&-', ['/work/README.md'], id="input-or-fd-15"),
+    pytest.param('mv README.new.md README.md 3< input.txt', ['/work/README.md'], id="input-or-fd-16"),
+    pytest.param('mv README.new.md README.md 2>&-', ['/work/README.md'], id="input-or-fd-17"),
+    pytest.param("sed -i 's/a/b/' README 2>&1", ['/work/README'], id="input-or-fd-18"),
+    pytest.param("sed -i 's/a/b/' README < input.txt", ['/work/README'], id="input-or-fd-19"),
+    pytest.param("sed -i 's/a/b/' README 0<&3", ['/work/README'], id="input-or-fd-20"),
+    pytest.param("sed -i 's/a/b/' README <&-", ['/work/README'], id="input-or-fd-21"),
+    pytest.param("sed -i 's/a/b/' README 3< input.txt", ['/work/README'], id="input-or-fd-22"),
+    pytest.param("sed -i 's/a/b/' README 2>&-", ['/work/README'], id="input-or-fd-23"),
+    pytest.param("perl -pi -e 's/a/b/' README 2>&1", ['/work/README'], id="input-or-fd-24"),
+    pytest.param("perl -pi -e 's/a/b/' README < input.txt", ['/work/README'], id="input-or-fd-25"),
+    pytest.param("perl -pi -e 's/a/b/' README 0<&3", ['/work/README'], id="input-or-fd-26"),
+    pytest.param("perl -pi -e 's/a/b/' README <&-", ['/work/README'], id="input-or-fd-27"),
+    pytest.param("perl -pi -e 's/a/b/' README 3< input.txt", ['/work/README'], id="input-or-fd-28"),
+    pytest.param("perl -pi -e 's/a/b/' README 2>&-", ['/work/README'], id="input-or-fd-29"),
+    pytest.param("cp src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-0"),
+    pytest.param("install -m 644 src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-1"),
+    pytest.param("mv src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-2"),
+    pytest.param("sed -i 's/a/b/' '2>&1'", ['/work/2>&1'], id="quoted-fd-3"),
+    pytest.param("perl -pi -e 's/a/b/' '2>&1'", ['/work/2>&1'], id="quoted-fd-4"),
+    pytest.param('cp src.txt dst.txt > log.txt 2>&1 < input.txt', ['/work/log.txt', '/work/dst.txt'], id="combined-file-input-fd"),
+    *[pytest.param("cp src.txt dst.txt " + redirect, [], id=f"refused-redirect-{redirect}") for redirect in ["<>", "><", "2>&", "<", ")"]],
 ])
 def test_explicit_write_destinations(command, expected):
     assert scan(command, "/work")[2] == expected
-
-
-@pytest.mark.parametrize("body", [
-    "for p in " + repr([f"{idx}.md" for idx in range(1000)]) + ":\n    open(p,'w')",
-    "".join("    " * depth + "for p in ['a.md','b.md']:\n" for depth in range(10))
-    + "    " * 10 + "open(p,'w')",
-], ids=["flat-count", "nesting-depth"])
-def test_python_path_iteration_bounds(body):
-    assert not scan("python3 - <<'PY'\n" + body + "\nPY", "/work")[2]
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -320,15 +297,11 @@ def test_python_path_iteration_bounds(body):
     pytest.param('git log --oneline -5', (None, []), id="git-log"),
     pytest.param('python3 script.py', (None, []), id="opaque-script"),
     pytest.param("grep -n 'a\\|b\\|c' backend/parse.py", ('slice', ['/repo/backend/parse.py']), id="quoted-alternation"),
+    pytest.param("grep -e config.py -n TODO notes.md", ('slice', ['/repo/notes.md']), id="value-flag-argument-is-not-a-file"),
 ])
 def test_content_read_classification(command, expected):
     kind, reads, _ = scan(command, "/repo")
     assert (kind, reads) == expected
-
-
-def test_value_flag_argument_is_not_a_file():
-    _, reads, _ = scan("grep -e config.py -n TODO notes.md", "/repo")
-    assert "/repo/notes.md" in reads
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -506,9 +479,34 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("for d in a; do cd $d; done > log; touch f", ['/w/log', '/w/a/f'], id="compound-redirect-at-opening-cwd"),
     pytest.param("case $x in a|b) touch a;; (c) touch c;; esac; ! touch d", ['/w/a', '/w/c', '/w/d'], id="case-arms-and-bang"),
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
+    pytest.param("f=x; time -p for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
+    pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),
+    pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g", [], id="read-names-unknown"),
+    pytest.param("case $x in a) echo; (touch a);; esac", ['/w/a'], id="subshell-in-case-arm"),
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):
     assert scan(command, '/w')[2] == expected
+
+
+def test_unrolled_loops_share_one_budget_through_nested_scans():
+    command = "touch f"
+    for level in range(6):
+        body = f"( {command} )" if level % 2 else f"x=$({command})"
+        command = f"for v in {' '.join(map(str, range(16)))}; do {body}; done"
+    calls = []
+
+    def count(frame, event, _arg):
+        if event == "call" and frame.f_code.co_name == "segment":
+            calls.append(1)
+            if len(calls) > 2000:
+                raise RuntimeError("segment budget exceeded")
+
+    previous = sys.getprofile()
+    sys.setprofile(count)
+    try:
+        assert scan(command, "/w")[2] == ["/w/f"]
+    finally:
+        sys.setprofile(previous)
 
 
 def test_short_chained_assignment_expansion_keeps_existing_targets():
