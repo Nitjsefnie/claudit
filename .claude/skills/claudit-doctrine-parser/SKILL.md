@@ -193,9 +193,12 @@ holding a compound keyword, `!`, a wrapper, `$(`, `bash -c`, `| {`, or
 `}`, past redirects, before `|`, `&`, `&&` or `||` is walked. From its
 first `|`, `|&` or background `&` to its end, the cwd and every name are
 unknown, a later `cd` or assignment included, as pipelines and
-background jobs run in subshells: only a literal absolute path, a
-closing redirect and the commands of a `( … )`, `$( … )` or `bash -c`,
-which track their own `cd` and names, still book. A compound's closing
+background jobs run in subshells; so are they from a function
+definition (`f() {`, `function f`), whose body runs only when called,
+and from a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that
+belongs to no compound the walk opened. Past that cut only a literal
+absolute path, a closing redirect and the commands of a `( … )`,
+`$( … )` or `bash -c`, which track their own `cd` and names, still book. A compound's closing
 redirects open at its opening cwd and expand before its body runs, so a
 closer that expands a word leaves the names its body assigned unknown,
 to it and after it. Any other command is scanned in order, so

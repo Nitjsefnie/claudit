@@ -191,7 +191,10 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `$(`, `bash -c`, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or
   `||`, the cwd and every name are unknown from the first `|`, `|&` or
   background `&` to the end of the command, a later `cd` or assignment
-  included, as pipelines and background jobs run in subshells: only a literal
+  included, as pipelines and background jobs run in subshells, and likewise
+  from a function definition (`f() {`, `function f`), whose body runs only
+  when called, or a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that
+  belongs to no compound the walk opened: past that cut only a literal
   absolute path, a closing redirect and the commands of a `( … )`, `$( … )` or
   `bash -c`, which track their own `cd` and names, still book; a compound's
   closing redirects open at its opening cwd and expand before its body runs,
