@@ -496,7 +496,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
 @pytest.mark.parametrize("command,expected", [
     pytest.param("if true; then touch a; fi; for f in x y; do touch $f; done", ['/w/a', '/w/x', '/w/y'], id="if-and-literal-loop"),
     pytest.param("sudo touch a; env A=1 touch b; time touch c; env > e", ['/w/a', '/w/b', '/w/c', '/w/e'], id="wrappers"),
-    pytest.param("sudo -u r nice -n 5 timeout 9 nohup env -i -u X A=1 touch a; sudo -D /x touch b; time -o f touch c", ['/w/a'], id="wrapper-options"),
+    pytest.param("sudo -u r nice -n 5 timeout 9 nohup env -i -u X A=1 touch a; sudo -D /x touch b; time -o f touch c; nohup A=1 touch d", ['/w/a'], id="wrapper-options"),
     pytest.param("x=$(touch a) y=$(touch b); echo $(touch inner) > out", ['/w/a', '/w/b', '/w/inner', '/w/out'], id="substitutions"),
     pytest.param("tee $(pwd)/f; x=/a; x=$(echo b); touch $x", [], id="substitution-values-unknown"),
     pytest.param("bash -c \"echo x > f.txt\"; D=d; bash -c 'touch $D'; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c)", ['/w/f.txt', '/w/s/a', '/w/s/c'], id="bash-c"),

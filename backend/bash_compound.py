@@ -32,7 +32,7 @@ _WRAPPERS = {
 }
 
 
-def _wrapped_start(segment: list[str], flags: str, valued: str) -> int | None:
+def _wrapped_start(segment: list[str], name: str, flags: str, valued: str) -> int | None:
     idx = 1
     while idx < len(segment) and len(word := segment[idx]) > 1 and word.startswith("-"):
         idx += 1
@@ -44,17 +44,16 @@ def _wrapped_start(segment: list[str], flags: str, valued: str) -> int | None:
                 break
             if char not in flags:
                 return None
-    if posixpath.basename(segment[0]) == "timeout":
-        idx += 1
-    while idx < len(segment) and _ASSIGN.match(segment[idx]):
+    idx += name == "timeout"
+    while name in ("sudo", "env", "time") and idx < len(segment) and _ASSIGN.match(segment[idx]):
         idx += 1
     return idx
 
 
 def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
     """Past each wrapper with known options; a `bash -c` body scans nested."""
-    while segment and (spec := _WRAPPERS.get(posixpath.basename(segment[0]))):
-        start = _wrapped_start(segment, *spec)
+    while segment and (spec := _WRAPPERS.get(name := posixpath.basename(segment[0]))):
+        start = _wrapped_start(segment, name, *spec)
         if start is None or start >= len(segment) or getattr(segment[start], "operator", False):
             break
         segment = segment[start:]
