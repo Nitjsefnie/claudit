@@ -59,6 +59,8 @@ def test_etag_and_key_isolate_entries(cache_root):
     assert blob_cache.lookup("claude/k", "e1", 3) == b"one"
     assert blob_cache.lookup("claude/k", "e2", 3) == b"two"
     assert blob_cache.lookup("claude/other", "e1", 5) == b"other"
+    blob_cache.store("claude/k", "e1", b"a-longer-body")
+    assert blob_cache.lookup("claude/k", "e1", None) == b"a-longer-body"
 
 
 def test_evict_takes_one_version_and_a_missing_entry_is_fine(cache_root, caplog):
@@ -85,12 +87,6 @@ def test_lookup_misses(cache_root, stored, size):
     if stored:
         blob_cache.store("claude/k", "e", stored)
     assert blob_cache.lookup("claude/k", "e", size) is None
-
-
-def test_store_replaces_an_entry(cache_root):
-    blob_cache.store("claude/k", "e", b"short")
-    blob_cache.store("claude/k", "e", b"a-longer-body")
-    assert blob_cache.lookup("claude/k", "e", None) == b"a-longer-body"
 
 
 @pytest.mark.parametrize("read_old", [False, True],
@@ -123,6 +119,14 @@ def test_note_fetched_prunes_once_the_step_is_crossed(cache_root, monkeypatch):
     assert len(list(cache_root.glob("*/*"))) == 7
 
 
+def test_note_fetched_skips_a_prune_while_another_runs(cache_root, monkeypatch):
+    monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE_MAX_BYTES", "0")
+    calls = []
+    monkeypatch.setattr(blob_cache, "prune", lambda: calls.append(1) or (len(calls) == 1 and blob_cache.note_fetched(1)))
+    blob_cache.note_fetched(1)
+    assert calls == [1]
+
+
 def entry_of(root: Path, key: str, etag: str) -> Path:
     digest = hashlib.sha256(f"{key}\0{etag}".encode()).hexdigest()
     return root / digest[:2] / digest
@@ -145,8 +149,7 @@ def test_prune_cap_from_env(cache_root, monkeypatch, cap, evicted):
     blob_cache.store("claude/a", "e", b"x" * 10)
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE_MAX_BYTES", cap)
     blob_cache.prune()
-    result = blob_cache.lookup("claude/a", "e", 10)
-    assert (result is None) is evicted
+    assert (blob_cache.lookup("claude/a", "e", 10) is None) is evicted
 
 
 def _is_control(ch: str) -> bool:
