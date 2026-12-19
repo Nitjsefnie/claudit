@@ -12,11 +12,11 @@ _PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
 
 
 class ScriptCwds:
-    """Shared by a call's nested scans, which note the cwd at each script."""
+    """Nested scans note the cwd at each script."""
 
     def __init__(self, command: BashCommand, tokens: list[ShellWord]) -> None:
         markers = [tok for i, tok in enumerate(tokens) if heredoc_marker(tokens, i)]
-        # A `<&` of the command's own, or a quoted `<<`, can shift the pairing.
+        # A literal `<&` or a quoted `<<` can shift the pairing.
         paired = len(markers) == len(command.parts[0]) and "<&" not in command.command
         self.heredoc_index = {id(tok): k for k, tok in enumerate(markers)} if paired else {}
         self.heredoc_cwds: dict[int, str | None] = {}
