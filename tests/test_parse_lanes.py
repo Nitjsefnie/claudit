@@ -66,10 +66,8 @@ def test_codex_models_keep_their_generation_labels(raw, label):
 
 
 def test_a_kimi_code_llm_error_line_with_a_string_message_does_not_crash():
-    """kimi-code's llm.error carries a string message. A fragment leading
-    with one falls through the rungs to the claude catch-all instead of
-    raising -- an unidentifiable fragment parses empty either way, which
-    is the pre-dispatch behaviour."""
+    """A fragment leading with an llm.error (a string message) falls
+    through to the claude catch-all instead of raising, and parses empty."""
     blob = (b'{"type":"llm.error","time":1784213155000,'
             b'"kind":"quota_exhausted","message":"out of quota"}\n')
     assert parse.sniff_format(blob) == "claude"
@@ -84,9 +82,8 @@ def _fresh_db_fixture(monkeypatch):
 @pytest.mark.parametrize("name,tool_use_id,prompt_count,models", [
     ("codex_min.jsonl", "call_synthetic01", 1, ["gpt-5.6-sol"]),
     ("kimi_code_min.jsonl", "tool_Synthetic01Example", 1, ["kimi-k2-7-code"]),
-    # Legacy ids are per-session sequences ("tc1" repeats across unrelated
-    # sessions in the kimi bucket), so the adapter namespaces them with the
-    # file key before ingest groups tool_uses by the id ACROSS files.
+    # Legacy ids repeat across sessions ("tc1"), so the adapter namespaces
+    # them with the file key before ingest groups tool_uses ACROSS files.
     ("kimi_legacy_min.jsonl", "sessions/p/s/wire.jsonl:tc1", 1, ["kimi-k3"]),
 ])
 def test_a_lane_transcript_persists_through_ingest(fresh_db, name, tool_use_id, prompt_count, models):
