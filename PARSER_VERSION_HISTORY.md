@@ -175,7 +175,9 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `continue`, within 16 iterations across enclosing unrolled loops, runs
   its body once per word with the loop variable bound
   (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the
-  cwd as bash does; any other loop leaves the variable unknown. A `cd` in
+  cwd as bash does unless the loop is piped or backgrounded; any other
+  loop leaves the variable unknown. A `do` among the words of a `for` list
+  is one of them, for the heredoc count too. A `cd` in
   a body that may not run leaves the cwd unknown after the compound, and
   one inside a substitution or `bash -c` does not leave it. A variable
   assigned a captured `$( … )`, read by `read` or named in a `for ((…))`
