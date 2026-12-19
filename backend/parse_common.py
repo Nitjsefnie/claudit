@@ -276,10 +276,9 @@ def _append_usage_record(st: _ParseState, line_num: int,
     Codex has such a tier; the Kimi formats never pass it.
     """
     fresh, create, read, output = toks
-    # claudit's compute_cost prices a cache write through its TTL split;
-    # every lane bills create at ONE rate, which claudit stores as both
-    # create_5m and create_1h (Kimi writes at 0, Codex at 1.25x input), so
-    # the whole write rides unsplit_create and the split columns stay 0.
+    # A lane has no TTL split: the whole write rides unsplit_create (the
+    # split columns stay 0), which compute_cost bills at the resolved
+    # row's create_1h.
     cost = pricing.compute_cost(
         model,
         fresh=fresh, output=output,
