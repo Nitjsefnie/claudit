@@ -14,10 +14,12 @@ from __future__ import annotations
 
 import posixpath
 import re
+from collections import ChainMap
+from collections.abc import MutableMapping
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
-from backend.bash_compound import NEEDS_WALK, substitutions, walk, wrapped_command
+from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, substitutions, walk, wrapped_command
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
@@ -58,7 +60,7 @@ MAX_SCAN_MATERIALIZED_EXPANSION_CHARS = 4 * MAX_COMMAND_CHARS
 _WRITE_CMDS = frozenset({"tee"})
 
 
-def _strip_env_prefix(segment: list[str], env: dict[str, str | None],
+def _strip_env_prefix(segment: list[str], env: MutableMapping[str, str | None],
                       state: _Scan) -> list[str] | None:
     """Drop leading `VAR=value` assignments before the command word,
     recording each so a later `$VAR` in the same command resolves.
@@ -99,7 +101,7 @@ def _strip_env_prefix(segment: list[str], env: dict[str, str | None],
     return rest
 
 
-def _expansion_size(token: str, env: dict[str, str | None],
+def _expansion_size(token: str, env: MutableMapping[str, str | None],
                     source: str) -> tuple[int | None, bool]:
     """Measure a valid expansion without materializing its substituted value."""
     expansion_length = 0
@@ -133,7 +135,7 @@ def _expansion_size(token: str, env: dict[str, str | None],
     return (expansion_length if valid else None), has_reference
 
 
-def _expand(token: str, env: dict[str, str | None],
+def _expand(token: str, env: MutableMapping[str, str | None],
             state: _Scan) -> str | None:
     """`token` with every `$VAR` replaced from `env`, or None when any
     `$` or unquoted leading `~` survives — `$1`, `$(cmd)`, a variable
@@ -204,8 +206,9 @@ class _Scan:
         self.walks_compounds = False
         self.arithmetic = False
         self.repeats = 1  # unrolled loop iterations enclosing this scan
-        self.env: dict[str, str | None] = {}
+        self.env: MutableMapping[str, str | None] = {}
         self.assigned: list[str] = []  # names given a value, in order
+        self.walk_budget = [0]  # tokens left to walk, shared with every nested scan
         self.expansion_chars = 0
         self.expansion_budget_exceeded = False
         self.kind: str | None = None
@@ -224,10 +227,11 @@ class _Scan:
 
     def nested(self) -> _Scan:
         child = _Scan(self.base, self.depth + 1, self.scripts)
-        child.env = dict(self.env)
+        child.env = ChainMap({}, self.env)  # a copy per substitution is quadratic
         child.walks_compounds = self.walks_compounds
         child.arithmetic = self.arithmetic
         child.repeats = self.repeats
+        child.walk_budget = self.walk_budget
         return child
 
     def run(self, tokens: list[ShellWord]) -> None:
@@ -481,8 +485,9 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
         tokens = shell_tokens(command.parts[1], recover_braces=True)
     if any(command.heredoc_python_stdin) or command.dash_c_sources:
         state.scripts = ScriptCwds(command, tokens)
-    state.walks_compounds = NEEDS_WALK.search(command.parts[1]) is not None
-    state.arithmetic = "$((" in command.parts[1]
+    if NEEDS_WALK.search(command.parts[1]):
+        state.walks_compounds, state.arithmetic = True, "$((" in command.parts[1]
+        state.walk_budget[0] = len(command.parts[1]) + WALK_FLOOR
     state.run(tokens)
     if state.scripts is not None:
         # Each script resolves at its own cwd.

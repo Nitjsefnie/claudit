@@ -597,8 +597,11 @@ print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
     assert elapsed < 5.0
 
 
-@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"'])
-def test_unclosed_arithmetic_expansions_stay_linear(command):
+@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"',
+                                     "echo " + "$( " * 199_000 + " echo $((f=2))" + " )" * 199_000,
+                                     " ".join(f"a{i}=1" for i in range(32_000)) + "; echo " + "$(:) " * 32_000,
+                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 40_000 + "done"])
+def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
     code = """
 import sys
 import time
