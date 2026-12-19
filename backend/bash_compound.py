@@ -16,15 +16,16 @@ if TYPE_CHECKING:
 
 # Text without any of these takes the plain segment loop.
 NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|for|select|case|sudo|env"
-                        r"|time|nohup|nice|timeout|(?:ba|z|da|k|a)?sh)(?![\w.-])")
+                        r"|time|nohup|nice|timeout|(?:ba|z|da|k|a)?sh)(?![\w.-])|\}\s*[|&]|\|&?\s*\{")
 
 _OPENERS = frozenset({"if", "while", "until"})
 _PASS = frozenset({"then", "do", "!", "{", "time"})
-_CLOSERS = frozenset({"fi", "done"})
+_CLOSERS = frozenset({"fi", "done", "}"})
 _LOOPS = frozenset({"for", "select"})
 _KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else"}
 _LEADS = _OPENERS | _PASS | {"elif", "else"}
 _LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
+_EXITS = frozenset({"break", "continue", "exit", "return"})
 MAX_LOOP_ITERATIONS = 16  # product over every enclosing unrolled loop
 WALK_FLOOR = 65_536  # tokens nested walks may add to the text's length
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -148,7 +149,7 @@ class _Walk:
         self.state = state
         self.segments = segments
         self.edges = edges
-        self.frames: list[tuple[str, str | None, bool, int]] = []
+        self.frames: list[tuple[str, str | None, bool, int, bool]] = []
 
     def run(self) -> None:
         i = 0
@@ -158,14 +159,14 @@ class _Walk:
     def segment(self, i: int) -> int:
         seg = self.segments[i]
         k = 0
-        while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word == "{"):
+        while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in ("{", "}")):
             if word in _CLOSERS and k == 0:
                 self.close(seg)
                 return i + 1
             if word in _LOOPS:
                 return self.loop(i, k)
-            if word in _OPENERS:
-                self.frames.append((word, self.state.base, False, len(self.state.assigned)))
+            if word in _OPENERS or word == "{":
+                self.frames.append((word, self.state.base, word == "{", len(self.state.assigned), id(seg[0]) in self.edges))
             elif word in ("elif", "else"):
                 self.branch()
             k += 1
@@ -189,15 +190,15 @@ class _Walk:
         del self.state.assigned[start:]
 
     def close(self, seg: list[ShellWord]) -> None:
-        """The closer's redirects open at the compound's opening cwd."""
+        """The closer's redirects open, and expand, as the compound opened."""
         if not self.frames:
             self.scan(seg)
             return
-        _, opened, certain, start = self.frames.pop()
-        certain &= id(seg[-1]) not in self.edges
-        if not certain:
+        _, opened, certain, start, subshell = self.frames.pop()
+        subshell |= id(seg[-1]) in self.edges
+        if subshell or not certain or not all(word.literal for word in seg[1:]):
             self.forget(start)
-        after = self.state.base if certain or self.state.base == opened else None
+        after = opened if subshell else self.state.base if certain or self.state.base == opened else None
         self.state.base = opened
         self.scan(seg)
         self.state.base = after
@@ -225,6 +226,7 @@ class _Walk:
     def loop(self, i: int, k: int) -> int:
         """A literal `for` unrolls with its name bound; any other loop leaves it unknown."""
         seg = self.segments[i]
+        self.state.unbind_arithmetic(seg)
         name = str(seg[k + 1]) if k + 1 < len(seg) and seg[k + 1].isidentifier() else ""
         words = for_words(seg, k)[0] if seg[k] == "for" and name else None
         if words and any(w.tilde or getattr(w, "brace_raw", None) is not None for w in words):
@@ -235,11 +237,11 @@ class _Walk:
         start = len(self.state.assigned)
         body = self.segments[i + 1:end] if end is not None else []
         cost = len(words or ()) * sum(map(len, body))
-        if end is None or outer * max(len(words or ()), 2) > MAX_LOOP_ITERATIONS or any(
-                "break" in s or "continue" in s for s in body) or cost > self.state.walk_budget[0]:
+        if end is None or outer * max(len(words or ()), 2) > MAX_LOOP_ITERATIONS or not all(
+                _EXITS.isdisjoint(s) for s in body) or cost > self.state.walk_budget[0]:
             # `for ((…))` assigns the names its header mentions.
             self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
-            self.frames.append((seg[k], opened, False, start))
+            self.frames.append((seg[k], opened, False, start, id(seg[0]) in self.edges))
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
         self.state.walk_budget[0] -= cost
@@ -248,7 +250,7 @@ class _Walk:
             self.state.assigned.append(name)
             _Walk(self.state, body, self.edges).run()
         self.state.repeats = outer
-        self.frames.append((seg[k], opened, id(seg[0]) not in self.edges, start))
+        self.frames.append((seg[k], opened, True, start, id(seg[0]) in self.edges))
         return end
 
 
@@ -282,5 +284,5 @@ def walk(state: _Scan, tokens: list[ShellWord]) -> None:
     state.walk_budget[0] -= len(tokens)
     if "case" in tokens:
         tokens = _before_case(state, tokens)
-    edges = _subshell_edges(tokens) if "for" in tokens else set()
+    edges = _subshell_edges(tokens) if "for" in tokens or "}" in tokens else set()
     _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), edges).run()
