@@ -119,7 +119,7 @@ transition as complete.
 | `CLAUDIT_COLLECT_DISPATCH_ANALYTICS` | `tool_uses.agent_model_id`, `tool_uses.dispatch_prompt_chars`, `tool_uses.dispatch_brief_ref` | `dispatch_rollup`, `dispatch_brief_rollup` |
 | `CLAUDIT_COLLECT_GENERATION_SPEED` | `records.generation_s`, `records.output_tokens_per_s` (all formats; backend parser only, stored only) | None |
 | `CLAUDIT_COLLECT_NOOP_COMMANDS` | `tool_uses.is_noop` (Claude format; backend parser only, stored only) | None |
-| `CLAUDIT_COLLECT_API_ERRORS` | None; every row of `api_errors` is deleted (Claude format; backend parser only) | `api_error_rollup` |
+| `CLAUDIT_COLLECT_API_ERRORS` | None; every row of `api_errors` is deleted (Claude and kimi-code formats; backend parser only) | `api_error_rollup` |
 
 A column ending in `_id` points into the `dim_*` table of its name
 (`records.effort_id` into `dim_effort`). OFF clears the column; the label

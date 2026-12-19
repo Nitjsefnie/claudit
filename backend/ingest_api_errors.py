@@ -13,7 +13,7 @@ _COPY = db.sql_text("COPY api_errors (file_id, api_error_kind_id, uuid, "
 
 
 def replace_rows(cur: psycopg.Cursor, file_id: int, rows: list[dict] | None) -> None:
-    """None (collection off, lanes) leaves no rows."""
+    """None (collection off, Codex, legacy Kimi) leaves no rows."""
     cur.execute("DELETE FROM api_errors WHERE file_id = %s", (file_id,))
     if not rows:
         return

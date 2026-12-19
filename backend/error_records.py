@@ -1,4 +1,4 @@
-"""API error records of a Claude Code transcript, each with a kind (SV-API-ERRORS)."""
+"""API error records of a Claude Code or kimi-code transcript, each with a kind (SV-API-ERRORS)."""
 from __future__ import annotations
 
 import json
@@ -75,6 +75,10 @@ KINDS = (
     KindRow("connection_error", ASSISTANT, {"error": "server_error", "apiErrorStatus": None, "apiError": None}, ("reach the api server",)),
 )
 _BY_SHAPE = {shape: tuple(r for r in KINDS if r.shape == shape) for shape in (ASSISTANT, SYSTEM)}
+# kimi-code's own `kind` of an llm.error; any other is unknown.
+KIMI_CODE_KINDS = {"quota_exhausted": "rate_limit", "rate_limit": "rate_limit_transient", "overloaded": "overloaded",
+                   "5xx_server": "server_error", "auth": "auth", "context_overflow": "prompt_too_long",
+                   "empty_response": "malformed_response"}
 
 
 def is_account_cap(text: str) -> bool:
@@ -119,20 +123,30 @@ def _fields_match(row: KindRow, src: dict) -> bool:
     return True
 
 
-def _ts(obj: dict) -> datetime | None:
-    value = obj.get("timestamp")
-    ts = _to_dt(value) if isinstance(value, str) else None
+def _row(line_num: int, uuid: object, ts: datetime | None, is_system: bool, kind: str = UNKNOWN) -> dict:
     # A shift of hours overflows years 1 and 9999; Postgres refuses +16:00.
-    return ts.astimezone(timezone.utc) if ts is not None and MINYEAR < ts.year < MAXYEAR else None
+    ts = ts.astimezone(timezone.utc) if ts is not None and MINYEAR < ts.year < MAXYEAR else None
+    return {"line_num": line_num, "uuid": uuid if isinstance(uuid, str) and uuid else None, "ts": ts,
+            "is_system": is_system, "kind": kind, "error": None, "api_error": None,
+            "api_error_status": None, "api_error_type": None, "error_text": None}
+
+
+def kimi_code_error_row(obj: dict, line_num: int, ts: datetime | None) -> dict:
+    """A kimi-code llm.error's row; only an `unknown` kind keeps its fields."""
+    kind = obj.get("kind")
+    row = _row(line_num, None, ts, False, KIMI_CODE_KINDS.get(kind, UNKNOWN) if isinstance(kind, str) else UNKNOWN)
+    if row["kind"] == UNKNOWN:
+        text = obj.get("message")
+        row["error"], row["api_error_status"] = _stored(kind), _stored(obj.get("statusCode"))
+        row["api_error_type"], row["error_text"] = _stored(obj.get("errorName")), _stored(None if text == "" else text)
+    return row
 
 
 def error_row(obj: dict, line_num: int) -> dict:
     """One error record's row; only an `unknown` kind keeps its fields."""
-    uuid = obj.get("uuid")
     shape = ASSISTANT if obj.get("type") == ASSISTANT else SYSTEM
-    row = {"line_num": line_num, "uuid": uuid if isinstance(uuid, str) and uuid else None, "ts": _ts(obj),
-           "is_system": shape == SYSTEM, "kind": UNKNOWN, "error": None, "api_error": None,
-           "api_error_status": None, "api_error_type": None, "error_text": None}
+    value = obj.get("timestamp")
+    row = _row(line_num, obj.get("uuid"), _to_dt(value) if isinstance(value, str) else None, shape == SYSTEM)
     if shape == ASSISTANT:
         src, text = obj, assistant_text(obj)
     else:
