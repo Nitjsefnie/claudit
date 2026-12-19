@@ -22,6 +22,7 @@ class ScriptCwds:
         self.heredoc_cwds: dict[int, str | None] = {}
         self.dash_c: list[tuple[str, str | None]] = []
         self.moved = False
+        self.cut = False
 
     def note(self, segment: list[str], cwd: str | None) -> None:
         if not _PYTHON.fullmatch(posixpath.basename(segment[0])):
@@ -36,8 +37,9 @@ class ScriptCwds:
     def writes(self, command: BashCommand, start: str | None) -> list[tuple[str, str | None]]:
         # shortcut: an untied script's position is unknown, so any cd drops its relative paths.
         fallback = None if self.moved else start
-        scripts = [(body, self.heredoc_cwds.get(k, fallback)) for k, body in command.python_heredocs]
+        scripts = [(body, self.heredoc_cwds.get(k, fallback)) for k, body in command.python_heredocs
+                   if k in self.heredoc_cwds or not self.cut]
         scripts.extend(self.dash_c)
         tied = {text for text, _ in self.dash_c}
-        scripts.extend((src, fallback) for src in command.dash_c_sources if src not in tied)
+        scripts.extend((src, fallback) for src in command.dash_c_sources if src not in tied and not self.cut)
         return [(path, cwd) for src, cwd in scripts for path in _python_scan(src)[2]]
