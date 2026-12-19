@@ -190,21 +190,24 @@ leaves the cwd unknown after it, and a variable assigned in such a body
 is unknown after it; only a literal `for` loop that unrolls (see
 SV-BASH-CHURN) moves the cwd and keeps its names as bash does. A command
 holding a compound keyword, `!`, a wrapper, `$(`, `bash -c`, `| {`, or
-`}`, past redirects, before `|`, `&`, `&&` or `||` is walked: there each
-`|`, `|&` or background `&` leaves the cwd and every name assigned so
-far unknown from there on, as pipelines and background jobs run in
-subshells, and a compound's closing redirects open at its opening cwd
-and expand before its body runs, so a closer that expands a word leaves
-the names its body assigned unknown, to it and after it. Any other
-command is scanned in order, so `cd s & touch m` books `s/m` and
-`{ cd s; } > o` books `s/o`. `$VAR` expands only when the same command
-assigns it (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))`
-or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))`
-or `unset` sets or unsets is unknown, and any surviving `$` means a
-runtime path, which yields nothing. An unquoted `~`-led word is HOME,
-unknown like `$HOME`, and so is the directory after a bare `cd`, `cd ~`
-or `cd -`: relative targets after it yield nothing, absolute ones still
-book. Writes after a Bash `case` word are not booked: its arms are not
+`}`, past redirects, before `|`, `&`, `&&` or `||` is walked. From its
+first `|`, `|&` or background `&` to its end, the cwd and every name are
+unknown, a later `cd` or assignment included, as pipelines and
+background jobs run in subshells: only a literal absolute path, a
+closing redirect and the commands of a `( … )`, `$( … )` or `bash -c`,
+which track their own `cd` and names, still book. A compound's closing
+redirects open at its opening cwd and expand before its body runs, so a
+closer that expands a word leaves the names its body assigned unknown,
+to it and after it. Any other command is scanned in order, so
+`cd s & touch m` books `s/m` and `{ cd s; } > o` books `s/o`. `$VAR`
+expands only when the same command assigns it
+(`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
+`read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
+sets or unsets is unknown, and any surviving `$` means a runtime path,
+which yields nothing. An unquoted `~`-led word is HOME, unknown like
+`$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
+relative targets after it yield nothing, absolute ones still book.
+Writes after a Bash `case` word are not booked: its arms are not
 modelled, so from the first unquoted `case` in command position on, the
 scan of a command or `bash -c` string books no write or read, a
 `python3` script after it included, and keeps what came before. Nested

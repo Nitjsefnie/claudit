@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import posixpath
 import re
-from typing import TYPE_CHECKING, cast
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, cast
 
 from backend.bash_argv import _INLINE_FLAGS, _SHELL_PROGS
 from backend.bash_literals import ShellWord, shell_tokens
@@ -133,6 +134,23 @@ def _cut_starts(tokens: list[ShellWord]) -> set[int]:
     return starts
 
 
+class _Unknown(dict[str, str | None]):
+    """A cut scan's names: each one set holds an unknown value."""
+
+    def __init__(self, before: Mapping[str, str | None]) -> None:
+        super().__init__()
+        self.before = before
+
+    def __contains__(self, key: object) -> bool:
+        return dict.__contains__(self, key) or key in self.before
+
+    def __setitem__(self, key: str, value: str | None) -> None:
+        super().__setitem__(key, None)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        super().update(dict.fromkeys(dict(*args, **kwargs)))
+
+
 class _Walk:
     """Frames hold each open compound's opening cwd."""
 
@@ -149,9 +167,8 @@ class _Walk:
 
     def segment(self, i: int) -> int:
         seg = self.segments[i]
-        if id(seg[0]) in self.cuts:
-            self.state.base = None
-            self.state.env.update(dict.fromkeys(self.state.env))
+        if isinstance(self.state.env, _Unknown) or id(seg[0]) in self.cuts:
+            self.cut()
         k = 0
         while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in ("{", "}")):
             if word in _CLOSERS and k == 0:
@@ -169,6 +186,11 @@ class _Walk:
         if k < len(seg):
             self.scan(seg[k:])
         return i + 1
+
+    def cut(self) -> None:
+        self.state.base = None
+        if not isinstance(self.state.env, _Unknown):
+            self.state.env = _Unknown(self.state.env)
 
     def scan(self, seg: list[ShellWord]) -> None:
         self.state.segment(cast("list[str]", seg))
@@ -238,7 +260,9 @@ class _Walk:
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
         self.state.walk_budget[0] -= cost
-        for word in words or ():
+        for n, word in enumerate(words or ()):
+            if n and id(self.segments[end][0]) in self.cuts:  # a pass after `… & done`
+                self.cut()
             self.state.env[name] = str(word)
             self.state.assigned.append(name)
             _Walk(self.state, body, self.cuts).run()
