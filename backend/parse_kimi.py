@@ -149,7 +149,7 @@ def _legacy_status_update(st: _ParseState, line_num: int,
 def _legacy_dispatch(st: _ParseState, msg_type: str, line_num: int,
                      ts: datetime | None, payload: dict) -> None:
     clock = st.lane_generation
-    if msg_type == "TurnBegin":
+    if msg_type in ("TurnBegin", "SteerInput"):
         if clock is not None:
             clock.anchor_line(ts)
         _turn_boundary(st, line_num, ts)

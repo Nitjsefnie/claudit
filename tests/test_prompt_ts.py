@@ -28,6 +28,8 @@ _KC = "2026-07-25T17:20:0{}+00:00".format
     ("kimi_code_user_steer_turn.jsonl", [_KC(1), _KC(4)], [1000, 1050]),
     ("kimi_code_background_steer.jsonl", [_KC(1)], [1110]),
     ("kimi_code_subagent_prompts.jsonl", [_KC(1)], [1050, 1120]),
+    ("kimi_code_steer_error.jsonl", ["2026-07-02T13:46:41+00:00", "2026-07-02T13:46:42.500000+00:00"], [100]),
+    ("kimi_legacy_steer.jsonl", ["2026-06-21T00:00:00+00:00", "2026-06-21T00:00:07+00:00"], [1000, 1050]),
 ])
 def test_lane_prompts_count_once_at_their_own_time(name, prompt_ts, ctx):
     """A lane prompt is one prompt_ts entry (files.prompt_count) at its record's
