@@ -68,13 +68,13 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
     while at < len(segment) and (spec := _WRAPPERS.get(name := posixpath.basename(segment[at]))):
         start = _wrapped_start(segment, at, name, *spec)
         if start is None:
-            untie(state)  # an unknown option such as `env -C` may move the wrapped command
+            untie(state)  # `env -C` moves it
         if start is None or start >= len(segment) or getattr(segment[start], "operator", False):
             break
         at = start
     segment = segment[at:]
     if at and posixpath.basename(segment[0]) == "cd":
-        return [_ORDINARY, *segment[1:]]  # a child's cd leaves this shell's cwd; its redirects still open
+        return [_ORDINARY, *segment[1:]]  # a child's cd; its redirects still open
     if (len(segment) > 2 and posixpath.basename(segment[0]) in _SHELL_PROGS
             and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)):
         if state.depth >= MAX_NESTED_GROUP_DEPTH:
@@ -191,7 +191,7 @@ class _Walk:
 
     def close(self, seg: list[ShellWord]) -> None:
         """The closer's redirects open, and expand, as the compound opened."""
-        if not self.frames:
+        if not self.frames or (seg[0] == "}") != (self.frames[-1][0] == "{"):  # a function's `}`
             self.scan(seg)
             return
         _, opened, certain, start, subshell = self.frames.pop()
@@ -226,7 +226,7 @@ class _Walk:
     def loop(self, i: int, k: int) -> int:
         """A literal `for` unrolls with its name bound; any other loop leaves it unknown."""
         seg = self.segments[i]
-        self.state.unbind_arithmetic(seg)
+        self.state.unbind_arithmetic(cast("list[str]", seg))
         name = str(seg[k + 1]) if k + 1 < len(seg) and seg[k + 1].isidentifier() else ""
         words = for_words(seg, k)[0] if seg[k] == "for" and name else None
         if words and any(w.tilde or getattr(w, "brace_raw", None) is not None for w in words):
