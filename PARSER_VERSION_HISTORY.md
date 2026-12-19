@@ -168,7 +168,7 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   of its own command, not the cwd the whole call ends in; one the scan
   cannot tie to its command resolves against the starting cwd only when
   the call has no `cd`. Targets now include the commands inside
-  `if`/`while`/`until`/`for`/`case` bodies, behind `!` and the
+  `if`/`while`/`until`/`for` bodies, behind `!` and the
   `sudo`/`env`/`time`/`nohup`/`nice`/`timeout` wrappers and in a literal
   `bash -c` string, and the writes inside every `$( … )` of a command,
   whose own redirects still book. A literal `for` list without `break` or
@@ -177,9 +177,14 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the
   cwd as bash does unless the loop is piped or backgrounded; any other
   loop leaves the variable unknown. A `do` among the words of a `for` list
-  is one of them, for the heredoc count too. A `cd` in
-  a body that may not run leaves the cwd unknown after the compound, and
-  one inside a substitution or `bash -c` does not leave it. A variable
-  assigned a captured `$( … )`, named in a `for ((…))` header, or set or
-  unset by `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`,
-  `(( … ))` or `unset` is unknown instead of keeping its earlier value.
+  is one of them, for the heredoc count too. A `cd` in a body that may not
+  run leaves the cwd unknown after the compound, and one inside a
+  substitution or `bash -c` does not leave it. A variable assigned a
+  captured `$( … )`, named in a `for ((…))` header, or set or unset by
+  `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`, `(( … ))`
+  or `unset` is unknown instead of keeping its earlier value. Writes after
+  a Bash `case` word are not booked: `case` arms are not modelled, so from
+  the first unquoted `case` in command position on, a command (or a
+  `bash -c` string) books no further write or read, a `python3` script
+  after it included, while everything before it books as before;
+  `echo case` is an ordinary word.

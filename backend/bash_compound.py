@@ -20,9 +20,11 @@ NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|f
 
 _OPENERS = frozenset({"if", "while", "until"})
 _PASS = frozenset({"then", "do", "!", "{", "time"})
-_CLOSERS = frozenset({"fi", "done", "esac"})
+_CLOSERS = frozenset({"fi", "done"})
 _LOOPS = frozenset({"for", "select"})
-_KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else", "case"}
+_KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else"}
+_LEADS = _OPENERS | _PASS | {"elif", "else"}
+_LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
 MAX_LOOP_ITERATIONS = 16  # product over every enclosing unrolled loop
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _ORDINARY = ShellWord("")
@@ -103,20 +105,6 @@ def substitutions(segment: list[str]) -> tuple[list[str], list[list[ShellWord]]]
     return outer, inners
 
 
-def _arm_starts(tokens: list[ShellWord]) -> set[int]:
-    """ids of the first token after each `;;`, `;&` or `;;&`."""
-    starts: set[int] = set()
-    pending = False
-    for prev, tok in zip([None, *tokens], tokens):
-        if tok.operator and tok in (";", "&"):
-            pending |= (prev is not None and prev.operator and prev == ";" and not prev.newline
-                        and not tok.newline)
-        elif pending:
-            starts.add(id(tok))
-            pending = False
-    return starts
-
-
 def _subshell_edges(tokens: list[ShellWord]) -> set[int]:
     """ids of the tokens a `|` or a background `&` puts in a subshell."""
     edges: set[int] = set()
@@ -144,23 +132,13 @@ def _subshell_edges(tokens: list[ShellWord]) -> set[int]:
     return edges
 
 
-def _cut_group(seg: list[ShellWord]) -> bool:
-    """A `PATTERN)` ended the segment's group before its case closed."""
-    return "case" in seg and "esac" not in seg and "(" in seg and any(
-        word == "case" and not word.quoted and prev.operator for prev, word in zip(seg, seg[1:]))
-
-
 class _Walk:
     """Frames hold each open compound's opening cwd."""
 
-    def __init__(self, state: _Scan, segments: list[list[ShellWord]], arms: set[int], edges: set[int]) -> None:
+    def __init__(self, state: _Scan, segments: list[list[ShellWord]], edges: set[int]) -> None:
         self.state = state
         self.segments = segments
-        self.arms = arms
         self.edges = edges
-        self.pattern = 0  # an arm pattern is due (1) or goes on after a `|` (2)
-        self.header = False  # a `case WORD` whose `in` is on the next line
-        self.group: tuple[str | None] | None = None  # the cwd before a cut group
         self.frames: list[tuple[str, str | None, bool]] = []
 
     def run(self) -> None:
@@ -171,70 +149,25 @@ class _Walk:
     def segment(self, i: int) -> int:
         seg = self.segments[i]
         k = 0
-        if self.frames and self.frames[-1][0] == "case":
-            if self.header and _reserved(seg, 0) == "in":
-                k = self.arm(seg, 1)
-            elif self.pattern == 2 or _reserved(seg, 0) != "esac" and (self.pattern or id(seg[0]) in self.arms):
-                k = self.arm(seg, 0)
-        self.header = False
         while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word == "{"):
-            if word in _CLOSERS and (k == 0 or word == "esac"):
-                self.close(seg[k:])
+            if word in _CLOSERS and k == 0:
+                self.close(seg)
                 return i + 1
             if word in _LOOPS:
                 return self.loop(i, k)
-            if word in _OPENERS or word == "case":
+            if word in _OPENERS:
                 self.frames.append((word, self.state.base, False))
             elif word in ("elif", "else"):
                 self.branch()
-            if word == "case":
-                k = self.case(seg, k + 2)
-            else:
+            k += 1
+            while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
                 k += 1
-                while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
-                    k += 1
         if k < len(seg):
-            self.command(seg, k)
+            self.scan(seg[k:])
         return i + 1
-
-    def command(self, seg: list[ShellWord], k: int) -> None:
-        before = self.state.base
-        self.scan(seg[k:])
-        if self.group is None and _cut_group(seg):
-            # Only a bare subshell or capture leaves the cwd where it was.
-            bare = seg[0] == "(" or seg[1:2] == ["("] and bool(_ASSIGN.fullmatch(seg[0][:-1])) and seg[0][-1] == "$"
-            self.group, self.state.base = (before if bare else None,), None
 
     def scan(self, seg: list[ShellWord]) -> None:
         self.state.segment(cast("list[str]", seg))
-
-    def case(self, seg: list[ShellWord], k: int) -> int:
-        """Index past the first arm's pattern; the case word can hold a `$(`."""
-        depth = 0
-        while k < len(seg) and (depth or _reserved(seg, k) != "in"):
-            depth += seg[k].operator and (seg[k] == "(") - (seg[k] == ")")
-            k += 1
-        self.header = k == len(seg)
-        return self.arm(seg, k + 1) if k < len(seg) else len(seg)
-
-    def arm(self, seg: list[ShellWord], k: int) -> int:
-        """Index past the arm's `PATTERN)`; an `esac` there ends the case."""
-        self.branch()
-        piped, self.pattern = self.pattern == 2, 0
-        if not piped and _reserved(seg, k) == "esac":
-            return k
-        depth = 0
-        for idx in range(k, len(seg)):
-            tok = seg[idx]
-            if tok.operator and not (idx == k and tok == "("):
-                if tok == "(":
-                    depth += 1
-                elif depth:
-                    depth -= tok == ")"
-                elif tok != "|":
-                    return idx + 1 if tok == ")" else k
-        self.pattern = 1 + (k < len(seg))
-        return len(seg)
 
     def branch(self) -> None:
         if self.frames and self.state.base != self.frames[-1][1]:
@@ -244,11 +177,8 @@ class _Walk:
         """The closer's redirects open at the compound's opening cwd."""
         if not self.frames:
             self.scan(seg)
-            self.state.base = self.group[0] if self.group and seg[1:] == [")"] else None
-            self.group = None
             return
         _, opened, certain = self.frames.pop()
-        self.pattern = 0
         certain &= id(seg[-1]) not in self.edges
         after = self.state.base if certain or self.state.base == opened else None
         self.state.base = opened
@@ -261,8 +191,6 @@ class _Walk:
         for j in range(i + 1, len(self.segments)):
             for k in range(len(self.segments[j])):
                 word = _reserved(self.segments[j], k)
-                if word == "case":
-                    return None
                 if word not in _KEYWORDS:
                     break
                 if word == "done" and k == 0:
@@ -296,13 +224,31 @@ class _Walk:
         self.state.repeats = outer * max(len(words or ()), 2)
         for word in words or ():
             self.state.env[name] = str(word)
-            _Walk(self.state, self.segments[i + 1:end], self.arms, self.edges).run()
+            _Walk(self.state, self.segments[i + 1:end], self.edges).run()
         self.state.repeats = outer
         self.frames.append((seg[k], opened, id(seg[0]) not in self.edges))
         return end
 
 
+def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
+    """Tokens before the first `case` in command position, open groups closed."""
+    lead = True
+    for idx, tok in enumerate(tokens):
+        if tok.operator:
+            lead = tok in _LISTED
+        elif lead and tok == "case" and not tok.quoted:
+            if state.scripts is not None:
+                state.scripts.cut = True
+            depth = sum((t == "(") - (t == ")") for t in tokens[:idx] if t.operator)
+            return tokens[:idx] + [ShellWord(")", operator=True)] * max(depth, 0)
+        else:
+            timed = tok in ("-p", "--") and idx > 0 and tokens[idx - 1] in ("time", "-p", "--")
+            lead = lead and not tok.quoted and (tok in _LEADS or timed)
+    return tokens
+
+
 def walk(state: _Scan, tokens: list[ShellWord]) -> None:
-    arms = _arm_starts(tokens) if "case" in tokens else set()
+    if "case" in tokens:
+        tokens = _before_case(state, tokens)
     edges = _subshell_edges(tokens) if "for" in tokens else set()
-    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), arms, edges).run()
+    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), edges).run()
