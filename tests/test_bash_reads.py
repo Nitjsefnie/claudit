@@ -461,7 +461,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
     pytest.param("f=x; time -p -- for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
     pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),
-    pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g; i=x; read -ai; touch $i; j=x; builtin read j <<< z; touch $j; k=x; command unset k; touch $k", [], id="read-names-unknown"),
+    pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g; i=x; read -ai; touch $i; j=x; builtin read j <<< z; touch $j; k=x; command unset k; touch $k; l=x; command -p read l; touch $l; m=x; command -- read m <<< z; touch $m; foo=x; read -rafoo; touch $foo", [], id="read-names-unknown"),
     pytest.param("case $x in a) echo; (touch a);; esac", ['/w/a'], id="subshell-in-case-arm"),
     pytest.param("case $x in\n(a)\n  cd s\n  ;;\n(b)\n  touch f\n  ;;\nesac; cd /w; case $x in (a) cd s;; (b)\n touch f;; esac; cd /w; case $x in (a) (touch a);; esac; case $x in b)\n touch b\n\n touch c;; esac", ['/w/a', '/w/b', '/w/c'], id="case-arms-by-position"),
     pytest.param("case $x in esac; cd s; echo x > f; cd /w; case $x in a) case $y in\nesac\ncd t; echo x > g;; esac; cd /w; case $x\nin a) cd s;; esac; touch h; cd /w; case $x\nin a) touch a;; esac; case $x in a) case $y in esac; cd u; echo x > h;; esac", ['/w/s/f', '/w/t/g', '/w/a', '/w/u/h'], id="empty-case-and-in-on-next-line"),

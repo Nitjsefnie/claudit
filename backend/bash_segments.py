@@ -17,7 +17,6 @@ _EXPRESSION_NAME = re.compile(r"(?<!\w)[A-Za-z_]\w*")
 _IMPLICIT_NAMES = {"read": ("REPLY",), "mapfile": ("MAPFILE",),
                    "readarray": ("MAPFILE",), "getopts": ("OPTARG", "OPTIND"),
                    "unset": ()}
-_ARITHMETIC_EXPANSION = re.compile(r"\$\(\((.*?)\)\)", re.S)
 _ARITHMETIC_ASSIGNMENT = re.compile(r"(?<![=!])=(?!=)|\+\+|--")
 REASSIGNING = frozenset({*_IMPLICIT_NAMES, "let", "printf", "builtin", "command"})
 
@@ -265,33 +264,37 @@ def expression_names(words: list[str]) -> list[str]:
 
 def arithmetic_assigned_names(words: list[str]) -> list[str]:
     texts: list[str] = []
-    for idx, word in enumerate(words):
+    idx = 0
+    while idx < len(words):
+        word = words[idx]
+        idx += 1
         if getattr(word, "operator", False):
             continue
-        texts.extend(_ARITHMETIC_EXPANSION.findall(word))
-        nxt = words[idx + 1] if idx + 1 < len(words) else ""
-        if word.endswith("$") and getattr(nxt, "double_paren", False) and nxt == "(":
-            close = _matching_paren(words, idx + 1)
-            if close is not None:
-                texts.append(" ".join(words[idx + 3:close - 1]))
+        if "$((" in word:
+            texts.append(word.partition("$((")[2])
+        elif (word.endswith("$") and idx < len(words) and words[idx] == "("
+              and getattr(words[idx], "double_paren", False)):
+            close = _matching_paren(words, idx)
+            end = len(words) if close is None else close - 1
+            texts.append(" ".join(words[idx + 2:end]))
+            idx = end + 1
     return [name for text in texts if _ARITHMETIC_ASSIGNMENT.search(text)
             for name in _EXPRESSION_NAME.findall(text)]
 
 
 def _operand_name(word: str) -> str | None:
-    if word.startswith("-a") and len(word) > 2:
-        word = word[2:]
-    elif word.startswith("-"):
-        return None
+    if word.startswith("-"):
+        word = word[1:].partition("a")[2] if word[1:2] != "-" else ""
     found = _NAME.match(word)
     return found[0] if found else None
 
 
 def reassigned_names(name: str, words: list[str]) -> list[str]:
     if name in ("builtin", "command"):
-        return (reassigned_names(posixpath.basename(words[0]), words[1:])
-                if words and words[0] and not words[0].startswith("-")
-                and posixpath.basename(words[0]) in REASSIGNING else [])
+        while name == "command" and words[:1] in (["-p"], ["--"]):
+            words = words[1:]
+        inner = posixpath.basename(words[0]) if words and words[0][:1] != "-" else ""
+        return reassigned_names(inner, words[1:]) if inner in REASSIGNING else []
     if name == "let":
         return expression_names(words)
     if name == "printf":
