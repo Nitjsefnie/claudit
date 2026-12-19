@@ -407,6 +407,10 @@ def test_loop_exits_do_not_carry_unreachable_assignments(body, expected):
     pytest.param("grep 'word\\b' 'src\\f.py'", 'C:\\work', ('slice', ['C:\\work\\src\\f.py'], []), id="pattern-and-operand-backslashes"),
     pytest.param("grep 'C:\\Users\\Sample' docs.txt", '/work', ('slice', ['/work/docs.txt'], []), id="windows-pattern-posix-cwd"),
     pytest.param("grep 'C:\\Users\\Sample' docs.txt", 'C:/work', ('slice', ['C:\\work\\docs.txt'], []), id="windows-pattern-windows-cwd"),
+    *[pytest.param(command, r'C:\work', (None, [], []), id=f"windows-no-expansion-{n}") for n, command in enumerate(
+        [r"cat C:/work/*.py", r'cat "C:/work/$MISSING/f.py"', r'sed -i "s/a/b/" "$MISSING/f.py"', r'cp f.py "$MISSING/out.py"'])],
+    pytest.param('cd "C:/Users/Sample/project" && sed -i "s/a/b/" pkg/f.py', r'C:\Users\Sample\project',
+                 (None, [], [r'C:\Users\Sample\project\pkg\f.py']), id="windows-cd-keeps-recorded-cwd"),
 ])
 def test_target_resolution_uses_recorded_path_flavor(command, cwd, expected):
     assert scan(command, cwd) == expected
@@ -427,21 +431,6 @@ def test_target_resolution_uses_recorded_path_flavor(command, cwd, expected):
 ])
 def test_copy_destinations_use_path_flavor(program, operands, cwd, expected):
     assert scan(program + " " + operands, cwd)[2] == [expected]
-
-
-@pytest.mark.parametrize("command", [
-    r"cat C:/work/*.py",
-    r'cat "C:/work/$MISSING/f.py"',
-    r'sed -i "s/a/b/" "$MISSING/f.py"',
-    r'cp f.py "$MISSING/out.py"',
-])
-def test_windows_targets_do_not_resolve_expansions_or_globs(command):
-    assert scan(command, r"C:\work") == (None, [], [])
-
-
-def test_windows_cd_does_not_duplicate_the_recorded_cwd():
-    command = 'cd "C:/Users/Sample/project" && sed -i "s/a/b/" pkg/f.py'
-    assert scan(command, r"C:\Users\Sample\project")[2] == [r"C:\Users\Sample\project\pkg\f.py"]
 
 
 @pytest.mark.parametrize("command,cwd,expected", [
@@ -484,6 +473,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g", [], id="read-names-unknown"),
     pytest.param("case $x in a) echo; (touch a);; esac", ['/w/a'], id="subshell-in-case-arm"),
     pytest.param("case $x in\n(a)\n  cd s\n  ;;\n(b)\n  touch f\n  ;;\nesac; cd /w; case $x in (a) cd s;; (b)\n touch f;; esac; cd /w; case $x in (a) (touch a);; esac; case $x in b)\n touch b\n\n touch c;; esac", ['/w/a', '/w/b', '/w/c'], id="case-arms-by-position"),
+    pytest.param("case $x in esac; cd s; echo x > f; cd /w; case $x in a) case $y in\nesac\ncd t; echo x > g;; esac; cd /w; case $x\nin a) cd s;; esac; touch h; cd /w; case $x\nin a) touch a;; esac", ['/w/s/f', '/w/t/g', '/w/a'], id="empty-case-and-in-on-next-line"),
     pytest.param("f=x; read -r f <<< y; touch $f; g=x; read -r g 0<<< y; touch $g; h=x; read h < <(echo y); touch $h", [], id="read-names-past-redirects"),
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):

@@ -118,6 +118,7 @@ class _Walk:
         self.segments = segments
         self.arms = arms
         self.pattern = False  # an arm pattern split by `|` goes on
+        self.header = False  # a `case WORD` whose `in` is on the next line
         self.frames: list[tuple[str, str | None, bool]] = []
 
     def run(self) -> None:
@@ -127,12 +128,17 @@ class _Walk:
 
     def segment(self, i: int) -> int:
         seg = self.segments[i]
-        k = (self.arm(seg, 0) if self.frames and self.frames[-1][0] == "case" and seg[0] != "esac"
-             and (self.pattern or id(seg[0]) in self.arms) else 0)
+        k = 0
+        if self.frames and self.frames[-1][0] == "case" and seg[0] != "esac":
+            if self.header and seg[0] == "in":
+                k = self.arm(seg, 1)
+            elif self.pattern or id(seg[0]) in self.arms:
+                k = self.arm(seg, 0)
+        self.header = False
         while k < len(seg) and seg[k] in _KEYWORDS and seg[k].operator == (seg[k] == "{"):
             word = seg[k]
-            if word in _CLOSERS and k == 0:
-                self.close(seg)
+            if word in _CLOSERS and (k == 0 or word == "esac"):
+                self.close(seg[k:])
                 return i + 1
             if word in _LOOPS:
                 return self.loop(i, k)
@@ -141,6 +147,7 @@ class _Walk:
             elif word in ("elif", "else"):
                 self.branch()
             if word == "case":
+                self.header = k + 2 == len(seg)
                 k = self.arm(seg, k + 3) if seg[k + 2:k + 3] == ["in"] else len(seg)
             else:
                 k += 1
@@ -154,8 +161,11 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def arm(self, seg: list[ShellWord], k: int) -> int:
-        """Index past the arm's `PATTERN)` from seg[k]."""
+        """Index past the arm's `PATTERN)` from seg[k]; an `esac` there ends the case."""
         self.branch()
+        if seg[k:k + 1] == ["esac"]:
+            self.pattern = False
+            return k
         for idx in range(k, len(seg)):
             if seg[idx].operator and not (idx == k and seg[idx] == "("):
                 self.pattern = False
@@ -173,6 +183,7 @@ class _Walk:
             self.scan(seg)
             return
         _, opened, certain = self.frames.pop()
+        self.pattern = False
         after = self.state.base if certain or self.state.base == opened else None
         self.state.base = opened
         self.scan(seg)
