@@ -88,8 +88,8 @@ def test_mktemp_template_is_a_write_target(command, expected):
     ("d=$(cd /tmp && mktemp -d probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("d=$(mktemp -d /tmp/p.XX", []),
-    ("d=$(mktemp -d /tmp/p.XX)/f", []),
-    ("e=y d=$(mktemp -d /tmp/p.XX) cmd", []),
+    ("d=$(mktemp -d /tmp/p.XX)/f", ["/tmp/p.XX"]),
+    ("e=y d=$(mktemp -d /tmp/p.XX) cmd", ["/tmp/p.XX"]),
     ("d=`mktemp -d /tmp/probe.XXXXXX`", []),
     ("d=$(mktemp -d \"$(dirname f)/p.XX\")", []),
     # a literal paren inside the quoted template is quote
@@ -108,7 +108,7 @@ def test_mktemp_template_is_a_write_target(command, expected):
     ("readonly d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("declare d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("typeset d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("export d=$(mktemp -d /tmp/p.XX) extra", []),
+    ("export d=$(mktemp -d /tmp/p.XX) extra", ["/tmp/p.XX"]),
     ("res=$((x > y))", []),  # arithmetic expansion, not a group write
     ("export T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     # a builtin's option flags are as transparent to the
