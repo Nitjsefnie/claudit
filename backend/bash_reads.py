@@ -20,9 +20,10 @@ from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
 from backend.bash_compound import NEEDS_WALK, substitutions, walk, wrapped_command
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    MAX_NESTED_GROUP_DEPTH,
-                                   _capture_split, _matching_paren,
+                                   REASSIGNING, _capture_split, _matching_paren,
                                    _segments, _split_redirects,
-                                   _unmatched_close)
+                                   _unmatched_close, expression_names,
+                                   reassigned_names)
 from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
 from backend.bash_operand import _looks_like_path, _operand_paths
 from backend.bash_script_cwd import ScriptCwds
@@ -285,8 +286,8 @@ class _Scan:
         if self.scripts is not None:
             self.scripts.note(segment, self.base)
         name = posixpath.basename(segment[0])
-        if name == "read":
-            self.env.update(dict.fromkeys([str(op) for op in segment[1:] if op.isidentifier()] + ["REPLY"]))
+        if name in REASSIGNING:
+            self.env.update(dict.fromkeys(reassigned_names(name, segment[1:])))
         try:
             operands, redirected, inputs = _split_redirects(segment[1:])
         except ValueError:
@@ -335,6 +336,7 @@ class _Scan:
         if tail_operands:
             return
         if balanced_arith:
+            self.env.update(dict.fromkeys(expression_names(raw_segment[2:close - 1])))
             self._group_tail(tail_writes, [], had_reads=False)
             return
         nested = self.nested()
