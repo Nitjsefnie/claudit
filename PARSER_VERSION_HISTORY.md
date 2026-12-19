@@ -147,12 +147,12 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   record, under the session id and its `response_id`, split and priced
   like any other request, long-context meter included.
 - **124** — Kimi. kimi-code `prompt_count` and `prompt_ts` count each
-  `turn.prompt` and `turn.steer` the user sent (`origin.kind` `user`, or no
-  `origin`) once, at its own time, plus a subagent's task prompt
-  (`system_trigger` named `subagent`). Any other origin (a background-task
-  notice, a retry) counts nothing and splits no context turn. The first
-  `step.begin` after every input adopts its `turnId`; a later new `turnId`
-  still starts a turn, counted as no prompt. A legacy `SteerInput` is
-  handled like a `TurnBegin`: a prompt, a context-turn boundary and the
-  start of reply and generation timing. Every kimi-code `llm.error` is an
-  API-error row, its `kind` mapped onto claudit's kinds (SV-API-ERRORS).
+  `turn.prompt` and `turn.steer` (`origin.kind` `user`, or no `origin`) once,
+  at its own time, plus a subagent's task prompt (`system_trigger` named
+  `subagent`). Any other origin (a background-task notice, a retry) counts
+  nothing and splits no context turn. The next `step.begin` after an input
+  adopts its `turnId` if a turn is open; a new `turnId` still starts a turn,
+  counted as no prompt. A legacy `SteerInput` is handled like a `TurnBegin`:
+  a prompt, a context-turn boundary and the start of reply and generation
+  timing. Every kimi-code `llm.error` is an API-error row, its `kind` mapped
+  onto claudit's kinds (SV-API-ERRORS).
