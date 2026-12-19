@@ -291,8 +291,8 @@ def _kc_append_message(st: _KimiCodeState, line_num: int,
 
 def _kc_input(st: _KimiCodeState, line_num: int, ts: datetime | None,
               obj: dict) -> None:
-    """Only a user's input or a subagent's task opens a turn and counts;
-    the first step.begin after ANY input adopts its turnId."""
+    """Only a user input or a subagent task opens a turn and counts;
+    the next step.begin adopts its turnId if a turn is open."""
     origin = as_dict(obj.get("origin"))
     kind = origin.get("kind")
     if kind is None or kind == "user" or (
