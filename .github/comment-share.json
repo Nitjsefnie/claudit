@@ -416,12 +416,12 @@
     1850
   ],
   "backend/parse_common.py": [
-    7056,
-    13874
+    6953,
+    13876
   ],
   "backend/parse_kimi.py": [
-    5506,
-    14129
+    5318,
+    14605
   ],
   "backend/parse_lanes.py": [
     4830,
@@ -872,8 +872,8 @@
     13161
   ],
   "src/parser-kimi.js": [
-    2171,
-    10112
+    2165,
+    10133
   ],
   "src/parser-lanes.js": [
     1949,
@@ -1316,12 +1316,12 @@
     19199
   ],
   "tests/test_parse_kimi_more.py": [
-    1149,
-    4922
+    1045,
+    4687
   ],
   "tests/test_parse_lanes.py": [
-    4021,
-    24266
+    3819,
+    23711
   ],
   "tests/test_parse_more.py": [
     3365,
