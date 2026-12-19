@@ -92,7 +92,7 @@ def _strip_env_prefix(segment: list[str], env: dict[str, str | None],
             value.expansion = getattr(tok, "expansion", tok)[m.start(2):]
             # Assignment values do not undergo field splitting. Retain unknown
             # bindings explicitly so an unknown IFS still disables inference.
-            env[m.group(1)] = _expand(value, env, state)
+            env[m.group(1)] = None if getattr(tok, "tilde", False) else _expand(value, env, state)
         idx += 1
     rest = segment[idx:]
     if builtin_lead and rest:
@@ -139,14 +139,14 @@ def _expand(token: str, env: dict[str, str | None],
     """`token` with every `$VAR` replaced from `env`, or None when any
     `$` or unquoted leading `~` survives — `$1`, `$(cmd)`, a variable
     this command did not assign: a path built at runtime."""
+    if getattr(token, "tilde", False):
+        return None
     if isinstance(token, ShellWord) and token.literal:
         return str(token)
     if state.expansion_budget_exceeded:
         return None
 
     source = getattr(token, "expansion", token)
-    if isinstance(token, ShellWord) and source.startswith("~"):
-        return None
     expansion_length, has_reference = _expansion_size(token, env, source)
     if expansion_length is None:
         return None
@@ -192,6 +192,9 @@ def _command_braces(segment: list[str]) -> list[str]:
         else:
             words.append(word)
     return words
+
+
+_CD_OPTION = re.compile(r"-[LPe@]+|--")
 
 
 class _Scan:
@@ -378,7 +381,9 @@ class _Scan:
             # One unresolved/splittable operand can shift every option position.
             return
         if name == "cd":
-            # HOME, OLDPWD or an option's pick: unknown.
+            # Bare `cd` is HOME, `cd -` OLDPWD: unknown.
+            while operands and _CD_OPTION.fullmatch(operands[0]):
+                operands = operands[1:]
             target = (_expand(operands[0], self.env, self)
                       if operands and not operands[0].startswith("-") else None)
             if self.scripts is not None:

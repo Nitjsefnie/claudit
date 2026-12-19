@@ -71,6 +71,7 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
 
 @pytest.mark.parametrize("command,expected", [
     (r"printf 'a\nb\nc\n' > probe.txt", (3, 0)),
+    (r"printf 'a\nb\n' > f; echo k=~/y >> f", (3, 0)),
     (r"printf '%s\n' 'a' 'b' > probe.txt", (2, 0)),
     (r"printf '%% %s %s\n' a b c d > probe.txt", (2, 0)),
     (r"printf '%s' a b > probe.txt", (1, 0)),
