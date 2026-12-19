@@ -495,13 +495,13 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
 
 @pytest.mark.parametrize("command,expected", [
     pytest.param("if true; then touch a; fi; for f in x y; do touch $f; done", ['/w/a', '/w/x', '/w/y'], id="if-and-literal-loop"),
-    pytest.param("sudo touch a; env A=1 touch b; time touch c", ['/w/a', '/w/b', '/w/c'], id="wrappers"),
+    pytest.param("sudo touch a; env A=1 touch b; time touch c; env > e", ['/w/a', '/w/b', '/w/c', '/w/e'], id="wrappers"),
     pytest.param("sudo -u r nice -n 5 timeout 9 nohup env -i -u X A=1 touch a; sudo -D /x touch b; time -o f touch c", ['/w/a'], id="wrapper-options"),
     pytest.param("x=$(touch a) y=$(touch b); echo $(touch inner) > out", ['/w/a', '/w/b', '/w/inner', '/w/out'], id="substitutions"),
-    pytest.param("touch $(pwd)/f; x=/a; x=$(echo b); touch $x", [], id="substitution-values-unknown"),
-    pytest.param("bash -c \"echo x > f.txt\"; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c)", ['/w/f.txt', '/w/s/a', '/w/s/c'], id="bash-c"),
-    pytest.param("for f in $L; do touch $f; done; for g in a b; do touch $g; break; done; for h in a; do touch $h; done", ['/w/a'], id="unknown-loop-words"),
-    pytest.param("if x; then cd s; fi; touch a; cd /w; while x; do cd s; done; touch b; cd /w; case $x in a) cd s;; esac; touch c", [], id="uncertain-cd"),
+    pytest.param("tee $(pwd)/f; x=/a; x=$(echo b); touch $x", [], id="substitution-values-unknown"),
+    pytest.param("bash -c \"echo x > f.txt\"; D=d; bash -c 'touch $D'; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c)", ['/w/f.txt', '/w/s/a', '/w/s/c'], id="bash-c"),
+    pytest.param("for f in $L; do touch $f; done; for f in {a,b}; do touch $f; done; for g in a b; do touch $g; break; done; for h in a; do touch $h; done", ['/w/a'], id="unknown-loop-words"),
+    pytest.param("if x; then cd s; fi; touch a; cd /w; while x; do cd s; done; touch b; cd /w; case $x in a) cd s;; esac; touch c; cd /w; if x; then cd s; else touch d; fi", [], id="uncertain-cd"),
     pytest.param("for d in a b; do cd $d; touch f; done; touch g", ['/w/a/f', '/w/a/b/f', '/w/a/b/g'], id="certain-loop-cd"),
     pytest.param("for d in a; do cd $d; done > log; touch f", ['/w/log', '/w/a/f'], id="compound-redirect-at-opening-cwd"),
     pytest.param("case $x in a|b) touch a;; (c) touch c;; esac; ! touch d", ['/w/a', '/w/c', '/w/d'], id="case-arms-and-bang"),
