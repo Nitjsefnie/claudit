@@ -20,6 +20,12 @@ _COMMAND_START_WORDS = frozenset({"do", "then", "else", "elif", "{", "!"})
 _COMMAND_SEPARATORS = frozenset({";", "&&", "||", "|", "&", "|&"})
 
 
+def heredoc_marker(tokens: list[ShellWord], i: int) -> bool:
+    close = tokens[i].operator and _STDIN_CLOSE.fullmatch(tokens[i])
+    return bool(close) and _fold_fd(close.group(1)) in ("", "0") \
+        and i + 1 < len(tokens) and tokens[i + 1] == "-"
+
+
 def _for_count(tokens: list[ShellWord], i: int) -> tuple[int | None, int]:
     """Iterations of the `for` header starting at tokens[i], and the index
     just past its word list.
@@ -68,9 +74,7 @@ def heredoc_repeats(tokens: list[ShellWord], n_heredocs: int) -> list[int]:
     while i < len(tokens):
         tok = tokens[i]
         if tok.operator:
-            close = _STDIN_CLOSE.fullmatch(tok)
-            if close and _fold_fd(close.group(1)) in ("", "0") \
-                    and i + 1 < len(tokens) and tokens[i + 1] == "-":
+            if heredoc_marker(tokens, i):
                 repeats.append(math.prod(stack))
                 i += 2
                 command_position = False

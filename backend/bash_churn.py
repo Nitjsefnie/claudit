@@ -800,6 +800,11 @@ class BashCommand:
         return matches
 
     @functools.cached_property
+    def python_heredocs(self) -> list[tuple[int, str]]:
+        return [(k, body) for k, ((_, body), is_python)
+                in enumerate(zip(self.parts[0], self.heredoc_python_stdin)) if is_python]
+
+    @functools.cached_property
     def dash_c_sources(self) -> list[str]:
         return _dash_c_sources(self.parts[1])
 
@@ -844,8 +849,7 @@ def python_write_paths(command: str) -> list[str]:
     if not command or len(command) > MAX_COMMAND_CHARS:
         return []
     parsed = BashCommand(command)
-    sources = [body for (_, body), is_python in
-               zip(parsed.parts[0], parsed.heredoc_python_stdin) if is_python]
+    sources = [body for _, body in parsed.python_heredocs]
     sources.extend(parsed.dash_c_sources)
     paths: list[str] = []
     for src in sources:
