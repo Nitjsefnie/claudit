@@ -261,8 +261,15 @@ def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
     return tokens
 
 
+def untie(state: _Scan) -> None:
+    """A skipped scan may hold a `cd`: a script it leaves untied loses the starting cwd."""
+    if state.scripts is not None:
+        state.scripts.moved = True
+
+
 def walk(state: _Scan, tokens: list[ShellWord]) -> None:
     if len(tokens) > state.walk_budget[0]:
+        untie(state)
         return  # shortcut: a scan past the budget books nothing; raise WALK_FLOOR if real commands reach it
     state.walk_budget[0] -= len(tokens)
     if "case" in tokens:

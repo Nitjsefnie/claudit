@@ -167,11 +167,11 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   heredoc fed to `python3 -` resolves the paths it writes against the cwd
   of its own command, not the cwd the whole call ends in; one the scan
   cannot tie to its command resolves against the starting cwd only when
-  the call has no `cd`. Targets now include the commands inside
-  `if`/`while`/`until`/`for` bodies, behind `!` and the
-  `sudo`/`env`/`time`/`nohup`/`nice`/`timeout` wrappers and in a literal
-  `bash -c` string, and the writes inside every `$( … )` of a command,
-  whose own redirects still book. A literal `for` list without `break` or
+  the call has no `cd` and no nested scan was skipped for depth or budget.
+  Targets now include the commands inside `if`/`while`/`until`/`for`
+  bodies, behind `!` and the `sudo`/`env`/`time`/`nohup`/`nice`/`timeout`
+  wrappers and in a literal `bash -c` string, and the writes inside every
+  `$( … )` of a command, whose own redirects still book. A literal `for` list without `break` or
   `continue`, within 16 iterations across enclosing unrolled loops, runs
   its body once per word with the loop variable bound
   (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the

@@ -19,7 +19,7 @@ from collections.abc import MutableMapping
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
-from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, substitutions, walk, wrapped_command
+from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, substitutions, untie, walk, wrapped_command
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
@@ -308,13 +308,11 @@ class _Scan:
     def _subshell(self, raw_segment: list[str]) -> None:
         """Reads and writes of one `( … )` subshell group.
 
-        The commands inside run for real with this scan's cwd, so —
-        like a `{ …; }` group's, which reach the scanner as plain
-        segments — their reads, slice/whole kind and writes join this
-        call's. A `cd` (and every assignment) moves only a nested scan,
-        like a capture's, so none of it leaks past the closing paren.
-        The group's stdout is not captured, so unlike a capture its
-        intake books. A redirect on the closing paren books its target;
+        The commands inside run for real with this scan's cwd, so, like
+        a `{ …; }` group's, their reads, kind and writes join this call's.
+        A `cd` (and every assignment) moves only a nested scan, so none
+        of it leaks past the closing paren. The group's stdout is not
+        captured, so its intake books. A redirect on the closing paren books its target;
         words after the close would not parse in bash at all, so they
         refuse the whole group. An adjacent `((` books nothing only when
         the construct's parens balance — close doubled, expression free
@@ -329,6 +327,7 @@ class _Scan:
         that, bounded by the same depth guard as any other group.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
+            untie(self)
             return
         close = _matching_paren(raw_segment, 0)
         if close is None:
@@ -391,6 +390,7 @@ class _Scan:
         intake and stay unbooked. A `cd` inside stays inside.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
+            untie(self)
             return
         nested = self.nested()
         prefix = _command_braces(prefix)
