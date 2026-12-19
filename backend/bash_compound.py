@@ -28,6 +28,7 @@ _KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else"}
 _LEADS = _OPENERS | _PASS | {"elif", "else"}
 _LOOPED = frozenset({"while", "until"}) | _LOOPS
 _OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")}
+_LATE = frozenset({"for", "select", "function"})  # if/while/until cut at their then/do
 _LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
 _EXITS = frozenset({"break", "continue", "exit", "return"})
 MAX_LOOP_ITERATIONS = 16  # product over every enclosing unrolled loop
@@ -41,11 +42,21 @@ def _reserved(seg: list[ShellWord], k: int) -> ShellWord:
     return seg[k] if k < len(seg) and not seg[k].quoted else _ORDINARY
 
 
-def _defines_function(seg: list[ShellWord], k: int) -> bool:
-    """`function NAME` or `NAME ( )` at seg[k], not `x=$()` or `a=()`."""
+def _unopened(seg: list[ShellWord], k: int) -> bool:
+    """A compound past seg's leading reserved words, outside `( … )`: no frame opens for it."""
     pair = seg[k + 1:k + 3]
-    return _reserved(seg, k) == "function" or (pair == ["(", ")"] and all(w.operator for w in pair)
-                                               and not seg[k].operator and not seg[k].expansion.endswith(("$", "=")))
+    if (pair == ["(", ")"] and all(w.operator for w in pair)
+            and not seg[k].operator and not seg[k].expansion.endswith(("$", "="))):
+        return True  # `NAME ( )`, not `x=$()` or `a=()`
+    depth = 0
+    for word in seg[k:]:
+        if word.operator:
+            depth += (word == "(") - (word == ")" and depth > 0)
+            if word == "{" and not depth:
+                return True
+        elif not depth and not word.quoted and word in _LATE:
+            return True
+    return False
 
 
 # Wrapper: (its flags, its options taking a value); the wrapped command follows.
@@ -201,8 +212,8 @@ class _Walk:
             k += 1
             while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
                 k += 1
-        if _defines_function(seg, k):
-            self.unopened()  # function bodies are not modelled
+        if _unopened(seg, k):
+            self.unopened()
         if k < len(seg):
             self.scan(seg[k:])
         return i + 1
@@ -296,16 +307,18 @@ def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
     """Tokens before the first `case` in command position, open groups closed."""
     lead = True
     for idx, tok in enumerate(tokens):
-        if tok.operator:
-            lead = tok in _LISTED
+        prior = tokens[idx - 1] if idx else _ORDINARY
+        if tok.operator:  # a function header's `( )` also leads
+            lead = tok in _LISTED or (tok == ")" and prior == "(" and prior.operator)
         elif lead and tok == "case" and not tok.quoted:
             if state.scripts is not None:
                 state.scripts.cut = True
             depth = sum((t == "(") - (t == ")") for t in tokens[:idx] if t.operator)
             return tokens[:idx] + [ShellWord(")", operator=True)] * max(depth, 0)
         else:
-            timed = tok in ("-p", "--") and idx > 0 and tokens[idx - 1] in ("time", "-p", "--")
-            lead = lead and not tok.quoted and (tok in _LEADS or timed)
+            timed = tok in ("-p", "--") and prior in ("time", "-p", "--")
+            named = tok in ("function", "coproc") or (prior in ("function", "coproc") and not prior.quoted)
+            lead = lead and not tok.quoted and (tok in _LEADS or timed or named)
     return tokens
 
 
