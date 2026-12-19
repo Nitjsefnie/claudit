@@ -84,7 +84,7 @@ function parseLaneLegacy(blob) {
     const msgType = msg.type || '';
     const payload = laneIsPlainObject(msg.payload) ? msg.payload : {};
 
-    if (msgType === 'TurnBegin') {
+    if (msgType === 'TurnBegin' || msgType === 'SteerInput') {
       let userInput = payload.user_input || '';
       if (Array.isArray(userInput)) {
         userInput = userInput
@@ -224,6 +224,10 @@ function parseLaneKimiCode(blob, opts) {
     const lineNum = i + 1;
 
     if (typ === 'turn.prompt' || typ === 'turn.steer') {
+      // Only a user's input or a subagent's task counts (backend _kc_input).
+      const origin = laneIsPlainObject(obj.origin) ? obj.origin : {};
+      if (origin.kind != null && origin.kind !== 'user'
+          && !(origin.kind === 'system_trigger' && origin.name === 'subagent')) continue;
       const inputParts = Array.isArray(obj.input) ? obj.input : [];
       const text = inputParts
         .map(p => (laneIsPlainObject(p) ? (p.text || '') : '')).join('');
@@ -244,9 +248,8 @@ function parseLaneKimiCode(blob, opts) {
             events.push({ line: lineNum, type: 'thinking', ts: tsIso, detail: String(p.think || '') });
           }
         }
-        // The wire's parallel-call representation: one assistant message
-        // carrying several toolCalls. Annotated so computeSessionStats'
-        // parallel-batches count sees real data.
+        // One message carrying several toolCalls is a parallel batch, which
+        // computeSessionStats counts.
         const msgToolCalls = Array.isArray(msg.toolCalls)
           ? msg.toolCalls.filter(laneIsPlainObject) : [];
         msgToolCalls.forEach((tc, tcIdx) => {
@@ -271,10 +274,6 @@ function parseLaneKimiCode(blob, opts) {
           is_error: !!msg.isError,
           detail,
         });
-      } else if (role === 'user') {
-        const text = content
-          .map(p => (laneIsPlainObject(p) ? (p.text || '') : '')).join('');
-        events.push({ line: lineNum, type: 'user_message', ts: tsIso, detail: text });
       }
       continue;
     }

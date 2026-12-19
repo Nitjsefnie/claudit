@@ -89,7 +89,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
           totals: (() => {{
             const s = window.computeSessionStats(events, meta);
             return {{ fresh: s.fresh, create: s.create, read: s.read,
-                     output: s.output, write: s.write, cost: s.cost }};
+                     output: s.output, write: s.write, cost: s.cost, user_msgs: s.userMsgs }};
           }})(),
         }};
       }}
@@ -242,6 +242,8 @@ class TestNodeDrivenLaneParsers:
         for r in backend:
             total += r["cost_usd"]
         assert browser["cost"] == total
+        if name.startswith("kimi_"):  # the browser's Codex lane emits no user_message
+            assert browser["user_msgs"] == parse.parse_file(f"sessions/p/s/{name}", (FIX_PARSER / name).read_bytes())["prompt_count"]
 
     def test_a_settings_only_model_switch_labels_the_following_request(self):
         """A settings-only switch labels the next request in both parsers."""

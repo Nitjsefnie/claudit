@@ -17,6 +17,7 @@ PARSER_JS = ROOT / "src" / "parser.js"
 CTX_INPUT_JS = ROOT / "src" / "ctx-input.js"
 RATES_JS = ROOT / "src" / "rates.js"
 CONTEXT_GROWTH_JSX = ROOT / "src" / "context-growth-view.jsx"
+KIMI_STEER_FIXTURES = ("kimi_code_background_steer.jsonl", "kimi_code_steer_error.jsonl", "kimi_code_user_steer_turn.jsonl", "kimi_legacy_steer.jsonl")
 
 
 @pytest.mark.parametrize(("name", "expected"), [
@@ -42,8 +43,8 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
       const fs = require('fs');
       const path = require('path');
       global.window = {};
-      const [lanesPath, loaderPath, ratesPath, parserPath, ctxInputPath, viewPath] = __MODULE_PATHS__;
-      require(lanesPath);
+      const [lanesPath, kimiPath, loaderPath, ratesPath, parserPath, ctxInputPath, viewPath] = __MODULE_PATHS__;
+      require(lanesPath); require(kimiPath);
       require(loaderPath);
       require(ratesPath);
       require(parserPath);
@@ -73,7 +74,7 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
     """
     script = script.replace(
         "__MODULE_PATHS__",
-        json.dumps([str(PARSER_LANES_JS), str(LOADER_JS), str(RATES_JS),
+        json.dumps([str(PARSER_LANES_JS), str(ROOT / "src" / "parser-kimi.js"), str(LOADER_JS), str(RATES_JS),
                     str(PARSER_JS), str(CTX_INPUT_JS),
                     str(CONTEXT_GROWTH_JSX)]),
     ).replace(
@@ -86,11 +87,11 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
     return json.loads(proc.stdout)
 
 
-def _claude_fixtures_with_context_turns() -> list[tuple[Path, list[dict]]]:
+def _fixtures_with_context_turns() -> list[tuple[Path, list[dict]]]:
     fixtures = []
     for path in sorted(FIXTURE_DIR.glob("*.jsonl")):
         blob = path.read_bytes()
-        if sniff_format(blob) != "claude":
+        if sniff_format(blob) != "claude" and path.name not in KIMI_STEER_FIXTURES:
             continue
         turns = parse.parse_file(path.name, blob)["ctx_turns"]
         if turns:
@@ -98,19 +99,15 @@ def _claude_fixtures_with_context_turns() -> list[tuple[Path, list[dict]]]:
     return fixtures
 
 
-def test_browser_context_turns_match_backend_for_claude_fixtures():
-    """Inspector rows match every non-empty Claude fixture trace."""
+def test_browser_context_turns_match_backend_for_fixtures():
+    """Inspector rows match every non-empty Claude fixture trace and the Kimi steer fixtures."""
     if shutil.which("node") is None:
         pytest.skip("node not available")
 
-    fixtures = _claude_fixtures_with_context_turns()
+    fixtures = _fixtures_with_context_turns()
     names = {path.name for path, _ in fixtures}
     assert len(fixtures) >= 5
-    assert {
-        "ctx_reply_before_prompt.jsonl",
-        "ctx_out_of_order_ts.jsonl",
-        "ctx_prompt_inside_merged_request.jsonl",
-    } <= names
+    assert {"ctx_reply_before_prompt.jsonl", "ctx_out_of_order_ts.jsonl", "ctx_prompt_inside_merged_request.jsonl", *KIMI_STEER_FIXTURES} <= names
 
     result = _browser_context_stats([path for path, _ in fixtures])
     browser_by_name = {fixture["name"]: fixture["turns"] for fixture in result["fixtures"]}
