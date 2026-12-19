@@ -9,14 +9,15 @@ from typing import TYPE_CHECKING, cast
 from backend.bash_argv import _INLINE_FLAGS, _SHELL_PROGS
 from backend.bash_literals import ShellWord, shell_tokens
 from backend.bash_loops import for_words
-from backend.bash_segments import _ASSIGN, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments
+from backend.bash_segments import _ASSIGN, _OPERATORS, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments
 
 if TYPE_CHECKING:
     from backend.bash_reads import _Scan
 
 # Text without any of these takes the plain segment loop.
 NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|for|select|case|sudo|env"
-                        r"|time|nohup|nice|timeout|(?:ba|z|da|k|a)?sh)(?![\w.-])|\}\s*[|&]|\|&?\s*\{")
+                        r"|time|nohup|nice|timeout|(?:ba|z|da|k|a)?sh)(?![\w.-])"
+                        r"|\}(?:\s*+\d*+(?:>>|&>>?|[<>]&?|>\|)\s*+[^\s;&|<>()]*+)*+\s*+[|&]|\|&?\s*\{")
 
 _OPENERS = frozenset({"if", "while", "until"})
 _PASS = frozenset({"then", "do", "!", "{", "time"})
@@ -115,41 +116,31 @@ def substitutions(segment: list[str]) -> tuple[list[str], list[list[ShellWord]]]
     return outer, inners
 
 
-def _subshell_edges(tokens: list[ShellWord]) -> set[int]:
-    """ids of the tokens a `|` or a background `&` puts in a subshell."""
-    edges: set[int] = set()
-    listed: list[int] = []
-    last = None
-    piped = joined = False
+def _cut_starts(tokens: list[ShellWord]) -> set[int]:
+    """ids of each first token after a `|`, `|&` or `&`."""
+    starts: set[int] = set()
+    cut = False
+    depth = 0
     for tok in tokens:
-        if joined and tok.newline:
-            continue
-        if piped:
-            edges.add(id(tok))
-        piped = joined = False
         if tok.operator:
-            if tok in ("|", "|&"):
-                edges.add(id(last))
-                piped = joined = True
-            elif tok in ("&&", "||"):
-                listed.append(id(last))
-                joined = True
-            elif tok in (";", "&"):
-                if tok == "&":
-                    edges.update((id(last), *listed))
-                listed.clear()
-        last = tok
-    return edges
+            depth += (tok == "(") - (tok == ")" and depth > 0)
+            if tok in _OPERATORS and depth == 0:
+                cut = cut or tok in ("|", "|&", "&")
+                continue
+        if cut:
+            starts.add(id(tok))
+            cut = False
+    return starts
 
 
 class _Walk:
     """Frames hold each open compound's opening cwd."""
 
-    def __init__(self, state: _Scan, segments: list[list[ShellWord]], edges: set[int]) -> None:
+    def __init__(self, state: _Scan, segments: list[list[ShellWord]], cuts: set[int]) -> None:
         self.state = state
         self.segments = segments
-        self.edges = edges
-        self.frames: list[tuple[str, str | None, bool, int, bool]] = []
+        self.cuts = cuts
+        self.frames: list[tuple[str, str | None, bool, int]] = []
 
     def run(self) -> None:
         i = 0
@@ -158,6 +149,9 @@ class _Walk:
 
     def segment(self, i: int) -> int:
         seg = self.segments[i]
+        if id(seg[0]) in self.cuts:
+            self.state.base = None
+            self.state.env.update(dict.fromkeys(self.state.env))
         k = 0
         while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in ("{", "}")):
             if word in _CLOSERS and k == 0:
@@ -166,7 +160,7 @@ class _Walk:
             if word in _LOOPS:
                 return self.loop(i, k)
             if word in _OPENERS or word == "{":
-                self.frames.append((word, self.state.base, word == "{", len(self.state.assigned), id(seg[0]) in self.edges))
+                self.frames.append((word, self.state.base, word == "{", len(self.state.assigned)))
             elif word in ("elif", "else"):
                 self.branch()
             k += 1
@@ -194,11 +188,10 @@ class _Walk:
         if not self.frames or (seg[0] == "}") != (self.frames[-1][0] == "{"):  # a function's `}`
             self.scan(seg)
             return
-        _, opened, certain, start, subshell = self.frames.pop()
-        subshell |= id(seg[-1]) in self.edges
-        if subshell or not certain or not all(word.literal for word in seg[1:]):
+        _, opened, certain, start = self.frames.pop()
+        if not certain or not all(word.literal for word in seg[1:]):
             self.forget(start)
-        after = opened if subshell else self.state.base if certain or self.state.base == opened else None
+        after = self.state.base if certain or self.state.base == opened else None
         self.state.base = opened
         self.scan(seg)
         self.state.base = after
@@ -241,16 +234,16 @@ class _Walk:
                 _EXITS.isdisjoint(s) for s in body) or cost > self.state.walk_budget[0]:
             # `for ((…))` assigns the names its header mentions.
             self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
-            self.frames.append((seg[k], opened, False, start, id(seg[0]) in self.edges))
+            self.frames.append((seg[k], opened, False, start))
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
         self.state.walk_budget[0] -= cost
         for word in words or ():
             self.state.env[name] = str(word)
             self.state.assigned.append(name)
-            _Walk(self.state, body, self.edges).run()
+            _Walk(self.state, body, self.cuts).run()
         self.state.repeats = outer
-        self.frames.append((seg[k], opened, True, start, id(seg[0]) in self.edges))
+        self.frames.append((seg[k], opened, True, start))
         return end
 
 
@@ -284,5 +277,5 @@ def walk(state: _Scan, tokens: list[ShellWord]) -> None:
     state.walk_budget[0] -= len(tokens)
     if "case" in tokens:
         tokens = _before_case(state, tokens)
-    edges = _subshell_edges(tokens) if "for" in tokens or "}" in tokens else set()
-    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), edges).run()
+    cuts = _cut_starts(tokens) if "|" in tokens or "&" in tokens or "|&" in tokens else set()
+    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), cuts).run()

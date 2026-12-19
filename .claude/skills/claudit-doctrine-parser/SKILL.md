@@ -184,16 +184,20 @@ come from the commands inside `if`/`while`/`until`/`for` bodies and
 `$( … )` add their writes only, since the substitution captures their
 output (`bash_compound`). A `cd` behind a wrapper runs in a child
 process and leaves the cwd as it was, and so does one inside a
-substitution, a `bash -c` string, or a `{ … }` group or loop that is
-piped or backgrounded, which runs in a subshell. One in a body that may
-not run (an `if` branch, a `while`/`until` body, a `for` body that does
-not unroll) leaves the cwd unknown after it. A variable assigned in such
-a body or in a piped or backgrounded compound is unknown after it; only
-a literal `for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and
-keeps its names as bash does. A compound's closing redirects open at its
-opening cwd and expand before its body runs, so a closer that expands a
-word leaves the names its body assigned unknown, to it and after it.
-`$VAR` expands only when the same command assigns it
+substitution or a `bash -c` string. One in a body that may not run (an
+`if` branch, a `while`/`until` body, a `for` body that does not unroll)
+leaves the cwd unknown after it, and a variable assigned in such a body
+is unknown after it; only a literal `for` loop that unrolls (see
+SV-BASH-CHURN) moves the cwd and keeps its names as bash does. A command
+holding a compound keyword, `!`, a wrapper, a `$(`, a `bash -c` string
+or a piped or backgrounded `{ … }` group is walked: there each `|`, `|&`
+or background `&` leaves the cwd and every name assigned so far unknown
+for the rest of the command, since what ran before it may have run in a
+subshell, and a compound's closing redirects open at its opening cwd and
+expand before its body runs, so a closer that expands a word leaves the
+names its body assigned unknown, to it and after it. Any other command
+is scanned in order, so `cd s & touch m` books `s/m` and `{ cd s; } > o`
+books `s/o`. `$VAR` expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
 `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
 sets or unsets is unknown, and any surviving `$` means a runtime path,
