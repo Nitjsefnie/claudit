@@ -121,18 +121,33 @@ def _subshell_edges(tokens: list[ShellWord]) -> set[int]:
     """ids of the tokens a `|` or a background `&` puts in a subshell."""
     edges: set[int] = set()
     listed: list[int] = []
-    for prev, tok, nxt in zip([None, *tokens], tokens, [*tokens[1:], None]):
-        if not tok.operator:
+    last = None
+    piped = joined = False
+    for tok in tokens:
+        if joined and tok.newline:
             continue
-        if tok in ("|", "|&"):
-            edges.update((id(prev), id(nxt)))
-        elif tok in ("&&", "||"):
-            listed.append(id(prev))
-        elif tok in (";", "&"):
-            if tok == "&":
-                edges.update((id(prev), *listed))
-            listed.clear()
+        if piped:
+            edges.add(id(tok))
+        piped = joined = False
+        if tok.operator:
+            if tok in ("|", "|&"):
+                edges.add(id(last))
+                piped = joined = True
+            elif tok in ("&&", "||"):
+                listed.append(id(last))
+                joined = True
+            elif tok in (";", "&"):
+                if tok == "&":
+                    edges.update((id(last), *listed))
+                listed.clear()
+        last = tok
     return edges
+
+
+def _cut_group(seg: list[ShellWord]) -> bool:
+    """A `PATTERN)` ended the segment's group before its case closed."""
+    return "case" in seg and "esac" not in seg and "(" in seg and any(
+        word == "case" and not word.quoted and prev.operator for prev, word in zip(seg, seg[1:]))
 
 
 class _Walk:
@@ -145,6 +160,7 @@ class _Walk:
         self.edges = edges
         self.pattern = 0  # an arm pattern is due (1) or goes on after a `|` (2)
         self.header = False  # a `case WORD` whose `in` is on the next line
+        self.group: tuple[str | None] | None = None  # the cwd before a cut group
         self.frames: list[tuple[str, str | None, bool]] = []
 
     def run(self) -> None:
@@ -178,8 +194,16 @@ class _Walk:
                 while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
                     k += 1
         if k < len(seg):
-            self.scan(seg[k:])
+            self.command(seg, k)
         return i + 1
+
+    def command(self, seg: list[ShellWord], k: int) -> None:
+        before = self.state.base
+        self.scan(seg[k:])
+        if self.group is None and _cut_group(seg):
+            # Only a bare subshell or capture leaves the cwd where it was.
+            bare = seg[0] == "(" or seg[1:2] == ["("] and bool(_ASSIGN.fullmatch(seg[0][:-1])) and seg[0][-1] == "$"
+            self.group, self.state.base = (before if bare else None,), None
 
     def scan(self, seg: list[ShellWord]) -> None:
         self.state.segment(cast("list[str]", seg))
@@ -207,7 +231,7 @@ class _Walk:
                     depth += 1
                 elif depth:
                     depth -= tok == ")"
-                else:
+                elif tok != "|":
                     return idx + 1 if tok == ")" else k
         self.pattern = 1 + (k < len(seg))
         return len(seg)
@@ -220,7 +244,8 @@ class _Walk:
         """The closer's redirects open at the compound's opening cwd."""
         if not self.frames:
             self.scan(seg)
-            self.state.base = None  # a `PATTERN)` closed its group early
+            self.state.base = self.group[0] if self.group and seg[1:] == [")"] else None
+            self.group = None
             return
         _, opened, certain = self.frames.pop()
         self.pattern = 0
