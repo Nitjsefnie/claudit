@@ -124,13 +124,14 @@ loops (`bash_loops.heredoc_repeats`). An unknowable count — a runtime
 word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare `for NAME`,
 `while`/`until`/`select`, or a command the tokenizer rejects — counts
 one. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
-loop count once. Write targets unroll the same literal loop, scanning its
-body once per word with the loop variable bound to it, so
+loop count once. Write targets unroll the same literal loop, scanning
+its body once per word with the loop variable bound to it, so
 `for f in x y; do touch $f; done` writes `x` and `y` (`bash_compound`).
-It unrolls only within 16 iterations, multiplied across every enclosing
-unrolled loop, subshell and substitution included, and within the walk
-budget (SV-CONTEXT-INTAKE); any other loop, a brace or tilde word, or a
-body with `break` or `continue` leaves the variable unknown, and a path
+It unrolls only within 16 iterations, a one-word loop counting as 2,
+multiplied across every enclosing unrolled loop, subshell and
+substitution included, and within the walk budget (SV-CONTEXT-INTAKE);
+any other loop, a brace or tilde word, or a body with `break`,
+`continue`, `exit` or `return` leaves the variable unknown, and a path
 built from it yields nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
@@ -176,29 +177,37 @@ Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
 cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and paths a `python3` `-`/`-c` body opens for
 writing, resolved at the cwd of the script's own command
-(`bash_script_cwd`). They include the commands inside
-`if`/`while`/`until`/`for` bodies, behind `!`, `time`, `sudo`, `env`,
-`nohup`, `nice` and `timeout`, inside each `$( … )` and in a literal
-`bash -c` string (`bash_compound`). A `cd` inside a substitution or
-`bash -c` stays there. One in a body that may not run (an `if` branch, a
-`while`/`until` body, a `for` body that does not unroll) leaves the cwd
-unknown after it, and so does a variable assigned there; only a literal
-`for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its
-names as bash does. `$VAR` expands only when the same command assigns it
-(`S=/tmp/s && cat > $S/f`); a name a `for ((…))` header, `read`,
-`mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset` sets or
-unsets is unknown, and any surviving `$` means a runtime path, which
-yields nothing. An unquoted `~`-led word is HOME, unknown like `$HOME`,
-and so is the directory after a bare `cd`, `cd ~` or `cd -`: relative
-targets after it yield nothing, absolute ones still book. Writes after
-a Bash `case` word are not booked: its arms are not modelled, so from the
-first unquoted `case` in command position on, the scan of a command or
-`bash -c` string books no write or read, a `python3` script after it
-included, and keeps what came before. Nested scans and unrolled loop
-passes share one walk budget, the command's length plus 65536 tokens
-(`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
-past it books nothing, and a loop past it does not unroll. Heredoc bodies
-are stripped before the scan.
+(`bash_script_cwd`). Read targets, read kind and write targets alike
+come from the commands inside `if`/`while`/`until`/`for` bodies and
+`{ … }` groups, behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and
+`timeout`, and in a literal `bash -c` string; the commands inside each
+`$( … )` add their writes only, since the substitution captures their
+output (`bash_compound`). A `cd` behind a wrapper runs in a child
+process and leaves the cwd as it was, and so does one inside a
+substitution, a `bash -c` string, or a `{ … }` group or loop that is
+piped or backgrounded, which runs in a subshell. One in a body that may
+not run (an `if` branch, a `while`/`until` body, a `for` body that does
+not unroll) leaves the cwd unknown after it. A variable assigned in such
+a body or in a piped or backgrounded compound is unknown after it; only
+a literal `for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and
+keeps its names as bash does. A compound's closing redirects open at its
+opening cwd and expand before its body runs, so a closer that expands a
+word leaves the names its body assigned unknown, to it and after it.
+`$VAR` expands only when the same command assigns it
+(`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
+`read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
+sets or unsets is unknown, and any surviving `$` means a runtime path,
+which yields nothing. An unquoted `~`-led word is HOME, unknown like
+`$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
+relative targets after it yield nothing, absolute ones still book.
+Writes after a Bash `case` word are not booked: its arms are not
+modelled, so from the first unquoted `case` in command position on, the
+scan of a command or `bash -c` string books no write or read, a
+`python3` script after it included, and keeps what came before. Nested
+scans and unrolled loop passes share one walk budget, the command's
+length plus 65536 tokens (`bash_compound.WALK_FLOOR`): a substitution,
+subshell or `bash -c` scan past it books nothing, and a loop past it
+does not unroll. Heredoc bodies are stripped before the scan.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`

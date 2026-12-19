@@ -167,27 +167,37 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   a heredoc fed to `python3 -` resolves the paths it writes against the cwd
   of its own command, not the cwd the whole call ends in; one the scan
   cannot tie to its command resolves against the starting cwd only when the
-  call has no `cd` and no nested scan was skipped for depth or budget.
-  Targets now include the commands inside `if`/`while`/`until`/`for` bodies,
-  behind `!` and the `sudo`/`env`/`time`/`nohup`/`nice`/`timeout` wrappers
-  and in a literal `bash -c` string, and the writes inside every `$( … )` of
-  a command, whose own redirects still book. A literal `for` list without
-  `break` or `continue`, within 16 iterations across enclosing unrolled
-  loops, runs its body once per word with the loop variable bound (`for f in
-  x y; do touch $f; done` writes `x` and `y`) and moves the cwd as bash does
-  unless the loop is piped or backgrounded; any other loop leaves the
-  variable unknown. A `do` among the words of a `for` list is one of them,
-  for the heredoc count too. A `cd` or an assignment in a body that may not
-  run (an `if` branch, a `while`/`until` body, a `for` body that does not
-  unroll) leaves the cwd or the variable unknown after it, and a `cd` inside
-  a substitution or `bash -c` does not leave it. A variable assigned a
-  captured `$( … )`, named in a `for ((…))` header, or set or unset by
-  `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`, `(( … ))` or
-  `unset` is unknown instead of keeping its earlier value. Writes after a
-  Bash `case` word are not booked: `case` arms are not modelled, so from the
-  first unquoted `case` in command position on, a command (or a `bash -c`
-  string) books no further write or read, a `python3` script after it
-  included, while everything before it books as before; `echo case` is an
-  ordinary word. Nested scans and unrolled loop passes share a budget of the
-  command's length plus 65536 tokens: a substitution, subshell or `bash -c`
-  scan past it books nothing, and a loop past it does not unroll.
+  call has no `cd`, no wrapper option the scan does not know (`env -C`,
+  `sudo -D`) and no nested scan skipped for depth or budget. Read targets,
+  read kind and write targets now come from the commands inside
+  `if`/`while`/`until`/`for` bodies and `{ … }` groups, behind `!` and the
+  `sudo`/`env`/`time`/`nohup`/`nice`/`timeout` wrappers and in a literal
+  `bash -c` string (`sudo cat f` reads `f` whole), and the writes from
+  inside every `$( … )` of a command, whose own redirects still book. A `cd`
+  behind a wrapper runs in a child process and leaves the cwd as it was;
+  behind the `time` keyword or `!` it moves it. A literal `for` list whose
+  body has no `break`, `continue`, `exit` or `return`, within 16 iterations
+  across enclosing unrolled loops (a one-word list counts as 2), runs its
+  body once per word with the loop variable bound
+  (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the cwd
+  as bash does; any other loop leaves the variable unknown. A `do` among the
+  words of a `for` list is one of them, for the heredoc count too. A `{ … }`
+  group or loop that is piped or backgrounded runs in a subshell, so a `cd`
+  in it leaves the cwd as it was. A compound's closing redirects open at its
+  opening cwd and expand before its body runs, so a closer that expands a
+  word leaves the names its body assigned unknown, to it and after it. A
+  `cd` in a body that may not run (an `if` branch, a `while`/`until` body, a
+  `for` body that does not unroll) leaves the cwd unknown after it, and a
+  `cd` inside a substitution or `bash -c` does not leave it. A variable
+  assigned in such a body or in a piped or backgrounded compound, assigned a
+  captured `$( … )`, named in a `for` header's `((…))` or `$((…))`, or set
+  or unset by `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`,
+  `(( … ))` or `unset` is unknown instead of keeping its earlier value.
+  Writes after a Bash `case` word are not booked: `case` arms are not
+  modelled, so from the first unquoted `case` in command position on, a
+  command (or a `bash -c` string) books no further write or read, a
+  `python3` script after it included, while everything before it books as
+  before; `echo case` is an ordinary word. Nested scans and unrolled loop
+  passes share a budget of the command's length plus 65536 tokens: a
+  substitution, subshell or `bash -c` scan past it books nothing, and a loop
+  past it does not unroll.
