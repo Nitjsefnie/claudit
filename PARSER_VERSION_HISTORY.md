@@ -180,5 +180,6 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   is one of them, for the heredoc count too. A `cd` in
   a body that may not run leaves the cwd unknown after the compound, and
   one inside a substitution or `bash -c` does not leave it. A variable
-  assigned a captured `$( … )`, read by `read` or named in a `for ((…))`
-  header is unknown instead of keeping its earlier value.
+  assigned a captured `$( … )`, named in a `for ((…))` header, or set or
+  unset by `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`,
+  `(( … ))` or `unset` is unknown instead of keeping its earlier value.

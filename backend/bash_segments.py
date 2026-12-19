@@ -11,6 +11,12 @@ from typing import cast
 from backend.bash_literals import ShellWord, _fold_fd, shell_tokens
 
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
+_NAME = re.compile(r"[A-Za-z_]\w*")
+_EXPRESSION_NAME = re.compile(r"(?<!\w)[A-Za-z_]\w*")
+_IMPLICIT_NAMES = {"read": ("REPLY",), "mapfile": ("MAPFILE",),
+                   "readarray": ("MAPFILE",), "getopts": ("OPTARG", "OPTIND"),
+                   "unset": ()}
+REASSIGNING = frozenset({*_IMPLICIT_NAMES, "let", "printf"})
 
 
 # Shell operators the tokenizer identifies, each of which ends a
@@ -248,3 +254,17 @@ def _split_redirects(args: list[str]) -> tuple[list[str], list[str], list[str]]:
             raise ValueError("unsupported descriptor target")
         idx += 2
     return operands, writes, inputs
+
+
+def expression_names(words: list[str]) -> list[str]:
+    return _EXPRESSION_NAME.findall(" ".join(words))
+
+
+def reassigned_names(name: str, words: list[str]) -> list[str]:
+    if name == "let":
+        return expression_names(words)
+    if name == "printf":
+        return _NAME.findall(words[1]) if words[:1] == ["-v"] and len(words) > 1 else []
+    return [m[0] for word in words
+            if not word.startswith("-") and (m := _NAME.match(word))
+            ] + list(_IMPLICIT_NAMES[name])

@@ -468,6 +468,12 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("case $x in 'esac') cd s;; esac; touch f; cd /w; case $x in a|esac) cd s;; esac; touch g; cd /w; case $x in a) :;; \"esac\") cd s;; esac; touch h; cd /w; case $x in b|esac) touch b;; esac; case $x in e\\sac) touch a;; esac; case $x in a) 'esac';; b) cd s;; esac; touch i; cd /w; case $x in (c|d) touch c;; esac; case $x in (a|esac) cd s;; esac; touch j", ['/w/b', '/w/a', '/w/c'], id="quoted-or-piped-esac-is-no-closer"),
     pytest.param("case $(echo in $x) in a) cd s;; esac; touch f; cd /w; case $x in $(echo a)) cd s;; esac; touch g; cd /w; case `echo $x` in a) touch a;; esac; x=$(case $x in a) cd s;; b) :; touch g;; esac); touch h; grep case $(echo x); touch k; cd $(case $x in a) echo s;; esac); touch l", ['/w/a', '/w/h', '/w/k'], id="substituted-case-word-and-pattern"),
     pytest.param("f=x; read -r f <<< y; touch $f; g=x; read -r g 0<<< y; touch $g; h=x; read h < <(echo y); touch $h", [], id="read-names-past-redirects"),
+    pytest.param("f=x; printf -v f y; touch $f; g=x; printf -v 'g[1]' %s y; touch $g", [], id="printf-v-names-unknown"),
+    pytest.param("f=x; let f=2; touch $f; g=x; let 'g = 2' h++; touch $g", [], id="let-names-unknown"),
+    pytest.param("f=x; (( f = 2 )); touch $f; g=x; ((g+=1)) && touch $g; h=x; (( h++ , i = 1 )); touch $h", [], id="arithmetic-command-names-unknown"),
+    pytest.param("f=x; getopts ab f; touch $f; g=x; getopts ab g -a; touch $g; touch $OPTARG $OPTIND", [], id="getopts-names-unknown"),
+    pytest.param("f=x; mapfile -t f < l; touch $f; g=x; readarray g < l; touch $g; MAPFILE=y; mapfile < l; touch $MAPFILE", [], id="mapfile-names-unknown"),
+    pytest.param("f=x; unset f; touch $f; g=x; unset -v g; touch $g", [], id="unset-names-unknown"),
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):
     assert scan(command, '/w')[2] == expected
