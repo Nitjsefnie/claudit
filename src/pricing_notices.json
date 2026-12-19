@@ -58,7 +58,6 @@
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-12T21:00:30Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via Doubleword: the listed rates equal the entry from 2026-12-19T01:53:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: gpt-oss-120b via PrimeIntellect: the listed rates equal the entry from 2026-12-12T15:30:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -340,10 +339,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for gpt-oss-120b via PrimeIntellect; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -513,9 +509,6 @@
     },
     "gemini-helium": {
       "Google": "log series count mismatch"
-    },
-    "gemma-4-26b-a4b-it": {
-      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -702,8 +695,7 @@
       "OpenAI": "log series count mismatch"
     },
     "gpt-oss-120b": {
-      "BaseTen": "2 endpoints at one current price",
-      "PrimeIntellect": "listing lags log"
+      "BaseTen": "2 endpoints at one current price"
     },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
@@ -720,9 +712,6 @@
     },
     "qwen-plus": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-5-9b": {
-      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
@@ -831,6 +820,7 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
+      "Krea",
       "Ornn",
       "Tenstorrent",
       "Tinfoil"
