@@ -321,20 +321,10 @@ def test_content_read_classification(command, expected):
     pytest.param("bash -c 'cat a.py' && sudo grep x b.py", ('slice', ['/repo/a.py', '/repo/b.py'], []), id="nested-and-wrapped-reads"),
     pytest.param("cat $1/x.py > $OUT/y.py", (None, [], []), id="runtime-variable-paths-name-no-file"),
     pytest.param("A0=xy A1=$A0$A0 A2=$A1$A1 A3=$A2$A2 cat $A3/x", ('whole', ['/repo/xyxyxyxyxyxyxyxy/x'], []), id="short-chained-assignment-expansion"),
+    pytest.param("cat > f.py <<'EOF'\n\"\"\"Rebuild INDEX.md from a/b.txt. Run os.path.dirname.\"\"\"\nEOF\n", (None, [], ['/repo/f.py']), id="heredoc-body-is-not-scanned"),
 ])
 def test_read_and_write_classification(command, expected):
     assert scan(command, "/repo") == expected
-
-
-def test_heredoc_body_is_not_scanned_for_paths():
-    """A docstring inside a heredoc that mentions INDEX.md did not read
-    INDEX.md."""
-    cmd = ("cat > f.py <<'EOF'\n"
-           "\"\"\"Rebuild INDEX.md from a/b.txt. Run os.path.dirname.\"\"\"\n"
-           "EOF\n")
-    kind, reads, writes = scan(cmd, "/repo")
-    assert (kind, reads) == (None, [])
-    assert writes == ["/repo/f.py"]
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -478,6 +468,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("f=x; getopts ab f; touch $f; g=x; getopts ab g -a; touch $g; OPTARG=y; OPTIND=z; getopts ab g; touch $OPTARG $OPTIND", [], id="getopts-names-unknown"),
     pytest.param("f=x; mapfile -t f < l; touch $f; g=x; readarray g < l; touch $g; MAPFILE=y; mapfile < l; touch $MAPFILE", [], id="mapfile-names-unknown"),
     pytest.param("f=x; unset f; touch $f; g=x; unset -v g; touch $g", [], id="unset-names-unknown"),
+    *[pytest.param(prefix * 2000 + "read x; touch a", ['/w/a'], id=f"{prefix}chain") for prefix in ("builtin ", "command ")],
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):
     assert scan(command, '/w')[2] == expected
@@ -601,7 +592,7 @@ print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
 
 @pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000,
                                      " ".join(f"a{i}=1" for i in range(32_000)) + "; echo " + "$(:) " * 32_000,
-                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done"])
+                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done", "sudo env A=1 nice " * 20_000 + ":"])
 def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
     code = """
 import sys
