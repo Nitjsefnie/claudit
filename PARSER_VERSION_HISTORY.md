@@ -171,10 +171,12 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `if`/`while`/`until`/`for`/`case` bodies, behind `!` and the
   `sudo`/`env`/`time`/`nohup`/`nice`/`timeout` wrappers and in a literal
   `bash -c` string, and the writes inside every `$( … )` of a command,
-  whose own redirects still book. A literal `for` list runs its body once per
-  word with the loop variable bound (`for f in x y; do touch $f; done`
-  writes `x` and `y`); any other loop leaves the variable unknown. A `cd`
-  in a body that may not run leaves the cwd unknown after the compound,
-  and one inside a substitution or `bash -c` does not leave it. A
-  variable assigned a captured `$( … )` is unknown instead of keeping its
-  earlier value.
+  whose own redirects still book. A literal `for` list without `break` or
+  `continue`, within 16 iterations across enclosing unrolled loops, runs
+  its body once per word with the loop variable bound
+  (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the
+  cwd as bash does; any other loop leaves the variable unknown. A `cd` in
+  a body that may not run leaves the cwd unknown after the compound, and
+  one inside a substitution or `bash -c` does not leave it. A variable
+  assigned a captured `$( … )`, read by `read` or named in a `for ((…))`
+  header is unknown instead of keeping its earlier value.

@@ -204,6 +204,7 @@ class _Scan:
         self.depth = depth
         self.scripts = scripts
         self.walks_compounds = False
+        self.repeats = 1  # unrolled loop iterations enclosing this scan
         self.env: dict[str, str | None] = {}
         self.expansion_chars = 0
         self.expansion_budget_exceeded = False
@@ -225,6 +226,7 @@ class _Scan:
         child = _Scan(self.base, self.depth + 1, self.scripts)
         child.env = dict(self.env)
         child.walks_compounds = self.walks_compounds
+        child.repeats = self.repeats
         return child
 
     def run(self, segments: list[list[str]]) -> None:
@@ -415,6 +417,8 @@ class _Scan:
         if name == "cd":
             self.change_directory(operands)
             return
+        if name == "read":
+            self.env.update(dict.fromkeys([str(op) for op in operands if op.isidentifier()] + ["REPLY"]))
         if name in ("cp", "install", "mv"):
             self.record_targets(_copy_targets(name, operands, self.base))
             return
