@@ -156,3 +156,13 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   a prompt, a context-turn boundary and the start of reply and generation
   timing. Every kimi-code `llm.error` is an API-error row, its `kind` mapped
   onto claudit's kinds (SV-API-ERRORS).
+- **125** — Bash targets. A target spelled with an unquoted leading `~`
+  (`~/f`, `~user/f`, or a variable assigned one) is under HOME, which no
+  transcript records, so it is left out instead of booked as a literal `~`
+  directory under the cwd; a quoted `'~/f'` is still that literal name.
+  A bare `cd`, `cd ~`, `cd -` or `cd` with an option leaves the cwd
+  unknown: later relative targets are left out, absolute ones still book.
+  A `python3 -c` script or a heredoc fed to `python3 -` resolves the paths
+  it writes against the cwd of its own command, not the cwd the whole call
+  ends in; one the scan cannot tie to its command resolves against the
+  starting cwd only when the call has no `cd`.

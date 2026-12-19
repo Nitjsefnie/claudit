@@ -169,10 +169,13 @@ Targets come from tool arguments for `Read`/`Edit`/`Write` and from
 Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
 cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and paths a `python3` `-`/`-c` body opens for
-writing (`bash_churn.python_write_paths`). `$VAR` expands only when the
-same command assigns it (`S=/tmp/s && cat > $S/f`); any surviving `$`
-means a runtime path, which yields nothing. Heredoc bodies are stripped
-before the scan.
+writing, resolved at the cwd of the script's own command
+(`bash_script_cwd`). `$VAR` expands only when the same command assigns
+it (`S=/tmp/s && cat > $S/f`); any surviving `$` means a runtime path,
+which yields nothing. An unquoted `~`-led word is HOME, unknown like
+`$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
+relative targets after it yield nothing, absolute ones still book.
+Heredoc bodies are stripped before the scan.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
