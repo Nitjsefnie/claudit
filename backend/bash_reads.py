@@ -91,6 +91,7 @@ def _strip_env_prefix(segment: list[str], env: dict[str, str | None],
             # Assignment values do not undergo field splitting. Retain unknown
             # bindings explicitly so an unknown IFS still disables inference.
             env[m.group(1)] = None if getattr(tok, "tilde", False) else _expand(value, env, state)
+            state.assigned.append(m.group(1))
         idx += 1
     rest = segment[idx:]
     if builtin_lead and rest:
@@ -168,10 +169,6 @@ def _expand(token: str, env: dict[str, str | None],
     return out.replace("\x00", "$")
 
 
-def _sed_in_place(args: list[str]) -> bool:
-    return sed_parts(args)[2]
-
-
 def _copy_targets(name: str, operands: list[str], base: str | None) -> list[str]:
     paths = destination_paths(name, operands, base=base)
     if any(getattr(arg, "brace_unknown", False) for arg in operands):
@@ -208,6 +205,7 @@ class _Scan:
         self.arithmetic = False
         self.repeats = 1  # unrolled loop iterations enclosing this scan
         self.env: dict[str, str | None] = {}
+        self.assigned: list[str] = []  # names given a value, in order
         self.expansion_chars = 0
         self.expansion_budget_exceeded = False
         self.kind: str | None = None
@@ -438,7 +436,7 @@ class _Scan:
             # template named outright.
             self.record_targets(targets)
             return
-        if name in _WRITE_CMDS or (name == "sed" and _sed_in_place(operands)):
+        if name in _WRITE_CMDS or (name == "sed" and sed_parts(operands)[2]):
             for path in _operand_paths(name, operands, windows_absolute(self.base)):
                 self.add(self.writes, path)
             return

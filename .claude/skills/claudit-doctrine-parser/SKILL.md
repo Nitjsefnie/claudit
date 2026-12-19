@@ -179,19 +179,21 @@ writing, resolved at the cwd of the script's own command
 `if`/`while`/`until`/`for` bodies, behind `!`, `time`, `sudo`, `env`,
 `nohup`, `nice` and `timeout`, inside each `$( … )` and in a literal
 `bash -c` string (`bash_compound`). A `cd` inside a substitution or
-`bash -c` stays there. One in a body that may not run leaves the cwd
-unknown after the compound; only a literal `for` loop that unrolls (see
-SV-BASH-CHURN) moves it as bash does. `$VAR` expands only when the same
-command assigns it (`S=/tmp/s && cat > $S/f`); a name a `for ((…))`
-header, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or
-`unset` sets or unsets is unknown, and any surviving `$` means a
-runtime path, which yields nothing. An unquoted `~`-led word is HOME,
-unknown like `$HOME`, and so is the directory after a bare `cd`, `cd ~`
-or `cd -`: relative targets after it yield nothing, absolute ones still
-book. Writes after a Bash `case` word are not booked: its arms are not
-modelled, so from the first unquoted `case` in command position on, the
-scan of a command or `bash -c` string books no write, read or untied
-script, and keeps what came before. Heredoc bodies are stripped before
+`bash -c` stays there. One in a body that may not run (an `if` branch, a
+`while`/`until` body, a `for` body that does not unroll) leaves the cwd
+unknown after it, and so does a variable assigned there; only a literal
+`for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its
+names as bash does. `$VAR` expands only when the same command assigns it
+(`S=/tmp/s && cat > $S/f`); a name a `for ((…))` header, `read`,
+`mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset` sets or
+unsets is unknown, and any surviving `$` means a runtime path, which
+yields nothing. An unquoted `~`-led word is HOME, unknown like `$HOME`,
+and so is the directory after a bare `cd`, `cd ~` or `cd -`: relative
+targets after it yield nothing, absolute ones still book. Writes after
+a Bash `case` word are not booked: its arms are not modelled, so from the
+first unquoted `case` in command position on, the scan of a command or
+`bash -c` string books no write or read, a `python3` script after it
+included, and keeps what came before. Heredoc bodies are stripped before
 the scan.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
