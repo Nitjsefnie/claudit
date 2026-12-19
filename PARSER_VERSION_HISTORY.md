@@ -146,3 +146,11 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   from the `token_usage_record` on the line just before the `compacted`
   record, under the session id and its `response_id`, split and priced
   like any other request, long-context meter included.
+- **124** — kimi-code. `prompt_count` and `prompt_ts` count each
+  `turn.prompt` and `turn.steer` the user sent (`origin.kind` `user`, or no
+  `origin`) once, at its own time, plus a subagent's task prompt
+  (`system_trigger` named `subagent`). A background-task notice, a retry
+  and any other origin count nothing and split no context turn. The first
+  `step.begin` after any such input adopts its `turnId` instead of opening
+  a second turn; a later new `turnId` still starts one, counted as no
+  prompt.

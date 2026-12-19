@@ -371,7 +371,8 @@ def _resolve_tool_errors(tool_uses: list[dict],
                     tu["write_targets"] = []
 
 
-def _finish_parse(st: _ParseState, end_line: int | None = None) -> dict:
+def _finish_parse(st: _ParseState, end_line: int | None = None,
+                  prompt_ts: list[datetime | None] | None = None) -> dict:
     """Shared tail for both formats: close any dangling turn, settle the
     tool-call is_error flags, and build ctx_turns from the turns."""
     if end_line is not None:
@@ -381,21 +382,20 @@ def _finish_parse(st: _ParseState, end_line: int | None = None) -> dict:
     _resolve_tool_errors(st.tool_uses, st.tool_result_is_error,
                          st.tool_result_error_info)
     ctx_turns = _ctx_turns_from_turns(st.turns, st.records)
+    if prompt_ts is None:
+        prompt_ts = [t["begin_ts"] for t in st.turns]
     return {
         "records": st.records,
         "ctx_turns": ctx_turns,
         "turn_count": len(ctx_turns) if st.collect.file_extras else None,
-        # User turns recorded, whether or not a usage-bearing reply
+        # Prompts recorded, whether or not a usage-bearing reply
         # followed — claudit's files.prompt_count for a lane transcript.
-        "prompt_count": len(st.turns) if st.collect.file_extras else None,
+        "prompt_count": len(prompt_ts) if st.collect.file_extras else None,
         # Each one's own begin timestamp, index-aligned with prompt_count
         # — stored on files so /api/dashboard counts a range's prompts
         # per own timestamp. Ingest-side only: the browser
         # parser has no range concept and needs no counterpart.
-        "prompt_ts": [
-            t["begin_ts"].isoformat() if t["begin_ts"] else None
-            for t in st.turns
-        ],
+        "prompt_ts": [ts.isoformat() if ts else None for ts in prompt_ts],
         "rate_limit_hits": st.rate_limit_hits,
         "tool_uses": st.tool_uses,
         "agent_role": st.agent_role,

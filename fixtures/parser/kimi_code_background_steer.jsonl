@@ -1,0 +1,10 @@
+{"type":"metadata","protocol_version":"1.4","created_at":1785000000000}
+{"type":"turn.prompt","input":[{"type":"text","text":"fix"}],"origin":{"kind":"user"},"time":1785000001000}
+{"type":"context.append_loop_event","event":{"type":"step.begin","turnId":"0"},"time":1785000001100}
+{"type":"usage.record","usage":{"inputOther":1000,"output":10},"time":1785000003000}
+{"type":"turn.steer","input":[{"type":"text","text":"done"}],"origin":{"kind":"background_task"},"time":1785000004000}
+{"type":"context.append_loop_event","event":{"type":"step.begin","turnId":"0"},"time":1785000004200}
+{"type":"usage.record","usage":{"inputOther":50,"output":5,"inputCacheRead":1000},"time":1785000006000}
+{"type":"turn.steer","input":[{"type":"text","text":"done"}],"origin":{"kind":"background_task"},"time":1785000007000}
+{"type":"context.append_loop_event","event":{"type":"step.begin","turnId":"1"},"time":1785000007100}
+{"type":"usage.record","usage":{"inputOther":60,"output":5,"inputCacheRead":1050},"time":1785000009000}

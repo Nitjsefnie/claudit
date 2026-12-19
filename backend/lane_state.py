@@ -56,6 +56,8 @@ class _CodexState(_ParseState):
 
 @dataclass
 class _KimiCodeState(_ParseState):
-    """Steers awaiting context delivery."""
+    """Steers awaiting context delivery, counted prompts' times."""
 
     pending_steers: list[list] = field(default_factory=list)
+    prompt_ts: list[datetime | None] = field(default_factory=list)
+    adopt_turn_id: bool = False
