@@ -229,10 +229,13 @@ class _Scan:
         return child
 
     def add(self, bucket: list[str], path: str) -> None:
+        self.add_at(bucket, path, self.base)
+
+    def add_at(self, bucket: list[str], path: str, base: str | None) -> None:
         expanded = _expand(path, self.env, self)
         if not expanded or expanded in _NULL_SINKS:
             return
-        resolved = _resolve(expanded, self.base)
+        resolved = _resolve(expanded, base)
         if resolved is not None and resolved not in bucket:
             bucket.append(resolved)
 
@@ -454,8 +457,7 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
     if state.scripts is not None:
         # Each script resolves at its own cwd.
         for path, base in state.scripts.writes(command, cwd):
-            state.base = base
-            state.add(state.writes, path)
+            state.add_at(state.writes, path, base)
     if not state.reads or not command.tokens:
         return None, [], state.writes
     return state.kind, state.reads, state.writes
