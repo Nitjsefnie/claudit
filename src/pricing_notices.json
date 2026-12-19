@@ -58,6 +58,7 @@
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-12T21:00:30Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via Doubleword: the listed rates equal the entry from 2026-12-19T01:53:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: qwen3-6-35b-a3b via PrimeIntellect: the listed rates equal the entry from 2026-12-12T12:30:35Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -85,7 +86,7 @@
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/spot'",
     "deepseek-v4-1-flash-1017 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
     "deepseek-v4-1-flash-1214 via BaseTen: rule-resolved (service tier): took the standard endpoint 'baseten' over service tiers 'baseten/fast'",
-    "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (service tier): took the standard endpoint 'doubleword/fp4' over service tiers 'doubleword/fast'",
+    "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (data region): the global data region leaves 'doubleword/fp4'; dropped 'doubleword/fp4/us'",
     "deepseek-v4-1-flash-1214 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
     "deepseek-v4-1-flash-1214 via Inferact vLLM: rule-resolved (service tier): took the standard endpoint 'inferact-vllm/openrouter' over service tiers 'inferact-vllm/fast'",
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
@@ -303,8 +304,7 @@
     "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-35b-a3b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
     "tag 'deepinfra/turbo' names neither a known region nor a quantization: gemma-4-31b-it via DeepInfra, llama-3-3-70b-instruct via DeepInfra, qwen3-coder via DeepInfra",
     "tag 'doubleword/eu/fast' names neither a known region nor a quantization: glm-5-3 via Doubleword",
-    "tag 'doubleword/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword, glm-5-3 via Doubleword",
-    "tag 'doubleword/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword",
+    "tag 'doubleword/fast' names neither a known region nor a quantization: glm-5-3 via Doubleword",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
@@ -340,7 +340,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -719,6 +720,9 @@
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-6-35b-a3b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
