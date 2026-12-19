@@ -229,11 +229,11 @@ class _Scan:
         child.repeats = self.repeats
         return child
 
-    def run(self, segments: list[list[str]]) -> None:
+    def run(self, tokens: list[ShellWord]) -> None:
         if self.walks_compounds:
-            walk(self, segments)
+            walk(self, tokens)
             return
-        for sub in segments:
+        for sub in _segments(tokens):
             self.segment(sub)
 
     def add(self, bucket: list[str], path: str) -> None:
@@ -285,6 +285,8 @@ class _Scan:
         if self.scripts is not None:
             self.scripts.note(segment, self.base)
         name = posixpath.basename(segment[0])
+        if name == "read":
+            self.env.update(dict.fromkeys([str(op) for op in segment[1:] if op.isidentifier()] + ["REPLY"]))
         try:
             operands, redirected, inputs = _split_redirects(segment[1:])
         except ValueError:
@@ -336,7 +338,7 @@ class _Scan:
             self._group_tail(tail_writes, [], had_reads=False)
             return
         nested = self.nested()
-        nested.run(_segments(cast("list[ShellWord]", body)))
+        nested.run(cast("list[ShellWord]", body))
         self.absorb(nested)
         self._group_tail(tail_writes, tail_inputs, had_reads=bool(nested.reads))
 
@@ -383,7 +385,7 @@ class _Scan:
         prefix = _command_braces(prefix)
         _strip_env_prefix(prefix, nested.env, nested)
         _strip_env_prefix(prefix, self.env, self)
-        nested.run(_segments(inner))
+        nested.run(inner)
         for path in nested.writes:
             self.add(self.writes, path)
 
@@ -417,8 +419,6 @@ class _Scan:
         if name == "cd":
             self.change_directory(operands)
             return
-        if name == "read":
-            self.env.update(dict.fromkeys([str(op) for op in operands if op.isidentifier()] + ["REPLY"]))
         if name in ("cp", "install", "mv"):
             self.record_targets(_copy_targets(name, operands, self.base))
             return
@@ -475,7 +475,7 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
     if any(command.heredoc_python_stdin) or command.dash_c_sources:
         state.scripts = ScriptCwds(command, tokens)
     state.walks_compounds = NEEDS_WALK.search(command.parts[1]) is not None
-    state.run(_segments(tokens))
+    state.run(tokens)
     if state.scripts is not None:
         # Each script resolves at its own cwd.
         for path, base in state.scripts.writes(command, cwd):
