@@ -198,12 +198,14 @@ closing redirect and the commands of a `( … )`, `$( … )` or `bash -c`,
 which track their own `cd` and names, still book. A compound's closing
 redirects open at its opening cwd and expand before its body runs, so a
 closer that expands a word leaves the names its body assigned unknown,
-to it and after it. A function definition (`f() {`, `function f`),
-whose body runs only when called, or a `then`, `do`, `elif`, `else`,
-`fi`, `done` or `}` that belongs to no compound the walk opened, cuts
-the same way and also leaves every compound opened before it without
-its opening cwd: from there a closer, like any command, books only a
-literal absolute path and the commands of a `( … )`, `$( … )` or
+to it and after it. The walk opens a compound only from a command's
+leading reserved words. A function header (`f()`, `function f`), whose
+body runs only when called, a `{`, `for` or `select` past those words
+and outside a `( … )` (as after `coproc`), and a `then`, `do`, `elif`,
+`else`, `fi`, `done` or `}` that belongs to no compound the walk opened
+each cut the same way and also leave every compound opened before them
+without its opening cwd: from there a closer, like any command, books
+only a literal absolute path and the commands of a `( … )`, `$( … )` or
 `bash -c`. Any other command is scanned in order, so
 `cd s & touch m` books `s/m` and `{ cd s; } > o` books `s/o`. `$VAR`
 expands only when the same command assigns it
@@ -214,9 +216,11 @@ which yields nothing. An unquoted `~`-led word is HOME, unknown like
 `$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
 relative targets after it yield nothing, absolute ones still book.
 Writes after a Bash `case` word are not booked: its arms are not
-modelled, so from the first unquoted `case` in command position on, the
-scan of a command or `bash -c` string books no write or read, a
-`python3` script after it included, and keeps what came before. Nested
+modelled, so from the first unquoted `case` in command position (after
+a list operator, `{`, `(`, a leading reserved word, a function header,
+or `coproc` and the word after it) on, the scan of a command or
+`bash -c` string books no write or read, a `python3` script after it
+included, and keeps what came before. Nested
 scans and unrolled loop passes share one walk budget, the command's
 length plus 65536 tokens (`bash_compound.WALK_FLOOR`): a substitution,
 subshell or `bash -c` scan past it books nothing, and a loop past it
