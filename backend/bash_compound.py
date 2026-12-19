@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 # Text without any of these takes the plain segment loop.
 NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|for|select|case|sudo|env"
                         r"|time|nohup|nice|timeout|(?:ba|z|da|k|a)?sh)(?![\w.-])"
-                        r"|\}(?:\s*+\d*+(?:>>|&>>?|[<>]&?|>\|)\s*+[^\s;&|<>()]*+)*+\s*+[|&]|\|&?\s*\{")
+                        r"|\}(?:\s*+\d*+(?:>>|&>>?|[<>]&?|>\|)\s*+[^\s;&|<>(){}]*+)*+\s*+[|&]|\|&?\s*\{")
 
 _OPENERS = frozenset({"if", "while", "until"})
 _PASS = frozenset({"then", "do", "!", "{", "time"})

@@ -187,11 +187,11 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   body, assigned a captured `$( … )`, named in a `for` header's `((…))` or
   `$((…))`, or set or unset by `read`, `mapfile`/`readarray`, `getopts`,
   `printf -v`, `let`, `(( … ))` or `unset` is unknown instead of keeping its
-  earlier value. In a command holding a compound keyword, `!`, a wrapper, a
-  `$(`, a `bash -c` string or a piped or backgrounded `{ … }` group, each `|`,
-  `|&` or background `&` leaves the cwd and every name assigned so far unknown
-  for the rest of the command, since what ran before it may have run in a
-  subshell, and a compound's closing redirects open at its opening cwd and
+  earlier value. In a command holding a compound keyword, `!`, a wrapper,
+  `$(`, `bash -c`, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or
+  `||`, each `|`, `|&` or background `&` leaves the cwd and every name
+  assigned so far unknown from there on, as pipelines and background jobs run
+  in subshells, and a compound's closing redirects open at its opening cwd and
   expand before its body runs, so a closer that expands a word leaves the
   names its body assigned unknown, to it and after it. Writes after a Bash
   `case` word are not booked: `case` arms are not modelled, so from the first

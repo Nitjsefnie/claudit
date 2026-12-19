@@ -601,7 +601,7 @@ print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
 
 @pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000,
                                      " ".join(f"a{i}=1" for i in range(32_000)) + "; echo " + "$(:) " * 32_000,
-                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done", "sudo env A=1 nice " * 20_000 + ":"])
+                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done", "sudo env A=1 nice " * 20_000 + ":", "} 2>&1" * 16_000])
 def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
     code = """
 import sys
