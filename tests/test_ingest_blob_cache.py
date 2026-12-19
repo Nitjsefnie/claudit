@@ -7,6 +7,7 @@ answering without the GET, and the run's end-of-walk prune.
 from __future__ import annotations
 
 import types
+from unittest import mock
 
 import pytest
 
@@ -20,10 +21,8 @@ from backend import blob_cache, ingest, ingest_fetch
 
 def test_fetch_and_parse_forwards_the_listing_identity_only_when_cached(
         monkeypatch, tmp_path):
-    """The etag/size pair travels to the fetch callable only when the
-    deploy enabled the blob cache: with it off (the suite's default), the
-    original fetch(key) shape is spoken and a patched single-arg fetch
-    callable keeps working."""
+    """The etag/size pair reaches the fetch callable only with the blob
+    cache on; off, the original fetch(key) shape is spoken."""
     calls: list[tuple] = []
 
     def fetch(key, *rest):
@@ -46,7 +45,7 @@ def test_fetch_and_parse_forwards_the_listing_identity_only_when_cached(
 def test_fetch_and_parse_answers_a_cache_hit_without_a_fetch(
         monkeypatch, tmp_path):
     """The money path: a cached (key, etag) parses identically with the
-    object's file gone from the mirror — the GET never happened."""
+    object's file gone from the mirror."""
     mirror = tmp_path / "claude" / "p" / "s"
     mirror.mkdir(parents=True)
     body = b"x\n"
@@ -55,9 +54,6 @@ def test_fetch_and_parse_answers_a_cache_hit_without_a_fetch(
     monkeypatch.setenv("CLAUDIT_R2_BUCKET", "claude")
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(tmp_path / "cache"))
     key = "claude/p/s/w.jsonl"
-    # The real fetch callable, no spy: the consult sits below it, inside
-    # r2.get_object, so "no second fetch" is proven by the second call
-    # succeeding with the object's file GONE — only a cache hit can.
 
     def parse_file(key, data):
         return {"agent_type_in_band": True, "data": data}
@@ -86,23 +82,30 @@ def test_parse_wire_passes_the_listing_identity(timed):
             None, None)
     result = ingest_fetch.parse_wire(item, parse_call, timed)
     assert recorded == [("claude/p/s/k.jsonl", None, "e9", 7)]
-    if timed:
-        parsed, stages = result
-        assert parsed == {}
-        assert stages == {}
+    assert result == (({}, {}) if timed else {})
 
 
+@pytest.mark.parametrize("raised,failure", [
+    (None, False), (ingest.IngestAborted("stop"), True),
+    (RuntimeError("boom"), True),
+], ids=["ok", "aborted", "fatal"])
 def test_ingest_run_populates_and_prunes_the_blob_cache(
-        fresh_db, mini_r2_env, monkeypatch, tmp_path):
-    """The run wiring: fetches store entries and the run ends with a
-    prune, so the cache on a live meter stays under its cap without a
-    separate sweeper."""
+        fresh_db, mini_r2_env, monkeypatch, tmp_path, raised, failure):
+    """Fetches store entries and every run ends with one prune, an
+    aborted or failed walk included, and each fetched file reaches the
+    in-run bound with its listed size."""
     cache_dir = tmp_path / "cache"
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(cache_dir))
     pruned: list[int] = []
+    fetched: list[int] = []
     monkeypatch.setattr(blob_cache, "prune",
                         lambda *a, **k: pruned.append(1) or 0)
+    monkeypatch.setattr(blob_cache, "note_fetched", fetched.append)
+    if raised is not None:
+        monkeypatch.setattr(ingest, "_delete_orphans",
+                            mock.Mock(side_effect=raised))
     result = ingest.run_ingest(trigger="manual")
-    assert result["failed"] == 0
+    assert bool(result["error"]) is failure
     assert pruned == [1]
+    assert fetched and all(n > 0 for n in fetched)
     assert any(cache_dir.rglob("*")), "the run's fetches stored nothing"
