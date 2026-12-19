@@ -364,6 +364,16 @@ class _Scan:
         for path in nested.writes:
             self.add(self.writes, path)
 
+    def change_directory(self, operands: list[str]) -> None:
+        # Bare `cd` is HOME, `cd -` OLDPWD: unknown.
+        while operands and _CD_OPTION.fullmatch(operands[0]):
+            operands = operands[1:]
+        target = (_expand(operands[0], self.env, self)
+                  if operands and not operands[0].startswith("-") else None)
+        if self.scripts is not None:
+            self.scripts.moved = True
+        self.base = _resolve(target, self.base) if target is not None else None
+
     def command_effects(self, name: str, operands: list[str],
                         redirected: list[str], inputs: list[str]) -> None:
         if name in ("sed", "cp", "install", "mv", "mkdir", "mktemp", "git", "gh") or name in WRITE_TARGET_COMMANDS:
@@ -381,14 +391,7 @@ class _Scan:
             # One unresolved/splittable operand can shift every option position.
             return
         if name == "cd":
-            # Bare `cd` is HOME, `cd -` OLDPWD: unknown.
-            while operands and _CD_OPTION.fullmatch(operands[0]):
-                operands = operands[1:]
-            target = (_expand(operands[0], self.env, self)
-                      if operands and not operands[0].startswith("-") else None)
-            if self.scripts is not None:
-                self.scripts.moved = True
-            self.base = _resolve(target, self.base) if target is not None else None
+            self.change_directory(operands)
             return
         if name in ("cp", "install", "mv"):
             self.record_targets(_copy_targets(name, operands, self.base))
