@@ -18,15 +18,24 @@ from tests.test_ingest import _fresh_db_fixture  # pylint: disable=unused-import
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
 
 
-@pytest.mark.parametrize("name", ["codex_min.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
-def test_lane_prompt_ts_matches_prompt_count(name):
-    """The lane parsers emit prompt_ts with one entry per counted prompt
-    (== the source of files.prompt_count), a real isoformat timestamp or
-    None."""
+_KC = "2026-07-25T17:20:0{}+00:00".format
+
+
+@pytest.mark.parametrize("name,prompt_ts,ctx", [
+    ("codex_min.jsonl", ["2026-09-10T08:44:16+00:00"], [76353]),
+    ("kimi_legacy_min.jsonl", ["2026-07-16T18:25:26.535152+00:00"], [10]),
+    ("kimi_code_min.jsonl", ["2026-06-29T13:49:33.442000+00:00"], [18379]),
+    ("kimi_code_user_steer_turn.jsonl", [_KC(1), _KC(4)], [1000, 1050]),
+    ("kimi_code_background_steer.jsonl", [_KC(1)], [1110]),
+    ("kimi_code_subagent_prompts.jsonl", [_KC(1)], [1050, 1120]),
+])
+def test_lane_prompts_count_once_at_their_own_time(name, prompt_ts, ctx):
+    """A lane prompt is one prompt_ts entry (files.prompt_count) at its record's
+    time. A kimi-code input the user did not send splits no context turn, nor
+    does its turnId; a turnId no input started splits one but counts none."""
     out = parse.parse_file(f"sessions/p/s/{name}", (FIX / name).read_bytes())
-    assert len(out["prompt_ts"]) == out["prompt_count"]
-    for ts in out["prompt_ts"]:
-        assert ts is None or datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    assert (out["prompt_count"], out["prompt_ts"]) == (len(prompt_ts), prompt_ts)
+    assert [t["input"] for t in out["ctx_turns"]] == ctx
 
 
 @pytest.fixture(name="app_with_prompt_range_data")

@@ -1,0 +1,8 @@
+{"type":"metadata","protocol_version":"1.4","created_at":1785000000000}
+{"type":"turn.prompt","input":[{"type":"text","text":"fix the bug"}],"origin":{"kind":"user"},"time":1785000001000}
+{"type":"context.append_loop_event","event":{"type":"step.begin","turnId":"0","step":1},"time":1785000001100}
+{"type":"usage.record","model":"kimi-code/k3","usage":{"inputOther":1000,"output":10},"time":1785000003000}
+{"type":"turn.steer","input":[{"type":"text","text":"also add a test"}],"origin":{"kind":"user"},"time":1785000004000}
+{"type":"context.append_message","message":{"role":"user","content":[{"type":"text","text":"also add a test"}],"toolCalls":[]},"time":1785000004100}
+{"type":"context.append_loop_event","event":{"type":"step.begin","turnId":"1","step":1},"time":1785000004200}
+{"type":"usage.record","model":"kimi-code/k3","usage":{"inputOther":50,"output":5,"inputCacheRead":1000},"time":1785000006000}

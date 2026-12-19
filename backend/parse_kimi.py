@@ -288,18 +288,30 @@ def _kc_append_message(st: _KimiCodeState, line_num: int,
     # role == system: no parser-side action
 
 
+def _kc_input(st: _KimiCodeState, line_num: int, ts: datetime | None,
+              obj: dict) -> None:
+    """Only a user's input or a subagent's task opens a turn and counts;
+    the next step.begin adopts any input's turnId."""
+    origin = as_dict(obj.get("origin"))
+    kind = origin.get("kind")
+    if kind is None or kind == "user" or (
+            kind == "system_trigger" and origin.get("name") == "subagent"):
+        _close_turn(st, line_num, ts)
+        _start_turn(st, line_num, ts)
+        st.prompt_ts.append(ts)
+    st.adopt_turn_id = True
+
+
 def _kc_steer(st: _KimiCodeState, line_num: int, ts: datetime | None,
               obj: dict) -> None:
     """Queue a steer until it is delivered into context.
 
-    It stays a turn boundary for the turn bookkeeping, as turn.prompt is,
-    but it does NOT arm the reply-latency anchor on arrival: a steer that
+    It does NOT arm the reply-latency anchor on arrival: a steer that
     arrives mid-step reaches the model only after that step ends -- which
     can be minutes later, when the step is waiting on the user -- and the
     step's billing record is the EARLIER request's, not the steer's reply.
     """
-    _close_turn(st, line_num, ts)
-    _start_turn(st, line_num, ts)
+    _kc_input(st, line_num, ts, obj)
     steer_input = obj.get("input")
     if isinstance(steer_input, list) and steer_input:
         st.pending_steers.append(steer_input)
@@ -322,15 +334,20 @@ def _kc_deliver_steer(st: _KimiCodeState, ts: datetime | None,
             return
 
 
-def _kc_step_begin(st: _ParseState, line_num: int, ts: datetime | None,
+def _kc_step_begin(st: _KimiCodeState, line_num: int, ts: datetime | None,
                    turn_id: str | None) -> None:
+    if st.adopt_turn_id:
+        st.adopt_turn_id = False
+        if st.current_turn is not None:
+            st.current_turn_id = turn_id
+            return
     if turn_id != st.current_turn_id:
         _close_turn(st, line_num, ts)
         st.current_turn_id = turn_id
         _start_turn(st, line_num, ts)
 
 
-def _kc_loop_event(st: _ParseState, line_num: int, ts: datetime | None,
+def _kc_loop_event(st: _KimiCodeState, line_num: int, ts: datetime | None,
                    obj: dict) -> None:
     ev = as_dict(obj.get("event"))
     et = ev.get("type")
@@ -364,8 +381,7 @@ def _kc_loop_event(st: _ParseState, line_num: int, ts: datetime | None,
             text = (_flatten_result_text(res.get("output"))
                     if is_err else "")
             _settle_lane_tool_result(st, tcid, is_err, text)
-    # et == "step.end": informational; the turn stays open until the next
-    # turn boundary (new turnId or turn.prompt).
+    # et == "step.end": informational; the turn stays open.
 
 
 def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
@@ -423,7 +439,8 @@ def _kc_dispatch(st: _KimiCodeState, typ: object, line_num: int,
     if typ == "turn.prompt":
         if st.lane_generation is not None:
             st.lane_generation.anchor_line(ts)
-        _turn_boundary(st, line_num, ts)
+        _kc_input(st, line_num, ts, obj)
+        _arm_reply_anchor(st, ts)
     elif typ == "turn.steer":
         _kc_steer(st, line_num, ts, obj)
     elif typ == "context.append_message":
@@ -467,4 +484,4 @@ def parse_kimi_code(file_key: str, blob: bytes, *, collection: CollectionPolicy 
         _kc_dispatch(st, typ, line_num, ts_dt, obj)
 
     _attribute_tool_models(st)
-    return _finish_parse(st, len(blob.splitlines()))
+    return _finish_parse(st, len(blob.splitlines()), st.prompt_ts)

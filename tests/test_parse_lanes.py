@@ -83,7 +83,7 @@ def _fresh_db_fixture(monkeypatch):
 
 @pytest.mark.parametrize("name,tool_use_id,prompt_count,models", [
     ("codex_min.jsonl", "call_synthetic01", 1, ["gpt-5.6-sol"]),
-    ("kimi_code_min.jsonl", "tool_Synthetic01Example", 2, ["kimi-k2-7-code"]),
+    ("kimi_code_min.jsonl", "tool_Synthetic01Example", 1, ["kimi-k2-7-code"]),
     # Legacy ids are per-session sequences ("tc1" repeats across unrelated
     # sessions in the kimi bucket), so the adapter namespaces them with the
     # file key before ingest groups tool_uses by the id ACROSS files.
@@ -418,25 +418,14 @@ _KC_ASSISTANT_EVENTS = {
 }
 
 
-@pytest.mark.parametrize("event", sorted(_KC_ASSISTANT_EVENTS))
+@pytest.mark.parametrize("event", [*sorted(_KC_ASSISTANT_EVENTS), None])
 def test_kimi_code_latency_ends_at_the_first_assistant_event(event):
-    blob = (_kc_line(0, '"type":"metadata","protocol_version":"1.4",'
-                        '"created_at":1783000000000')
-            + _kc_line(1000, '"type":"turn.prompt","input":[]')
-            + _kc_line(3500, _KC_ASSISTANT_EVENTS[event])
-            + _kc_line(4000, _KC_ASSISTANT_EVENTS["assistant message"])
-            + _kc_line(900_000, _KC_USAGE))
+    seen = (_kc_line(3500, _KC_ASSISTANT_EVENTS[event])
+            + _kc_line(4000, _KC_ASSISTANT_EVENTS["assistant message"])) if event else b""
+    blob = (_kc_line(0, '"type":"metadata","protocol_version":"1.4","created_at":1783000000000')
+            + _kc_line(1000, '"type":"turn.prompt","input":[]') + seen + _kc_line(900_000, _KC_USAGE))
     out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [2.5]
-
-
-def test_kimi_code_latency_without_an_assistant_event_ends_at_the_record():
-    blob = (_kc_line(0, '"type":"metadata","protocol_version":"1.4",'
-                        '"created_at":1783000000000')
-            + _kc_line(1000, '"type":"turn.prompt","input":[]')
-            + _kc_line(8000, _KC_USAGE))
-    out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [7.0]
+    assert [r["reply_latency_s"] for r in out["records"]] == [2.5 if event else 899.0]
 
 
 _KC_META = _kc_line(0, '"type":"metadata","protocol_version":"1.4",'
@@ -459,11 +448,11 @@ def _kc_input(ms: int, typ: str, text: str) -> bytes:
 
 
 def test_kimi_code_new_turn_id_keeps_the_seen_assistant_event():
-    """A step.begin that opens a new turnId while the anchor is armed
-    closes the bookkeeping turn but must not forget the output already
-    seen: the reply began at the content.part, 2.5 s in."""
+    """A new turnId while the anchor is armed closes the turn but keeps
+    the output already seen: the reply began 2.5 s in."""
     blob = (_KC_META
             + _kc_line(1000, '"type":"turn.prompt","input":[]')
+            + _kc_event(1001, '"type":"step.begin","turnId":"t1"')
             + _kc_event(3500, '"type":"content.part","turnId":"t1","part":'
                               '{"type":"text","text":"hi"}')
             + _kc_event(4000, '"type":"step.begin","turnId":"t2"')
