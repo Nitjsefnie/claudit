@@ -22,8 +22,8 @@ from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
                                    _segments, _split_redirects,
-                                   _unmatched_close, expression_names,
-                                   reassigned_names)
+                                   _unmatched_close, arithmetic_assigned_names,
+                                   expression_names, reassigned_names)
 from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
 from backend.bash_operand import _looks_like_path, _operand_paths
 from backend.bash_script_cwd import ScriptCwds
@@ -205,6 +205,7 @@ class _Scan:
         self.depth = depth
         self.scripts = scripts
         self.walks_compounds = False
+        self.arithmetic = False
         self.repeats = 1  # unrolled loop iterations enclosing this scan
         self.env: dict[str, str | None] = {}
         self.expansion_chars = 0
@@ -227,6 +228,7 @@ class _Scan:
         child = _Scan(self.base, self.depth + 1, self.scripts)
         child.env = dict(self.env)
         child.walks_compounds = self.walks_compounds
+        child.arithmetic = self.arithmetic
         child.repeats = self.repeats
         return child
 
@@ -264,6 +266,8 @@ class _Scan:
         body = raw_segment
         if body and getattr(body[0], "operator", False) and body[0] == "{":
             body = body[1:]
+        if self.arithmetic:
+            self.env.update(dict.fromkeys(arithmetic_assigned_names(body)))
         if body and getattr(body[0], "operator", False) and body[0] == "(":
             self._subshell(body)
             return
@@ -477,6 +481,7 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
     if any(command.heredoc_python_stdin) or command.dash_c_sources:
         state.scripts = ScriptCwds(command, tokens)
     state.walks_compounds = NEEDS_WALK.search(command.parts[1]) is not None
+    state.arithmetic = "$((" in command.parts[1]
     state.run(tokens)
     if state.scripts is not None:
         # Each script resolves at its own cwd.

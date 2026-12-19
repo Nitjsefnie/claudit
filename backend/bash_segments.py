@@ -4,6 +4,7 @@ Shared token-level helpers driven by bash_reads._Scan.
 """
 from __future__ import annotations
 
+import posixpath
 import re
 
 from typing import cast
@@ -16,7 +17,9 @@ _EXPRESSION_NAME = re.compile(r"(?<!\w)[A-Za-z_]\w*")
 _IMPLICIT_NAMES = {"read": ("REPLY",), "mapfile": ("MAPFILE",),
                    "readarray": ("MAPFILE",), "getopts": ("OPTARG", "OPTIND"),
                    "unset": ()}
-REASSIGNING = frozenset({*_IMPLICIT_NAMES, "let", "printf"})
+_ARITHMETIC_EXPANSION = re.compile(r"\$\(\((.*?)\)\)", re.S)
+_ARITHMETIC_ASSIGNMENT = re.compile(r"(?<![=!])=(?!=)|\+\+|--")
+REASSIGNING = frozenset({*_IMPLICIT_NAMES, "let", "printf", "builtin", "command"})
 
 
 # Shell operators the tokenizer identifies, each of which ends a
@@ -260,11 +263,41 @@ def expression_names(words: list[str]) -> list[str]:
     return _EXPRESSION_NAME.findall(" ".join(words))
 
 
+def arithmetic_assigned_names(words: list[str]) -> list[str]:
+    texts: list[str] = []
+    for idx, word in enumerate(words):
+        if getattr(word, "operator", False):
+            continue
+        texts.extend(_ARITHMETIC_EXPANSION.findall(word))
+        nxt = words[idx + 1] if idx + 1 < len(words) else ""
+        if word.endswith("$") and getattr(nxt, "double_paren", False) and nxt == "(":
+            close = _matching_paren(words, idx + 1)
+            if close is not None:
+                texts.append(" ".join(words[idx + 3:close - 1]))
+    return [name for text in texts if _ARITHMETIC_ASSIGNMENT.search(text)
+            for name in _EXPRESSION_NAME.findall(text)]
+
+
+def _operand_name(word: str) -> str | None:
+    if word.startswith("-a") and len(word) > 2:
+        word = word[2:]
+    elif word.startswith("-"):
+        return None
+    found = _NAME.match(word)
+    return found[0] if found else None
+
+
 def reassigned_names(name: str, words: list[str]) -> list[str]:
+    if name in ("builtin", "command"):
+        return (reassigned_names(posixpath.basename(words[0]), words[1:])
+                if words and words[0] and not words[0].startswith("-")
+                and posixpath.basename(words[0]) in REASSIGNING else [])
     if name == "let":
         return expression_names(words)
     if name == "printf":
-        return _NAME.findall(words[1]) if words[:1] == ["-v"] and len(words) > 1 else []
-    return [m[0] for word in words
-            if not word.startswith("-") and (m := _NAME.match(word))
+        if not words or not words[0].startswith("-v"):
+            return []
+        target = _operand_name(words[0][2:] or (words[1] if len(words) > 1 else ""))
+        return [target] if target else []
+    return [found for word in words if (found := _operand_name(word))
             ] + list(_IMPLICIT_NAMES[name])
