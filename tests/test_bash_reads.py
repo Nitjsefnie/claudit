@@ -298,6 +298,7 @@ def test_explicit_write_destinations(command, expected):
     pytest.param('python3 script.py', (None, []), id="opaque-script"),
     pytest.param("grep -n 'a\\|b\\|c' backend/parse.py", ('slice', ['/repo/backend/parse.py']), id="quoted-alternation"),
     pytest.param("grep -e config.py -n TODO notes.md", ('slice', ['/repo/notes.md']), id="value-flag-argument-is-not-a-file"),
+    pytest.param("D=backend; grep -n x $D/parse.py", ('slice', ['/repo/backend/parse.py']), id="variable-assigned-in-the-same-command"),
 ])
 def test_content_read_classification(command, expected):
     kind, reads, _ = scan(command, "/repo")
@@ -318,21 +319,11 @@ def test_content_read_classification(command, expected):
     pytest.param("cat a.py a.py", ('whole', ['/repo/a.py'], []), id="duplicate-paths-collapse"),
     pytest.param("python3 x.py >/dev/null 2>&1", (None, [], []), id="null-sink-redirect"),
     pytest.param("bash -c 'cat a.py' && sudo grep x b.py", ('slice', ['/repo/a.py', '/repo/b.py'], []), id="nested-and-wrapped-reads"),
+    pytest.param("cat $1/x.py > $OUT/y.py", (None, [], []), id="runtime-variable-paths-name-no-file"),
+    pytest.param("A0=xy A1=$A0$A0 A2=$A1$A1 A3=$A2$A2 cat $A3/x", ('whole', ['/repo/xyxyxyxyxyxyxyxy/x'], []), id="short-chained-assignment-expansion"),
 ])
 def test_read_and_write_classification(command, expected):
     assert scan(command, "/repo") == expected
-
-
-def test_variable_assigned_in_the_same_command_resolves_a_read():
-    kind, reads, _ = scan("D=backend; grep -n x $D/parse.py", "/repo")
-    assert (kind, reads) == ("slice", ["/repo/backend/parse.py"])
-
-
-def test_unresolved_variable_names_no_file():
-    """`$1/x.py` is built at runtime; a verbatim `/repo/$1/x.py` is a
-    key nothing else will ever match."""
-    _, reads, writes = scan("cat $1/x.py > $OUT/y.py", "/repo")
-    assert (reads, writes) == ([], [])
 
 
 def test_heredoc_body_is_not_scanned_for_paths():
@@ -464,7 +455,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("bash -c \"echo x > f.txt\"; D=d; bash -c 'touch $D'; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c)", ['/w/f.txt', '/w/s/a', '/w/s/c'], id="bash-c"),
     pytest.param("for f in $L; do touch $f; done; for f in {a,b}; do touch $f; done; for g in a b; do touch $g; break; done; for h in a; do touch $h; done", ['/w/a'], id="unknown-loop-words"),
     pytest.param("if x; then cd s; fi; touch a; cd /w; while x; do cd s; done; touch b; cd /w; case $x in a) cd s;; esac; touch c; cd /w; if x; then cd s; else touch d; fi", [], id="uncertain-cd"),
-    pytest.param("for d in a b; do cd $d; touch f; done; touch g", ['/w/a/f', '/w/a/b/f', '/w/a/b/g'], id="certain-loop-cd"),
+    pytest.param("for d in a b; do cd $d; touch f; done; touch g; cd /w; for d in s do; do cd $d; done; touch h; cd /w; for d in s; do cd $d; done | cat; touch i; cd /w; echo | for d in s; do cd $d; done; touch j; cd /w; for d in s; do cd $d; done & touch k; cd /w; for d in s; do cd $d; done || true & touch l; cd /w; for d in s t; do 'done'; cd $d; done; touch m", ['/w/a/f', '/w/a/b/f', '/w/a/b/g', '/w/s/do/h', '/w/s/t/m'], id="certain-loop-cd"),
     pytest.param("for d in a; do cd $d; done > log; touch f", ['/w/log', '/w/a/f'], id="compound-redirect-at-opening-cwd"),
     pytest.param("case $x in a|b) touch a;; (c) touch c;; esac; ! touch d", ['/w/a', '/w/c', '/w/d'], id="case-arms-and-bang"),
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
@@ -473,7 +464,9 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g", [], id="read-names-unknown"),
     pytest.param("case $x in a) echo; (touch a);; esac", ['/w/a'], id="subshell-in-case-arm"),
     pytest.param("case $x in\n(a)\n  cd s\n  ;;\n(b)\n  touch f\n  ;;\nesac; cd /w; case $x in (a) cd s;; (b)\n touch f;; esac; cd /w; case $x in (a) (touch a);; esac; case $x in b)\n touch b\n\n touch c;; esac", ['/w/a', '/w/b', '/w/c'], id="case-arms-by-position"),
-    pytest.param("case $x in esac; cd s; echo x > f; cd /w; case $x in a) case $y in\nesac\ncd t; echo x > g;; esac; cd /w; case $x\nin a) cd s;; esac; touch h; cd /w; case $x\nin a) touch a;; esac", ['/w/s/f', '/w/t/g', '/w/a'], id="empty-case-and-in-on-next-line"),
+    pytest.param("case $x in esac; cd s; echo x > f; cd /w; case $x in a) case $y in\nesac\ncd t; echo x > g;; esac; cd /w; case $x\nin a) cd s;; esac; touch h; cd /w; case $x\nin a) touch a;; esac; case $x in a) case $y in esac; cd u; echo x > h;; esac", ['/w/s/f', '/w/t/g', '/w/a', '/w/u/h'], id="empty-case-and-in-on-next-line"),
+    pytest.param("case $x in 'esac') cd s;; esac; touch f; cd /w; case $x in a|esac) cd s;; esac; touch g; cd /w; case $x in a) :;; \"esac\") cd s;; esac; touch h; cd /w; case $x in e\\sac) touch a;; esac; case $x in a) 'esac';; b) cd s;; esac; touch i", ['/w/a'], id="quoted-or-piped-esac-is-no-closer"),
+    pytest.param("case $(echo in $x) in a) cd s;; esac; touch f; cd /w; case $x in $(echo a)) cd s;; esac; touch g; cd /w; case `echo $x` in a) touch a;; esac; x=$(case $x in a) cd s;; esac); touch h", ['/w/a'], id="substituted-case-word-and-pattern"),
     pytest.param("f=x; read -r f <<< y; touch $f; g=x; read -r g 0<<< y; touch $g; h=x; read h < <(echo y); touch $h", [], id="read-names-past-redirects"),
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):
@@ -499,15 +492,6 @@ def test_unrolled_loops_share_one_budget_through_nested_scans():
         assert scan(command, "/w")[2] == ["/w/f"]
     finally:
         sys.setprofile(previous)
-
-
-def test_short_chained_assignment_expansion_keeps_existing_targets():
-    command = "A0=xy " + " ".join(
-        f"A{i}=$A{i - 1}$A{i - 1}" for i in range(1, 4)
-    ) + " cat $A3/x"
-    assert scan(command, "/repo") == (
-        "whole", ["/repo/xyxyxyxyxyxyxyxy/x"], []
-    )
 
 
 def test_40_assignment_chain_is_bounded_and_keeps_literal_read():

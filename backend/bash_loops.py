@@ -39,7 +39,7 @@ def for_words(tokens: list[ShellWord], i: int) -> tuple[list[ShellWord] | None, 
         return None, j
     j += 1
     words: list[ShellWord] = []
-    while j < len(tokens) and not tokens[j].operator and tokens[j] != "do":
+    while j < len(tokens) and not tokens[j].operator:
         words.append(tokens[j])
         j += 1
     if not all(w.literal for w in words):

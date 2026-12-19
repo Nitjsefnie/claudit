@@ -31,6 +31,7 @@ class ShellWord(str):
     brace_unknown: bool
     brace_raw: str
     tilde = False
+    quoted = False
     glued = False
     newline = False
 
@@ -75,6 +76,7 @@ def _decode_word(raw: str) -> ShellWord:
     expansion = "".join(parts)
     word = ShellWord(expansion.replace("\x00", "$"), literal)
     word.expansion = expansion
+    word.quoted = True
     word.unquoted_expansion = unquoted_expansion
     if "~" in raw:
         word.tilde = bool(_TILDE.match(raw))
