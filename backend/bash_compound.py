@@ -66,10 +66,14 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
     at = 0
     while at < len(segment) and (spec := _WRAPPERS.get(name := posixpath.basename(segment[at]))):
         start = _wrapped_start(segment, at, name, *spec)
+        if start is None:
+            untie(state)  # an unknown option such as `env -C` may move the wrapped command
         if start is None or start >= len(segment) or getattr(segment[start], "operator", False):
             break
         at = start
     segment = segment[at:]
+    if at and posixpath.basename(segment[0]) == "cd":
+        return [_ORDINARY, *segment[1:]]  # a child's cd leaves this shell's cwd; its redirects still open
     if (len(segment) > 2 and posixpath.basename(segment[0]) in _SHELL_PROGS
             and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)):
         if state.depth >= MAX_NESTED_GROUP_DEPTH:

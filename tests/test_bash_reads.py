@@ -458,6 +458,8 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     *[pytest.param(head + body + "<<'PY'\nopen('a','w')\nPY\n" + tail, [], id=f"skipped-scan-unties-scripts-{n}") for n, (head, body, tail) in enumerate([
         ("echo $( $( $( $( " + ": " * 21846 + " ) ) ) ); ", "(cd s && python3 - ", ")"), ("echo " + "$( " * 33, "(cd s && python3 - ", ") " + " )" * 33), ("( " * 33, "(cd s && python3 - ", ") " + " )" * 33), ("( " * 32, "bash -c 'cd s; python3 - ' ", " )" * 32), ("echo " + "$( " * 32, "bash -c 'cd s; python3 - ' ", " )" * 32)])],
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
+    pytest.param("env cd s; touch a; nohup cd s; timeout 5 cd s; A=1 time cd s; nice cd s; sudo cd /tmp; touch b; sudo cd s && python3 -c \"open('c','w')\"; time cd s; ! cd t; touch d", ['/w/a', '/w/b', '/w/s/t/d', '/w/c'], id="wrapped-cd-runs-as-a-child"),
+    pytest.param("env -C s python3 -c \"open('a','w')\"; sudo -D s python3 -c \"open('b','w')\"", [], id="refused-wrapper-unties-scripts"),
     pytest.param("f=x; time -p -- for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
     pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),
     pytest.param("f=x; while read f; do touch $f; done < list; g=y; read -r g; touch $g; i=x; read -ai; touch $i; j=x; builtin read j <<< z; touch $j; k=x; command unset k; touch $k; p=x; builtin -- read p <<< z; touch $p; l=x; command -p read l; touch $l; m=x; command -- read m <<< z; touch $m; foo=x; read -rafoo; touch $foo", [], id="read-names-unknown"),
