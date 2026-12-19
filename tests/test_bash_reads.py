@@ -89,12 +89,6 @@ def test_copy_destination_spellings(program, operands, expected):
     ("cp a.{s,t} 'literal{dir}'/", ["/tmp/literal{dir}/a.s", "/tmp/literal{dir}/a.t"]),
     ("mkdir {one,two}", ["/tmp/one", "/tmp/two"]),
     ("cp a" + "{s,t}" * 20 + " dir/", ["/tmp/dir"]),
-])
-def test_brace_expansion_write_targets(command, expected):
-    assert scan(command, "/tmp")[2] == expected
-
-
-@pytest.mark.parametrize("command,expected", [
     ('D={a,b}; mkdir "$D"', ["/tmp/{a,b}"]),
     ('D={a,b}; cp source "$D"', ["/tmp/{a,b}"]),
     ('D={a,b}; mkdir "$D"; echo {x,y}', ["/tmp/{a,b}"]),
@@ -102,7 +96,7 @@ def test_brace_expansion_write_targets(command, expected):
     ("mkdir D={a,b}", ["/tmp/D=a", "/tmp/D=b"]),
     ('export D={a,b}; mkdir "$D"', ["/tmp/b"]),
 ])
-def test_brace_recovery_preserves_scalar_assignment_values(command, expected):
+def test_brace_expansion_write_targets(command, expected):
     assert scan(command, "/tmp")[2] == expected
 
 
@@ -350,6 +344,7 @@ def test_value_flag_argument_is_not_a_file():
     pytest.param("cat 'unterminated.py", (None, [], []), id="unbalanced-quote-yields-nothing"),
     pytest.param("cat a.py a.py", ('whole', ['/repo/a.py'], []), id="duplicate-paths-collapse"),
     pytest.param("python3 x.py >/dev/null 2>&1", (None, [], []), id="null-sink-redirect"),
+    pytest.param("bash -c 'cat a.py' && sudo grep x b.py", ('slice', ['/repo/a.py', '/repo/b.py'], []), id="nested-and-wrapped-reads"),
 ])
 def test_read_and_write_classification(command, expected):
     assert scan(command, "/repo") == expected
@@ -496,6 +491,24 @@ def test_windows_cd_does_not_duplicate_the_recorded_cwd():
 ])
 def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     assert scan(command, cwd) == expected
+
+
+@pytest.mark.parametrize("command,expected", [
+    pytest.param("if true; then touch a; fi; for f in x y; do touch $f; done", ['/w/a', '/w/x', '/w/y'], id="if-and-literal-loop"),
+    pytest.param("sudo touch a; env A=1 touch b; time touch c", ['/w/a', '/w/b', '/w/c'], id="wrappers"),
+    pytest.param("sudo -u r nice -n 5 timeout 9 nohup env -i -u X A=1 touch a; sudo -D /x touch b; time -o f touch c", ['/w/a'], id="wrapper-options"),
+    pytest.param("x=$(touch a) y=$(touch b); echo $(touch inner) > out", ['/w/a', '/w/b', '/w/inner', '/w/out'], id="substitutions"),
+    pytest.param("touch $(pwd)/f; x=/a; x=$(echo b); touch $x", [], id="substitution-values-unknown"),
+    pytest.param("bash -c \"echo x > f.txt\"; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c)", ['/w/f.txt', '/w/s/a', '/w/s/c'], id="bash-c"),
+    pytest.param("for f in $L; do touch $f; done; for g in a b; do touch $g; break; done; for h in a; do touch $h; done", ['/w/a'], id="unknown-loop-words"),
+    pytest.param("if x; then cd s; fi; touch a; cd /w; while x; do cd s; done; touch b; cd /w; case $x in a) cd s;; esac; touch c", [], id="uncertain-cd"),
+    pytest.param("for d in a b; do cd $d; touch f; done; touch g", ['/w/a/f', '/w/a/b/f', '/w/a/b/g'], id="certain-loop-cd"),
+    pytest.param("for d in a; do cd $d; done > log; touch f", ['/w/log', '/w/a/f'], id="compound-redirect-at-opening-cwd"),
+    pytest.param("case $x in a|b) touch a;; (c) touch c;; esac; ! touch d", ['/w/a', '/w/c', '/w/d'], id="case-arms-and-bang"),
+    pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
+])
+def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):
+    assert scan(command, '/w')[2] == expected
 
 
 def test_short_chained_assignment_expansion_keeps_existing_targets():

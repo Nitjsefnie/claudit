@@ -163,7 +163,18 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   A bare `cd`, `cd ~` or `cd -` leaves the cwd unknown, past any
   `-L`/`-P`/`-e` options up to a `--`, and so does an option bash rejects
   (`cd -@ x`): later relative targets are left out, absolute ones still book.
-  A `python3 -c` script or a heredoc fed to `python3 -` resolves the paths
-  it writes against the cwd of its own command, not the cwd the whole call
-  ends in; one the scan cannot tie to its command resolves against the
-  starting cwd only when the call has no `cd`.
+  A `python3 -c` script (also behind a wrapper, `sudo python3 -c`) or a
+  heredoc fed to `python3 -` resolves the paths it writes against the cwd
+  of its own command, not the cwd the whole call ends in; one the scan
+  cannot tie to its command resolves against the starting cwd only when
+  the call has no `cd`. Targets now include the commands inside
+  `if`/`while`/`until`/`for`/`case` bodies, behind `!` and the
+  `sudo`/`env`/`time`/`nohup`/`nice`/`timeout` wrappers and in a literal
+  `bash -c` string, and the writes inside every `$( … )` of a command,
+  whose own redirects still book. A literal `for` list runs its body once per
+  word with the loop variable bound (`for f in x y; do touch $f; done`
+  writes `x` and `y`); any other loop leaves the variable unknown. A `cd`
+  in a body that may not run leaves the cwd unknown after the compound,
+  and one inside a substitution or `bash -c` does not leave it. A
+  variable assigned a captured `$( … )` is unknown instead of keeping its
+  earlier value.

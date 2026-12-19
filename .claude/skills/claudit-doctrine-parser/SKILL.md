@@ -123,9 +123,13 @@ literal has its churn multiplied by the product of its enclosing literal
 loops (`bash_loops.heredoc_repeats`). An unknowable count — a runtime
 word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare `for NAME`,
 `while`/`until`/`select`, or a command the tokenizer rejects — counts
-One. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
-loop count once. Write targets are unchanged: a path built from the loop
-variable is a runtime path and yields nothing.
+one. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
+loop count once. Write targets scan the same literal loop once per word
+with the loop variable bound to it, so `for f in x y; do touch $f; done`
+writes `x` and `y` (`bash_compound`), up to 16 iterations across nested
+loops; any other loop, a brace or tilde word, or a body with `break` or
+`continue` leaves the variable unknown, and a path built from it yields
+nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
@@ -170,7 +174,13 @@ Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
 cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and paths a `python3` `-`/`-c` body opens for
 writing, resolved at the cwd of the script's own command
-(`bash_script_cwd`). `$VAR` expands only when the same command assigns
+(`bash_script_cwd`). They include the commands inside `if`/`while`/
+`until`/`for`/`case` bodies, behind `!`, `sudo`, `env`, `time`, `nohup`,
+`nice` and `timeout`, inside each `$( … )` and in a literal `bash -c`
+string (`bash_compound`). A `cd` inside a substitution or `bash -c`
+stays there; one in a body that may not run leaves the cwd unknown after
+the compound, and one in a literal `for` body moves it as bash does.
+`$VAR` expands only when the same command assigns
 it (`S=/tmp/s && cat > $S/f`); any surviving `$` means a runtime path,
 which yields nothing. An unquoted `~`-led word is HOME, unknown like
 `$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:

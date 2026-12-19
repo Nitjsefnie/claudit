@@ -615,6 +615,8 @@ backend/          — FastAPI application
                     handed to bash_churn's scanners
   bash_reads.py   — read/write targets and whole-vs-slice from Bash text
                     (SV-CONTEXT-INTAKE)
+  bash_compound.py — compound commands, wrappers, `$( … )` and `bash -c`
+                    whose commands bash_reads scans
   bash_literals.py — bounded shell words and literal output, provenance
                     kept; no expansion or execution
   bash_loops.py   — heredoc repeat count from enclosing literal loops

@@ -17,6 +17,7 @@ import re
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
+from backend.bash_compound import NEEDS_WALK, substitutions, walk, wrapped_command
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    MAX_NESTED_GROUP_DEPTH,
                                    _capture_split, _matching_paren,
@@ -47,10 +48,6 @@ READ_CMDS = WHOLE_CMDS | SLICE_CMDS
 # command text, dropped otherwise.
 _VAR_REF = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
 
-# Bash's declaration builtins: `NAME=$( … )` behind one runs the same
-# substitution a bare capture does, so the capture scan looks past
-# them, and a value they assign carries into later segments exactly
-# like a bare assignment's.
 # Variable values can grow exponentially across chained assignments. Bound
 # each generated value and the sum generated while scanning one command.
 MAX_MATERIALIZED_EXPANSION_CHARS = MAX_COMMAND_CHARS
@@ -206,6 +203,7 @@ class _Scan:
         self.base = cwd
         self.depth = depth
         self.scripts = scripts
+        self.walks_compounds = False
         self.env: dict[str, str | None] = {}
         self.expansion_chars = 0
         self.expansion_budget_exceeded = False
@@ -226,7 +224,15 @@ class _Scan:
     def nested(self) -> _Scan:
         child = _Scan(self.base, self.depth + 1, self.scripts)
         child.env = dict(self.env)
+        child.walks_compounds = self.walks_compounds
         return child
+
+    def run(self, segments: list[list[str]]) -> None:
+        if self.walks_compounds:
+            walk(self, segments)
+            return
+        for sub in segments:
+            self.segment(sub)
 
     def add(self, bucket: list[str], path: str) -> None:
         self.add_at(bucket, path, self.base)
@@ -259,9 +265,19 @@ class _Scan:
             self._subshell(body)
             return
         if (capture := _capture_split(body)) is not None:
-            self._captured(*capture)
+            self.captured(*capture)
+            # The captured name holds runtime output.
+            _strip_env_prefix(body[len(capture[0]):len(capture[0]) + 1], self.env, self)
             return
+        if self.walks_compounds:
+            if (split := substitutions(body)) is None:
+                return
+            body = split[0]
+            for inner in split[1]:
+                self.captured([], inner)
         segment = _strip_env_prefix(_command_braces(body), self.env, self)
+        if self.walks_compounds and segment:
+            segment = wrapped_command(self, segment)
         if not segment:
             return
         if self.scripts is not None:
@@ -318,8 +334,12 @@ class _Scan:
             self._group_tail(tail_writes, [], had_reads=False)
             return
         nested = self.nested()
-        for sub in _segments(cast("list[ShellWord]", body)):
-            nested.segment(sub)
+        nested.run(_segments(cast("list[ShellWord]", body)))
+        self.absorb(nested)
+        self._group_tail(tail_writes, tail_inputs, had_reads=bool(nested.reads))
+
+    def absorb(self, nested: _Scan) -> None:
+        """Join an uncaptured nested scan's reads, kind and writes."""
         for path in nested.reads:
             if path not in self.reads:
                 self.reads.append(path)
@@ -329,7 +349,6 @@ class _Scan:
                          else self.kind if self.kind is not None else nested.kind)
         for path in nested.writes:
             self.add(self.writes, path)
-        self._group_tail(tail_writes, tail_inputs, had_reads=bool(nested.reads))
 
     def _group_tail(self, tail_writes: list[str], tail_inputs: list[str],
                     had_reads: bool) -> None:
@@ -347,8 +366,8 @@ class _Scan:
                 if _looks_like_path(path, windows_absolute(self.base)):
                     self.add(self.reads, path)
 
-    def _captured(self, prefix: list[str], inner: list[ShellWord]) -> None:
-        """Writes of one `NAME=$( … )` capture's inner command.
+    def captured(self, prefix: list[str], inner: list[ShellWord]) -> None:
+        """Writes of one `$( … )` substitution's inner command.
 
         The commands inside a substitution run for real, so the paths they
         put on disk are recorded — a `mktemp` template, a `mkdir` operand,
@@ -362,8 +381,7 @@ class _Scan:
         prefix = _command_braces(prefix)
         _strip_env_prefix(prefix, nested.env, nested)
         _strip_env_prefix(prefix, self.env, self)
-        for sub in _segments(inner):
-            nested.segment(sub)
+        nested.run(_segments(inner))
         for path in nested.writes:
             self.add(self.writes, path)
 
@@ -452,8 +470,8 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
         tokens = shell_tokens(command.parts[1], recover_braces=True)
     if any(command.heredoc_python_stdin) or command.dash_c_sources:
         state.scripts = ScriptCwds(command, tokens)
-    for raw_segment in _segments(tokens):
-        state.segment(raw_segment)
+    state.walks_compounds = NEEDS_WALK.search(command.parts[1]) is not None
+    state.run(_segments(tokens))
     if state.scripts is not None:
         # Each script resolves at its own cwd.
         for path, base in state.scripts.writes(command, cwd):

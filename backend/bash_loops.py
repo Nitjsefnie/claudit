@@ -26,13 +26,13 @@ def heredoc_marker(tokens: list[ShellWord], i: int) -> bool:
         and i + 1 < len(tokens) and tokens[i + 1] == "-"
 
 
-def _for_count(tokens: list[ShellWord], i: int) -> tuple[int | None, int]:
-    """Iterations of the `for` header starting at tokens[i], and the index
+def for_words(tokens: list[ShellWord], i: int) -> tuple[list[ShellWord] | None, int]:
+    """Words of the `for` header starting at tokens[i], and the index
     just past its word list.
 
     Known only for `for NAME in W1 W2 …` whose every word is literal: a
     runtime expansion (`$x`, `$(…)`, an unquoted glob, `"$@"`) makes the
-    count a property of the run, and a bare `for NAME` iterates the
+    list a property of the run, and a bare `for NAME` iterates the
     positional parameters. None means unknown."""
     j = i + 2
     if j >= len(tokens) or tokens[j].operator or tokens[j] != "in":
@@ -44,7 +44,7 @@ def _for_count(tokens: list[ShellWord], i: int) -> tuple[int | None, int]:
         j += 1
     if not all(w.literal for w in words):
         return None, j
-    return len(words), j
+    return words, j
 
 
 def heredoc_repeats(tokens: list[ShellWord], n_heredocs: int) -> list[int]:
@@ -83,7 +83,8 @@ def heredoc_repeats(tokens: list[ShellWord], n_heredocs: int) -> list[int]:
             i += 1
             continue
         if command_position and tok == "for":
-            pending, i = _for_count(tokens, i)
+            words, i = for_words(tokens, i)
+            pending = None if words is None else len(words)
             continue
         if command_position and tok in ("while", "until", "select"):
             pending = None

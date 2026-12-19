@@ -31,6 +31,7 @@ class ShellWord(str):
     brace_unknown: bool
     brace_raw: str
     tilde = False
+    glued = False
 
     def __new__(cls, value: str, literal: bool = True,
                 operator: bool = False) -> ShellWord:
@@ -101,7 +102,7 @@ def _brace_expands(raw: str) -> bool:
 
 def _mark_adjacent_parens(token: ShellWord, command: str, idx: int,
                           end: int) -> None:
-    """Flag a `(` adjacent to a second `(` and a `)` adjacent to a `)`.
+    """Flag a `(` adjacent to a `(` and a `)` adjacent to a `)` or word.
 
     `((` opens and `))` closes bash's arithmetic command; spaced apart,
     the same parens are a real nested subshell, and the adjacent
@@ -109,8 +110,9 @@ def _mark_adjacent_parens(token: ShellWord, command: str, idx: int,
     """
     if token == "(" and end < len(command) and command[end] == "(":
         token.double_paren = True
-    elif token == ")" and idx and command[idx - 1] == ")":
-        token.double_paren = True
+    elif token == ")":
+        token.double_paren = bool(idx) and command[idx - 1] == ")"
+        token.glued = end < len(command) and command[end] not in " \t\r\n|;&<>()"
 
 
 def _brace_tokens(raw: str) -> list[ShellWord]:
