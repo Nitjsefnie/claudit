@@ -193,15 +193,18 @@ holding a compound keyword, `!`, a wrapper, `$(`, `bash -c`, `| {`, or
 `}`, past redirects, before `|`, `&`, `&&` or `||` is walked. From its
 first `|`, `|&` or background `&` to its end, the cwd and every name are
 unknown, a later `cd` or assignment included, as pipelines and
-background jobs run in subshells; so are they from a function
-definition (`f() {`, `function f`), whose body runs only when called,
-and from a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that
-belongs to no compound the walk opened. Past that cut only a literal
-absolute path, a closing redirect and the commands of a `( … )`,
-`$( … )` or `bash -c`, which track their own `cd` and names, still book. A compound's closing
+background jobs run in subshells: only a literal absolute path, a
+closing redirect and the commands of a `( … )`, `$( … )` or `bash -c`,
+which track their own `cd` and names, still book. A compound's closing
 redirects open at its opening cwd and expand before its body runs, so a
 closer that expands a word leaves the names its body assigned unknown,
-to it and after it. Any other command is scanned in order, so
+to it and after it. A function definition (`f() {`, `function f`),
+whose body runs only when called, or a `then`, `do`, `elif`, `else`,
+`fi`, `done` or `}` that belongs to no compound the walk opened, cuts
+the same way and also leaves every compound opened before it without
+its opening cwd: from there a closer, like any command, books only a
+literal absolute path and the commands of a `( … )`, `$( … )` or
+`bash -c`. Any other command is scanned in order, so
 `cd s & touch m` books `s/m` and `{ cd s; } > o` books `s/o`. `$VAR`
 expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
