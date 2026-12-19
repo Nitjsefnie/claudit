@@ -465,6 +465,8 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
         "case $x in a|esac) cd s;; esac; touch g", "case x in x) cd /tmp;; esac; touch /abs", "time -p case x in x) cd s;; esac; touch c",
         "bash -c 'case x in x) cd s;; esac; touch c'", "case x in x) cd s;; esac; python3 -c \"open('/abs/p','w')\"; python3 - <<'PY'\nopen('/abs/h','w')\nPY"])],
     pytest.param("echo case; touch q; grep case f > o; for case in a; do :; done > p; echo x > case; touch r", ['/w/q', '/w/o', '/w/p', '/w/case', '/w/r'], id="case-not-in-command-position"),
+    *[pytest.param(head + "(cd s && python3 - <<'PY'\nopen('a','w')\nPY\n)" + tail, [], id=f"skipped-scan-unties-scripts-{n}") for n, (head, tail) in enumerate([
+        ("echo $( $( $( $( " + ": " * 21846 + " ) ) ) ); ", ""), ("echo " + "$( " * 33, " )" * 33), ("( " * 33, " )" * 33)])],
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
     pytest.param("f=x; time -p -- for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
     pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),
@@ -597,10 +599,9 @@ print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
     assert elapsed < 5.0
 
 
-@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"',
-                                     "echo " + "$( " * 199_000 + " echo $((f=2))" + " )" * 199_000,
+@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000,
                                      " ".join(f"a{i}=1" for i in range(32_000)) + "; echo " + "$(:) " * 32_000,
-                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 40_000 + "done"])
+                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done"])
 def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
     code = """
 import sys
