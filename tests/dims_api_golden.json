@@ -625,7 +625,7 @@
      "cache_1h_tokens",
      "cache_read_tokens"
     ],
-    "total_prompts": 7,
+    "total_prompts": 5,
     "total_sessions": 7,
     "total_turns": 9
    },
@@ -1845,7 +1845,7 @@
       "total_tokens": 12
      }
     ],
-    "total_prompts": 7,
+    "total_prompts": 5,
     "total_sessions": 7,
     "total_turns": 9
    },
