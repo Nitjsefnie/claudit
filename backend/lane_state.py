@@ -21,6 +21,7 @@ class _ParseState:
     records: list[dict] = field(default_factory=list)
     tool_uses: list[dict] = field(default_factory=list)
     rate_limit_hits: list[dict] = field(default_factory=list)
+    api_errors: list[dict] | None = None
     tool_result_is_error: dict[str, bool] = field(default_factory=dict)
     tool_result_error_info: dict[str, tuple[str, str | None]] = field(
         default_factory=dict)
@@ -56,8 +57,9 @@ class _CodexState(_ParseState):
 
 @dataclass
 class _KimiCodeState(_ParseState):
-    """Steers awaiting context delivery, counted prompts' times."""
+    """Steers awaiting delivery, counted prompts' times, API-error rows."""
 
     pending_steers: list[list] = field(default_factory=list)
     prompt_ts: list[datetime | None] = field(default_factory=list)
+    api_errors: list[dict] | None = field(default_factory=list)
     adopt_turn_id: bool = False

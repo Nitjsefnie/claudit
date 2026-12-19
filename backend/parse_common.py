@@ -397,6 +397,7 @@ def _finish_parse(st: _ParseState, end_line: int | None = None,
         # parser has no range concept and needs no counterpart.
         "prompt_ts": [ts.isoformat() if ts else None for ts in prompt_ts],
         "rate_limit_hits": st.rate_limit_hits,
+        "api_errors": st.api_errors,
         "tool_uses": st.tool_uses,
         "agent_role": st.agent_role,
     }

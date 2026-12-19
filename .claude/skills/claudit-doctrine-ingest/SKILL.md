@@ -166,7 +166,7 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
 - `api_errors(ts, file_id, line_num, api_error_kind_id, uuid, error,
   api_error, api_error_status, api_error_type, error_text, is_system,
   is_canonical)` PK `(file_id, line_num)` — one row per API error record of a
-  Claude transcript (SV-API-ERRORS), written by
+  Claude or kimi-code transcript (SV-API-ERRORS), written by
   `ingest_api_errors.replace_rows`; project and session come from `files`.
 - `sessions(ses_id PK, proj_id, session_id)` UNIQUE
   `(proj_id, session_id)` — the integer id `usage_rollup` stores for a

@@ -64,6 +64,7 @@ def sample(fmt: str) -> bytes:
             {'type': 'usage.record', 'model': 'kimi-code/k3', 'usage': {
                 'inputOther': 100, 'inputCacheCreation': 20,
                 'inputCacheRead': 30, 'output': 5}},
+            {'type': 'llm.error', 'kind': 'other', 'message': 'reset'},
         ]
     else:
         usage = {'input_tokens': 150, 'cached_input_tokens': 30,
@@ -105,7 +106,7 @@ def test_each_collection_group_nulls_exactly_its_fields(fmt, group):
             assert dispatch['dispatch_prompt_chars'] > 0
             assert dispatch['dispatch_brief_ref'] is True
     # Lane adapters cannot invent Claude-only metadata or context intake.
-    supported = fmt == 'claude' or group not in (
+    supported = fmt == 'claude' or fmt == 'kimi-code' and group == 'api_errors' or group not in (
         'turn_context', 'request_metadata', 'context_intake', 'generation_speed', 'noop_commands', 'api_errors')
     for rows, fields in ((on['records'], spec.record_fields),
                          (on['tool_uses'], spec.tool_fields), ([on], spec.file_fields)):
@@ -138,7 +139,7 @@ def test_each_collection_group_nulls_exactly_its_fields(fmt, group):
     ('claude', 'backend.turn_flags.TurnWindow._observe_snapshot', 'turn_context'),
     ('claude', 'backend.parse.GenerationTiming', 'generation_speed'),
     ('claude', 'backend.parse.resolve_cache_writes', 'cache_write_tokens'),
-    ('claude', 'backend.parse.error_row', 'api_errors'),
+    ('claude', 'backend.parse.error_row', 'api_errors'), ('kimi-code', 'backend.parse_kimi.kimi_code_error_row', 'api_errors'),
     ('claude', 'backend.bash_reads.scan_command', 'context_intake'),
     ('claude', 'backend.parse_tool_rows._tool_access', 'context_intake'),
     ('claude', 'backend.parse.resolve_rereads', 'context_intake'),

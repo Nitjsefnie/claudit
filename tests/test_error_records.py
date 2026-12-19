@@ -145,6 +145,23 @@ def test_hostile_values_parse_into_a_row(rec, expected):
     assert {k: row[k] for k in expected} == expected
 
 
-def test_the_other_formats_have_no_api_errors():
-    for name in ('codex_min', 'kimi_code_min', 'empty_usage_legacy_kimi'):
-        assert parse.parse_file(f'p/s/{name}.jsonl', (FIX / f'{name}.jsonl').read_bytes())['api_errors'] is None, name
+_KC_FIELDS = ('kind', 'error', 'api_error', 'api_error_status', 'api_error_type', 'error_text')
+
+
+def test_kimi_code_errors_are_rows_and_the_other_lanes_have_none():
+    out = {name: parse.parse_file(f'p/s/{name}.jsonl', (FIX / f'{name}.jsonl').read_bytes()) for name in ('codex_min', 'empty_usage_legacy_kimi', 'kimi_code_min', 'kimi_code_llm_errors')}
+    rows = out.pop('kimi_code_llm_errors')
+    assert [o['api_errors'] for o in out.values()] == [None, None, []] and rows['rate_limit_hits'] == []
+    assert [(r['line_num'], r['uuid'], r['ts'], r['is_system']) for r in rows['api_errors']] == [(n, None, datetime.fromtimestamp(t, timezone.utc), False) for n, t in ((4, 1785000001.5), (5, 1785000002.5), (6, 1785000003))]
+    assert [tuple(r[f] for f in _KC_FIELDS) for r in rows['api_errors']] == [('rate_limit_transient', *[None] * 5), ('server_error', *[None] * 5), ('unknown', 'other', None, None, 'APIError', 'connection reset')]
+
+
+@pytest.mark.parametrize('kind,expected', [('quota_exhausted', 'rate_limit'), ('rate_limit', 'rate_limit_transient'), ('overloaded', 'overloaded'), ('5xx_server', 'server_error'), ('auth', 'auth'), ('context_overflow', 'prompt_too_long'),
+                                           ('empty_response', 'malformed_response'), *((k, 'unknown') for k in ('network', 'timeout', '4xx_client', 'other', 'a later kind', ['auth']))])
+def test_a_kimi_code_kind_maps_to_a_claudit_kind(kind, expected):
+    error = {'type': 'llm.error', 'kind': kind, 'statusCode': 503, 'errorName': 'E', 'message': 'm' * 300, 'time': 253402300799000}  # 9999-12-31, out of range
+    out = parse.parse_file('p/s/w.jsonl', _blob({'type': 'metadata', 'created_at': 1}, error))
+    (row,) = out['api_errors']
+    assert (row['kind'], row['ts'], len(out['rate_limit_hits'])) == (expected, None, int(kind == 'quota_exhausted'))
+    unknown = (kind if isinstance(kind, str) else json.dumps(kind), None, '503', 'E', 'm' * 200)
+    assert tuple(row[f] for f in _KC_FIELDS[1:]) == (unknown if expected == 'unknown' else (None,) * 5)

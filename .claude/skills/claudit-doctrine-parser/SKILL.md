@@ -273,7 +273,7 @@ of dispatch analytics; collection never disables `is_error` or line churn.
 A Claude Code transcript, main or subagent, has two error shapes: an
 `assistant` record with `isApiErrorMessage` true and a `system` record with
 `subtype` `api_error`. `parse_file()['api_errors']` has a row for each (None
-for the lane formats), built by `backend/error_records.error_row`. The one
+for Codex and legacy Kimi), built by `backend/error_records.error_row`. The one
 table `error_records.KINDS` names the kind: the first matching row wins, and a
 row matches on the shape and field values first. A status row (`Status`)
 matches `apiErrorStatus` of an `assistant` record or `status` of a `system`
@@ -297,6 +297,16 @@ stored as NULL, because the rollup intervals and time zones would push it out
 of range. A kind named later is one row plus a `PARSER_VERSION` bump, and the
 reparse re-kinds the stored errors. There is no browser mirror:
 `src/parser.js` does not read API errors.
+
+A kimi-code transcript's error is an `llm.error` record, and each one is a
+row (`error_records.kimi_code_error_row`): no uuid, `is_system` false, its
+time from `time` under the same year rule. Its `kind` maps through
+`error_records.KIMI_CODE_KINDS` onto the kinds above (`quota_exhausted` is
+`rate_limit`, `rate_limit` is `rate_limit_transient`, `5xx_server` is
+`server_error`, `context_overflow` is `prompt_too_long`, `empty_response` is
+`malformed_response`; `overloaded` and `auth` keep their names); any other
+is `unknown` and keeps `kind` as `error`, `statusCode`, `errorName` and
+`message`, cut alike. Only `quota_exhausted` is also a rate-limit hit.
 
 Ingest stores the rows in `api_errors`, counts an error copied into several
 files once (SV-CANONICAL-FLAG) and sums them in `api_error_rollup` (SV-ROLLUP);

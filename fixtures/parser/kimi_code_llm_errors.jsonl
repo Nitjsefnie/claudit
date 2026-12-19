@@ -1,0 +1,8 @@
+{"type":"metadata","protocol_version":"1.4","created_at":1785000000000}
+{"type":"turn.prompt","input":[{"type":"text","text":"hi"}],"origin":{"kind":"user"},"time":1785000001000}
+{"type":"context.append_loop_event","event":{"type":"step.begin","turnId":"0","step":1},"time":1785000001100}
+{"type":"llm.error","kind":"rate_limit","statusCode":429,"errorName":"RateLimitError","message":"rate limited","time":1785000001500}
+{"type":"llm.error","kind":"5xx_server","statusCode":500,"errorName":"APIStatusError","message":"server error","time":1785000002500}
+{"type":"llm.error","kind":"other","errorName":"APIError","message":"connection reset","time":1785000003000}
+{"type":"context.append_loop_event","event":{"type":"content.part","turnId":"0","step":1,"part":{"type":"text","text":"hello"}},"time":1785000004000}
+{"type":"usage.record","model":"kimi-code/k3","usage":{"inputOther":1000,"output":10,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn","time":1785000005000}

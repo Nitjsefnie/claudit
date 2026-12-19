@@ -25,6 +25,7 @@ from backend.parse_common import (_append_tool_use, _append_usage_record,
 from backend.kimi_content import (_count_content_text, _kc_parse_tool_call)
 from backend.tool_errors import _flatten_result_text
 from backend.json_shape import as_dict, as_list, dict_list
+from backend.error_records import kimi_code_error_row
 
 if TYPE_CHECKING:
     from backend.lane_state import _KimiCodeState, _ParseState
@@ -402,27 +403,26 @@ def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
     )
 
 
-def _kc_llm_error(st: _ParseState, line_num: int, ts: datetime | None,
+def _kc_llm_error(st: _KimiCodeState, line_num: int, ts: datetime | None,
                   obj: dict) -> None:
-    """Book a failed provider request as a rate-limit hit, if it is one.
+    """Book a failed provider request as an API-error row, and a hard
+    quota stop also as a rate-limit hit.
 
     kimi-code journals every non-aborted provider failure as an `llm.error`
     op (Nitjsefnie-OSC/kimi-code@e7bb820) and carries its own classification
     in `kind`, so a hard quota stop is told apart from an ordinary
-    per-minute 429 by a field rather than by matching message text — the
-    signal claudit has to recover from "out of extra usage" in the body.
+    per-minute 429 by a field rather than by matching message text.
 
-    Only `quota_exhausted` is recorded. `rate_limit` is the provider
-    shaping traffic; it clears itself and is not the wall the user hits.
-    claudit excludes the same case deliberately, so counting it here would
-    make the two dashboards' stats mean different things.
+    Only `quota_exhausted` is a hit. `rate_limit` is the provider shaping
+    traffic; it clears itself, and the Claude path excludes it too.
 
     Content is re-capped at 500 even though the producer already truncates
-    there: the cap belongs to whatever writes the column, not to a
-    journal written by a different program.
+    there: the cap belongs to whatever writes the column.
     """
     if st.lane_generation is not None:
         st.lane_generation.fail()
+    if st.collect.api_errors and st.api_errors is not None:
+        st.api_errors.append(kimi_code_error_row(obj, line_num, ts))
     if obj.get("kind") != "quota_exhausted":
         return
     st.rate_limit_hits.append({
