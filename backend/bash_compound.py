@@ -26,6 +26,8 @@ _CLOSERS = frozenset({"fi", "done", "}"})
 _LOOPS = frozenset({"for", "select"})
 _KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else"}
 _LEADS = _OPENERS | _PASS | {"elif", "else"}
+_LOOPED = frozenset({"while", "until"}) | _LOOPS
+_OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")}
 _LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
 _EXITS = frozenset({"break", "continue", "exit", "return"})
 MAX_LOOP_ITERATIONS = 16  # product over every enclosing unrolled loop
@@ -37,6 +39,13 @@ _ORDINARY = ShellWord("")
 def _reserved(seg: list[ShellWord], k: int) -> ShellWord:
     """seg[k], or an ordinary word when quoted."""
     return seg[k] if k < len(seg) and not seg[k].quoted else _ORDINARY
+
+
+def _defines_function(seg: list[ShellWord], k: int) -> bool:
+    """`function NAME` or `NAME ( )` at seg[k], not `x=$()` or `a=()`."""
+    pair = seg[k + 1:k + 3]
+    return _reserved(seg, k) == "function" or (pair == ["(", ")"] and all(w.operator for w in pair)
+                                               and not seg[k].operator and not seg[k].expansion.endswith(("$", "=")))
 
 
 # Wrapper: (its flags, its options taking a value); the wrapped command follows.
@@ -154,11 +163,12 @@ class _Unknown(dict[str, str | None]):
 class _Walk:
     """Frames hold each open compound's opening cwd."""
 
-    def __init__(self, state: _Scan, segments: list[list[ShellWord]], cuts: set[int]) -> None:
+    def __init__(self, state: _Scan, segments: list[list[ShellWord]], cuts: set[int],
+                 frames: list[tuple[str, str | None, bool, int]] | None = None) -> None:
         self.state = state
         self.segments = segments
         self.cuts = cuts
-        self.frames: list[tuple[str, str | None, bool, int]] = []
+        self.frames = [] if frames is None else frames
 
     def run(self) -> None:
         i = 0
@@ -171,18 +181,24 @@ class _Walk:
             self.cut()
         k = 0
         while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in ("{", "}")):
-            if word in _CLOSERS and k == 0:
+            if word in _OWNERS and not (self.frames and self.frames[-1][0] in _OWNERS[word]):
+                self.cut()  # structure this walk did not open
+                if word in _CLOSERS and k == 0:
+                    break
+            elif word in _CLOSERS and k == 0:
                 self.close(seg)
                 return i + 1
-            if word in _LOOPS:
+            elif word in _LOOPS:
                 return self.loop(i, k)
-            if word in _OPENERS or word == "{":
+            elif word in _OPENERS or word == "{":
                 self.frames.append((word, self.state.base, word == "{", len(self.state.assigned)))
             elif word in ("elif", "else"):
                 self.branch()
             k += 1
             while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
                 k += 1
+        if _defines_function(seg, k):
+            self.cut()  # function bodies are not modelled
         if k < len(seg):
             self.scan(seg[k:])
         return i + 1
@@ -196,10 +212,9 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def branch(self) -> None:
-        if self.frames:
-            self.forget(self.frames[-1][3])
-            if self.state.base != self.frames[-1][1]:
-                self.state.base = None
+        self.forget(self.frames[-1][3])
+        if self.state.base != self.frames[-1][1]:
+            self.state.base = None
 
     def forget(self, start: int) -> None:
         self.state.env.update(dict.fromkeys(self.state.assigned[start:]))
@@ -207,9 +222,6 @@ class _Walk:
 
     def close(self, seg: list[ShellWord]) -> None:
         """The closer's redirects open, and expand, as the compound opened."""
-        if not self.frames or (seg[0] == "}") != (self.frames[-1][0] == "{"):  # a function's `}`
-            self.scan(seg)
-            return
         _, opened, certain, start = self.frames.pop()
         if not certain or not all(word.literal for word in seg[1:]):
             self.forget(start)
@@ -260,14 +272,14 @@ class _Walk:
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
         self.state.walk_budget[0] -= cost
+        self.frames.append((seg[k], opened, True, start))
         for n, word in enumerate(words or ()):
             if n and id(self.segments[end][0]) in self.cuts:  # a pass after `… & done`
                 self.cut()
             self.state.env[name] = str(word)
             self.state.assigned.append(name)
-            _Walk(self.state, body, self.cuts).run()
+            _Walk(self.state, body, self.cuts, self.frames).run()
         self.state.repeats = outer
-        self.frames.append((seg[k], opened, True, start))
         return end
 
 
