@@ -32,6 +32,7 @@ def test_disabled_without_a_root(monkeypatch, root):
     assert blob_cache.store("claude/k", "e", b"x") is False
     assert blob_cache.prune() == 0
     assert blob_cache.evict("claude/k", "e") is None
+    assert blob_cache.note_fetched(1) is None
 
 
 @pytest.mark.parametrize("key,etag,data,size", [
@@ -78,13 +79,12 @@ def test_evict_that_fails_is_logged_without_control_characters(cache_root, caplo
     assert not [ch for ch in record.getMessage() if _is_control(ch)]
 
 
-def test_lookup_misses_when_nothing_was_stored(cache_root):
-    assert blob_cache.lookup("claude/k", "e", 1) is None
-
-
-def test_lookup_misses_on_size_mismatch(cache_root):
-    blob_cache.store("claude/k", "e", b"abc")
-    assert blob_cache.lookup("claude/k", "e", 99) is None
+@pytest.mark.parametrize("stored,size", [(b"", 1), (b"abc", 99)],
+                         ids=["nothing-stored", "size-mismatch"])
+def test_lookup_misses(cache_root, stored, size):
+    if stored:
+        blob_cache.store("claude/k", "e", stored)
+    assert blob_cache.lookup("claude/k", "e", size) is None
 
 
 def test_store_replaces_an_entry(cache_root):
@@ -93,23 +93,32 @@ def test_store_replaces_an_entry(cache_root):
     assert blob_cache.lookup("claude/k", "e", None) == b"a-longer-body"
 
 
-def test_store_best_effort_when_root_is_not_creatable(
-        monkeypatch, tmp_path):
-    blocker = tmp_path / "blocker"
-    blocker.write_text("a file, not a directory")
-    monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(blocker / "cache"))
-    assert blob_cache.store("claude/k", "e", b"x") is False
-    assert blob_cache.lookup("claude/k", "e", 1) is None
-
-
-def test_prune_drops_the_oldest_first(cache_root):
+@pytest.mark.parametrize("read_old", [False, True],
+                         ids=["oldest-first", "a-hit-refreshes"])
+def test_prune_drops_the_least_recently_used(cache_root, read_old):
     blob_cache.store("claude/old", "e", b"o" * 5)
     os.utime(entry_of(cache_root, "claude/old", "e"), (1000, 1000))
     blob_cache.store("claude/new", "e", b"n" * 5)
     os.utime(entry_of(cache_root, "claude/new", "e"), (2000, 2000))
+    if read_old:
+        assert blob_cache.lookup("claude/old", "e", 5) is not None
     blob_cache.prune(cap_bytes=5)
-    assert blob_cache.lookup("claude/old", "e", 5) is None
-    assert blob_cache.lookup("claude/new", "e", 5) is not None
+    assert entry_of(cache_root, "claude/old", "e").exists() is read_old
+    assert entry_of(cache_root, "claude/new", "e").exists() is not read_old
+
+
+def test_note_fetched_prunes_once_the_step_is_crossed(
+        cache_root, monkeypatch):
+    monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE_MAX_BYTES", "640")
+    monkeypatch.setattr(blob_cache, "_fetched", 0)
+    for n in range(7):
+        blob_cache.store(f"claude/{n}", "e", b"x" * 100)
+        os.utime(entry_of(cache_root, f"claude/{n}", "e"), (1000 + n, 1000 + n))
+    blob_cache.note_fetched(9)
+    assert len(list(cache_root.glob("*/*"))) == 7
+    blob_cache.note_fetched(1)
+    assert len(list(cache_root.glob("*/*"))) == 6
+    assert not entry_of(cache_root, "claude/0", "e").exists()
 
 
 def entry_of(root: Path, key: str, etag: str) -> Path:
@@ -118,8 +127,7 @@ def entry_of(root: Path, key: str, etag: str) -> Path:
 
 
 def test_prune_sweeps_abandoned_temps_too(cache_root):
-    """A crashed writer's temp is old, so the mtime LRU drops it first;
-    temps count toward the cap like any entry or they would leak."""
+    """A crashed writer's temp is old, so the LRU drops it first."""
     tmp = entry_of(cache_root, "claude/k", "e").parent / ".tmp-xyz"
     tmp.parent.mkdir(parents=True, exist_ok=True)
     tmp.write_bytes(b"t" * 4)
@@ -148,35 +156,29 @@ def _is_control(ch: str) -> bool:
 def _store_failure_record(caplog, key):
     with caplog.at_level(logging.DEBUG, logger="claudit.blob_cache"):
         assert blob_cache.store(key, "e", b"x") is False
-    records = [
-        r for r in caplog.records if r.name == "claudit.blob_cache"]
-    assert len(records) == 1, f"expected one record, got {len(records)}"
-    return records[0]
-
-
-def test_store_failure_log_carries_no_control_characters(
-        monkeypatch, tmp_path, caplog):
-    """A store() key can come from a user query param, so
-    CR/LF and other control characters must not reach the log record:
-    one record, no newline, nothing that could forge a second line."""
-    blocker = tmp_path / "blocker"
-    blocker.write_text("a file, not a directory")
-    monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(blocker / "cache"))
-    key = ("claude/p/s/w.jsonl.xz\r\ninjected\x07\x1bline\x00end"
-           "\x7f\x85nel")
-    record = _store_failure_record(caplog, key)
+    record, = [r for r in caplog.records if r.name == "claudit.blob_cache"]
     message = record.getMessage()
     assert "\n" not in message and "\r" not in message, message
     assert not [ch for ch in message if _is_control(ch)], message
 
 
+def test_store_failure_log_carries_no_control_characters(
+        monkeypatch, tmp_path, caplog):
+    """A key can come from a user query param: no control character may
+    reach the log record."""
+    blocker = tmp_path / "blocker"
+    blocker.write_text("a file, not a directory")
+    monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(blocker / "cache"))
+    key = ("claude/p/s/w.jsonl.xz\r\ninjected\x07\x1bline\x00end"
+           "\x7f\x85nel")
+    _store_failure_record(caplog, key)
+    assert blob_cache.lookup("claude/k", "e", 1) is None
+
+
 def test_store_failure_log_scrubs_the_exception_text(
         cache_root, monkeypatch, caplog):
-    """The exception text store() logs is tainted by the same route as
-    the key. OSError escapes unprintables in a filename, so
-    a real ENOTDIR can never seed it — force a failure whose message
-    carries the tainted text raw instead, with a key that carries none,
-    so only the exc limb can put a control char in the record."""
+    """The exception text is tainted like the key: force a failure whose
+    message carries control characters, with a clean key."""
     raised = []
 
     def boom(*_args, **_kwargs):
@@ -185,10 +187,5 @@ def test_store_failure_log_scrubs_the_exception_text(
         raise exc
 
     monkeypatch.setattr(blob_cache.os, "replace", boom)
-    record = _store_failure_record(caplog, "claude/k")
-    # Seed proof: the exception text really carries control characters
-    # before _log_safe ever sees it, so this is no vacuous assertion.
+    _store_failure_record(caplog, "claude/k")
     assert any(_is_control(ch) for ch in str(raised[0])), str(raised[0])
-    message = record.getMessage()
-    assert "\n" not in message and "\r" not in message, message
-    assert not [ch for ch in message if _is_control(ch)], message

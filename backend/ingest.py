@@ -274,6 +274,7 @@ def _persist_one(obj, proj, parsed, parser_version_value,
     `ingest._persist` resolves from module globals at call time, so the
     test seam keeps working.
     """
+    blob_cache.note_fetched(obj.size or 0)
     started = time.perf_counter()
     try:
         _persist(obj, proj, parsed, parser_version_value)
@@ -365,22 +366,20 @@ def _walk_and_persist(parser_version_value: str,
     existing_seconds = time.perf_counter() - existing_started
     # Defer its mark to preserve the walk's reported order without moving SQL.
     try:
-        listed, todo, seen_keys, newer, lane_moved = _collect_todo(
-            existing, parser_version_value, failed
-        )
+        listed, todo, seen_keys, newer, lane_moved = _collect_todo(existing, parser_version_value, failed)
     finally:
         _record_phase("existing", existing_seconds)
-    _check_shutdown()
-    inserted, reparsed, vanished = _fetch_parse_persist(
-        todo, parser_version_value, failed, seen_keys
-    )
-    _check_shutdown()
-    with _timed_step("orphans"):
-        deleted = _delete_orphans(seen_keys)
-    with _timed_step("orphan_projects"):
-        _delete_orphan_projects()
-    with _timed_step("blob_cache_prune"):
-        blob_cache.prune()
+    try:
+        _check_shutdown()
+        inserted, reparsed, vanished = _fetch_parse_persist(todo, parser_version_value, failed, seen_keys)
+        _check_shutdown()
+        with _timed_step("orphans"):
+            deleted = _delete_orphans(seen_keys)
+        with _timed_step("orphan_projects"):
+            _delete_orphan_projects()
+    finally:
+        with _timed_step("blob_cache_prune"):
+            blob_cache.prune()
     _check_shutdown()
     if (scope := current_scope()) is not None:
         scope.check_dirty_threshold(scope.dirty_files)

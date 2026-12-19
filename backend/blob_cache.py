@@ -15,6 +15,7 @@ import hashlib
 import logging
 import os
 import tempfile
+import threading
 
 from backend.env_config import getenv, require_env
 
@@ -28,6 +29,10 @@ _CAP_ENV = "CLAUDIT_R2_BLOB_CACHE_MAX_BYTES"
 #: churn when the whole corpus fits.
 DEFAULT_CAP_BYTES = 4 * 1024 ** 3
 
+_fetched_lock = threading.Lock()
+#: Bytes fetched since the last in-run prune.
+_fetched = 0
+
 
 def enabled() -> bool:
     return bool(getenv(_ENV, "").strip())
@@ -38,11 +43,8 @@ def _root() -> str:
 
 
 def _log_safe(value: object) -> str:
-    """`value` with control characters (C0, DEL, C1) dropped.
-
-    A key can carry text from a user query param, so an
-    unfiltered CR/LF in it would forge extra log lines.
-    """
+    """`value` with control characters (C0, DEL, C1) dropped, so a key
+    from a query param cannot forge log lines."""
     return "".join(
         "" if ord(ch) < 0x20 or ord(ch) == 0x7F or 0x80 <= ord(ch) <= 0x9F
         else ch
@@ -51,32 +53,31 @@ def _log_safe(value: object) -> str:
 
 def _entry_path(key: str, etag: str) -> str:
     """The entry file for (key, etag): a 2-hex fan-out under the root.
-
-    The digest is the cache key, never the object key itself, so no
-    request-shaped string ever becomes a path component here.
+    The digest, never the object key, is the path component.
     """
     digest = hashlib.sha256(f"{key}\0{etag}".encode()).hexdigest()
     return os.path.join(_root(), digest[:2], digest)
 
 
 def lookup(key: str, etag: str, size: int | None) -> bytes | None:
-    """The cached raw bytes for (key, etag), or None.
-
-    `size`, when given, is the listing's byte length: an entry whose
-    length disagrees reads as a miss. The atomic replace keeps a torn
-    write off the entry path, so this refuses what else could land
-    there — external corruption, a hand-moved file, a wrong length —
-    never served as object bytes.
+    """The cached raw bytes for (key, etag), or None; a hit counts as a
+    use for prune(). `size`, when given, is the listing's byte length: an
+    entry whose length disagrees reads as a miss.
     """
     if not enabled():
         return None
     try:
-        with open(_entry_path(key, etag), "rb") as f:
+        path = _entry_path(key, etag)
+        with open(path, "rb") as f:
             data = f.read()
     except (OSError, ValueError):
         return None
     if size is not None and len(data) != size:
         return None
+    try:
+        os.utime(path)
+    except OSError:
+        pass
     return data
 
 
@@ -106,6 +107,24 @@ def store(key: str, etag: str, data: bytes) -> bool:
                   _log_safe(key), _log_safe(exc))
         return False
     return True
+
+
+def note_fetched(nbytes: int) -> None:
+    """Count a fetched object's bytes (the stores happen in parse
+    children) and prune per step of them, bounding the cache during a run.
+    """
+    global _fetched  # pylint: disable=global-statement
+    if not enabled():
+        return
+    # shortcut: overshoots by a step plus the in-flight chunk, and a corpus
+    # over the cap thrashes on a full reparse; raise the cap.
+    step = _cap() // 64
+    with _fetched_lock:
+        _fetched += nbytes
+        if _fetched < step:
+            return
+        _fetched = 0
+    prune()
 
 
 def evict(key: str, etag: str) -> None:
@@ -168,6 +187,5 @@ def _cap() -> int:
         value = int(getenv(_CAP_ENV, ""))
     except ValueError:
         return DEFAULT_CAP_BYTES
-    # A negative cap would wipe the cache every run; garbage or a
-    # negative value falls back to the default rather than thrashing.
+    # A negative or garbage cap falls back to the default, not thrashing.
     return value if value >= 0 else DEFAULT_CAP_BYTES
