@@ -9,7 +9,7 @@ Return only paths named literally or expanded from assignments in the
 same command. Runtime paths, positional variables and globs yield
 nothing rather than a guess. Resolve paths against textual cwd changes.
 Interpreter reads belong elsewhere; interpreter writes come from
-bash_churn.python_write_paths."""
+bash_script_cwd."""
 from __future__ import annotations
 
 import posixpath
@@ -24,6 +24,7 @@ from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    _unmatched_close)
 from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
 from backend.bash_operand import _looks_like_path, _operand_paths
+from backend.bash_script_cwd import ScriptCwds
 from backend.bash_effects import destination_paths, sed_parts
 from backend.bash_directories import directory_targets
 from backend.bash_write_targets import WRITE_TARGET_COMMANDS, write_targets
@@ -136,14 +137,16 @@ def _expansion_size(token: str, env: dict[str, str | None],
 def _expand(token: str, env: dict[str, str | None],
             state: _Scan) -> str | None:
     """`token` with every `$VAR` replaced from `env`, or None when any
-    `$` survives — `$1`, `$(cmd)`, a variable this command did not
-    assign: a path built at runtime."""
+    `$` or unquoted leading `~` survives — `$1`, `$(cmd)`, a variable
+    this command did not assign: a path built at runtime."""
     if isinstance(token, ShellWord) and token.literal:
         return str(token)
     if state.expansion_budget_exceeded:
         return None
 
     source = getattr(token, "expansion", token)
+    if isinstance(token, ShellWord) and source.startswith("~"):
+        return None
     expansion_length, has_reference = _expansion_size(token, env, source)
     if expansion_length is None:
         return None
@@ -195,9 +198,11 @@ class _Scan:
     """One command's running state: the cwd as `cd` moves it, the
     variables the command itself assigned, and the three answers."""
 
-    def __init__(self, cwd: str, depth: int = 0) -> None:
-        self.base: str | None = cwd or ""
+    def __init__(self, cwd: str | None, depth: int = 0,
+                 scripts: ScriptCwds | None = None) -> None:
+        self.base = cwd
         self.depth = depth
+        self.scripts = scripts
         self.env: dict[str, str | None] = {}
         self.expansion_chars = 0
         self.expansion_budget_exceeded = False
@@ -214,6 +219,11 @@ class _Scan:
             return False
         self.expansion_chars += size
         return True
+
+    def nested(self) -> _Scan:
+        child = _Scan(self.base, self.depth + 1, self.scripts)
+        child.env = dict(self.env)
+        return child
 
     def add(self, bucket: list[str], path: str) -> None:
         expanded = _expand(path, self.env, self)
@@ -248,6 +258,8 @@ class _Scan:
         segment = _strip_env_prefix(_command_braces(body), self.env, self)
         if not segment:
             return
+        if self.scripts is not None:
+            self.scripts.note(segment, self.base)
         name = posixpath.basename(segment[0])
         try:
             operands, redirected, inputs = _split_redirects(segment[1:])
@@ -299,8 +311,7 @@ class _Scan:
         if balanced_arith:
             self._group_tail(tail_writes, [], had_reads=False)
             return
-        nested = _Scan(self.base or "", self.depth + 1)
-        nested.env = dict(self.env)
+        nested = self.nested()
         for sub in _segments(cast("list[ShellWord]", body)):
             nested.segment(sub)
         for path in nested.reads:
@@ -337,14 +348,11 @@ class _Scan:
         put on disk are recorded — a `mktemp` template, a `mkdir` operand,
         a redirect — but the substitution's stdout is captured, not
         emitted, so its reads and slice/whole kind are not this scan's
-        intake and stay unbooked. A private `_Scan` inherits the parent's
-        cwd and assignments (a `cd` inside stays inside) and its writes
-        join the parent's.
+        intake and stay unbooked. A `cd` inside stays inside.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
             return
-        nested = _Scan(self.base or "", self.depth + 1)
-        nested.env = dict(self.env)
+        nested = self.nested()
         prefix = _command_braces(prefix)
         _strip_env_prefix(prefix, nested.env, nested)
         _strip_env_prefix(prefix, self.env, self)
@@ -369,8 +377,12 @@ class _Scan:
                 and not getattr(arg, "brace_unknown", False) for arg in operands):
             # One unresolved/splittable operand can shift every option position.
             return
-        if name == "cd" and operands:
-            target = _expand(operands[0], self.env, self)
+        if name == "cd":
+            # HOME, OLDPWD or an option's pick: unknown.
+            target = (_expand(operands[0], self.env, self)
+                      if operands and not operands[0].startswith("-") else None)
+            if self.scripts is not None:
+                self.scripts.moved = True
             self.base = _resolve(target, self.base) if target is not None else None
             return
         if name in ("cp", "install", "mv"):
@@ -426,10 +438,15 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
     tokens = command.tokens
     if not tokens and "{" in command.parts[1]:
         tokens = shell_tokens(command.parts[1], recover_braces=True)
+    if any(command.heredoc_python_stdin) or command.dash_c_sources:
+        state.scripts = ScriptCwds(command, tokens)
     for raw_segment in _segments(tokens):
         state.segment(raw_segment)
-    for path in command.write_paths():
-        state.add(state.writes, path)
+    if state.scripts is not None:
+        # Each script resolves at its own cwd.
+        for path, base in state.scripts.writes(command, cwd):
+            state.base = base
+            state.add(state.writes, path)
     if not state.reads or not command.tokens:
         return None, [], state.writes
     return state.kind, state.reads, state.writes

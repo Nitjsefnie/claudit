@@ -337,44 +337,21 @@ def test_value_flag_argument_is_not_a_file():
     assert "/repo/notes.md" in reads
 
 
-def test_unexpanded_glob_is_not_a_path():
-    kind, reads, _ = scan("cat *.py", "/repo")
-    assert (kind, reads) == (None, [])
-
-
-def test_redirect_target_is_a_write_not_a_read():
-    kind, reads, writes = scan("grep TODO src.py > out.txt", "/repo")
-    assert kind == "slice"
-    assert reads == ["/repo/src.py"]
-    assert writes == ["/repo/out.txt"]
-
-
-def test_append_redirect_and_tee_are_writes():
-    _, _, writes = scan("cat a.py >> log.txt", "/repo")
-    assert writes == ["/repo/log.txt"]
-    _, _, tee_writes = scan("cat a.py | tee copy.py", "/repo")
-    assert tee_writes == ["/repo/copy.py"]
-
-
-def test_unparsable_command_yields_nothing():
-    """An unbalanced quote must produce no partial misreading."""
-    kind, reads, writes = scan("cat 'unterminated.py", "/repo")
-    assert (kind, reads, writes) == (None, [], [])
-
-
-def test_duplicate_paths_collapse():
-    _, reads, _ = scan("cat a.py a.py", "/repo")
-    assert reads == ["/repo/a.py"]
-
-
 @pytest.mark.parametrize("command,expected", [
     pytest.param("sed -i 's/a/b/' foo.py", (None, [], ['/repo/foo.py']), id="in-place"),
     pytest.param("sed -i.bak -e 's/a/b/' foo.py", (None, [], ['/repo/foo.py']), id="backup-expression"),
     pytest.param("sed --in-place 's/a/b/' foo.py", (None, [], ['/repo/foo.py']), id="long-in-place"),
     pytest.param("sed -i -n 's/a/b/p' foo.py", (None, [], ['/repo/foo.py']), id="in-place-quiet"),
     pytest.param("sed 's/a/b/' foo.py", ('slice', ['/repo/foo.py'], []), id="script-with-slashes"),
+    pytest.param("cat *.py", (None, [], []), id="unexpanded-glob"),
+    pytest.param("grep TODO src.py > out.txt", ('slice', ['/repo/src.py'], ['/repo/out.txt']), id="redirect-is-a-write"),
+    pytest.param("cat a.py >> log.txt", ('whole', ['/repo/a.py'], ['/repo/log.txt']), id="append-redirect"),
+    pytest.param("cat a.py | tee copy.py", ('whole', ['/repo/a.py'], ['/repo/copy.py']), id="tee"),
+    pytest.param("cat 'unterminated.py", (None, [], []), id="unbalanced-quote-yields-nothing"),
+    pytest.param("cat a.py a.py", ('whole', ['/repo/a.py'], []), id="duplicate-paths-collapse"),
+    pytest.param("python3 x.py >/dev/null 2>&1", (None, [], []), id="null-sink-redirect"),
 ])
-def test_sed_read_and_write_classification(command, expected):
+def test_read_and_write_classification(command, expected):
     assert scan(command, "/repo") == expected
 
 
@@ -399,11 +376,6 @@ def test_heredoc_body_is_not_scanned_for_paths():
     kind, reads, writes = scan(cmd, "/repo")
     assert (kind, reads) == (None, [])
     assert writes == ["/repo/f.py"]
-
-
-def test_null_sink_redirect_is_not_a_write():
-    _, _, writes = scan("python3 x.py >/dev/null 2>&1", "/repo")
-    assert not writes
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -509,8 +481,16 @@ def test_windows_cd_does_not_duplicate_the_recorded_cwd():
     pytest.param('cd "C:/work/$MISSING" && cat f.py', 'C:/work', (None, [], []), id="partial-cd-relative-read"),
     pytest.param('cd "$MISSING" && cp f.py out/', 'C:/work', (None, [], []), id="unknown-cd-relative-write"),
     pytest.param('cd "$MISSING" && cat "C:/known/f.py"', 'D:/work', ('whole', ['C:\\known\\f.py'], []), id="unknown-cd-absolute-read"),
+    pytest.param("echo x > ~/f.txt; tee ~/a | sed -i s/x/y/ ~/b; cp f ~/c; mkdir ~u/d; git clone u ~/e; D=~/g; touch $D/h",
+                 '/w', (None, [], []), id="tilde-targets"),
+    pytest.param("echo x > '~/f.txt'", '/w', (None, [], ['/w/~/f.txt']), id="quoted-tilde-target"),
+    pytest.param("cd ~ && touch a; cd /w; cd ~/x && touch b; cd /w; cd && touch c; cd /w; cd -; touch d", '/w', (None, [], []), id="home-and-previous-cd"),
+    pytest.param("cd - && touch /abs/a", '/w', (None, [], ['/abs/a']), id="previous-cd-absolute-write"),
+    pytest.param("python3 -c \"open('a.txt','w')\" && cd sub && true", '/w', (None, [], ['/w/a.txt']), id="dash-c-before-cd"),
+    pytest.param("python3 - <<'PY'\nopen('h.txt','w')\nPY\ncd sub && python3 -c \"open('c.txt','w')\"; cd ..; python3 -c \"open('c.txt','w')\"", '/w', (None, [], ['/w/h.txt', '/w/sub/c.txt', '/w/c.txt']), id="scripts-at-their-cwd"),
+    pytest.param("true <&-; cd sub; python3 - <<'PY'\nopen('h.txt','w')\nPY", '/w', (None, [], []), id="untied-script-after-cd"),
 ])
-def test_targets_after_unknown_cd(command, cwd, expected):
+def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     assert scan(command, cwd) == expected
 
 

@@ -832,19 +832,6 @@ class BashCommand:
             deleted += count_lines(removed)
         return added or int(unknown), deleted
 
-    def write_paths(self) -> list[str]:
-        if not self.command or len(self.command) > MAX_COMMAND_CHARS:
-            return []
-        sources = [body for (_, body), is_python in
-                   zip(self.parts[0], self.heredoc_python_stdin) if is_python]
-        sources.extend(self.dash_c_sources)
-        paths: list[str] = []
-        for src in sources:
-            for path in _python_scan(src)[2]:
-                if path not in paths:
-                    paths.append(path)
-        return paths
-
 
 def bash_churn(command: str) -> tuple[int, int]:
     return BashCommand(command).churn()
@@ -854,4 +841,15 @@ def python_write_paths(command: str) -> list[str]:
     """Paths the command's python bodies open for writing, as written
     in the text — relative ones are the interpreter's cwd's business,
     so the caller resolves them."""
-    return BashCommand(command).write_paths()
+    if not command or len(command) > MAX_COMMAND_CHARS:
+        return []
+    parsed = BashCommand(command)
+    sources = [body for (_, body), is_python in
+               zip(parsed.parts[0], parsed.heredoc_python_stdin) if is_python]
+    sources.extend(parsed.dash_c_sources)
+    paths: list[str] = []
+    for src in sources:
+        for path in _python_scan(src)[2]:
+            if path not in paths:
+                paths.append(path)
+    return paths

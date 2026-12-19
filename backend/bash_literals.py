@@ -13,7 +13,7 @@ from backend.bash_braces import brace_words
 MAX_LITERAL_CHARS = 100_000
 NULL_SINKS = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
 _WORD = re.compile(r'''(?:'[^']*'|"(?:\\.|[^"\\])*"|\$\{[^}]*\}|\\[\s\S]|[^\s'"\\|;&<>()])+''')
-_RUNTIME = re.compile(r'''\$|`|[*?\[]|^~''')
+_RUNTIME = re.compile(r'''\$|`|[*?\[]|^~|^[A-Za-z_][A-Za-z0-9_]*=~''')
 _PART = re.compile(r'''('[^']*'|"(?:\\.|[^"\\])*"|\\[\s\S]|[^'"\\]+)''')
 _QUOTING = re.compile(r'''['"\\\x00]''')
 _BRACE_RANGE = re.compile(r"(?:-?[0-9]+\.\.-?[0-9]+|[a-zA-Z]\.\.[a-zA-Z])(?:\.\.-?[0-9]+)?")
