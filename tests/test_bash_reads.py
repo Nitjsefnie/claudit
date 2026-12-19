@@ -492,6 +492,7 @@ def test_windows_cd_does_not_duplicate_the_recorded_cwd():
     pytest.param("true <&-; cd a; python3 - <<'PY'\nopen('h.txt','w')\nPY\necho \"<<EOF\"\nEOF", '/w', (None, [], []), id="shifted-heredoc-marker"),
     pytest.param('D=x; echo a > "~/$D"', '/w', (None, [], ['/w/~/x']), id="quoted-tilde-with-variable"),
     pytest.param("cd -P x && touch a; cd /w; cd -L -- y && touch b", '/w', (None, [], ['/w/x/a', '/w/y/b']), id="cd-options-keep-cwd"),
+    pytest.param("cd -@ x && touch a; cd /w; cd -- -P && touch b", '/w', (None, [], ['/w/-P/b']), id="cd-option-grammar"),
 ])
 def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     assert scan(command, cwd) == expected

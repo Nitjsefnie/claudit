@@ -194,7 +194,7 @@ def _command_braces(segment: list[str]) -> list[str]:
     return words
 
 
-_CD_OPTION = re.compile(r"-[LPe@]+|--")
+_CD_OPTION = re.compile(r"-[LPe]+|--")
 
 
 class _Scan:
@@ -366,10 +366,11 @@ class _Scan:
 
     def change_directory(self, operands: list[str]) -> None:
         # Bare `cd` is HOME, `cd -` OLDPWD: unknown.
-        while operands and _CD_OPTION.fullmatch(operands[0]):
-            operands = operands[1:]
-        target = (_expand(operands[0], self.env, self)
-                  if operands and not operands[0].startswith("-") else None)
+        ended = False
+        while operands and not ended and _CD_OPTION.fullmatch(operands[0]):
+            ended, operands = operands[0] == "--", operands[1:]
+        target = (_expand(operands[0], self.env, self) if operands and operands[0] != "-"
+                  and (ended or not operands[0].startswith("-")) else None)
         if self.scripts is not None:
             self.scripts.moved = True
         self.base = _resolve(target, self.base) if target is not None else None
