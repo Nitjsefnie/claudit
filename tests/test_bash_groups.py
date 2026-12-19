@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import subprocess
+import sys
+from pathlib import Path
+
 import pytest
 
 from backend.bash_reads import scan
@@ -102,3 +106,12 @@ def test_nested_group_depth_bound(depth, expected):
 
 def test_deeply_nested_groups_stay_bounded():
     assert scan("(" * 100_000 + ")" * 100_000, "/w") == (None, [], [])
+
+
+@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"'])
+def test_unclosed_arithmetic_expansions_stay_linear(command):
+    code = ("import sys, time\nfrom backend.bash_reads import scan\nstart = time.process_time()\n"
+            "assert scan(sys.stdin.read(), '/w') == (None, [], [])\nprint(time.process_time() - start)")
+    done = subprocess.run([sys.executable, "-c", code], input=command, capture_output=True, text=True,
+                          check=True, timeout=60, cwd=Path(__file__).resolve().parents[1])
+    assert float(done.stdout) < 5.0
