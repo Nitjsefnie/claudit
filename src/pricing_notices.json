@@ -58,7 +58,7 @@
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-12T21:00:30Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via Doubleword: the listed rates equal the entry from 2026-12-19T01:53:49Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
-    "alternating price: deepseek-v4-1-flash-1214 via Morph: the listed rates equal the entry from 2026-12-18T22:05:33Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: gpt-oss-120b via PrimeIntellect: the listed rates equal the entry from 2026-12-12T15:30:37Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -268,7 +268,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Morph; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -341,7 +340,10 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gemma-4-26b-a4b-it via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for gpt-oss-120b via PrimeIntellect; the host was sampled",
+    "the listing lags the listed-pricing log for qwen3-5-9b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -460,7 +462,6 @@
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "Morph": "no matching log state",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -512,6 +513,9 @@
     },
     "gemini-helium": {
       "Google": "log series count mismatch"
+    },
+    "gemma-4-26b-a4b-it": {
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -698,7 +702,8 @@
       "OpenAI": "log series count mismatch"
     },
     "gpt-oss-120b": {
-      "BaseTen": "2 endpoints at one current price"
+      "BaseTen": "2 endpoints at one current price",
+      "PrimeIntellect": "listing lags log"
     },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
@@ -715,6 +720,9 @@
     },
     "qwen-plus": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-5-9b": {
+      "PrimeIntellect": "listing lags log"
     },
     "qwen3-5-plus-02-15": {
       "Alibaba": "long-context band"
