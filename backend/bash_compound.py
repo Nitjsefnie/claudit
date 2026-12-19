@@ -189,7 +189,7 @@ class _Walk:
         k = 0
         while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in ("{", "}")):
             if word in _OWNERS and not (self.frames and self.frames[-1][0] in _OWNERS[word]):
-                self.cut()  # structure this walk did not open
+                self.unopened()
                 if word in _CLOSERS and k == 0:
                     break
             elif word in _CLOSERS and k == 0:
@@ -205,10 +205,15 @@ class _Walk:
             while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
                 k += 1
         if _defines_function(seg, k):
-            self.cut()  # function bodies are not modelled
+            self.unopened()  # function bodies are not modelled
         if k < len(seg):
             self.scan(seg[k:])
         return i + 1
+
+    def unopened(self) -> None:
+        """Structure this walk did not open: no earlier frame places a closer."""
+        self.cut()
+        self.frames.clear()
 
     def cut(self) -> None:
         self.state.base = None
