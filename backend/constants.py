@@ -127,8 +127,8 @@ SHUTDOWN_MARGIN_S = 1.5
 # SIGKILL normally makes reaping instant; the bound covers wedged children
 # that the service stop will kill regardless.
 SHUTDOWN_RENDER_REAP_S = 1.5
-# Remaining stop budget for ingest unwind: a fetch chunk and final
-# transaction. A run exceeding this bound loses its own close to the
-# fallback, which closes the same row as aborted.
+# Remaining stop budget for ingest unwind: a fetch chunk, blob-cache
+# prune, final transaction. A run past it loses its own close to the
+# fallback, which closes the row as aborted.
 SHUTDOWN_RUN_WAIT_S = (SHUTDOWN_TEARDOWN_S - SHUTDOWN_MARGIN_S
                        - SHUTDOWN_RENDER_REAP_S)
