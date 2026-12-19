@@ -26,6 +26,7 @@ _KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else"}
 _LEADS = _OPENERS | _PASS | {"elif", "else"}
 _LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
 MAX_LOOP_ITERATIONS = 16  # product over every enclosing unrolled loop
+WALK_FLOOR = 65_536  # tokens nested walks may add to the text's length
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 _ORDINARY = ShellWord("")
 
@@ -224,17 +225,20 @@ class _Walk:
         outer = self.state.repeats
         opened = self.state.base
         start = len(self.state.assigned)
+        body = self.segments[i + 1:end] if end is not None else []
+        cost = len(words or ()) * sum(map(len, body))
         if end is None or outer * max(len(words or ()), 2) > MAX_LOOP_ITERATIONS or any(
-                "break" in s or "continue" in s for s in self.segments[i + 1:end]):
+                "break" in s or "continue" in s for s in body) or cost > self.state.walk_budget[0]:
             # `for ((…))` assigns the names its header mentions.
             self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
             self.frames.append((seg[k], opened, False, start))
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
+        self.state.walk_budget[0] -= cost
         for word in words or ():
             self.state.env[name] = str(word)
             self.state.assigned.append(name)
-            _Walk(self.state, self.segments[i + 1:end], self.edges).run()
+            _Walk(self.state, body, self.edges).run()
         self.state.repeats = outer
         self.frames.append((seg[k], opened, id(seg[0]) not in self.edges, start))
         return end
@@ -258,6 +262,9 @@ def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
 
 
 def walk(state: _Scan, tokens: list[ShellWord]) -> None:
+    if len(tokens) > state.walk_budget[0]:
+        return  # shortcut: a scan past the budget books nothing; raise WALK_FLOOR if real commands reach it
+    state.walk_budget[0] -= len(tokens)
     if "case" in tokens:
         tokens = _before_case(state, tokens)
     edges = _subshell_edges(tokens) if "for" in tokens else set()

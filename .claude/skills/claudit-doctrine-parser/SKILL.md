@@ -128,9 +128,10 @@ loop count once. Write targets unroll the same literal loop, scanning its
 body once per word with the loop variable bound to it, so
 `for f in x y; do touch $f; done` writes `x` and `y` (`bash_compound`).
 It unrolls only within 16 iterations, multiplied across every enclosing
-unrolled loop, subshell and substitution included; any other loop, a
-brace or tilde word, or a body with `break` or `continue` leaves the
-variable unknown, and a path built from it yields nothing.
+unrolled loop, subshell and substitution included, and within the walk
+budget (SV-CONTEXT-INTAKE); any other loop, a brace or tilde word, or a
+body with `break` or `continue` leaves the variable unknown, and a path
+built from it yields nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
@@ -193,8 +194,11 @@ targets after it yield nothing, absolute ones still book. Writes after
 a Bash `case` word are not booked: its arms are not modelled, so from the
 first unquoted `case` in command position on, the scan of a command or
 `bash -c` string books no write or read, a `python3` script after it
-included, and keeps what came before. Heredoc bodies are stripped before
-the scan.
+included, and keeps what came before. Nested scans and unrolled loop
+passes share one walk budget, the command's length plus 65536 tokens
+(`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
+past it books nothing, and a loop past it does not unroll. Heredoc bodies
+are stripped before the scan.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`

@@ -188,4 +188,7 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   not modelled, so from the first unquoted `case` in command position on,
   a command (or a `bash -c` string) books no further write or read, a
   `python3` script after it included, while everything before it books as
-  before; `echo case` is an ordinary word.
+  before; `echo case` is an ordinary word. Nested scans and unrolled loop
+  passes share a budget of the command's length plus 65536 tokens: a
+  substitution, subshell or `bash -c` scan past it books nothing, and a
+  loop past it does not unroll.
