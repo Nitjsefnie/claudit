@@ -32,6 +32,7 @@ DEFAULT_CAP_BYTES = 4 * 1024 ** 3
 _fetched_lock = threading.Lock()
 #: Bytes fetched since the last in-run prune.
 _fetched = 0
+_pruning = False
 
 
 def enabled() -> bool:
@@ -113,7 +114,7 @@ def note_fetched(nbytes: int) -> None:
     """Count a fetched object's bytes (the stores happen in parse
     children) and prune per step of them, bounding the cache during a run.
     """
-    global _fetched  # pylint: disable=global-statement
+    global _fetched, _pruning
     if not enabled():
         return
     # shortcut: overshoots by a step plus the in-flight chunk, and a corpus
@@ -121,10 +122,15 @@ def note_fetched(nbytes: int) -> None:
     step = _cap() // 64
     with _fetched_lock:
         _fetched += nbytes
-        if _fetched < step:
+        # Overlapping walks over-evict.
+        if _fetched < step or _pruning:
             return
         _fetched = 0
-    prune()
+        _pruning = True
+    try:
+        prune()
+    finally:
+        _pruning = False
 
 
 def evict(key: str, etag: str) -> None:

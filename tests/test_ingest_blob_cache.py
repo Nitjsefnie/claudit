@@ -19,8 +19,7 @@ from test_ingest import (  # pylint: disable=unused-import
 from backend import blob_cache, ingest, ingest_fetch
 
 
-def test_fetch_and_parse_forwards_the_listing_identity_only_when_cached(
-        monkeypatch, tmp_path):
+def test_fetch_and_parse_forwards_the_listing_identity_only_when_cached(monkeypatch, tmp_path):
     """The etag/size pair reaches the fetch callable only with the blob
     cache on; off, the original fetch(key) shape is spoken."""
     calls: list[tuple] = []
@@ -42,8 +41,7 @@ def test_fetch_and_parse_forwards_the_listing_identity_only_when_cached(
     assert calls[-1] == ("k", ("e1", 8))
 
 
-def test_fetch_and_parse_answers_a_cache_hit_without_a_fetch(
-        monkeypatch, tmp_path):
+def test_fetch_and_parse_answers_a_cache_hit_without_a_fetch(monkeypatch, tmp_path):
     """The money path: a cached (key, etag) parses identically with the
     object's file gone from the mirror."""
     mirror = tmp_path / "claude" / "p" / "s"
@@ -89,8 +87,7 @@ def test_parse_wire_passes_the_listing_identity(timed):
     (None, False), (ingest.IngestAborted("stop"), True),
     (RuntimeError("boom"), True),
 ], ids=["ok", "aborted", "fatal"])
-def test_ingest_run_populates_and_prunes_the_blob_cache(
-        fresh_db, mini_r2_env, monkeypatch, tmp_path, raised, failure):
+def test_ingest_run_populates_and_prunes_the_blob_cache(fresh_db, mini_r2_env, monkeypatch, tmp_path, raised, failure):
     """Fetches store entries and every run ends with one prune, an
     aborted or failed walk included, and each fetched file reaches the
     in-run bound with its listed size."""
