@@ -136,6 +136,8 @@ function parseLaneCodex(blob, opts) {
       if (ptype === 'token_count') {
         laneCodexRateLimit(st, meta, lineNum, tsIso, payload);
         laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload);
+      } else if (ptype === 'user_message') {
+        events.push({ line: lineNum, type: 'user_message', ts: tsIso, detail: String(payload.message || '') });
       } else if (ptype === 'agent_message') {
         events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(payload.message || '') });
       } else if (ptype === 'thread_settings_applied') {
