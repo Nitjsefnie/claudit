@@ -33,7 +33,6 @@ class ShellWord(str):
     tilde = False
     quoted = False
     glued = False
-    newline = False
 
     def __new__(cls, value: str, literal: bool = True,
                 operator: bool = False) -> ShellWord:
@@ -156,7 +155,6 @@ def shell_tokens(command: str, *, recover_braces: bool = False) -> list[ShellWor
             if char in "<>" and idx and command[idx - 1].isdigit() and tokens and tokens[-1].isdigit():
                 operator = tokens.pop() + operator
             token = ShellWord(operator, operator=True)
-            token.newline = char == "\n"
             _mark_adjacent_parens(token, command, idx, end)
             tokens.append(token)
             idx = end
