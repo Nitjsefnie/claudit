@@ -465,8 +465,8 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
         "case $x in a|esac) cd s;; esac; touch g", "case x in x) cd /tmp;; esac; touch /abs", "time -p case x in x) cd s;; esac; touch c",
         "bash -c 'case x in x) cd s;; esac; touch c'", "case x in x) cd s;; esac; python3 -c \"open('/abs/p','w')\"; python3 - <<'PY'\nopen('/abs/h','w')\nPY"])],
     pytest.param("echo case; touch q; grep case f > o; for case in a; do :; done > p; echo x > case; touch r", ['/w/q', '/w/o', '/w/p', '/w/case', '/w/r'], id="case-not-in-command-position"),
-    *[pytest.param(head + "(cd s && python3 - <<'PY'\nopen('a','w')\nPY\n)" + tail, [], id=f"skipped-scan-unties-scripts-{n}") for n, (head, tail) in enumerate([
-        ("echo $( $( $( $( " + ": " * 21846 + " ) ) ) ); ", ""), ("echo " + "$( " * 33, " )" * 33), ("( " * 33, " )" * 33)])],
+    *[pytest.param(head + body + "<<'PY'\nopen('a','w')\nPY\n" + tail, [], id=f"skipped-scan-unties-scripts-{n}") for n, (head, body, tail) in enumerate([
+        ("echo $( $( $( $( " + ": " * 21846 + " ) ) ) ); ", "(cd s && python3 - ", ")"), ("echo " + "$( " * 33, "(cd s && python3 - ", ") " + " )" * 33), ("( " * 33, "(cd s && python3 - ", ") " + " )" * 33), ("( " * 32, "bash -c 'cd s; python3 - ' ", " )" * 32), ("echo " + "$( " * 32, "bash -c 'cd s; python3 - ' ", " )" * 32)])],
     pytest.param("cd s && sudo python3 -c \"open('a','w')\"", ['/w/s/a'], id="wrapped-script-tied"),
     pytest.param("f=x; time -p -- for f in a b; do touch $f; done", ['/w/a', '/w/b'], id="time-before-loop"),
     pytest.param("i=x; for ((i=0;i<2;i++)); do touch $i; done", [], id="arithmetic-for-names-unknown"),

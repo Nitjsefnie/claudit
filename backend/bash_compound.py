@@ -69,8 +69,10 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
             break
         segment = segment[start:]
     if (len(segment) > 2 and posixpath.basename(segment[0]) in _SHELL_PROGS
-            and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)
-            and state.depth < MAX_NESTED_GROUP_DEPTH):
+            and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)):
+        if state.depth >= MAX_NESTED_GROUP_DEPTH:
+            untie(state)
+            return segment
         nested = state.nested()
         nested.env = {}  # the child sees only exported names, which are not tracked
         nested.run(shell_tokens(segment[2], recover_braces=True))
