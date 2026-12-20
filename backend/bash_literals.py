@@ -147,7 +147,7 @@ def shell_tokens(command: str, *, recover_braces: bool = False) -> list[ShellWor
             continue
         if char in "\n|;&<>()":
             end = idx + 1
-            if command[idx:end + 2] == "&>>":
+            if command[idx:end + 2] in ("&>>", "<<<"):
                 end += 2
             elif command[idx:end + 1] in ("&&", "||", ">>", "<<", "|&", ">&", "<&", ">|", "&>"):
                 end += 1
