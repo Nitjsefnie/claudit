@@ -115,8 +115,6 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
     at = 0
     while at < len(segment) and (spec := _WRAPPERS.get(name := posixpath.basename(segment[at]))):
         start = _wrapped_start(segment, at, name, *spec)
-        if start is None:
-            untie(state)  # `env -C` moves it
         if start is None or start >= len(segment) or getattr(segment[start], "operator", False):
             break
         at = start
@@ -126,7 +124,6 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
     if (len(segment) > 2 and posixpath.basename(segment[0]) in _SHELL_PROGS
             and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)):
         if state.depth >= MAX_NESTED_GROUP_DEPTH:
-            untie(state)
             return segment
         nested = state.nested()
         nested.env = {}  # the child sees only exported names, which are not tracked
@@ -357,7 +354,7 @@ class _Walk:
         return end
 
 
-def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
+def _before_case(tokens: list[ShellWord]) -> list[ShellWord]:
     """Tokens before the first `case` in command position, open groups closed."""
     lead = True
     for idx, tok in enumerate(tokens):
@@ -365,8 +362,6 @@ def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
         if tok.operator:  # a function header's `( )` also leads
             lead = tok in _LISTED or (tok == ")" and prior == "(" and prior.operator)
         elif lead and tok == "case" and not tok.quoted:
-            if state.scripts is not None:
-                state.scripts.cut = True
             depth = sum((t == "(") - (t == ")") for t in tokens[:idx] if t.operator)
             return tokens[:idx] + [ShellWord(")", operator=True)] * max(depth, 0)
         else:
@@ -374,12 +369,6 @@ def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
             named = tok in ("function", "coproc") or (prior in ("function", "coproc") and not prior.quoted)
             lead = lead and not tok.quoted and (tok in LEADS or timed or named)
     return tokens
-
-
-def untie(state: _Scan) -> None:
-    """A skipped scan may hold a `cd`: a script it leaves untied loses the starting cwd."""
-    if state.scripts is not None:
-        state.scripts.moved = True
 
 
 def refused(state: _Scan, name: str, words: list[str]) -> None:
@@ -390,9 +379,8 @@ def refused(state: _Scan, name: str, words: list[str]) -> None:
 
 def walk(state: _Scan, tokens: list[ShellWord]) -> None:
     if len(tokens) > state.walk_budget[0]:
-        untie(state)
         return  # shortcut: a scan past the budget books nothing; raise WALK_FLOOR if real commands reach it
     state.walk_budget[0] -= len(tokens)
     if "case" in tokens:
-        tokens = _before_case(state, tokens)
+        tokens = _before_case(tokens)
     _Walk(state, *_parted(*cast("tuple[list[list[ShellWord]], list[str | None]]", _segments(tokens)))).run()

@@ -175,12 +175,17 @@ retained.
 Targets come from tool arguments for `Read`/`Edit`/`Write` and from
 Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
 cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
-operand is never a file), and paths a `python3` `-`/`-c` body opens for
-writing, resolved at the cwd of the script's own command
-(`bash_script_cwd`). Read targets, read kind and write targets alike
-come from the commands inside `if`/`while`/`until`/`for` bodies and
-`{ … }` groups, behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and
-`timeout`, and in the literal string of a shell (`sh`, `bash`, `zsh`,
+operand is never a file), and the paths an inline Python script opens for
+writing (`bash_script_cwd`). Such a script is the word after `python3 -c`,
+or the heredoc that is the last stdin redirect of `python3 -`, with `-c` or
+`-` as the first argument. Its paths resolve and expand where the scan
+reaches that command, with the cwd and names in force there, once per pass
+of an unrolled loop; the text of another command's argument
+(`ssh host python3 -c …`), another command's stdin and a heredoc the scan
+cannot pair with its command book nothing. Read targets, read kind and
+write targets alike come from the commands inside
+`if`/`while`/`until`/`for` bodies and `{ … }` groups, behind `!`, `time`,
+`sudo`, `env`, `nohup`, `nice` and `timeout`, and in the literal string of a shell (`sh`, `bash`, `zsh`,
 `dash`, `ksh`, `ash`) run with `-c`, `-lc`, `-ic` or `-lic`; the
 commands inside each `$( … )` add their writes only, since the
 substitution captures their output (`bash_compound`); an unquoted
