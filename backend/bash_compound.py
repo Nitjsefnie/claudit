@@ -224,8 +224,8 @@ class _Walk:
                 return self.loop(i, k)
             elif word in _OPENERS or word == "{":
                 self.frames.append((word, self.state.base, word == "{", len(self.state.assigned), False))
-            elif word in ("elif", "else"):
-                self.branch()
+            elif word in ("then", "do", "elif", "else"):
+                self.branch(word)
             k += 1
             while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
                 k += 1
@@ -248,12 +248,14 @@ class _Walk:
     def scan(self, seg: list[ShellWord]) -> None:
         self.state.segment(cast("list[str]", seg))
 
-    def branch(self) -> None:
+    def branch(self, word: str) -> None:
         kind, opened, certain, start, _ = self.frames[-1]
-        self.forget(start)
+        if word in ("elif", "else"):
+            self.forget(start)
         if self.state.base != opened:
-            self.state.base = None
             self.frames[-1] = (kind, opened, certain, start, True)
+            if word in ("elif", "else"):
+                self.state.base = None
 
     def forget(self, start: int) -> None:
         self.state.env.update(dict.fromkeys(self.state.assigned[start:]))
