@@ -790,20 +790,6 @@ class BashCommand:
         return kinds
 
     @functools.cached_property
-    def heredoc_python_stdin(self) -> list[bool]:
-        matches_by_context: dict[str, bool] = {}
-        matches = []
-        for context, _ in self.parts[0]:
-            if context not in matches_by_context:
-                matches_by_context[context] = bool(_PYTHON_STDIN.search(context))
-            matches.append(matches_by_context[context])
-        return matches
-
-    @functools.cached_property
-    def python_heredocs(self) -> list[tuple[int, ShellWord]]:
-        return [(k, body) for k, ((_, body), py) in enumerate(zip(self.parts[0], self.heredoc_python_stdin)) if py]
-
-    @functools.cached_property
     def dash_c_sources(self) -> list[str]:
         return _dash_c_sources(self.parts[1])
 
@@ -848,7 +834,8 @@ def python_write_paths(command: str) -> list[str]:
     if not command or len(command) > MAX_COMMAND_CHARS:
         return []
     parsed = BashCommand(command)
-    sources = [body for _, body in parsed.python_heredocs] + parsed.dash_c_sources
+    python = {context for context in {context for context, _ in parsed.parts[0]} if _PYTHON_STDIN.search(context)}
+    sources = [body for context, body in parsed.parts[0] if context in python] + parsed.dash_c_sources
     paths: list[str] = []
     for src in sources:
         for path in _python_scan(src)[2]:

@@ -27,7 +27,7 @@ from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_
                                    expression_names, reassigned_names)
 from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
 from backend.bash_operand import _looks_like_path, _operand_paths
-from backend.bash_script_cwd import heredoc_scripts, script_writes
+from backend.bash_script_cwd import _PYTHON, heredoc_bodies, script_writes
 from backend.bash_effects import destination_paths, sed_parts
 from backend.bash_directories import directory_targets
 from backend.bash_write_targets import WRITE_TARGET_COMMANDS, write_targets
@@ -197,11 +197,11 @@ class _Scan:
     variables the command itself assigned, and the three answers."""
 
     def __init__(self, cwd: str | None, text: list[str], depth: int = 0,
-                 scripts: dict[int, ShellWord] | None = None) -> None:
+                 heredocs: dict[int, ShellWord | list[ShellWord]] | None = None) -> None:
         self.base = cwd
         self.text = text  # shared with nested scans
         self.depth = depth
-        self.scripts = scripts
+        self.heredocs = heredocs or {}
         self.walks_compounds = False
         self.arithmetic = False
         self.repeats = 1  # unrolled loop iterations enclosing this scan
@@ -225,7 +225,7 @@ class _Scan:
         return True
 
     def nested(self) -> _Scan:
-        child = _Scan(self.base, self.text, self.depth + 1, self.scripts)
+        child = _Scan(self.base, self.text, self.depth + 1, self.heredocs)
         child.env = ChainMap({}, self.env)  # a copy per substitution is quadratic
         child.walks_compounds = self.walks_compounds
         child.arithmetic = self.arithmetic
@@ -299,8 +299,8 @@ class _Scan:
         except ValueError:
             refused(self, name, segment[1:])
             return
-        if self.scripts is not None:
-            self.record_targets(script_writes(segment, self.scripts))
+        if _PYTHON.fullmatch(name):
+            self.record_targets(script_writes(*cast("tuple[list[ShellWord], list[ShellWord]]", (segment, operands)), self.heredocs))
         if name == "gh" and operands[:2] == ["repo", "clone"] and "--" in operands:
             operands = operands[:operands.index("--")]
         self.command_effects(name, operands, redirected, inputs)
@@ -464,13 +464,11 @@ def scan(command: str, cwd: str = "") -> tuple[str | None, list[str],
 def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[str], list[str]]:
     if not command.command or len(command.command) > MAX_COMMAND_CHARS:
         return None, [], []
-    state = _Scan(cwd, [command.command])
     # Heredoc bodies are payload: a docstring naming INDEX.md did not read it.
     tokens = command.tokens
     if not tokens and "{" in command.parts[1]:
         tokens = shell_tokens(command.parts[1], recover_braces=True)
-    if any(command.heredoc_python_stdin) or command.dash_c_sources:
-        state.scripts = heredoc_scripts(command, tokens)
+    state = _Scan(cwd, [command.command], heredocs=heredoc_bodies(command, tokens))
     if NEEDS_WALK.search(command.parts[1]) and confirms_walk(tokens):
         state.walks_compounds, state.arithmetic = True, "$((" in command.parts[1]
         state.walk_budget[0] = len(command.parts[1]) + WALK_FLOOR
