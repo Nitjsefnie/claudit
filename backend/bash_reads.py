@@ -197,7 +197,7 @@ class _Scan:
     variables the command itself assigned, and the three answers."""
 
     def __init__(self, cwd: str | None, text: list[str], depth: int = 0,
-                 scripts: dict[int, str] | None = None) -> None:
+                 scripts: dict[int, ShellWord] | None = None) -> None:
         self.base = cwd
         self.text = text  # shared with nested scans
         self.depth = depth
