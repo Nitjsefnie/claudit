@@ -18,7 +18,7 @@ class ListState:
         self.opened: _Mark = (None, 0, 0)
         self.first: _Mark | None = None
         self.element: _Mark = self.opened
-        self.command = self.moves = 0
+        self.command = 0
         self.piped = self.tail = False
         self.open()
 
@@ -49,20 +49,23 @@ class ListState:
         state = self.state
         if op in ("|", "|&") or self.piped:
             self.forget(self.command)
-            if op in ("|", "|&"):
-                state.base = self.element[0]
-                self.command, self.moves, self.piped = len(state.assigned), state.moves, True
-                return
+            last = op not in ("|", "|&")
             # `shopt -s lastpipe` runs the last command in this shell
-            state.base = None if state.moves > self.moves and self.lastpipe() else self.element[0]
+            if last and state.moves > self.element[2] and self.lastpipe():
+                state.base = None
+            else:
+                state.base, _, state.moves = self.element
+            if not last:
+                self.command, self.piped = len(state.assigned), True
+                return
         if self.tail:
             state.base = None if state.moves > self.element[2] else state.base
             self.forget(self.element[1])
         if self.first is None:
             self.first = self.mark()
         if op == "&":
-            state.base = self.opened[0]
-            self.forget(self.opened[1])
+            state.base, start, state.moves = self.opened
+            self.forget(start)
             self.open()
         elif op not in ("&&", "||"):
             base, names, moves = self.first
