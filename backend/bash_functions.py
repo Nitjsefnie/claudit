@@ -44,16 +44,20 @@ def subshell_body(tokens: list[ShellWord], k: int) -> bool:
 
 
 def command_first(segment: list[ShellWord]) -> list[ShellWord] | None:
-    """The segment, its command word ahead of the redirects; None when that is hidden."""
+    """The segment, its command word moved ahead of the redirects; None when that is hidden."""
     at = 0
     while at + 1 < len(segment) and not segment[at] and segment[at].quoted:
         at += 1
     start = at
-    while at + 2 < len(segment) and segment[at].operator and not segment[at + 1].operator:
+    while at + 2 < len(segment) and _redirect(segment[at]) and not segment[at + 1].operator:
         at += 2
-    if segment[at].operator:
+    if segment[at].operator and (at > start or _redirect(segment[at])):
         return None if at + 2 < len(segment) else segment
-    return None if at and "=" in segment[at] else segment[at:] + segment[start:at]
+    return None if at and "=" in segment[at] else [segment[at], *segment[start:at], *segment[at + 1:]]
+
+
+def _redirect(word: ShellWord) -> bool:
+    return word.operator and ("<" in word or ">" in word)
 
 
 def unopened(seg: list[ShellWord], k: int) -> bool:
