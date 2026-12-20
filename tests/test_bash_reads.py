@@ -601,7 +601,7 @@ print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
 
 @pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000,
                                      " ".join(f"a{i}=1" for i in range(32_000)) + "; echo " + "$(:) " * 32_000,
-                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done", "sudo env A=1 nice " * 20_000 + ":", "} 2>&1" * 16_000, "case x in x) " * 40_000, "case x in x) " * 16_000 + "case; " + "esac; " * 16_000, "case $x in " + "a|b) f=$x; cd $f;; " * 25_000 + "esac", "x && { " * 10_000 + "".join(f"a{i}=1; " for i in range(20_000)) + "}; " * 10_000, "for x in a; do :; done; " + "".join(f"a{i}=1|" for i in range(30_000)) + ":", "x=$(for v in " + " ".join(f"w{i}" for i in range(16)) + "; do cat " + " ".join(f"$v/{i}.c" for i in range(2000)) + "; done)"])
+                                     "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done", "sudo env A=1 nice " * 20_000 + ":", "} 2>&1" * 16_000, "case x in x) " * 40_000, "case x in x) " * 20_000 + ":; " + "esac; " * 20_000, "case $x in " + "a|b) f=$x; cd $f;; " * 25_000 + "esac", "x && { " * 10_000 + "".join(f"a{i}=1; " for i in range(20_000)) + "}; " * 10_000, "for x in a; do :; done; " + "".join(f"a{i}=1|" for i in range(30_000)) + ":", "x=$(for v in " + " ".join(f"w{i}" for i in range(16)) + "; do cat " + " ".join(f"$v/{i}.c" for i in range(2000)) + "; done)"])
 def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
     code = """
 import sys
