@@ -220,3 +220,18 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   many tokens as the command has characters, plus 65536: a substitution,
   subshell or `bash -c` scan past it books nothing, and a loop past it does
   not unroll.
+- **126** — Bash targets. A command not walked as a compound follows its list
+  operators: a command after `&&` runs at the cwd and names the command
+  before it left; from a list's first `||` the cwd is the list's opening cwd
+  if nothing before moved it, otherwise unknown, names assigned after the
+  list's first command are unknown, and a later `cd` or assignment leaves the
+  cwd or that name unknown to the list's end; where the list ends the cwd is
+  the one its first command left unless a later command moved it, and names
+  later commands assigned are unknown (`f=a; false && f=b; touch $f` books
+  nothing, `cd /x || exit 1; touch a` books `/x/a`). A list ended by `&`
+  leaves the cwd where the list opened and every name it assigned unknown,
+  and each command of a pipeline runs at the pipeline's opening cwd, its
+  names unknown after it, so `cd s & touch a` and `cd s | true; touch a` book
+  `a`. `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
+  `pushd -- DIR`) move the cwd like `cd`; any other `pushd`, and `popd`,
+  leave it unknown, and behind a wrapper each runs in a child.

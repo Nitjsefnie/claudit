@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 from backend.bash_argv import _INLINE_FLAGS, _SHELL_PROGS
 from backend.bash_literals import ShellWord, shell_tokens
 from backend.bash_loops import for_words
-from backend.bash_segments import _ASSIGN, _OPERATORS, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments
+from backend.bash_segments import _ASSIGN, _OPERATORS, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments, cd_operands
 
 if TYPE_CHECKING:
     from backend.bash_reads import _Scan
@@ -112,7 +112,7 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
             break
         at = start
     segment = segment[at:]
-    if at and posixpath.basename(segment[0]) == "cd":
+    if at and cd_operands(posixpath.basename(segment[0]), segment[1:]) is not None:
         return [_ORDINARY, *segment[1:]]  # a child's cd; its redirects still open
     if (len(segment) > 2 and posixpath.basename(segment[0]) in _SHELL_PROGS
             and segment[1] in _INLINE_FLAGS and getattr(segment[2], "literal", False)):
@@ -357,4 +357,4 @@ def walk(state: _Scan, tokens: list[ShellWord]) -> None:
     if "case" in tokens:
         tokens = _before_case(state, tokens)
     cuts = _cut_starts(tokens) if "|" in tokens or "&" in tokens or "|&" in tokens else set()
-    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)), cuts).run()
+    _Walk(state, cast("list[list[ShellWord]]", _segments(tokens)[0]), cuts).run()

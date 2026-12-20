@@ -185,19 +185,21 @@ come from the commands inside `if`/`while`/`until`/`for` bodies and
 commands inside each `$( … )` add their writes only, since the
 substitution captures their output (`bash_compound`). Such a nested
 scan's paths join the command's as that scan resolved them, so
-`touch '$f'` inside one books a file named `$f`. A `cd` behind a wrapper
-runs in a child process and leaves the cwd as it was, and so does one
-inside a substitution or a `bash -c` string. One in a body that may not
-run (an `if` branch, a `while`/`until` body, a `for` body that does not
-unroll) leaves the cwd unknown after it, and so does one that leaves a
-condition or arm of a compound away from where the compound began, even
-when a later condition, arm or body `cd`s back there, and a variable
-assigned in such a body is unknown after it; only a literal `for` loop
-that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as
-bash does. A command holding, outside quotes, a compound keyword, `!`, a
-wrapper, a `$(` bash runs (inside double quotes too), a shell with an
-inline flag, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or
-`||` is walked; `grep 'for x' f | head` is scanned in order. From its
+`touch '$f'` inside one books a file named `$f`. `builtin cd`, `command
+cd` (also `-p`, `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd as
+`cd` does; any other `pushd`, and `popd`, leave it unknown. Behind a wrapper
+each of them, `cd` included, runs in a child process and leaves the cwd as
+it was, and so does a `cd` inside a substitution or a `bash -c` string. One
+in a body that may not run (an `if` branch, a `while`/`until` body, a `for`
+body that does not unroll) leaves the cwd unknown after it, and so does
+one that leaves a condition or arm of a compound away from where the
+compound began, even when a later condition, arm or body `cd`s back there,
+and a variable assigned in such a body is unknown after it; only a literal
+`for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its
+names as bash does. A command holding, outside quotes, a compound
+keyword, `!`, a wrapper, a `$(` bash runs (inside double quotes too), a
+shell with an inline flag, `| {`, or `}`, past redirects, before `|`, `&`,
+`&&` or `||` is walked; `grep 'for x' f | head` is scanned in order. From its
 first `|`, `|&` or background `&` to its end, the cwd and every name are
 unknown, a later `cd` or assignment included, as pipelines and
 background jobs run in subshells: only a literal absolute path, a
@@ -213,8 +215,18 @@ and outside a `( … )` (as after `coproc`), and a `then`, `do`, `elif`,
 each cut the same way and also leave every compound opened before them
 without its opening cwd: from there a closer, like any command, books
 only a literal absolute path and the commands of a `( … )`, `$( … )` or
-`bash -c`. Any other command is scanned in order, so `cd s & touch m`
-books `s/m` and `{ cd s; } > o` books `s/o`. `$VAR` expands only when
+`bash -c`. Any other command is scanned in order, list by list
+(`bash_lists`). A command after `&&` sees the cwd and names the one before
+it left. From a list's first `||` on, the cwd is the list's opening one if
+nothing before moved it, else unknown, names assigned after the list's
+first command are unknown, and a later `cd` or assignment leaves the cwd or
+that name unknown to the list's end. Where the list ends (`;`, a newline),
+the cwd is the one its first command left unless a later command moved it,
+and names later commands assigned are unknown. A list ended by `&` leaves
+the cwd where the list opened and every name it assigned unknown, and each
+command of a pipeline runs at the pipeline's opening cwd, its names unknown
+after it, so `cd s & touch m` books `m`. A `;` inside such a command's
+`{ … }` ends a list, so `{ cd s; } > o` books `s/o`. `$VAR` expands only when
 the same command assigns it (`S=/tmp/s && cat > $S/f`); a name a `for`
 header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`,
 `let`, `(( … ))` or `unset` sets or unsets is unknown, and any surviving
