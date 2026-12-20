@@ -252,6 +252,9 @@ class _Scan:
         if resolved is not None and resolved not in bucket:
             bucket.append(resolved)
 
+    def join(self, bucket: list[str], paths: list[str]) -> None:
+        bucket.extend(path for path in paths if path not in bucket)
+
     def record_targets(self, targets: list[str]) -> None:
         for path in targets:
             self.add(self.writes, path)
@@ -354,15 +357,12 @@ class _Scan:
 
     def absorb(self, nested: _Scan) -> None:
         """Join an uncaptured nested scan's reads, kind and writes."""
-        for path in nested.reads:
-            if path not in self.reads:
-                self.reads.append(path)
+        self.join(self.reads, nested.reads)
         if nested.reads:
             self.kind = ("slice"
                          if "slice" in (self.kind, nested.kind)
                          else self.kind if self.kind is not None else nested.kind)
-        for path in nested.writes:
-            self.add(self.writes, path)
+        self.join(self.writes, nested.writes)
 
     def _group_tail(self, tail_writes: list[str], tail_inputs: list[str],
                     had_reads: bool) -> None:
@@ -397,8 +397,7 @@ class _Scan:
         _strip_env_prefix(prefix, nested.env, nested)
         _strip_env_prefix(prefix, self.env, self)
         nested.run(inner)
-        for path in nested.writes:
-            self.add(self.writes, path)
+        self.join(self.writes, nested.writes)
 
     def change_directory(self, operands: list[str]) -> None:
         # Bare `cd` is HOME, `cd -` OLDPWD: unknown.
