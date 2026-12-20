@@ -220,27 +220,34 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   many tokens as the command has characters, plus 65536: a substitution,
   subshell or `bash -c` scan past it books nothing, and a loop past it does
   not unroll.
-- **126** — Bash targets. A command not walked as a compound follows its list
-  operators: a command after `&&` runs at the cwd and names the command
-  before it left; from a list's first `||` the cwd is the list's opening cwd
-  if nothing before moved it, otherwise unknown, names assigned after the
-  list's first command are unknown, and a later `cd` or assignment leaves the
-  cwd or that name unknown to the list's end; where the list ends the cwd is
-  the one its first command left unless a later command moved it, and names
-  later commands assigned are unknown (`f=a; false && f=b; touch $f` books
-  nothing, `cd /x || exit 1; touch a` books `/x/a`). A list ended by `&`
-  leaves the cwd where the list opened and every name it assigned unknown,
-  and each command of a pipeline runs at the pipeline's opening cwd, its
-  names unknown after it, so `cd s & touch a` and `cd s | true; touch a` book
-  `a`; in a command that mentions `lastpipe`, a `cd` in a pipeline's last
-  command leaves the cwd unknown. `builtin cd`, `command cd` (also `-p`,
-  `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd like `cd`; any other
-  `pushd`, and `popd`, leave it unknown, and behind a wrapper each runs in a
-  child. A here-string (`<<<`) is its own command's stdin, no longer a
-  heredoc opener: the lines after it are commands again, for line churn and
-  targets, not a body, and the command's own targets still book
-  (`jq . <<< "$x" > f` writes `f`). A `cd` with a redirect the scan cannot
-  read leaves the cwd unknown. An unquoted backtick span is one word of
-  unknown value: its operators are no list operators and its commands are not
-  scanned. An operator between `[[` and `]]` is part of that test and ends no
-  command.
+- **126** — Bash targets. The scan follows list operators: a command after
+  `&&` runs at the cwd and names the command before it left; from a list's
+  first `||` the cwd is the list's opening cwd if nothing before moved it,
+  otherwise unknown, names assigned after the list's first command are
+  unknown, and a later `cd` or assignment leaves the cwd or that name unknown
+  to the list's end; where the list ends the cwd is the one its first command
+  left unless a later command moved it, and names later commands assigned are
+  unknown (`f=a; false && f=b; touch $f` books nothing,
+  `cd /x || exit 1; touch a` books `/x/a`). Every command with a `{ … }` group
+  is walked as a compound, and in the walk a compound or group is one command
+  of the list it stands in, with lists of its own inside:
+  `x && { cd s; touch a; }; touch b` books only `s/a`,
+  `cd t && { x & echo $! > pid; }` nothing, and `{ cd s; } > out` opens `out`
+  at the group's opening cwd. A reserved word right after a closer, `( … )` or
+  `[[ … ]]` (`{ { a; } }`, `if (a) then`) is followed, and a loop whose body
+  is a `{ … }` in place of `do` cuts the walk. A walked command keeps its cut
+  at the first `|`, `|&` or background `&`. In any other, a list ended by `&`
+  leaves the cwd where the list opened and every name it assigned unknown, and
+  each command of a pipeline runs at the pipeline's opening cwd, its names
+  unknown after it, so `cd s & touch a` and `cd s | true; touch a` book `a`;
+  in a command that mentions `lastpipe`, a `cd` in a pipeline's last command
+  leaves the cwd unknown. `builtin cd`, `command cd` (also `-p`, `--`) and
+  `pushd DIR` (or `pushd -- DIR`) move the cwd like `cd`; any other `pushd`,
+  and `popd`, leave it unknown, and behind a wrapper each runs in a child. A
+  here-string (`<<<`) is its own command's stdin, no longer a heredoc opener:
+  the lines after it are commands again, for line churn and targets, not a
+  body, and the command's own targets still book (`jq . <<< "$x" > f` writes
+  `f`). A `cd` with a redirect the scan cannot read leaves the cwd unknown. An
+  unquoted backtick span is one word of unknown value: its operators are no
+  list operators and its commands are not scanned. An operator between `[[`
+  and `]]` is part of that test and ends no command.

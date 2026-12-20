@@ -1,5 +1,4 @@
-"""The cwd and names a Bash list leaves after `&&`, `||`, `&` and `|`: a command after
-`&&` or `||` may not run; `&` and `|` run commands in subshells."""
+"""The cwd and names a Bash list leaves: a command after `&&` or `||` may not run; `&` and `|` run commands in subshells."""
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -12,7 +11,7 @@ _Mark = tuple[str | None, int, int]  # cwd, len(assigned), moves
 
 
 class ListState:
-    """Marks of one and_or list: opened, first element done, current element."""
+    """Marks of one and-or list: opened, first element done, current element."""
 
     def __init__(self, state: _Scan) -> None:
         self.state = state
@@ -36,9 +35,9 @@ class ListState:
         self.command, self.piped = self.element[1], False
 
     def forget(self, start: int) -> None:
-        env = self.state.env
-        for name in self.state.assigned[start:]:
-            env[name] = None
+        assigned = self.state.assigned
+        self.state.env.update(dict.fromkeys(assigned[start:]))
+        del assigned[start:]
 
     def lastpipe(self) -> bool:
         text = self.state.text

@@ -197,58 +197,62 @@ one that leaves a condition or arm of a compound away from where the
 compound began, even when a later condition, arm or body `cd`s back there,
 and a variable assigned in such a body is unknown after it; only a literal
 `for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its
-names as bash does. A command holding, outside quotes, a compound
-keyword, `!`, a wrapper, a `$(` bash runs (inside double quotes too), a
-shell with an inline flag, `| {`, or `}`, past redirects, before `|`, `&`,
-`&&` or `||` is walked; `grep 'for x' f | head` is scanned in order. From its
-first `|`, `|&` or background `&` to its end, the cwd and every name are
-unknown, a later `cd` or assignment included, as pipelines and
-background jobs run in subshells: only a literal absolute path, a
-closing redirect and the commands of a `( … )`, `$( … )` or `bash -c`,
-which track their own `cd` and names, still book. A compound's closing
-redirects open at its opening cwd and expand before its body runs, so a
-closer that expands a word leaves the names its body assigned unknown,
-to it and after it. The walk opens a compound only from a command's
-leading reserved words. A function header (`f()`, `function f`), whose
-body runs only when called, a `{`, `for` or `select` past those words
-and outside a `( … )` (as after `coproc`), and a `then`, `do`, `elif`,
-`else`, `fi`, `done` or `}` that belongs to no compound the walk opened
-each cut the same way and also leave every compound opened before them
-without its opening cwd: from there a closer, like any command, books
-only a literal absolute path and the commands of a `( … )`, `$( … )` or
-`bash -c`. Any other command is scanned in order, list by list
+names as bash does. The scan follows a command list by list
 (`bash_lists`); an operator between `[[` and `]]` is part of that test. A
 command after `&&` sees the cwd and names the one before it left. From a
-list's first `||` on, the cwd is the list's opening one if
-nothing before moved it, else unknown, names assigned after the list's
-first command are unknown, and a later `cd` or assignment leaves the cwd or
-that name unknown to the list's end. Where the list ends (`;`, a newline),
-the cwd is the one its first command left unless a later command moved it,
-and names later commands assigned are unknown. A list ended by `&` leaves
-the cwd where the list opened and every name it assigned unknown, and each
-command of a pipeline runs at the pipeline's opening cwd, its names unknown
-after it, so `cd s & touch m` books `m`; in a command that mentions
-`lastpipe`, a `cd` in a pipeline's last command leaves the cwd unknown. A
-`;` inside such a command's `{ … }` ends a list, so `{ cd s; } > o` books
-`s/o`. `$VAR` expands only when the same command assigns it
+list's first `||` on, the cwd is the list's opening one if nothing before
+moved it, else unknown, names assigned after the list's first command are
+unknown, and a later `cd` or assignment leaves the cwd or that name
+unknown to the list's end. Where the list ends (`;`, a newline), the cwd
+is the one its first command left unless a later command moved it, and
+names later commands assigned are unknown. A command holding, outside
+quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs (inside
+double quotes too), a shell with an inline flag or a `{` group is walked
+(`bash_compound`); `grep 'for x' f | head` and `awk '{ print }' f` are
+not. In a walked command a compound or group is one command of the list it
+stands in, so `x && { cd s; touch m; }; touch n` books only `s/m`. The
+lists inside it are its own: a condition, an arm, a body and each pass of
+an unrolled loop start one, and the next `then`, `do`, `elif` or `else` or
+the closer ends it. A compound's closing redirects open at its opening
+cwd, so `{ cd s; } > o` books `o`, and expand before its body runs, so a
+closer that expands a word leaves the names its body assigned unknown, to
+it and after it. From a walked command's first `|`, `|&` or background `&`
+to its end, the cwd and every name are unknown, a later `cd`, assignment
+or list end included, as pipelines and background jobs run in subshells:
+only a literal absolute path, a closing redirect and the commands of a
+`( … )`, `$( … )` or `bash -c`, which track their own `cd` and names,
+still book. The walk opens a compound only from a command's leading
+reserved words. A function header (`f()`, `function f`), whose body runs
+only when called, a `{`, `for` or `select` past those words and outside a
+`( … )` (as after `coproc`), a loop whose body is a `{ … }` in place of
+`do`, and a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs
+to no compound the walk opened each cut the same way and also leave every
+compound opened before them without its opening cwd: from there a closer,
+like any command, books only a literal absolute path and the commands of a
+`( … )`, `$( … )` or `bash -c`. In a command that is not walked, a list
+ended by `&` leaves the cwd where the list opened and every name it
+assigned unknown, and each command of a pipeline runs at the pipeline's
+opening cwd, its names unknown after it, so `cd s & touch m` books `m`; if
+it mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd
+unknown. `$VAR` expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
 `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
 sets or unsets is unknown, and any surviving `$` means a runtime path,
 which yields nothing. An unquoted `~`-led word is HOME, unknown like
 `$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
-relative targets after it yield nothing, absolute ones still book. Writes after a Bash `case` word are not
-booked: its arms are not modelled, so from the first unquoted `case` in
-command position (after a list operator, `{`, `(`, a leading reserved
-word, a function header, or `coproc` and the word after it) on, the scan
-of a command or `bash -c` string books no write or read, a `python3`
-script after it included, and keeps what came before. Nested scans and
-unrolled loop passes share one walk budget of as many tokens as the
-command has characters, plus 65536 (`bash_compound.WALK_FLOOR`): a
-substitution, subshell or `bash -c` scan past it books nothing, and a
-loop past it does not unroll. Heredoc bodies are stripped before the
-scan; a here-string (`<<<`) has none and is only its own command's stdin.
-A command with a redirect the scan cannot read books nothing, and a `cd`
-with one leaves the cwd unknown.
+relative targets after it yield nothing, absolute ones still book. Writes
+after a Bash `case` word are not booked: its arms are not modelled, so
+from the first unquoted `case` in command position (after a list operator,
+`{`, `(`, a leading reserved word, a function header, or `coproc` and the
+word after it) on, the scan of a command or `bash -c` string books no
+write or read, a `python3` script after it included, and keeps what came
+before. Nested scans and unrolled loop passes share one walk budget of as
+many tokens as the command has characters, plus 65536
+(`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
+past it books nothing, and a loop past it does not unroll. Heredoc bodies
+are stripped before the scan; a here-string (`<<<`) has none and is only
+its own command's stdin. A command with a redirect the scan cannot read
+books nothing, and a `cd` with one leaves the cwd unknown.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
