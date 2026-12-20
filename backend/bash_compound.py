@@ -370,25 +370,22 @@ def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
     """[] after the function the segment calls, or may call; else the segment, its command word first and expanded.
 
     Words expand before the assignments ahead of the command, whose values only a body sees."""
-    def resolved(word: ShellWord) -> str | None:
-        if word.literal or word in ("[", "[["):  # no glob
-            return str(word)
-        return None if assigned else expand(word)
-
     functions = cast(Functions, state.functions)
     if segment[0].operator and segment[0] in _CLOSERS:
         return segment
+    passed = {name: state.env.get(name) for name in assigned}
+    state.env.update(dict.fromkeys(assigned))
     if (ordered := command_first(segment)) is None:
-        _call(state, "", segment, assigned)
+        _call(state, "", segment, passed)
         return []
     word, *args = segment = ordered
-    text = resolved(word)
+    text = expand(word) if word not in ("[", "[[") else str(word)  # no glob
     if text is not None and text in functions:
-        _call(state, text, args, assigned)
+        _call(state, text, args, passed)
         return []
     lead, at = _behind_builtin(text or "", cast("list[str]", args))
     if at and lead:
-        text = resolved(word := segment[at])
+        text = expand(word := segment[at])
         if "builtin" not in segment[:at]:
             segment, at = segment[at:], 0  # `command cp` runs the command the function hides
     if text == "unset":
@@ -396,19 +393,17 @@ def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
             if name in functions:
                 functions[name] = None
     if text is None and not word.tilde or text == "eval":
-        _call(state, "", segment[1:], assigned)
+        _call(state, "", segment[1:], passed)
         return []
-    state.env.update(dict.fromkeys(assigned))
     return segment if text in (None, word) else [*segment[:at], ShellWord(text), *segment[at + 1:]]
 
 
-def _call(state: _Scan, name: str, args: list[ShellWord], assigned: list[str]) -> None:
-    """Walk the body at the caller's cwd and names; one it moves or sets is unknown after it."""
+def _call(state: _Scan, name: str, args: list[ShellWord], passed: dict[str, str | None]) -> None:
+    """Walk the body at the caller's cwd and names, and the passed ones; one it moves or sets is unknown after it."""
     known = cast(Functions, state.functions).get(name)
     words = cast("list[str]", args)
     try:
-        redirected = [word for word in _split_redirects(words)[1] if not assigned or getattr(word, "literal", False)]
-        state.command_effects("", [], redirected, [])
+        state.command_effects("", [], _split_redirects(words)[1], [])
     except ValueError:
         known = None
     if not known or not known.segments or name in state.calling or (
@@ -417,7 +412,7 @@ def _call(state: _Scan, name: str, args: list[ShellWord], assigned: list[str]) -
         return
     state.walk_budget[0] -= known.cost
     outer, before, calling, moves = state.env, state.assigned, state.calling, state.moves
-    state.env, state.assigned, state.calling = names, _, _ = ChainMap({}, outer), [], (*calling, name)
+    state.env, state.assigned, state.calling = names, _, _ = ChainMap(passed, outer), [], (*calling, name)
     state.depth += 1
     _Walk(state, known.segments, known.ops).run()
     state.depth -= 1
@@ -427,7 +422,7 @@ def _call(state: _Scan, name: str, args: list[ShellWord], assigned: list[str]) -
         state.moves += 1
     if state.moves != moves:
         state.base = None
-    state.env.update(dict.fromkeys([*names.maps[0], *assigned, *reassigned_names(name, words)]))
+    state.env.update(dict.fromkeys([*names.maps[0], *reassigned_names(name, words)]))
     if isinstance(ended, _Unknown):
         _cut(state)
 
