@@ -15,10 +15,12 @@ import posixpath
 import re
 from collections import ChainMap
 from collections.abc import Iterable, MutableMapping
+from functools import partial
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
-from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, refused, substitutions, walk, wrapped_command
+from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, called, confirms_walk, refused, substitutions, walk, wrapped_command
+from backend.bash_functions import Functions
 from backend.bash_lists import LIST_OPERATORS, run_list
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
@@ -95,6 +97,8 @@ def _strip_env_prefix(segment: list[str], env: MutableMapping[str, str | None],
         idx += 1
     rest = segment[idx:]
     if builtin_lead and rest:
+        # Inside a function a bare name is a new local one, with no value.
+        env.update(dict.fromkeys(m[1] if m else word for word in rest if (m := _ASSIGN.match(word)) or state.calling))
         return None
     return rest
 
@@ -195,6 +199,8 @@ _CD_OPTION = re.compile(r"-[LPe]+|--")
 class _Scan:
     """One command's running state: the cwd as `cd` moves it, the
     variables the command itself assigned, and the three answers."""
+    functions: Functions | None = None  # None until the command defines one
+    calling: tuple[str, ...] = ()  # functions whose bodies enclose this point
 
     def __init__(self, cwd: str | None, text: list[str], depth: int = 0,
                  heredocs: dict[int, ShellWord | list[ShellWord]] | None = None) -> None:
@@ -231,6 +237,8 @@ class _Scan:
         child.arithmetic = self.arithmetic
         child.repeats = self.repeats
         child.walk_budget = self.walk_budget
+        if self.functions is not None:
+            child.functions, child.calling = Functions({}, self.functions), self.calling
         return child
 
     def run(self, tokens: list[ShellWord]) -> None:
@@ -288,6 +296,10 @@ class _Scan:
                 self.captured([], inner)
         segment = _strip_env_prefix(_command_braces(body), self.env, self)
         if self.walks_compounds and segment:
+            if self.functions is not None:
+                names = [m[1] for word in body if (m := _ASSIGN.match(word))]
+                segment = cast("list[str]", called(self, cast("list[ShellWord]", segment), names,
+                                                   partial(_expand, env=self.env, state=self)))
             segment = wrapped_command(self, segment)
         if not segment:
             return

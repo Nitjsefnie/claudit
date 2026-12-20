@@ -12,6 +12,7 @@ _Mark = tuple[str | None, int, int]  # cwd, len(assigned), moves
 
 class ListState:
     """Marks of one and-or list: opened, first element done, current element."""
+    defined = 0  # functions known when it opened, for bash_functions
 
     def __init__(self, state: _Scan) -> None:
         self.state = state

@@ -32,6 +32,12 @@ CASE, ARM, FALL, ESAC = "case in", ";;", ";&", "in esac"
 # Reserved words before a command.
 LEADS = frozenset({"if", "while", "until", "then", "do", "!", "{", "time", "elif", "else", ARM, FALL})
 
+_CLOSERS = frozenset({"fi", "done", "}", ESAC})
+_LOOPS = frozenset({"for", "select"})
+_KEYWORDS = LEADS | _CLOSERS | _LOOPS | {CASE}
+_SIGNS = frozenset({"{", "}", CASE, ARM, FALL, ESAC})
+_ORDINARY = ShellWord("")
+
 _DECLARATION_BUILTINS = frozenset(
     {"export", "readonly", "local", "declare", "typeset"})
 
@@ -39,6 +45,25 @@ _DECLARATION_BUILTINS = frozenset(
 # commands nest parens a few levels, and the bound keeps a command of
 # many nested groups from recursing without end.
 MAX_NESTED_GROUP_DEPTH = 32
+
+
+def _reserved(seg: list[ShellWord], k: int) -> ShellWord:
+    """seg[k], or an ordinary word when quoted."""
+    return seg[k] if k < len(seg) and not seg[k].quoted else _ORDINARY
+
+
+def _keyword(seg: list[ShellWord], k: int) -> bool:
+    word = _reserved(seg, k)
+    return word in _KEYWORDS and word.operator == (word in _SIGNS)
+
+
+def _past_lead(seg: list[ShellWord], k: int) -> int:
+    """Past a reserved word and the options of `time`."""
+    timed = seg[k] == "time"
+    k += 1
+    while timed and seg[k:k + 1] in (["-p"], ["--"]):
+        k += 1
+    return k
 
 
 def _plain_tests(tokens: list[ShellWord]) -> list[ShellWord]:
