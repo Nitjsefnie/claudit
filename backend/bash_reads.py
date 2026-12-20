@@ -271,15 +271,11 @@ class _Scan:
     def segment(self, raw_segment: list[str]) -> None:
         """One command segment: a capture, a group, or a plain command.
 
-        A segment whose first token is the `{` reserved word has that
-        word stripped before anything else — `{ cat f.py; }`'s commands
-        scan as plainly as unbraced ones. A segment whose first token is
-        the group's `(` is a subshell (`_subshell`); a capture never
-        starts with an operator, so the two do not collide.
+        A segment whose first token is the group's `(` is a subshell
+        (`_subshell`); a capture never starts with an operator, so the
+        two do not collide.
         """
         body = raw_segment
-        if body and getattr(body[0], "operator", False) and body[0] == "{":
-            body = body[1:]
         self.unbind_arithmetic(body)
         if body and getattr(body[0], "operator", False) and body[0] == "(":
             self._subshell(body)
