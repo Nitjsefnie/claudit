@@ -19,7 +19,7 @@ from collections.abc import MutableMapping
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
-from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, substitutions, untie, walk, wrapped_command
+from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, substitutions, untie, walk, wrapped_command
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
                                    MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
@@ -484,7 +484,7 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
         tokens = shell_tokens(command.parts[1], recover_braces=True)
     if any(command.heredoc_python_stdin) or command.dash_c_sources:
         state.scripts = ScriptCwds(command, tokens)
-    if NEEDS_WALK.search(command.parts[1]):
+    if NEEDS_WALK.search(command.parts[1]) and confirms_walk(tokens):
         state.walks_compounds, state.arithmetic = True, "$((" in command.parts[1]
         state.walk_budget[0] = len(command.parts[1]) + WALK_FLOOR
     state.run(tokens)

@@ -66,6 +66,23 @@ _WRAPPERS = {
 }
 
 
+_TRIGGERS = _OPENERS | _LOOPS | _WRAPPERS.keys() | {"case", "!"}
+
+
+def confirms_walk(tokens: list[ShellWord]) -> bool:
+    """A NEEDS_WALK hit outside quotes, else the plain loop: `grep 'for x'` runs no compound."""
+    for idx, tok in enumerate(tokens):
+        if tok.operator:
+            if tok in ("{", "}"):
+                return True
+        elif not tok.literal and ("$(" in tok.expansion or tok.expansion.endswith("$")):
+            return True
+        elif not tok.quoted and ((name := posixpath.basename(tok)) in _TRIGGERS or (
+                name in _SHELL_PROGS and next(iter(tokens[idx + 1:idx + 2]), "") in _INLINE_FLAGS)):
+            return True
+    return False
+
+
 def _wrapped_start(segment: list[str], at: int, name: str, flags: str, valued: str) -> int | None:
     idx = at + 1
     while idx < len(segment) and len(word := segment[idx]) > 1 and word.startswith("-"):
