@@ -1,4 +1,4 @@
-"""Shell functions in the Bash scan: a definition's body is kept here, and bash_compound walks it at each call."""
+"""Shell functions in the Bash scan: bash_compound walks a body at each call."""
 from __future__ import annotations
 
 from collections import ChainMap
@@ -18,7 +18,7 @@ _Segments = list[list[ShellWord]]
 
 
 def header(seg: list[ShellWord], k: int) -> tuple[ShellWord, int] | None:
-    """The name in a `NAME ( )` or `function NAME [( )]` at seg[k], and where the body starts."""
+    """The name in the function header at seg[k], and where its body starts."""
     while k < len(seg) and not seg[k] and seg[k].quoted:  # a line continuation
         k += 1
     at = k + (_reserved(seg, k) == "function")
@@ -33,7 +33,7 @@ def _empty_parens(words: list[ShellWord], k: int) -> bool:
 
 
 def subshell_body(tokens: list[ShellWord], k: int) -> bool:
-    """Whether the `(` at k opens a function's `( … )` body, or the `( )` before one."""
+    """The `(` at k opens a function's subshell body, or the `( )` before one."""
     before = tokens[max(k - 2, 0):k]
     if not before or before[-1].operator:
         return False
@@ -44,8 +44,7 @@ def subshell_body(tokens: list[ShellWord], k: int) -> bool:
 
 
 def command_first(segment: list[ShellWord]) -> list[ShellWord] | None:
-    """The segment from its command word on, the redirects and line continuations ahead of that after it; None
-    behind a redirect with no plain target or an assignment."""
+    """The segment, its command word ahead of the redirects; None when that is hidden."""
     at = 0
     while at + 1 < len(segment) and not segment[at] and segment[at].quoted:
         at += 1
@@ -58,7 +57,7 @@ def command_first(segment: list[ShellWord]) -> list[ShellWord] | None:
 
 
 def unopened(seg: list[ShellWord], k: int) -> bool:
-    """A function header, or a compound past seg's leading reserved words, outside `( … )`: no frame opens for it."""
+    """A compound past seg's leading reserved words, outside `( … )`: no frame opens for it."""
     pair = seg[k + 1:k + 3]
     if (pair == ["(", ")"] and all(w.operator for w in pair)
             and not seg[k].operator and not seg[k].expansion.endswith(("$", "="))):
@@ -82,25 +81,25 @@ def defines(seg: list[ShellWord]) -> bool:
 
 
 class Function(NamedTuple):
-    """A definition; one only seen inside another function's body has no segments."""
-    name: ShellWord  # the header's own token
+    """One only seen in another function's body has no segments."""
+    name: ShellWord
     segments: _Segments
     ops: list[str | None]
-    inner: list[ShellWord]  # the names of the headers in the body
+    inner: list[ShellWord]  # names the body defines
     cost: int  # in tokens
 
     def same(self, other: Function) -> bool:
-        """Equal text, quoting included, with no heredoc, whose body the text leaves out."""
+        """Equal text and quoting; a heredoc's body is in neither."""
         return bool(self.segments) and self.segments == other.segments and self.ops == other.ops and all(
             vars(a) == vars(b) and not a.endswith("<&") for mine, its in zip(self.segments, other.segments) for a, b in zip(mine, its))
 
 
 class Functions(ChainMap[str, Function | None]):
-    """The functions one shell knows; None is one whose body no call can tell."""
+    """The functions one shell knows; None is an opaque one."""
 
     def __init__(self, *maps: MutableMapping[str, Function | None]) -> None:
         super().__init__(*maps)
-        self.added: list[str] = []  # in order
+        self.added: list[str] = []
 
     def define(self, new: Function) -> None:
         name = str(new.name)
@@ -115,7 +114,7 @@ class Functions(ChainMap[str, Function | None]):
             self.define(Function(inner, [], [], [], 0))
 
     def settle(self, lists: ListState, op: str | None) -> None:
-        """At `op`, a function that a pipeline or background job of the list defined is no longer known."""
+        """At `op`, what a pipeline or background job defined turns opaque."""
         if op in _PIPES or op == "&" or lists.piped:
             start = lists.defined[op != "&"]
             for name in self.added[start:]:
@@ -125,7 +124,7 @@ class Functions(ChainMap[str, Function | None]):
             lists.defined = lists.defined[0] if op in ("&&", "||") else len(self.added), len(self.added)
 
     def exits(self, segments: _Segments, budget: list[int]) -> bool:
-        """Whether a function these commands can reach holds an `exit`, or the budget ends before that is known."""
+        """These commands can reach an `exit`, or the budget ends first."""
         todo, seen = [segments], set[str]()
         while todo:
             for word in (word for seg in todo.pop() for word in seg if word not in seen):
@@ -139,7 +138,7 @@ class Functions(ChainMap[str, Function | None]):
 
 
 def _braced(segments: _Segments, start: int, k: int) -> tuple[int, list[ShellWord]] | None:
-    """The segment whose `}` closes the group at segment start's k, and the names of the headers on the way."""
+    """Where the group at segment start's k closes, and the names defined in it."""
     depth = 0
     inner: list[ShellWord] = []
     for end in range(start, len(segments)):
@@ -167,8 +166,7 @@ def _braced(segments: _Segments, start: int, k: int) -> tuple[int, list[ShellWor
 
 
 def definition(segments: _Segments, ops: list[str | None], i: int, k: int) -> tuple[Function, int] | None:
-    """The function whose header is at segment i's k, and the segment its body ends in; None without a
-    `{ … }` or `( … )` body."""
+    """The function headed at segment i's k, and the segment its body ends in."""
     found = header(segments[i], k)
     if found is None or found[0].quoted or not found[0].literal or (
             "=" in found[0] or found[0] in _DECLARATION_BUILTINS):
