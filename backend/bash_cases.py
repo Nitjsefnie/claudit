@@ -17,6 +17,7 @@ class _Open(NamedTuple):
     lead: bool
     until: str
     at: int  # output before it
+    tested: bool = False  # an arm ended in `;;&`, so any later arm may run after it
 
 
 def _blank(tokens: list[ShellWord], i: int) -> bool:
@@ -91,7 +92,7 @@ class _Marking:
         if tok == ")":
             if self.in_case():
                 return False
-            _, self.lead, self.until, _ = self.opened.pop() if self.opened else _Open(False, False, "", 0)
+            _, self.lead, self.until, *_ = self.opened.pop() if self.opened else _Open(False, False, "", 0)
         elif tok.arm_end and not self.until and self.in_case():
             return self.next_arm()
         elif tok not in ("{", "}"):
@@ -138,7 +139,9 @@ class _Marking:
         if not fall and (not double or ends[0].arm_end):
             return False
         self.i += double + fall
-        return self.arm(FALL if fall else ARM)
+        if double and fall:
+            self.opened[-1] = self.opened[-1]._replace(tested=True)
+        return self.arm(FALL if fall or self.opened[-1].tested else ARM)
 
     def arm(self, marker: str) -> bool:
         while self.i < len(self.tokens) and _blank(self.tokens, self.i):
