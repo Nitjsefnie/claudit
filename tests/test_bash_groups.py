@@ -46,7 +46,7 @@ from backend.bash_reads import scan
     ("((x)) &>> wide.txt", (None, [], ["/w/wide.txt"])),
     ("((x)) < in.txt", (None, [], [])),
     ("( (cat a.py); echo x > b.txt )", ("whole", ["/w/a.py"], ["/w/b.txt"])),
-    ("{ cat f.py; }", ("whole", ["/w/f.py"], [])),
+    ("{ cat f.py; }", ("whole", ["/w/f.py"], [])), ("case x in x) cat a.py | head;; *) cat b.py;; esac", ("slice", ["/w/a.py", "/w/b.py"], [])), ("case x in x) cat a.py;; esac < in.txt", ("whole", ["/w/a.py"], [])),
     ("{ (cd /x && cat f.py); cat g.py; }", ("whole", ["/x/f.py", "/w/g.py"], [])),
     ("(cat a.py) | head -c 1", ("slice", ["/w/a.py"], [])),
     ("(cat a.py) < in.txt", ("whole", ["/w/a.py", "/w/in.txt"], [])),

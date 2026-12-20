@@ -13,6 +13,7 @@ from backend.bash_braces import brace_words
 MAX_LITERAL_CHARS = 100_000
 NULL_SINKS = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
 _WORD = re.compile(r'''(?:'[^']*'|"(?:\\.|[^"\\])*"|\$\{[^}]*\}|`(?:\\[\s\S]|[^`\\])*+`|\\[\s\S]|[^\s'"\\|;&<>()])+''')
+_PAIRS = frozenset({"&&", "||", ">>", "<<", "|&", ">&", "<&", ">|", "&>"})
 _RUNTIME = re.compile(r'''\$|`|[*?\[]|^~''')
 _TILDE = re.compile(r"~|[A-Za-z_][A-Za-z0-9_]*=~")
 _PART = re.compile(r'''('[^']*'|"(?:\\.|[^"\\])*"|\\[\s\S]|[^'"\\]+)''')
@@ -33,6 +34,7 @@ class ShellWord(str):
     tilde = False
     quoted = False
     glued = False
+    arm_end = False
 
     def __new__(cls, value: str, literal: bool = True,
                 operator: bool = False) -> ShellWord:
@@ -102,9 +104,9 @@ def _brace_expands(raw: str) -> bool:
     return False
 
 
-def _mark_adjacent_parens(token: ShellWord, command: str, idx: int,
-                          end: int) -> None:
-    """Flag a `(` adjacent to a `(` and a `)` adjacent to a `)` or word.
+def _mark_adjacent(token: ShellWord, command: str, idx: int,
+                   end: int) -> None:
+    """Flag a `(` before a `(`, a `)` after a `)` or before a word, a `;` before a `;` or `&`.
 
     `((` opens and `))` closes bash's arithmetic command; spaced apart,
     the same parens are a real nested subshell, and the adjacent
@@ -115,6 +117,8 @@ def _mark_adjacent_parens(token: ShellWord, command: str, idx: int,
     elif token == ")":
         token.double_paren = bool(idx) and command[idx - 1] == ")"
         token.glued = end < len(command) and command[end] not in " \t\r\n|;&<>()"
+    elif command[idx] == ";":
+        token.arm_end = end < len(command) and command[end] in ";&"
 
 
 def _brace_tokens(raw: str) -> list[ShellWord]:
@@ -147,15 +151,14 @@ def shell_tokens(command: str, *, recover_braces: bool = False) -> list[ShellWor
             continue
         if char in "\n|;&<>()":
             end = idx + 1
-            if command[idx:end + 2] in ("&>>", "<<<"):
-                end += 2
-            elif command[idx:end + 1] in ("&&", "||", ">>", "<<", "|&", ">&", "<&", ">|", "&>"):
-                end += 1
+            if command[idx:end + 1] in _PAIRS:
+                end += 2 if command[idx:end + 2] in ("&>>", "<<<") else 1
             operator = ";" if char == "\n" else command[idx:end]
             if char in "<>" and idx and command[idx - 1].isdigit() and tokens and tokens[-1].isdigit():
                 operator = tokens.pop() + operator
             token = ShellWord(operator, operator=True)
-            _mark_adjacent_parens(token, command, idx, end)
+            if char in "();":
+                _mark_adjacent(token, command, idx, end)
             tokens.append(token)
             idx = end
             continue

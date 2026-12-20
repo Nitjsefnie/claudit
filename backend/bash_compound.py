@@ -8,10 +8,12 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from backend.bash_argv import _INLINE_FLAGS, _SHELL_PROGS
+from backend.bash_cases import mark_cases
 from backend.bash_lists import ListState
 from backend.bash_literals import ShellWord, shell_tokens
 from backend.bash_loops import for_words
-from backend.bash_segments import _ASSIGN, LEADS, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments, cd_operands
+from backend.bash_segments import (_ASSIGN, ARM, CASE, ESAC, FALL, LEADS, MAX_NESTED_GROUP_DEPTH,
+                                   _matching_paren, _segments, cd_operands)
 
 if TYPE_CHECKING:
     from backend.bash_reads import _Scan
@@ -22,13 +24,15 @@ NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|f
                         r"|(?<![^\s;&|<>()])\{(?![^\s;&|<>()])")
 
 _OPENERS = frozenset({"if", "while", "until"})
-_CLOSERS = frozenset({"fi", "done", "}"})
+_CLOSERS = frozenset({"fi", "done", "}", ESAC})
 _LOOPS = frozenset({"for", "select"})
-_KEYWORDS = LEADS | _CLOSERS | _LOOPS
+_KEYWORDS = LEADS | _CLOSERS | _LOOPS | {CASE}
+_SIGNS = frozenset({"{", "}", CASE, ARM, FALL, ESAC})
 _LOOPED = frozenset({"while", "until"}) | _LOOPS
-_OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")}
+_OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")} | dict.fromkeys((ARM, FALL, ESAC), frozenset({CASE}))
 _LATE = frozenset({"for", "select", "function"})  # if/while/until cut at their then/do
-_LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
+_AFTER = frozenset({"elif", "else", ARM, FALL})  # the part before may not have run
+_SWITCHES = _AFTER | {"then", "do"}
 _EXITS = frozenset({"break", "continue", "exit", "return"})
 MAX_LOOP_ITERATIONS = 16  # product over enclosing loops
 WALK_FLOOR = 65_536  # tokens nested walks may add to the text's length
@@ -60,7 +64,7 @@ def _unopened(seg: list[ShellWord], k: int) -> bool:
     for word in seg[k:]:
         if word.operator:
             depth += (word == "(") - (word == ")" and depth > 0)
-            if word == "{" and not depth:
+            if word in ("{", CASE) and not depth:
                 return True
         elif not depth and not word.quoted and word in _LATE:
             return True
@@ -232,7 +236,7 @@ class _Walk:
         seg = self.segments[i]
         self.step(self.ops[i])
         k = 0
-        while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in ("{", "}")):
+        while (word := _reserved(seg, k)) in _KEYWORDS and word.operator == (word in _SIGNS):
             if word in _OWNERS and not (self.frames and self.frames[-1][0] in _OWNERS[word]):
                 self.unopened()
                 if word in _CLOSERS and k == 0:
@@ -242,9 +246,13 @@ class _Walk:
                 return i + 1
             elif word in _LOOPS:
                 return self.loop(i, k)
+            elif word == CASE:
+                self.open(word, False)
+                self.scan([_ORDINARY, *seg[k + 1:]])
+                return i + 1
             elif word in _OPENERS or word == "{":
                 self.open(word, word == "{")
-            elif word in ("then", "do", "elif", "else"):
+            elif word in _SWITCHES:
                 self.branch(word)
             k = _past_lead(seg, k)
         if _unopened(seg, k):
@@ -278,10 +286,10 @@ class _Walk:
         kind, opened, certain, start, moved, outer = self.frames[-1]
         moved = moved or self.state.base != opened
         self.frames[-1] = (kind, opened, certain, start, moved, outer)
-        if word in ("elif", "else"):
+        if word in _AFTER:
             self.lists.forget(start)
-            if moved:
-                self.state.base = None
+            if word == ARM or moved:
+                self.state.base = opened if word == ARM else None
         self.lists.open()
 
     def close(self, seg: list[ShellWord]) -> None:
@@ -300,7 +308,7 @@ class _Walk:
         for j in range(i + 1, len(self.segments)):
             for k in range(len(self.segments[j])):
                 word = _reserved(self.segments[j], k)
-                if word not in _KEYWORDS:
+                if word not in _KEYWORDS or word == CASE:
                     break
                 if word == "done" and k == 0:
                     if depth == 0:
@@ -351,23 +359,6 @@ class _Walk:
         return end
 
 
-def _before_case(tokens: list[ShellWord]) -> list[ShellWord]:
-    """Tokens before the first `case` in command position, open groups closed."""
-    lead = True
-    for idx, tok in enumerate(tokens):
-        prior = tokens[idx - 1] if idx else _ORDINARY
-        if tok.operator:  # a function header's `( )` also leads
-            lead = tok in _LISTED or (tok == ")" and prior == "(" and prior.operator)
-        elif lead and tok == "case" and not tok.quoted:
-            depth = sum((t == "(") - (t == ")") for t in tokens[:idx] if t.operator)
-            return tokens[:idx] + [ShellWord(")", operator=True)] * max(depth, 0)
-        else:
-            timed = tok in ("-p", "--") and prior in ("time", "-p", "--")
-            named = tok in ("function", "coproc") or (prior in ("function", "coproc") and not prior.quoted)
-            lead = lead and not tok.quoted and (tok in LEADS or timed or named)
-    return tokens
-
-
 def refused(state: _Scan, name: str, words: list[str]) -> None:
     """A refused `cd` still runs."""
     if cd_operands(name, words) is not None:
@@ -379,5 +370,5 @@ def walk(state: _Scan, tokens: list[ShellWord]) -> None:
         return  # shortcut: a scan past the budget books nothing; raise WALK_FLOOR if real commands reach it
     state.walk_budget[0] -= len(tokens)
     if "case" in tokens:
-        tokens = _before_case(tokens)
+        tokens = mark_cases(tokens)
     _Walk(state, *_parted(*cast("tuple[list[list[ShellWord]], list[str | None]]", _segments(tokens)))).run()

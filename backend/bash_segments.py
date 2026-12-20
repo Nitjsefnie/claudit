@@ -22,13 +22,15 @@ REASSIGNING = frozenset({*_IMPLICIT_NAMES, "let", "printf", "builtin", "command"
 CD_LIKE = frozenset({"cd", "pushd", "popd", "builtin", "command"})
 
 
-# Shell operators the tokenizer identifies, each of which ends a
-# command segment.
+# Shell operators that end a command segment.
 _OPERATORS = frozenset({"|", "||", "&&", ";", "&", "|&"})
 
 
+# bash_cases' operators: no text tokenizes to them.
+CASE, ARM, FALL, ESAC = "case in", ";;", ";&", "in esac"
+
 # Reserved words before a command.
-LEADS = frozenset({"if", "while", "until", "then", "do", "!", "{", "time", "elif", "else"})
+LEADS = frozenset({"if", "while", "until", "then", "do", "!", "{", "time", "elif", "else", ARM, FALL})
 
 _DECLARATION_BUILTINS = frozenset(
     {"export", "readonly", "local", "declare", "typeset"})
@@ -50,7 +52,7 @@ def _plain_tests(tokens: list[ShellWord]) -> list[ShellWord]:
             if inside and depth == 0 and tok in _OPERATORS:
                 tok = ShellWord(tok)
             else:
-                lead = tok in _OPERATORS or tok == "{"
+                lead = tok in _OPERATORS or tok in LEADS
         elif inside:
             inside = tok != "]]" or tok.quoted
         else:
