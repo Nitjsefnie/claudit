@@ -212,8 +212,8 @@ class _Scan:
         self.expansion_chars = 0
         self.expansion_budget_exceeded = False
         self.kind: str | None = None
-        self.reads: list[str] = []
-        self.writes: list[str] = []
+        self.reads: dict[str, None] = {}
+        self.writes: dict[str, None] = {}
 
     def reserve_expansion(self, size: int) -> bool:
         """Reserve characters for one accepted materialized expansion."""
@@ -241,19 +241,19 @@ class _Scan:
         for sub in _segments(tokens):
             self.segment(sub)
 
-    def add(self, bucket: list[str], path: str) -> None:
+    def add(self, bucket: dict[str, None], path: str) -> None:
         self.add_at(bucket, path, self.base)
 
-    def add_at(self, bucket: list[str], path: str, base: str | None) -> None:
+    def add_at(self, bucket: dict[str, None], path: str, base: str | None) -> None:
         expanded = _expand(path, self.env, self)
         if not expanded or expanded in _NULL_SINKS:
             return
         resolved = _resolve(expanded, base)
-        if resolved is not None and resolved not in bucket:
-            bucket.append(resolved)
+        if resolved is not None:
+            bucket[resolved] = None
 
-    def join(self, bucket: list[str], paths: list[str]) -> None:
-        bucket.extend(path for path in paths if path not in bucket)
+    def join(self, bucket: dict[str, None], paths: dict[str, None]) -> None:
+        bucket.update(paths)
 
     def record_targets(self, targets: list[str]) -> None:
         for path in targets:
@@ -493,5 +493,5 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
         for path, base in state.scripts.writes(command, cwd):
             state.add_at(state.writes, path, base)
     if not state.reads or not command.tokens:
-        return None, [], state.writes
-    return state.kind, state.reads, state.writes
+        return None, [], list(state.writes)
+    return state.kind, list(state.reads), list(state.writes)
