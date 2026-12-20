@@ -254,14 +254,20 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `]]` is part of that test and ends no command.
 - **127** — Bash write targets. An inline Python script books its paths when
   the scan reaches the command that runs it: `python3 -c SCRIPT`, or
-  `python3 -` whose last stdin redirect is a heredoc, also behind `sudo`,
+  `python3 -` whose last stdin redirect is a heredoc, with `-c` or `-` as the
+  first argument, also behind `sudo`,
   `env` and the other wrappers. The paths resolve and expand with the cwd and
   names in force at that command, so `f=a; python3 -c "open('$f','w')"; f=b`
   books `a` (it booked `b`), and in an unrolled loop every pass books its own.
-  A `python3 -` or `-c` in another command's arguments
+  A script in single quotes or in a heredoc with a quoted tag keeps its `$`:
+  `f=a; python3 - <<'EOF'` with `open('$f','w')` books a file named `$f`.
+  Elsewhere a path with an escaped `\$` books nothing, nor does any path with a
+  `$` in a `-c` word of which Bash expands only some. Nothing books from a
+  `python3 -` or `-c` in another command's arguments
   (`ssh host python3 - <<EOF`, `echo bash -c 'python3 - ' <<EOF`), a heredoc
-  that is another command's stdin (`cat <<EOF | python3 -`) or that a later
-  stdin redirect replaces, and a script in a part of the command the scan does
-  not reach book nothing. A `<&` inside a heredoc body no longer keeps the
-  command's scripts from being matched to their commands. Line churn is
+  that is another command's stdin (`cat <<EOF | python3 -`), that a later stdin
+  redirect replaces or that the scan cannot pair with its command, a script
+  whose command has a redirect the scan cannot read, or one in a part of the
+  command the scan does not reach. A `<&` inside a heredoc body no longer keeps
+  the command's scripts from being matched to their commands. Line churn is
   unchanged.

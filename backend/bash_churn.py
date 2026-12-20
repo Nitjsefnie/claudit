@@ -74,7 +74,7 @@ def replace_churn(old: str, new: str) -> tuple[int, int]:
     return added, deleted
 
 
-def _split_heredocs(command: str) -> tuple[list[tuple[str, str]], str]:
+def _split_heredocs(command: str) -> tuple[list[tuple[str, ShellWord]], str]:
     """Split a command into (context, body) heredoc pairs plus the
     command text with every body removed.
 
@@ -89,7 +89,7 @@ def _split_heredocs(command: str) -> tuple[list[tuple[str, str]], str]:
     a second script.
     """
     lines = command.split("\n")
-    pairs: list[tuple[str, str]] = []
+    pairs: list[tuple[str, ShellWord]] = []
     leftover: list[str] = []
     i = 0
     while i < len(lines):
@@ -112,7 +112,7 @@ def _split_heredocs(command: str) -> tuple[list[tuple[str, str]], str]:
                     break
                 body.append(cur)
                 i += 1
-            pairs.append((context, "\n".join(body)))
+            pairs.append((context, ShellWord("\n".join(body), m.group(4) is None)))
     return pairs, "\n".join(leftover)
 
 
@@ -768,7 +768,7 @@ class BashCommand:
         self.command = command
 
     @functools.cached_property
-    def parts(self) -> tuple[list[tuple[str, str]], str]:
+    def parts(self) -> tuple[list[tuple[str, ShellWord]], str]:
         return _split_heredocs(self.command)
 
     @functools.cached_property
@@ -800,7 +800,7 @@ class BashCommand:
         return matches
 
     @functools.cached_property
-    def python_heredocs(self) -> list[tuple[int, str]]:
+    def python_heredocs(self) -> list[tuple[int, ShellWord]]:
         return [(k, body) for k, ((_, body), py) in enumerate(zip(self.parts[0], self.heredoc_python_stdin)) if py]
 
     @functools.cached_property
