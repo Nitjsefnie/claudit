@@ -235,19 +235,20 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `cd t && { x & echo $! > pid; }` nothing, and `{ cd s; } > out` opens `out`
   at the group's opening cwd. A reserved word right after a closer, `( … )` or
   `[[ … ]]` (`{ { a; } }`, `if (a) then`) is followed, and a loop whose body
-  is a `{ … }` in place of `do` cuts the walk. A walked command keeps its cut
-  at the first `|`, `|&` or background `&`. In any other, a list ended by `&`
-  leaves the cwd where the list opened and every name it assigned unknown, and
-  each command of a pipeline runs at the pipeline's opening cwd, its names
-  unknown after it, so `cd s & touch a` and `cd s | true; touch a` book `a`;
-  in a command that mentions `lastpipe`, a `cd` in a pipeline's last command
-  leaves the cwd unknown. `builtin cd`, `command cd` (also `-p`, `--`) and
-  `pushd DIR` (or `pushd -- DIR`) move the cwd like `cd`; any other `pushd`,
-  and `popd`, leave it unknown, and behind a wrapper each runs in a child. A
-  here-string (`<<<`) is its own command's stdin, no longer a heredoc opener:
-  the lines after it are commands again, for line churn and targets, not a
-  body, and the command's own targets still book (`jq . <<< "$x" > f` writes
-  `f`). A `cd` with a redirect the scan cannot read leaves the cwd unknown. An
-  unquoted backtick span is one word of unknown value: its operators are no
-  list operators and its commands are not scanned. An operator between `[[`
-  and `]]` is part of that test and ends no command.
+  is a `{ … }` in place of `do`, or a `for ((…))` whose `do` follows without a
+  `;`, cuts the walk. A walked command keeps its cut at the first `|`, `|&` or
+  background `&`. In any other, a list ended by `&` leaves the cwd where the
+  list opened and every name it assigned unknown, and each command of a
+  pipeline runs at the pipeline's opening cwd, its names unknown after it, so
+  `cd s & touch a` and `cd s | true; touch a` book `a`; in a command that
+  mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd
+  unknown. `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
+  `pushd -- DIR`) move the cwd like `cd`; any other `pushd`, and `popd`, leave
+  it unknown, and behind a wrapper each runs in a child. A here-string (`<<<`)
+  is its own command's stdin, no longer a heredoc opener: the lines after it
+  are commands again, for line churn and targets, not a body, and the
+  command's own targets still book (`jq . <<< "$x" > f` writes `f`). A `cd`
+  with a redirect the scan cannot read leaves the cwd unknown. An unquoted
+  backtick span is one word of unknown value: its operators are no list
+  operators and its commands are not scanned. An operator between `[[` and
+  `]]` is part of that test and ends no command.
