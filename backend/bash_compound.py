@@ -152,6 +152,9 @@ def _parted(segments: list[list[ShellWord]], ops: list[str | None]) -> tuple[lis
             if _reserved(seg, k) in LEADS:
                 k = _past_lead(seg, k)
                 continue
+            if (found := header(seg, k)) is not None:
+                k = found[1]
+                continue
             end = _command_end(seg, k)
             if end is None or _reserved(seg, end + 1) not in _KEYWORDS:
                 break
