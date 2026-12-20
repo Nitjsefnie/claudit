@@ -217,8 +217,9 @@ each cut the same way and also leave every compound opened before them
 without its opening cwd: from there a closer, like any command, books
 only a literal absolute path and the commands of a `( … )`, `$( … )` or
 `bash -c`. Any other command is scanned in order, list by list
-(`bash_lists`). A command after `&&` sees the cwd and names the one before
-it left. From a list's first `||` on, the cwd is the list's opening one if
+(`bash_lists`); an operator between `[[` and `]]` is part of that test. A
+command after `&&` sees the cwd and names the one before it left. From a
+list's first `||` on, the cwd is the list's opening one if
 nothing before moved it, else unknown, names assigned after the list's
 first command are unknown, and a later `cd` or assignment leaves the cwd or
 that name unknown to the list's end. Where the list ends (`;`, a newline),
