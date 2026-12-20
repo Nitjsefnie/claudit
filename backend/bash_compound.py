@@ -267,7 +267,7 @@ class _Walk:
 
     def scan(self, seg: list[ShellWord]) -> None:
         self.state.segment(cast("list[str]", seg))
-        if isinstance(self.state.env, _Unknown):  # a call cut
+        if isinstance(self.state.env, _Unknown):  # cut by a call
             self.frames.clear()
 
     def branch(self, word: str) -> None:
@@ -349,8 +349,8 @@ class _Walk:
 
 def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
            expand: Callable[[str], str | None]) -> list[ShellWord]:
-    """[] after a call of a function the command defines, or a command that may call one; else the segment,
-    its command word first and expanded. Words expand before the assignments ahead of the command."""
+    """[] after a call, or a command that may make one; else the segment, its command word first and expanded.
+    The command's words do not see its own assignments."""
     if segment[0].operator and segment[0] in _CLOSERS:
         return segment
     state.env.update(dict.fromkeys(assigned))
@@ -369,7 +369,7 @@ def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
 
 
 def _call(state: _Scan, words: list[ShellWord]) -> list[ShellWord]:
-    """The call's own redirects open; from there the cwd and every name are unknown."""
+    """Its redirects open; then the cwd and every name are unknown."""
     try:
         state.command_effects("", [], _split_redirects(cast("list[str]", words))[1], [])
     except ValueError:
