@@ -619,6 +619,8 @@ backend/          — FastAPI application
                     whose commands bash_reads scans
   bash_cases.py   — a `case` statement's tokens, its patterns dropped and its
                     arms marked for bash_compound's walk
+  bash_functions.py — the shell functions a command defines, whose bodies
+                    bash_compound walks at their calls
   bash_lists.py   — the cwd and names a list leaves after `&&`, `||`, `&`
                     and `|`
   bash_script_cwd.py — the paths an inline Python script writes, from the

@@ -292,4 +292,12 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   than words and `|`, or a `case` with no `esac`, still ends the scan. An `elif`
   or `else` after a condition or body that moved starts without a cwd even when
   a later `cd` came back: `if cd s && x; then cd /w; else touch a; fi` booked
-  `/w/a`.
+  `/w/a`. A function definition with a `{ … }` or `( … )` body books nothing
+  where it stands and leaves the cwd and names as they were; each call books
+  what the body reads and writes at the call's own cwd and names, and a cwd the
+  body moved or a name it set is unknown after the call. `log() { echo "$1" >>
+  log.txt; }; cd s; log a; touch k` books `s/log.txt` and `s/k`. After a call
+  whose body is not known (a name with two different bodies, a recursive call,
+  a command word such as `"$@"` in a command that defines a function) the cwd
+  and every name are unknown. A literal absolute path in a body now books only
+  when the function is called.

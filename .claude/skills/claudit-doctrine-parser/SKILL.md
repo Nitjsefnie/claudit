@@ -130,9 +130,10 @@ its body once per word with the loop variable bound to it, so
 It unrolls only within 16 iterations, a one-word loop counting as 2,
 multiplied across every enclosing unrolled loop, subshell and
 substitution included, and within the walk budget (SV-CONTEXT-INTAKE);
-any other loop, a brace or tilde word, or a body with `break`,
-`continue`, `exit` or `return` leaves the variable unknown, and a path
-built from it yields nothing.
+any other loop, a brace or tilde word, or a body that has `break`,
+`continue`, `exit` or `return`, defines a function or calls one that can
+reach an `exit` leaves the variable unknown, and a path built from it yields
+nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
@@ -216,7 +217,8 @@ unknown to the list's end. Where the list ends (`;`, a newline), the cwd
 is the one its first command left unless a later command moved it, and
 names later commands assigned are unknown. A command holding, outside
 quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs (inside
-double quotes too), a shell with an inline flag or a `{` group is walked
+double quotes too), a shell with an inline flag, a `{` group or a function
+header is walked
 (`bash_compound`); `grep 'for x' f | head` and `awk '{ print }' f` are
 not. In a walked command a compound or group is one command of the list it
 stands in, so `x && { cd s; touch m; }; touch n` books only `s/m`. The
@@ -231,9 +233,35 @@ assigned unknown, and each command of a pipeline, a compound or group
 included, runs at the pipeline's opening cwd, its names unknown after it,
 so `cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the
 command mentions `lastpipe`, a `cd` in a pipeline's last command leaves the
-cwd unknown. The walk opens a compound only from a command's leading
-reserved words. A function header (`f()`, `function f`), whose body runs
-only when called, a `{`, `for`, `select` or `case` past those words and outside a
+cwd unknown.
+
+A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or
+`( … )` with its redirects) books nothing and changes nothing: the scan keeps
+the body (`bash_functions`) and walks it at each call, where the command word
+after any assignments is the function's name, quoted or not. The body starts at
+the call's cwd and names, and its reads, read kind and writes join the call's.
+After the call the cwd is unknown if the body moved it, which counts as a `cd`
+for the list, pipeline or subshell around the call, and so is every name the
+body set or the call assigned; a bare name after `local`, `declare` or
+`typeset` in a body is unknown from there. A definition inside `( … )` or
+`$( … )` stays inside, one in a called body does not, and one in a pipeline or
+background job leaves its name opaque. `command f` runs the command `f` hides,
+and behind any other wrapper a function's name is an ordinary command. A call
+is opaque, which books its own redirects only and leaves the cwd and every name
+unknown to the walk's end, when the name has two definitions with different
+bodies or was `unset`, when the call is recursive, nested past
+`MAX_NESTED_GROUP_DEPTH` or past the walk budget, and, once the command has
+defined any function, when the command word is `eval`, stands behind a redirect
+the scan cannot read or does not resolve to text (`"$@"`, `$cmd`, a backtick; a `~` path is no
+function). Every function of the command is opaque inside a `bash -c` string,
+which may or may not see it. A call of a function named like `cd` or `read`
+leaves the cwd or the names the builtin would change unknown, since the
+definition may stand in a branch not taken.
+
+The walk opens a compound only from a command's leading
+reserved words. A function header with any other body or with none the walk can
+close, after which the walk looks for no more bodies and each name it meets is
+opaque, a `{`, `for`, `select` or `case` past those words and outside a
 `( … )` (as after `coproc`), a loop whose body is a `{ … }` in place of
 `do`, a `for ((…))` whose `do` follows without a `;` or newline, and a
 `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs to no
@@ -241,8 +269,8 @@ compound the walk opened each leave the cwd and every name unknown to the
 walk's end, a later `cd`, assignment or list end included, and every
 compound opened before them without its opening cwd: from there any
 command, a closer included, books only a literal absolute path and the
-commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
-and names. `$VAR` expands only when the same command assigns it
+commands of a `( … )`, `$( … )`, `bash -c` or function body, which track their
+own `cd` and names. `$VAR` expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
 `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
 sets or unsets is unknown, and any surviving `$` means a runtime path,
@@ -256,10 +284,11 @@ a name an earlier arm assigned is unknown in it. A pattern is words and `|`:
 at a `case` with anything else in one (an extglob group, a `$( … )`) or
 with no `esac`, the scan of a command or `bash -c` string ends before the
 outermost `case` still open, keeps what came before and books nothing
-after, a `python3` script included. Nested scans and unrolled loop passes share one walk budget of as
-many tokens as the command has characters, plus 65536
+after, a `python3` script included. Nested scans, function calls and unrolled loop passes share one walk
+budget of as many tokens as the command has characters, plus 65536
 (`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
-past it books nothing, and a loop past it does not unroll. Heredoc bodies
+past it books nothing, a call past it is opaque, and a loop past it does not
+unroll. Heredoc bodies
 are stripped before the scan; a here-string (`<<<`) has none and is only
 its own command's stdin. A command with a redirect the scan cannot read
 books nothing, and a `cd` with one leaves the cwd unknown.
