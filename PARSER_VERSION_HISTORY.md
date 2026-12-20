@@ -273,3 +273,13 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   command the scan does not reach. A `<&` inside a heredoc body no longer keeps
   the command's scripts from being matched to their commands. Line churn is
   unchanged.
+- **128** — Bash read and write targets. A walked command (one with a
+  compound, a `{ … }` group, a wrapper or a `$( … )`) follows its pipelines
+  and background jobs as any other command does, instead of losing the cwd and
+  every name at the first `|`, `|&` or `&`. After a background list the cwd is
+  the one the list opened at and the names it assigned are unknown; every
+  command of a pipeline, a compound or group included, starts at the
+  pipeline's opening cwd, its `cd` reaches nothing after it, and its names are
+  unknown afterwards. `{ cd s; } && touch k & touch z` books `s/k` and `z`,
+  `for d in s t; do cd $d; touch m & done` books `s/m` and `s/t/m`, and
+  `for x in a; do :; done; cat r.txt | head` reads `r.txt`.

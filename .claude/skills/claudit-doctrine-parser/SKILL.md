@@ -225,26 +225,24 @@ an unrolled loop start one, and the next `then`, `do`, `elif` or `else` or
 the closer ends it. A compound's closing redirects open at its opening
 cwd, so `{ cd s; } > o` books `o`, and expand before its body runs, so a
 closer that expands a word leaves the names its body assigned unknown, to
-it and after it. From a walked command's first `|`, `|&` or background `&`
-to its end, the cwd and every name are unknown, a later `cd`, assignment
-or list end included, as pipelines and background jobs run in subshells:
-only a literal absolute path, a closing redirect and the commands of a
-`( … )`, `$( … )` or `bash -c`, which track their own `cd` and names,
-still book. The walk opens a compound only from a command's leading
+it and after it. Pipelines and background jobs run in subshells: a list
+ended by `&` leaves the cwd where the list opened and every name it
+assigned unknown, and each command of a pipeline, a compound or group
+included, runs at the pipeline's opening cwd, its names unknown after it,
+so `cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the
+command mentions `lastpipe`, a `cd` in a pipeline's last command leaves the
+cwd unknown. The walk opens a compound only from a command's leading
 reserved words. A function header (`f()`, `function f`), whose body runs
 only when called, a `{`, `for` or `select` past those words and outside a
 `( … )` (as after `coproc`), a loop whose body is a `{ … }` in place of
 `do`, a `for ((…))` whose `do` follows without a `;` or newline, and a
 `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs to no
-compound the walk opened each cut the same way and also leave every
-compound opened before them without its opening cwd: from there a closer,
-like any command, books only a literal absolute path and the commands of a
-`( … )`, `$( … )` or `bash -c`. In a command that is not walked, a list
-ended by `&` leaves the cwd where the list opened and every name it
-assigned unknown, and each command of a pipeline runs at the pipeline's
-opening cwd, its names unknown after it, so `cd s & touch m` books `m`; if
-it mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd
-unknown. `$VAR` expands only when the same command assigns it
+compound the walk opened each leave the cwd and every name unknown to the
+walk's end, a later `cd`, assignment or list end included, and every
+compound opened before them without its opening cwd: from there any
+command, a closer included, books only a literal absolute path and the
+commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
+and names. `$VAR` expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
 `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
 sets or unsets is unknown, and any surviving `$` means a runtime path,
