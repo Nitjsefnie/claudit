@@ -9,6 +9,7 @@ from backend.bash_literals import ShellWord
 from backend.bash_loops import heredoc_marker
 
 _PYTHON = re.compile(r"python(?:3(?:\.\d+)?)?")
+_BACKTICK_CD = re.compile(r"`[^`]*\b(?:cd|pushd|popd)\b")
 
 
 class ScriptCwds:
@@ -21,7 +22,8 @@ class ScriptCwds:
         self.heredoc_index = {id(tok): k for k, tok in enumerate(markers)} if paired else {}
         self.heredoc_cwds: dict[int, str | None] = {}
         self.dash_c: list[tuple[str, str | None]] = []
-        self.moved = False
+        # A script inside a backtick span is untied.
+        self.moved = any(not tok.literal and _BACKTICK_CD.search(tok) for tok in tokens)
         self.cut = False
 
     def note(self, segment: list[str], cwd: str | None) -> None:
