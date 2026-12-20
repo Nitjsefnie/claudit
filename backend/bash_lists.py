@@ -19,7 +19,7 @@ class ListState:
         self.opened: _Mark = (None, 0, 0)
         self.first: _Mark | None = None
         self.element: _Mark = self.opened
-        self.command = 0
+        self.command = self.moves = 0
         self.piped = self.tail = False
         self.open()
 
@@ -40,15 +40,22 @@ class ListState:
         for name in self.state.assigned[start:]:
             env[name] = None
 
+    def lastpipe(self) -> bool:
+        text = self.state.text
+        text[0] = "lastpipe" if "lastpipe" in text[0] else ""
+        return bool(text[0])
+
     def step(self, op: str) -> None:
         """Settle what `op` ends, before the next command runs."""
         state = self.state
         if op in ("|", "|&") or self.piped:
             self.forget(self.command)
-            state.base = self.element[0]
             if op in ("|", "|&"):
-                self.command, self.piped = len(state.assigned), True
+                state.base = self.element[0]
+                self.command, self.moves, self.piped = len(state.assigned), state.moves, True
                 return
+            # `shopt -s lastpipe` runs the last command in this shell
+            state.base = None if state.moves > self.moves and self.lastpipe() else self.element[0]
         if self.tail:
             state.base = None if state.moves > self.element[2] else state.base
             self.forget(self.element[1])

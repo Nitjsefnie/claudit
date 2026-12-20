@@ -225,15 +225,16 @@ the cwd is the one its first command left unless a later command moved it,
 and names later commands assigned are unknown. A list ended by `&` leaves
 the cwd where the list opened and every name it assigned unknown, and each
 command of a pipeline runs at the pipeline's opening cwd, its names unknown
-after it, so `cd s & touch m` books `m`. A `;` inside such a command's
-`{ … }` ends a list, so `{ cd s; } > o` books `s/o`. `$VAR` expands only when
-the same command assigns it (`S=/tmp/s && cat > $S/f`); a name a `for`
-header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`,
-`let`, `(( … ))` or `unset` sets or unsets is unknown, and any surviving
-`$` means a runtime path, which yields nothing. An unquoted `~`-led word
-is HOME, unknown like `$HOME`, and so is the directory after a bare
-`cd`, `cd ~` or `cd -`: relative targets after it yield nothing,
-absolute ones still book. Writes after a Bash `case` word are not
+after it, so `cd s & touch m` books `m`; in a command that mentions
+`lastpipe`, a `cd` in a pipeline's last command leaves the cwd unknown. A
+`;` inside such a command's `{ … }` ends a list, so `{ cd s; } > o` books
+`s/o`. `$VAR` expands only when the same command assigns it
+(`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))` or `$((…))`,
+`read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or `unset`
+sets or unsets is unknown, and any surviving `$` means a runtime path,
+which yields nothing. An unquoted `~`-led word is HOME, unknown like
+`$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
+relative targets after it yield nothing, absolute ones still book. Writes after a Bash `case` word are not
 booked: its arms are not modelled, so from the first unquoted `case` in
 command position (after a list operator, `{`, `(`, a leading reserved
 word, a function header, or `coproc` and the word after it) on, the scan

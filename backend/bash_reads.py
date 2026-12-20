@@ -198,9 +198,10 @@ class _Scan:
     """One command's running state: the cwd as `cd` moves it, the
     variables the command itself assigned, and the three answers."""
 
-    def __init__(self, cwd: str | None, depth: int = 0,
+    def __init__(self, cwd: str | None, text: list[str], depth: int = 0,
                  scripts: ScriptCwds | None = None) -> None:
         self.base = cwd
+        self.text = text  # shared with nested scans
         self.depth = depth
         self.scripts = scripts
         self.walks_compounds = False
@@ -226,7 +227,7 @@ class _Scan:
         return True
 
     def nested(self) -> _Scan:
-        child = _Scan(self.base, self.depth + 1, self.scripts)
+        child = _Scan(self.base, self.text, self.depth + 1, self.scripts)
         child.env = ChainMap({}, self.env)  # a copy per substitution is quadratic
         child.walks_compounds = self.walks_compounds
         child.arithmetic = self.arithmetic
@@ -383,11 +384,10 @@ class _Scan:
     def captured(self, prefix: list[str], inner: list[ShellWord]) -> None:
         """Writes of one `$( … )` substitution's inner command.
 
-        The commands inside a substitution run for real, so the paths they
-        put on disk are recorded — a `mktemp` template, a `mkdir` operand,
-        a redirect — but the substitution's stdout is captured, not
-        emitted, so its reads and slice/whole kind are not this scan's
-        intake and stay unbooked. A `cd` inside stays inside.
+        The commands inside run for real, so the paths they put on disk are
+        recorded — a `mktemp` template, a `mkdir` operand, a redirect — but the
+        substitution's stdout is captured, not emitted, so its reads and slice/whole
+        kind are not this scan's intake. A `cd` inside stays inside.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
             untie(self)
@@ -477,7 +477,7 @@ def scan(command: str, cwd: str = "") -> tuple[str | None, list[str],
 def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[str], list[str]]:
     if not command.command or len(command.command) > MAX_COMMAND_CHARS:
         return None, [], []
-    state = _Scan(cwd)
+    state = _Scan(cwd, [command.command])
     # Heredoc bodies are payload, not command line: a docstring that
     # mentions INDEX.md did not read it.
     tokens = command.tokens

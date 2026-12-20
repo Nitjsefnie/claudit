@@ -232,10 +232,12 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   leaves the cwd where the list opened and every name it assigned unknown,
   and each command of a pipeline runs at the pipeline's opening cwd, its
   names unknown after it, so `cd s & touch a` and `cd s | true; touch a` book
-  `a`. `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
-  `pushd -- DIR`) move the cwd like `cd`; any other `pushd`, and `popd`,
-  leave it unknown, and behind a wrapper each runs in a child. A here-string
-  (`<<<`) is its own command's stdin, no longer a heredoc opener: the lines
-  after it are commands again, for line churn and targets, not a body, and
-  the command's own targets still book (`jq . <<< "$x" > f` writes `f`). A
-  `cd` with a redirect the scan cannot read leaves the cwd unknown.
+  `a`; in a command that mentions `lastpipe`, a `cd` in a pipeline's last
+  command leaves the cwd unknown. `builtin cd`, `command cd` (also `-p`,
+  `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd like `cd`; any other
+  `pushd`, and `popd`, leave it unknown, and behind a wrapper each runs in a
+  child. A here-string (`<<<`) is its own command's stdin, no longer a
+  heredoc opener: the lines after it are commands again, for line churn and
+  targets, not a body, and the command's own targets still book
+  (`jq . <<< "$x" > f` writes `f`). A `cd` with a redirect the scan cannot
+  read leaves the cwd unknown.
