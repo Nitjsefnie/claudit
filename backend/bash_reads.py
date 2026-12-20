@@ -20,10 +20,10 @@ from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
 from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, substitutions, untie, walk, wrapped_command
-from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS,
-                                   MAX_NESTED_GROUP_DEPTH,
+from backend.bash_lists import LIST_OPERATORS, run_list
+from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
-                                   _segments, _split_redirects,
+                                   _segments, _split_redirects, cd_operands,
                                    _unmatched_close, arithmetic_assigned_names,
                                    expression_names, reassigned_names)
 from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
@@ -209,7 +209,7 @@ class _Scan:
         self.env: MutableMapping[str, str | None] = {}
         self.assigned: list[str] = []  # names given a value, in order
         self.walk_budget = [0]  # tokens left to walk, shared with every nested scan
-        self.expansion_chars = 0
+        self.expansion_chars = self.moves = 0  # moves: cd-like calls
         self.expansion_budget_exceeded = False
         self.kind: str | None = None
         self.reads: dict[str, None] = {}
@@ -238,7 +238,11 @@ class _Scan:
         if self.walks_compounds:
             walk(self, tokens)
             return
-        for sub in _segments(tokens):
+        segments, ops = _segments(tokens)
+        if not LIST_OPERATORS.isdisjoint(ops):
+            run_list(self, segments, ops)
+            return
+        for sub in segments:
             self.segment(sub)
 
     def add(self, bucket: dict[str, None], path: str) -> None:
@@ -311,23 +315,19 @@ class _Scan:
     def _subshell(self, raw_segment: list[str]) -> None:
         """Reads and writes of one `( … )` subshell group.
 
-        The commands inside run for real with this scan's cwd, so, like
-        a `{ …; }` group's, their reads, kind and writes join this call's.
-        A `cd` (and every assignment) moves only a nested scan, so none
-        of it leaks past the closing paren. The group's stdout is not
+        The commands inside run for real with this scan's cwd, so, like a `{ …; }` group's,
+        their reads, kind and writes join this call's. A `cd` (and every assignment) moves
+        only a nested scan, so none of it leaks past the closing paren. The group's stdout is not
         captured, so its intake books. A redirect on the closing paren books its target;
-        words after the close would not parse in bash at all, so they
-        refuse the whole group. An adjacent `((` books nothing only when
-        the construct's parens balance — close doubled, expression free
-        of an unmatched `)`: that is the one spelling bash terminates as
-        its arithmetic command, whose `>` compares rather than
-        redirects. Its tail redirect still books its write: bash opens
-        the file before the (failing) evaluation, though the compound
-        itself stays unmodelled.
-        An expression carrying an unmatched `)` — or an undoubled close —
-        never balances, and bash re-lexes and RUNS the construct as
-        nested subshells; the general body scan below models exactly
-        that, bounded by the same depth guard as any other group.
+        words after the close would not parse in bash at all, so they refuse the whole group.
+        An adjacent `((` books nothing only when the construct's parens balance — close doubled,
+        expression free of an unmatched `)`: that is the one spelling bash terminates as
+        its arithmetic command, whose `>` compares rather than redirects. Its tail redirect
+        still books its write: bash opens the file before the (failing) evaluation, though
+        the compound itself stays unmodelled. An expression carrying an unmatched `)` — or an
+        undoubled close — never balances, and bash re-lexes and RUNS the construct as nested
+        subshells; the general body scan below models exactly that, bounded by the same depth
+        guard as any other group.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
             untie(self)
@@ -368,9 +368,8 @@ class _Scan:
                     had_reads: bool) -> None:
         """Booking for what follows a group's closing paren.
 
-        A redirect books its target — a write always, an input as a
-        read when the group itself read content. Words after the close
-        would not parse in bash at all; their group refused earlier.
+        A redirect books its target — a write always, an input as a read when the
+        group itself read content. Words after the close refused their group earlier.
         """
         for path in tail_writes:
             if literal_path(path) or _looks_like_path(path):
@@ -408,11 +407,12 @@ class _Scan:
                   and (ended or not operands[0].startswith("-")) else None)
         if self.scripts is not None:
             self.scripts.moved = True
+        self.moves += 1
         self.base = _resolve(target, self.base) if target is not None else None
 
     def command_effects(self, name: str, operands: list[str],
                         redirected: list[str], inputs: list[str]) -> None:
-        if name in ("sed", "cp", "install", "mv", "mkdir", "mktemp", "git", "gh") or name in WRITE_TARGET_COMMANDS:
+        if positional := name in ("sed", "cp", "install", "mv", "mkdir", "mktemp", "git", "gh") or name in WRITE_TARGET_COMMANDS:
             # Preserve positions and unknown words; dropping an unresolved
             # option value would shift the following file into its place.
             operands = [ShellWord(value, operator=getattr(arg, "operator", False))
@@ -421,13 +421,13 @@ class _Scan:
         for path in redirected:
             if literal_path(path) or _looks_like_path(path):
                 self.add(self.writes, path)
-        if (name in ("sed", "cp", "install", "mv", "mkdir", "mktemp", "git", "gh") or name in WRITE_TARGET_COMMANDS) and any(
+        if positional and any(
                 getattr(arg, "unquoted_expansion", False)
                 and not getattr(arg, "brace_unknown", False) for arg in operands):
             # One unresolved/splittable operand can shift every option position.
             return
-        if name == "cd":
-            self.change_directory(operands)
+        if name in CD_LIKE and (target := cd_operands(name, operands)) is not None:
+            self.change_directory(target)
             return
         if name in ("cp", "install", "mv"):
             self.record_targets(_copy_targets(name, operands, self.base))

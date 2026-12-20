@@ -134,23 +134,15 @@ def test_brace_target_scan_preserves_unknown_heredoc_repeat_count():
 
 
 @pytest.mark.parametrize("command,cwd,expected", [
-    pytest.param("DIR=/work; sed -i 's/a/b/' $DIR/file.txt", '/work', ['/work/file.txt'], id="recorded-0"),
-    pytest.param('DIR=/work; cp source.txt "$DIR/file.txt"', '/work', ['/work/file.txt'], id="recorded-1"),
-    pytest.param('DIR=/work; install -m 644 source.txt $DIR/file.txt', '/work', ['/work/file.txt'], id="recorded-2"),
-    pytest.param('DIR=/work; mv source.txt $DIR/file.txt', '/work', ['/work/file.txt'], id="recorded-3"),
-    pytest.param('DIR=dest; cp -t "$DIR" source.txt', '/work', ['/work/dest/source.txt'], id="recorded-4"),
-    pytest.param('DIR=dest; install --target-directory="$DIR" source.txt', '/work', ['/work/dest/source.txt'], id="recorded-5"),
-    pytest.param('DIR=dest; mv -t "$DIR" source.txt', '/work', ['/work/dest/source.txt'], id="recorded-6"),
-    pytest.param('SRC=source.txt; cp $SRC dest/', '/work', ['/work/dest/source.txt'], id="recorded-7"),
-    pytest.param("DIR=dest; cp source.txt '$DIR/file.txt'", '/work', ['/work/$DIR/file.txt'], id="recorded-8"),
-    pytest.param("DIR=dest; sed -i 's/a/b/' '$DIR/file.txt'", '/work', ['/work/$DIR/file.txt'], id="recorded-9"),
-    pytest.param("DIR=dest; cp -t '$DIR' source.txt", '/work', ['/work/$DIR/source.txt'], id="recorded-10"),
-    pytest.param('cp source.txt "$UNKNOWN/file.txt"', '/work', [], id="recorded-11"),
-    pytest.param("sed -i 's/a/b/' $UNKNOWN/file.txt", '/work', [], id="recorded-12"),
-    pytest.param('cp -t $UNKNOWN source.txt', '/work', [], id="recorded-13"),
-    pytest.param('DIR=$UNKNOWN; cp source.txt $DIR/file.txt', '/work', [], id="recorded-14"),
-    pytest.param('DIR=/old; DIR=$UNKNOWN; mv source.txt $DIR/file.txt', '/work', [], id="recorded-15"),
-    pytest.param('DIR=\'$LITERAL\'; cp source.txt "$DIR/file.txt"', '/work', ['/work/$LITERAL/file.txt'], id="recorded-16"),
+    *[pytest.param(command, '/work', expected, id=f"recorded-{n}") for n, (command, expected) in enumerate([
+        ("DIR=/work; sed -i 's/a/b/' $DIR/file.txt", ['/work/file.txt']), ('DIR=/work; cp source.txt "$DIR/file.txt"', ['/work/file.txt']),
+        ('DIR=/work; install -m 644 source.txt $DIR/file.txt', ['/work/file.txt']), ('DIR=/work; mv source.txt $DIR/file.txt', ['/work/file.txt']),
+        ('DIR=dest; cp -t "$DIR" source.txt', ['/work/dest/source.txt']), ('DIR=dest; install --target-directory="$DIR" source.txt', ['/work/dest/source.txt']),
+        ('DIR=dest; mv -t "$DIR" source.txt', ['/work/dest/source.txt']), ('SRC=source.txt; cp $SRC dest/', ['/work/dest/source.txt']),
+        ("DIR=dest; cp source.txt '$DIR/file.txt'", ['/work/$DIR/file.txt']), ("DIR=dest; sed -i 's/a/b/' '$DIR/file.txt'", ['/work/$DIR/file.txt']),
+        ("DIR=dest; cp -t '$DIR' source.txt", ['/work/$DIR/source.txt']), ('cp source.txt "$UNKNOWN/file.txt"', []), ("sed -i 's/a/b/' $UNKNOWN/file.txt", []), ('cp -t $UNKNOWN source.txt', []),
+        ('DIR=$UNKNOWN; cp source.txt $DIR/file.txt', []), ('DIR=/old; DIR=$UNKNOWN; mv source.txt $DIR/file.txt', []),
+        ('DIR=\'$LITERAL\'; cp source.txt "$DIR/file.txt"', ['/work/$LITERAL/file.txt'])])],
     pytest.param("FILES='a.md b.md'; sed -i 's/a/b/' $FILES", '/work', [], id="quoted-or-ambiguous-0"),
     pytest.param('FILES="a.md b.md"; sed -i \'s/a/b/\' "$FILES"', '/work', ['/work/a.md b.md'], id="quoted-or-ambiguous-1"),
     pytest.param("DEST='a b'; cp source.txt $DEST", '/work', [], id="quoted-or-ambiguous-2"),
@@ -478,6 +470,13 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("f=x; getopts ab f; touch $f; g=x; getopts ab g -a; touch $g; OPTARG=y; OPTIND=z; getopts ab g; touch $OPTARG $OPTIND", [], id="getopts-names-unknown"),
     pytest.param("f=x; mapfile -t f < l; touch $f; g=x; readarray g < l; touch $g; MAPFILE=y; mapfile < l; touch $MAPFILE", [], id="mapfile-names-unknown"),
     pytest.param("f=x; unset f; touch $f; g=x; unset -v g; touch $g", [], id="unset-names-unknown"),
+    *[pytest.param(command, expected, id=f"{rule}-{n}") for rule, rows in [
+        ("and-or", [("cd s && touch a", ['/w/s/a']), ("S=/tmp/s && cat > $S/f", ['/tmp/s/f']), ("cd x && S=/a && cat > $S/f", ['/a/f']), ("true || touch g", ['/w/g'])]),
+        ("and-or-tail", [("cd s || touch g", []), ("false && cd s || touch k", []), ("a || cd s && touch k", []), ("cd s && touch a || touch b && touch c", ['/w/s/a']), ("f=a; x && f=/x || touch $f/k", []), ("x || f=/x && touch $f/k", [])]),
+        ("list-end", [("cd /x || exit 1; touch a", ['/x/a']), ("cd s && touch a || touch b; touch c", ['/w/s/a', '/w/s/c']), ("mkdir d && cd d && touch a; touch b", ['/w/d', '/w/d/a']), ("f=a; false && f=b; touch $f", []), ("f=a; true || f=b; touch $f", []), ("[ -f x ] && OUT=b; touch $OUT", []), ("x || cd s; touch a", []), ("cd s || true; python3 -c \"open('a','w')\"", ['/w/s/a'])]),
+        ("background", [("cd s & touch a", ['/w/a']), ("cd s && touch a & touch b", ['/w/s/a', '/w/b']), ("f=x & touch $f", []), ("cd s &\ntouch a; cd t &&\ntouch b", ['/w/a', '/w/t/b'])]),
+        ("pipeline", [("cd s | true; touch a", ['/w/a']), ("cd s |& true; touch a", ['/w/a']), ("cd s | touch a", ['/w/a']), ("true | cd s; touch a", ['/w/a']), ("cd s; cd t | true; touch a", ['/w/s/a']), ("f=a; f=b | true; touch $f", [])]),
+        ("cd-like", [("pushd s; touch a", ['/w/s/a']), ("pushd s && touch a", ['/w/s/a']), ("pushd s; popd; touch a", []), ("pushd +1; touch a", []), ("builtin cd s; touch a", ['/w/s/a']), ("command -p cd s; touch a", ['/w/s/a']), ("command -v cd s; touch a", ['/w/a']), ("builtin; command -p; builtin --; command /bin/cd s; touch a", ['/w/a']), ("command cd s; builtin -- pushd -- t; touch a; pushd -n /x; touch b; pushd; touch c", ['/w/s/t/a']), ("env pushd s; touch a; env builtin cd s; touch b", ['/w/a', '/w/b'])])] for n, (command, expected) in enumerate(rows)],
     *[pytest.param(prefix * 2000 + "read x; touch a", ['/w/a'], id=f"{prefix}chain") for prefix in ("builtin ", "command ")],
 ])
 def test_writes_inside_compounds_wrappers_and_substitutions(command, expected):

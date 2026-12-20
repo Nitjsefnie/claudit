@@ -19,6 +19,7 @@ _IMPLICIT_NAMES = {"read": ("REPLY",), "mapfile": ("MAPFILE",),
                    "unset": ()}
 _ARITHMETIC_ASSIGNMENT = re.compile(r"(?<![=!])=(?!=)|\+\+|--")
 REASSIGNING = frozenset({*_IMPLICIT_NAMES, "let", "printf", "builtin", "command"})
+CD_LIKE = frozenset({"cd", "pushd", "popd", "builtin", "command"})
 
 
 # Shell operators the tokenizer identifies, each of which ends a
@@ -35,22 +36,20 @@ _DECLARATION_BUILTINS = frozenset(
 MAX_NESTED_GROUP_DEPTH = 32
 
 
-def _segments(tokens: list[ShellWord]) -> list[list[str]]:
-    """Split decoded shell words into command segments, honouring quotes.
+def _segments(tokens: list[ShellWord]) -> tuple[list[list[str]], list[str | None]]:
+    """Command segments, and the operator before each (None first; a closing one appended).
 
-    Quote-preserving shell tokens are used instead of splitting on `|;&`: those
-    characters appear constantly INSIDE quoted arguments — a
-    `grep 'a\\|b' f.py` alternation is one token, not two segments, and
-    splitting it textually both loses the file and invents a segment.
+    Shell tokens keep a quoted `|;&` (`grep 'a\\|b' f.py`) inside its word.
     Operators inside a `$( … )` capture or any other `(`-group do not
     split: the group is one segment ending at its matching `)`, so
     `d=$(cd /tmp && mktemp -d probe.XXXXXX)` reaches the capture scan
     whole. A group arriving as its own segment (`( … )` around whole
-    commands, redirects aside) is a subshell for `_Scan.segment`. A
-    command the tokenizer cannot parse (an unbalanced quote, a
-    heredoc body spliced in) yields no segments rather than a partial misreading.
+    commands, redirects aside) is a subshell for `_Scan.segment`. Of
+    operators in a row (`&&` then a newline's `;`) the first counts.
+    Untokenizable text yields no segments.
     """
     segments: list[list[str]] = []
+    ops: list[str | None] = [None]
     current: list[str] = []
     depth = 0
     for tok in tokens:
@@ -62,12 +61,13 @@ def _segments(tokens: list[ShellWord]) -> list[list[str]]:
             if tok in _OPERATORS and depth == 0:
                 if current:
                     segments.append(current)
-                current = []
+                    ops.append(tok)
+                    current = []
                 continue
         current.append(tok)
     if current:
         segments.append(current)
-    return segments
+    return segments, ops
 
 
 def _matching_paren(tokens: list[str], open_idx: int) -> int | None:
@@ -289,15 +289,31 @@ def _operand_name(word: str) -> str | None:
     return found[0] if found else None
 
 
-def reassigned_names(name: str, words: list[str]) -> list[str]:
+def _behind_builtin(name: str, words: list[str]) -> tuple[str, int]:
     at = 0
     while name in ("builtin", "command"):
         while at < len(words) and words[at] in (("--", "-p") if name == "command" else ("--",)):
             at += 1
         name = posixpath.basename(words[at]) if at < len(words) and words[at][:1] != "-" else ""
-        if name not in REASSIGNING:
-            return []
         at += 1
+    return name, at
+
+
+def cd_operands(name: str, words: list[str]) -> list[str] | None:
+    """The `cd` operands a cd-like builtin amounts to ([]: an unknown cwd), else None."""
+    name, at = _behind_builtin(name, words)
+    if name not in ("cd", "pushd", "popd") or at and words[at - 1] != name:
+        return None  # `command /bin/cd` runs no builtin
+    words = words[at:]
+    if name == "pushd" and (len(words) == 1 and words[0][:1] not in "-+" or len(words) == 2 and words[0] == "--"):
+        return words
+    return words if name == "cd" else []
+
+
+def reassigned_names(name: str, words: list[str]) -> list[str]:
+    name, at = _behind_builtin(name, words)
+    if name not in REASSIGNING:
+        return []
     words = words[at:]
     if name == "let":
         return expression_names(words)
