@@ -29,7 +29,6 @@ _LOOPED = frozenset({"while", "until"}) | _LOOPS
 _OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")}
 _LATE = frozenset({"for", "select", "function"})  # if/while/until cut at their then/do
 _LISTED = frozenset({";", "&&", "||", "|", "|&", "&", "(", "{"})
-_CUTS = frozenset({"|", "|&", "&"})
 _EXITS = frozenset({"break", "continue", "exit", "return"})
 MAX_LOOP_ITERATIONS = 16  # product over enclosing loops
 WALK_FLOOR = 65_536  # tokens nested walks may add to the text's length
@@ -256,8 +255,8 @@ class _Walk:
 
     def step(self, op: str | None) -> None:
         """After a cut no list restores anything."""
-        if op in _CUTS or isinstance(self.state.env, _Unknown):
-            self.cut()
+        if isinstance(self.state.env, _Unknown):
+            self.state.base = None
         elif op is not None:
             self.lists.step(op)
 
@@ -267,10 +266,7 @@ class _Walk:
 
     def unopened(self) -> None:
         """Structure this walk did not open: no earlier frame places a closer."""
-        self.cut()
         self.frames.clear()
-
-    def cut(self) -> None:
         self.state.base = None
         if not isinstance(self.state.env, _Unknown):
             self.state.env = _Unknown(self.state.env)
@@ -350,6 +346,7 @@ class _Walk:
             turn = _Walk(self.state, body, self.ops[i + 1:end], self.frames)
             turn.run()
             turn.step(self.ops[end])
+        self.lists.open()  # the `done` steps the last pass's operator again
         self.state.repeats = outer
         return end
 
