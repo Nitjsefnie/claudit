@@ -100,6 +100,19 @@ class Functions(ChainMap[str, Function | None]):
     def __init__(self, *maps: MutableMapping[str, Function | None]) -> None:
         super().__init__(*maps)
         self.added: list[str] = []
+        self.forgot = False
+
+    def __getitem__(self, key: str) -> Function | None:
+        found = super().__getitem__(key)
+        return found if not self.forgot or key in self.maps[0] else None
+
+    def forget(self) -> None:
+        """Every function known so far turns opaque; moved out of maps[0] once, so linear."""
+        if not self.forgot:
+            self.maps.insert(1, {})
+            self.forgot = True
+        self.maps[1].update(self.maps[0])
+        self.maps[0].clear()
 
     def define(self, new: Function) -> None:
         name = str(new.name)
