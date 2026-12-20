@@ -12,7 +12,7 @@ from backend.bash_segments import (_CLOSERS, _DECLARATION_BUILTINS, _LOOPS, CASE
 if TYPE_CHECKING:
     from backend.bash_lists import ListState
 
-_LATE = frozenset({"for", "select", "function"})  # if/while/until cut at their then/do
+_LATE = frozenset({"for", "select", "function"})  # open a compound no frame tracks
 _PIPES = ("|", "|&")
 _Segments = list[list[ShellWord]]
 

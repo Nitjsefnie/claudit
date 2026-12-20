@@ -242,18 +242,24 @@ after any assignments is the function's name, quoted or not. The body starts at
 the call's cwd and names, and its reads, read kind and writes join the call's.
 After the call the cwd is unknown if the body moved it, which counts as a `cd`
 for the list, pipeline or subshell around the call, and so is every name the
-body set or the call assigned; a bare name after `local`, `declare` or
-`typeset` in a body is unknown from there. A definition inside `( … )` or
-`$( … )` stays inside, one in a called body does not, and one in a pipeline or
-background job leaves its name opaque. `command f` runs the command `f` hides,
-and behind any other wrapper a function's name is an ordinary command. A call
-is opaque, which books its own redirects only and leaves the cwd and every name
-unknown to the walk's end, when the name has two definitions with different
-bodies or was `unset`, when the call is recursive, nested past
-`MAX_NESTED_GROUP_DEPTH` or past the walk budget, and, once the command has
-defined any function, when the command word is `eval`, stands behind a redirect
-the scan cannot read or does not resolve to text (`"$@"`, `$cmd`, a backtick; a `~` path is no
-function). Every function of the command is opaque inside a `bash -c` string,
+body set or the call assigned; a bare name after `local`, `declare`,
+`typeset`, `export` or `readonly` in a body is unknown from there. A definition
+inside `( … )` or `$( … )` stays inside, one in a called body does not, one in
+a pipeline or background job leaves its name opaque, and one in a loop that
+does not unroll leaves the cwd and every name unknown after its `done`, since a
+later pass may call it from an earlier command. Once the command has defined
+any function, the scan finds the command word behind leading redirects and
+expands a `$c` command word (`c=cd; $c s` moves the cwd), `command f` runs the
+command `f` hides, and behind any other wrapper a function's name is an
+ordinary command. A call is opaque, which books its own redirects only and
+leaves the cwd and every name unknown to the walk's end, when the name has two
+definitions with different bodies or was `unset` (by a word that expands to it;
+a word that does not expand to text makes every function opaque), when the call
+is recursive, nested past `MAX_NESTED_GROUP_DEPTH` or past the walk budget,
+and, once the command has defined any function, when the command word is
+`eval`, stands behind a redirect the scan cannot read or does not resolve to
+text (`"$@"`, `$cmd`, a backtick; a `~` path is no function). Every function
+of the command is opaque inside a `bash -c` string,
 which may or may not see it. A call of a function named like `cd` or `read`
 leaves the cwd or the names the builtin would change unknown, since the
 definition may stand in a branch not taken.
