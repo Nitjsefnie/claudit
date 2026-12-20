@@ -263,7 +263,8 @@ class _Walk:
     def fresh(self) -> ListState:
         lists = ListState(self.state)
         if self.state.functions is not None:
-            lists.defined = len(self.state.functions.added)
+            known = len(self.state.functions.added)
+            lists.defined = known, known
         return lists
 
     def define(self, i: int, k: int) -> int | None:
@@ -366,7 +367,14 @@ class _Walk:
 
 def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
            expand: Callable[[str], str | None]) -> list[ShellWord]:
-    """[] after the function the segment calls, or may call; else the segment, its command word first and expanded."""
+    """[] after the function the segment calls, or may call; else the segment, its command word first and expanded.
+
+    Words expand before the assignments ahead of the command, whose values only a body sees."""
+    def resolved(word: ShellWord) -> str | None:
+        if word.literal or word in ("[", "[["):  # no glob
+            return str(word)
+        return None if assigned else expand(word)
+
     functions = cast(Functions, state.functions)
     if segment[0].operator and segment[0] in _CLOSERS:
         return segment
@@ -374,13 +382,13 @@ def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
         _call(state, "", segment, assigned)
         return []
     word, *args = segment = ordered
-    text = expand(word) if word not in ("[", "[[") else str(word)  # no glob
+    text = resolved(word)
     if text is not None and text in functions:
         _call(state, text, args, assigned)
         return []
     lead, at = _behind_builtin(text or "", cast("list[str]", args))
     if at and lead:
-        text = expand(word := segment[at])
+        text = resolved(word := segment[at])
         if "builtin" not in segment[:at]:
             segment, at = segment[at:], 0  # `command cp` runs the command the function hides
     if text == "unset":
@@ -390,6 +398,7 @@ def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
     if text is None and not word.tilde or text == "eval":
         _call(state, "", segment[1:], assigned)
         return []
+    state.env.update(dict.fromkeys(assigned))
     return segment if text in (None, word) else [*segment[:at], ShellWord(text), *segment[at + 1:]]
 
 
@@ -398,7 +407,6 @@ def _call(state: _Scan, name: str, args: list[ShellWord], assigned: list[str]) -
     known = cast(Functions, state.functions).get(name)
     words = cast("list[str]", args)
     try:
-        # They expand before the assignments ahead of the call.
         redirected = [word for word in _split_redirects(words)[1] if not assigned or getattr(word, "literal", False)]
         state.command_effects("", [], redirected, [])
     except ValueError:

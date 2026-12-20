@@ -16,6 +16,7 @@ import re
 from collections import ChainMap
 from collections.abc import Iterable, MutableMapping
 from functools import partial
+from itertools import takewhile
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
@@ -297,8 +298,8 @@ class _Scan:
         segment = _strip_env_prefix(_command_braces(body), self.env, self)
         if self.walks_compounds and segment:
             if self.functions is not None:
-                names = [m[1] for word in body if (m := _ASSIGN.match(word))]
-                segment = cast("list[str]", called(self, cast("list[ShellWord]", segment), names,
+                assigned = [m[1] for word in takewhile(lambda word: "=" in word, body) if (m := _ASSIGN.match(word))]
+                segment = cast("list[str]", called(self, cast("list[ShellWord]", segment), assigned,
                                                    partial(_expand, env=self.env, state=self)))
             segment = wrapped_command(self, segment)
         if not segment:

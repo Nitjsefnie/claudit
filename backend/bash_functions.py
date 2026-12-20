@@ -45,7 +45,7 @@ def subshell_body(tokens: list[ShellWord], k: int) -> bool:
 
 def command_first(segment: list[ShellWord]) -> list[ShellWord] | None:
     """The segment from its command word on, the redirects and line continuations ahead of that after it; None
-    behind a redirect with no plain target."""
+    behind a redirect with no plain target or an assignment."""
     at = 0
     while at + 1 < len(segment) and not segment[at] and segment[at].quoted:
         at += 1
@@ -54,7 +54,7 @@ def command_first(segment: list[ShellWord]) -> list[ShellWord] | None:
         at += 2
     if segment[at].operator:
         return None if at + 2 < len(segment) else segment
-    return segment[at:] + segment[start:at]
+    return None if at and "=" in segment[at] else segment[at:] + segment[start:at]
 
 
 def unopened(seg: list[ShellWord], k: int) -> bool:
@@ -117,11 +117,12 @@ class Functions(ChainMap[str, Function | None]):
     def settle(self, lists: ListState, op: str | None) -> None:
         """At `op`, a function that a pipeline or background job of the list defined is no longer known."""
         if op in _PIPES or op == "&" or lists.piped:
-            for name in self.added[lists.defined:]:
+            start = lists.defined[op != "&"]
+            for name in self.added[start:]:
                 self[name] = None
-            del self.added[lists.defined:]
-        if op not in ("&&", "||", *_PIPES):
-            lists.defined = len(self.added)
+            del self.added[start:]
+        if op not in _PIPES:
+            lists.defined = lists.defined[0] if op in ("&&", "||") else len(self.added), len(self.added)
 
     def exits(self, segments: _Segments, budget: list[int]) -> bool:
         """Whether a function these commands can reach holds an `exit`, or the budget ends before that is known."""
