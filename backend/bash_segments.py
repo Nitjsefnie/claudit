@@ -27,6 +27,9 @@ CD_LIKE = frozenset({"cd", "pushd", "popd", "builtin", "command"})
 _OPERATORS = frozenset({"|", "||", "&&", ";", "&", "|&"})
 
 
+# Reserved words before a command.
+LEADS = frozenset({"if", "while", "until", "then", "do", "!", "{", "time", "elif", "else"})
+
 _DECLARATION_BUILTINS = frozenset(
     {"export", "readonly", "local", "declare", "typeset"})
 
@@ -36,7 +39,28 @@ _DECLARATION_BUILTINS = frozenset(
 MAX_NESTED_GROUP_DEPTH = 32
 
 
-def _segments(tokens: list[ShellWord]) -> tuple[list[list[str]], list[str | None]]:
+def _plain_tests(tokens: list[ShellWord]) -> list[ShellWord]:
+    """The tokens, each operator between `[[` and `]]` an ordinary word."""
+    plain: list[ShellWord] = []
+    depth = 0
+    lead, inside = True, False
+    for tok in tokens:
+        if tok.operator:
+            depth += (tok == "(") - (tok == ")" and depth > 0)
+            if inside and depth == 0 and tok in _OPERATORS:
+                tok = ShellWord(tok)
+            else:
+                lead = tok in _OPERATORS or tok == "{"
+        elif inside:
+            inside = tok != "]]" or tok.quoted
+        else:
+            inside = lead and depth == 0 and tok == "[[" and not tok.quoted
+            lead = lead and tok in LEADS and not tok.quoted
+        plain.append(tok)
+    return plain
+
+
+def _segments(tokens: list[ShellWord], tests: bool = True) -> tuple[list[list[str]], list[str | None]]:
     """Command segments, and the operator before each (None first; a closing one appended).
 
     Shell tokens keep a quoted `|;&` (`grep 'a\\|b' f.py`) inside its word.
@@ -46,7 +70,6 @@ def _segments(tokens: list[ShellWord]) -> tuple[list[list[str]], list[str | None
     whole. A group arriving as its own segment (`( … )` around whole
     commands, redirects aside) is a subshell for `_Scan.segment`. Of
     operators in a row (`&&` then a newline's `;`) the first counts.
-    Untokenizable text yields no segments.
     """
     segments: list[list[str]] = []
     ops: list[str | None] = [None]
@@ -59,6 +82,8 @@ def _segments(tokens: list[ShellWord]) -> tuple[list[list[str]], list[str | None
             elif tok == ")" and depth > 0:
                 depth -= 1
             if tok in _OPERATORS and depth == 0:
+                if tests and "[[" in current:
+                    return _segments(_plain_tests(tokens), False)
                 if current:
                     segments.append(current)
                     ops.append(tok)

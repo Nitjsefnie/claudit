@@ -242,4 +242,5 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   (`jq . <<< "$x" > f` writes `f`). A `cd` with a redirect the scan cannot
   read leaves the cwd unknown. An unquoted backtick span is one word of
   unknown value: its operators are no list operators and its commands are not
-  scanned.
+  scanned. An operator between `[[` and `]]` is part of that test and ends no
+  command.

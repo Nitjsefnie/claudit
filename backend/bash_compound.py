@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, cast
 from backend.bash_argv import _INLINE_FLAGS, _SHELL_PROGS
 from backend.bash_literals import ShellWord, shell_tokens
 from backend.bash_loops import for_words
-from backend.bash_segments import _ASSIGN, _OPERATORS, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments, cd_operands
+from backend.bash_segments import _ASSIGN, _OPERATORS, LEADS, MAX_NESTED_GROUP_DEPTH, _matching_paren, _segments, cd_operands
 
 if TYPE_CHECKING:
     from backend.bash_reads import _Scan
@@ -21,11 +21,9 @@ NEEDS_WALK = re.compile(r"\$\(|(?<![^\s;&|({])!\s|(?<![\w.-])(?:if|while|until|f
                         r"|\}(?:\s*+\d*+(?:>>|&>>?|[<>]&?|>\|)\s*+[^\s;&|<>(){}]*+)*+\s*+[|&]|\|&?\s*\{")
 
 _OPENERS = frozenset({"if", "while", "until"})
-_PASS = frozenset({"then", "do", "!", "{", "time"})
 _CLOSERS = frozenset({"fi", "done", "}"})
 _LOOPS = frozenset({"for", "select"})
-_KEYWORDS = _OPENERS | _PASS | _CLOSERS | _LOOPS | {"elif", "else"}
-_LEADS = _OPENERS | _PASS | {"elif", "else"}
+_KEYWORDS = LEADS | _CLOSERS | _LOOPS
 _LOOPED = frozenset({"while", "until"}) | _LOOPS
 _OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")}
 _LATE = frozenset({"for", "select", "function"})  # if/while/until cut at their then/do
@@ -339,7 +337,7 @@ def _before_case(state: _Scan, tokens: list[ShellWord]) -> list[ShellWord]:
         else:
             timed = tok in ("-p", "--") and prior in ("time", "-p", "--")
             named = tok in ("function", "coproc") or (prior in ("function", "coproc") and not prior.quoted)
-            lead = lead and not tok.quoted and (tok in _LEADS or timed or named)
+            lead = lead and not tok.quoted and (tok in LEADS or timed or named)
     return tokens
 
 
@@ -350,7 +348,7 @@ def untie(state: _Scan) -> None:
 
 
 def refused(state: _Scan, name: str, words: list[str]) -> None:
-    """A `cd` whose redirects the scan cannot read still runs."""
+    """A refused `cd` still runs."""
     if cd_operands(name, words) is not None:
         state.change_directory([])
 
