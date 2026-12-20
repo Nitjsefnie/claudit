@@ -397,8 +397,10 @@ def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
         if "builtin" not in segment[:at]:
             segment, at = segment[at:], 0  # `command cp` runs the command the function hides
     if text == "unset":
-        for name in segment[at + 1:]:
-            if name in functions:
+        for name in map(expand, segment[at + 1:]):
+            if name is None:
+                functions.forget()
+            elif name in functions:
                 functions[name] = None
     if text is None and not word.tilde or text == "eval":
         _call(state, "", segment[1:], passed)
