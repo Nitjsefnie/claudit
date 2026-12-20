@@ -19,7 +19,7 @@ from collections.abc import MutableMapping
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
-from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, substitutions, untie, walk, wrapped_command
+from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, refused, substitutions, untie, walk, wrapped_command
 from backend.bash_lists import LIST_OPERATORS, run_list
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
@@ -307,6 +307,7 @@ class _Scan:
         try:
             operands, redirected, inputs = _split_redirects(segment[1:])
         except ValueError:
+            refused(self, name, segment[1:])
             return
         if name == "gh" and operands[:2] == ["repo", "clone"] and "--" in operands:
             operands = operands[:operands.index("--")]

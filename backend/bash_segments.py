@@ -230,7 +230,7 @@ def _split_redirects(args: list[str]) -> tuple[list[str], list[str], list[str]]:
             operands.append(tok)
             idx += 1
             continue
-        match = re.fullmatch(r"([0-9]*)(>>?|<|>&|<&|>\||&>>?)", tok)
+        match = re.fullmatch(r"([0-9]*)(>>?|<<<|<|>&|<&|>\||&>>?)", tok)
         if not match or idx + 1 == len(args) or getattr(args[idx + 1], "operator", False):
             raise ValueError("unsupported or incomplete shell redirection")
         fd, operator = match.groups()

@@ -349,6 +349,12 @@ def untie(state: _Scan) -> None:
         state.scripts.moved = True
 
 
+def refused(state: _Scan, name: str, words: list[str]) -> None:
+    """A `cd` whose redirects the scan cannot read still runs."""
+    if cd_operands(name, words) is not None:
+        state.change_directory([])
+
+
 def walk(state: _Scan, tokens: list[ShellWord]) -> None:
     if len(tokens) > state.walk_budget[0]:
         untie(state)

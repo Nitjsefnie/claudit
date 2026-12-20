@@ -32,7 +32,7 @@ from backend.bash_loops import heredoc_repeats
 MAX_COMMAND_CHARS = 1_000_000
 
 _HEREDOC_OPEN = re.compile(
-    r"<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|([A-Za-z_][A-Za-z0-9_]*))"
+    r"(?<!<)<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|([A-Za-z_][A-Za-z0-9_]*))"
 )
 
 # Attribute writes that put bytes on disk. `sys.stdout.write` is excluded

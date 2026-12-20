@@ -17,7 +17,7 @@ from backend.bash_literals import shell_tokens
 
 @pytest.mark.parametrize("command,expected", [
     ('echo "EXIT=$?" > out.txt', (1, 0)),
-    ('echo "exit=$?" >> out.txt', (1, 0)),
+    ('echo "exit=$?" >> out.txt', (1, 0)), ("cat > f <<< z\nl1\nl2", (1, 0)), ("tee f <<< z", (1, 0)), (r"printf 'a\nb\n' > f 0<<< z", (2, 0)), ("cat <<< z; for f in a b; do\ncat > $f <<E\nl1\nE\ndone", (2, 0)),
     ('timeout 500 python3 -u scripts/run.py > out.txt 2>&1; echo "EXIT=$?" >> out.txt', (1, 0)),
     ('{ python3 scripts/run.py; echo "EXIT=$?"; } > out.txt', (1, 0)),
     ('echo "EXIT=$?" | tee out.txt copy.txt', (1, 0)),

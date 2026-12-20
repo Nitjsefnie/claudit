@@ -228,7 +228,7 @@ def _redirects(words: list[ShellWord]) -> tuple[list[ShellWord], bool | None, bo
     idx = 0
     while idx < len(words):
         word = words[idx]
-        match = re.fullmatch(r"([0-9]*)(>>?|<|>&|<&|>\||&>>?)", word) if word.operator else None
+        match = re.fullmatch(r"([0-9]*)(>>?|<<<|<|>&|<&|>\||&>>?)", word) if word.operator else None
         if match:
             if idx + 1 == len(words):
                 return [], False, True
@@ -245,7 +245,7 @@ def _redirects(words: list[ShellWord]) -> tuple[list[ShellWord], bool | None, bo
                 # or close and sinks nothing.
                 dup = redirect == ">&" and re.fullmatch(r"[0-9]+|-", words[idx + 1])
                 sink = not dup and _file_sink(words[idx + 1])
-            if _fold_fd(fd) in ("", "0") and redirect in ("<", "<&"):
+            if _fold_fd(fd) in ("", "0") and redirect in ("<", "<&", "<<<"):
                 stdin_replaced = True
             idx += 2
         else:

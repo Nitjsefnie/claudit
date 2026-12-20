@@ -243,7 +243,9 @@ unrolled loop passes share one walk budget of as many tokens as the
 command has characters, plus 65536 (`bash_compound.WALK_FLOOR`): a
 substitution, subshell or `bash -c` scan past it books nothing, and a
 loop past it does not unroll. Heredoc bodies are stripped before the
-scan.
+scan; a here-string (`<<<`) has none and is only its own command's stdin.
+A command with a redirect the scan cannot read books nothing, and a `cd`
+with one leaves the cwd unknown.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
