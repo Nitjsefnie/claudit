@@ -171,25 +171,30 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   skipped for depth or budget. Read targets, read kind and write targets now
   come from the commands inside `if`/`while`/`until`/`for` bodies and `{ … }`
   groups, behind `!` and the `sudo`/`env`/`time`/`nohup`/`nice`/`timeout`
-  wrappers and in a literal `bash -c` string (`sudo cat f` reads `f` whole),
-  and the writes from inside every `$( … )` of a command, whose own redirects
-  still book. A `cd` behind a wrapper runs in a child process and leaves the
-  cwd as it was; behind the `time` keyword or `!` it moves it. A literal `for`
-  list whose body has no `break`, `continue`, `exit` or `return`, within 16
-  iterations across enclosing unrolled loops (a one-word list counts as 2),
-  runs its body once per word with the loop variable bound
+  wrappers and in the literal string of a shell (`sh`, `bash`, `zsh`, `dash`,
+  `ksh`, `ash`) run with `-c`, `-lc`, `-ic` or `-lic` (`sudo cat f` reads `f`
+  whole), and the writes from inside every `$( … )` of a command, whose own
+  redirects still book; such a nested scan's paths join the command's as it
+  resolved them, so `touch '$f'` inside one books a file named `$f`. A `cd`
+  behind a wrapper runs in a child process and leaves the cwd as it was;
+  behind the `time` keyword or `!` it moves it. A literal `for` list whose
+  body has no `break`, `continue`, `exit` or `return`, within 16 iterations
+  across enclosing unrolled loops (a one-word list counts as 2), runs its body
+  once per word with the loop variable bound
   (`for f in x y; do touch $f; done` writes `x` and `y`) and moves the cwd as
   bash does; any other loop leaves the variable unknown. A `do` among the
   words of a `for` list is one of them, for the heredoc count too. A `cd` in a
   body that may not run (an `if` branch, a `while`/`until` body, a `for` body
-  that does not unroll) leaves the cwd unknown after it, and a `cd` inside a
-  substitution or `bash -c` does not leave it. A variable assigned in such a
-  body, assigned a captured `$( … )`, named in a `for` header's `((…))` or
-  `$((…))`, or set or unset by `read`, `mapfile`/`readarray`, `getopts`,
-  `printf -v`, `let`, `(( … ))` or `unset` is unknown instead of keeping its
-  earlier value. In a command holding a compound keyword, `!`, a wrapper,
-  `$(`, `bash -c`, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or
-  `||`, the cwd and every name are unknown from the first `|`, `|&` or
+  that does not unroll) leaves the cwd unknown after it, even when a later
+  branch `cd`s back to where the `if` began, and a `cd` inside a substitution
+  or `bash -c` does not leave it. A variable assigned in such a body, assigned
+  a captured `$( … )`, named in a `for` header's `((…))` or `$((…))`, or set
+  or unset by `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`,
+  `(( … ))` or `unset` is unknown instead of keeping its earlier value. In a
+  command holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(`
+  bash runs (inside double quotes too), a shell with an inline flag, `| {`, or
+  `}`, past redirects, before `|`, `&`, `&&` or `||` (`grep 'for x' f | head`
+  holds none), the cwd and every name are unknown from the first `|`, `|&` or
   background `&` to the end of the command, a later `cd` or assignment
   included, as pipelines and background jobs run in subshells: only a literal
   absolute path, a closing redirect and the commands of a `( … )`, `$( … )` or
@@ -209,7 +214,7 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   a leading reserved word, a function header, or `coproc` and the word after
   it) on, a command (or a `bash -c` string) books no further write or read, a
   `python3` script after it included, while everything before it books as
-  before; `echo case` is an ordinary word.
-  Nested scans and unrolled loop passes share a budget of the command's length
-  plus 65536 tokens: a substitution, subshell or `bash -c` scan past it books
-  nothing, and a loop past it does not unroll.
+  before; `echo case` is an ordinary word. Nested scans and unrolled loop
+  passes share a budget of as many tokens as the command has characters, plus
+  65536: a substitution, subshell or `bash -c` scan past it books nothing, and
+  a loop past it does not unroll.
