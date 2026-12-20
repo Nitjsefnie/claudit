@@ -8,18 +8,17 @@ pipeline stage narrows output; cat f | grep x is a slice.
 Return only paths named literally or expanded from assignments in the
 same command. Runtime paths, positional variables and globs yield
 nothing rather than a guess. Resolve paths against textual cwd changes.
-Interpreter reads belong elsewhere; interpreter writes come from
-bash_script_cwd."""
+Interpreter writes come from bash_script_cwd."""
 from __future__ import annotations
 
 import posixpath
 import re
 from collections import ChainMap
-from collections.abc import MutableMapping
+from collections.abc import Iterable, MutableMapping
 from typing import cast
 
 from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
-from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, refused, substitutions, untie, walk, wrapped_command
+from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, confirms_walk, refused, substitutions, walk, wrapped_command
 from backend.bash_lists import LIST_OPERATORS, run_list
 from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_NESTED_GROUP_DEPTH,
                                    REASSIGNING, _capture_split, _matching_paren,
@@ -28,7 +27,7 @@ from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_
                                    expression_names, reassigned_names)
 from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
 from backend.bash_operand import _looks_like_path, _operand_paths
-from backend.bash_script_cwd import ScriptCwds
+from backend.bash_script_cwd import heredoc_scripts, script_writes
 from backend.bash_effects import destination_paths, sed_parts
 from backend.bash_directories import directory_targets
 from backend.bash_write_targets import WRITE_TARGET_COMMANDS, write_targets
@@ -69,9 +68,8 @@ def _strip_env_prefix(segment: list[str], env: MutableMapping[str, str | None],
     it: the builtin's remaining words are identifier arguments bash
     rejects, never a command that runs, so `export cat f.py` refuses the
     whole segment (None) instead of reading `cat` as the command word.
-    Its option flags (`local -r`, `declare -rx`, `--`) are transparent
-   : skipped like the builtin, so a chained assignment behind
-    them still carries into the capture's inner scan.
+    Its option flags (`local -r`, `declare -rx`, `--`) are skipped too, so a
+    chained assignment behind them still carries into the capture's inner scan.
     """
     idx = 0
     builtin_lead = False
@@ -199,7 +197,7 @@ class _Scan:
     variables the command itself assigned, and the three answers."""
 
     def __init__(self, cwd: str | None, text: list[str], depth: int = 0,
-                 scripts: ScriptCwds | None = None) -> None:
+                 scripts: dict[int, str] | None = None) -> None:
         self.base = cwd
         self.text = text  # shared with nested scans
         self.depth = depth
@@ -247,20 +245,17 @@ class _Scan:
             self.segment(sub)
 
     def add(self, bucket: dict[str, None], path: str) -> None:
-        self.add_at(bucket, path, self.base)
-
-    def add_at(self, bucket: dict[str, None], path: str, base: str | None) -> None:
         expanded = _expand(path, self.env, self)
         if not expanded or expanded in _NULL_SINKS:
             return
-        resolved = _resolve(expanded, base)
+        resolved = _resolve(expanded, self.base)
         if resolved is not None:
             bucket[resolved] = None
 
     def join(self, bucket: dict[str, None], paths: dict[str, None]) -> None:
         bucket.update(paths)
 
-    def record_targets(self, targets: list[str]) -> None:
+    def record_targets(self, targets: Iterable[str]) -> None:
         for path in targets:
             self.add(self.writes, path)
 
@@ -296,8 +291,6 @@ class _Scan:
             segment = wrapped_command(self, segment)
         if not segment:
             return
-        if self.scripts is not None:
-            self.scripts.note(segment, self.base)
         name = posixpath.basename(segment[0])
         if name in REASSIGNING:
             self.env.update(dict.fromkeys(reassigned_names(name, segment[1:])))
@@ -306,6 +299,8 @@ class _Scan:
         except ValueError:
             refused(self, name, segment[1:])
             return
+        if self.scripts is not None:
+            self.record_targets(script_writes(segment, self.scripts))
         if name == "gh" and operands[:2] == ["repo", "clone"] and "--" in operands:
             operands = operands[:operands.index("--")]
         self.command_effects(name, operands, redirected, inputs)
@@ -328,7 +323,6 @@ class _Scan:
         guard as any other group.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
-            untie(self)
             return
         close = _matching_paren(raw_segment, 0)
         if close is None:
@@ -386,7 +380,6 @@ class _Scan:
         kind are not this scan's intake. A `cd` inside stays inside.
         """
         if self.depth >= MAX_NESTED_GROUP_DEPTH:
-            untie(self)
             return
         nested = self.nested()
         prefix = _command_braces(prefix)
@@ -402,8 +395,6 @@ class _Scan:
             ended, operands = operands[0] == "--", operands[1:]
         target = (_expand(operands[0], self.env, self) if operands and operands[0] != "-"
                   and (ended or not operands[0].startswith("-")) else None)
-        if self.scripts is not None:
-            self.scripts.moved = True
         self.moves += 1
         self.base = _resolve(target, self.base) if target is not None else None
 
@@ -474,21 +465,16 @@ def scan_command(command: BashCommand, cwd: str = "") -> tuple[str | None, list[
     if not command.command or len(command.command) > MAX_COMMAND_CHARS:
         return None, [], []
     state = _Scan(cwd, [command.command])
-    # Heredoc bodies are payload, not command line: a docstring that
-    # mentions INDEX.md did not read it.
+    # Heredoc bodies are payload: a docstring naming INDEX.md did not read it.
     tokens = command.tokens
     if not tokens and "{" in command.parts[1]:
         tokens = shell_tokens(command.parts[1], recover_braces=True)
     if any(command.heredoc_python_stdin) or command.dash_c_sources:
-        state.scripts = ScriptCwds(command, tokens)
+        state.scripts = heredoc_scripts(command, tokens)
     if NEEDS_WALK.search(command.parts[1]) and confirms_walk(tokens):
         state.walks_compounds, state.arithmetic = True, "$((" in command.parts[1]
         state.walk_budget[0] = len(command.parts[1]) + WALK_FLOOR
     state.run(tokens)
-    if state.scripts is not None:
-        # Each script resolves at its own cwd.
-        for path, base in state.scripts.writes(command, cwd):
-            state.add_at(state.writes, path, base)
     if not state.reads or not command.tokens:
         return None, [], list(state.writes)
     return state.kind, list(state.reads), list(state.writes)

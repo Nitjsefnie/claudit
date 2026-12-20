@@ -108,7 +108,7 @@ def test_bash_shared_scan():
     tool = result['tool_uses'][0]
     assert (tool['lines_added'], tool['lines_deleted']) == (2, 0)
     assert tool['read_targets'] == ['/work/x.txt']
-    assert tool['write_targets'] == ['/work/y.txt', '/work/x.txt']
+    assert tool['write_targets'] == ['/work/x.txt', '/work/y.txt']
     assert tool['read_kind'] == 'whole'
     assert calls == {'shell_tokens': 1, '_split_heredocs': 1, '_dash_c_sources': 1}
 
@@ -118,8 +118,8 @@ def test_analysis_does_not_leak_between_files():
     first = parse_file('shared.jsonl', blob)
     first['tool_uses'][0]['write_targets'].append('/injected')
     other = parse_file('other.jsonl', blob.replace(b'/work', b'/other'))
-    assert other['tool_uses'][0]['write_targets'] == ['/other/y.txt', '/other/x.txt']
-    assert parse_file('shared.jsonl', blob)['tool_uses'][0]['write_targets'] == ['/work/y.txt', '/work/x.txt']
+    assert other['tool_uses'][0]['write_targets'] == ['/other/x.txt', '/other/y.txt']
+    assert parse_file('shared.jsonl', blob)['tool_uses'][0]['write_targets'] == ['/work/x.txt', '/work/y.txt']
 
 
 def test_plain_shell_words_skip_quote_scanning():

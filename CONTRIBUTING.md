@@ -619,8 +619,8 @@ backend/          — FastAPI application
                     whose commands bash_reads scans
   bash_lists.py   — the cwd and names a list leaves after `&&`, `||`, `&`
                     and `|`
-  bash_script_cwd.py — the cwd each inline Python script of a Bash call
-                    ran in, so its writes resolve there
+  bash_script_cwd.py — the paths an inline Python script writes, from the
+                    command that runs it (`-c`, or a heredoc on stdin)
   bash_literals.py — bounded shell words and literal output, provenance
                     kept; no expansion or execution
   bash_loops.py   — heredoc repeat count from enclosing literal loops
