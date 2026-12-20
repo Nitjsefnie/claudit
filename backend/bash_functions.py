@@ -1,4 +1,4 @@
-"""Shell function definitions in the Bash scan: the names a command defines, and where each body ends."""
+"""Shell functions in the Bash scan: the names a command defines, and where each body ends."""
 from __future__ import annotations
 
 import re
@@ -75,7 +75,7 @@ def unopened(seg: list[ShellWord], k: int) -> bool:
 
 
 def defined_names(tokens: list[ShellWord]) -> frozenset[str]:
-    """Every name a header in the command gives a function, one in a quoted string (`bash -c '…'`) included."""
+    """Names a function header gives, in a quoted string (`bash -c '…'`) too."""
     names: set[str] = set()
     for k, word in enumerate(tokens):
         if word.quoted and ("(" in word or "function" in word):
@@ -87,7 +87,7 @@ def defined_names(tokens: list[ShellWord]) -> frozenset[str]:
 
 
 def _braced(segments: _Segments, start: int, k: int) -> int | None:
-    """The segment where the group at segment start's k closes."""
+    """Where the group at segment start's k closes."""
     depth = 0
     for end in range(start, len(segments)):
         seg = segments[end]
@@ -113,7 +113,7 @@ def _braced(segments: _Segments, start: int, k: int) -> int | None:
 
 
 def definition(segments: _Segments, ops: list[str | None], i: int, k: int) -> int | None:
-    """The segment where the body of the function headed at segment i's k ends."""
+    """Where the body of the function headed at segment i's k ends."""
     found = header(segments[i], k)
     if found is None or found[0].quoted or not found[0].literal or (
             "=" in found[0] or found[0] in _DECLARATION_BUILTINS):
