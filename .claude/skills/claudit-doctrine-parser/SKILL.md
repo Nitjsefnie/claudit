@@ -188,8 +188,8 @@ with both live and escaped or single-quoted `$` books no path that holds a
 text of another command's argument (`ssh host python3 -c …`), another
 command's stdin and a heredoc the scan cannot pair with its command book
 nothing. Read targets, read kind and write targets alike come from the
-commands inside `if`, `while`, `until` and `for` bodies and `{ … }` groups,
-behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and `timeout`, and in the
+commands inside `if`, `while`, `until`, `for` and `case` bodies and `{ … }`
+groups, behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and `timeout`, and in the
 literal string of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `ash`) run
 with `-c`, `-lc`, `-ic` or `-lic`; the commands inside each `$( … )` add their writes only,
 since the substitution captures their output (`bash_compound`); an unquoted
@@ -200,8 +200,8 @@ cd` (also `-p`, `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd as
 `cd` does; any other `pushd`, and `popd`, leave it unknown. Behind a wrapper
 each of them, `cd` included, runs in a child process and leaves the cwd as
 it was, and so does a `cd` inside a substitution or a `bash -c` string. One
-in a body that may not run (an `if` branch, a `while`/`until` body, a `for`
-body that does not unroll) leaves the cwd unknown after it, and so does
+in a body that may not run (an `if` branch, a `case` arm, a `while`/`until`
+body, a `for` body that does not unroll) leaves the cwd unknown after it, and so does
 one that leaves a condition or arm of a compound away from where the
 compound began, even when a later condition, arm or body `cd`s back there,
 and a variable assigned in such a body is unknown after it; only a literal
@@ -221,8 +221,8 @@ double quotes too), a shell with an inline flag or a `{` group is walked
 not. In a walked command a compound or group is one command of the list it
 stands in, so `x && { cd s; touch m; }; touch n` books only `s/m`. The
 lists inside it are its own: a condition, an arm, a body and each pass of
-an unrolled loop start one, and the next `then`, `do`, `elif` or `else` or
-the closer ends it. A compound's closing redirects open at its opening
+an unrolled loop start one, and the next `then`, `do`, `elif`, `else` or
+`case` pattern or the closer ends it. A compound's closing redirects open at its opening
 cwd, so `{ cd s; } > o` books `o`, and expand before its body runs, so a
 closer that expands a word leaves the names its body assigned unknown, to
 it and after it. Pipelines and background jobs run in subshells: a list
@@ -233,7 +233,7 @@ so `cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the
 command mentions `lastpipe`, a `cd` in a pipeline's last command leaves the
 cwd unknown. The walk opens a compound only from a command's leading
 reserved words. A function header (`f()`, `function f`), whose body runs
-only when called, a `{`, `for` or `select` past those words and outside a
+only when called, a `{`, `for`, `select` or `case` past those words and outside a
 `( … )` (as after `coproc`), a loop whose body is a `{ … }` in place of
 `do`, a `for ((…))` whose `do` follows without a `;` or newline, and a
 `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs to no
@@ -248,13 +248,15 @@ and names. `$VAR` expands only when the same command assigns it
 sets or unsets is unknown, and any surviving `$` means a runtime path,
 which yields nothing. An unquoted `~`-led word is HOME, unknown like
 `$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
-relative targets after it yield nothing, absolute ones still book. Writes
-after a Bash `case` word are not booked: its arms are not modelled, so
-from the first unquoted `case` in command position (after a list operator,
-`{`, `(`, a leading reserved word, a function header, or `coproc` and the
-word after it) on, the scan of a command or `bash -c` string books no
-write or read, a `python3` script after it included, and keeps what came
-before. Nested scans and unrolled loop passes share one walk budget of as
+relative targets after it yield nothing, absolute ones still book. Every
+arm of a `case` books, matched or not (`bash_cases` drops the patterns and
+marks where the arms start). An arm starts at the cwd the `case` opened at,
+except that one after `;&` or `;;&` has none once an earlier arm moved, and
+a name an earlier arm assigned is unknown in it. A pattern is words and `|`:
+at a `case` with anything else in one (an extglob group, a `$( … )`) or
+with no `esac`, the scan of a command or `bash -c` string ends before the
+outermost `case` still open, keeps what came before and books nothing
+after, a `python3` script included. Nested scans and unrolled loop passes share one walk budget of as
 many tokens as the command has characters, plus 65536
 (`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
 past it books nothing, and a loop past it does not unroll. Heredoc bodies
