@@ -12,7 +12,6 @@ _Mark = tuple[str | None, int, int]  # cwd, len(assigned), moves
 
 class ListState:
     """Marks of one and-or list: opened, first element done, current element."""
-    defined: tuple[int, int] = 0, 0  # functions known when it, and its element, opened
 
     def __init__(self, state: _Scan) -> None:
         self.state = state
