@@ -255,7 +255,7 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
 - **127** — Bash write targets. An inline Python script books its paths when
   the scan reaches the command that runs it: `python3 -c SCRIPT`, or
   `python3 -` whose last stdin redirect is a heredoc, with `-c` or `-` as the
-  first argument, also behind `sudo`,
+  first argument, redirects aside (`python3 <<EOF -`), also behind `sudo`,
   `env` and the other wrappers. The paths resolve and expand with the cwd and
   names in force at that command, so `f=a; python3 -c "open('$f','w')"; f=b`
   books `a` (it booked `b`), and in an unrolled loop every pass books its own.

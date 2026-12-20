@@ -178,7 +178,7 @@ cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and the paths an inline Python script opens for
 writing (`bash_script_cwd`). Such a script is the word after `python3 -c`,
 or the heredoc that is the last stdin redirect of `python3 -`, with `-c` or
-`-` as the first argument. Its paths resolve and expand
+`-` as the first argument, redirects aside. Its paths resolve and expand
 where the scan reaches that command, with the cwd and names in force there,
 once per pass of an unrolled loop. A fully quoted script, or a heredoc whose
 tag is quoted, keeps its `$`, so `$f` there is part of the file's name.
