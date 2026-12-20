@@ -442,7 +442,7 @@ def test_targets_with_unknown_cwd_or_home(command, cwd, expected):
     pytest.param("sudo -u r nice -n 5 timeout 9 nohup env -i -u X A=1 touch a; sudo -D /x touch b; time -o f touch c; nohup A=1 touch d", ['/w/a'], id="wrapper-options"),
     pytest.param("x=$(touch a) y=$(touch b); echo $(touch inner) > out", ['/w/a', '/w/b', '/w/inner', '/w/out'], id="substitutions"),
     pytest.param("tee $(pwd)/f; x=/a; x=$(echo b); touch $x", [], id="substitution-values-unknown"),
-    pytest.param("bash -c \"echo x > f.txt\"; D=d; bash -c 'touch $D'; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c)", ['/w/f.txt', '/w/s/a', '/w/s/c'], id="bash-c"),
+    pytest.param("bash -c \"echo x > f.txt\"; D=d; bash -c 'touch $D'; (cd s; bash -c 'touch a; cd ~ && touch b'; touch c); f=x; bash -c 'touch \"\\$f\"'; echo $(touch '$f')", ['/w/f.txt', '/w/s/a', '/w/s/c', '/w/$f'], id="bash-c"),
     pytest.param("for f in $L; do touch $f; done; for f in {a,b}; do touch $f; done; for g in a b; do touch $g; break; done; for h in a; do touch $h; done", ['/w/a'], id="unknown-loop-words"),
     pytest.param("if true; then :; cd s; else cd /w; fi; touch k; cd /w; if x; then cd s; fi; touch a; cd /w; while x; do cd s; done; touch b; cd /w; if x; then cd s; else touch d; fi; cd /w; if x; then f() { :; }; cd s; fi; touch e", [], id="uncertain-cd"),
     pytest.param("for d in a b; do cd $d; touch f; done; touch g; cd /w; for d in s do; do cd $d; done; touch h; cd /w; for d in s t; do :; 'done'; cd $d; done; touch m; cd /w; f=a; { f=b; } > $f.log; { cd s; }; touch n", ['/w/a/f', '/w/a/b/f', '/w/a/b/g', '/w/s/do/h', '/w/s/t/m', '/w/s/n'], id="certain-loop-cd"),
