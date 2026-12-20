@@ -205,7 +205,7 @@ class _Walk:
     """Frames hold each open compound's opening cwd and the list it stands in."""
 
     def __init__(self, state: _Scan, segments: list[list[ShellWord]], ops: list[str | None],
-                 frames: list[tuple[str, str | None, bool, int, bool, ListState]] | None = None) -> None:
+                 frames: list[tuple[str, str | None, bool, int, bool, ListState, int]] | None = None) -> None:
         self.state = state
         self.segments = segments
         self.ops = ops
@@ -260,15 +260,17 @@ class _Walk:
             self.lists.step(op)
 
     def open(self, word: str, certain: bool) -> None:
-        self.frames.append((word, self.state.base, certain, len(self.state.assigned), False, self.lists))
+        self.frames.append((word, self.state.base, certain, len(self.state.assigned), False, self.lists, self.defined()))
         self.lists = self.fresh()
 
     def fresh(self) -> ListState:
         lists = ListState(self.state)
         if self.state.functions is not None:
-            known = len(self.state.functions.added)
-            lists.defined = known, known
+            lists.defined = (known := self.defined()), known
         return lists
+
+    def defined(self) -> int:
+        return 0 if self.state.functions is None else len(self.state.functions.added)
 
     def define(self, i: int, k: int) -> int | None:
         """Past the definition whose header is at segment i's k; None without a header, or a body."""
@@ -292,9 +294,9 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def branch(self, word: str) -> None:
-        kind, opened, certain, start, moved, outer = self.frames[-1]
+        kind, opened, certain, start, moved, outer, defined = self.frames[-1]
         moved = moved or self.state.base != opened
-        self.frames[-1] = (kind, opened, certain, start, moved, outer)
+        self.frames[-1] = (kind, opened, certain, start, moved, outer, defined)
         if word in _AFTER:
             self.lists.forget(start)
             if word == ARM or moved:
@@ -302,14 +304,17 @@ class _Walk:
         self.lists.open()
 
     def close(self, seg: list[ShellWord]) -> None:
-        """The closer's redirects open, and expand, as the compound opened."""
-        _, opened, certain, start, moved, self.lists = self.frames.pop()
+        """The closer's redirects open, and expand, as the compound opened.
+        A later pass of a loop that defined a function may run it from an earlier command."""
+        kind, opened, certain, start, moved, self.lists, defined = self.frames.pop()
         if not certain or not all(word.literal for word in seg[1:]):
             self.lists.forget(start)
         after = self.state.base if certain or (self.state.base == opened and not moved) else None
         self.state.base = opened
         self.scan(seg)
         self.state.base = after
+        if kind in _LOOPED and not certain and self.defined() > defined:
+            _cut(self.state)
 
     def done(self, i: int) -> int | None:
         """Index of the `done` closing the loop whose header is segment i."""
