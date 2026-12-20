@@ -285,9 +285,10 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   `for x in a; do :; done; cat r.txt | head` reads `r.txt`. A `case` no longer
   ends the scan: the commands of every arm book, matched or not, and so do
   those after `esac`. An arm starts at the cwd the `case` opened at, one
-  reached through `;&` or `;;&` at an unknown one once an arm before it moved;
-  a name an arm assigned is unknown in later arms and after `esac`, and so is
-  the cwd after `esac` once an arm moved it. `case $x in (a|b) touch a;; *)
+  reached through `;&`, or anywhere after an arm that ended in `;;&`, at an
+  unknown one once an arm before it moved; a name an arm assigned is unknown
+  in later arms and after `esac`, and so is the cwd after `esac` once an arm
+  moved it. `case $x in (a|b) touch a;; *)
   touch b; esac > o; touch k` books `a`, `b`, `o` and `k`. A pattern of more
   than words and `|`, or a `case` with no `esac`, still ends the scan. An `elif`
   or `else` after a condition or body that moved starts without a cwd even when
