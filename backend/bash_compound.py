@@ -275,12 +275,12 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def branch(self, word: str) -> None:
-        kind, opened, certain, start, _, outer = self.frames[-1]
+        kind, opened, certain, start, moved, outer = self.frames[-1]
+        moved = moved or self.state.base != opened
+        self.frames[-1] = (kind, opened, certain, start, moved, outer)
         if word in ("elif", "else"):
             self.lists.forget(start)
-        if self.state.base != opened:
-            self.frames[-1] = (kind, opened, certain, start, True, outer)
-            if word in ("elif", "else"):
+            if moved:
                 self.state.base = None
         self.lists.open()
 
