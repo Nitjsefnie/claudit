@@ -183,7 +183,8 @@ come from the commands inside `if`/`while`/`until`/`for` bodies and
 `timeout`, and in the literal string of a shell (`sh`, `bash`, `zsh`,
 `dash`, `ksh`, `ash`) run with `-c`, `-lc`, `-ic` or `-lic`; the
 commands inside each `$( … )` add their writes only, since the
-substitution captures their output (`bash_compound`). Such a nested
+substitution captures their output (`bash_compound`); an unquoted
+backtick span is one runtime word and is not scanned. Such a nested
 scan's paths join the command's as that scan resolved them, so
 `touch '$f'` inside one books a file named `$f`. `builtin cd`, `command
 cd` (also `-p`, `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd as
