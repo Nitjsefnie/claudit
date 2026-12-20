@@ -188,16 +188,16 @@
     6842
   ],
   "backend/bash_loops.py": [
-    1342,
-    2762
+    1336,
+    2897
   ],
   "backend/bash_operand.py": [
     1177,
     2503
   ],
   "backend/bash_reads.py": [
-    5110,
-    14033
+    5058,
+    16223
   ],
   "backend/bash_segments.py": [
     3921,
