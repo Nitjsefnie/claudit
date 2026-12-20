@@ -617,6 +617,8 @@ backend/          — FastAPI application
                     (SV-CONTEXT-INTAKE)
   bash_compound.py — compound commands, wrappers, `$( … )` and `bash -c`
                     whose commands bash_reads scans
+  bash_lists.py   — the cwd and names a list leaves after `&&`, `||`, `&`
+                    and `|`
   bash_script_cwd.py — the cwd each inline Python script of a Bash call
                     ran in, so its writes resolve there
   bash_literals.py — bounded shell words and literal output, provenance
