@@ -42,6 +42,15 @@ def _reserved(seg: list[ShellWord], k: int) -> ShellWord:
     return seg[k] if k < len(seg) and not seg[k].quoted else _ORDINARY
 
 
+def _past_lead(seg: list[ShellWord], k: int) -> int:
+    """Past a reserved word and the options of `time`."""
+    timed = seg[k] == "time"
+    k += 1
+    while timed and seg[k:k + 1] in (["-p"], ["--"]):
+        k += 1
+    return k
+
+
 def _unopened(seg: list[ShellWord], k: int) -> bool:
     """A compound past seg's leading reserved words, outside `( … )`: no frame opens for it."""
     pair = seg[k + 1:k + 3]
@@ -172,7 +181,7 @@ def _parted(segments: list[list[ShellWord]], ops: list[str | None]) -> tuple[lis
         start = k = 0
         while k < len(seg):
             if _reserved(seg, k) in LEADS:
-                k += 1
+                k = _past_lead(seg, k)
                 continue
             end = _command_end(seg, k)
             if end is None or _reserved(seg, end + 1) not in _KEYWORDS:
@@ -241,9 +250,7 @@ class _Walk:
                 self.open(word, word == "{")
             elif word in ("then", "do", "elif", "else"):
                 self.branch(word)
-            k += 1
-            while word == "time" and seg[k:k + 1] in (["-p"], ["--"]):
-                k += 1
+            k = _past_lead(seg, k)
         if _unopened(seg, k):
             self.unopened()
         if k < len(seg):
@@ -317,8 +324,10 @@ class _Walk:
     def loop(self, i: int, k: int) -> int:
         """A literal `for` unrolls with its name bound; any other loop leaves it unknown."""
         seg = self.segments[i]
-        if any(_reserved(body, 0) == "{" for body in self.segments[i + 1:i + 2]):
-            self.unopened()  # no `done` follows
+        close = _matching_paren(cast("list[str]", seg), k + 1) if _reserved(seg, k + 1) == "(" else None
+        if (close is not None and _reserved(seg, close + 1) in ("{", "do")  # `for ((…)) {`
+                or any(_reserved(body, 0) == "{" for body in self.segments[i + 1:i + 2])):
+            self.unopened()
             return i + 1
         self.state.unbind_arithmetic(cast("list[str]", seg))
         name = str(seg[k + 1]) if k + 1 < len(seg) and seg[k + 1].isidentifier() else ""

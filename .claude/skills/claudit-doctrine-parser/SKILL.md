@@ -225,8 +225,9 @@ still book. The walk opens a compound only from a command's leading
 reserved words. A function header (`f()`, `function f`), whose body runs
 only when called, a `{`, `for` or `select` past those words and outside a
 `( … )` (as after `coproc`), a loop whose body is a `{ … }` in place of
-`do`, and a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs
-to no compound the walk opened each cut the same way and also leave every
+`do`, a `for ((…))` whose `do` follows without a `;` or newline, and a
+`then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs to no
+compound the walk opened each cut the same way and also leave every
 compound opened before them without its opening cwd: from there a closer,
 like any command, books only a literal absolute path and the commands of a
 `( … )`, `$( … )` or `bash -c`. In a command that is not walked, a list
