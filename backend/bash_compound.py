@@ -179,7 +179,7 @@ class _Walk:
     """Frames hold each open compound's opening cwd."""
 
     def __init__(self, state: _Scan, segments: list[list[ShellWord]], cuts: set[int],
-                 frames: list[tuple[str, str | None, bool, int]] | None = None) -> None:
+                 frames: list[tuple[str, str | None, bool, int, bool]] | None = None) -> None:
         self.state = state
         self.segments = segments
         self.cuts = cuts
@@ -206,7 +206,7 @@ class _Walk:
             elif word in _LOOPS:
                 return self.loop(i, k)
             elif word in _OPENERS or word == "{":
-                self.frames.append((word, self.state.base, word == "{", len(self.state.assigned)))
+                self.frames.append((word, self.state.base, word == "{", len(self.state.assigned), False))
             elif word in ("elif", "else"):
                 self.branch()
             k += 1
@@ -232,9 +232,11 @@ class _Walk:
         self.state.segment(cast("list[str]", seg))
 
     def branch(self) -> None:
-        self.forget(self.frames[-1][3])
-        if self.state.base != self.frames[-1][1]:
+        kind, opened, certain, start, _ = self.frames[-1]
+        self.forget(start)
+        if self.state.base != opened:
             self.state.base = None
+            self.frames[-1] = (kind, opened, certain, start, True)
 
     def forget(self, start: int) -> None:
         self.state.env.update(dict.fromkeys(self.state.assigned[start:]))
@@ -242,10 +244,10 @@ class _Walk:
 
     def close(self, seg: list[ShellWord]) -> None:
         """The closer's redirects open, and expand, as the compound opened."""
-        _, opened, certain, start = self.frames.pop()
+        _, opened, certain, start, moved = self.frames.pop()
         if not certain or not all(word.literal for word in seg[1:]):
             self.forget(start)
-        after = self.state.base if certain or self.state.base == opened else None
+        after = self.state.base if certain or (self.state.base == opened and not moved) else None
         self.state.base = opened
         self.scan(seg)
         self.state.base = after
@@ -288,11 +290,11 @@ class _Walk:
                 _EXITS.isdisjoint(s) for s in body) or cost > self.state.walk_budget[0]:
             # `for ((…))` assigns the names its header mentions.
             self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
-            self.frames.append((seg[k], opened, False, start))
+            self.frames.append((seg[k], opened, False, start, False))
             return i + 1
         self.state.repeats = outer * max(len(words or ()), 2)
         self.state.walk_budget[0] -= cost
-        self.frames.append((seg[k], opened, True, start))
+        self.frames.append((seg[k], opened, True, start, False))
         for n, word in enumerate(words or ()):
             if n and id(self.segments[end][0]) in self.cuts:  # a pass after `… & done`
                 self.cut()
