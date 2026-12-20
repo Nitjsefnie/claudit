@@ -189,47 +189,49 @@ scan's paths join the command's as that scan resolved them, so
 runs in a child process and leaves the cwd as it was, and so does one
 inside a substitution or a `bash -c` string. One in a body that may not
 run (an `if` branch, a `while`/`until` body, a `for` body that does not
-unroll) leaves the cwd unknown after it, even when a later branch `cd`s
-back to where the `if` began, and a variable assigned in such a body is
-unknown after it; only a literal `for` loop that unrolls (see
-SV-BASH-CHURN) moves the cwd and keeps its names as bash does. A command
-holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(` bash
-runs (inside double quotes too), a shell with an inline flag, `| {`, or
-`}`, past redirects, before `|`, `&`, `&&` or `||` is walked;
-`grep 'for x' f | head` is scanned in order. From its first `|`, `|&` or
-background `&` to its end, the cwd and every name are unknown, a later
-`cd` or assignment included, as pipelines and background jobs run in
-subshells: only a literal absolute path, a closing redirect and the
-commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
-and names, still book. A compound's closing redirects open at its
-opening cwd and expand before its body runs, so a closer that expands a
-word leaves the names its body assigned unknown, to it and after it. The
-walk opens a compound only from a command's leading reserved words. A
-function header (`f()`, `function f`), whose body runs only when called,
-a `{`, `for` or `select` past those words and outside a `( … )` (as
-after `coproc`), and a `then`, `do`, `elif`, `else`, `fi`, `done` or `}`
-that belongs to no compound the walk opened each cut the same way and
-also leave every compound opened before them without its opening cwd:
-from there a closer, like any command, books only a literal absolute
-path and the commands of a `( … )`, `$( … )` or `bash -c`. Any other
-command is scanned in order, so `cd s & touch m` books `s/m` and
-`{ cd s; } > o` books `s/o`. `$VAR` expands only when the same command
-assigns it (`S=/tmp/s && cat > $S/f`); a name a `for` header's `((…))`
-or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))`
-or `unset` sets or unsets is unknown, and any surviving `$` means a
-runtime path, which yields nothing. An unquoted `~`-led word is HOME,
-unknown like `$HOME`, and so is the directory after a bare `cd`, `cd ~`
-or `cd -`: relative targets after it yield nothing, absolute ones still
-book. Writes after a Bash `case` word are not booked: its arms are not
-modelled, so from the first unquoted `case` in command position (after a
-list operator, `{`, `(`, a leading reserved word, a function header, or
-`coproc` and the word after it) on, the scan of a command or `bash -c`
-string books no write or read, a `python3` script after it included, and
-keeps what came before. Nested scans and unrolled loop passes share one
-walk budget of as many tokens as the command has characters, plus 65536
-(`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
-past it books nothing, and a loop past it does not unroll. Heredoc
-bodies are stripped before the scan.
+unroll) leaves the cwd unknown after it, and so does one that leaves a
+condition or arm of a compound away from where the compound began, even
+when a later condition, arm or body `cd`s back there, and a variable
+assigned in such a body is unknown after it; only a literal `for` loop
+that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as
+bash does. A command holding, outside quotes, a compound keyword, `!`, a
+wrapper, a `$(` bash runs (inside double quotes too), a shell with an
+inline flag, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or
+`||` is walked; `grep 'for x' f | head` is scanned in order. From its
+first `|`, `|&` or background `&` to its end, the cwd and every name are
+unknown, a later `cd` or assignment included, as pipelines and
+background jobs run in subshells: only a literal absolute path, a
+closing redirect and the commands of a `( … )`, `$( … )` or `bash -c`,
+which track their own `cd` and names, still book. A compound's closing
+redirects open at its opening cwd and expand before its body runs, so a
+closer that expands a word leaves the names its body assigned unknown,
+to it and after it. The walk opens a compound only from a command's
+leading reserved words. A function header (`f()`, `function f`), whose
+body runs only when called, a `{`, `for` or `select` past those words
+and outside a `( … )` (as after `coproc`), and a `then`, `do`, `elif`,
+`else`, `fi`, `done` or `}` that belongs to no compound the walk opened
+each cut the same way and also leave every compound opened before them
+without its opening cwd: from there a closer, like any command, books
+only a literal absolute path and the commands of a `( … )`, `$( … )` or
+`bash -c`. Any other command is scanned in order, so `cd s & touch m`
+books `s/m` and `{ cd s; } > o` books `s/o`. `$VAR` expands only when
+the same command assigns it (`S=/tmp/s && cat > $S/f`); a name a `for`
+header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`,
+`let`, `(( … ))` or `unset` sets or unsets is unknown, and any surviving
+`$` means a runtime path, which yields nothing. An unquoted `~`-led word
+is HOME, unknown like `$HOME`, and so is the directory after a bare
+`cd`, `cd ~` or `cd -`: relative targets after it yield nothing,
+absolute ones still book. Writes after a Bash `case` word are not
+booked: its arms are not modelled, so from the first unquoted `case` in
+command position (after a list operator, `{`, `(`, a leading reserved
+word, a function header, or `coproc` and the word after it) on, the scan
+of a command or `bash -c` string books no write or read, a `python3`
+script after it included, and keeps what came before. Nested scans and
+unrolled loop passes share one walk budget of as many tokens as the
+command has characters, plus 65536 (`bash_compound.WALK_FLOOR`): a
+substitution, subshell or `bash -c` scan past it books nothing, and a
+loop past it does not unroll. Heredoc bodies are stripped before the
+scan.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`

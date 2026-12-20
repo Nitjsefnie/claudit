@@ -185,36 +185,38 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   bash does; any other loop leaves the variable unknown. A `do` among the
   words of a `for` list is one of them, for the heredoc count too. A `cd` in a
   body that may not run (an `if` branch, a `while`/`until` body, a `for` body
-  that does not unroll) leaves the cwd unknown after it, even when a later
-  branch `cd`s back to where the `if` began, and a `cd` inside a substitution
-  or `bash -c` does not leave it. A variable assigned in such a body, assigned
-  a captured `$( … )`, named in a `for` header's `((…))` or `$((…))`, or set
-  or unset by `read`, `mapfile`/`readarray`, `getopts`, `printf -v`, `let`,
-  `(( … ))` or `unset` is unknown instead of keeping its earlier value. In a
-  command holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(`
-  bash runs (inside double quotes too), a shell with an inline flag, `| {`, or
-  `}`, past redirects, before `|`, `&`, `&&` or `||` (`grep 'for x' f | head`
-  holds none), the cwd and every name are unknown from the first `|`, `|&` or
-  background `&` to the end of the command, a later `cd` or assignment
-  included, as pipelines and background jobs run in subshells: only a literal
-  absolute path, a closing redirect and the commands of a `( … )`, `$( … )` or
-  `bash -c`, which track their own `cd` and names, still book; a compound's
-  closing redirects open at its opening cwd and expand before its body runs,
-  so a closer that expands a word leaves the names its body assigned unknown,
-  to it and after it. The walk opens a compound only from a command's leading
-  reserved words. A function header (`f()`, `function f`), whose body runs
-  only when called, a `{`, `for` or `select` past those words and outside a
-  `( … )` (as after `coproc`), and a `then`, `do`, `elif`, `else`, `fi`,
-  `done` or `}` that belongs to no compound the walk opened each cut the same
-  way and also leave every compound opened before them without its opening
-  cwd: from there a closer, like any command, books only a literal absolute
-  path and the commands of a `( … )`, `$( … )` or `bash -c`. Writes after a
-  Bash `case` word are not booked: `case` arms are not modelled, so from the
-  first unquoted `case` in command position (after a list operator, `{`, `(`,
-  a leading reserved word, a function header, or `coproc` and the word after
-  it) on, a command (or a `bash -c` string) books no further write or read, a
-  `python3` script after it included, while everything before it books as
-  before; `echo case` is an ordinary word. Nested scans and unrolled loop
-  passes share a budget of as many tokens as the command has characters, plus
-  65536: a substitution, subshell or `bash -c` scan past it books nothing, and
-  a loop past it does not unroll.
+  that does not unroll) leaves the cwd unknown after it, and so does one that
+  leaves a condition or arm of a compound away from where the compound began,
+  even when a later condition, arm or body `cd`s back there, and a `cd` inside
+  a substitution or `bash -c` does not leave it. A variable assigned in such a
+  body, assigned a captured `$( … )`, named in a `for` header's `((…))` or
+  `$((…))`, or set or unset by `read`, `mapfile`/`readarray`, `getopts`,
+  `printf -v`, `let`, `(( … ))` or `unset` is unknown instead of keeping its
+  earlier value. In a command holding, outside quotes, a compound keyword,
+  `!`, a wrapper, a `$(` bash runs (inside double quotes too), a shell with an
+  inline flag, `| {`, or `}`, past redirects, before `|`, `&`, `&&` or `||`
+  (`grep 'for x' f | head` holds none), the cwd and every name are unknown
+  from the first `|`, `|&` or background `&` to the end of the command, a
+  later `cd` or assignment included, as pipelines and background jobs run in
+  subshells: only a literal absolute path, a closing redirect and the commands
+  of a `( … )`, `$( … )` or `bash -c`, which track their own `cd` and names,
+  still book; a compound's closing redirects open at its opening cwd and
+  expand before its body runs, so a closer that expands a word leaves the
+  names its body assigned unknown, to it and after it. The walk opens a
+  compound only from a command's leading reserved words. A function header
+  (`f()`, `function f`), whose body runs only when called, a `{`, `for` or
+  `select` past those words and outside a `( … )` (as after `coproc`), and a
+  `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs to no
+  compound the walk opened each cut the same way and also leave every compound
+  opened before them without its opening cwd: from there a closer, like any
+  command, books only a literal absolute path and the commands of a `( … )`,
+  `$( … )` or `bash -c`. Writes after a Bash `case` word are not booked:
+  `case` arms are not modelled, so from the first unquoted `case` in command
+  position (after a list operator, `{`, `(`, a leading reserved word, a
+  function header, or `coproc` and the word after it) on, a command (or a
+  `bash -c` string) books no further write or read, a `python3` script after
+  it included, while everything before it books as before; `echo case` is an
+  ordinary word. Nested scans and unrolled loop passes share a budget of as
+  many tokens as the command has characters, plus 65536: a substitution,
+  subshell or `bash -c` scan past it books nothing, and a loop past it does
+  not unroll.
