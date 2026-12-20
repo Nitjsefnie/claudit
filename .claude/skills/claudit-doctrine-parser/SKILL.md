@@ -180,17 +180,18 @@ writing (`bash_script_cwd`). Such a script is the word after `python3 -c`,
 or the heredoc that is the last stdin redirect of `python3 -`, with `-c` or
 `-` as the first argument, redirects aside. Its paths resolve and expand
 where the scan reaches that command, with the cwd and names in force there,
-once per pass of an unrolled loop. A fully quoted script, or a heredoc whose
-tag is quoted, keeps its `$`, so `$f` there is part of the file's name.
-Elsewhere a path with an escaped `\$` books nothing, nor does any path with a
-`$` in a `-c` word of which Bash expands only some. The text of another
-command's argument (`ssh host python3 -c …`), another command's stdin and a
-heredoc the scan cannot pair with its command book nothing. Read targets,
-read kind and write targets alike come from the commands inside `if`,
-`while`, `until` and `for` bodies and `{ … }` groups, behind `!`, `time`,
-`sudo`, `env`, `nohup`, `nice` and `timeout`, and in the literal string of a
-shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `ash`) run with `-c`, `-lc`,
-`-ic` or `-lic`; the commands inside each `$( … )` add their writes only,
+once per pass of an unrolled loop. A script in which Bash expands nothing (a
+`-c` word in single quotes or with every `$` escaped, a heredoc whose tag is
+quoted) keeps its `$`, so `$f` there is part of the file's name. A `-c` word
+with both live and escaped or single-quoted `$` books no path that holds a
+`$`, and a heredoc with an unquoted tag books no path that holds `\$`. The
+text of another command's argument (`ssh host python3 -c …`), another
+command's stdin and a heredoc the scan cannot pair with its command book
+nothing. Read targets, read kind and write targets alike come from the
+commands inside `if`, `while`, `until` and `for` bodies and `{ … }` groups,
+behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and `timeout`, and in the
+literal string of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `ash`) run
+with `-c`, `-lc`, `-ic` or `-lic`; the commands inside each `$( … )` add their writes only,
 since the substitution captures their output (`bash_compound`); an unquoted
 backtick span is one runtime word and is not scanned. Such a nested
 scan's paths join the command's as that scan resolved them, so
