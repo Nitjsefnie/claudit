@@ -190,4 +190,4 @@ def definition(segments: _Segments, ops: list[str | None], i: int, k: int) -> tu
         return None
     end, inner = closed
     group = [body, *segments[start + 1:end + 1]]
-    return Function(name, group, [None, *ops[start + 1:end + 1]], inner, sum(map(len, group))), end
+    return Function(name, group, [None, *ops[start + 1:end + 1]], inner, sum(map(len, group)) + len(group)), end
