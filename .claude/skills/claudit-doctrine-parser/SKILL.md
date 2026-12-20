@@ -285,8 +285,9 @@ which yields nothing. An unquoted `~`-led word is HOME, unknown like
 relative targets after it yield nothing, absolute ones still book. Every
 arm of a `case` books, matched or not (`bash_cases` drops the patterns and
 marks where the arms start). An arm starts at the cwd the `case` opened at,
-except that one after `;&` or `;;&` has none once an earlier arm moved, and
-a name an earlier arm assigned is unknown in it. A pattern is words and `|`:
+except that one after `;&`, or anywhere after an arm that ended in `;;&`,
+has none once an earlier arm moved, and a name an earlier arm assigned is
+unknown in it. A pattern is words and `|`:
 at a `case` with anything else in one (an extglob group, a `$( … )`) or
 with no `esac`, the scan of a command or `bash -c` string ends before the
 outermost `case` still open, keeps what came before and books nothing
