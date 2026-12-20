@@ -4,20 +4,19 @@ from __future__ import annotations
 
 import posixpath
 import re
-from collections import ChainMap
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from backend.bash_argv import _INLINE_FLAGS, _SHELL_PROGS
 from backend.bash_cases import mark_cases
-from backend.bash_functions import Functions, command_first, defines, definition, header, subshell_body, unopened
+from backend.bash_functions import command_first, definition, header, subshell_body, unopened
 from backend.bash_lists import ListState
 from backend.bash_literals import ShellWord, shell_tokens
 from backend.bash_loops import for_words
 from backend.bash_segments import (_ASSIGN, _CLOSERS, _KEYWORDS, _LOOPS, _ORDINARY, _SIGNS, ARM, CASE,
-                                   CD_LIKE, ESAC, FALL, LEADS, MAX_NESTED_GROUP_DEPTH, _behind_builtin,
+                                   ESAC, FALL, LEADS, MAX_NESTED_GROUP_DEPTH, _behind_builtin,
                                    _matching_paren, _past_lead, _reserved, _segments, _split_redirects,
-                                   cd_operands, reassigned_names)
+                                   cd_operands)
 
 if TYPE_CHECKING:
     from backend.bash_reads import _Scan
@@ -32,7 +31,7 @@ _LOOPED = frozenset({"while", "until"}) | _LOOPS
 _OWNERS = dict.fromkeys(("then", "elif", "else", "fi"), frozenset({"if"})) | dict.fromkeys(("do", "done"), _LOOPED) | {"}": frozenset("{")} | dict.fromkeys((ARM, FALL, ESAC), frozenset({CASE}))
 _AFTER = frozenset({"elif", "else", ARM, FALL})  # the part before may not have run
 _SWITCHES = _AFTER | {"then", "do"}
-_EXITS = frozenset({"break", "continue", "exit", "return", "function"})
+_EXITS = frozenset({"break", "continue", "exit", "return"})
 MAX_LOOP_ITERATIONS = 16  # product over enclosing loops
 WALK_FLOOR = 65_536  # tokens nested walks may add to the text's length
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -97,8 +96,6 @@ def wrapped_command(state: _Scan, segment: list[str]) -> list[str]:
             return segment
         nested = state.nested()
         nested.env = {}  # the child sees only exported names, which are not tracked
-        if state.functions is not None:
-            nested.functions = Functions({}, _Unknown(state.functions))
         nested.run(shell_tokens(segment[2], recover_braces=True))
         state.absorb(nested)
     return segment
@@ -167,10 +164,10 @@ def _parted(segments: list[list[ShellWord]], ops: list[str | None]) -> tuple[lis
     return parted, before
 
 
-class _Unknown(dict[str, Any]):
+class _Unknown(dict[str, str | None]):
     """A cut scan's names: each one set holds an unknown value."""
 
-    def __init__(self, before: Mapping[str, object]) -> None:
+    def __init__(self, before: Mapping[str, str | None]) -> None:
         super().__init__()
         self.before = before
 
@@ -195,23 +192,17 @@ def _cut(state: _Scan) -> None:
         state.env = _Unknown(state.env)
 
 
-def _completes(state: _Scan, body: list[list[ShellWord]]) -> bool:
-    """Every pass of a loop runs the body whole, and the body defines no function."""
-    return all(_EXITS.isdisjoint(seg) and not (")" in seg and defines(seg)) for seg in body) and not (
-        state.functions is not None and state.functions.exits(body, state.walk_budget))
-
-
 class _Walk:
     """Frames hold each open compound's opening cwd and the list it stands in."""
 
     def __init__(self, state: _Scan, segments: list[list[ShellWord]], ops: list[str | None],
-                 frames: list[tuple[str, str | None, bool, int, bool, ListState, int]] | None = None) -> None:
+                 frames: list[tuple[str, str | None, bool, int, bool, ListState]] | None = None) -> None:
         self.state = state
         self.segments = segments
         self.ops = ops
         self.frames = [] if frames is None else frames
         self.unmatched = False  # a header had no body here: no later one is looked for
-        self.lists = self.fresh()
+        self.lists = ListState(state)
 
     def run(self) -> None:
         i = 0
@@ -251,8 +242,6 @@ class _Walk:
 
     def step(self, op: str | None) -> None:
         """After a cut no list restores anything."""
-        if self.state.functions is not None:
-            self.state.functions.settle(self.lists, op)
         if isinstance(self.state.env, _Unknown):
             self.state.base = None
             self.lists.piped = op in ("|", "|&")
@@ -260,30 +249,16 @@ class _Walk:
             self.lists.step(op)
 
     def open(self, word: str, certain: bool) -> None:
-        self.frames.append((word, self.state.base, certain, len(self.state.assigned), False, self.lists, self.defined()))
-        self.lists = self.fresh()
-
-    def fresh(self) -> ListState:
-        lists = ListState(self.state)
-        if self.state.functions is not None:
-            lists.defined = (known := self.defined()), known
-        return lists
-
-    def defined(self) -> int:
-        return 0 if self.state.functions is None else len(self.state.functions.added)
+        self.frames.append((word, self.state.base, certain, len(self.state.assigned), False, self.lists))
+        self.lists = ListState(self.state)
 
     def define(self, i: int, k: int) -> int | None:
         """Past the definition whose header is at segment i's k; None without a header, or a body."""
-        if (named := header(self.segments[i], k)) is None:
+        if header(self.segments[i], k) is None:
             return None
-        functions = self.state.functions = Functions() if self.state.functions is None else self.state.functions
-        found = None if self.unmatched else definition(self.segments, self.ops, i, k)
-        if found is None:
-            self.unmatched = True
-            functions[str(named[0])] = None
-            return None
-        functions.define(found[0])
-        return found[1] + 1
+        end = None if self.unmatched else definition(self.segments, self.ops, i, k)
+        self.unmatched = end is None
+        return None if end is None else end + 1
 
     def unopened(self) -> None:
         """Structure this walk did not open: no earlier frame places a closer."""
@@ -292,11 +267,13 @@ class _Walk:
 
     def scan(self, seg: list[ShellWord]) -> None:
         self.state.segment(cast("list[str]", seg))
+        if isinstance(self.state.env, _Unknown):  # a call cut
+            self.frames.clear()
 
     def branch(self, word: str) -> None:
-        kind, opened, certain, start, moved, outer, defined = self.frames[-1]
+        kind, opened, certain, start, moved, outer = self.frames[-1]
         moved = moved or self.state.base != opened
-        self.frames[-1] = (kind, opened, certain, start, moved, outer, defined)
+        self.frames[-1] = (kind, opened, certain, start, moved, outer)
         if word in _AFTER:
             self.lists.forget(start)
             if word == ARM or moved:
@@ -304,17 +281,14 @@ class _Walk:
         self.lists.open()
 
     def close(self, seg: list[ShellWord]) -> None:
-        """The closer's redirects open, and expand, as the compound opened.
-        A later pass of a loop that defined a function may run it from an earlier command."""
-        kind, opened, certain, start, moved, self.lists, defined = self.frames.pop()
+        """The closer's redirects open, and expand, as the compound opened."""
+        _, opened, certain, start, moved, self.lists = self.frames.pop()
         if not certain or not all(word.literal for word in seg[1:]):
             self.lists.forget(start)
         after = self.state.base if certain or (self.state.base == opened and not moved) else None
         self.state.base = opened
         self.scan(seg)
         self.state.base = after
-        if kind in _LOOPED and not certain and self.defined() > defined:
-            _cut(self.state)
 
     def done(self, i: int) -> int | None:
         """Index of the `done` closing the loop whose header is segment i."""
@@ -354,7 +328,7 @@ class _Walk:
         body = self.segments[i + 1:end] if end is not None else []
         cost = len(words or ()) * sum(map(len, body))
         if end is None or outer * max(len(words or ()), 2) > MAX_LOOP_ITERATIONS or (
-                cost > self.state.walk_budget[0] or not _completes(self.state, body)):
+                cost > self.state.walk_budget[0] or not all(_EXITS.isdisjoint(seg) for seg in body)):
             # `for ((…))` assigns names in its header.
             self.state.env.update(dict.fromkeys([name] if name else _NAME.findall(" ".join(seg[k + 1:]))))
             self.open(seg[k], False)
@@ -375,66 +349,33 @@ class _Walk:
 
 def called(state: _Scan, segment: list[ShellWord], assigned: list[str],
            expand: Callable[[str], str | None]) -> list[ShellWord]:
-    """[] after the function the segment calls, or may call; else the segment, its command word first and expanded.
-
-    Words expand before the assignments ahead of the command, whose values only a body sees."""
-    functions = cast(Functions, state.functions)
+    """[] after a call of a function the command defines, or a command that may call one; else the segment,
+    its command word first and expanded. Words expand before the assignments ahead of the command."""
     if segment[0].operator and segment[0] in _CLOSERS:
         return segment
-    passed = {name: state.env.get(name) for name in assigned}
     state.env.update(dict.fromkeys(assigned))
     if (ordered := command_first(segment)) is None:
-        _call(state, "", segment, passed)
-        return []
+        return _call(state, segment)
     word, *args = segment = ordered
     text = expand(word) if word not in ("[", "[[") else str(word)  # no glob
-    if text is not None and text in functions:
-        _call(state, text, args, passed)
-        return []
+    if text in state.functions:
+        return _call(state, args)
     lead, at = _behind_builtin(text or "", cast("list[str]", args))
     if at and lead:
         text = expand(word := segment[at])
-        if "builtin" not in segment[:at]:
-            segment, at = segment[at:], 0  # `command cp` runs the command the function hides
-    if text == "unset":
-        for name in map(expand, segment[at + 1:]):
-            if name is None:
-                functions.forget()
-            elif name in functions:
-                functions[name] = None
     if text is None and not word.tilde or text == "eval":
-        _call(state, "", segment[1:], passed)
-        return []
+        return _call(state, segment[1:])
     return segment if text in (None, word) else [*segment[:at], ShellWord(text), *segment[at + 1:]]
 
 
-def _call(state: _Scan, name: str, args: list[ShellWord], passed: dict[str, str | None]) -> None:
-    """Walk the body at the caller's cwd and names, and the passed ones; one it moves or sets is unknown after it."""
-    known = cast(Functions, state.functions).get(name)
-    words = cast("list[str]", args)
+def _call(state: _Scan, words: list[ShellWord]) -> list[ShellWord]:
+    """The call's own redirects open; from there the cwd and every name are unknown."""
     try:
-        state.command_effects("", [], _split_redirects(words)[1], [])
+        state.command_effects("", [], _split_redirects(cast("list[str]", words))[1], [])
     except ValueError:
-        known = None
-    if not known or not known.segments or name in state.calling or (
-            state.depth >= MAX_NESTED_GROUP_DEPTH or known.cost > state.walk_budget[0]):
-        _cut(state)
-        return
-    state.walk_budget[0] -= known.cost
-    outer, before, calling, moves = state.env, state.assigned, state.calling, state.moves
-    state.env, state.assigned, state.calling = names, _, _ = ChainMap(passed, outer), [], (*calling, name)
-    state.depth += 1
-    _Walk(state, known.segments, known.ops).run()
-    state.depth -= 1
-    ended = state.env
-    state.env, state.assigned, state.calling = outer, before, calling
-    if name in CD_LIKE:  # the definition may not have run, and the builtin would
-        state.moves += 1
-    if state.moves != moves:
-        state.base = None
-    state.env.update(dict.fromkeys([*names.maps[0], *reassigned_names(name, words)]))
-    if isinstance(ended, _Unknown):
-        _cut(state)
+        pass
+    _cut(state)
+    return []
 
 
 def refused(state: _Scan, name: str, words: list[str]) -> None:
