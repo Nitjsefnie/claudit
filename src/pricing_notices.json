@@ -334,7 +334,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -714,6 +715,9 @@
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
     },
+    "qwen3-6-35b-a3b": {
+      "PrimeIntellect": "listing lags log"
+    },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
     },
@@ -780,6 +784,7 @@
       "Inworld",
       "Ionstream",
       "Krea",
+      "Makora",
       "Mancer 2",
       "ModelRun",
       "Morph",
@@ -807,6 +812,7 @@
       "GMICloud",
       "Ionstream",
       "Krea",
+      "Makora",
       "Morph",
       "Novita",
       "OpenInference",
@@ -815,9 +821,7 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
-      "Krea",
       "Ornn",
-      "PrimaLabs",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -1083,7 +1087,6 @@
       "Inworld",
       "Ornn",
       "Pareto Inference",
-      "Particle AI",
       "Phala"
     ],
     "mimo-v2-6-flash": [
