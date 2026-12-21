@@ -28,6 +28,6 @@ httpx2==2.18.1
 # starlette wants anyio (<5,>=4.0.0).
 urllib3==2.8.1
 anyio==4.16.0
-# Transitive, under fastapi: 1.46.0 makes every request raise a TypeError
-# with fastapi up to 0.165.1 (issue #1488); 1.46.1 is the first that works.
+# Transitive, under fastapi: 1.46.0 alone makes every request raise a
+# TypeError with fastapi up to 0.165.1 (issue #1488); 1.46.1 works again.
 opentelemetry-api==1.46.2
