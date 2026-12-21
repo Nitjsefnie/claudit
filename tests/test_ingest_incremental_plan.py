@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timezone
 from typing import Any
 
 import pytest
@@ -17,20 +18,20 @@ _SESSIONS = 300  # five files each: lead, teammate, two identity shapes and a fo
 _FILE_ROWS = 20
 
 # Each phase and the source rows one of its statements may read per dirty session
-# of 100 rows. The hours of a session hold as many rows of the one it is paired with.
+# of 100 rows. The last hour of an even session holds the first rows of its pair.
 _SCOPED_PHASES = (
     ("recompute_canonical", 200),
     ("resolve_teammate_agent_types", 120),
-    *((f"rebuild_{name}rollup", 300) for name in ("", "ctx_cost_", "agent_")),  # and its prices
-    *((f"rebuild_{name}_rollup", 200) for name in (
-        "tool", "tool_error", "dispatch", "dispatch_brief", "api_error", "response_size")),
+    *((f"rebuild_{name}rollup", 220) for name in ("", "ctx_cost_", "agent_")),  # and its prices
+    *((f"rebuild_{name}_rollup", 120) for name in ("tool", "tool_error", "dispatch", "dispatch_brief", "api_error")),
+    ("rebuild_response_size_rollup", 200),  # whole buckets
     ("rebuild_latency_rollup", 40),
     ("rebuild_context_impact_rollup", 500),  # both tables, over days
 )
 
 
 def _seed_corpus() -> None:
-    """Eight months of sessions in pairs that share their hours, one of each in one big project."""
+    """Eight months of sessions in pairs that share an hour, one of each in one big project."""
     with db.viz_conn() as conn:
         dims = {
             "model": dims_seed.dim_id(conn, "dim_model", "model"),
@@ -60,7 +61,8 @@ def _seed_corpus() -> None:
                       CASE k WHEN 3 THEN NULL WHEN 2 THEN md5(s::text)::uuid
                              ELSE md5(s || '/' || k %% 4 || '/' || n)::uuid END,
                       CASE WHEN k = 2 THEN n END, CASE WHEN k = 3 THEN file_key || ':' || n END,
-                      '2026-01-01T00:00Z'::timestamptz + s / 2 * %(step)s::interval + n * interval '3 minutes',
+                      '2026-01-01T00:00Z'::timestamptz + s / 2 * %(step)s::interval
+                        + (s %% 2 * 110 + n * 3) * interval '1 minute',
                       CASE WHEN k = 4 THEN %(forked)s ELSE %(model)s END,
                       CASE WHEN k = 4 THEN TRUE END, 40, CASE WHEN n %% 5 = 0 THEN n END
                  FROM files, generate_series(1, %(rows)s) n,
@@ -137,3 +139,20 @@ def test_scoped_phases_read_only_what_the_run_can_have_changed(
             assert getattr(ingest, phase)(scope), f"{phase} wrote nothing"
             failures += _phase_failures(plans, phase, per_session, len(sessions))
     assert not failures, "\n".join(failures)
+
+
+def test_only_a_scoped_rollup_turns_jit_off(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[str] = []
+
+    def capture(conn: Any, statement: str, _params: Any) -> None:
+        if re.search(r"INTO \w+_rollup", statement):
+            seen.append(conn.execute("SHOW jit").fetchone()[0])
+
+    plan_capture.watch_statements(monkeypatch, capture)
+    for full, jit in ((False, "off"), (True, "on")):
+        scope = ingest_scope.Scope(full, "jit-test", 2000)
+        scope.add_hour("p", datetime(2026, 1, 1, tzinfo=timezone.utc))
+        for phase, _ in _SCOPED_PHASES[2:-1]:
+            seen.clear()
+            getattr(ingest, phase)(scope)
+            assert set(seen) == {jit}, (phase, full)

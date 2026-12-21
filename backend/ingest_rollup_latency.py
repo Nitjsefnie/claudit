@@ -105,6 +105,9 @@ def _rebuild_bucket_rollup(table: str,
     written = 0
     with db.viz_conn() as conn:
         conn.execute("SET LOCAL work_mem = '128MB'")
+        if incremental:
+            # A range's estimated cost alone passes the JIT threshold.
+            conn.execute("SET LOCAL jit = off")
         # The reserved all-projects row (project_id '') is
         # schema state, but a wholesale DELETE FROM projects takes it —
         # re-seed before any proj_id = 0 insert can violate the FK.

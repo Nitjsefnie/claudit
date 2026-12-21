@@ -35,7 +35,7 @@ def _rebuild_derived(scope: ingest_scope.Scope | None = None) -> dict[str, list[
 
 def _seed_rollups() -> None:
     """Seed files whose canonical winner and tool use span projects: `b` shares
-    `a`'s hour, `c` starts where the range read for that hour ends."""
+    `a`'s hour, `c` starts where the hourly buckets replaced for it end."""
     with db.viz_conn() as conn:
         for file_key, project_id in (("a", "p"), ("b", "q"), ("c", "p"), ("z", "q")):
             dims_seed.seed_file(conn, file_key, project_id, file_key)
@@ -87,6 +87,7 @@ def _apply_shape(scope: ingest_scope.Scope, shape: str) -> set[str]:
     dirty = {"0"} if shape == "new_winner" else {"a"}
     with db.viz_conn() as conn:
         ingest_scope.capture_and_add(scope, conn, dirty)
+        a_fid = dims_seed.file_id(conn, "a")
         if shape == "delete_winner":
             conn.execute("DELETE FROM files WHERE file_key = 'a'")
         elif shape == "new_winner":
@@ -109,37 +110,17 @@ def _apply_shape(scope: ingest_scope.Scope, shape: str) -> set[str]:
                 (zero_fid, read_tool, model_id),
             )
         elif shape == "move_remove":
-            conn.execute(
-                "UPDATE files SET project_id = 'q', is_main = FALSE, "
-                "agent_type = 'worker' WHERE file_key = 'a'"
-            )
-            conn.execute(
-                "UPDATE records r SET ts = '2026-01-04T16:00Z' "
-                "FROM files f WHERE r.file_id = f.file_id "
-                "AND f.file_key = 'a'"
-            )
-            conn.execute(
-                "DELETE FROM tool_uses t USING files f "
-                "WHERE t.file_id = f.file_id AND f.file_key = 'a'")
+            conn.execute("UPDATE files SET project_id = 'q', is_main = FALSE, "
+                         "agent_type = 'worker' WHERE file_id = %s", (a_fid,))
+            conn.execute("UPDATE records SET ts = '2026-01-04T16:00Z' WHERE file_id = %s", (a_fid,))
+            conn.execute("DELETE FROM tool_uses WHERE file_id = %s", (a_fid,))
         elif shape == "null_ts":
-            conn.execute(
-                "UPDATE records r SET ts = NULL, reply_latency_s = NULL "
-                "FROM files f WHERE r.file_id = f.file_id "
-                "AND f.file_key = 'a'"
-            )
+            conn.execute("UPDATE records SET ts = NULL, reply_latency_s = NULL WHERE file_id = %s", (a_fid,))
         else:
             conn.execute("INSERT INTO suppressed_models VALUES ('suppressed')")
             suppressed_id = dims_seed.dim_id(conn, "dim_model", "suppressed")
-            conn.execute(
-                "UPDATE records r SET model_id = %s "
-                "FROM files f WHERE r.file_id = f.file_id "
-                "AND f.file_key = 'a'", (suppressed_id,)
-            )
-            conn.execute(
-                "UPDATE tool_uses t SET model_id = %s "
-                "FROM files f WHERE t.file_id = f.file_id "
-                "AND f.file_key = 'a'", (suppressed_id,)
-            )
+            for table in ("records", "tool_uses"):
+                conn.execute(f"UPDATE {table} SET model_id = %s WHERE file_id = %s", (suppressed_id, a_fid))
         conn.commit()
         ingest_scope.capture_and_add(scope, conn, dirty)
     return dirty
