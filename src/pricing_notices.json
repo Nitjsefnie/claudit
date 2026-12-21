@@ -55,7 +55,7 @@
   ],
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
-    "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber",
+    "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber, openai/gpt-6.2-cyber",
     "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-15T12:00:35Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -258,6 +258,8 @@
     "no in-force state of the listed-pricing log matches the listing for claude-opus-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-opus-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-opus-5-5 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for claude-opus-5-6 via Anthropic; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for claude-opus-5-6 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-6 via Azure; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-4-6 via Claude Platform on AWS; the host was sampled",
@@ -265,7 +267,9 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for kimi-k3-1-pro via Morph; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Ionstream; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -415,6 +419,11 @@
       "Claude Platform on AWS": "no matching log state",
       "Google": "log series count mismatch"
     },
+    "claude-opus-5-6": {
+      "Anthropic": "no matching log state",
+      "Claude Platform on AWS": "no matching log state",
+      "Google": "log series count mismatch"
+    },
     "claude-sonnet-4-5": {
       "Amazon Bedrock": "log series count mismatch"
     },
@@ -439,6 +448,12 @@
       "Claude Platform on AWS": "no matching log state",
       "Google": "log series count mismatch"
     },
+    "claude-sonnet-5-6": {
+      "Amazon Bedrock": "log series count mismatch",
+      "Anthropic": "no matching log state",
+      "Claude Platform on AWS": "no matching log state",
+      "Google": "log series count mismatch"
+    },
     "deepseek-v4-1-flash": {
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints at one current price",
@@ -457,6 +472,7 @@
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "Ionstream": "no matching log state",
       "Pareto Inference": "endpoint schedule"
     },
     "deepseek-v4-flash-0731": {
@@ -702,7 +718,7 @@
     "kimi-k3-1-pro": {
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "Morph": "no matching log state",
+      "PrimaLabs": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
@@ -810,6 +826,7 @@
       "DekaLLM",
       "Featherless",
       "GMICloud",
+      "Inworld",
       "Ionstream",
       "Krea",
       "Makora",
@@ -820,6 +837,7 @@
       "Phala"
     ],
     "deepseek-v4-1-flash-1214": [
+      "Inworld",
       "Io Net",
       "Makora",
       "Ornn",
@@ -853,6 +871,7 @@
       "Fireworks",
       "GMICloud",
       "Inceptron",
+      "Inworld",
       "Makora",
       "Mancer 2",
       "Morph",
@@ -889,6 +908,7 @@
       "DekaLLM",
       "Fireworks",
       "GMICloud",
+      "Inworld",
       "Ionstream",
       "NextBit",
       "Novita",
@@ -906,10 +926,13 @@
     ],
     "gemma-4-26b-a4b-it": [
       "Ambient",
+      "Inworld",
       "Novita",
       "Venice"
     ],
     "gemma-4-31b-it": [
+      "Inworld",
+      "Makora",
       "Novita",
       "Venice"
     ],
@@ -991,6 +1014,7 @@
       "Darkbloom",
       "Decart",
       "GMICloud",
+      "Inworld",
       "Morph",
       "NextBit",
       "Novita",
@@ -1045,6 +1069,7 @@
       "Together"
     ],
     "inkling-2-mini": [
+      "Inworld",
       "Relace"
     ],
     "kimi-k2-5": [
@@ -1144,6 +1169,9 @@
       "Tenstorrent",
       "Wafer"
     ],
+    "muse-glimmer-1-5": [
+      "Inworld"
+    ],
     "muse-glimmer-30b": [
       "ModelRun"
     ],
@@ -1212,6 +1240,7 @@
       "Novita"
     ],
     "qwen4-35b-a3b": [
+      "Inworld",
       "Makora"
     ],
     "step-3-7-flash": [
