@@ -30,6 +30,8 @@ class Scope:
     affected_uuids: set[str] = field(default_factory=set)
     affected_tool_use_ids: set[str] = field(default_factory=set)
     affected_patch_ids: set[str] = field(default_factory=set)
+    # (project_id, session_id) whose tool_uses rows the run wrote, deleted, moved or reflagged.
+    tool_sessions: set[tuple[str, str]] = field(default_factory=set)
     flipped_files: set[int] = field(default_factory=set)
     latency_null: bool = False
     reason: str = "incremental"
@@ -75,6 +77,7 @@ class Scope:
             self.affected_uuids.update(contribution.uuids)
             self.affected_tool_use_ids.update(contribution.tool_use_ids)
             self.affected_patch_ids.update(contribution.patch_ids)
+            self.tool_sessions.update(contribution.tool_sessions)
             self.latency_null = self.latency_null or contribution.latency_null
 
     def check_dirty_threshold(self, file_keys: set[str]) -> None:
@@ -94,6 +97,7 @@ class Contribution:
     uuids: set[str] = field(default_factory=set)
     tool_use_ids: set[str] = field(default_factory=set)
     patch_ids: set[str] = field(default_factory=set)
+    tool_sessions: set[tuple[str, str]] = field(default_factory=set)
     latency_null: bool = False
 
 
@@ -225,9 +229,9 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
             contribution.uuids.add(record_uuid)
         if latency is not None and ts is None:
             contribution.latency_null = True
-    for file_key, project_id, hour, tool_use_id, patch_ids in conn.execute(
+    for file_key, project_id, session_id, hour, tool_use_id, patch_ids in conn.execute(
         """
-        SELECT f.file_key, f.project_id, date_trunc('hour', tu.ts),
+        SELECT f.file_key, f.project_id, f.session_id, date_trunc('hour', tu.ts),
                tu.tool_use_id, tu.patch_ids
           FROM tool_uses tu JOIN files f ON f.file_id = tu.file_id
          WHERE f.file_key = ANY(%s)
@@ -235,6 +239,7 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
     ).fetchall():
         contribution = contributions[file_key]
         scope.add_contribution_hour(contribution, project_id, hour)
+        contribution.tool_sessions.add((project_id, session_id))
         if tool_use_id is not None:
             contribution.tool_use_ids.add(tool_use_id)
         contribution.patch_ids.update(patch_ids or ())

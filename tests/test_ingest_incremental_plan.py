@@ -23,6 +23,7 @@ _DIRTY_ROWS = len(_DIRTY_SESSIONS) * 5 * _FILE_ROWS
 # Each phase and the source rows one of its statements may read.
 _SCOPED_PHASES = (
     ("recompute_canonical", 2 * _DIRTY_ROWS),
+    ("resolve_teammate_agent_types", _DIRTY_ROWS + len(_DIRTY_SESSIONS) * _FILE_ROWS),
 )
 
 
@@ -41,9 +42,9 @@ def _seed_corpus() -> None:
             "INSERT INTO projects SELECT p, p, now(), now() FROM (SELECT 'big' AS p"
             " UNION ALL SELECT 'p' || i FROM generate_series(1, 39, 2) i) AS names",
             """INSERT INTO files (file_id, file_key, project_id, session_id, is_main, r2_etag,
-                 r2_size_bytes, r2_last_modified, parsed_at, parser_version, teammate_name, agent_type)
+                 r2_size_bytes, r2_last_modified, parsed_at, parser_version, teammate_name)
                SELECT s * 5 + k, s || '/' || k, CASE WHEN s %% 2 = 0 THEN 'big' ELSE 'p' || s %% 40 END,
-                      s, k = 0, 'e', 1, now(), now(), 'v', CASE WHEN k = 1 THEN 'mate' END, 'worker'
+                      s, k = 0, 'e', 1, now(), now(), 'v', CASE WHEN k = 1 THEN 'mate' END
                  FROM generate_series(1, %(sessions)s) s, generate_series(0, 4) k""",
             """INSERT INTO records (file_id, line_num, uuid_col, seq, fallback, ts, model_id,
                  is_replay, text_chars, reply_latency_s)
@@ -66,7 +67,7 @@ def _seed_corpus() -> None:
                       CASE WHEN lead THEN %(worker)s::int END, CASE WHEN lead THEN 'mate' END,
                       CASE WHEN lead THEN TRUE END, FALSE, CASE WHEN patched THEN
                         ARRAY[file_id / 5 || ':a', file_id / 5 || ':b', file_id / 5 || ':c'] END
-                 FROM records, LATERAL (SELECT file_id %% 5 = 0 AND line_num = 1 AS lead,
+                 FROM records, LATERAL (SELECT file_id %% 5 = 0 AND line_num < 3 AS lead,
                                                file_id %% 5 IN (0, 4) AND line_num = %(rows)s AS patched) AS kind""",
         ):
             conn.execute(statement, dims)

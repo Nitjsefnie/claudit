@@ -347,9 +347,10 @@ long_context_read_mult)`, rebuilt by
 
 A run's derived scope is the dirty file keys, affected record UUIDs,
 tool-use ids and patch ids, the files whose records' canonical flag
-flipped, and the union of dirty `(project_id, hour)` keys from `records`,
-`tool_uses` and `api_errors`, so an hour that holds only errors is
-rebuilt too.
+flipped, the `(project_id, session_id)` pairs whose `tool_uses` rows were
+written, deleted, moved or reflagged, and the union of dirty
+`(project_id, hour)` keys from `records`, `tool_uses` and `api_errors`, so
+an hour that holds only errors is rebuilt too.
 Ingest captures old contributions before reparse or orphan deletion, and
 current ones after persistence and identity moves. Scope stores every hour
 as a UTC-aware instant, so distinct fall-back folds survive; full-rebuild
@@ -376,9 +377,11 @@ Outlier timestamps use PostgreSQL `to_json` in the reading session's TimeZone,
 not the rebuilding session's; the two spellings agree when rebuilds and reads
 share one TimeZone, as production's single pool does.
 The reader resolves public file keys through `files` (NULL if missing).
-Teammate resolution runs its full query every time;
-changed files add their record hours to the scope because
-`agent_rollup` reads `files.agent_type`.
+An incremental run resolves the role of a teammate file that is dirty or
+whose session is in the scope, and reads the tool rows of those sessions'
+files only; a full one resolves every teammate file. Files whose role
+changed add their record hours to the scope because `agent_rollup` reads
+`files.agent_type`.
 
 `api_error_rollup` counts the canonical `api_errors` that have a `ts`, at
 grain `(hour, project, api_error_kind)`, bounded by the kinds of
