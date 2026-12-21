@@ -1328,8 +1328,8 @@
     4914
   ],
   "tests/test_pricing.py": [
-    4252,
-    18833
+    4220,
+    18918
   ],
   "tests/test_pricing_compact_shape.py": [
     692,
