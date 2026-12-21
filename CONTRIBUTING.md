@@ -310,7 +310,7 @@ then `pip install -r requirements-test.txt` get the pinned toolchain. Run the ha
 `pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r
 requirements-pyyaml.txt` FIRST: `uvicorn[standard]` pulls PyYAML
 transitively, so a hashed command that runs after it only re-checks an
-already-satisfied requirement, and on 3.15 this is the step that builds
+already-satisfied requirement, and this is the step that builds
 the pinned sdist. The build itself runs on a cold wheel cache; a warm
 one reuses the wheel pip built from the verified sdist, and the hash
 check runs either way. Coverage is a self-raising ratchet, not a target, and
