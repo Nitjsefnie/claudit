@@ -62,14 +62,8 @@ def _seed(rollout: str | None = None) -> tuple[int, int]:
 
     With `rollout`, the identities are that uuid's counters and no statistics exist."""
     with db.viz_conn() as conn:
-        dims_seed.seed_project(conn, "q")
-        conn.execute(
-            "INSERT INTO files (file_key, project_id, session_id, is_main, "
-            "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-            "parser_version) VALUES "
-            "('win', 'q', 's', TRUE, 'e', 1, now(), now(), 'v'), "
-            "('rep', 'q', 's', FALSE, 'e', 1, now(), now(), 'v')"
-        )
+        dims_seed.seed_file(conn, "win", "q")
+        dims_seed.seed_file(conn, "rep", "q", is_main=False)
         winner_model = dims_seed.dim_id(conn, "dim_model", "winner-model")
         replay_model = dims_seed.dim_id(conn, "dim_model", "replay-model")
         for key, model, replay in (("win", winner_model, False), ("rep", replay_model, True)):

@@ -8,7 +8,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture as ingest_fresh_db_fixture,
     _mini_r2_env_fixture as ingest_mini_r2_env,
 )
-from test_ingest_incremental import _derived_snapshot, _timing_lines
+from test_ingest_incremental import _derived_snapshot, _run_and_assert_scope
 from backend import db, ingest, ingest_scope, timing
 from backend.ingest_rollup_latency import _overlapping_bucket_starts
 from tests import dims_seed
@@ -25,21 +25,19 @@ def _rebuild_rollups(scope: ingest_scope.Scope | None = None) -> None:
         getattr(ingest, name)(scope)
 
 
+def _rebuild_derived(scope: ingest_scope.Scope | None = None) -> dict[str, list[tuple]]:
+    ingest.purge_suppressed(scope)
+    ingest.recompute_canonical(scope)
+    ingest.resolve_teammate_agent_types(scope)
+    _rebuild_rollups(scope)
+    return _derived_snapshot()
+
+
 def _seed_rollups() -> None:
     """Seed two files whose canonical winner and tool use span projects."""
     with db.viz_conn() as conn:
-        conn.execute(
-            "INSERT INTO projects VALUES "
-            "('p', 'p', now(), now()), ('q', 'q', now(), now())"
-        )
         for file_key, project_id in (("a", "p"), ("z", "q")):
-            conn.execute(
-                "INSERT INTO files (file_key, project_id, session_id, is_main, "
-                "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-                "parser_version) VALUES (%s, %s, %s, TRUE, 'e', 1, now(), "
-                "now(), 'v')",
-                (file_key, project_id, file_key),
-            )
+            dims_seed.seed_file(conn, file_key, project_id, file_key)
         conn.execute("UPDATE files SET instruction_lines = '{1}', instruction_until = '{NULL}', "
                      "instruction_paths = '{/i}', instruction_chars = '{7}'")
         model_id = dims_seed.dim_id(conn, "dim_model", "model")
@@ -89,13 +87,7 @@ def _apply_shape(scope: ingest_scope.Scope, shape: str) -> set[str]:
         if shape == "delete_winner":
             conn.execute("DELETE FROM files WHERE file_key = 'a'")
         elif shape == "new_winner":
-            conn.execute(
-                "INSERT INTO files (file_key, project_id, session_id, is_main, "
-                "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-                "parser_version) VALUES ('0', 'q', '0', TRUE, 'e', 1, now(), "
-                "now(), 'v')"
-            )
-            zero_fid = dims_seed.file_id(conn, "0")
+            zero_fid = dims_seed.seed_file(conn, "0", "q", "0")
             model_id = dims_seed.dim_id(conn, "dim_model", "model")
             read_tool = dims_seed.dim_id(conn, "dim_tool_name", "Read")
             conn.execute(
@@ -158,18 +150,9 @@ def test_differential_shapes(fresh_db, shape):
     _seed_rollups()
     scope = ingest_scope.Scope(False, "test", 2000)
     _apply_shape(scope, shape)
-    ingest.purge_suppressed(scope)
-    ingest.recompute_canonical(scope)
-    ingest.resolve_teammate_agent_types(scope)
-    _rebuild_rollups(scope)
-    incremental = _derived_snapshot()
+    incremental = _rebuild_derived(scope)
     assert incremental["response_size_rollup"]
-
-    ingest.purge_suppressed()
-    ingest.recompute_canonical()
-    ingest.resolve_teammate_agent_types()
-    _rebuild_rollups()
-    assert incremental == _derived_snapshot()
+    assert incremental == _rebuild_derived()
 
 
 def test_dirty_hour_bucket_endpoint_is_half_open():
@@ -229,10 +212,7 @@ def test_late_full_promotion_does_not_complete_incremental_rollups(
 
     monkeypatch.setattr(ingest, "rebuild_rollup", original)
     caplog.clear()
-    with caplog.at_level("INFO", logger="claudit.ingest"):
-        recovered = ingest.run_ingest(trigger="manual")
-    assert recovered["error"] is None
-    assert "scope=full" in _timing_lines(caplog)[-1]
+    _run_and_assert_scope(caplog, "full")
 
 
 def test_reserved_project_reseed_never_attempts_an_insert_when_present(

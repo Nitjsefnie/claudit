@@ -323,10 +323,7 @@ def test_fingerprint_changes_force_full_rebuild(
                             str(int(constants.PRICING_VERSION) + 1))
 
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="claudit.ingest"):
-        result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
-    assert "scope=full" in _timing_lines(caplog)[-1]
+    _run_and_assert_scope(caplog, "full")
 
 
 @pytest.mark.parametrize("change", ("incomplete", "stale"))
@@ -348,10 +345,7 @@ def test_incomplete_or_old_full_state_forces_full(
             )
         conn.commit()
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="claudit.ingest"):
-        result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
-    assert "scope=full" in _timing_lines(caplog)[-1]
+    _run_and_assert_scope(caplog, "full")
 
 
 def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env,
@@ -362,10 +356,7 @@ def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env,
         path = mini_r2_env / "projA" / session / f"{session}.jsonl"
         path.write_bytes(path.read_bytes().rstrip(b"\n") + b"\n")
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="claudit.ingest"):
-        result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
-    assert "scope=full" in _timing_lines(caplog)[-1]
+    _run_and_assert_scope(caplog, "full")
 
 
 def test_dirty_latency_with_null_timestamp_forces_full(
@@ -385,10 +376,7 @@ def test_dirty_latency_with_null_timestamp_forces_full(
     changed = mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl"
     changed.write_bytes(changed.read_bytes().rstrip(b"\n") + b"\n")
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="claudit.ingest"):
-        result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
-    assert "scope=full" in _timing_lines(caplog)[-1]
+    _run_and_assert_scope(caplog, "full")
 
 
 def test_abort_after_persist_leaves_incomplete_state_for_full_recovery(
@@ -420,10 +408,7 @@ def test_abort_after_persist_leaves_incomplete_state_for_full_recovery(
 
     monkeypatch.setattr(ingest, "_fetch_parse_persist", real)
     caplog.clear()
-    with caplog.at_level(logging.INFO, logger="claudit.ingest"):
-        recovered = ingest.run_ingest(trigger="manual")
-    assert recovered["error"] is None
-    assert "scope=full" in _timing_lines(caplog)[-1]
+    _run_and_assert_scope(caplog, "full")
     after_full = _derived_snapshot()
     assert ingest._rebuild_derived_state() >= 0  # pylint: disable=protected-access
     assert _derived_snapshot() == after_full
@@ -448,24 +433,16 @@ def test_tied_latency_outliers_are_deterministic(
                   mid, 5.0) for index in range(100)],
             )
         conn.commit()
-    ingest.rebuild_latency_rollup()
-    with db.viz_conn() as conn:
-        first = conn.execute(
-            "SELECT l.out_ts, l.out_latency_s, l.out_file_id, l.out_line_num, l.out_high FROM latency_rollup l "
-            "JOIN projects p ON p.proj_id = l.proj_id "
-            "JOIN dim_model dm ON dm.id = l.model_id "
-            "WHERE l.bucket_s = 3600 "
-            "AND p.project_id = %s AND dm.value = 'tied-model'",
-            (project_id,),
-        ).fetchone()
-    ingest.rebuild_latency_rollup()
-    with db.viz_conn() as conn:
-        second = conn.execute(
-            "SELECT l.out_ts, l.out_latency_s, l.out_file_id, l.out_line_num, l.out_high FROM latency_rollup l "
-            "JOIN projects p ON p.proj_id = l.proj_id "
-            "JOIN dim_model dm ON dm.id = l.model_id "
-            "WHERE l.bucket_s = 3600 "
-            "AND p.project_id = %s AND dm.value = 'tied-model'",
-            (project_id,),
-        ).fetchone()
-    assert first is not None and second == first
+    outliers = []
+    for _ in range(2):
+        ingest.rebuild_latency_rollup()
+        with db.viz_conn() as conn:
+            outliers.append(conn.execute(
+                "SELECT l.out_ts, l.out_latency_s, l.out_file_id, l.out_line_num, l.out_high FROM latency_rollup l "
+                "JOIN projects p ON p.proj_id = l.proj_id "
+                "JOIN dim_model dm ON dm.id = l.model_id "
+                "WHERE l.bucket_s = 3600 "
+                "AND p.project_id = %s AND dm.value = 'tied-model'",
+                (project_id,),
+            ).fetchone())
+    assert outliers[0] is not None and outliers[1] == outliers[0]

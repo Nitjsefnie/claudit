@@ -36,6 +36,13 @@ def _use_timezone(monkeypatch: pytest.MonkeyPatch, zone: str) -> None:
     monkeypatch.setattr(db, "viz_conn", zoned)
 
 
+def _assert_rollups_match_full(scope: ingest_scope.Scope) -> None:
+    _rebuild_rollups(scope)
+    incremental = _derived_snapshot()
+    _rebuild_rollups()
+    assert incremental == _derived_snapshot(), scope.dirty_hours
+
+
 def _change_records_and_compare(times: tuple[str, str]) -> None:
     with db.viz_conn() as conn:
         for line_num, timestamp in enumerate(times, 1):
@@ -60,11 +67,7 @@ def _change_records_and_compare(times: tuple[str, str]) -> None:
             "AND f.file_key = 'a'"
         )
         conn.commit()
-    _rebuild_rollups(scope)
-    incremental = _derived_snapshot()
-
-    _rebuild_rollups()
-    assert incremental == _derived_snapshot(), scope.dirty_hours
+    _assert_rollups_match_full(scope)
 
 
 @pytest.mark.parametrize("zone,times", _DST_CASES)
@@ -109,8 +112,4 @@ def test_lord_howe_fallback_tool_rollup_differential(fresh_db, monkeypatch):
             (changed,),
         )
         conn.commit()
-    _rebuild_rollups(scope)
-    incremental = _derived_snapshot()
-
-    _rebuild_rollups()
-    assert incremental == _derived_snapshot(), scope.dirty_hours
+    _assert_rollups_match_full(scope)
