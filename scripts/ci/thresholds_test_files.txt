@@ -11,6 +11,7 @@ tests/test_ci_thresholds_guard.py
 tests/test_ci_thresholds_removed.py
 tests/test_ci_thresholds_reparse.py
 tests/test_reparse_gate.py
+tests/test_reparse_native.py
 tests/test_reparse_seed.py
 tests/test_suite_bench.py
 tests/test_suite_ratchet.py

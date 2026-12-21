@@ -231,6 +231,7 @@ jobs:
         id: ratchet
         run: |
           python3 scripts/ci/reparse_ratchet.py --measured-file reparse-bench.json
+          python3 scripts/ci/reparse_native.py --tighten reparse-native.json
           python3 scripts/ci/suppression_baseline.py --tighten
           python3 scripts/ci/thresholds.py --check
           if [ -n "$(git status --porcelain .github/ci-thresholds.json)" ]; then

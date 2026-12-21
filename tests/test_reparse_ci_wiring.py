@@ -88,11 +88,9 @@ def test_only_a_master_push_may_tighten_the_reparse_bytecodes(workflow):
 def test_the_ratchet_actually_runs_the_reparse_ratchet(workflow):
     """The condition can be perfect while the command is gone."""
     body = _step(workflow, RATCHET_STEP, "ratchet").get("run", "")
-    assert "scripts/ci/reparse_ratchet.py" in body, (
-        "the ratchet step no longer runs the reparse ratchet")
-    assert "--measured-file" in body, (
-        "the reparse ratchet is called with no measurement file, so it has "
-        "nothing to read and cannot tighten anything")
+    assert "scripts/ci/reparse_ratchet.py" in body, "the ratchet step no longer runs the reparse ratchet"
+    assert "--measured-file" in body, "the reparse ratchet has no measurement file to tighten from"
+    assert "scripts/ci/reparse_native.py --tighten reparse-native.json" in body
 
 
 def _action_steps() -> list[dict]:
@@ -100,88 +98,41 @@ def _action_steps() -> list[dict]:
 
 
 def test_the_action_measures_once_and_gates_that_same_file():
-    """Measure and gate must name ONE file.
-
-    Two names is the skew the corpus records: a measurement written to one
-    path and checked against another gates whatever happened to be at the
-    second path, which on a fresh runner is nothing at all.
-
-    The shape is measure -> upload -> gate: two run steps invoking the
-    bench exactly twice, with the upload between them.
-    """
+    """Measure and gate must name ONE file each: a gate reading another path gates nothing on a fresh runner."""
     runs = [step for step in _action_steps() if "run" in step]
-    assert len(runs) == 2, (
-        "the action is two run steps, measure and gate; re-check the shape")
+    assert len(runs) == 2, "the action is two run steps, measure and gate; re-check the shape"
     measure, gate = runs
     for body in (measure["run"], gate["run"]):
-        assert "set -euo pipefail" in body, (
-            "a step's shell does not stop on the first failure, so a failed "
-            "measure can be followed by a gate that passes on a stale file")
+        assert "set -euo pipefail" in body, "a failed measure can be followed by a gate passing on a stale file"
     assert measure["run"].count("scripts/ci/reparse_bench.py") == 1
-    assert gate["run"].count("scripts/ci/reparse_bench.py") == 1, (
-        "the action must invoke the bench exactly twice: once to measure and "
-        "write, once to gate what it wrote")
-    assert "--write" in measure["run"] and "--report" in measure["run"], (
-        "the measuring invocation no longer both writes and reports the "
-        "measurement")
-    assert "--check" in gate["run"], (
-        "the gating invocation no longer checks the measurement")
-    assert measure["run"].count('"$CLAUDIT_MEASUREMENT"') == 2, (
-        "the measuring invocation does not name the measurement path twice, "
-        "via the shared variable")
-    assert gate["run"].count('"$CLAUDIT_MEASUREMENT"') == 1, (
-        "the gating invocation does not name the measurement path via the "
-        "shared variable")
+    assert gate["run"].count("scripts/ci/reparse_bench.py") == 1, "the bench must run once to measure, once to gate"
+    assert "--write" in measure["run"] and "--report" in measure["run"], "the measurement is no longer written and reported"
+    assert "--check" in gate["run"], "the gating invocation no longer checks the measurement"
+    assert measure["run"].count('"$CLAUDIT_MEASUREMENT"') == 2, "the measuring invocation does not name the shared path twice"
+    assert gate["run"].count('"$CLAUDIT_MEASUREMENT"') == 1, "the gating invocation does not name the shared path"
+    assert "scripts/ci/reparse_native.py --write reparse-native.json" in measure["run"]
+    assert "scripts/ci/reparse_native.py --check reparse-native.json" in gate["run"]
 
 
 def test_every_run_step_binds_MEASUREMENT_to_the_measurement_input():
-    """That the steps share the NAME is pinned above; what it is BOUND to
-    is not: a step can read `"$CLAUDIT_MEASUREMENT"` while an
-    edit points the variable at a file the measuring step never wrote --
-    the gate then passes on whatever is at the second path, which on a
-    fresh runner is nothing at all.
-    """
-    misbound = [
-        step.get("name", "<unnamed>")
-        for step in _action_steps()
-        if "run" in step
-        and step.get("env", {}).get("CLAUDIT_MEASUREMENT") != "${{ inputs.measurement }}"
-    ]
-    assert not misbound, (
-        "these run steps bind the measurement to anything other than the "
-        f"action's measurement input: {misbound}")
+    """The shared NAME must also be BOUND to the one input, or the gate reads a file nobody wrote."""
+    misbound = [step.get("name", "<unnamed>") for step in _action_steps()
+                if "run" in step and step.get("env", {}).get("CLAUDIT_MEASUREMENT") != "${{ inputs.measurement }}"]
+    assert not misbound, f"these run steps bind the measurement to something other than the input: {misbound}"
 
 
 def test_the_measurement_default_is_the_file_the_ratchet_reads(workflow):
-    """The caller passes no `measurement` input, so the action input's
-    default is the operative path -- and tests.yml's ratchet step reads
-    the measurement back through a plain literal (`--measured-file`,
-    ). Two independently editable literals: when they stop
-    agreeing, the ratchet tightens on a file the bench never wrote.
-    """
+    """The input's default and the ratchet's `--measured-file` literal must agree, or it tightens on no file."""
     gate = _step(workflow, GATE_STEP)
-    assert "measurement" not in (gate.get("with") or {}), (
-        "the caller overrides the measurement input, so the default is no "
-        "longer the operative path this test pins")
-    default = yaml.safe_load(ACTION.read_text(encoding="utf-8"))[
-        "inputs"]["measurement"]["default"]
-    found = re.search(
-        r"reparse_ratchet\.py\s+--measured-file\s+(\S+)",
-        _step(workflow, RATCHET_STEP, "ratchet").get("run", ""))
+    assert "measurement" not in (gate.get("with") or {}), "the caller overrides the input this test pins"
+    default = yaml.safe_load(ACTION.read_text(encoding="utf-8"))["inputs"]["measurement"]["default"]
+    found = re.search(r"reparse_ratchet\.py\s+--measured-file\s+(\S+)", _step(workflow, RATCHET_STEP, "ratchet").get("run", ""))
     assert found, "the ratchet step no longer names its measurement file"
-    assert default == found.group(1), (
-        f"the measurement input's default {default!r} is not the path the "
-        f"ratchet step reads back ({found.group(1)!r})")
+    assert default == found.group(1), f"the input's default {default!r} is not the ratchet's file {found.group(1)!r}"
 
 
 def test_the_action_uploads_the_measurement_as_an_artifact():
-    """The reparse seed's runner-measurement source is this artifact
-    : without it, a seed can only be transcribed by hand or
-    measured off-runner, neither a valid source for a runner seed.
-
-    The whole shape is pinned by position, so removing the upload, moving
-    it after the gate, or slipping in a step fails here.
-    """
+    """The seed's runner-measurement source, pinned by position: measure -> upload -> gate."""
     steps = _action_steps()
     # Position and action identity, never the revision: which upload
     # release runs is the workflow's business (fleet-rules, "Merging and

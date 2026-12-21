@@ -8,7 +8,7 @@ push makes to ``.github/ci-thresholds.json``, so the never-raise/never-lower
 rule no longer depends on review:
 
 - a coverage ``floor`` or ``measured`` value never decreases;
-- a suite_cost or reparse ``floor`` or ``measured`` value increases only
+- a cost family's ``floor`` or ``measured`` value increases only
   when the judged base..head range includes a ``feat(scope)!:`` subject,
   scope and ``!`` optional; missing or unreadable history fails closed;
 - suite_cost's workload identity remains seed-only, even for features;
@@ -129,9 +129,10 @@ def _load_base(path):
                    if member in data}
     for member in thresholds.BASELINE_MEMBERS:
         data.setdefault(member, {})
-    if thresholds.REPARSE_FAMILY in data:
-        established.add(thresholds.REPARSE_FAMILY)
-    else:
+    established.update(family for family in (
+        thresholds.REPARSE_FAMILY, thresholds.REPARSE_NATIVE_FAMILY)
+        if family in data)
+    if thresholds.REPARSE_FAMILY not in data:
         # A base without a reparse budget takes the stand-in rather than
         # a family's worth of phases that are not there to compare. An
         # ASSIGNMENT, not a setdefault: the empty spelling has the key
@@ -222,15 +223,21 @@ def _reparse_moves(base, head, established, feature_present):
     tighten. A family the base predates carries no record, so
     the change introducing one is its seed and not a move at all.
     """
-    if feature_present or thresholds.REPARSE_FAMILY not in established:
+    if feature_present:
         return []
     moves = []
-    before = base[thresholds.REPARSE_FAMILY]
+    native = thresholds.REPARSE_NATIVE_FAMILY
+    if native in established and native in head:
+        for field in ('measured', 'floor'):
+            if head[native][field] > base[native][field]:
+                moves.append(f'{native}.{field}: {base[native][field]} -> '
+                             f'{head[native][field]}')
     after = head.get(thresholds.REPARSE_FAMILY)
-    if not after:
+    if thresholds.REPARSE_FAMILY not in established or not after:
         # The head carries no reparse record. Nothing is compared
         # against the stand-in's numbers.
-        return []
+        return moves
+    before = base[thresholds.REPARSE_FAMILY]
     for phase in thresholds.REPARSE_PHASES:
         for metric in thresholds.REPARSE_METRICS:
             for field in ('measured', 'floor'):
@@ -285,7 +292,8 @@ def _removal_moves(base, head, established, declarations):
             entry = f'coverage.{language}'
             if entry not in declarations:
                 removed.append(entry)
-    for family in (thresholds.SUITE_COST_FAMILY, thresholds.REPARSE_FAMILY):
+    for family in (thresholds.SUITE_COST_FAMILY, thresholds.REPARSE_FAMILY,
+                   thresholds.REPARSE_NATIVE_FAMILY):
         if family in established and not head.get(family) and family not in declarations:
             removed.append(family)
     for family in thresholds.BASELINE_MEMBERS:
@@ -356,7 +364,8 @@ def main(argv=None):
             print(f'forbidden move: {move}', file=sys.stderr)
         if any(move.startswith('removed without a reason:') for move in moves):
             print(REMOVAL_REMEDY, file=sys.stderr)
-        if any(move.startswith(f'{thresholds.REPARSE_FAMILY}.')
+        if any(move.startswith((f'{thresholds.REPARSE_FAMILY}.',
+                                f'{thresholds.REPARSE_NATIVE_FAMILY}.'))
                for move in moves):
             print(REPARSE_REMEDY, file=sys.stderr)
         print(COVERAGE_REMEDY, file=sys.stderr)

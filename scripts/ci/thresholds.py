@@ -84,6 +84,8 @@ REPARSE_METRICS = ('bytecodes', 'share')
 # recorded numbers; nothing compares against them, so nothing fails on
 # them and the ratchet no longer tightens them.
 REPARSE_GATED_METRICS = ('bytecodes',)
+REPARSE_NATIVE_FAMILY = 'reparse_native'
+REPARSE_NATIVE_UNIT = 'thirty_thousand_executed_lines_per_pass'
 # The phases the reparse bench splits a pass into — the same names it
 # instruments (scripts/ci/reparse_bench.py reads them from here, so the
 # document and the measurement cannot disagree about what a phase is).
@@ -110,7 +112,7 @@ SUITE_COST_UNIT = 'million_instructions'
 _SUITE_COST_FIELDS = ('measured', 'floor')
 _TOP_LEVEL_FIELDS = (
     'schema_version', 'coverage', SUITE_COST_FAMILY, REPARSE_FAMILY,
-    *BASELINE_MEMBERS)
+    REPARSE_NATIVE_FAMILY, *BASELINE_MEMBERS)
 _COVERAGE_FIELDS = ('measured', 'floor')
 _FIELD_LABELS = {
     'thresholds': 'field: {field}',
@@ -127,6 +129,7 @@ _FIELD_LABELS = {
     **{f'{REPARSE_FAMILY}.{phase}.{metric}':
        f'reparse CPU {phase} {metric}: {{field}}'
        for phase in REPARSE_PHASES for metric in REPARSE_METRICS},
+    REPARSE_NATIVE_FAMILY: 'native reparse work: {field}',
 }
 
 
@@ -183,6 +186,9 @@ def normalise(data: dict) -> dict:
             normalised[family] = (_suite_cost(data[family])
                                   if family == SUITE_COST_FAMILY
                                   else _reparse(data[family]))
+    if REPARSE_NATIVE_FAMILY in data:
+        normalised[REPARSE_NATIVE_FAMILY] = _cost_pair(
+            data[REPARSE_NATIVE_FAMILY], REPARSE_NATIVE_FAMILY, count_value)
     for member in BASELINE_MEMBERS:
         if member in data:
             normalised[member] = _baseline(data[member], member)
@@ -241,18 +247,20 @@ def _reparse(family):
         _required_fields(record, REPARSE_METRICS, prefix)
         normalised[phase] = {}
         for metric in REPARSE_METRICS:
-            pair = record[metric]
-            label = f'{prefix}.{metric}'
-            _required_fields(pair, _COVERAGE_FIELDS, label)
-            measured = by_metric[metric](pair['measured'], f'{label}.measured')
-            floor = by_metric[metric](pair['floor'], f'{label}.floor')
-            if floor <= measured:
-                raise ValueError(f'{label}.floor must be above measured')
-            if floor - measured != CALIBRATION_GAP:
-                raise ValueError(f'{label} calibration gap must be 1.5')
-            normalised[phase][metric] = {
-                'measured': measured, 'floor': floor}
+            normalised[phase][metric] = _cost_pair(
+                record[metric], f'{prefix}.{metric}', by_metric[metric])
     return normalised
+
+
+def _cost_pair(pair, label, value):
+    _required_fields(pair, _COVERAGE_FIELDS, label)
+    measured = value(pair['measured'], f'{label}.measured')
+    floor = value(pair['floor'], f'{label}.floor')
+    if floor <= measured:
+        raise ValueError(f'{label}.floor must be above measured')
+    if floor - measured != CALIBRATION_GAP:
+        raise ValueError(f'{label} calibration gap must be 1.5')
+    return {'measured': measured, 'floor': floor}
 
 
 def _baseline(baseline: dict[str, object], member: str) -> dict:
