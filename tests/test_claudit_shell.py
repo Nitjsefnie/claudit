@@ -136,6 +136,7 @@ def test_windows_absolute(path, expected):
     ("touch ../../x.y ./a//b/ .. .", "/a", ["/x.y", "/a/a/b", "/", "/a"]), ("touch ../../x.y .", "//a/b", ["//x.y", "//a/b"]), ("touch ../x", "///a", ["/x"]),
     ("touch ../x ../../y ../..", "a", ["x", "../y", ".."]), ("touch . b ../../../c", "a/..", [".", "b", "../../../c"]), ("cd /a//b/../c; touch d; cd ''; touch e", "/w", ["/a/c/d", "/a/c/e"]),
     (r"touch 'a\b' 'a\..'; cd 'a\b'; touch ../c", "/w", [r"/w/a\b", r"/w/a\..", "/w/c"]), (r"cd 'a\..'; touch ../c", "/w", ["/w/c"]), ("cd C:; touch x; cd x; touch y", "", ["C:/x", r"C:\x\y"]),
+    (r"cd 'a\'; touch b '/w/a\/b'; cd b; touch ../c; cd ..; touch d; cp x y '../e\'; cd ..; touch f", "/w", [r"/w/a\/b", r"/w/a\/c", r"/w/a\/d", r"/w/e\/x", r"/w/e\/y", "/w/f"]),
     (r"touch .. 'x\..\..\y'", r"\\h\s", ["\\\\h\\s\\", r"\\h\s\y"]), ("cd ..; touch x; cd a/b; touch ../y", r"\\h\s\d", [r"\\h\s\x", r"\\h\s\a\y"]),
     (r"touch '\x' C:y d:z c:k", r"C:\a\b", [r"C:\x", r"C:\a\b\y", "d:z", r"c:\a\b\k"]), ("touch x; cd a/b; touch ../y", r"\\?\C:", [r"\\?\C:x", r"\\?\C:a/b\../y"]),
     (r"touch x '\y'; cd 'a\b'; touch ../y", r"\\?\UNC\h\s\p\q", [r"\\?\UNC\h\s\p\q\x", r"\\?\UNC\h\s\y", r"\\?\UNC\h\s\p\q\a\b\../y"]), ("cd x; touch y", r"\\?/a", [r"\\?\a\x\y"]),

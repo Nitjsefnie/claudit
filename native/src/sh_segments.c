@@ -391,12 +391,15 @@ static void operand_name(sh_ctx *cx, sh_str word, sh_strs *names)
     SH_PUSH(cx, *names, sh_cut(word, 0, i));
 }
 
+/* The builtins whose operands are names they set or unset. */
+#define NAME_SETTERS "read mapfile readarray getopts unset"
+
 /* The names a builtin that sets variables gives an unknown value. */
 sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words)
 {
     sh_strs names = {NULL, 0, 0};
     Py_ssize_t i;
-    if (!sh_in(name, "read mapfile readarray getopts unset let printf builtin command"))
+    if (!sh_in(name, NAME_SETTERS " let printf builtin command"))
         return names;
     name = sh_behind_builtin(name, words, &i);
     words = sh_tail(words, i);
@@ -411,7 +414,7 @@ sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words)
         }
         return names;
     }
-    if (!sh_in(name, "read mapfile readarray getopts unset"))
+    if (!sh_in(name, NAME_SETTERS))
         return names;
     for (i = 0; i < words.n; i++)
         operand_name(cx, words.v[i]->text, &names);

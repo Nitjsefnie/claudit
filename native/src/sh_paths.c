@@ -104,11 +104,14 @@ static sh_path *extend(sh_ctx *cx, sh_targets *targets, sh_path *path, sh_str te
 static sh_path *closed(sh_ctx *cx, sh_targets *targets, sh_path *path, Py_UCS4 with)
 {
     if (path->closed == NULL || !ends_with(path->closed, with)) {
-        Py_UCS4 *text = sh_alloc(cx, path->part.n + 1, sizeof(Py_UCS4));
-        sh_str part = {text, path->part.n + 1};
-        memcpy(text, path->part.p, (size_t)path->part.n * sizeof(Py_UCS4));
-        text[path->part.n] = with;
-        path->closed = child(cx, targets, path->parent, part);
+        /* Behind `a\\`, a `/` is a part of its own. */
+        int apart = separator(path->part.p[path->part.n - 1]);
+        Py_ssize_t kept = apart ? 0 : path->part.n;
+        Py_UCS4 *text = sh_alloc(cx, kept + 1, sizeof(Py_UCS4));
+        sh_str part = {text, kept + 1};
+        memcpy(text, path->part.p, (size_t)kept * sizeof(Py_UCS4));
+        text[kept] = with;
+        path->closed = child(cx, targets, apart ? path : path->parent, part);
         path->closed->open = path;
     }
     return path->closed;
@@ -117,6 +120,8 @@ static sh_path *closed(sh_ctx *cx, sh_targets *targets, sh_path *path, Py_UCS4 w
 /* The path without the separator at its end. */
 static sh_path *opened(sh_ctx *cx, sh_targets *targets, sh_path *path)
 {
+    if (path->part.n == 1)
+        return path->parent;
     if (path->open == NULL)
         path->open = child(cx, targets, path->parent, sh_cut(path->part, 0, path->part.n - 1));
     return path->open;
@@ -186,15 +191,20 @@ static sh_path *windows_path(sh_ctx *cx, sh_targets *targets, sh_str text)
 
 /* ---- resolving ------------------------------------------------------------- */
 
+/* `/`, or the `//` that POSIX keeps apart from it. */
+static int posix_root(const sh_path *path)
+{
+    return sh_is(path->part, "/") && (path->length == 1 || (path->length == 2 && sh_is(path->parent->part, "/")));
+}
+
 /* The normalized path a component further on. */
 static sh_path *step(sh_ctx *cx, sh_targets *targets, sh_path *at, sh_str name)
 {
-    int root = sh_is(at->part, "/");
+    int root = posix_root(at);
     if (name.n == 0 || sh_is(name, ".") || (root && sh_is(name, "..")))
         return at;
     if (sh_is(name, "..") && at->parent != NULL && !(sh_is(at->part, "..") && at->above == at->parent))
-        return at->above->parent == NULL || sh_is(at->above->part, "/") ? at->above
-                                                                        : opened(cx, targets, at->above);
+        return at->above->parent == NULL || posix_root(at->above) ? at->above : opened(cx, targets, at->above);
     if (at->parent != NULL && !root)
         at = closed(cx, targets, at, '/');
     return extend(cx, targets, at, name);
