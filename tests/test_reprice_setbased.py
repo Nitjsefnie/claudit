@@ -116,49 +116,33 @@ def test_reprice_split_survives_the_keyset_and_shutdown(fresh_db, monkeypatch):
 
 def test_reprice_writes_set_based_not_per_row(fresh_db, monkeypatch):
     """Batch writes must use at most two set-based UPDATEs: restamp and reprice.
-    Semantic tests alone cannot catch a return to per-row writes, so bound the
-    statement count by batches rather than rows. One pair-qualified clean
-    restamp before the loop raises the whole-pass bound to three UPDATEs."""
+    Semantic tests cannot catch a return to per-row writes, so bound statements by
+    batches. The clean restamp before the loop raises the bound to three UPDATEs."""
     calls: list[str] = []
     real_viz_conn = db.viz_conn
 
-    class _SpyCursor:
-        def __init__(self, cur):
-            self._cur = cur
+    class _Spy:
+        def __init__(self, target):
+            self._target = target
 
         def execute(self, sql, params=None):
             calls.append(sql.split("(")[0].split()[0].lower())
-            return self._cur.execute(sql, params)
+            return self._target.execute(sql, params)
 
         def executemany(self, sql, params_seq):
             calls.append("executemany")
-            return self._cur.executemany(sql, params_seq)
-
-        def __getattr__(self, name):
-            return getattr(self._cur, name)
-
-    class _SpyConn:
-        def __init__(self, conn):
-            self._conn = conn
-
-        def execute(self, sql, params=None):
-            calls.append(sql.split("(")[0].split()[0].lower())
-            return self._conn.execute(sql, params)
-
-        def executemany(self, sql, params_seq):
-            calls.append("executemany")
-            return self._conn.executemany(sql, params_seq)
+            return self._target.executemany(sql, params_seq)
 
         def cursor(self):
-            return _SpyCursor(self._conn.cursor())
+            return _Spy(self._target.cursor())
 
         def __getattr__(self, name):
-            return getattr(self._conn, name)
+            return getattr(self._target, name)
 
     @contextlib.contextmanager
     def spy_viz_conn():
         with real_viz_conn() as conn:
-            yield _SpyConn(conn)
+            yield _Spy(conn)
 
     monkeypatch.setattr(ingest_reprice.db, "viz_conn", spy_viz_conn)
 

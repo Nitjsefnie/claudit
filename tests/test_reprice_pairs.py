@@ -7,7 +7,6 @@ in test_reprice_setbased.py.
 """
 from __future__ import annotations
 
-import contextlib
 import logging
 import re
 import time
@@ -29,7 +28,7 @@ from test_reprice import (
     _seed_parents,
     _seeded_cost,
 )
-from tests import dims_seed
+from tests import dims_seed, plan_capture
 from tests.reprice_fixture_builders import SeedRecord
 from tests.test_rate_fingerprint import _prefixed_tables, _refresh
 
@@ -89,25 +88,9 @@ def _timing_line(caplog) -> str:
 
 
 def _sql_recorder(monkeypatch) -> list[str]:
-    """Route the pass's connections through a wrapper that appends every
-    executed statement's SQL text to the returned list."""
+    """Append the SQL text of every statement the pass executes to the returned list."""
     sqls: list[str] = []
-    real_viz_conn = db.viz_conn
-
-    @contextlib.contextmanager
-    def spy_viz_conn():
-        with real_viz_conn() as conn:
-            class _SpyConn:
-                def execute(self, sql, params=None):
-                    sqls.append(str(sql))
-                    return conn.execute(sql, params)
-
-                def __getattr__(self, name):
-                    return getattr(conn, name)
-
-            yield _SpyConn()
-
-    monkeypatch.setattr(ingest_reprice.db, "viz_conn", spy_viz_conn)
+    plan_capture.watch_statements(monkeypatch, lambda _conn, statement, _params: sqls.append(statement))
     return sqls
 
 
@@ -490,25 +473,12 @@ def _sentinel_recorder(monkeypatch) -> None:
     """Swap the keyset SELECT's SQL for a poison token the SQL recorder
     turns into a failure: the test dies the instant Phase B starts."""
     monkeypatch.setattr(ingest_reprice, "_SELECT_SQL", _KEYSET_POISON)
-    real_viz_conn = db.viz_conn
 
-    @contextlib.contextmanager
-    def spy_viz_conn():
-        with real_viz_conn() as conn:
-            class _SpyConn:
-                def execute(self, sql, params=None):
-                    if str(sql) == _KEYSET_POISON:
-                        raise AssertionError(
-                            "Phase B's keyset SELECT ran — the issue #400 "
-                            "skip did not fire")
-                    return conn.execute(sql, params)
+    def refuse(_conn, statement, _params):
+        assert statement != _KEYSET_POISON, (
+            "Phase B's keyset SELECT ran — the clean-restamp skip did not fire")
 
-                def __getattr__(self, name):
-                    return getattr(conn, name)
-
-            yield _SpyConn()
-
-    monkeypatch.setattr(ingest_reprice.db, "viz_conn", spy_viz_conn)
+    plan_capture.watch_statements(monkeypatch, refuse)
 
 
 def _seed_skip_fixture(c, *, with_escapee: bool) -> None:

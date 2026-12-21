@@ -420,8 +420,8 @@ CREATE TABLE IF NOT EXISTS latency_rollup (
 -- records_model_idx and records_request_idx moved there too (the first
 -- now keys model_id; the second is dropped with issue #958), as do the
 -- turn_flags GIN index and tool_uses' five indexes above/below — their
--- columns are retyped or retired by the migration. records_uuid_idx is
--- gone with #959's uuid split (rationale in schema_dims.sql); re-declaring it HERE would abort a re-apply whose records are already split, where no uuid column exists.
+-- columns are retyped or retired by the migration. The identity indexes
+-- are there too, on the split columns: a re-apply has no uuid column to index here.
 CREATE INDEX IF NOT EXISTS records_ts_idx ON records (ts);
 -- Every read endpoint filters `is_canonical AND ts >= ...`.
 CREATE INDEX IF NOT EXISTS records_canonical_ts_idx

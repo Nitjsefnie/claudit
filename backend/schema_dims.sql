@@ -171,12 +171,10 @@ INSERT INTO dim_agent_model (id, value) VALUES (0, '') ON CONFLICT DO NOTHING;
 -- so an early boolean could only push every later column off its own
 -- alignment.
 --
--- records_uuid_idx is NOT recreated here (#958-class, 140 MB measured
--- on the full corpus): its only readers were the two hourly equality
--- probes in ingest_rollup_state's incremental branches — 4 ms CPU with
--- the index vs ~86 ms without — while adopt_original_models' winners
--- CTE already seq-scans the whole table every incremental run anyway
--- and a window PARTITION BY never consults a b-tree index at all.
+-- records_uuid_idx and records_fallback_idx serve the incremental
+-- canonical and adoption passes, which reach a run's identities through
+-- uuid_split.uuid_probe_sql. They hold 68 MiB and 6 MiB on 2,833,355
+-- records; one index on the rebuilt text would hold 164 MiB.
 --
 -- The reprice columns are created here as the PRE-SPLIT
 -- shape (a database stamped by an earlier build has them, so both
@@ -244,6 +242,8 @@ CREATE INDEX IF NOT EXISTS records_ts_idx ON records (ts);
 CREATE INDEX IF NOT EXISTS records_canonical_ts_idx
   ON records (ts) WHERE is_canonical;
 CREATE INDEX IF NOT EXISTS records_model_idx ON records (model_id);
+CREATE INDEX IF NOT EXISTS records_uuid_idx ON records (uuid_col) WHERE uuid_col IS NOT NULL;
+CREATE INDEX IF NOT EXISTS records_fallback_idx ON records (fallback) WHERE fallback IS NOT NULL;
 CREATE INDEX IF NOT EXISTS records_latency_idx ON records (ts)
   INCLUDE (model_id, reply_latency_s, file_id, line_num)
   WHERE reply_latency_s IS NOT NULL;

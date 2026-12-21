@@ -14,15 +14,16 @@ from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
 
-# Read split uuid storage through shared fragments so winner ranking
-# and incremental probes use the same identity (SV-CANONICAL-FLAG):
-# _UUID_TEXT rebuilds text byte-identically for equality probes;
-# _UUID_PARTITION groups parts, equal iff texts are equal by schema CHECKs,
-# without building a text string per row; _UUID_ABSENT keeps NULL uuids
-# always canonical.
-_UUID_TEXT = uuid_split.uuid_text_sql("r")
+# Read split uuid storage through shared fragments (SV-CANONICAL-FLAG):
+# _UUID_PROBE reaches a run's partitions through the identity indexes;
+# _UUID_PARTITION groups parts, equal iff texts are equal by schema CHECKs;
+# _UUID_ABSENT keeps NULL uuids always canonical.
+_UUID_PROBE = uuid_split.uuid_probe_sql("r")
 _UUID_PARTITION = uuid_split.uuid_partition_sql("r")
 _UUID_ABSENT = uuid_split.uuid_absent_sql("r")
+
+# Not <>: the planner expects that to flip every row, and scans the table for them.
+_FLIPS = "w.canon = (NOT w.is_canonical)"
 
 # Canonical ranking prefers attributed models over placeholders and
 # NULL. Refused model-less parses do not produce placeholders, but stored
@@ -287,7 +288,7 @@ def recompute_canonical(
             if incremental_scope.affected_uuids:
                 rows = conn.execute(db.sql_text(f"""
                     WITH winners AS (
-                      SELECT r.file_id, r.line_num,
+                      SELECT r.file_id, r.line_num, f.project_id, r.is_canonical,
                              ROW_NUMBER() OVER (
                                PARTITION BY {_UUID_PARTITION}
                                ORDER BY {_winner_order('r')}
@@ -295,17 +296,17 @@ def recompute_canonical(
                         FROM records r
                         JOIN files f ON f.file_id = r.file_id
                         JOIN dim_model dm ON dm.id = r.model_id
-                       WHERE {_UUID_TEXT} = ANY(%s)
+                       WHERE {_UUID_PROBE}
                     ), changed AS (
                       UPDATE records r SET is_canonical = w.canon
-                        FROM winners w JOIN files f ON f.file_id = w.file_id
+                        FROM winners w
                        WHERE r.file_id = w.file_id AND r.line_num = w.line_num
-                         AND r.is_canonical IS DISTINCT FROM w.canon
-                      RETURNING f.project_id, date_trunc('hour', r.ts) AS hour,
+                         AND {_FLIPS}
+                      RETURNING w.project_id, date_trunc('hour', r.ts) AS hour,
                                 (r.reply_latency_s IS NOT NULL AND r.ts IS NULL)
                                   AS latency_null, r.file_id
                     ) SELECT project_id, hour, latency_null, file_id FROM changed
-                    """), (sorted(incremental_scope.affected_uuids),),
+                    """), uuid_split.uuid_probe_params(incremental_scope.affected_uuids),
                 ).fetchall()
                 _updated_record_rows(incremental_scope, rows)
                 changed += len(rows)
@@ -328,7 +329,7 @@ def recompute_canonical(
             if incremental_scope.affected_tool_use_ids:
                 rows = conn.execute(db.sql_text(f"""
                     WITH winners AS (
-                      SELECT t.file_id, t.line_num, t.idx,
+                      SELECT t.file_id, t.line_num, t.idx, f.project_id, t.is_canonical,
                              ROW_NUMBER() OVER (
                                PARTITION BY t.tool_use_id
                                ORDER BY {_winner_order('t')}, t.idx
@@ -339,11 +340,11 @@ def recompute_canonical(
                        WHERE t.tool_use_id = ANY(%s)
                     ), changed AS (
                       UPDATE tool_uses t SET is_canonical = w.canon
-                        FROM winners w JOIN files f ON f.file_id = w.file_id
+                        FROM winners w
                        WHERE t.file_id = w.file_id
                          AND t.line_num = w.line_num AND t.idx = w.idx
-                         AND t.is_canonical IS DISTINCT FROM w.canon
-                      RETURNING f.project_id,
+                         AND {_FLIPS}
+                      RETURNING w.project_id,
                                 date_trunc('hour', t.ts) AS hour
                     ) SELECT project_id, hour FROM changed
                     """), (sorted(incremental_scope.affected_tool_use_ids),),
