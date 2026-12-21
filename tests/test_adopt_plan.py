@@ -1,10 +1,10 @@
-"""Keep adopt_original_models on a hashable join of the split uuid identity.
+"""Keep full-scope adoption on a hashable join of the split uuid identity;
+the scoped form is a window over the run's partitions and joins no identity.
 IS NOT DISTINCT FROM over the three parts cannot hash or merge, forcing a
-nested loop whose inner side scans records once per replayed copy. Equality
-on rebuilt identity text permits a hash join; equal texts imply equal parts
-because uuid_split and schema CHECKs enforce disjoint component encodings.
-Seed a balanced winner/replay population, EXPLAIN the actual captured adoption
-statement and reject Nested Loop, then verify every replay adopts its winner's model."""
+nested loop that scans records once per replayed copy. Equality on rebuilt
+identity text can hash; equal texts imply equal parts because uuid_split and
+schema CHECKs enforce disjoint encodings. EXPLAIN the captured statement on a
+balanced population, reject Nested Loop, then verify every replay adopts."""
 from __future__ import annotations
 
 import re
