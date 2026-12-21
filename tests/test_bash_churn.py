@@ -5,14 +5,14 @@ it goes through a heredoc, an inline patch, or a python one-liner.
 Payloads come from command text without execution. Recognized writes
 with unknown addition sizes receive one estimated added line per call.
 """
+import re
 import warnings
 
 import pytest
+from claudit_shell import churn_survives_error
 
-from backend.bash_churn import bash_churn, python_write_paths
-from backend.bash_churn_errors import _verbatim_targets, churn_survives_error
-from backend.bash_effects import _redirects
-from backend.bash_literals import shell_tokens
+from backend.bash_churn import bash_churn
+from backend.bash_reads import scan
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -65,7 +65,7 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
                "for item in ['a.md','b.md']:\n"
                "    open(p,'w').write('literal\\npayload')\n"
                "    p=item\nPY")
-    assert python_write_paths(command) == ["old.md", "a.md"]
+    assert scan(command)[2] == ["old.md", "a.md"]
     assert bash_churn(command) == (1, 0)
 
 
@@ -120,22 +120,14 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
     (r"perl -pi -e 's/(a)/$1$1/g' file.ts", (1, 0)),
     pytest.param('echo "EXIT=$?" | tee out.txt <<\'EOF\'\na\nb\nEOF', (2, 0),
                  id='test_receiving_heredoc_replaces_exit_marker'),
-    pytest.param("cat > /tmp/f.txt <<'EOF'\nalpha\nbeta\nEOF\n", (2, 0),
-                 id='test_cat_heredoc_into_file_counts_body_lines'),
-    pytest.param("cat >> notes.md <<'EOF'\na\nb\nc\nEOF\n", (3, 0),
-                 id='test_cat_append_heredoc_counts_body_lines'),
-    pytest.param("cat > existing.py <<'EOF'\nnew\nEOF\n", (1, 0),
-                 id='test_overwrite_heredoc_reports_zero_deletions'),
-    pytest.param("tee -a /etc/hosts <<'EOF'\n1.2.3.4 host\nEOF\n", (1, 0),
-                 id='test_tee_heredoc_counts_body_lines'),
-    pytest.param("cat <<'EOF' > out.txt\nx\ny\nEOF\n", (2, 0),
-                 id='test_redirect_written_after_the_opener_still_counts'),
-    pytest.param("cat > f <<'EOF'\nEOF\n", (0, 0),
-                 id='test_empty_heredoc_body_counts_zero'),
-    pytest.param("cat > f <<EOF\none\ntwo\nEOF\n", (2, 0),
-                 id='test_unquoted_heredoc_tag_is_recognised'),
-    pytest.param("cat > f <<-'EOF'\n\ta\n\tb\n\tEOF\n", (2, 0),
-                 id='test_dash_suppressed_heredoc_terminator_is_recognised'),
+    pytest.param("cat > /tmp/f.txt <<'EOF'\nalpha\nbeta\nEOF\n", (2, 0), id='test_cat_heredoc_into_file_counts_body_lines'),
+    pytest.param("cat >> notes.md <<'EOF'\na\nb\nc\nEOF\n", (3, 0), id='test_cat_append_heredoc_counts_body_lines'),
+    pytest.param("cat > existing.py <<'EOF'\nnew\nEOF\n", (1, 0), id='test_overwrite_heredoc_reports_zero_deletions'),
+    pytest.param("tee -a /etc/hosts <<'EOF'\n1.2.3.4 host\nEOF\n", (1, 0), id='test_tee_heredoc_counts_body_lines'),
+    pytest.param("cat <<'EOF' > out.txt\nx\ny\nEOF\n", (2, 0), id='test_redirect_written_after_the_opener_still_counts'),
+    pytest.param("cat > f <<'EOF'\nEOF\n", (0, 0), id='test_empty_heredoc_body_counts_zero'),
+    pytest.param("cat > f <<EOF\none\ntwo\nEOF\n", (2, 0), id='test_unquoted_heredoc_tag_is_recognised'),
+    pytest.param("cat > f <<-'EOF'\n\ta\n\tb\n\tEOF\n", (2, 0), id='test_dash_suppressed_heredoc_terminator_is_recognised'),
     pytest.param("cat > a <<'A'\n1\n2\nA\n"
                  "cat >> b <<'B'\n3\nB\n", (3, 0),
                  id='test_multiple_file_heredocs_in_one_command_sum'),
@@ -144,14 +136,10 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
                  id='test_commit_message_heredoc_is_not_churn'),
     pytest.param("git commit -m \"$(cat <<'EOF'\nsubject\n\nbody\nEOF\n)\"\n", (0, 0),
                  id='test_commit_message_via_command_substitution_is_not_churn'),
-    pytest.param("psql -d db <<'SQL'\nSELECT 1;\nSQL\n", (0, 0),
-                 id='test_psql_heredoc_is_not_churn'),
-    pytest.param("python3 -m pytest tests/ -q > /tmp/out.txt", (1, 0),
-                 id='test_output_capture_redirect_uses_write_estimate'),
-    pytest.param("ls -la /root && git status --porcelain", (0, 0),
-                 id='test_plain_command_yields_zero'),
-    pytest.param("", (0, 0),
-                 id='test_empty_command_yields_zero'),
+    pytest.param("psql -d db <<'SQL'\nSELECT 1;\nSQL\n", (0, 0), id='test_psql_heredoc_is_not_churn'),
+    pytest.param("python3 -m pytest tests/ -q > /tmp/out.txt", (1, 0), id='test_output_capture_redirect_uses_write_estimate'),
+    pytest.param("ls -la /root && git status --porcelain", (0, 0), id='test_plain_command_yields_zero'),
+    pytest.param("", (0, 0), id='test_empty_command_yields_zero'),
     pytest.param("git apply <<'PATCH'\n"
                  "--- a/x.py\n"
                  "+++ b/x.py\n"
@@ -274,16 +262,11 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
                  "    open(path, 'w').write(open(path).read().replace(old, new))\n"
                  "PY\n", (0, 0),
                  id='test_python_helper_body_is_not_counted_on_its_own'),
-    pytest.param("grep x f.py 2>| g.txt", (1, 0),
-                 id='test_stream_redirect_into_a_pipe_target_counts_the_churn_line'),
-    pytest.param("echo hi >& both.txt", (1, 0),
-                 id='test_echo_into_fd_dup_filename_books_its_payload'),
-    pytest.param("cat <<EOF 1>&2\nline1\nline2\nline3\nEOF\n", (0, 0),
-                 id='test_heredoc_cat_through_an_fd_dup_books_no_churn_case'),
-    pytest.param("cat <<EOF f1> out.txt\nl1\nl2\nl3\nEOF\n", (1, 0),
-                 id='test_word_adjacent_digit_is_a_word_not_an_fd_prefix'),
-    pytest.param("cat <<EOF 0> f.txt\nline1\nline2\nline3\nEOF\n", (0, 0),
-                 id='test_heredoc_sink_line_stays_off_for_a_bare_fd_zero'),
+    pytest.param("grep x f.py 2>| g.txt", (1, 0), id='test_stream_redirect_into_a_pipe_target_counts_the_churn_line'),
+    pytest.param("echo hi >& both.txt", (1, 0), id='test_echo_into_fd_dup_filename_books_its_payload'),
+    pytest.param("cat <<EOF 1>&2\nline1\nline2\nline3\nEOF\n", (0, 0), id='test_heredoc_cat_through_an_fd_dup_books_no_churn_case'),
+    pytest.param("cat <<EOF f1> out.txt\nl1\nl2\nl3\nEOF\n", (1, 0), id='test_word_adjacent_digit_is_a_word_not_an_fd_prefix'),
+    pytest.param("cat <<EOF 0> f.txt\nline1\nline2\nline3\nEOF\n", (0, 0), id='test_heredoc_sink_line_stays_off_for_a_bare_fd_zero'),
     ("printf '%s' {text} > out.txt", (1, 0)),
     ("printf '%s\\n' a{b,c} > out.txt", (0, 0)),
     ("printf '%s\\n' '{a,b}' > out.txt", (1, 0)),
@@ -356,12 +339,21 @@ def test_lone_heredoc_write_does_not_survive_an_error():
     ("cat <<E | tee 2<f.txt", []),
     ("cat <<E | tee 3<in.txt", []),
     ("cat <<E | tee 2<f.txt out.txt", ["out.txt"]),
+    ("cat <<E | tee <<$TAG", []),
+    ("cat <<E | tee 2<<$TAG", []),
+    ("cat <<E | tee 'open", []),
+    ("cat <<E > 'a b.txt' | tee c.txt | tee d.txt", ["a b.txt", "c.txt"]),
+    ("cat <<E > a.txt | tee ; b.txt", ["a.txt"]),
 ])
 def test_tee_arm_books_no_operator_tokens(context, expected):
     """The tee arm reads raw shlex tokens, so a redirect operator rides
     in looking like a path: `>&2` is not a file, and the operator shape
     is filtered while real targets book."""
-    assert _verbatim_targets(context) == expected
+    command = context + "\nbody\nE\npython3 run.py"
+    assert churn_survives_error(command, "Exit code 1") is bool(expected)
+    for word in {*expected, *re.findall(r"[\w.]+", context.partition("tee")[2])}:
+        assert churn_survives_error(command, f"bash: {word}: Permission denied") is (
+            bool(expected) and word not in expected), word
 
 
 @pytest.mark.parametrize("fd", ["11>", "10>", "100>"])
@@ -380,7 +372,7 @@ def test_folded_fd_zero_narrows_other_sink_and_replaces_stdin():
     stdin-replaced."""
     assert bash_churn("cat /dev/null 00> f.txt") == (0, 0)
     assert bash_churn("cat /dev/null 0> f.txt") == (0, 0)
-    assert _redirects(shell_tokens("cat 00< f.txt"))[2] is True
+    assert bash_churn(r"printf 'a\nb\n' | tee g.txt 00< f.txt") == (1, 0)
 
 
 @pytest.mark.parametrize("redirect,expected", [
@@ -415,8 +407,7 @@ def test_heredoc_cat_redirects(redirect, expected):
                  id='heredoc_write_whose_target_failed_does_not_survive'),
     pytest.param("cat > f.py <<'EOF'\nx\nEOF\npython3 f.py", 'No space left on device', False,
                  id='disk_failure_never_survives-No space left on device'),
-    pytest.param("cat > f.py <<'EOF'\nx\nEOF\npython3 f.py", 'Read-only file system', False,
-                 id='disk_failure_never_survives-Read-only file system'),
+    pytest.param("cat > f.py <<'EOF'\nx\nEOF\npython3 f.py", 'Read-only file system', False, id='disk_failure_never_survives-Read-only file system'),
     pytest.param("python3 - <<'PY'\nt = open('f').read(); assert 'a' in t\nopen('f', 'w').write(t.replace('a', 'b'))\nPY\ngit diff --stat", 'AssertionError', False,
                  id='python_edit_body_does_not_survive_an_error'),
     pytest.param('cat <<E | tee >&2 real.txt\nbody\nE\npython3 2.py', "python3: cannot open file '2.py': No such file or directory", True,

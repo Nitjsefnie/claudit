@@ -22,7 +22,7 @@ backend/*
 !backend/*.sql
 !backend/requirements.txt
 
-# ---- native/ — claudit_json's sources, which the build stage compiles -------
+# ---- native/ — the C extensions' sources, which the build stage compiles ----
 # The fuzz harness and any local build output stay out.
 !native/
 native/*
@@ -35,6 +35,9 @@ native/src/*
 !native/claudit_json-stubs/
 native/claudit_json-stubs/*
 !native/claudit_json-stubs/__init__.pyi
+!native/claudit_shell-stubs/
+native/claudit_shell-stubs/*
+!native/claudit_shell-stubs/__init__.pyi
 
 # ---- public/ — static assets served at / -----------------------------------
 !public/

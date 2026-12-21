@@ -50,13 +50,14 @@ surface = _load("reparse_surface")
 bench = _load("reparse_bench")
 
 
-def test_the_walk_starts_at_the_three_callables_the_pass_is_made_of():
-    # reparse_phases' partition names them; if the roots moved, the gate
-    # would be measuring a different pass than the one it prices.
+def test_the_walk_starts_at_the_callables_the_pass_is_made_of():
+    # reparse_phases' partition names the first three, C calls the last; if
+    # they moved, the gate would measure another pass than it prices.
     assert set(walk.ROOTS) == {
         ("parse", "parse_file"),
         ("parse_lanes", "sniff_format"),
         ("agent_sidecar", "apply_agent_sidecar"),
+        ("bash_churn", "_python_scan"),
     }
     reached = walk.reachable_surface()
     for root in walk.ROOTS:
@@ -106,7 +107,8 @@ def _stub_tree(root: Path, **sources: str) -> Path:
     backend = root / "backend"
     backend.mkdir()
     sources = {"parse_lanes": "def sniff_format(blob):\n    return 'claude'\n",
-               "agent_sidecar": "def apply_agent_sidecar(parsed, sidecar, key):\n    return parsed\n", **sources}
+               "agent_sidecar": "def apply_agent_sidecar(parsed, sidecar, key):\n    return parsed\n",
+               "bash_churn": "def _python_scan(src):\n    return src\n", **sources}
     for name in walk.PARSE_SURFACE_MODULES:
         (backend / f"{name}.py").write_text(sources.get(name, "def _stub():\n    return 1\n"), encoding='utf-8')
     return backend
@@ -246,8 +248,7 @@ def test_a_decorated_function_is_found_by_its_code_object():
     # pylint: disable=protected-access
     code = walk._code_of(bash_churn.BashCommand.parts)
     assert code is bash_churn.BashCommand.parts.func.__code__
-    assert (walk._code_of(bash_churn.BashCommand.churn)
-            is bash_churn.BashCommand.churn.__code__)
+    assert walk._code_of(bash_churn.count_lines) is bash_churn.count_lines.__code__
     assert code is not None
 
 

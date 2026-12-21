@@ -168,8 +168,8 @@
 /fixtures/layout/*
 !/fixtures/layout/*.json
 
-# ---- native/ — claudit_json, the backend's C JSON extension ---------------
-# Sources, the setuptools project, the type stub and the libFuzzer target;
+# ---- native/ — claudit_json and claudit_shell, the backend's C extensions --
+# Sources, the setuptools project, the type stubs and the libFuzzer targets;
 # build/ and *.egg-info/ that a build leaves here stay denied.
 !/native/
 /native/*
@@ -182,6 +182,9 @@
 !/native/claudit_json-stubs/
 /native/claudit_json-stubs/*
 !/native/claudit_json-stubs/__init__.pyi
+!/native/claudit_shell-stubs/
+/native/claudit_shell-stubs/*
+!/native/claudit_shell-stubs/__init__.pyi
 !/native/fuzz/
 /native/fuzz/*
 !/native/fuzz/*.c

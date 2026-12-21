@@ -1,15 +1,10 @@
-"""Estimate Bash line churn from command text without executing commands.
+"""Line churn of inline Python scripts, read with `ast`, and of an Edit.
 
-Literal heredocs, diffs, Python edits, printf/echo output and supported sed
-payloads contribute their declared line counts. Python replacements count
-one occurrence, old diffed against new (`replace_churn`), without discovering
-match counts or asserting that a successful command changed the file. Recognized writes with unknown addition sizes contribute one added line per Bash call only when no additions were already counted. Known empty/no-addition operations remain zero additions;
-overwrite/copy deletions remain unknown and contribute zero.
-
-Read-only commands, null sinks and opaque script invocations are not file-write
-evidence. Python write intent can be explicit even when the target path is
-unknown; python_write_paths still returns only recoverable paths. Error
-handling retains the existing proven heredoc-write-before-later-error rule.
+`claudit_shell` counts a Bash command's lines from its text and calls
+`_python_scan` for each script the command carries inline. Python
+replacements count one occurrence, old diffed against new (`replace_churn`),
+without discovering match counts. Write intent can be explicit even when the
+target path is unknown; only recoverable paths are returned.
 """
 from __future__ import annotations
 
@@ -20,12 +15,9 @@ import re
 import warnings
 from dataclasses import dataclass
 
-from backend.bash_dash_c import _PYTHON_STDIN, _dash_c_sources
-from backend.bash_literals import MAX_LITERAL_CHARS, ShellWord, shell_tokens
-from backend.bash_effects import effects_from_tokens
-from backend.bash_heredocs import (_NULL_SINKS, diff_churn as _diff_churn,
-                                   heredoc_context_kind as _heredoc_context_kind)
-from backend.bash_loops import heredoc_repeats
+import claudit_shell
+
+from backend.bash_literals import MAX_LITERAL_CHARS, NULL_SINKS, ShellWord, shell_tokens
 
 # Commands longer than this are pathological (a base64 blob, a giant
 # generated fixture); parsing them buys nothing and costs ingest time.
@@ -506,7 +498,7 @@ def _helper_churn(spec: _Helper, bound: dict[str, ast.expr],
     seen_edits: set[int] = set()
     for destination, payload in spec.writes:
         path = _resolve_binding(destination, bindings)
-        if path in _NULL_SINKS:
+        if path in NULL_SINKS:
             continue
         if path not in result.paths:
             result.paths.append(path)
@@ -611,7 +603,7 @@ class _PythonWrites:
               helpers: dict[str, _Helper], in_loop: bool) -> bool:
         func = node.func
         if _opens_for_writing(node) and node.args:
-            self.recognized |= _resolve_binding(node.args[0], consts) not in _NULL_SINKS
+            self.recognized |= _resolve_binding(node.args[0], consts) not in NULL_SINKS
         if isinstance(func, ast.Name) and func.id in helpers:
             spec = helpers[func.id]
             if spec.writes:
@@ -622,7 +614,7 @@ class _PythonWrites:
         if not isinstance(func, ast.Attribute) or func.attr not in _WRITE_ATTRS or not node.args:
             return False
         receiver = self.target(func.value, consts)
-        if receiver is None or receiver.path in _NULL_SINKS:
+        if receiver is None or receiver.path in NULL_SINKS:
             return False
         if receiver.is_path != (func.attr in ("write_text", "write_bytes")):
             return False
@@ -757,12 +749,14 @@ def _python_churn(src: str) -> tuple[int, int]:
     return added, deleted
 
 
-class BashCommand:
-    """Lazy syntax shared by churn and access analysis of ONE tool call.
+claudit_shell.bind(_python_scan)
+bash_churn = claudit_shell.churn
 
-    Keep split/tokenized input on the call to avoid repeated scans without
-    a global mutable cache: concurrent parsers and cwd resolutions remain
-    independent. Consumers must treat cached syntax as read-only."""
+
+class BashCommand:
+    """One call's lazily split and tokenized command, for the path scan.
+
+    Consumers must treat the cached syntax as read-only."""
 
     def __init__(self, command: str) -> None:
         self.command = command
@@ -774,71 +768,3 @@ class BashCommand:
     @functools.cached_property
     def tokens(self) -> list[ShellWord]:
         return shell_tokens(self.parts[1])
-
-    @functools.cached_property
-    def heredoc_repeats(self) -> list[int]:
-        return heredoc_repeats(self.tokens, len(self.parts[0]))
-
-    @functools.cached_property
-    def heredoc_kinds(self) -> list[str | None]:
-        kinds_by_context: dict[str, str | None] = {}
-        kinds = []
-        for context, _ in self.parts[0]:
-            if context not in kinds_by_context:
-                kinds_by_context[context] = _heredoc_context_kind(context)
-            kinds.append(kinds_by_context[context])
-        return kinds
-
-    @functools.cached_property
-    def dash_c_sources(self) -> list[str]:
-        return _dash_c_sources(self.parts[1])
-
-    def churn(self) -> tuple[int, int]:
-        if not self.command or len(self.command) > MAX_COMMAND_CHARS:
-            return 0, 0
-        added = deleted = 0
-        unknown = False
-        for (_, body), times, kind in zip(
-                self.parts[0], self.heredoc_repeats, self.heredoc_kinds):
-            if kind == "patch":
-                a, d = _diff_churn(body)
-            elif kind == "python":
-                a, d, _, unresolved = _python_scan(body)
-                unknown |= unresolved
-            elif kind == "file":
-                a, d = (count_lines(body + "\n") if body else 0), 0
-            else:
-                a, d = 0, 0
-            added += a * times
-            deleted += d * times
-        for src in self.dash_c_sources:
-            a, d, _, unresolved = _python_scan(src)
-            unknown |= unresolved
-            added += a
-            deleted += d
-        for payload, removed in effects_from_tokens(self.tokens):
-            unknown |= payload is None
-            added += count_lines(payload or "")
-            deleted += count_lines(removed)
-        return added or int(unknown), deleted
-
-
-def bash_churn(command: str) -> tuple[int, int]:
-    return BashCommand(command).churn()
-
-
-def python_write_paths(command: str) -> list[str]:
-    """Paths the command's python bodies open for writing, as written
-    in the text — relative ones are the interpreter's cwd's business,
-    so the caller resolves them."""
-    if not command or len(command) > MAX_COMMAND_CHARS:
-        return []
-    parsed = BashCommand(command)
-    python = {context for context in {context for context, _ in parsed.parts[0]} if _PYTHON_STDIN.search(context)}
-    sources = [body for context, body in parsed.parts[0] if context in python] + parsed.dash_c_sources
-    paths: list[str] = []
-    for src in sources:
-        for path in _python_scan(src)[2]:
-            if path not in paths:
-                paths.append(path)
-    return paths

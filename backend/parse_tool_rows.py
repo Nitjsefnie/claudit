@@ -1,9 +1,11 @@
 """Claude tool-call rows, optional analytics and retained failure/churn settling."""
 from __future__ import annotations
 
-from backend import bash_churn_errors, bash_reads
+from claudit_shell import churn_survives_error
+
+from backend import bash_reads
 from backend.agent_types import canonical_agent_type
-from backend.bash_churn import BashCommand, replace_churn
+from backend.bash_churn import BashCommand, bash_churn, replace_churn
 from backend.json_shape import as_dict
 from backend.noop_command import SHELL_TOOLS, is_noop
 from backend.parse_common import _dispatch_prompt_shape
@@ -29,7 +31,7 @@ def _tool_churn(name: str, tool_input: dict) -> tuple[int, int]:
     """Attempted edit/write churn from call arguments, not result prose;
     an Edit's recorded patch replaces it (_patch_churn).
     Added and deleted counts are separate positive series.
-    Bash uses BashCommand.churn scanners for literal heredocs, patches
+    Bash uses bash_churn for literal heredocs, patches
     and replacements, zero whenever only execution would know the count.
 
     replace_churn excludes repeated context; replace_all counts one
@@ -121,9 +123,9 @@ def _tool_use_row(idx: int, blk: dict, cwd: str, collect: ParseCollection = ALL_
         return None
     args = as_dict(blk.get("input") or {})
     if name == "Bash":
-        command = BashCommand(str(args.get("command", "") or ""))
-        added, deleted = command.churn()
-        r_kind, r_targets, w_targets = (bash_reads.scan_command(command, cwd)
+        command = str(args.get("command", "") or "")
+        added, deleted = bash_churn(command)
+        r_kind, r_targets, w_targets = (bash_reads.scan_command(BashCommand(command), cwd)
                                         if collect.context_intake else (None, [], []))
     else:
         added, deleted = _tool_churn(name, args)
@@ -187,7 +189,7 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
     excluded from rate denominators at query time, and keep churn: the
     file may end before the result. An errored call wrote nothing, bar
     a shell `Exit code N`, which ran: it keeps its targets, and its churn
-    if `bash_churn_errors.churn_survives_error` says so."""
+    if `churn_survives_error` says so."""
     patches = patches or {}
     for tu in tool_uses:
         # Kept on the row: ingest dedups compaction-sidecar replays on it.
@@ -202,7 +204,7 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                 tu["error_kind"] = _classify_error(text)
                 tu["error_text"] = (text[:ERROR_TEXT_MAX] or None) if error_text else None
                 ran = _EXIT_CODE_RE.match(text) is not None
-                if not (ran and bash_churn_errors.churn_survives_error(command, text)):
+                if not (ran and churn_survives_error(command, text)):
                     tu["lines_added"], tu["lines_deleted"] = 0, 0
                 if not ran:
                     tu["write_targets"] = []  # wrote nothing

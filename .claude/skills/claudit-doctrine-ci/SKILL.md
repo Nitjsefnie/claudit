@@ -23,7 +23,7 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   narrowed to `src/**/*.js` (`javascript`) — the files node executes. `.jsx` panels are
   outside it: node parses no JSX, and an eval'd fragment has no file
   URL to map. C is the gcov line coverage of `native/src` (`c`): only
-  the canary builds `claudit_json` with `CLAUDIT_NATIVE_COVERAGE=1`
+  the canary builds `native/` with `CLAUDIT_NATIVE_COVERAGE=1`
   (`gcc --coverage`, unoptimised), and `run` reads its `.gcno` and
   `.gcda` files under `native/build` with that gcc's `gcov`. A record
   `report` seeds carries the `cell` it was measured on. Each language

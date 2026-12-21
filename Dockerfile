@@ -12,8 +12,8 @@
 # from it, so the one cached base serves the whole build.
 FROM mirror.gcr.io/library/python:3.15.2-slim AS build
 
-# The compiler lives in this stage only: it builds claudit_json, the
-# backend's C JSON extension (native/), into a wheel for this interpreter,
+# The compiler lives in this stage only: it builds the
+# backend's C extensions (native/) into a wheel for this interpreter,
 # and the final stage installs the wheel without gcc or the libc headers.
 # apt's own retries and timeouts, as the workflows' apt-install composite sets them.
 RUN apt-get update -o Acquire::Retries=3 -o Acquire::http::Timeout=10 -o Acquire::https::Timeout=10 \
@@ -52,7 +52,7 @@ RUN useradd --system --user-group --home /opt/claudit \
         --shell /usr/sbin/nologin claudit \
     && chown -R claudit:claudit /opt/claudit
 
-# The extension's wheel arrives through a bind mount of the build stage, so
+# The extensions' wheel arrives through a bind mount of the build stage, so
 # no copy of it stays in a layer; a native/ change rebuilds from here down.
 RUN --mount=type=bind,from=build,source=/wheels,target=/wheels \
     pip install --no-cache-dir --no-index --no-deps /wheels/claudit_json-*.whl

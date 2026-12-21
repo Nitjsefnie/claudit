@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from backend.bash_churn import MAX_COMMAND_CHARS, BashCommand
+from backend.bash_churn import MAX_COMMAND_CHARS, BashCommand, bash_churn
 from backend.bash_reads import scan, scan_command
 
 
@@ -119,18 +119,15 @@ def test_brace_expansion_write_targets(command, expected):
     ("gh repo clone o/r", ["/tmp/r"]),
 ])
 def test_brace_recovery_in_captured_substitutions(inner, expected, quote):
-    command = BashCommand(f"d={quote}$({inner}){quote}")
-    assert scan_command(command, "/tmp") == (None, [], expected)
-    assert command.churn() == (0, 0)
+    command = f"d={quote}$({inner}){quote}"
+    assert scan(command, "/tmp") == (None, [], expected)
+    assert bash_churn(command) == (0, 0)
 
 
 def test_brace_target_scan_preserves_unknown_heredoc_repeat_count():
-    command = BashCommand(
-        "echo {x,y}; for i in a b; do cat > out <<EOF\none\ntwo\nEOF\ndone")
-    assert command.heredoc_repeats == [1]
-    assert scan_command(command, "/tmp")[2] == ["/tmp/out"]
-    assert command.heredoc_repeats == [1]
-    assert command.churn() == (2, 0)
+    command = "echo {x,y}; for i in a b; do cat > out <<EOF\none\ntwo\nEOF\ndone"
+    assert scan(command, "/tmp")[2] == ["/tmp/out"]
+    assert bash_churn(command) == (2, 0)
 
 
 @pytest.mark.parametrize("command,cwd,expected", [

@@ -19,7 +19,7 @@ from functools import partial
 from itertools import takewhile
 from typing import cast
 
-from backend.bash_churn import _NULL_SINKS, BashCommand, MAX_COMMAND_CHARS
+from backend.bash_churn import BashCommand, MAX_COMMAND_CHARS
 from backend.bash_compound import NEEDS_WALK, WALK_FLOOR, called, confirms_walk, refused, substitutions, walk, wrapped_command
 from backend.bash_functions import defined_names
 from backend.bash_lists import LIST_OPERATORS, run_list
@@ -28,7 +28,7 @@ from backend.bash_segments import (_ASSIGN, _DECLARATION_BUILTINS, CD_LIKE, MAX_
                                    _segments, _split_redirects, cd_operands,
                                    _unmatched_close, arithmetic_assigned_names,
                                    expression_names, reassigned_names)
-from backend.bash_literals import ShellWord, literal_path, shell_tokens, _brace_tokens
+from backend.bash_literals import NULL_SINKS, ShellWord, literal_path, shell_tokens, _brace_tokens
 from backend.bash_operand import _looks_like_path, _operand_paths
 from backend.bash_script_cwd import _PYTHON, heredoc_bodies, script_writes
 from backend.bash_effects import destination_paths, sed_parts
@@ -252,7 +252,7 @@ class _Scan:
 
     def add(self, bucket: dict[str, None], path: str) -> None:
         expanded = _expand(path, self.env, self)
-        if not expanded or expanded in _NULL_SINKS:
+        if not expanded or expanded in NULL_SINKS:
             return
         resolved = _resolve(expanded, self.base)
         if resolved is not None:
