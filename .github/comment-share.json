@@ -12,8 +12,8 @@
     1281
   ],
   ".github/actions/reparse-bench/action.yml": [
-    955,
-    1854
+    939,
+    2068
   ],
   ".github/actions/suite-bench/action.yml": [
     615,
@@ -159,49 +159,9 @@
     2757,
     5904
   ],
-  "backend/bash_argv.py": [
-    667,
-    1291
-  ],
   "backend/bash_churn.py": [
-    5208,
-    26672
-  ],
-  "backend/bash_churn_errors.py": [
-    1222,
-    3216
-  ],
-  "backend/bash_dash_c.py": [
-    846,
-    5035
-  ],
-  "backend/bash_directories.py": [
-    301,
-    1478
-  ],
-  "backend/bash_heredocs.py": [
-    941,
-    2073
-  ],
-  "backend/bash_literals.py": [
-    1476,
-    6842
-  ],
-  "backend/bash_loops.py": [
-    1336,
-    2897
-  ],
-  "backend/bash_operand.py": [
-    1177,
-    2503
-  ],
-  "backend/bash_reads.py": [
-    4805,
-    15972
-  ],
-  "backend/bash_segments.py": [
-    3897,
-    10161
+    3731,
+    22012
   ],
   "backend/blob_cache.py": [
     1805,
@@ -308,8 +268,8 @@
     2340
   ],
   "backend/ingest_persist.py": [
-    3562,
-    12804
+    3551,
+    12793
   ],
   "backend/ingest_progress.py": [
     1487,
@@ -407,10 +367,6 @@
     4566,
     13770
   ],
-  "backend/parse_codex_churn.py": [
-    1066,
-    2047
-  ],
   "backend/parse_collection.py": [
     452,
     1850
@@ -432,8 +388,8 @@
     2348
   ],
   "backend/parse_tool_rows.py": [
-    2658,
-    7816
+    2590,
+    7712
   ],
   "backend/pricing.py": [
     5182,
@@ -480,8 +436,8 @@
     737
   ],
   "backend/schema.sql": [
-    21831,
-    30459
+    21823,
+    30451
   ],
   "backend/schema_cache_write.sql": [
     861,
@@ -664,8 +620,8 @@
     8134
   ],
   "scripts/ci/reparse_ast.py": [
-    6559,
-    13737
+    6483,
+    13608
   ],
   "scripts/ci/reparse_bench.py": [
     7994,
@@ -716,12 +672,12 @@
     5813
   ],
   "scripts/ci/thresholds.py": [
-    5248,
-    14611
+    5202,
+    14707
   ],
   "scripts/ci/thresholds_guard.py": [
-    4569,
-    12670
+    4499,
+    12779
   ],
   "scripts/ci/thresholds_validate.py": [
     2627,
@@ -1304,8 +1260,8 @@
     18800
   ],
   "tests/test_parse_codex_more.py": [
-    2393,
-    13385
+    2379,
+    13353
   ],
   "tests/test_parse_codex_pricing.py": [
     1328,
@@ -1448,8 +1404,8 @@
     16483
   ],
   "tests/test_reparse_ci_wiring.py": [
-    2175,
-    7756
+    1446,
+    6852
   ],
   "tests/test_reparse_count.py": [
     1649,
