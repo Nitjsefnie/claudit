@@ -658,6 +658,7 @@ backend/          — FastAPI application
                     error classes; split from ingest_fetch for size
   ingest_rollup_state.py — suppression, canonical flags,
                     replayed-model adoption, teammate resolution
+  ingest_rollup_ranges.py — the source rows in a scoped rollup's time ranges
   ingest_rollup_hourly.py — the eight hour-keyed rollup rebuilds
   ingest_rollup_context.py — context_impact_rollup rebuild: per project-day
                     and file, read and instruction characters times requests

@@ -354,18 +354,26 @@ an hour that holds only errors is rebuilt too.
 Ingest captures old contributions before reparse or orphan deletion, and
 current ones after persistence and identity moves. Scope stores every hour
 as a UTC-aware instant, so distinct fall-back folds survive; full-rebuild
-grouping uses `date_trunc` in the DB session timezone. The eight hour-keyed
-rollups delete by exact `(project_id, hour)` instant equality; the scoped
-source query joins merged, disjoint, widened UTC intervals and requires
-each candidate's own `(project_id, date_trunc('hour', ts))` to match a
-dirty instant exactly (intervals cannot multiply a row).
+grouping uses `date_trunc` in the DB session timezone.
+
+An incremental rollup reads its source table by timestamp alone: the ranges
+its dirty hours or replaced buckets span, merged across projects so that no
+row is read twice (`ingest_rollup_ranges.py`). Reaching the rows through
+`files` instead reads the whole history of every dirty project. `OFFSET 0`
+fences hold that order: the planner cannot estimate a range it gets as a
+parameter, and a join it moves ahead of the filter multiplies the rows. The
+eight hour-keyed rollups delete by exact `(project_id, hour)` instant equality,
+read a range wider than each hour, and keep a row only if its own
+`(project_id, date_trunc('hour', ts))` is a dirty instant. Prices are looked up
+per kept row by primary key.
 
 `latency_rollup` and `response_size_rollup` (the canonical rows' positive
 `text_chars` p50/p90, at the same grain) replace whole affected display
 buckets for each dirty project and the all-projects row, because
 percentiles need the whole population. Buckets are epoch-aligned; each
 dirty-hour instant replaces every bucket overlapping
-`[hour, hour + 2 hours)`. Tied outlier latencies order by
+`[hour, hour + 2 hours)`, and the per-project insert writes exactly the
+`(project, bucket)` pairs it deleted. Tied outlier latencies order by
 `file_key, line_num`. A latency-bearing row with NULL `ts` forces a
 full rebuild. Outlier dots store five parallel arrays: `out_ts TIMESTAMPTZ[]`,
 `out_latency_s DOUBLE PRECISION[]`, `out_file_id INTEGER[]`,

@@ -9,6 +9,9 @@ from math import floor
 
 from backend import db
 from backend.constants import LATENCY_BUCKETS
+from backend.ingest_rollup_ranges import (
+    merged_ranges, pair_rows_sql, range_rows_sql,
+)
 from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
@@ -26,37 +29,31 @@ def _overlapping_bucket_starts(hour: datetime, width: int) -> list[datetime]:
     return buckets
 
 
-def _bucket_keys(scope: Scope, width: int
-                 ) -> tuple[list[str], list[datetime], list[datetime]]:
-    project_buckets = {
+def _bucket_params(scope: Scope, width: int) -> dict:
+    """The affected (project, bucket start) pairs, and the ranges their buckets span."""
+    pairs = sorted({
         (project_id, bucket)
         for project_id, hour in scope.dirty_hours
         if hour is not None
         for bucket in _overlapping_bucket_starts(hour, width)
+    })
+    return {
+        "projects": [project_id for project_id, _ in pairs],
+        "starts": [bucket for _, bucket in pairs],
+        **merged_ranges((bucket, bucket + timedelta(seconds=width))
+                        for _, bucket in pairs),
     }
-    pairs = sorted(project_buckets)
-    projects = [project_id for project_id, _ in pairs]
-    buckets = [bucket for _, bucket in pairs]
-    all_buckets = sorted({bucket for _, bucket in pairs})
-    return projects, buckets, all_buckets
 
 
 def _delete_affected_buckets(conn, table: str, bucket_width: int,
-                             scope: Scope) -> dict:
-    """Delete the scope's affected buckets; their keys as query params."""
-    projects, project_buckets, all_buckets = _bucket_keys(scope, bucket_width)
-    params = {
-        "projects": projects,
-        "project_buckets": project_buckets,
-        "buckets": all_buckets,
-    }
+                             params: dict) -> None:
     conn.execute(
         db.sql_text(f"""
         DELETE FROM {table} l
          USING (
            SELECT p.proj_id, d.bucket_start
              FROM unnest(%(projects)s::text[],
-                         %(project_buckets)s::timestamptz[])
+                         %(starts)s::timestamptz[])
                   AS d(project_id, bucket_start)
              JOIN projects p ON p.project_id = d.project_id
          ) d
@@ -70,56 +67,36 @@ def _delete_affected_buckets(conn, table: str, bucket_width: int,
         DELETE FROM {table} l
          USING (
            SELECT DISTINCT bucket_start
-             FROM unnest(%(buckets)s::timestamptz[])
+             FROM unnest(%(starts)s::timestamptz[])
                   AS d(bucket_start)
          ) d
          WHERE l.bucket_s = {bucket_width} AND l.proj_id = 0
            AND l.bucket = d.bucket_start
                  + interval '{bucket_width // 2} seconds'
-        """), {"buckets": all_buckets})
-    return params
+        """), params)
 
 
-def _scope_join(bucket_width: int, project_scope: bool,
-                params: dict | None) -> tuple[str, str, dict | None]:
-    """The proj_id expression, the records join and its arguments: whole
-    table when `params` is None, else only the affected buckets."""
-    if params is None and project_scope:
-        return ("p.proj_id", "JOIN files f ON f.file_id = r.file_id "
-                "JOIN projects p ON p.project_id = f.project_id", None)
-    if params is None:
-        return "0", "JOIN files f ON f.file_id = r.file_id", None
-    if project_scope:
-        return "p.proj_id", db.sql_text(f"""
-          JOIN files f ON f.file_id = r.file_id
-          JOIN projects p ON p.project_id = f.project_id
-          JOIN (
-            SELECT DISTINCT project_id, bucket_start
-              FROM unnest(%(projects)s::text[],
-                          %(project_buckets)s::timestamptz[])
-                   AS d(project_id, bucket_start)
-          ) d ON f.project_id = d.project_id
-             AND r.ts >= d.bucket_start
-             AND r.ts < d.bucket_start
-                   + interval '{bucket_width} seconds'
-        """), params
-    return "0", db.sql_text(f"""
-      JOIN files f ON f.file_id = r.file_id
-      JOIN (
-        SELECT DISTINCT bucket_start
-          FROM unnest(%(buckets)s::timestamptz[])
-               AS d(bucket_start)
-      ) d ON r.ts >= d.bucket_start
-         AND r.ts < d.bucket_start
-               + interval '{bucket_width} seconds'
-    """), {"buckets": params["buckets"]}
+def _bucket_sources(bucket_width: int, population: str,
+                    scoped: bool) -> tuple[tuple[str, str], tuple[str, str]]:
+    """The proj_id expression and FROM list of the per-project insert, then
+    of the all-projects one."""
+    join_files = " JOIN files f ON f.file_id = r.file_id"
+    by_project = every_project = f"records r{join_files}"
+    if scoped:
+        by_project = pair_rows_sql(
+            "records", "r", "to_timestamp(floor(EXTRACT(EPOCH FROM r.ts)"
+            f" / {bucket_width}) * {bucket_width})", population)
+        every_project = range_rows_sql("records", "r", population) + join_files
+    return (("p.proj_id", f"{by_project} JOIN projects p ON p.project_id = f.project_id"),
+            ("0", every_project))
 
 
 def _rebuild_bucket_rollup(table: str,
                            insert_sql: Callable[[int, str, str], str],
-                           scope: Scope | None) -> int:
+                           population: str, scope: Scope | None) -> int:
     """Rebuild `table` per LATENCY_BUCKETS width, for each project and the
-    all-projects row; `insert_sql(width, proj_expr, join)` writes the rows."""
+    all-projects row; `insert_sql(width, proj_expr, source)` writes the rows
+    of `population`, the predicate its own WHERE also holds."""
     scope = scope if scope is not None else current_scope()
     incremental = scope is not None and not scope.full
     if scope is not None and not scope.full:
@@ -148,14 +125,13 @@ def _rebuild_bucket_rollup(table: str,
             params = None
             if incremental:
                 assert scope is not None
-                params = _delete_affected_buckets(
-                    conn, table, bucket_width, scope)
-            for project_scope in (True, False):
-                project_expr, scope_join, query_params = _scope_join(
-                    bucket_width, project_scope, params)
+                params = _bucket_params(scope, bucket_width)
+                _delete_affected_buckets(conn, table, bucket_width, params)
+            for project_expr, source in _bucket_sources(
+                    bucket_width, population, incremental):
                 cur = conn.execute(
-                    db.sql_text(insert_sql(bucket_width, project_expr,
-                                           scope_join)), query_params)
+                    db.sql_text(insert_sql(bucket_width, project_expr, source)),
+                    params)
                 written += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
         conn.commit()
     log.info("rebuild_%s: %d rows", table, written)
@@ -163,7 +139,7 @@ def _rebuild_bucket_rollup(table: str,
 
 
 def _latency_insert(bucket_width: int, project_expr: str,
-                    scope_join: str) -> str:
+                    source: str) -> str:
     return f"""
         WITH src AS (
           SELECT to_timestamp(
@@ -174,8 +150,7 @@ def _latency_insert(bucket_width: int, project_expr: str,
                  r.model_id AS model_id,
                  r.ts, f.file_key, r.file_id, r.line_num,
                  r.reply_latency_s AS latency_s
-            FROM records r
-            {scope_join}
+            FROM {source}
            WHERE r.reply_latency_s IS NOT NULL AND r.is_canonical
         ),
         bands AS (
@@ -226,7 +201,7 @@ def _latency_insert(bucket_width: int, project_expr: str,
 
 
 def _response_size_insert(bucket_width: int, project_expr: str,
-                          scope_join: str) -> str:
+                          source: str) -> str:
     # The live response_sizes pass's population: canonical text-bearing rows.
     return f"""
         INSERT INTO response_size_rollup
@@ -238,17 +213,17 @@ def _response_size_insert(bucket_width: int, project_expr: str,
                {project_expr}, r.model_id, COUNT(*),
                PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY r.text_chars),
                PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY r.text_chars)
-          FROM records r
-          {scope_join}
+          FROM {source}
          WHERE r.text_chars > 0 AND r.is_canonical AND r.ts IS NOT NULL
          GROUP BY 2, 3, 4
         """
 
 
 def rebuild_latency_rollup(scope: Scope | None = None) -> int:
-    return _rebuild_bucket_rollup("latency_rollup", _latency_insert, scope)
+    return _rebuild_bucket_rollup(
+        "latency_rollup", _latency_insert, "r.reply_latency_s IS NOT NULL", scope)
 
 
 def rebuild_response_size_rollup(scope: Scope | None = None) -> int:
     return _rebuild_bucket_rollup(
-        "response_size_rollup", _response_size_insert, scope)
+        "response_size_rollup", _response_size_insert, "r.text_chars > 0", scope)
