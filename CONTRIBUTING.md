@@ -69,7 +69,7 @@ it is built; it is a different product. Numbers in, numbers out.
 ## Getting it running
 
 Requires **Python 3.14+** (the deployed service runs CPython 3.15.1),
-a C compiler for the backend's own JSON extension (`native/`, built below;
+a C compiler for the backend's own extensions (`native/`, built below;
 gcc or clang, MSVC on Windows) and a local **PostgreSQL** you can create
 databases in.
 
@@ -90,7 +90,7 @@ cp backend/.env.example .env      # then edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
 pip install --require-hashes --only-binary=:all: -r requirements-build.txt
-pip install --no-build-isolation ./native   # claudit_json; rerun after a change under native/
+pip install --no-build-isolation ./native   # claudit_json, claudit_shell; rerun after a change under native/
 
 python3 -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
@@ -120,7 +120,7 @@ boots from a clean checkout:
 docker compose up
 ```
 
-That builds the root `Dockerfile` (a build stage compiles `claudit_json`
+That builds the root `Dockerfile` (a build stage compiles `native/`
 with gcc; the final image installs the wheel and carries no compiler) and
 starts two services:
 
@@ -378,7 +378,7 @@ waits for the commit's other runs, may take longer.
 
 Run these against an environment with the **pinned** runtime deps
 installed too (`pip install -r backend/requirements.txt`, then the
-`claudit_json` build from [Getting it running](#getting-it-running)). `pyright`
+`native/` build from [Getting it running](#getting-it-running)). `pyright`
 resolves third-party types from the installed packages, so a stale local
 psycopg makes it disagree with CI — that is how a psycopg 3.3 typing
 change once passed locally and turned `types` red on the push. If you
@@ -612,7 +612,7 @@ backend/          — FastAPI application
   instruction_files.py — a transcript's start directory and the instruction
                     files its attachments load (path and length only)
   bash_argv.py    — churn for ARGV-array commands (Codex `monitor`),
-                    handed to bash_churn's scanners
+                    handed to `bash_churn`
   bash_reads.py   — read/write targets and whole-vs-slice from Bash text
                     (SV-CONTEXT-INTAKE)
   bash_compound.py — compound commands, wrappers, `$( … )` and `bash -c`
@@ -625,18 +625,12 @@ backend/          — FastAPI application
                     and `|`
   bash_script_cwd.py — the paths an inline Python script writes, from the
                     command that runs it (`-c`, or a heredoc on stdin)
-  bash_literals.py — bounded shell words and literal output, provenance
+  bash_literals.py — the path scan's bounded shell words, provenance
                     kept; no expansion or execution
-  bash_loops.py   — heredoc repeat count from enclosing literal loops
-  bash_dash_c.py  — Python stdin/`-c` matching and inline tokenization
-  bash_churn.py   — churn from Bash text: heredoc writes, git-apply/patch
-                    hunks, literal python read/replace/write bodies, and
-                    the paths they write; counting rules in SV-BASH-CHURN
-  bash_churn_errors.py — whether a heredoc write survives a later
-                    stage's failure
-  bash_heredocs.py — what a heredoc opener's context means (patch,
-                    python, file write) and diff-body hunk counts; split
-                    from bash_churn for size
+  bash_loops.py   — the path scan's heredoc markers and `for` word lists
+  bash_churn.py   — the lines and paths of an inline Python script, read
+                    with `ast` and bound into claudit_shell, whose `churn`
+                    counts a Bash command (SV-BASH-CHURN); an Edit's churn
   pricing.py      — model and (model, provider) rate resolution; logic
                     only (SV-RATE-DATA, SV-PROVIDER-RATES)
   pricing_load.py — loads src/pricing.json's rate tables, checked; pricing.py
@@ -792,16 +786,27 @@ scripts/plots/    — DB-backed usage plot (ccusage_plot_db.py, _render.py,
                     _timeline.py) over `records` and `records_price`;
                     visual parity with upstream nhz-io/ccusage-plot
 
-native/           — claudit_json, the backend's C JSON extension, built
-                    by setuptools (pyproject.toml) from the hash-pinned
+native/           — the backend's C extensions, claudit_json (JSON) and
+                    claudit_shell (recorded shell commands), built by
+                    setuptools (pyproject.toml) from the hash-pinned
                     requirements-build.txt
-  src/            — module.c (loads, dumps, Decoder), decode.c,
-                    validate.c, shape.c (decoding), encode.c, dtoa.c
-                    (shortest float digits), simd.h (SSE2, NEON or
-                    SWAR and scalar scans)
-  claudit_json-stubs/ — the .pyi stub pyright reads
-  fuzz/           — the libFuzzer harness and run.sh (interpreter:
-                    `CLAUDIT_PYTHON`, default python3), which CI's codec
+  src/            — claudit_json: module.c (loads, dumps, Decoder),
+                    decode.c, validate.c, shape.c (decoding), encode.c,
+                    dtoa.c (shortest float digits), simd.h (SSE2, NEON or
+                    SWAR and scalar scans).
+                    claudit_shell: sh_module.c (bind, churn,
+                    churn_survives_error), sh_text.c (arena, slices),
+                    sh_words.c (tokenizer, redirects, options),
+                    sh_heredoc.c (bodies, what their line does with them,
+                    literal loops), sh_dashc.c (inline Python),
+                    sh_targets.c (write commands' destinations),
+                    sh_paths.c (Windows roots), sh_effects.c (echo, printf,
+                    sed and copies through a pipeline), sh_churn.c (the
+                    counts, and which survive a later stage's failure)
+  claudit_json-stubs/, claudit_shell-stubs/ — the .pyi stubs pyright reads
+  fuzz/           — a libFuzzer harness per extension and run.sh, which
+                    splits its time between them (interpreter:
+                    `CLAUDIT_PYTHON`, default python3) and which CI's codec
                     job runs under ASan and UBSan
 
 scripts/ci/build_native.sh — installs requirements-build.txt, then builds

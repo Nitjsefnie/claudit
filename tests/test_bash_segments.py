@@ -2,15 +2,12 @@
 
 A redirect's fd prefix is read by VALUE, not by spelling: bash ignores
 leading zeros, so `01>&` is fd 1 and `00<` is fd 0. `_fold_fd` is the
-shared primitive that folds a spelling to its value; it lives in
-`bash_literals`, the shell-syntax layer both `bash_effects` and
-`bash_segments` import from.
+shared primitive that folds a spelling to its value.
 """
 from __future__ import annotations
 
 import pytest
 
-from backend.bash_churn_errors import _verbatim_targets
 from backend.bash_literals import _fold_fd
 from backend.bash_reads import scan
 
@@ -65,15 +62,3 @@ def test_scan_keeps_non_fd_one_and_zero_redirections(command, expected):
     """The fold narrows nothing away: an fd of 2 still writes its target
     and a duplication (`2>&1`, `>&2`) still books no file."""
     assert scan(command) == expected
-
-
-@pytest.mark.parametrize("context,expected", [
-    ("cat <<E | tee 2<<EOF", []),
-    ("cat <<E | tee <<EOF", []),
-])
-def test_tee_arm_filters_an_fd_prefixed_heredoc_marker(context, expected):
-    """A `<<`-led token is a heredoc marker, never a path, and the
-    fd-prefixed form (`2<<EOF`) filters with it — a redirect shape, never
-    a real file — so a later widening of the operator class cannot
-    silently book it."""
-    assert _verbatim_targets(context) == expected

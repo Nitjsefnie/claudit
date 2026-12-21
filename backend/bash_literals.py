@@ -1,8 +1,7 @@
 """Bounded shell words; no expansion or command execution.
 
 Keep quote provenance until consumers have decided whether a word is
-literal. The command payloads and write effects those words feed —
-sed, cp, perl, echo, printf — live in `bash_effects`.
+literal.
 """
 from __future__ import annotations
 

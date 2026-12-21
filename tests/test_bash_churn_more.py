@@ -2,12 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from backend.bash_churn import replace_churn
-
-from tests.test_bash_churn import (
-    bash_churn,
-    python_write_paths,
-)
+from backend.bash_churn import bash_churn, replace_churn
+from backend.bash_reads import scan
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -180,7 +176,7 @@ def test_helper_edits_only_count_when_written(body, expected):
 def test_written_helper_edit_does_not_require_a_parameter_path(writer):
     command = "python3 - <<'PY'\ndef emit():\n    text = 'old'.replace('old', 'new\\nline')\n    " + writer + "\nemit()\nPY"
     assert bash_churn(command) == (2, 1)
-    assert not python_write_paths(command)
+    assert not scan(command)[2]
 
 
 @pytest.mark.parametrize("body,argument,expected,paths", [
@@ -207,7 +203,7 @@ def test_written_helper_edit_does_not_require_a_parameter_path(writer):
 def test_helper_destination_binding_at_each_write(body, argument, expected, paths):
     command = "python3 - <<'PY'\ndef emit(path, text):\n    " + body + "\nemit('out.txt', " + argument + ")\nPY"
     assert bash_churn(command) == expected
-    assert python_write_paths(command) == paths
+    assert scan(command)[2] == paths
 
 
 @pytest.mark.parametrize("old,new,expected", [

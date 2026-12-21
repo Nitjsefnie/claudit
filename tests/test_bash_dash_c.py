@@ -12,10 +12,11 @@ import sys
 
 import pytest
 
-from backend import bash_churn, bash_dash_c
+import claudit_shell
+from backend.bash_churn import _python_scan
 
 
-# Pre-change reference: keep these definitions verbatim as the output oracle.
+# shlex reference: what the scan must find, however it gets there.
 _PYTHON_WORD = r"(?:^|[|;&(]|\s)(?:\S*/)?python(?:3(?:\.\d+)?)?"
 _PYTHON_STDIN = re.compile(_PYTHON_WORD + r"\s+-(?:\s|$)")
 _PYTHON_DASH_C = re.compile(_PYTHON_WORD + r"\s+-c\s")
@@ -34,22 +35,8 @@ def _dash_c_sources(text: str) -> list[str]:
     return out
 
 
-def _oracle_token_span(text: str, position: int) -> int:
-    """Measure the first token span using shlex's real stream position."""
-    stream = io.StringIO(text)
-    stream.seek(position)
-    lexer = shlex.shlex(stream, posix=True)
-    lexer.whitespace_split = True
-    lexer.commenters = ""
-    try:
-        lexer.get_token()
-    except ValueError:
-        pass
-    return stream.tell() - position
-
-
 def _budgeted_reference(text: str, budget: int) -> tuple[list[str], int]:
-    """Apply the span budget to the verbatim pre-change candidate oracle."""
+    """Apply the span budget to the reference's candidates."""
     scripts: list[str] = []
     kept_span_chars = 0
     for match in _PYTHON_DASH_C.finditer(text):
@@ -71,6 +58,25 @@ def _budgeted_reference(text: str, budget: int) -> tuple[list[str], int]:
         scripts.append(token)
         kept_span_chars += span_chars
     return scripts, kept_span_chars
+
+
+@pytest.fixture(name="scripts_of")
+def _scripts_of():
+    """The Python scripts a command hands the bound reader, in order."""
+    seen: list[str] = []
+
+    def reader(source: str) -> tuple[int, int, tuple[str, ...], bool]:
+        seen.append(source)
+        return 0, 0, (), False
+
+    def scripts_of(command: str) -> list[str]:
+        seen.clear()
+        claudit_shell.churn(command)
+        return seen[:]
+
+    claudit_shell.bind(reader)
+    yield scripts_of
+    claudit_shell.bind(_python_scan)
 
 
 _EXHAUSTIVE_TOKENS = (
@@ -117,164 +123,93 @@ def _unicode_suffix_inputs():
      + _RANDOM_INPUT_COUNT + _INVALID_SUFFIX_INPUT_COUNT),
     (_unicode_suffix_inputs, 4 * (3 * 6 + 5)),
 ], ids=["differential", "unicode-suffixes"])
-def test_matchers_and_scripts_match_the_pre_change_reference(inputs, expected_count):
+def test_matchers_and_scripts_match_the_shlex_reference(inputs, expected_count, scripts_of):
     checked = 0
     for text in inputs():
-        expected_stdin = _PYTHON_STDIN.search(text) is not None
-        actual_stdin = bash_churn._PYTHON_STDIN.search(text) is not None  # pylint: disable=protected-access
-        assert actual_stdin == expected_stdin, f"stdin mismatch for {text!r}"
-        assert bash_churn._dash_c_sources(text) == _dash_c_sources(text), (  # pylint: disable=protected-access
-            f"script mismatch for {text!r}")
+        line = text.rpartition("\n")[2] + "  "  # the opener's line, its marker cut
+        reads_stdin = "BODY" in scripts_of(text + " <<E\nBODY\nE")
+        assert reads_stdin == (_PYTHON_STDIN.search(line) is not None), f"stdin mismatch for {text!r}"
+        assert scripts_of(text) == _dash_c_sources(text), f"script mismatch for {text!r}"
         checked += 1
 
     assert checked == expected_count
 
 
-def test_prefix_consumption_and_shlex_suffix_edges():
-    assert bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "python -c python -c x") == ["python"]
-    assert bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "python -c ''") == [""]
-    assert not bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "python -c ")
-    assert not bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "python -c x 'unclosed")
-    assert not bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "python -c x python -c y 'unclosed")
-    assert not bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "python -c x " + "\\")
-    assert bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "/usr/bin/python -c x") == ["x"]
-    assert bash_churn._dash_c_sources(  # pylint: disable=protected-access
-        "cmd;dir/python -c x") == ["x"]
+@pytest.mark.parametrize("command,expected", [
+    ("python -c python -c x", ["python"]),
+    ("python -c ''", [""]),
+    ("python -c ", []),
+    ("python -c x 'unclosed", []),
+    ("python -c x python -c y 'unclosed", []),
+    ("python -c x \\", []),
+    ("/usr/bin/python -c x", ["x"]),
+    ("cmd;dir/python -c x", ["x"]),
+])
+def test_prefix_consumption_and_shlex_suffix_edges(command, expected, scripts_of):
+    assert scripts_of(command) == expected
 
 
-def _run_timing_case(name: str, program: str):
-    try:
-        completed = subprocess.run(
-            [sys.executable, "-c", program], capture_output=True, check=False,
-            cwd=Path(__file__).resolve().parents[1], text=True, timeout=120.0)
-    except subprocess.TimeoutExpired:
-        return name, None
-    return name, completed
-
-
-def test_quadratic_reproducers_finish_within_the_bounded_budget():
-    cases = (
-        (
-            "long delimiter run",
-            "from time import process_time; "
-            "from backend.bash_churn import _dash_c_sources; "
-            "start = process_time(); result = _dash_c_sources('(' * 200_000); "
-            "elapsed = process_time() - start; assert result == []; print(elapsed)",
-        ),
-        (
-            "Python stdin matcher",
-            "from time import process_time; "
-            "from backend.bash_churn import _PYTHON_STDIN; "
-            "text = 'cat <<A ' + '(' * 200_000; start = process_time(); "
-            "result = _PYTHON_STDIN.search(text); "
-            "elapsed = process_time() - start; assert result is None; print(elapsed)",
-        ),
-        (
-            "repeated python -c scripts",
-            "from time import process_time; "
-            "from backend.bash_churn import _dash_c_sources; "
-            "text = 'python3 -c x ' * 20_000; start = process_time(); "
-            "result = _dash_c_sources(text); "
-            "elapsed = process_time() - start; "
-            "assert result == ['x'] * 20_000; print(elapsed)",
-        ),
-        (
-            "unicode whitespace with unmatched quote",
-            "from time import process_time; "
-            "from backend.bash_churn import _dash_c_sources; "
-            "text = ('python\\u3000-c\\u3000x\\u3000' * 20_000) + \"'\"; "
-            "start = process_time(); result = _dash_c_sources(text); "
-            "elapsed = process_time() - start; assert result == []; print(elapsed)",
-        ),
-    )
-    for name, program in cases:
-        _, completed = _run_timing_case(name, program)
-        if completed is None:
-            raise AssertionError(f"{name}: 120-second hang guard tripped")
-        assert completed.returncode == 0, f"{name} failed: {completed.stderr}"
-        cpu_seconds = float(completed.stdout.strip())
-        assert cpu_seconds < 5.0, f"{name} used {cpu_seconds:.3f}s CPU"
-
-
-def test_first_token_spans_match_shlex_stream_positions():
-    cases = (
-        ("python -c plain rest", len("python -c ")),
-        ("python -c 'two words' rest", len("python -c ")),
-        ("python -c escaped\\ word rest", len("python -c ")),
-        ("python -c '' rest", len("python -c ")),
-        ("python -c plain 'unclosed", len("python -c ")),
-        ("python\u3000-c\u3000value\u3000rest", len("python\u3000-c\u3000")),
-    )
-    for text, position in cases:
-        spans: dict[int, int] = {}
-        bash_dash_c._script_tokens(  # pylint: disable=protected-access
-            text, [position], spans=spans)
-        assert spans == {position: _oracle_token_span(text, position)}, text
-
-
-def test_over_budget_inputs_match_budgeted_prechange_oracle():
-    inputs = (
-        "python\u3000-c\u3000x\u3000" * 500,
-        ("python\u3000-c\u3000x\u3000" * 100) + ("''" * 10_000),
-    )
-    for text in inputs:
-        expected, kept_span_chars = _budgeted_reference(text, _SCRIPT_SPAN_LIMIT)
-        assert kept_span_chars <= _SCRIPT_SPAN_LIMIT
-        assert bash_churn._dash_c_sources(text) == expected  # pylint: disable=protected-access
-
-
-def _timed_source_case(name: str, text_expression: str, expected_count: int, quote_tail_chars: int = 0):
-    program = (
-        "import json\n"
-        "from time import process_time\n"
-        "from backend.bash_churn import _dash_c_sources\n"
-        f"text = {text_expression}\n"
-        "started = process_time()\n"
-        "scripts = _dash_c_sources(text)\n"
-        "cpu = process_time() - started\n"
-        "script_chars = sum(map(len, scripts))\n"
-        f"span_chars = script_chars + len(scripts) * {quote_tail_chars}\n"
-        "print(json.dumps({'cpu': cpu, 'count': len(scripts), "
-        "'script_chars': script_chars, 'span_chars': span_chars}))\n"
-    )
-    _, completed = _run_timing_case(name, program)
-    if completed is None:
-        raise AssertionError(f"{name}: 120-second hang guard tripped")
-    assert completed.returncode == 0, f"{name} failed: {completed.stderr}"
+def _run_timing_case(program: str) -> dict:
+    completed = subprocess.run(
+        [sys.executable, "-c", program], capture_output=True, check=False,
+        cwd=Path(__file__).resolve().parents[1], text=True, timeout=120.0)
+    assert completed.returncode == 0, completed.stderr
     measurement = json.loads(completed.stdout)
-    assert measurement["cpu"] < 5.0, f"{name} used {measurement['cpu']:.3f}s CPU"
-    assert measurement["span_chars"] <= _SCRIPT_SPAN_LIMIT, (
-        f"{name} kept {measurement['span_chars']} script-text characters")
-    assert measurement["script_chars"] <= _SCRIPT_SPAN_LIMIT, (
-        f"{name} produced {measurement['script_chars']} script characters")
-    assert measurement["count"] == expected_count
+    assert measurement["cpu"] < 5.0, f"{measurement['cpu']:.3f}s CPU"
     return measurement
 
 
-def test_unicode_separator_scripts_stay_within_span_budget():
+def _timed_scripts(text_expression: str) -> dict:
+    return _run_timing_case(
+        "import json\n"
+        "from time import process_time\n"
+        "import claudit_shell\n"
+        "scripts = []\n"
+        "claudit_shell.bind(lambda source: (scripts.append(source), (0, 0, (), False))[1])\n"
+        f"text = {text_expression}\n"
+        "started = process_time()\n"
+        "claudit_shell.churn(text)\n"
+        "cpu = process_time() - started\n"
+        "print(json.dumps({'cpu': cpu, 'count': len(scripts), 'chars': sum(map(len, scripts))}))\n")
+
+
+@pytest.mark.parametrize("text_expression,expected_count", [
+    pytest.param("'(' * 200_000", 0, id="long delimiter run"),
+    pytest.param("'cat <<A ' + '(' * 200_000", 0, id="Python stdin matcher"),
+    pytest.param("'python3 -c x ' * 20_000", 20_000, id="repeated python -c scripts"),
+    pytest.param("('python\\u3000-c\\u3000x\\u3000' * 20_000) + \"'\"", 0,
+                 id="unicode whitespace with unmatched quote"),
+    # Text the shell syntax scans must not reread from each opener.
+    pytest.param("'${' * 400_000", 0, id="unclosed parameter expansions"),
+    pytest.param("'a' + '{' * 900_000", 0, id="unclosed braces"),
+    pytest.param("'<<' + ' <<' * 300_000", 0, id="openers without a tag"),
+])
+def test_quadratic_reproducers_finish_within_the_bounded_budget(text_expression, expected_count):
+    assert _timed_scripts(text_expression)["count"] == expected_count
+
+
+@pytest.mark.parametrize("script", ["x", "'two words'", "escaped\\ word", "''", "a\"b\\c\"'d'"])
+def test_over_budget_inputs_match_the_budgeted_reference(script, scripts_of):
+    text = f"python\u3000-c\u3000{script}\u3000" * 30 + "''" * 20_000 + " python -c last tail"
+    expected, kept_span_chars = _budgeted_reference(text, _SCRIPT_SPAN_LIMIT)
+    assert kept_span_chars <= _SCRIPT_SPAN_LIMIT
+    assert len(expected) < 31
+    assert scripts_of(text) == expected
+
+
+@pytest.mark.parametrize("text_expression,expected_count,syntax_chars,expected_span", [
     # Four initial spans use 959,888 characters; a later 40,106-character
     # span and the final 2-character span also fit, so six scripts are kept.
-    measurement = _timed_source_case(
-        "20,000 Unicode-separated Python commands",
-        "('python\\u3000-c\\u3000x\\u3000' * 20_000)",
-        expected_count=6)
-    assert measurement["span_chars"] == 999_996
-
-
-def test_empty_quote_tail_scripts_stay_within_span_budget():
-    measurement = _timed_source_case(
-        "Unicode-separated commands followed by empty quote pairs",
-        "('python\\u3000-c\\u3000x\\u3000' * 200) + (\"''\" * 40_000)",
-        expected_count=12,
-        quote_tail_chars=80_000)
-    assert measurement["span_chars"] == 987_888
+    pytest.param("('python\\u3000-c\\u3000x\\u3000' * 20_000)", 6, 0, 999_996, id="unicode-separated"),
+    pytest.param("('python\\u3000-c\\u3000x\\u3000' * 200) + (\"''\" * 40_000)", 12, 80_000, 987_888, id="empty-quote-tail"),
+    # The blank that ends a token counts: one more character drops the second span.
+    ("'python\\u3000-c\\u3000x\\u3000' * 2 + 'y' * 499_991 + ' z'", 2, 1, 1_000_000),
+    ("'python\\u3000-c\\u3000x\\u3000' * 2 + 'y' * 499_992 + ' z'", 1, 1, 500_007),
+])
+def test_scripts_stay_within_the_span_budget(text_expression, expected_count, syntax_chars, expected_span):
+    measurement = _timed_scripts(text_expression)
+    assert measurement["count"] == expected_count
+    assert measurement["chars"] + expected_count * syntax_chars == expected_span <= _SCRIPT_SPAN_LIMIT
 
 
 def test_parse_file_stores_bounded_unicode_command_churn_within_cpu_budget():
@@ -289,20 +224,12 @@ from backend.parse import parse_file
 
 command = 'python\u3000-c\u3000x\u3000' * 20_000
 record = {
-    'type': 'assistant',
-    'timestamp': '2026-09-28T00:00:00Z',
-    'cwd': '/work',
-    'requestId': 'issue301',
+    'type': 'assistant', 'timestamp': '2026-09-28T00:00:00Z', 'cwd': '/work', 'requestId': 'issue301',
     'message': {
         'role': 'assistant',
         'model': 'claude-sonnet-4-5',
         'usage': {'input_tokens': 10, 'output_tokens': 5},
-        'content': [{
-            'type': 'tool_use',
-            'id': 'bash1',
-            'name': 'Bash',
-            'input': {'command': command},
-        }],
+        'content': [{'type': 'tool_use', 'id': 'bash1', 'name': 'Bash', 'input': {'command': command}}],
     },
 }
 blob = (json.dumps(record) + '\n').encode()
@@ -316,9 +243,4 @@ stored = (tool['lines_added'], tool['lines_deleted'])
 assert stored == expected, (stored, expected)
 print(json.dumps({'cpu': cpu, 'stored': stored}))
 '''
-    _, completed = _run_timing_case("parse_file stored churn", program)
-    if completed is None:
-        raise AssertionError("parse_file stored churn: 120-second hang guard tripped")
-    assert completed.returncode == 0, completed.stderr
-    measurement = json.loads(completed.stdout)
-    assert measurement["cpu"] < 5.0, f"parse_file used {measurement['cpu']:.3f}s CPU"
+    _run_timing_case(program)

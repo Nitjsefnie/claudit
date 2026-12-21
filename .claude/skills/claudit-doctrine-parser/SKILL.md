@@ -120,7 +120,7 @@ Keep the existing heredoc-write-before-later-error rule.
 
 A heredoc inside `for x in W1 W2 …; do … done` whose words are all
 literal has its churn multiplied by the product of its enclosing literal
-loops (`bash_loops.heredoc_repeats`). An unknowable count — a runtime
+loops (`native/src/sh_heredoc.c`). An unknowable count — a runtime
 word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare `for NAME`,
 `while`/`until`/`select`, or a command the tokenizer rejects — counts
 one. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a

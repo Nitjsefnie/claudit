@@ -8,13 +8,13 @@ import subprocess
 import sys
 import time
 
+from claudit_shell import churn_survives_error
 import pytest
 
 from backend.parse import parse_file
 from backend.parse_common import iter_lines
 from backend import bash_literals
-from backend.bash_churn import bash_churn, python_write_paths
-from backend.bash_churn_errors import churn_survives_error
+from backend.bash_churn import bash_churn
 from backend.bash_reads import scan
 from scripts.bench_parser import _check_outputs
 
@@ -24,8 +24,9 @@ import json
 import sys
 import time
 
-from backend.bash_churn import bash_churn, python_write_paths
-from backend.bash_churn_errors import churn_survives_error
+from claudit_shell import churn_survives_error
+
+from backend.bash_churn import bash_churn
 from backend.bash_reads import scan
 
 commands = json.load(sys.stdin)
@@ -34,7 +35,6 @@ started = time.process_time()
 for command in commands:
     results.append([
         list(bash_churn(command)),
-        python_write_paths(command),
         churn_survives_error(command, 'Exit code 1'),
         list(scan(command)),
     ])
@@ -50,18 +50,16 @@ def _heredoc_write_command(count):
 @pytest.mark.parametrize(('count', 'expected_churn'), [(3, (3, 0)), (50, (50, 0))])
 def test_repeated_heredoc_write_outputs(count, expected_churn):
     command = _heredoc_write_command(count)
-    assert (bash_churn(command), python_write_paths(command),
-            churn_survives_error(command, 'Exit code 1'), scan(command)) == (
-                expected_churn, [], True, (None, [], ['out.txt']))
+    assert (bash_churn(command), churn_survives_error(command, 'Exit code 1'), scan(command)) == (
+        expected_churn, True, (None, [], ['out.txt']))
 
 
-def test_python_write_paths_match_python_stdin_even_with_patch_context():
+def test_a_python_body_behind_a_patch_context_writes_without_churn():
     command = ('patch && python3 - <<PY\n'
                'from pathlib import Path\n'
                'Path("x").write_text("x")\n'
                'PY')
 
-    assert python_write_paths(command) == ['x']
     assert scan(command, '/w') == (None, [], ['/w/x'])
     assert bash_churn(command) == (0, 0)
 
@@ -84,8 +82,8 @@ def test_many_same_line_heredoc_openers_stay_within_budget():
     assert measurement['cpu'] < 10.0, (
         f"20,000 heredoc openers took {measurement['cpu']:.2f}s CPU")
     assert measurement['results'] == [
-        [[0, 0], [], False, [None, [], []]],
-        [[count, 0], [], True, [None, [], ['out.txt']]],
+        [[0, 0], False, [None, [], []]],
+        [[count, 0], True, [None, [], ['out.txt']]],
     ]
 
 
@@ -94,8 +92,7 @@ def test_bash_shared_scan():
     calls: Counter[str] = Counter()
 
     def count(frame, event, _arg):
-        if event == 'call' and frame.f_code.co_name in (
-                'shell_tokens', '_split_heredocs', '_dash_c_sources'):
+        if event == 'call' and frame.f_code.co_name in ('shell_tokens', '_split_heredocs'):
             calls[frame.f_code.co_name] += 1
 
     previous = sys.getprofile()
@@ -110,7 +107,7 @@ def test_bash_shared_scan():
     assert tool['read_targets'] == ['/work/x.txt']
     assert tool['write_targets'] == ['/work/x.txt', '/work/y.txt']
     assert tool['read_kind'] == 'whole'
-    assert calls == {'shell_tokens': 1, '_split_heredocs': 1, '_dash_c_sources': 1}
+    assert calls == {'shell_tokens': 1, '_split_heredocs': 1}
 
 
 def test_analysis_does_not_leak_between_files():

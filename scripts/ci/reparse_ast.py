@@ -2,9 +2,9 @@
 """Which functions a reparse pass can reach, read off the source AST.
 
 - THE SURFACE IS AN AST WALK, NOT A LIST. Roots are ``parse.parse_file``,
-  ``parse_lanes.sniff_format`` and ``agent_sidecar.apply_agent_sidecar`` —
-  the three callables the pass is made of — and the walk follows every
-  call it can resolve, transitively, into ``PARSE_SURFACE_MODULES``.
+  ``parse_lanes.sniff_format`` and ``agent_sidecar.apply_agent_sidecar``,
+  which make up the pass, and ``bash_churn._python_scan``, called from C;
+  the walk follows every call it can resolve into ``PARSE_SURFACE_MODULES``.
 
 - A FUNCTION IS THE UNIT, not a line. A function the corpus reaches is
   covered in whatever proportion its own lines are; one it never reaches is
@@ -66,7 +66,6 @@ PARSE_SURFACE_MODULES = (
     'agent_sidecar',
     'bash_argv',
     'bash_churn',
-    'bash_dash_c',
     'bash_literals',
     'bash_loops',
     'bash_reads',
@@ -84,8 +83,8 @@ PARSE_SURFACE_MODULES = (
     'target_paths',
 )
 
-# The pass is made of these three callables (reparse_phases' partition
-# names them), so they are where reachability starts. Each is named in the
+# The first three make up the pass (reparse_phases' partition names them);
+# claudit_shell calls the last. Each is named in the
 # module that DEFINES it, not the one that re-exports it: parse.py imports
 # sniff_format from parse_lanes, and the code object the pass executes is
 # the defining module's either way.
@@ -93,6 +92,7 @@ ROOTS = (
     ('parse', 'parse_file'),
     ('parse_lanes', 'sniff_format'),
     ('agent_sidecar', 'apply_agent_sidecar'),
+    ('bash_churn', '_python_scan'),
 )
 
 

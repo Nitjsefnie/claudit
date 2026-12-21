@@ -1,4 +1,5 @@
-# claudit's own JSON codec, a CPython extension. Built without isolation
+# claudit's own CPython extensions, the JSON codec (claudit_json) and the
+# shell-command reader (claudit_shell). Built without isolation
 # from the hash-pinned setuptools in requirements-build.txt:
 #   python -m pip install --require-hashes --only-binary=:all: -r requirements-build.txt
 #   python -m pip install --no-build-isolation ./native
@@ -9,16 +10,18 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claudit-json"
-version = "1.0.0"
-description = "claudit's JSON codec"
+version = "1.1.0"
+description = "claudit's JSON codec and shell-command reader"
 requires-python = ">=3.14"
 license = "MIT"
 
 [tool.setuptools]
-packages = ["claudit_json-stubs"]
+packages = ["claudit_json-stubs", "claudit_shell-stubs"]
 ext-modules = [
   {name = "claudit_json", sources = ["src/module.c", "src/decode.c", "src/validate.c", "src/shape.c", "src/encode.c", "src/dtoa.c"], depends = ["src/cj.h", "src/dec.h", "src/simd.h"]},
+  {name = "claudit_shell", sources = ["src/sh_module.c", "src/sh_text.c", "src/sh_words.c", "src/sh_heredoc.c", "src/sh_dashc.c", "src/sh_paths.c", "src/sh_targets.c", "src/sh_effects.c", "src/sh_churn.c"], depends = ["src/sh.h"]},
 ]
 
 [tool.setuptools.package-data]
 "claudit_json-stubs" = ["__init__.pyi"]
+"claudit_shell-stubs" = ["__init__.pyi"]

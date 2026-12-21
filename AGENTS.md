@@ -25,8 +25,8 @@ counts are readable off the command text (SV-BASH-CHURN).
 
 - Backend: Python 3.14+ (the deployed service runs CPython 3.15.1),
   FastAPI, Uvicorn, psycopg3 (pooled), APScheduler
-  (BackgroundScheduler, hourly ingest), the repository's own C JSON
-  extension `claudit_json`.
+  (BackgroundScheduler, hourly ingest), the repository's own C extensions
+  `claudit_json` (JSON) and `claudit_shell` (recorded shell commands).
 - Frontend: vendored React 18, in-browser Babel, vanilla JS/JSX; no webpack,
   vite or npm install. The root `package.json` is the **CI toolchain only**
   (eslint, eslint-plugin-react, AST coverage, globals; devDependencies,
@@ -50,7 +50,7 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
 - `backend/` (FastAPI): `app.py` startup, routes, static serving and
   index.html rewriting; `api*.py` endpoints; `parse*.py`, `codex_fork.py`,
   `instruction_files.py`, `kimi_content.py`, `prompt_gate.py`,
-  `reply_timing.py`, `error_records.py`, `turn_flags.py`, `bash_*.py` the parsers
+  `reply_timing.py`, `error_records.py`, `turn_flags.py`, `bash_*.py` the parsers, with the Bash line churn in `native/src/sh_*.c`
   (SV-PARSER-SPEC, SV-BASH-CHURN, SV-CONTEXT-INTAKE, SV-API-ERRORS); `ingest*.py` R2 walk,
   persistence, rollups, reprice; `pricing.py` (logic only), `pricing_load.py`,
   `long_context.py`, `rate_*.py` rates (SV-RATE-DATA, SV-PROVIDER-RATES);
@@ -67,8 +67,8 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
   (SV-PARSER-SPEC lockstep, SV-CANONICAL-FLAG); `pricing.json` every rate
   table (SV-RATE-DATA); `dashboard-*`, `views/` and the other `.jsx` files
   the panels.
-- `native/`: `claudit_json`, the backend's C JSON extension (C sources,
-  `.pyi` stub, libFuzzer harness), not in `backend/requirements.txt`:
+- `native/`: `claudit_json` and `claudit_shell`, the backend's C extensions
+  (C sources, `.pyi` stubs, libFuzzer harnesses), not in `backend/requirements.txt`:
   installed after it from `requirements-build.txt` and `./native`.
 - `scripts/plots/` DB-backed usage plot; `scripts/ci/` CI entry points;
   `tests/` pytest (conftest.py forces file-mode R2 and test-safe env
@@ -94,7 +94,7 @@ cp backend/.env.example .env              # edit: CLAUDIT_DATABASE_URL_VIZ, CLAU
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
 pip install --require-hashes --only-binary=:all: -r requirements-build.txt
-pip install --no-build-isolation ./native  # claudit_json (needs a C compiler)
+pip install --no-build-isolation ./native  # claudit_json, claudit_shell (needs a C compiler)
 
 python3 -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
