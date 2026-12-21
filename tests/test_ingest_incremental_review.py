@@ -34,9 +34,10 @@ def _rebuild_derived(scope: ingest_scope.Scope | None = None) -> dict[str, list[
 
 
 def _seed_rollups() -> None:
-    """Seed two files whose canonical winner and tool use span projects."""
+    """Seed files whose canonical winner and tool use span projects: `b` shares
+    `a`'s hour, `c` starts where the range read for that hour ends."""
     with db.viz_conn() as conn:
-        for file_key, project_id in (("a", "p"), ("z", "q")):
+        for file_key, project_id in (("a", "p"), ("b", "q"), ("c", "p"), ("z", "q")):
             dims_seed.seed_file(conn, file_key, project_id, file_key)
         conn.execute("UPDATE files SET instruction_lines = '{1}', instruction_until = '{NULL}', "
                      "instruction_paths = '{/i}', instruction_chars = '{7}'")
@@ -48,6 +49,8 @@ def _seed_rollups() -> None:
         lost = dims_seed.dim_id(conn, "dim_api_error_kind", "connection_lost")
         for file_key, ts in (
             ("a", "2026-01-01T13:15:00Z"),
+            ("b", "2026-01-01T13:45:00Z"),
+            ("c", "2026-01-01T15:00:00Z"),
             ("z", "2026-01-02T14:45:00Z"),
         ):
             fid = dims_seed.file_id(conn, file_key)
@@ -58,9 +61,6 @@ def _seed_rollups() -> None:
                 "(%s, 2, NULL, %s, %s, NULL, 70)",
                 (fid, ts, model_id, fid, ts, model_id),
             )
-            conn.execute(
-                "INSERT INTO records_price (file_id, line_num) "
-                "VALUES (%s, 1), (%s, 2)", (fid, fid))
             conn.execute("INSERT INTO api_errors (file_id, line_num, ts, api_error_kind_id, uuid, is_system) "
                          "VALUES (%s, 5, %s, %s, 'shared-error', FALSE)", (fid, ts, lost))
             conn.execute(
@@ -75,6 +75,9 @@ def _seed_rollups() -> None:
                 (fid, agent_tool, ts, model_id, failed_kind, worker_type,
                  fid, read_tool, model_id),
             )
+        # The copy of the shared record `b` holds has no price.
+        conn.execute("INSERT INTO records_price (file_id, line_num, cost_usd) SELECT file_id, line_num, 2 "
+                     "FROM records JOIN files USING (file_id) WHERE (file_key, line_num) <> ('b', 1)")
         conn.commit()
     ingest.recompute_canonical()
     _rebuild_rollups()
