@@ -69,9 +69,7 @@ jobs:
       # The pip cache restores on every event but is saved only from a push
       # of master: `cache: pip` saves in a post-job step that runs after the
       # pull-request checkout, so untrusted code would write the cross-run
-      # cache a trusted run later installs from. This job's
-      # only manifest is requirements-zizmor.txt, so the key hashes that
-      # file, and a pin bump starts a fresh cache entry.
+      # cache a trusted run later installs from.
       - name: Restore the pip cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -136,4 +134,13 @@ jobs:
           # known-vulnerable action versions). Read-only, and this workflow
           # declares contents: read.
           GH_TOKEN: ${{ github.token }}
-        run: zizmor --no-progress .
+        # Exit 1 is zizmor's audit error, such as an online audit's failed
+        # API call, and is retried; a finding exits 11-14 at once.
+        run: |
+          for attempt in 1 2 3; do
+            status=0
+            zizmor --no-progress . || status=$?
+            if [ "$status" -ne 1 ] || [ "$attempt" -eq 3 ]; then exit "$status"; fi
+            echo "attempt $attempt: zizmor exited 1, an audit error; retrying"
+            sleep $(( attempt * 15 ))
+          done

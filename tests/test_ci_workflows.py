@@ -4,6 +4,7 @@ Dependabot groups atomic action updates; manifests expose tool pins to audit."""
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path, PurePosixPath
 
@@ -18,6 +19,7 @@ CODEQL_WORKFLOW = REPO_ROOT / ".github" / "workflows" / "codeql.yml"
 DEPENDABOT = REPO_ROOT / ".github" / "dependabot.yml"
 WORKFLOWS_DIR = REPO_ROOT / ".github" / "workflows"
 ZIZMOR_MANIFEST = REPO_ROOT / "requirements-zizmor.txt"
+POSIX = pytest.mark.skipif(sys.platform == "win32", reason="the step runs under POSIX Bash here")
 
 # a pip requirement carrying a version spec — the inline-pin shape
 # Dependabot can never see. Single-char comparison operators need a
@@ -315,18 +317,8 @@ def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
     """Verify the CI linter's manifest hashes during installation.
     actionlint precedes other gates; a version pin cannot verify downloaded
     bytes. --require-hashes must consume a fully hashed manifest."""
-    logical: list[str] = []
-    pending = ""
-    for raw in ZIZMOR_MANIFEST.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if line.endswith("\\"):
-            pending += line[:-1].strip() + " "
-            continue
-        entry = (pending + line).strip()
-        pending = ""
-        if entry and not entry.startswith("#"):
-            logical.append(entry)
-    requirements = logical
+    logical = map(str.strip, ZIZMOR_MANIFEST.read_text(encoding="utf-8").replace("\\\n", " ").splitlines())
+    requirements = [line for line in logical if line and not line.startswith("#")]
     assert requirements, f"{ZIZMOR_MANIFEST.name} names no requirement"
     unpinned = [entry for entry in requirements if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry) or "--hash=sha256:" not in entry]
     assert not unpinned, (
@@ -338,6 +330,16 @@ def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
                 for segment in _pip_install_segments(run) if "requirements-zizmor.txt" in segment]
     assert installs and all("--require-hashes" in segment and re.search(r"(^|\s)-r\s", segment) for segment in installs), (
         "the zizmor manifest install does not use --require-hashes -r: " + repr(installs))
+
+
+@POSIX
+@pytest.mark.parametrize("status,calls", [
+    (0, "--no-progress ."), (1, "--no-progress . 15 --no-progress . 30 --no-progress ."), (13, "--no-progress .")])
+def test_zizmor_step_retries_only_an_audit_error(status: int, calls: str) -> None:
+    step = next(step for step in _workflow_jobs("actionlint.yml")["actionlint"]["steps"] if step.get("name") == "zizmor")
+    stubs = f'zizmor() {{ echo "$*" >&2; return {status}; }}\nsleep() {{ echo "$1" >&2; }}\n'
+    done = subprocess.run(["bash", "-e", "-c", stubs + step["run"]], capture_output=True, text=True, timeout=60, check=False)
+    assert (done.returncode, done.stderr.split()) == (status, calls.split())
 
 
 def test_actionlint_pin_parses_self_repository_uses() -> None:
@@ -515,7 +517,6 @@ class TestRefreshPricingShards:
         assert 'push origin HEAD:master' in run
 
 
-POSIX = pytest.mark.skipif(sys.platform == "win32", reason="the step runs under POSIX Bash here")
 SEED_BASE = 1_700_000_000
 
 
