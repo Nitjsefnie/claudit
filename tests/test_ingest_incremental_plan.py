@@ -58,13 +58,16 @@ def _seed_corpus() -> None:
                       LATERAL (SELECT file_id / 5 AS s, file_id %% 5 AS k) AS shape""",
             "INSERT INTO records_price (file_id, line_num) SELECT file_id, line_num FROM records",
             """INSERT INTO tool_uses (file_id, line_num, idx, tool_name_id, tool_use_id, ts, model_id,
-                 is_replay, agent_type_id, dispatch_name, dispatch_brief_ref, is_error)
+                 is_replay, agent_type_id, dispatch_name, dispatch_brief_ref, is_error, patch_ids)
                SELECT file_id, line_num, 0, %(agent)s,
-                      file_id - CASE WHEN is_replay THEN 4 ELSE 0 END || '/' || line_num,
+                      CASE WHEN NOT (patched AND is_replay IS TRUE)
+                           THEN file_id - CASE WHEN is_replay THEN 4 ELSE 0 END || '/' || line_num END,
                       ts - interval '5 minutes', model_id, is_replay,
                       CASE WHEN lead THEN %(worker)s::int END, CASE WHEN lead THEN 'mate' END,
-                      CASE WHEN lead THEN TRUE END, FALSE
-                 FROM records, LATERAL (SELECT file_id %% 5 = 0 AND line_num = 1 AS lead) AS dispatch""",
+                      CASE WHEN lead THEN TRUE END, FALSE, CASE WHEN patched THEN
+                        ARRAY[file_id / 5 || ':a', file_id / 5 || ':b', file_id / 5 || ':c'] END
+                 FROM records, LATERAL (SELECT file_id %% 5 = 0 AND line_num = 1 AS lead,
+                                               file_id %% 5 IN (0, 4) AND line_num = %(rows)s AS patched) AS kind""",
         ):
             conn.execute(statement, dims)
         for table in ("files", *_SOURCES):
