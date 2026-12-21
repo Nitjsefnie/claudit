@@ -10,9 +10,9 @@ on:
   workflow_call:
   workflow_dispatch:
 
-# Least privilege: every job here only reads the tree. Without an
-# explicit block the job inherits the repository default, which can be
-# read/write for the whole token.
+# Least privilege: every job here only reads the tree. Without this block
+# the job inherits the repository default, which can be read/write for the
+# whole token.
 permissions:
   contents: read
 
@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  pyright:
+  types:
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
