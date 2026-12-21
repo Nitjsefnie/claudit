@@ -1,11 +1,9 @@
-/* Inline Python: `python -` on stdin, and the scripts `python -c` is given,
-   read as shlex reads them. */
+/* Inline Python: `python -` on stdin, and `python -c` scripts read as shlex reads them. */
 #include "sh.h"
 
 /* ---- matching ------------------------------------------------------------- */
 
-/* Past the interpreter's name and the whitespace after it, for a "python"
-   at i, or -1: `python`, `python3`, `python3.12`. */
+/* Past `python`, `python3` or `python3.12` at i and the whitespace behind it, or -1. */
 static Py_ssize_t past_python(sh_str s, Py_ssize_t i)
 {
     Py_ssize_t start, digits;
@@ -29,7 +27,7 @@ int sh_python_stdin(sh_str context)
 {
     Py_ssize_t i, end;
     for (i = 0; (i = sh_find(context, i, "python")) >= 0; i++) {
-        if (i > 0 && !Py_UNICODE_ISSPACE(context.p[i - 1]) && !sh_any(context.p[i - 1], "|;&(/"))
+        if (i > 0 && !Py_UNICODE_ISSPACE(context.p[i - 1]) && !sh_any(context.p[i - 1], SH_COMMAND_DELIMITERS "/"))
             continue;
         end = past_python(context, i);
         if (end >= 0 && end < context.n && context.p[end] == '-'
@@ -39,21 +37,20 @@ int sh_python_stdin(sh_str context)
     return 0;
 }
 
-/* Where the command word holding the "python" at i may start, its delimiter
-   included, or -1 when none does: `xpython` is another command. */
+/* Where the word holding the "python" at i starts, its delimiter included; -1 for `xpython`. */
 static Py_ssize_t word_start(sh_str s, Py_ssize_t i)
 {
     Py_ssize_t run, k;
     if (i == 0)
         return 0;
-    if (Py_UNICODE_ISSPACE(s.p[i - 1]) || sh_any(s.p[i - 1], "|;&("))
+    if (Py_UNICODE_ISSPACE(s.p[i - 1]) || sh_any(s.p[i - 1], SH_COMMAND_DELIMITERS))
         return i - 1;
     if (s.p[i - 1] != '/')
         return -1;
     for (run = i - 1; run > 0 && !Py_UNICODE_ISSPACE(s.p[run - 1]); run--)
         ;
     for (k = i - 2; k >= run; k--)
-        if (sh_any(s.p[k], "|;&("))
+        if (sh_any(s.p[k], SH_COMMAND_DELIMITERS))
             return k;
     return run > 0 ? run - 1 : 0;
 }
@@ -88,9 +85,7 @@ static int char_class(Py_UCS4 c)
     }
 }
 
-/* Read the token at or after *at into out, which has room for s.n - *at:
-   1 with the token, 0 at the end of s, -1 when a quote or an escape is open
-   there. *at moves past the blank that ends the token. */
+/* 1 with a token, 0 at the end, -1 in an open quote or escape; out has room for the rest of s. */
 int sh_shlex(sh_str s, Py_ssize_t *at, Py_UCS4 *out, sh_str *token)
 {
     Py_ssize_t i, n = 0;
@@ -153,9 +148,7 @@ static candidates find_candidates(sh_ctx *cx, sh_str text)
     return found;
 }
 
-/* One backward pass gives every candidate its verdict and token span: for
-   each state shlex could be in, whether it fails by the end of the text and
-   where the token it is in ends. */
+/* Backward, for each state shlex could be in: one pass serves every candidate, so it stays linear. */
 static void measure(sh_str text, candidates found)
 {
     unsigned char fails[STATES] = {0, 0, 1, 1, 1, 1}, was_failing[STATES];

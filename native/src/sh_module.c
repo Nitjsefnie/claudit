@@ -3,17 +3,22 @@
 
 PyObject *sh_urlsplit;
 
-/* Run body on a memory of its own. It returns a new reference, or jumps
-   back here with an exception set. */
+/* Its own frame: a local of the function calling setjmp is indeterminate after a jump. */
+static PyObject *guarded(sh_ctx *cx, PyObject *(*body)(sh_ctx *cx, PyObject *const *args), PyObject *const *args)
+{
+    if (setjmp(cx->fail) != 0)
+        return NULL;
+    return body(cx, args);
+}
+
 static PyObject *run(PyObject *(*body)(sh_ctx *cx, PyObject *const *args), PyObject *const *args)
 {
     sh_ctx cx;
-    PyObject *volatile result = NULL;
+    PyObject *result;
     cx.blocks = NULL;
     cx.at = cx.end = NULL;
     cx.held = NULL;
-    if (setjmp(cx.fail) == 0)
-        result = body(&cx, args);
+    result = guarded(&cx, body, args);
     sh_free(&cx);
     return result;
 }

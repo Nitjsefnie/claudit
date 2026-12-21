@@ -1,9 +1,4 @@
-/* libFuzzer target for claudit_shell. The first byte says how the rest
-   becomes a command: UTF-8 (undecodable bytes as lone surrogates), Latin-1,
-   UTF-16 with lone surrogates kept, or code points spread over the whole
-   range; what follows a 0x01 character is the error text of a failure. Every
-   entry point must return its documented type, twice the same, and raise
-   nothing. Anything else aborts. */
+/* libFuzzer target for claudit_shell; the first byte picks how the rest is decoded, 0x01 starts an error text. */
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <stdint.h>

@@ -1,5 +1,4 @@
-/* A command's line churn: what its heredocs, inline Python and literal
-   output add and delete, and whether that stands after a later stage fails. */
+/* A command's line churn, and whether it stands after a later stage fails. */
 #include "sh.h"
 
 PyObject *sh_python_scan;
@@ -32,8 +31,7 @@ static void count_diff(sh_str body, Py_ssize_t times, sh_churn *churn)
     add_lines(&churn->deleted, deleted, times);
 }
 
-/* A Python script's lines, by the reader bound from Python: it returns
-   (added, deleted, paths, whether an addition's size is unknown). */
+/* The bound reader returns (added, deleted, paths, whether an addition has no known size). */
 static void count_python(sh_ctx *cx, sh_str source, Py_ssize_t times, sh_churn *churn)
 {
     PyObject *text = sh_object(source), *result;
@@ -266,8 +264,7 @@ static int write_failed(sh_ctx *cx, sh_strs targets, sh_str text)
     return 0;
 }
 
-/* The command's exit status is its last stage's, so a heredoc written to a
-   file before that stands, unless the text reports that write failing. */
+/* The exit status is the last stage's: a heredoc written before that stands. */
 int sh_survives_error(sh_ctx *cx, sh_str command, PyObject *error_text)
 {
     sh_command split = sh_split_heredocs(cx, command);

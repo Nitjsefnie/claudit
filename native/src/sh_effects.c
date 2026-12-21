@@ -1,12 +1,9 @@
-/* File effects of the shell's own output: what echo, printf, sed, cp and cat
-   put into a pipeline, and which stage of it reaches a file. A payload is
-   carried as its line count, the only thing asked of it. */
+/* File effects of a pipeline's literal output, a payload being only its line count. */
 #include "sh.h"
 
 #define UNKNOWN ((Py_ssize_t)-1)
 
-/* What a stage hands on: the lines of its output, whether it writes a file
-   by itself, and the lines that write deletes. */
+/* What a stage hands on; sink: it writes a file by itself, deleting removed lines. */
 typedef struct {
     Py_ssize_t payload;
     int sink;
@@ -105,8 +102,7 @@ static Py_ssize_t echo_lines(sh_words args)
     return lines(&m);
 }
 
-/* Read a printf format: the characters it writes itself and its `%s` slots;
-   0 when it holds anything but `%s`, `%%` and plain escapes. */
+/* The characters a format writes itself and its `%s` slots; 0 for any other directive. */
 static int printf_shape(sh_str format, Py_ssize_t *own, Py_ssize_t *slots)
 {
     Py_ssize_t i;
@@ -206,8 +202,7 @@ static Py_ssize_t append_lines(sh_str script)
     return n;
 }
 
-/* The lines of a substitution's field at *at, which moves past its closing
-   delimiter, or to -1 when there is none. */
+/* *at moves past the closing delimiter, or to -1 without one. */
 static Py_ssize_t field_lines(sh_str script, Py_ssize_t *at, Py_UCS4 delimiter, int replacement, int *empty)
 {
     meter m = {0, 0};
@@ -235,8 +230,7 @@ static Py_ssize_t field_lines(sh_str script, Py_ssize_t *at, Py_UCS4 delimiter, 
     return UNKNOWN;
 }
 
-/* One literal old/new pair of an `s` command; how often it matches is not in
-   the text. 0 when the script is anything else. */
+/* One old/new pair: how often it matches is not in the text. */
 static int substitution(sh_str script, effect *out)
 {
     Py_ssize_t i = 2, removed, added;
@@ -462,13 +456,12 @@ static void book(sh_churn *churn, Py_ssize_t payload, Py_ssize_t removed)
     churn->deleted += removed;
 }
 
-/* Follow each literal output through its pipeline to the first file it
-   reaches unchanged. inherited is the enclosing group's stdout. */
+/* A payload counts once, at the first file it reaches; inherited is the enclosing group's stdout. */
 static void count_pipelines(sh_ctx *cx, sh_words tokens, int inherited, sh_churn *churn)
 {
     Py_ssize_t i, start = 0, pending = UNKNOWN;
     for (i = 0; i <= tokens.n; i++) {
-        int ends = i == tokens.n || (tokens.v[i]->op && sh_in(tokens.v[i]->text, "; && ||"));
+        int ends = i == tokens.n || (tokens.v[i]->op && sh_in(tokens.v[i]->text, SH_LIST_OPERATORS));
         sh_words words;
         redirects stage;
         effect out;
@@ -499,8 +492,7 @@ static void count_pipelines(sh_ctx *cx, sh_words tokens, int inherited, sh_churn
     }
 }
 
-/* Add the file effects of a command's words. One flat brace group is read;
-   any other nesting counts nothing. */
+/* One flat brace group is read; any other nesting counts nothing. */
 void sh_count_effects(sh_ctx *cx, sh_words tokens, sh_churn *churn)
 {
     Py_ssize_t i, open = -1, close = -1, boundary;
@@ -526,10 +518,10 @@ void sh_count_effects(sh_ctx *cx, sh_words tokens, sh_churn *churn)
             count_pipelines(cx, tokens, SINK_NONE, churn);
         return;
     }
-    if (close < 0 || (open > 0 && !sh_in(tokens.v[open - 1]->text, "; && ||")))
+    if (close < 0 || (open > 0 && !sh_in(tokens.v[open - 1]->text, SH_LIST_OPERATORS)))
         return;
     for (boundary = close + 1; boundary < tokens.n; boundary++)
-        if (tokens.v[boundary]->op && sh_in(tokens.v[boundary]->text, "; && || |"))
+        if (tokens.v[boundary]->op && sh_in(tokens.v[boundary]->text, SH_STAGE_OPERATORS))
             break;
     group = read_redirects(cx, sh_slice(tokens, close + 1, boundary));
     if (group.args.n > 0)
