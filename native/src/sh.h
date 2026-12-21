@@ -11,6 +11,8 @@
 #define SH_MAX_COMMAND_CHARS 1000000
 /* Bounds the text one echo, printf or sed payload is decoded to. */
 #define SH_MAX_LITERAL_CHARS 100000
+/* For sh_in: targets that keep nothing. */
+#define SH_NULL_SINKS "/dev/null /dev/stdout /dev/stderr /dev/tty"
 /* Bounds the inline script text taken from one command. */
 #define SH_MAX_SCRIPT_SPAN_CHARS 1000000
 

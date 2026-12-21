@@ -569,7 +569,7 @@ int sh_fd(sh_str operator_text, sh_str *rest)
 
 int sh_null_sink(sh_str target)
 {
-    return sh_in(target, "/dev/null /dev/stdout /dev/stderr /dev/tty");
+    return sh_in(target, SH_NULL_SINKS);
 }
 
 /* A redirect's target text is a file, not a descriptor or a null sink. */

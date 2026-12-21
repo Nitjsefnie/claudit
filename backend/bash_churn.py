@@ -16,8 +16,8 @@ from dataclasses import dataclass
 
 import claudit_shell
 
-MAX_LITERAL_CHARS = 100_000
-NULL_SINKS = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
+MAX_LITERAL_CHARS = claudit_shell.MAX_LITERAL_CHARS
+NULL_SINKS = claudit_shell.NULL_SINKS
 
 # Attribute writes that put bytes on disk. `sys.stdout.write` is excluded
 # by name below — it is the one common `.write` that is not a file.

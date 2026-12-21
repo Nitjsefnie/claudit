@@ -228,8 +228,26 @@ static struct PyModuleDef moduledef = {
     "expanded or executed, and a command of more than 1,000,000 characters is refused.",
     -1, methods, NULL, NULL, NULL, NULL};
 
+/* The limits and names that backend.bash_churn shares. */
+static int add_constants(PyObject *module)
+{
+    PyObject *text = PyUnicode_FromString(SH_NULL_SINKS), *list = NULL, *sinks = NULL;
+    int failed;
+    if (text != NULL)
+        list = PyUnicode_Split(text, NULL, -1);
+    if (list != NULL)
+        sinks = PyList_AsTuple(list);
+    failed = PyModule_AddObjectRef(module, "NULL_SINKS", sinks) < 0
+             || PyModule_AddIntConstant(module, "MAX_LITERAL_CHARS", SH_MAX_LITERAL_CHARS) < 0;
+    Py_XDECREF(text);
+    Py_XDECREF(list);
+    Py_XDECREF(sinks);
+    return !failed;
+}
+
 PyMODINIT_FUNC PyInit_claudit_shell(void)
 {
+    PyObject *module;
     if (sh_ntpath == NULL && (sh_ntpath = PyImport_ImportModule("ntpath")) == NULL)
         return NULL;
     if (sh_urlsplit == NULL) {
@@ -241,5 +259,8 @@ PyMODINIT_FUNC PyInit_claudit_shell(void)
         if (sh_urlsplit == NULL)
             return NULL;
     }
-    return PyModule_Create(&moduledef);
+    module = PyModule_Create(&moduledef);
+    if (module != NULL && !add_constants(module))
+        Py_CLEAR(module);
+    return module;
 }
