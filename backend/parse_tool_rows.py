@@ -1,11 +1,10 @@
 """Claude tool-call rows, optional analytics and retained failure/churn settling."""
 from __future__ import annotations
 
-from claudit_shell import churn_survives_error
+from claudit_shell import analyze, churn_survives_error
 
-from backend import bash_reads
 from backend.agent_types import canonical_agent_type
-from backend.bash_churn import BashCommand, bash_churn, replace_churn
+from backend.bash_churn import bash_churn, replace_churn
 from backend.json_shape import as_dict
 from backend.noop_command import SHELL_TOOLS, is_noop
 from backend.parse_common import _dispatch_prompt_shape
@@ -61,9 +60,9 @@ def _tool_access(name: str, tool_input: dict) -> tuple[str | None, list[str], li
 
     Two shapes reach this. `Read` names its file outright. `Edit`,
     `Write` and `NotebookEdit` name a file they change. A Bash call
-    never does: its caller hands the command to `bash_reads.scan_command`
-    with the command text it already parsed, so every other name is a
-    tool this module takes no read or write target from.
+    never does: its caller hands the command to `claudit_shell.analyze`,
+    so every other name is a tool this module takes no read or write
+    target from.
 
     A `Read` with an offset or limit is a SLICE, exactly as `sed -n`
     is: it put part of the file in context, not the file.
@@ -124,9 +123,8 @@ def _tool_use_row(idx: int, blk: dict, cwd: str, collect: ParseCollection = ALL_
     args = as_dict(blk.get("input") or {})
     if name == "Bash":
         command = str(args.get("command", "") or "")
-        added, deleted = bash_churn(command)
-        r_kind, r_targets, w_targets = (bash_reads.scan_command(BashCommand(command), cwd)
-                                        if collect.context_intake else (None, [], []))
+        added, deleted, r_kind, r_targets, w_targets = (
+            analyze(command, cwd) if collect.context_intake else (*bash_churn(command), None, [], []))
     else:
         added, deleted = _tool_churn(name, args)
         r_kind, r_targets, w_targets = (_tool_access(name, args)

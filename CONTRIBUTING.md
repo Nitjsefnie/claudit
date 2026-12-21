@@ -606,31 +606,17 @@ backend/          — FastAPI application
                     filename (SV-BRAND-ESCAPE)
   tool_errors.py  — tool-result text and the harness-generic failure
                     classification (SV-WHY-COLUMNS)
-  target_paths.py — lexical target paths in the transcript's namespace
-                    (Windows drive/UNC/device vs POSIX incl. Git-Bash
-                    /c); no filesystem lookup
+  target_paths.py — keys under which two spellings of a target path are
+                    one file (Windows drive/UNC/device vs POSIX incl.
+                    Git-Bash /c); no filesystem lookup
   instruction_files.py — a transcript's start directory and the instruction
                     files its attachments load (path and length only)
   bash_argv.py    — churn for ARGV-array commands (Codex `monitor`),
                     handed to `bash_churn`
-  bash_reads.py   — read/write targets and whole-vs-slice from Bash text
-                    (SV-CONTEXT-INTAKE)
-  bash_compound.py — compound commands, wrappers, `$( … )` and `bash -c`
-                    whose commands bash_reads scans
-  bash_cases.py   — a `case` statement's tokens, its patterns dropped and its
-                    arms marked for bash_compound's walk
-  bash_functions.py — the shell functions a command defines and where each
-                    body ends, for bash_compound to step past and cut at a call
-  bash_lists.py   — the cwd and names a list leaves after `&&`, `||`, `&`
-                    and `|`
-  bash_script_cwd.py — the paths an inline Python script writes, from the
-                    command that runs it (`-c`, or a heredoc on stdin)
-  bash_literals.py — the path scan's bounded shell words, provenance
-                    kept; no expansion or execution
-  bash_loops.py   — the path scan's heredoc markers and `for` word lists
   bash_churn.py   — the lines and paths of an inline Python script, read
-                    with `ast` and bound into claudit_shell, whose `churn`
-                    counts a Bash command (SV-BASH-CHURN); an Edit's churn
+                    with `ast` and bound into claudit_shell, which counts a
+                    Bash command's lines and finds the files it reads and
+                    writes (SV-BASH-CHURN, SV-CONTEXT-INTAKE); an Edit's churn
   pricing.py      — model and (model, provider) rate resolution; logic
                     only (SV-RATE-DATA, SV-PROVIDER-RATES)
   pricing_load.py — loads src/pricing.json's rate tables, checked; pricing.py
@@ -794,15 +780,21 @@ native/           — the backend's C extensions, claudit_json (JSON) and
                     decode.c, validate.c, shape.c (decoding), encode.c,
                     dtoa.c (shortest float digits), simd.h (SSE2, NEON or
                     SWAR and scalar scans).
-                    claudit_shell: sh_module.c (bind, churn,
-                    churn_survives_error), sh_text.c (arena, slices),
+                    claudit_shell: sh_module.c (bind, churn, scan, analyze,
+                    churn_survives_error, windows_absolute), sh_text.c
+                    (arena, slices, hash table),
                     sh_words.c (tokenizer, redirects, options),
                     sh_heredoc.c (bodies, what their line does with them,
                     literal loops), sh_dashc.c (inline Python),
                     sh_targets.c (write commands' destinations),
-                    sh_paths.c (Windows roots), sh_effects.c (echo, printf,
-                    sed and copies through a pipeline), sh_churn.c (the
-                    counts, and which survive a later stage's failure)
+                    sh_effects.c (echo, printf, sed and copies through a
+                    pipeline), sh_churn.c (the counts, and which survive a
+                    later stage's failure), sh_scan.c (read and write targets
+                    of one command, its cwd and names), sh_walk.c (compounds,
+                    wrappers, function calls), sh_segments.c (segments,
+                    captures, redirects, what a list leaves), sh_cases.c,
+                    sh_functions.c, sh_paths.c (paths resolved against the
+                    cwd, POSIX and Windows)
   claudit_json-stubs/, claudit_shell-stubs/ — the .pyi stubs pyright reads
   fuzz/           — a libFuzzer harness per extension and run.sh, which
                     splits its time between them (interpreter:

@@ -140,7 +140,7 @@ def test_each_collection_group_nulls_exactly_its_fields(fmt, group):
     ('claude', 'backend.parse.GenerationTiming', 'generation_speed'),
     ('claude', 'backend.parse.resolve_cache_writes', 'cache_write_tokens'),
     ('claude', 'backend.parse.error_row', 'api_errors'), ('kimi-code', 'backend.parse_kimi.kimi_code_error_row', 'api_errors'),
-    ('claude', 'backend.bash_reads.scan_command', 'context_intake'),
+    ('claude', 'backend.parse_tool_rows.analyze', 'context_intake'),
     ('claude', 'backend.parse_tool_rows._tool_access', 'context_intake'),
     ('claude', 'backend.parse.resolve_rereads', 'context_intake'),
     ('claude', 'backend.instruction_files.start_cwd', 'context_intake'),

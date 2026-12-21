@@ -28,15 +28,12 @@ from tests.test_env_prefix_scripts import (
 ROOT = Path(__file__).resolve().parents[1]
 PLATFORM_PREFIXES = {"GITHUB_": "GitHub Actions runner metadata and output files.", "PYTHON": "Interpreter-owned runtime controls."}
 PLATFORM_NAMES = {
-    "IFS": "Shell-owned separator modelled lexically in transcript commands.",
     "NEEDS_JSON": "GitHub Actions job-needs payload, not app configuration.",
     "PR_NUMBER": "GitHub pull-request event field forwarded by the workflow.",
     "BEFORE_SHA": "GitHub push event field forwarded by the workflow.",
 }
 # Dynamic exemptions pin individual file/line sites and reject unknown expressions.
 DYNAMIC_SITES = {
-    ("backend/bash_reads.py", 119): "Lexical transcript-shell mapping, not process configuration.",
-    ("backend/bash_reads.py", 164): "Lexical transcript-shell mapping, not process configuration.",
     ("backend/branding.py", 54): "_branded callers are scanned as config reads below.",
     ("backend/flags.py", 92): "Registry env names are checked for the prefix below.",
     ("backend/flags.py", 94): "Registry env names are checked for the prefix below.",

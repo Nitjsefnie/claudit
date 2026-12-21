@@ -103,7 +103,7 @@ static int leading_tilde(sh_str raw)
     return i > 0 && i + 1 < raw.n && raw.p[i] == '=' && raw.p[i + 1] == '~';
 }
 
-/* The word raw (not empty), whose traits are seen. */
+/* The word raw, whose traits are seen. */
 static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
 {
     sh_word *word = sh_new_word(cx, raw, 1);
@@ -113,7 +113,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
     if (seen & HAS_TILDE)
         word->tilde = (unsigned char)leading_tilde(raw);
     if (!(seen & HAS_QUOTE)) {
-        word->literal = !(seen & (HAS_DOLLAR | HAS_GLOB)) && raw.p[0] != '~';
+        word->literal = !(seen & (HAS_DOLLAR | HAS_GLOB)) && !sh_starts(raw, "~");
         word->unquoted = (seen & HAS_DOLLAR) != 0;
         return word;
     }
@@ -254,6 +254,159 @@ static int brace_expands(sh_ctx *cx, sh_str raw)
     return 0;
 }
 
+#define MAX_BRACE_WORDS 256
+#define MAX_BRACE_CHARS 100000
+
+/* Room for one word: marks gets its first expanding pair, the `{`, each `,` of its own and the `}`. */
+typedef struct {
+    Py_ssize_t *opens, *commas, *marks;
+    Py_ssize_t n;  /* marks set, none without a pair */
+} brace_marks;
+
+static void first_braces(sh_str raw, brace_marks *found)
+{
+    Py_ssize_t i, end, start = -1, close = 0, depth = 0;
+    for (i = 0; i < raw.n; i++) {
+        switch (raw.p[i]) {
+        case '\'': case '"': case '\\':
+            end = past_quoted(raw, i);
+            if (end > 0)
+                i = end - 1;
+            break;
+        case '{':
+            found->opens[depth++] = i;
+            found->commas[i] = 0;
+            break;
+        case ',':
+            if (depth > 0)
+                found->commas[found->opens[depth - 1]]++;
+            break;
+        case '}':
+            if (depth == 0)
+                break;
+            end = found->opens[--depth];
+            if ((start < 0 || end < start)
+                && (found->commas[end] > 0 || brace_range(sh_cut(raw, end + 1, i)))) {
+                start = end;
+                close = i;
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    found->n = 0;
+    for (i = start, depth = 0; start >= 0 && i <= close; i++) {
+        Py_UCS4 c = raw.p[i];
+        if (sh_any(c, "'\"\\")) {
+            end = past_quoted(raw, i);
+            if (end > 0)
+                i = end - 1;
+            continue;
+        }
+        depth -= c == '}';
+        if ((depth == 0 && (c == '{' || c == '}')) || (depth == 1 && c == ','))
+            found->marks[found->n++] = i;
+        depth += c == '{';
+    }
+}
+
+/* What a run would expand stands unquoted between the marked braces. */
+static int runtime_braces(sh_str raw, const brace_marks *found)
+{
+    Py_ssize_t i, end;
+    for (i = found->marks[0]; i < found->marks[found->n - 1]; i++) {
+        if (sh_any(raw.p[i], "$`*?["))
+            return 1;
+        if (sh_any(raw.p[i], "'\"\\")) {
+            end = past_quoted(raw, i);
+            if (end > 0)
+                i = end - 1;
+        }
+    }
+    return 0;
+}
+
+/* The finite comma lists of raw in shell order; 0 when a range, a runtime part or their number refuses. */
+static int brace_words(sh_ctx *cx, sh_str raw, sh_strs *words)
+{
+    sh_strs pending = {NULL, 0, 0};
+    Py_ssize_t size = raw.n, k;
+    brace_marks found;
+    found.opens = sh_alloc(cx, raw.n, sizeof(Py_ssize_t));
+    found.commas = sh_alloc(cx, raw.n, sizeof(Py_ssize_t));
+    found.marks = sh_alloc(cx, raw.n, sizeof(Py_ssize_t));
+    SH_PUSH(cx, pending, raw);
+    while (pending.n > 0) {
+        sh_str word = pending.v[--pending.n];
+        Py_ssize_t start, close, count;
+        first_braces(word, &found);
+        if (found.n == 0) {
+            SH_PUSH(cx, *words, word);
+            continue;
+        }
+        count = found.n - 1;
+        if (count < 2 || runtime_braces(word, &found) || words->n + pending.n + count > MAX_BRACE_WORDS)
+            return 0;
+        start = found.marks[0];
+        close = found.marks[count];
+        size += count * (word.n - (close - start + 1)) + close - start - count;
+        if (size > MAX_BRACE_CHARS)
+            return 0;
+        for (k = count - 1; k >= 0; k--) {
+            Py_ssize_t from = found.marks[k] + 1, n = found.marks[k + 1] - from;
+            Py_UCS4 *text = sh_alloc(cx, word.n, sizeof(Py_UCS4));
+            sh_str expanded = {text, start + n + word.n - close - 1};
+            memcpy(text, word.p, (size_t)start * sizeof(Py_UCS4));
+            memcpy(text + start, word.p + from, (size_t)n * sizeof(Py_UCS4));
+            memcpy(text + start + n, word.p + close + 1, (size_t)(word.n - close - 1) * sizeof(Py_UCS4));
+            SH_PUSH(cx, pending, expanded);
+        }
+    }
+    return 1;
+}
+
+/* The words with those from `from` on expanded; braces that cannot be keep one unknown word. */
+sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from)
+{
+    static const Py_UCS4 dollar[] = {'$'};
+    const sh_pool empty = {NULL, NULL, NULL};
+    sh_words out;
+    Py_ssize_t i, k;
+    for (i = from; i < words.n && words.v[i]->braces == NULL; i++)
+        ;
+    if (i >= words.n)
+        return words;
+    out = sh_slice(words, 0, i);
+    for (; i < words.n; i++) {
+        sh_strs expanded = {NULL, 0, 0};
+        int finite;
+        if (words.v[i]->braces == NULL) {
+            SH_PUSH(cx, out, words.v[i]);
+            continue;
+        }
+        sh_swap(cx, &cx->scratch);
+        finite = brace_words(cx, *words.v[i]->braces, &expanded);
+        sh_swap(cx, &cx->scratch);
+        for (k = 0; finite && k < expanded.n; k++) {
+            sh_str raw = sh_copied(cx, expanded.v[k]);
+            Py_ssize_t start = 0;
+            sh_word *word = decode(cx, raw, traits(raw, &start, 0));
+            word->unsure = !word->literal;
+            SH_PUSH(cx, out, word);
+        }
+        sh_release(&cx->scratch, empty);
+        if (!finite) {
+            sh_word *unknown = sh_new_word(cx, *words.v[i]->braces, 0);
+            unknown->unsure = 1;
+            unknown->expansion.p = dollar;
+            unknown->expansion.n = 1;
+            SH_PUSH(cx, out, unknown);
+        }
+    }
+    return out;
+}
+
 /* ---- tokenizer ------------------------------------------------------------ */
 
 /* No `}` stands at or after *no_brace, so an unclosed `${` is looked for once. */
@@ -314,8 +467,8 @@ static Py_ssize_t operator_end(sh_str s, Py_ssize_t i)
     return i + 1;
 }
 
-/* The words of text; none when its syntax is malformed or unsupported. */
-sh_words sh_tokens(sh_ctx *cx, sh_str text)
+/* The words of text; none when its syntax is malformed or unsupported, as braces are unless kept. */
+sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
 {
     static const Py_UCS4 semicolon[] = {';'};
     const sh_words none = {NULL, 0, 0};
@@ -364,16 +517,22 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text)
         }
         else {
             Py_ssize_t from = 0;
-            int seen;
+            int seen, braces;
             end = word_end(text, i, &no_brace);
             if (end == i)
                 return none;
             raw = sh_cut(text, i, end);
             seen = traits(raw, &from, 0);
-            if ((seen & HAS_BRACE) && brace_expands(cx, raw))
+            braces = (seen & HAS_BRACE) && brace_expands(cx, raw);
+            if (braces && !keep_braces)
                 return none;
             word = decode(cx, raw, seen);
             word->op = sh_in(raw, "{ }");
+            if (braces) {
+                sh_str *kept = sh_alloc(cx, 1, sizeof(sh_str));
+                *kept = raw;
+                word->braces = kept;
+            }
         }
         SH_PUSH(cx, tokens, word);
         i = end;
@@ -408,7 +567,7 @@ int sh_fd(sh_str operator_text, sh_str *rest)
     return i == first + 1 && operator_text.p[first] == '1' ? SH_FD_OUT : SH_FD_OTHER;
 }
 
-static int null_sink(sh_str target)
+int sh_null_sink(sh_str target)
 {
     return sh_in(target, "/dev/null /dev/stdout /dev/stderr /dev/tty");
 }
@@ -416,13 +575,19 @@ static int null_sink(sh_str target)
 /* A redirect's target text is a file, not a descriptor or a null sink. */
 int sh_file_target(sh_str target)
 {
-    return target.n > 0 && !null_sink(target) && !sh_descriptor(target);
+    return target.n > 0 && !sh_null_sink(target) && !sh_descriptor(target);
 }
 
 /* A word names a file to write, known or not. */
 int sh_file_sink(const sh_word *word)
 {
-    return word->text.n > 0 && !word->op && !sh_is(word->text, "-") && !null_sink(word->text);
+    return word->text.n > 0 && !word->op && !sh_is(word->text, "-") && !sh_null_sink(word->text);
+}
+
+/* A word names one file, by its text alone. */
+int sh_literal_path(const sh_word *word)
+{
+    return word->literal && sh_file_sink(word);
 }
 
 /* ---- options -------------------------------------------------------------- */

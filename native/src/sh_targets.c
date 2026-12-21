@@ -301,6 +301,16 @@ static sh_words checkout_targets(sh_ctx *cx, sh_words args)
     return sh_tail(args, i + 1);
 }
 
+static sh_words file_sinks(sh_ctx *cx, sh_words targets)
+{
+    sh_words sinks = {NULL, 0, 0};
+    Py_ssize_t i;
+    for (i = 0; i < targets.n; i++)
+        if (sh_file_sink(targets.v[i]))
+            SH_PUSH(cx, sinks, targets.v[i]);
+    return sinks;
+}
+
 /* args starts with the two words that name rule's subcommand. */
 static int subcommand(sh_words args, const char *first, const char *second)
 {
@@ -320,11 +330,17 @@ static sh_words git_targets(sh_ctx *cx, sh_words args)
     return rule == NULL ? nothing : run_writer(cx, rule, sh_tail(args, 1));
 }
 
+/* A command whose written files its operands tell. */
+int sh_writes_targets(sh_str command)
+{
+    return find_writer(writers, command) != NULL || sh_in(command, "git python python3");
+}
+
 /* The files and directories command names as written, known or not. */
 sh_words sh_write_targets(sh_ctx *cx, sh_str command, sh_words args)
 {
     const writer *rule = find_writer(writers, command);
-    sh_words targets = nothing, sinks = {NULL, 0, 0};
+    sh_words targets = nothing;
     Py_ssize_t i;
     for (i = 0; i < args.n; i++)
         if (args.v[i]->op)
@@ -335,8 +351,132 @@ sh_words sh_write_targets(sh_ctx *cx, sh_str command, sh_words args)
         targets = git_targets(cx, args);
     else if (sh_in(command, "python python3") && subcommand(args, "-m", "venv"))
         targets = run_writer(cx, &venv, sh_tail(args, 2));
-    for (i = 0; i < targets.n; i++)
-        if (sh_file_sink(targets.v[i]))
-            SH_PUSH(cx, sinks, targets.v[i]);
-    return sinks;
+    return file_sinks(cx, targets);
+}
+
+/* ---- what the path scan takes from a command ------------------------------- */
+
+static int globs(sh_str text)
+{
+    Py_ssize_t i;
+    for (i = 0; i < text.n; i++)
+        if (sh_any(text.p[i], "*?["))
+            return 1;
+    return 0;
+}
+
+/* The directories mkdir makes and the template mktemp is given; a glob or an unknown option names none. */
+static sh_words directory_targets(sh_ctx *cx, sh_str command, sh_words args)
+{
+    static const sh_modes mkdir_modes = {"pvZ", "--parents --verbose --context", "-m --mode", ""};
+    static const sh_modes mktemp_modes = {"dqu", "--directory --quiet --dry-run", "-p", "--tmpdir"};
+    int making = sh_is(command, "mkdir");
+    sh_words made = {NULL, 0, 0};
+    sh_args parsed;
+    Py_ssize_t i;
+    if ((!making && !sh_is(command, "mktemp"))
+        || !sh_options(cx, args, making ? &mkdir_modes : &mktemp_modes, &parsed))
+        return nothing;
+    if (!making) {
+        /* These print a name only, or place it below a directory the text need not give. */
+        if (sh_given(&parsed, "-u --dry-run -p --tmpdir"))
+            return nothing;
+        parsed.operands = sh_slice(parsed.operands, 0, parsed.operands.n > 0);
+    }
+    for (i = 0; i < parsed.operands.n; i++)
+        if (!globs(parsed.operands.v[i]->text))
+            SH_PUSH(cx, made, parsed.operands.v[i]);
+    return made;
+}
+
+/* The words before the `--` that starts git's own arguments in `gh repo clone`. */
+sh_words sh_clone_operands(sh_str command, sh_words args)
+{
+    Py_ssize_t i = 0;
+    if (!sh_is(command, "gh") || !subcommand(args, "repo", "clone"))
+        return args;
+    while (i < args.n && !sh_is(args.v[i]->text, "--"))
+        i++;
+    return sh_slice(args, 0, i);
+}
+
+/* What command creates by its own operands; a word a run would complete leaves the others uncertain. */
+sh_words sh_created(sh_ctx *cx, sh_str command, sh_words args)
+{
+    sh_words made = directory_targets(cx, command, args);
+    int clones = sh_is(command, "gh") && subcommand(args, "repo", "clone");
+    Py_ssize_t i;
+    if (made.n > 0)
+        return made;
+    if (clones)
+        args = sh_tail(sh_clone_operands(command, args), 2);
+    for (i = 0; i < args.n; i++)
+        if (!args.v[i]->literal)
+            return nothing;
+    return clones ? file_sinks(cx, run_writer(cx, &git_writers[0], args)) : sh_write_targets(cx, command, args);
+}
+
+/* A short extension ends the text, or its last line's text. */
+static int has_extension(sh_str text)
+{
+    Py_ssize_t from;
+    int again;
+    for (again = 0; again < 2; again++) {
+        for (from = text.n; from > 0 && text.n - from <= 8 && sh_name_char(text.p[from - 1]); from--)
+            ;
+        if (from > 0 && from < text.n && text.n - from <= 8 && text.p[from - 1] == '.')
+            return 1;
+        if (text.n == 0 || text.p[text.n - 1] != '\n')
+            return 0;
+        text.n--;
+    }
+    return 0;
+}
+
+/* The text holds a separator or an extension; `grep TODO notes.md` names one file. */
+static int path_shaped(sh_str text, int windows)
+{
+    if (text.n == 0 || text.p[0] == '-' || sh_in(text, ". .. *") || globs(text))
+        return 0;
+    return sh_chr(text, 0, '/') >= 0 || (windows && sh_chr(text, 0, '\\') >= 0) || has_extension(text);
+}
+
+int sh_looks_like_path(sh_str text, int windows)
+{
+    return sh_windows_absolute(text) || path_shaped(text, windows);
+}
+
+/* The file operands of a command that reads or tees, its options and pattern left out. */
+sh_words sh_operand_paths(sh_ctx *cx, sh_str command, sh_words args, int windows)
+{
+    /* Before their files these take a pattern or a program. */
+    int pattern = sh_in(command, "grep egrep fgrep rg ag awk jq");
+    sh_words paths = {NULL, 0, 0};
+    Py_ssize_t i;
+    if (sh_is(command, "sed")) {
+        args = sh_sed_parts(cx, args).files;
+        for (i = 0; i < args.n; i++)
+            if (sh_literal_path(args.v[i]))
+                SH_PUSH(cx, paths, args.v[i]);
+        return paths;
+    }
+    for (i = 0; i < args.n; i++) {
+        sh_str text = args.v[i]->text;
+        if (sh_in(text, "-e -f --regexp --file -n --lines -c --bytes -m --max-count -A -B -C --after-context "
+                        "--before-context --context --include --exclude --exclude-dir -d --delimiter -t")) {
+            i++;
+            continue;
+        }
+        if (sh_starts(text, "-"))
+            continue;
+        /* A path-shaped pattern is taken for a file: dropping it would lose more files than it invents. */
+        if (pattern && !path_shaped(text, 0)) {
+            pattern = 0;
+            continue;
+        }
+        pattern = 0;
+        if (sh_looks_like_path(text, windows))
+            SH_PUSH(cx, paths, args.v[i]);
+    }
+    return paths;
 }

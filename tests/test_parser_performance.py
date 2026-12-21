@@ -1,21 +1,18 @@
-"""Keep shared analysis single-pass while checking its actual stored output."""
+"""Parser output and cost: shared Bash analysis, heredocs, line iteration."""
 from __future__ import annotations
 
-from collections import Counter
 import json
 from pathlib import Path
 import subprocess
 import sys
 import time
 
-from claudit_shell import churn_survives_error
+from claudit_shell import churn_survives_error, scan
 import pytest
 
 from backend.parse import parse_file
 from backend.parse_common import iter_lines
-from backend import bash_literals
 from backend.bash_churn import bash_churn
-from backend.bash_reads import scan
 from scripts.bench_parser import _check_outputs
 
 
@@ -24,10 +21,9 @@ import json
 import sys
 import time
 
-from claudit_shell import churn_survives_error
+from claudit_shell import churn_survives_error, scan
 
 from backend.bash_churn import bash_churn
-from backend.bash_reads import scan
 
 commands = json.load(sys.stdin)
 results = []
@@ -89,25 +85,13 @@ def test_many_same_line_heredoc_openers_stay_within_budget():
 
 def test_bash_shared_scan():
     blob = (Path(__file__).resolve().parents[1] / 'fixtures/parser/bash_shared_scan.jsonl').read_bytes()
-    calls: Counter[str] = Counter()
-
-    def count(frame, event, _arg):
-        if event == 'call' and frame.f_code.co_name in ('shell_tokens', '_split_heredocs'):
-            calls[frame.f_code.co_name] += 1
-
-    previous = sys.getprofile()
-    sys.setprofile(count)
-    try:
-        result = parse_file('shared.jsonl', blob)
-    finally:
-        sys.setprofile(previous)
+    result = parse_file('shared.jsonl', blob)
     assert len(result['tool_uses']) == 1
     tool = result['tool_uses'][0]
     assert (tool['lines_added'], tool['lines_deleted']) == (2, 0)
     assert tool['read_targets'] == ['/work/x.txt']
     assert tool['write_targets'] == ['/work/x.txt', '/work/y.txt']
     assert tool['read_kind'] == 'whole'
-    assert calls == {'shell_tokens': 1, '_split_heredocs': 1}
 
 
 def test_analysis_does_not_leak_between_files():
@@ -117,30 +101,6 @@ def test_analysis_does_not_leak_between_files():
     other = parse_file('other.jsonl', blob.replace(b'/work', b'/other'))
     assert other['tool_uses'][0]['write_targets'] == ['/other/x.txt', '/other/y.txt']
     assert parse_file('shared.jsonl', blob)['tool_uses'][0]['write_targets'] == ['/work/x.txt', '/work/y.txt']
-
-
-def test_plain_shell_words_skip_quote_scanning():
-    calls = []
-
-    def count(_frame, event, arg):
-        if event == 'c_call' and getattr(arg, '__self__', None) is bash_literals._PART:  # pylint: disable=protected-access
-            calls.append(arg.__name__)
-
-    previous = sys.getprofile()
-    sys.setprofile(count)
-    try:
-        tokens = bash_literals.shell_tokens('cat src.py $ROOT/file.txt *.md > out.txt')
-    finally:
-        sys.setprofile(previous)
-    assert [(str(t), t.literal, t.operator, t.expansion, t.unquoted_expansion) for t in tokens] == [
-        ('cat', True, False, 'cat', False),
-        ('src.py', True, False, 'src.py', False),
-        ('$ROOT/file.txt', False, False, '$ROOT/file.txt', True),
-        ('*.md', False, False, '*.md', False),
-        ('>', True, True, '>', False),
-        ('out.txt', True, False, 'out.txt', False),
-    ]
-    assert not calls, 'plain words need neither quote decoding nor brace masking'
 
 
 @pytest.mark.parametrize('actual', [

@@ -14,20 +14,36 @@
 /* Bounds the inline script text taken from one command. */
 #define SH_MAX_SCRIPT_SPAN_CHARS 1000000
 
-/* One call's memory; a failure jumps to fail with a Python exception set. */
 typedef struct sh_block sh_block;
 typedef struct {
-    jmp_buf fail;
     sh_block *blocks;
-    char *at, *end;   /* free room of the newest block */
-    PyObject *held;   /* an owned reference a jump may cross */
+    char *at, *end;  /* free room of the newest chunk */
+} sh_pool;
+
+/* One call's memory; a failure jumps to fail with a Python exception set. */
+typedef struct {
+    jmp_buf fail;
+    sh_pool pool;    /* what sh_alloc draws on */
+    sh_pool scratch; /* freed by the function that uses it */
+    sh_pool scope;   /* the names of the running scans, freed as each ends */
+    sh_pool kept;    /* freed with the call */
+    PyObject *held;  /* an owned reference a jump may cross */
 } sh_ctx;
 
 #define SH_FAIL(cx) longjmp((cx)->fail, 1)
 
 void *sh_alloc(sh_ctx *cx, Py_ssize_t count, size_t size);
 void *sh_grow(sh_ctx *cx, const void *items, Py_ssize_t n, Py_ssize_t *cap, size_t size);
+void sh_release(sh_pool *pool, sh_pool mark);
 void sh_free(sh_ctx *cx);
+
+/* Between two calls sh_alloc draws on other. */
+static inline void sh_swap(sh_ctx *cx, sh_pool *other)
+{
+    sh_pool pool = cx->pool;
+    cx->pool = *other;
+    *other = pool;
+}
 
 /* Append to a {v, n, cap} vector; an outgrown array stays in the arena. */
 #define SH_PUSH(cx, vec, item) \
@@ -79,7 +95,7 @@ static inline int sh_name_char(Py_UCS4 c)
 /* `\w` */
 static inline int sh_word_char(Py_UCS4 c)
 {
-    return c == '_' || Py_UNICODE_ISALNUM(c);
+    return c < 128 ? sh_name_char(c) : Py_UNICODE_ISALNUM(c) != 0;
 }
 
 /* For sh_any: what may stand right before a command word, whitespace aside. */
@@ -95,7 +111,14 @@ static inline int sh_any(Py_UCS4 c, const char *set)
     return c != 0 && c < 128 && strchr(set, (int)c) != NULL;
 }
 
+static inline int sh_same(sh_str a, sh_str b)
+{
+    return a.n == b.n && (a.n == 0 || memcmp(a.p, b.p, (size_t)a.n * sizeof(Py_UCS4)) == 0);
+}
+
 sh_str sh_text(sh_ctx *cx, PyObject *text);
+sh_str sh_copied(sh_ctx *cx, sh_str s);
+sh_str sh_ascii(sh_ctx *cx, const char *text);
 PyObject *sh_object(sh_str s);
 int sh_is(sh_str s, const char *text);
 int sh_in(sh_str s, const char *list);
@@ -105,12 +128,38 @@ Py_ssize_t sh_find(sh_str s, Py_ssize_t from, const char *text);
 sh_str sh_strip(sh_str s);
 sh_str sh_basename(sh_str path);
 
+typedef struct {
+    sh_str *v;
+    Py_ssize_t n, cap;
+} sh_strs;
+
+/* ---- hash table ------------------------------------------------------------ */
+
+/* Keyed by an owner and a name; its keys are not copied. */
+typedef struct {
+    const void *owner;
+    sh_str name;
+    Py_hash_t hash;
+    void *value;
+    int used;
+} sh_slot;
+
+typedef struct {
+    sh_slot *v;
+    Py_ssize_t n, cap;
+} sh_table;
+
+sh_slot *sh_lookup(const sh_table *table, const void *owner, sh_str name);
+sh_slot *sh_insert(sh_ctx *cx, sh_table *table, const void *owner, sh_str name);
+
 /* ---- words ---------------------------------------------------------------- */
 
 /* A decoded word with the provenance its quoting left. */
 typedef struct {
     sh_str text;
     sh_str expansion;         /* text, each protected `$` as NUL */
+    const sh_str *braces;     /* the raw text whose braces expand, or NULL */
+    Py_ssize_t heredoc;       /* one past the body this stdin marker stands for, or 0 */
     unsigned char op;         /* a shell operator, never quoted text */
     unsigned char literal;    /* nothing in it expands at run time */
     unsigned char unquoted;   /* an expansion outside quotes: it splits */
@@ -119,6 +168,7 @@ typedef struct {
     unsigned char doubled;    /* `(` right before a `(`, `)` right after a `)` */
     unsigned char glued;      /* `)` right before a word */
     unsigned char arm_end;    /* `;` right before a `;` or `&` */
+    unsigned char unsure;     /* a brace expansion's word that a run would complete */
 } sh_word;
 
 typedef struct {
@@ -140,9 +190,12 @@ static inline sh_words sh_tail(sh_words w, Py_ssize_t from)
     return sh_slice(w, from, w.n);
 }
 
-sh_words sh_tokens(sh_ctx *cx, sh_str text);
+sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces);
+sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from);
 sh_word *sh_new_word(sh_ctx *cx, sh_str text, int literal);
 int sh_file_sink(const sh_word *word);
+int sh_literal_path(const sh_word *word);
+int sh_null_sink(sh_str target);
 
 /* A redirect operator's descriptor by value: 2 stands for every fd above 1. */
 enum { SH_FD_NONE = -1, SH_FD_IN = 0, SH_FD_OUT = 1, SH_FD_OTHER = 2 };
@@ -188,6 +241,7 @@ typedef struct {
 } sh_heredoc;
 
 typedef struct {
+    sh_str text;
     struct {
         sh_heredoc *v;
         Py_ssize_t n, cap;
@@ -204,28 +258,228 @@ typedef struct {
 sh_command sh_split_heredocs(sh_ctx *cx, sh_str text);
 void sh_count_repeats(sh_ctx *cx, sh_command *command);
 int sh_heredoc_marker(sh_words tokens, Py_ssize_t i);
+Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end);
 int sh_names(sh_str context, const char *command);
 int sh_redirect_target(sh_str context, Py_ssize_t *from, sh_str *target);
 
 int sh_python_stdin(sh_str context);
+int sh_python_name(sh_str name);
 int sh_shlex(sh_str s, Py_ssize_t *at, Py_UCS4 *out, sh_str *token);
-
-typedef struct {
-    sh_str *v;
-    Py_ssize_t n, cap;
-} sh_strs;
 sh_strs sh_dash_c_sources(sh_ctx *cx, sh_str text);
 
-int sh_windows_absolute(sh_str path);
+int sh_writes_targets(sh_str command);
 sh_words sh_write_targets(sh_ctx *cx, sh_str command, sh_words args);
 
+typedef struct {
+    sh_words scripts, files;
+    int in_place, external;  /* external: a program is in a file */
+} sh_sed;
+
+typedef struct {
+    sh_words sources;
+    sh_word *target;
+    int directory;  /* -t: the target is one */
+    int file;       /* -T: it is none */
+} sh_copy;
+
 void sh_count_effects(sh_ctx *cx, sh_words tokens, sh_churn *churn);
+sh_sed sh_sed_parts(sh_ctx *cx, sh_words args);
+int sh_copy_parts(sh_ctx *cx, sh_words args, int install, sh_copy *out);
 
 sh_churn sh_count_churn(sh_ctx *cx, const sh_command *command);
 int sh_survives_error(sh_ctx *cx, sh_str command, PyObject *error_text);
+PyObject *sh_read_python(sh_ctx *cx, sh_str source);
 
-/* Bound once, from backend.bash_churn and urllib.parse. */
+sh_words sh_clone_operands(sh_str command, sh_words args);
+sh_words sh_created(sh_ctx *cx, sh_str command, sh_words args);
+int sh_looks_like_path(sh_str text, int windows);
+sh_words sh_operand_paths(sh_ctx *cx, sh_str command, sh_words args, int windows);
+
+/* ---- paths ------------------------------------------------------------------ */
+
+/* A text cut behind each separator: one text is one node, and a longer one costs only what it adds. */
+typedef struct sh_path sh_path;
+struct sh_path {
+    sh_path *parent;         /* NULL for the empty text */
+    sh_str part;             /* its last part, a separator included */
+    Py_ssize_t length;       /* of the whole text */
+    sh_path *above;          /* the text up to the last `/` before the part's own */
+    sh_path *closed, *open;  /* with and without a separator at its end, once asked for */
+    sh_path *plain;          /* normalized, once asked for */
+    unsigned char root, depth, booked;
+};
+
+enum { SH_READ = 1, SH_WRITE = 2 };
+enum { SH_NO_KIND, SH_WHOLE, SH_SLICE };
+
+typedef struct {
+    sh_path **v;
+    Py_ssize_t n, cap;
+} sh_path_list;
+
+/* What one or more scans found, zeroed before the first. */
+typedef struct {
+    int kind;                    /* a slice wins over a whole file */
+    sh_path_list reads, writes;  /* each path once, first seen first */
+    sh_table paths;              /* every path seen, by its parent and part */
+    sh_path *empty;
+} sh_targets;
+
+typedef struct {
+    sh_str text;
+    sh_path *spelled, *resolved;
+    int windows;
+} sh_directory;
+
+int sh_windows_absolute(sh_str path);
+int sh_on_windows(const sh_path *path);
+sh_str sh_path_text(sh_ctx *cx, const sh_path *path);
+sh_path *sh_spelled(sh_ctx *cx, sh_targets *targets, sh_str text);
+sh_path *sh_resolve(sh_ctx *cx, sh_targets *targets, sh_str text, sh_path *base);
+int sh_directory_spelling(sh_ctx *cx, sh_str path, const sh_path *base);
+int sh_source_name(sh_ctx *cx, sh_str path, const sh_path *base, sh_str *name);
+sh_directory sh_directory_of(sh_ctx *cx, sh_targets *targets, sh_str text, sh_path *base);
+sh_path *sh_resolve_child(sh_ctx *cx, sh_targets *targets, const sh_directory *directory, sh_str name,
+                          sh_path *base);
+void sh_book(sh_ctx *cx, sh_targets *targets, sh_path *path, int access);
+
+/* ---- segments --------------------------------------------------------------- */
+
+/* The operator before a segment; a `|&` counts as `|`. */
+enum { SH_FIRST, SH_END, SH_AND, SH_OR, SH_PIPE, SH_BACKGROUND };
+
+typedef struct {
+    sh_words words;
+    int op;
+} sh_segment;
+
+typedef struct {
+    sh_segment *v;
+    Py_ssize_t n, cap;
+} sh_segments;
+
+/* Reserved words; no text tokenizes to the four that mark a `case`. */
+enum {
+    SH_NO_KEYWORD, SH_IF, SH_WHILE, SH_UNTIL, SH_THEN, SH_DO, SH_BANG, SH_GROUP, SH_TIME, SH_ELIF, SH_ELSE,
+    SH_ARM, SH_FALL, SH_FI, SH_DONE, SH_GROUP_END, SH_ESAC, SH_FOR, SH_SELECT, SH_CASE
+};
+#define SH_BIT(keyword) (1UL << (keyword))
+#define SH_OPENERS (SH_BIT(SH_IF) | SH_BIT(SH_WHILE) | SH_BIT(SH_UNTIL))
+#define SH_LOOPS (SH_BIT(SH_FOR) | SH_BIT(SH_SELECT))
+#define SH_CLOSERS (SH_BIT(SH_FI) | SH_BIT(SH_DONE) | SH_BIT(SH_GROUP_END) | SH_BIT(SH_ESAC))
+/* What may stand before a command. */
+#define SH_LEADS \
+    (SH_OPENERS | SH_BIT(SH_THEN) | SH_BIT(SH_DO) | SH_BIT(SH_BANG) | SH_BIT(SH_GROUP) | SH_BIT(SH_TIME) \
+     | SH_BIT(SH_ELIF) | SH_BIT(SH_ELSE) | SH_BIT(SH_ARM) | SH_BIT(SH_FALL))
+#define SH_CASE_TEXT "case in"
+#define SH_ARM_TEXT ";;"
+#define SH_FALL_TEXT ";&"
+#define SH_ESAC_TEXT "in esac"
+
+int sh_keyword_of(sh_str text);
+int sh_bare(sh_words words, Py_ssize_t k, const char *text);
+int sh_reserved(sh_words words, Py_ssize_t k);
+int sh_keyword(sh_words words, Py_ssize_t k);
+Py_ssize_t sh_past_lead(sh_words words, Py_ssize_t k);
+int sh_declares(sh_str text);
+int sh_operator(const sh_word *word, const char *list);
+sh_segments sh_split_segments(sh_ctx *cx, sh_words tokens);
+Py_ssize_t sh_matching_paren(sh_words words, Py_ssize_t open);
+Py_ssize_t sh_assigned(sh_str text);
+Py_ssize_t sh_capture(sh_ctx *cx, sh_words words, sh_words *inner);
+
+typedef struct {
+    sh_words operands, writes, inputs;
+} sh_redirects;
+
+int sh_split_redirects(sh_ctx *cx, sh_words words, sh_redirects *out);
+void sh_names_in(sh_ctx *cx, sh_str text, int unicode, sh_strs *names);
+sh_strs sh_expression_names(sh_ctx *cx, sh_words words);
+sh_strs sh_arithmetic_names(sh_ctx *cx, sh_words words);
+sh_str sh_behind_builtin(sh_str name, sh_words words, Py_ssize_t *at);
+int sh_cd_operands(sh_str name, sh_words words, sh_words *operands);
+sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words);
+
+sh_words sh_mark_cases(sh_ctx *cx, sh_words tokens);
+
+/* ---- functions --------------------------------------------------------------- */
+
+const sh_word *sh_function_header(sh_words words, Py_ssize_t k, Py_ssize_t *body);
+int sh_subshell_body(sh_words tokens, Py_ssize_t k);
+int sh_command_first(sh_ctx *cx, sh_words words, sh_words *out);
+int sh_hides_compound(sh_words words, Py_ssize_t k);
+void sh_function_names(sh_ctx *cx, sh_words tokens, sh_table *names);
+Py_ssize_t sh_function_end(sh_ctx *cx, sh_segments segments, Py_ssize_t i, Py_ssize_t k);
+
+/* ---- the path scan --------------------------------------------------------- */
+
+/* Nesting beyond it is refused, so that no command recurses without end. */
+#define SH_MAX_DEPTH 32
+
+/* What the scans of one command share. */
+typedef struct {
+    sh_targets *targets;
+    const sh_command *command;
+    sh_words **scripts;     /* by heredoc, the paths its script writes, once asked for */
+    Py_ssize_t walk_budget; /* tokens */
+    sh_table functions;     /* the names the command defines one for */
+    int walks, arithmetic;
+    int lastpipe;           /* whether the text names it, -1 until asked */
+} sh_shared;
+
+/* The running state of a command, or of one nested in it. */
+typedef struct sh_scan sh_scan;
+struct sh_scan {
+    sh_shared *shared;
+    const sh_scan *outer;  /* whose names it sees as well */
+    sh_path *base;         /* the cwd, NULL when unknown */
+    sh_table names;        /* a NULL value is set, but unknown */
+    sh_strs assigned;      /* names given a value, in order */
+    Py_ssize_t moves;      /* calls like `cd` */
+    Py_ssize_t repeats;    /* passes of the unrolled loops around it */
+    Py_ssize_t expanded;   /* characters expansions made */
+    int spent;             /* that ran over the budget */
+    int cut;               /* every name holds an unknown value */
+    int depth, kind, reads;
+    int captured;          /* its output is: it reads nothing into the context */
+};
+
+void sh_scan_targets(sh_ctx *cx, const sh_command *command, sh_str cwd, sh_targets *targets);
+void sh_scan_segment(sh_ctx *cx, sh_scan *scan, sh_words words);
+void sh_scan_child(sh_ctx *cx, sh_scan *scan, sh_words tokens);
+int sh_expand(sh_ctx *cx, sh_scan *scan, const sh_word *word, sh_str *out);
+void sh_assign(sh_ctx *cx, sh_scan *scan, sh_str name, sh_str text);
+void sh_forget(sh_ctx *cx, sh_scan *scan, sh_str name);
+void sh_forget_arithmetic(sh_ctx *cx, sh_scan *scan, sh_words words);
+void sh_open_outputs(sh_ctx *cx, sh_scan *scan, sh_words writes);
+
+/* What a list restores: the cwd, how many names were assigned, how often the cwd moved. */
+typedef struct {
+    sh_path *base;
+    Py_ssize_t names, moves;
+} sh_mark;
+
+/* One and-or list: where it opened, what its first element left, and the current element. */
+typedef struct {
+    sh_mark opened, first, element;
+    int begun;              /* the first element is done */
+    Py_ssize_t command;     /* names assigned before the current command */
+    int piped, tail;        /* tail: behind the first `||` */
+} sh_list;
+
+void sh_list_open(sh_scan *scan, sh_list *list);
+void sh_list_forget(sh_ctx *cx, sh_scan *scan, Py_ssize_t start);
+void sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op);
+
+int sh_needs_walk(sh_str text);
+int sh_confirms_walk(sh_words tokens);
+void sh_walk(sh_ctx *cx, sh_scan *scan, sh_words tokens);
+sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment, sh_strs assigned);
+sh_words sh_unwrapped(sh_ctx *cx, sh_scan *scan, sh_words segment);
+
+/* Bound once, from backend.bash_churn, urllib.parse and ntpath. */
 extern PyObject *sh_python_scan;
 extern PyObject *sh_urlsplit;
+extern PyObject *sh_ntpath;
 
 #endif

@@ -8,9 +8,9 @@ from collections.abc import Iterator
 from enum import Enum, auto
 from typing import NamedTuple
 
+from claudit_shell import scan
+
 from backend.bash_argv import _INLINE_FLAGS, _PY_PROG, _SHELL_PROGS
-from backend.bash_churn import BashCommand, MAX_COMMAND_CHARS
-from backend.bash_reads import scan_command
 from backend.parse_codex_churn import _codex_json_spans
 
 _FIELD = re.compile(r'''\s*(?:"([A-Za-z_][A-Za-z_0-9]*)"|'([A-Za-z_][A-Za-z_0-9]*)'|([A-Za-z_][A-Za-z_0-9]*))\s*:\s*''')
@@ -404,10 +404,9 @@ def _call_patch(program: str, tokens: list[_Token], start: int, stop: int,
 def _shell_targets(args: dict, name: str) -> tuple[str | None, list[str], list[str]]:
     cwd = args.get("workdir")
     command = args.get("cmd") if name == "exec_command" else _argv_command(args.get("command"))
-    if (not isinstance(command, str) or len(command) > MAX_COMMAND_CHARS
-            or _BARE_COMMAND.fullmatch(command.strip())):
+    if not isinstance(command, str) or _BARE_COMMAND.fullmatch(command.strip()):
         return None, [], []
-    return scan_command(BashCommand(command), cwd if isinstance(cwd, str) else "")
+    return scan(command, cwd if isinstance(cwd, str) else "")
 
 
 def _scanned_targets(program: str) -> tuple[str | None, list[str], list[str]]:

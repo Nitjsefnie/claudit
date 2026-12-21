@@ -1,35 +1,12 @@
-"""Read/write-target scanning of fd-prefixed redirects (backend/bash_segments.py).
+"""Read/write-target scanning of fd-prefixed redirects.
 
 A redirect's fd prefix is read by VALUE, not by spelling: bash ignores
-leading zeros, so `01>&` is fd 1 and `00<` is fd 0. `_fold_fd` is the
-shared primitive that folds a spelling to its value.
+leading zeros, so `01>&` is fd 1 and `00<` is fd 0.
 """
 from __future__ import annotations
 
+from claudit_shell import scan
 import pytest
-
-from backend.bash_literals import _fold_fd
-from backend.bash_reads import scan
-
-
-@pytest.mark.parametrize("fd,expected", [
-    ("", ""),
-    ("0", "0"),
-    ("1", "1"),
-    ("2", "2"),
-    ("01", "1"),
-    ("001", "1"),
-    ("00", "0"),
-    ("000", "0"),
-    ("10", "10"),
-    ("010", "10"),
-    ("12", "12"),
-    ("100", "100"),
-])
-def test_fold_fd_reads_the_fd_by_value(fd, expected):
-    """Leading zeros are insignificant (`01` is fd 1), an all-zero
-    spelling folds to `0`, and an omitted fd stays empty."""
-    assert _fold_fd(fd) == expected
 
 
 @pytest.mark.parametrize("command,expected", [
@@ -48,8 +25,8 @@ def test_fold_fd_reads_the_fd_by_value(fd, expected):
     ("cat 01< f.txt", (None, [], [])),
 ])
 def test_scan_reads_a_redirect_fd_by_value(command, expected):
-    """`_split_redirects` folds the fd prefix before its fd tests, so a
-    zero-padded spelling books the target bash would."""
+    """The fd prefix is folded before the fd tests, so a zero-padded
+    spelling books the target bash would."""
     assert scan(command) == expected
 
 
