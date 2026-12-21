@@ -172,17 +172,18 @@ def _teammate_roles_sql(scoped: bool) -> str:
     source = """JOIN files p ON p.project_id = f.project_id
                             AND p.session_id = f.session_id
                 JOIN tool_uses tu ON tu.file_id = p.file_id"""
-    started = """COALESCE(
+    started = first_record = """COALESCE(
                        (SELECT min(r.ts) FROM records r
                          WHERE r.file_id = f.file_id),
                        'infinity')"""
     if scoped:
         ctes = f"""mates AS MATERIALIZED (
               SELECT f.file_key, f.project_id, f.session_id, f.teammate_name,
-                     {started} AS started
+                     {first_record} AS started
                 FROM files f WHERE f.file_id = ANY(%(mates)s)
             ), dispatches AS MATERIALIZED (
-              SELECT p.project_id, p.session_id, tu.*
+              SELECT p.project_id, p.session_id, tu.agent_type_id, tu.dispatch_name,
+                     tu.is_error, tu.is_canonical, tu.ts, tu.line_num
                 FROM tool_uses tu JOIN files p ON p.file_id = tu.file_id
                WHERE tu.file_id = ANY(%(files)s) AND tu.dispatch_name IS NOT NULL
             ), """
