@@ -436,8 +436,8 @@
     737
   ],
   "backend/schema.sql": [
-    21823,
-    30451
+    21748,
+    30376
   ],
   "backend/schema_cache_write.sql": [
     861,
@@ -448,8 +448,8 @@
     837
   ],
   "backend/schema_dims.sql": [
-    6080,
-    18304
+    5956,
+    18459
   ],
   "backend/schema_files.py": [
     1237,
@@ -1552,8 +1552,8 @@
     4511
   ],
   "tests/test_uuid_split.py": [
-    4146,
-    13571
+    3741,
+    12922
   ],
   "tests/test_vbar_label_geometry.py": [
     1899,
