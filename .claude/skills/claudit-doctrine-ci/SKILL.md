@@ -83,6 +83,22 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   uploads it as the `reparse-measurement` workflow artifact. An absent
   family gates no recorded budget; master seeds it from that run's
   measurement through `reparse_ratchet.py`'s tighten path.
+- Native reparse (`reparse_native`): compiled code retires no bytecodes,
+  so the shell-command analysis (`native/src/sh_*.c`) has one cost record
+  of its own, the C source lines it executes per parse pass, in
+  thirty-thousands of lines. `scripts/ci/reparse_native.py` builds a
+  scratch copy of `native/` with `CLAUDIT_NATIVE_COVERAGE=1`, parses the
+  pinned shell-calling fixtures (`scripts/ci/reparse_native_files.txt`)
+  through `parse_file` in one child N times and in another zero times,
+  and differences their `gcov --json-format` line counts. Independent of
+  machine load, with no privileged counter (`perf stat` finds no events
+  on a hosted runner); exact but for the address-keyed hash table's probe
+  counts, which address randomisation moves by far less than one 0.1
+  step. The same action measures and gates it, and
+  its measurement rides in the `reparse-measurement` artifact; it fails
+  closed on a count not taken or a `sh_*.c` file the workload no longer
+  reaches. `floor = measured + 1.5`; master's ratchet job seeds an absent
+  record and tightens it past the hysteresis with `--tighten`.
 - Pylint suppressions (`pylint_suppression_baseline`): the per-file
   count of inline `pylint: disable`/`disable-next` comments naming a
   complexity check (`too-many-*`) over tracked `*.py` under `backend/`
@@ -152,16 +168,18 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   carries a `Thresholds-Removed: <entry>=<bug|definition>` trailer naming
   it. Tokens are exact; only the path-typed baseline family
   (`pylint_suppression_baseline`) admits a bare
-  family name declaring its entries, while `coverage`, `suite_cost`
-  and `reparse` require full entry names.
+  family name declaring its entries, while `coverage`, `suite_cost`,
+  `reparse` and `reparse_native` require full entry names.
   Path-typed baseline entries whose file is gone need no declaration.
-  Coverage languages, `suite_cost` and `reparse` always need one.
+  Coverage languages, `suite_cost`, `reparse` and `reparse_native`
+  always need one.
   Missing or unreadable history fails closed. The judged range is
   merge-base..HEAD on a PR, the pushed range on a push; declarations do
   not replace review of the removal reason and measurement evidence.
 - An absent entry or family is seeded from its measurement on the next
   full master run: `report` for coverage; `reparse_ratchet.py`'s tighten
-  path from the reparse measurement; `suite_ratchet.py --tighten` from
+  path from the reparse measurement and `reparse_native.py --tighten`
+  from the native one; `suite_ratchet.py --tighten` from
   the suite measurement through `ratchet-push.yml`; and the baseline
   writer (`suppression_baseline.py`)
   with `--tighten` for its entries; coverage
@@ -175,7 +193,8 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   until master's ratchet seeds the successor.
 - The direction guard also refuses lowered coverage, raised baseline
   entries, hand-added entries under the frozen core families, and moved
-  workload identity. Suite-cost and reparse budget raises require a
+  workload identity. Suite-cost, reparse and reparse_native budget
+  raises require a
   `feat` subject (`feat:` or `feat(scope):`, either with `!` before the
   colon) in the judged range. Missing, unreadable or empty ranges prove
   no feature and refuse raises. The feature exception admits numeric
