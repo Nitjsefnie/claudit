@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -13,17 +14,21 @@ import pytest
 from backend.bash_churn import bash_churn
 
 
+_SANITIZED = "asan" in os.environ.get("LD_PRELOAD", "")
+_CPU_LIMIT = 60.0 if _SANITIZED else 5.0
+
+
 def _run_limited_python(code: str, input_text: str = "", *,
                         args: tuple[str, ...] = (),
                         timeout: float = 120.0) -> subprocess.CompletedProcess[str]:
-    """Run scanner regressions with a hang guard and Linux memory ceiling."""
+    """Run scanner regressions with a hang guard and Linux memory ceiling, which AddressSanitizer cannot start under."""
     run_options: dict[str, Any] = {
         "input": input_text,
         "text": True,
         "capture_output": True,
         "timeout": timeout,
     }
-    if sys.platform.startswith("linux"):
+    if sys.platform.startswith("linux") and not _SANITIZED:
         def set_memory_limit() -> None:
             import resource  # pylint: disable=import-outside-toplevel
 
@@ -515,7 +520,7 @@ print(json.dumps([result, elapsed]))
     # An earlier doubled assignment exceeds the per-expansion cap, leaving
     # A40 unknown; the separate /tmp/f operand remains a whole-file read.
     assert result == ["whole", ["/tmp/f"], []]
-    assert elapsed < 5.0
+    assert elapsed < _CPU_LIMIT
 
 
 def test_scan_cumulative_expansion_budget_refuses_later_operands():
@@ -558,7 +563,7 @@ print(json.dumps([tool["read_targets"], tool["read_kind"],
     targets, kind, elapsed = json.loads(completed.stdout)
     assert targets == ["/tmp/f"]
     assert kind == "whole"
-    assert elapsed < 5.0
+    assert elapsed < _CPU_LIMIT
 
 
 @pytest.mark.parametrize("command", [
@@ -581,7 +586,7 @@ print(json.dumps([result, elapsed]))
     assert completed.returncode == 0, completed.stderr
     result, elapsed = json.loads(completed.stdout)
     assert result == [None, [], []]
-    assert elapsed < 5.0
+    assert elapsed < _CPU_LIMIT
 
 
 @pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000,
@@ -598,7 +603,7 @@ print(time.process_time() - started)
 """
     completed = _run_limited_python(code, command, timeout=60.0)
     assert completed.returncode == 0, completed.stderr
-    assert float(completed.stdout) < 5.0
+    assert float(completed.stdout) < _CPU_LIMIT
 
 
 def test_command_at_size_limit_is_still_scanned():

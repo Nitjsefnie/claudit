@@ -71,6 +71,12 @@ jobs:
             tests/test_bash_churn_loops.py  # as test_claudit_shell.py
             tests/test_bash_churn_more.py  # as test_claudit_shell.py
             tests/test_bash_dash_c.py  # as test_claudit_shell.py
+            tests/test_bash_directories.py  # as test_claudit_shell.py
+            tests/test_bash_groups.py  # as test_claudit_shell.py
+            tests/test_bash_reads.py  # as test_claudit_shell.py
+            tests/test_bash_segments.py  # as test_claudit_shell.py
+            tests/test_bash_stream_redirects.py  # as test_claudit_shell.py
+            tests/test_bash_write_targets.py  # as test_claudit_shell.py
             native  # the extensions' source directory the codec job copies and builds; production source judged from the head's own tree, like backend — native/fuzz/run.sh, which defines the fuzz run, stays a gate path
             fixtures  # the fixture mirror's path argument in the test-data legs; fixture content is not a rule definition
             compose  # the docker compose subcommand token, which prefix-matches the compose/ directory as it appears in the container leg's commands (issue #941); like fixtures, the stack files are the subject that leg builds and runs, judged from the head's own tree — only files that move the RULES strand it
