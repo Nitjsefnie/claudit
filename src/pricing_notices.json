@@ -337,9 +337,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for glm-5-3 via Decart; the host was sampled",
-    "the listing lags the listed-pricing log for qwen3-6-35b-a3b via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -514,7 +512,6 @@
     },
     "glm-5-3": {
       "BaseTen": "2 endpoints at one current price",
-      "Decart": "listing lags log",
       "Doubleword": "2 endpoints at one current price",
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
@@ -720,9 +717,6 @@
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
     },
-    "qwen3-6-35b-a3b": {
-      "PrimeIntellect": "listing lags log"
-    },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
     },
@@ -826,6 +820,7 @@
     ],
     "deepseek-v4-1-flash-1214": [
       "Io Net",
+      "Makora",
       "Ornn",
       "Tinfoil"
     ],
@@ -966,7 +961,6 @@
       "InferenceNet",
       "Inworld",
       "Mistral",
-      "Morph",
       "Novita",
       "Phala",
       "Relace",
@@ -982,7 +976,7 @@
       "Io Net",
       "Ionstream",
       "Krea",
-      "Morph",
+      "Makora",
       "Novita",
       "OpenInference",
       "Phala",
@@ -1097,6 +1091,7 @@
       "Darkbloom",
       "GMICloud",
       "Io Net",
+      "Makora",
       "Novita",
       "Relace",
       "StreamLake",
@@ -1213,6 +1208,9 @@
     ],
     "qwen3-vl-30b-a3b-instruct": [
       "Novita"
+    ],
+    "qwen4-35b-a3b": [
+      "Makora"
     ],
     "step-3-7-flash": [
       "Novita"
