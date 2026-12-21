@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import copy
+import email.message
 import json
+import urllib.error
 from pathlib import Path
 
 import pytest
@@ -222,6 +224,16 @@ def test_an_empty_endpoints_answer_is_a_notice_only_for_a_router_or_an_unserved_
     assert (f"serves it; skipped: {model_id}" in vendor.vendor_report("", out)) is (outcome == "unserved")
     assert out.refusals == ([f"{model_id}: no endpoints listed; read as a broken fetch, "
                              "never as every host vanishing"] if outcome == "refused" else [])
+
+
+@pytest.mark.parametrize("code,unserved", [(404, True), (410, False)])
+def test_an_endpoints_404_for_a_catalog_id_is_an_unserved_notice(code, unserved):
+    def fetch(_model_id: str) -> dict:
+        raise urllib.error.HTTPError("https://example.invalid", code, "gone", email.message.Message(), None)
+
+    out = vendor.vendor_pass(_doc(prefixes=["openai"]), lambda: _catalog(GPT_ID), fetch)
+    assert not out.moves and bool(out.refusals) is not unserved
+    assert out.notices == ([f"{GPT_ID}: OpenRouter lists it, but no endpoint serves it; skipped"] if unserved else [])
 
 
 def test_the_prefix_list_is_config():

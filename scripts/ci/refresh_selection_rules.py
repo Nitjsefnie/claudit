@@ -28,8 +28,9 @@ with a global endpoint treats it as regional; unknown offerings remain.
 """
 from __future__ import annotations
 
+import urllib.error
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 from refresh_prices import (QUANTIZATIONS, REGION_RE, RefreshError, tag_region)
 from refresh_report import UNSERVED_NOTICE
@@ -62,6 +63,19 @@ def listed_endpoints(where: str, payload: object) -> list:
         raise RefreshError(f"{where}: no endpoints listed; read as a broken fetch, "
                            "never as every host vanishing")
     return endpoints
+
+
+def empty_on_404(fetch: Callable[[str], object]) -> Callable[[str], object]:
+    """`fetch` for ids a readable catalog lists: OpenRouter answers 404, not
+    only an empty list, for a listed model no host serves."""
+    def read(model_id: str) -> object:
+        try:
+            return fetch(model_id)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 404:
+                raise
+            return {"data": {"id": model_id, "endpoints": []}}
+    return read
 
 
 @dataclass(frozen=True)

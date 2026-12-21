@@ -80,7 +80,7 @@ from refresh_prices import (MIN_PROMPT_TOKENS as _MIN_PROMPT,  # noqa: E402
                             unmodelled_price_key)
 from refresh_report import UNSERVED_NOTICE, vendor_report  # noqa: E402
 from refresh_selection import Listing  # noqa: E402
-from refresh_selection_rules import (Unserved, active_pin, listed_endpoints,  # noqa: E402
+from refresh_selection_rules import (Unserved, active_pin, empty_on_404, listed_endpoints,  # noqa: E402
                                      price_groups, standard_endpoint,
                                      standard_groups, unique_quantization)
 from refresh_vendor_keys import rekey, validate  # noqa: E402
@@ -397,7 +397,7 @@ def vendor_pass(doc: dict, fetch_models, fetch_endpoints) -> VendorOutcome:
         ids = []
     meters: list = doc.setdefault("long_context_meters", [])
     for model_id in ids:
-        _one_model(doc, meters, model_id, fetch_endpoints, outcome)
+        _one_model(doc, meters, model_id, empty_on_404(fetch_endpoints), outcome)
     meters.sort(key=lambda group: group["threshold"])
     for group in meters:
         group["models"].sort(key=meter_key)

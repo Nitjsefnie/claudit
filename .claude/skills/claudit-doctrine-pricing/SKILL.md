@@ -504,7 +504,10 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   - an unrecognised response shape;
   - an empty endpoint list whose `data.id` names no model, or none in
     the data region; naming any (an alias too), the model is unserved,
-    readable catalog or not: a notice, rows kept, no host vanished. A
+    readable catalog or not: a notice, rows kept, no host vanished. An
+    endpoints 404 means the same for an id the readable catalog lists
+    and is refused while the catalog cannot be read. Every model of
+    several reading as unserved is refused as a broken fetch. A
     model gone from /api/v1/models is a delisting, not a refusal: the
     run skips it with a notice, its row keeps pricing stored records,
     and it rejoins once relisted. A readable catalog overrides the

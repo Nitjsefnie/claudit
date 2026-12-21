@@ -544,6 +544,32 @@ def test_no_endpoints_naming_a_model_is_unserved_not_refused(tmp_path, capsys, n
                                      f"rows kept, not refreshed: {GLM} ({model_id})"]
 
 
+def _broken_catalog() -> dict:
+    raise OSError("catalog down")
+
+
+@pytest.mark.parametrize("missing,code,fetchers,refused", [
+    ("one", 404, {}, None),
+    ("one", 404, {"fetch_models": _broken_catalog}, "HTTP Error 404"),
+    ("one", 410, {}, "HTTP Error 410"),
+    ("every", 404, {}, "every listed model reads as unserved"),
+], ids=["listed", "catalog-unreadable", "another-status", "every-model"])
+def test_an_endpoints_404_is_unserved_only_for_a_listed_model(tmp_path, capsys, missing, code, fetchers, refused):
+    """Both passes read a listed model's 404 as no host serving it; a 404 for every model is a broken fetch."""
+    run = Run(tmp_path)
+    before, glm_id = run.snapshot(), run.doc()["openrouter"]["models"][GLM]["id"]
+
+    def fetch(model_id: str) -> dict:
+        if missing == "every" or model_id == glm_id:
+            raise urllib.error.HTTPError("https://example.invalid", code, "gone", email.message.Message(), None)
+        return copy.deepcopy(run.payloads[model_id])
+
+    rc, out, err = run(capsys, fetch=fetch, **fetchers)
+    assert rc == int(refused is not None) and run.snapshot() == before, err
+    assert (refused in err) if refused else not err
+    assert (f"{GLM} ({glm_id})" in out.partition("no endpoint serves it; rows kept")[2]) is (code == 404 and not fetchers)
+
+
 def test_a_detection_time_not_after_the_row_leaves_its_host_untouched(tmp_path, capsys):
     run = Run(tmp_path)
     _move_openinference(run)
@@ -660,7 +686,7 @@ def test_reads_done_before_the_deadline_keep_their_move_and_only_the_cut_one_is_
 
 def _opus_missing_and_stealth_cut(run: Run, model_id: str) -> object:
     if model_id == "anthropic/claude-opus-5.5":
-        raise urllib.error.HTTPError(f"https://example.invalid/{model_id}", 404, "Not Found", email.message.Message(), None)
+        raise urllib.error.HTTPError(f"https://example.invalid/{model_id}", 403, "Forbidden", email.message.Message(), None)
     if model_id == "stealth/space-bunny-alpha":
         raise refresh.refresh_pricelog.refresh_fetch_deadline.FetchDeadlineError(f"{model_id}: fetch deadline expired")
     return copy.deepcopy(run.payloads[model_id])
@@ -671,7 +697,7 @@ def _interrupted(_model_id: str) -> object:
 
 
 def _outputs(path, capsys) -> tuple:
-    """GLM moves and refuses a host, opus's read 404s, stealth's is deadline-cut: rc, stdout, stderr and files."""
+    """GLM moves and refuses a host, opus's read is a 403, stealth's is deadline-cut: rc, stdout, stderr and files."""
     path.mkdir()
     run = Run(path)
     _move_openinference(run)
@@ -690,7 +716,7 @@ def test_a_pooled_run_writes_exactly_what_a_sequential_run_writes(tmp_path, caps
     ids = [source["id"] for source in Run(tmp_path).doc()["openrouter"]["models"].values()]
     order = _rotation(ids, NOW)
     assert order.index(ids[0]) > order.index(GLM_ID), "processing in submission order would put opus's refusal last"
-    assert _outputs(tmp_path / "pooled", capsys) == sequential and sequential[0] == 1 and "anthropic/claude-opus-5.5 failed: HTTP Error 404: Not Found" in sequential[2]
+    assert _outputs(tmp_path / "pooled", capsys) == sequential and sequential[0] == 1 and "anthropic/claude-opus-5.5 failed: HTTP Error 403: Forbidden" in sequential[2]
 
 
 def test_a_base_exception_a_pooled_read_raises_still_ends_the_run(tmp_path, capsys):
