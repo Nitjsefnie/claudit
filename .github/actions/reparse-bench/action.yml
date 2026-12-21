@@ -1,7 +1,8 @@
 name: Reparse CPU gate
 description: >-
   Measure the CPU work of one reparse pass over the mini fixture mirror,
-  split by phase, and hold every phase to its recorded bytecode count.
+  split by phase, and hold every phase to its recorded bytecode count and
+  the shell-command analysis to its recorded executed C lines.
 
 # A composite action because .github/workflows/tests.yml sits exactly on
 # its per-file size ratchet entry, and that ratchet's answer to growth is
@@ -9,15 +10,15 @@ description: >-
 # own explanation lives with the bench (scripts/ci/reparse_bench.py); this
 # is the CI shape of it:
 #
-#   measure ONCE, into a file the caller's ratchet step can read
+#   measure ONCE, into files the caller's ratchet step can read
 #     -> print the human report into the step summary (per-phase shares
 #        ride along as TELEMETRY; only the counts gate)
-#     -> upload the measurement as the reparse-measurement artifact
+#     -> upload them as the reparse-measurement artifact
 #        (the reparse seed's runner-measurement source); it
 #        sits BEFORE the gate so a breach still lands, and runs whenever
 #        the action runs
-#     -> gate every phase against the committed count ceilings (nonzero
-#        on a phase over its count, or on a count that was never taken,
+#     -> gate C lines and every phase against the committed ceilings
+#        (nonzero on one over its count, or on a count never taken,
 #        which fails the caller's job)
 #
 # The measurement path is an input so the caller and this action agree on
@@ -43,6 +44,10 @@ runs:
           echo
           python3 scripts/ci/reparse_bench.py \
             --write "$CLAUDIT_MEASUREMENT" --report "$CLAUDIT_MEASUREMENT"
+          echo
+          echo '### Native reparse work'
+          echo
+          python3 scripts/ci/reparse_native.py --write reparse-native.json
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload the reparse measurement
@@ -53,7 +58,9 @@ runs:
       uses: $/.github/actions/artifact-upload
       with:
         name: reparse-measurement
-        path: ${{ inputs.measurement }}
+        path: |
+          ${{ inputs.measurement }}
+          reparse-native.json
         if-no-files-found: error
         retention-days: 1
 
@@ -63,4 +70,5 @@ runs:
         CLAUDIT_MEASUREMENT: ${{ inputs.measurement }}
       run: |
         set -euo pipefail
+        python3 scripts/ci/reparse_native.py --check reparse-native.json
         python3 scripts/ci/reparse_bench.py --check "$CLAUDIT_MEASUREMENT"
