@@ -26,7 +26,7 @@ def commands(value):
         except ValueError:
             return
     if isinstance(value, dict):
-        yield from (v for k, v in value.items() if k in ("command", "cmd") and isinstance(v, str))
+        yield from (v for k, v in value.items() if k in ("command", "cmd", "input") and isinstance(v, str))
         value = list(value.values())
     for item in value if isinstance(value, list) else ():
         yield from commands(item)

@@ -199,31 +199,19 @@ def test_wrapped_targets_survive_regex_siblings(other):
 
 
 @pytest.mark.parametrize("other", [
-    "settings.return / divisor",
-    "settings.throw / divisor",
-    "settings.await / divisor",
-    "settings.in / divisor",
-    "settings /* object */ . /* property */ return / divisor",
-    "settings?.return / divisor",
-    "(function(){return /}/})()",
-], ids=["return-property", "throw-property", "await-property", "in-property",
-        "member-access-comments", "optional-member-access", "return-keyword-regex"])
+    "settings.return / divisor", "settings.throw / divisor", "settings.await / divisor", "settings.in / divisor",
+    "settings /* object */ . /* property */ return / divisor", "settings?.return / divisor", "(function(){return /}/})()",
+], ids=["return-property", "throw-property", "await-property", "in-property", "member-access-comments", "optional-member-access", "return-keyword-regex"])
 def test_wrapped_targets_preserve_division_after_keyword_properties(other):
     row = _parse_program('tools.exec_command({other:' + other + ',cmd:"cat input.py"});')
     assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["input.py"], [])
 
 
 @pytest.mark.parametrize("other", [
-    "(async()=>[...await /}/])()",
-    "(async()=>[await /}/])()",
-    "(async()=>[... /* spread */ await /* operand */ /}/])()",
-    "[.../}/]",
-    "(function*(){return [...yield /}/]})()",
-    "[...settings.await / divisor]",
-    "[...settings?.return / divisor]",
+    "(async()=>[...await /}/])()", "(async()=>[await /}/])()", "(async()=>[... /* spread */ await /* operand */ /}/])()", "[.../}/]",
+    "(function*(){return [...yield /}/]})()", "[...settings.await / divisor]", "[...settings?.return / divisor]",
     "(async()=>[...await /}/, settings.return / divisor, 1_000])()",
-], ids=["spread-await", "await-control", "spread-comments", "spread-regex",
-        "spread-yield", "spread-member-division", "spread-optional-member", "mixed-contexts"])
+], ids=["spread-await", "await-control", "spread-comments", "spread-regex", "spread-yield", "spread-member-division", "spread-optional-member", "mixed-contexts"])
 def test_wrapped_targets_survive_spread_before_await(other):
     row = _parse_program('tools.exec_command({other:' + other + ',cmd:"cat input.py"});')
     assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["input.py"], [])
@@ -237,12 +225,7 @@ def test_wrapped_monitor_targets_survive_spread_before_await():
         "whole", ["/workspace/toy-project/input.py"], [])
 
 
-@pytest.mark.parametrize("ending", [
-    "other:[}",
-    "other:[",
-    "other:/unterminated",
-    "/* unterminated",
-], ids=["mismatched-delimiter", "unclosed-array", "unclosed-regex", "unclosed-comment"])
+@pytest.mark.parametrize("ending", ["other:[}", "other:[", "other:/unterminated", "/* unterminated"], ids=["mismatched-delimiter", "unclosed-array", "unclosed-regex", "unclosed-comment"])
 def test_wrapped_targets_discard_unbounded_objects(ending):
     row = _parse_program('tools.exec_command({cmd:"cat input.py",' + ending)
     assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (None, [], [])
@@ -306,24 +289,13 @@ def test_wrapped_targets_discover_nested_real_calls():
 
 
 @pytest.mark.parametrize("prefix", [
-    "if (ready) /}/.test(value);",
-    "if (check(ready)) /}/.test(value);",
-    "while (ready) /}/.test(value);",
-    "for (;ready;) /}/.test(value);",
-    "for (const item of items) /}/.test(item);",
-    "for await (const item of items) /}/.test(item);",
-    "if /* keyword */ (ready) /* statement */ /}/.test(value);",
-    'if (ready) /tools.exec_command({cmd:"cat ghost.py"})/.test(value);',
-    "check(ready) / divisor;",
-    "(ready) / divisor;",
-    "settings.if(ready) / divisor;",
-    "settings?.while(ready) / divisor;",
-    "if (ready) check(ready) / divisor;",
-    "const example = `${(()=>{if (ready) /}/.test(value);})()}`;",
-], ids=["if-regex", "nested-condition", "while-regex", "for-regex", "for-of-regex", "for-await-regex",
-        "control-comments", "regex-ghost-call", "call-division", "group-division",
-        "keyword-method-division", "optional-keyword-method-division",
-        "statement-call-division", "template-control-regex"])
+    "if (ready) /}/.test(value);", "if (check(ready)) /}/.test(value);", "while (ready) /}/.test(value);", "for (;ready;) /}/.test(value);",
+    "for (const item of items) /}/.test(item);", "for await (const item of items) /}/.test(item);",
+    "if /* keyword */ (ready) /* statement */ /}/.test(value);", 'if (ready) /tools.exec_command({cmd:"cat ghost.py"})/.test(value);',
+    "check(ready) / divisor;", "(ready) / divisor;", "settings.if(ready) / divisor;", "settings?.while(ready) / divisor;",
+    "if (ready) check(ready) / divisor;", "const example = `${(()=>{if (ready) /}/.test(value);})()}`;",
+], ids=["if-regex", "nested-condition", "while-regex", "for-regex", "for-of-regex", "for-await-regex", "control-comments", "regex-ghost-call",
+        "call-division", "group-division", "keyword-method-division", "optional-keyword-method-division", "statement-call-division", "template-control-regex"])
 def test_wrapped_targets_preserve_regex_after_control_parentheses(prefix):
     row = _parse_program(prefix + '\nawait tools.exec_command({cmd:"cat real.py"});')
     assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["real.py"], [])

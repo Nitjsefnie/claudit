@@ -6,7 +6,7 @@ PyObject *sh_python_scan;
 /* ---- churn ---------------------------------------------------------------- */
 
 /* Add times runs of a body's lines, short of an overflow. */
-static void add_lines(Py_ssize_t *total, Py_ssize_t count, Py_ssize_t times)
+void sh_add_lines(Py_ssize_t *total, Py_ssize_t count, Py_ssize_t times)
 {
     if (times > 0 && count > (PY_SSIZE_T_MAX - *total) / times)
         *total = PY_SSIZE_T_MAX;
@@ -27,8 +27,8 @@ static void count_diff(sh_str body, Py_ssize_t times, sh_churn *churn)
         added += sh_starts(line, "+") && !sh_starts(line, "+++");
         deleted += sh_starts(line, "-") && !sh_starts(line, "---");
     }
-    add_lines(&churn->added, added, times);
-    add_lines(&churn->deleted, deleted, times);
+    sh_add_lines(&churn->added, added, times);
+    sh_add_lines(&churn->deleted, deleted, times);
 }
 
 /* The bound reader's (added, deleted, paths, whether an addition has no known size), borrowed from the call. */
@@ -58,15 +58,15 @@ PyObject *sh_read_python(sh_ctx *cx, sh_str source)
     return result;
 }
 
-static void count_python(sh_ctx *cx, sh_str source, Py_ssize_t times, sh_churn *churn)
+void sh_count_python(sh_ctx *cx, sh_str source, Py_ssize_t times, sh_churn *churn)
 {
     PyObject *result = sh_read_python(cx, source);
     Py_ssize_t added = PyLong_AsSsize_t(PyTuple_GET_ITEM(result, 0));
     Py_ssize_t deleted = PyLong_AsSsize_t(PyTuple_GET_ITEM(result, 1));
     if (PyErr_Occurred())
         SH_FAIL(cx);
-    add_lines(&churn->added, added, times);
-    add_lines(&churn->deleted, deleted, times);
+    sh_add_lines(&churn->added, added, times);
+    sh_add_lines(&churn->deleted, deleted, times);
     churn->unknown |= PyTuple_GET_ITEM(result, 3) == Py_True;
 }
 
@@ -82,19 +82,19 @@ sh_churn sh_count_churn(sh_ctx *cx, const sh_command *command)
         if (heredoc->kind == SH_PATCH)
             count_diff(heredoc->body, heredoc->repeats, &churn);
         else if (heredoc->kind == SH_PYTHON)
-            count_python(cx, heredoc->body, heredoc->repeats, &churn);
+            sh_count_python(cx, heredoc->body, heredoc->repeats, &churn);
         else if (heredoc->kind == SH_FILE) {
             for (k = 0; (k = sh_chr(heredoc->body, k, '\n')) >= 0; k++)
                 lines++;
-            add_lines(&churn.added, lines, heredoc->repeats);
+            sh_add_lines(&churn.added, lines, heredoc->repeats);
         }
     }
     scripts = sh_dash_c_sources(cx, command->rest);
     for (i = 0; i < scripts.n; i++)
-        count_python(cx, scripts.v[i], 1, &churn);
+        sh_count_python(cx, scripts.v[i], 1, &churn);
     sh_count_effects(cx, command->tokens, &effects);
-    add_lines(&churn.added, effects.added, 1);
-    add_lines(&churn.deleted, effects.deleted, 1);
+    sh_add_lines(&churn.added, effects.added, 1);
+    sh_add_lines(&churn.deleted, effects.deleted, 1);
     /* A write of unknown size is one line, unless other lines are known. */
     if (churn.added == 0 && (churn.unknown || effects.unknown))
         churn.added = 1;

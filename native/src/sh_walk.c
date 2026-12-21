@@ -22,14 +22,20 @@ static int find_wrapper(sh_str name)
     return -1;
 }
 
-static int is_shell(sh_str name)
+int sh_is_shell(sh_str name)
 {
     return sh_in(name, "sh bash zsh dash ksh ash");
 }
 
+/* The option whose value is a whole script. */
+int sh_inline_flag(sh_str option)
+{
+    return sh_in(option, "-c -lc -ic -lic");
+}
+
 static int inline_flag(sh_words words, Py_ssize_t k)
 {
-    return k < words.n && sh_in(words.v[k]->text, "-c -lc -ic -lic");
+    return k < words.n && sh_inline_flag(words.v[k]->text);
 }
 
 /* A word that opens a compound or wraps a command. */
@@ -89,7 +95,7 @@ int sh_needs_walk(sh_str text)
         for (end = i; end < text.n && name_part(text.p[end]); end++)
             ;
         word = sh_cut(text, i, end);
-        if (starts_walk(word) || is_shell(word) || (sh_is(word, "function") && names_function(text, end)))
+        if (starts_walk(word) || sh_is_shell(word) || (sh_is(word, "function") && names_function(text, end)))
             return 1;
         i = end;
     }
@@ -113,7 +119,7 @@ int sh_confirms_walk(sh_words tokens)
         if (word->quoted)
             continue;
         text = sh_basename(word->text);
-        if (starts_walk(text) || sh_is(text, "!") || (is_shell(text) && inline_flag(tokens, k + 1)))
+        if (starts_walk(text) || sh_is(text, "!") || (sh_is_shell(text) && inline_flag(tokens, k + 1)))
             return 1;
     }
     return 0;
@@ -178,7 +184,7 @@ sh_words sh_unwrapped(sh_ctx *cx, sh_scan *scan, sh_words segment)
         /* A child's `cd` moves nothing here; its redirects still open. */
         return nameless(cx, segment);
     }
-    if (segment.n > 2 && is_shell(name) && inline_flag(segment, 1) && segment.v[2]->literal
+    if (segment.n > 2 && sh_is_shell(name) && inline_flag(segment, 1) && segment.v[2]->literal
         && scan->depth < SH_MAX_DEPTH)
         sh_scan_child(cx, scan, sh_tokens(cx, segment.v[2]->text, 1));
     return segment;

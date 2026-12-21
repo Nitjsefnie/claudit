@@ -694,10 +694,6 @@ def _statement_effects(stmt: ast.stmt, consts: dict[str, str],
     return added, deleted, paths
 
 
-def _python_churn(src: str) -> tuple[int, int]:
-    added, deleted, _, _ = _python_scan(src)
-    return added, deleted
-
-
 claudit_shell.bind(_python_scan)
 bash_churn = claudit_shell.churn
+program_churn = claudit_shell.program_churn

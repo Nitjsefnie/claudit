@@ -611,8 +611,6 @@ backend/          — FastAPI application
                     Git-Bash /c); no filesystem lookup
   instruction_files.py — a transcript's start directory and the instruction
                     files its attachments load (path and length only)
-  bash_argv.py    — churn for ARGV-array commands (Codex `monitor`),
-                    handed to `bash_churn`
   bash_churn.py   — the lines and paths of an inline Python script, read
                     with `ast` and bound into claudit_shell, which counts a
                     Bash command's lines and finds the files it reads and
@@ -781,7 +779,8 @@ native/           — the backend's C extensions, claudit_json (JSON) and
                     dtoa.c (shortest float digits), simd.h (SSE2, NEON or
                     SWAR and scalar scans).
                     claudit_shell: sh_module.c (bind, churn, scan, analyze,
-                    churn_survives_error, windows_absolute), sh_text.c
+                    churn_survives_error, program_churn, program_targets,
+                    windows_absolute), sh_text.c
                     (arena, slices, hash table),
                     sh_words.c (tokenizer, redirects, options),
                     sh_heredoc.c (bodies, what their line does with them,
@@ -794,7 +793,9 @@ native/           — the backend's C extensions, claudit_json (JSON) and
                     wrappers, function calls), sh_segments.c (segments,
                     captures, redirects, what a list leaves), sh_cases.c,
                     sh_functions.c, sh_paths.c (paths resolved against the
-                    cwd, POSIX and Windows)
+                    cwd, POSIX and Windows), sh_js.c (a Codex exec program's
+                    tokens), sh_codex.c (the commands and patches its calls
+                    are given as literal text)
   claudit_json-stubs/, claudit_shell-stubs/ — the .pyi stubs pyright reads
   fuzz/           — a libFuzzer harness per extension and run.sh, which
                     splits its time between them (interpreter:
