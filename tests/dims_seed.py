@@ -63,6 +63,18 @@ def seed_project(conn, project_id: str) -> int:
     return proj_id(conn, project_id)
 
 
+def seed_file(conn, file_key: str, project_id: str = "p", session_id: str = "s", *,
+              is_main: bool = True, teammate_name: str | None = None) -> int:
+    """One `files` row with its project seeded; its file_id."""
+    seed_project(conn, project_id)
+    conn.execute(
+        "INSERT INTO files (file_key, project_id, session_id, is_main, teammate_name, r2_etag, "
+        "r2_size_bytes, r2_last_modified, parsed_at, parser_version) "
+        "VALUES (%s, %s, %s, %s, %s, 'e', 1, now(), now(), 'v')",
+        (file_key, project_id, session_id, is_main, teammate_name))
+    return file_id(conn, file_key)
+
+
 def seed_usage_rollup(conn, project_id: str, session_id: str, hour, *,
                       model: str = "m", provider: str = "",
                       requests: int = 1, fresh_tokens: int = 0,

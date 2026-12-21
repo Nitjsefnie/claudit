@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import db, ingest, parser_version, uuid_split
+from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
 
@@ -276,18 +276,8 @@ def test_the_replay_rank_applies_to_tool_uses_too(fresh_db):
     tool_uses partition as well: a replayed fork call (same call_id as
     the parent's) loses to the parent's copy whatever the key order."""
     with db.viz_conn() as c:
-        c.execute("INSERT INTO projects (project_id, display_name, "
-                  "first_seen_at, last_seen_at) VALUES ('p', 'p', now(), now())")
-        c.execute(
-            "INSERT INTO files (file_key, project_id, session_id, is_main, "
-            "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-            "parser_version) VALUES (%s, 'p', 's', TRUE, 'e', 1, now(), "
-            "now(), %s)", ("main", parser_version.PARSER_VERSION))
-        c.execute(
-            "INSERT INTO files (file_key, project_id, session_id, is_main, "
-            "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-            "parser_version) VALUES (%s, 'p', 's', FALSE, 'e', 1, now(), "
-            "now(), %s)", ("zzz-subagent", parser_version.PARSER_VERSION))
+        dims_seed.seed_file(c, "main")
+        dims_seed.seed_file(c, "zzz-subagent", is_main=False)
         # The parent's original call and the fork's replay, the fork's
         # key FIRST — the order the old file_key rule would have picked.
         for fk, replay in (("zzz-subagent", True), ("main", False)):
@@ -316,18 +306,8 @@ def test_a_replayed_tool_call_adopts_the_originals_model(fresh_db):
     fork call stored with the fork's first declaration takes the
     original's model, like its record does."""
     with db.viz_conn() as c:
-        c.execute("INSERT INTO projects (project_id, display_name, "
-                  "first_seen_at, last_seen_at) VALUES ('p', 'p', now(), now())")
-        c.execute(
-            "INSERT INTO files (file_key, project_id, session_id, is_main, "
-            "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-            "parser_version) VALUES (%s, 'p', 's', TRUE, 'e', 1, now(), "
-            "now(), %s)", ("main", parser_version.PARSER_VERSION))
-        c.execute(
-            "INSERT INTO files (file_key, project_id, session_id, is_main, "
-            "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-            "parser_version) VALUES (%s, 'p', 's', FALSE, 'e', 1, now(), "
-            "now(), %s)", ("zzz-subagent", parser_version.PARSER_VERSION))
+        dims_seed.seed_file(c, "main")
+        dims_seed.seed_file(c, "zzz-subagent", is_main=False)
         # The parent's original call and the fork's replay under the
         # fork's first declared model — the shape the pass corrects.
         for fk, replay, model in (("zzz-subagent", True, "gpt-5.6-terra"),
@@ -359,14 +339,8 @@ def test_a_null_original_model_is_never_adopted(fresh_db):
     `model IS NOT NULL` limb; records.model is NOT NULL, so the limb is
     reachable on tool_uses only)."""
     with db.viz_conn() as c:
-        c.execute("INSERT INTO projects (project_id, display_name, "
-                  "first_seen_at, last_seen_at) VALUES ('p', 'p', now(), now())")
         for fk, is_main in (("main", True), ("zzz-subagent", False)):
-            c.execute(
-                "INSERT INTO files (file_key, project_id, session_id, is_main, "
-                "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-                "parser_version) VALUES (%s, 'p', 's', %s, 'e', 1, now(), "
-                "now(), %s)", (fk, is_main, parser_version.PARSER_VERSION))
+            dims_seed.seed_file(c, fk, is_main=is_main)
         tid = dims_seed.dim_id(c, "dim_tool_name", "exec")
         main_fid = dims_seed.file_id(c, "main")
         fork_fid = dims_seed.file_id(c, "zzz-subagent")
@@ -445,15 +419,9 @@ def _seed_two_identities() -> None:
     """Two original/replay pairs on different uuids, canonical flags as a
     real ingest leaves them: the originals win, the replays lose."""
     with db.viz_conn() as c:
-        c.execute("INSERT INTO projects (project_id, display_name, "
-                  "first_seen_at, last_seen_at) VALUES ('p', 'p', now(), now())")
         for fk, is_main in (("main1", True), ("fork1", False),
                             ("main2", True), ("fork2", False)):
-            c.execute(
-                "INSERT INTO files (file_key, project_id, session_id, is_main, "
-                "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-                "parser_version) VALUES (%s, 'p', 's', %s, 'e', 1, now(), "
-                "now(), %s)", (fk, is_main, parser_version.PARSER_VERSION))
+            dims_seed.seed_file(c, fk, is_main=is_main)
         sol = dims_seed.dim_id(c, "dim_model", "gpt-5.6-sol")
         terra = dims_seed.dim_id(c, "dim_model", "gpt-5.6-terra")
         c.execute(
@@ -506,14 +474,8 @@ def test_two_replays_without_an_original_keep_their_declarations(fresh_db):
     no original means no model in force to adopt, so the loser keeps its
     own first declaration instead of adopting the winner-replay's."""
     with db.viz_conn() as c:
-        c.execute("INSERT INTO projects (project_id, display_name, "
-                  "first_seen_at, last_seen_at) VALUES ('p', 'p', now(), now())")
         for fk, is_main in (("aaa-fork", True), ("zzz-fork", False)):
-            c.execute(
-                "INSERT INTO files (file_key, project_id, session_id, is_main, "
-                "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-                "parser_version) VALUES (%s, 'p', 's', %s, 'e', 1, now(), "
-                "now(), %s)", (fk, is_main, parser_version.PARSER_VERSION))
+            dims_seed.seed_file(c, fk, is_main=is_main)
         # Both copies replayed; the winner rule made the aaa copy canonical.
         sol = dims_seed.dim_id(c, "dim_model", "gpt-5.6-sol")
         terra = dims_seed.dim_id(c, "dim_model", "gpt-5.6-terra")
