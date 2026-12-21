@@ -817,7 +817,6 @@
       "Io Net",
       "Krea",
       "Ornn",
-      "PrimaLabs",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -974,6 +973,7 @@
       "Ionstream",
       "Krea",
       "Morph",
+      "Nebius",
       "Novita",
       "OpenInference",
       "Phala",
@@ -986,7 +986,6 @@
       "Cloudflare",
       "Darkbloom",
       "Decart",
-      "DekaLLM",
       "GMICloud",
       "Morph",
       "NextBit",
