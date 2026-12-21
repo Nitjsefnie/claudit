@@ -1,5 +1,4 @@
-/* Shared declarations of the claudit_shell extension: slices, words and the
-   grammar that the line churn is counted from. */
+/* Shared declarations of the claudit_shell extension. */
 #ifndef SH_H
 #define SH_H
 
@@ -15,8 +14,7 @@
 /* Bounds the inline script text taken from one command. */
 #define SH_MAX_SCRIPT_SPAN_CHARS 1000000
 
-/* One call's memory, freed whole when the call ends. A failed allocation or
-   Python call jumps to fail with the exception set. */
+/* One call's memory; a failure jumps to fail with a Python exception set. */
 typedef struct sh_block sh_block;
 typedef struct {
     jmp_buf fail;
@@ -84,6 +82,13 @@ static inline int sh_word_char(Py_UCS4 c)
     return c == '_' || Py_UNICODE_ISALNUM(c);
 }
 
+/* For sh_any: what may stand right before a command word, whitespace aside. */
+#define SH_COMMAND_DELIMITERS "|;&("
+
+/* For sh_in: the operators that end a pipeline, and those that end a stage. */
+#define SH_LIST_OPERATORS "; && ||"
+#define SH_STAGE_OPERATORS SH_LIST_OPERATORS " |"
+
 /* c is one of the ASCII characters of set. */
 static inline int sh_any(Py_UCS4 c, const char *set)
 {
@@ -145,8 +150,7 @@ int sh_fd(sh_str operator_text, sh_str *rest);
 int sh_descriptor(sh_str target);
 int sh_file_target(sh_str target);
 
-/* An option table: flags are single letters, the rest are lists of options
-   separated by spaces. An option in two of them has the later meaning. */
+/* Options separated by spaces, flags as single letters; one listed twice has its later meaning. */
 typedef struct {
     const char *flags, *longs;  /* take no value */
     const char *values;         /* take one, attached or the next word */
@@ -220,8 +224,7 @@ void sh_count_effects(sh_ctx *cx, sh_words tokens, sh_churn *churn);
 sh_churn sh_count_churn(sh_ctx *cx, const sh_command *command);
 int sh_survives_error(sh_ctx *cx, sh_str command, PyObject *error_text);
 
-/* Bound once: backend.bash_churn's reader of a Python script, and
-   urllib.parse.urlsplit. */
+/* Bound once, from backend.bash_churn and urllib.parse. */
 extern PyObject *sh_python_scan;
 extern PyObject *sh_urlsplit;
 

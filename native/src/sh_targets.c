@@ -1,5 +1,4 @@
-/* What the recognized write commands put on disk, by their own options. A
-   command whose options are unknown names nothing. */
+/* What write commands put on disk; one with an unknown option names nothing. */
 #include "sh.h"
 
 static const sh_words nothing = {NULL, 0, 0};

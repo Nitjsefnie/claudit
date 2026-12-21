@@ -1,5 +1,4 @@
-/* Heredocs: cutting the bodies out of a command, what the opener's line does
-   with a body, and how often the literal loops around it run it. */
+/* Heredocs: their bodies, what the opener's line does with them, and how often loops run them. */
 #include "sh.h"
 
 /* ---- openers -------------------------------------------------------------- */
@@ -55,10 +54,9 @@ static int next_opener(sh_str line, Py_ssize_t from, opener *found)
 
 /* ---- what a line does with its bodies ------------------------------------- */
 
-/* A word starts at i: the text's start, whitespace or one of `|;&(`. */
 static int command_start(sh_str s, Py_ssize_t i)
 {
-    return i == 0 || Py_UNICODE_ISSPACE(s.p[i - 1]) || sh_any(s.p[i - 1], "|;&(");
+    return i == 0 || Py_UNICODE_ISSPACE(s.p[i - 1]) || sh_any(s.p[i - 1], SH_COMMAND_DELIMITERS);
 }
 
 static int command_ends(sh_str s, Py_ssize_t i)
@@ -91,8 +89,7 @@ static int applies_a_patch(sh_str context)
     return 0;
 }
 
-/* Past the stdout redirect operator at i, or -1. Only `1` and its zero-padded
-   spellings may prefix it, and only where the digits start a word. */
+/* Past the stdout redirect at i, or -1; a digit is a descriptor only where it starts a word. */
 static Py_ssize_t past_stdout_redirect(sh_str s, Py_ssize_t i)
 {
     Py_UCS4 before = i > 0 ? s.p[i - 1] : 0;
@@ -113,8 +110,7 @@ static Py_ssize_t past_stdout_redirect(sh_str s, Py_ssize_t i)
     return i + 1 + (i + 1 < s.n && sh_any(s.p[i + 1], ">|&"));
 }
 
-/* The next target of a stdout redirect at or after *from, which moves past
-   it; 0 when there is none. */
+/* The next stdout redirect target at or after *from, which moves past it. */
 int sh_redirect_target(sh_str context, Py_ssize_t *from, sh_str *target)
 {
     Py_ssize_t i;
@@ -202,8 +198,7 @@ static void copy(Py_UCS4 *out, Py_ssize_t *n, sh_str s)
     *n += s.n;
 }
 
-/* The command's heredocs and the rest of its text. An opener leaves the
-   descriptor close `<&-`, which cuts its stage from the pipe as it did. */
+/* An opener leaves `<&-` in the rest, so that its stage still reads nothing from the pipe. */
 sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
 {
     static const Py_UCS4 marker[] = {'<', '&', '-'}, space[] = {' '};
@@ -273,8 +268,7 @@ int sh_heredoc_marker(sh_words tokens, Py_ssize_t i)
            && i + 1 < tokens.n && sh_is(tokens.v[i + 1]->text, "-");
 }
 
-/* The number of words the `for` header at i lists, or -1 when only a run
-   would tell; *end is past the list. */
+/* How many words the `for` at i lists, -1 when only a run would tell; *end is past them. */
 static Py_ssize_t for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
 {
     Py_ssize_t j = i + 2;
@@ -288,8 +282,7 @@ static Py_ssize_t for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
     return literal ? j - i - 3 : -1;
 }
 
-/* Set how often each heredoc's body runs: the product of the literal loops
-   its marker stands in, and once wherever the count is uncertain. */
+/* The product of the literal loops around each marker; an uncertain count stays one. */
 void sh_count_repeats(sh_ctx *cx, sh_command *command)
 {
     struct {
@@ -309,7 +302,7 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
                 first = 0;
                 continue;
             }
-            first = sh_in(word->text, "; && || | & |&");
+            first = sh_in(word->text, SH_STAGE_OPERATORS " & |&");
             i++;
             continue;
         }

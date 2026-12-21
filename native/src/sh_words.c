@@ -1,6 +1,4 @@
-/* Shell words: the tokenizer, the redirect grammar and option parsing. No
-   expansion and no execution; a word keeps the provenance of its quoting
-   until its reader has decided whether it is literal. */
+/* Shell words, the redirect grammar and option parsing, with nothing expanded or executed. */
 #include "sh.h"
 
 /* ---- quoted spans --------------------------------------------------------- */
@@ -12,8 +10,7 @@ static Py_ssize_t past_single(sh_str s, Py_ssize_t i)
     return i < 0 ? -1 : i + 1;
 }
 
-/* Past the double-quoted span at i, or -1: unterminated, or holding a
-   backslash before a newline, which the grammar does not read. */
+/* -1 also for a backslash before a newline, which the grammar does not read. */
 static Py_ssize_t past_double(sh_str s, Py_ssize_t i)
 {
     for (i++; i < s.n; i++) {
@@ -259,8 +256,7 @@ static int brace_expands(sh_ctx *cx, sh_str raw)
 
 /* ---- tokenizer ------------------------------------------------------------ */
 
-/* The end of the word at i; i itself when none starts there. No `}` stands
-   at or after *no_brace, so an unclosed `${` is looked for once. */
+/* No `}` stands at or after *no_brace, so an unclosed `${` is looked for once. */
 static Py_ssize_t word_end(sh_str s, Py_ssize_t i, Py_ssize_t *no_brace)
 {
     while (i < s.n) {
@@ -453,8 +449,7 @@ static sh_word *attached(sh_ctx *cx, const sh_word *word, Py_ssize_t from)
     return value;
 }
 
-/* Parse words by modes; 0 when an operand cannot be told from an option:
-   an operator, an unknown option or a missing value. */
+/* 0 when an operand cannot be told: an operator, an unknown option or a missing value. */
 int sh_options(sh_ctx *cx, sh_words words, const sh_modes *modes, sh_args *out)
 {
     Py_ssize_t i, k;

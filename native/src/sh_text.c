@@ -6,8 +6,7 @@
 #define ALIGN 16
 #define CHUNK 32768
 
-/* Under AddressSanitizer every allocation is its own block, so that a write
-   past one hits a red zone instead of its neighbour. */
+/* Under AddressSanitizer each allocation is its own block, so an overflow hits a red zone. */
 #if defined(__SANITIZE_ADDRESS__)
 #define OWN_BLOCKS 1
 #elif defined(__has_feature)
