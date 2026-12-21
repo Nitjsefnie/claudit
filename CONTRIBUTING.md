@@ -346,7 +346,15 @@ count under its own ceiling — so it is printed and recorded as telemetry,
 compared against by nothing, and the ratchet tightens only the counts,
 one phase at a time, and only when a phase got cheaper. That is the
 inversion the coverage family's `floor = measured - 1.5` does not have,
-because higher coverage is better and a lower CPU cost is. The
+because higher coverage is better and a lower CPU cost is. Compiled code
+retires no bytecodes, so the shell-command analysis in `native/src/sh_*.c`
+has its own record, `reparse_native` (`scripts/ci/reparse_native.py`, run
+by the same action): the C source lines it executes per parse pass over
+the pinned shell-calling fixtures (`scripts/ci/reparse_native_files.txt`),
+read with `gcov` off a `CLAUDIT_NATIVE_COVERAGE=1` build, independent of
+machine load. It is a cost with its ceiling 1.5 above, fails closed when
+the count was not taken or a `sh_*.c` file goes unreached, and is seeded
+and tightened by the same ratchet job. The
 `size-ratchet` action caps tracked source file line counts (production
 500 / test 700). Files over the cap carry entries in
 `.github/size-baseline.json`; a master push run lowers or removes them
