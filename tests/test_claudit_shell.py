@@ -1,6 +1,8 @@
 """claudit_shell's contract as a module; what it counts is tested in test_bash_churn*.py."""
 from __future__ import annotations
 
+from typing import Any, cast
+
 import claudit_shell
 import pytest
 
@@ -15,17 +17,13 @@ def _bind():
     claudit_shell.bind(_python_scan)
 
 
-@pytest.mark.parametrize("call", [
-    lambda: claudit_shell.churn(None),
-    lambda: claudit_shell.churn(b"ls"),
-    lambda: claudit_shell.churn_survives_error("ls", None),
-    lambda: claudit_shell.churn_survives_error(None, ""),
-    lambda: claudit_shell.churn_survives_error("ls"),
-    lambda: claudit_shell.bind(None),
+@pytest.mark.parametrize("call,args", [
+    (claudit_shell.churn, (None,)), (claudit_shell.churn, (b"ls",)), (claudit_shell.churn_survives_error, ("ls", None)),
+    (claudit_shell.churn_survives_error, (None, "")), (claudit_shell.churn_survives_error, ("ls",)), (claudit_shell.bind, (None,)),
 ])
-def test_arguments_are_checked(call):
+def test_arguments_are_checked(call, args):
     with pytest.raises(TypeError):
-        call()
+        cast(Any, call)(*args)
 
 
 @pytest.mark.parametrize("answer", [None, (1, 0, ()), (1, 0, (), 1), ("1", 0, (), False), (1, None, (), False)])

@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from backend.bash_churn import MAX_COMMAND_CHARS, BashCommand, bash_churn
-from backend.bash_reads import scan, scan_command
+from backend.bash_churn import MAX_COMMAND_CHARS, bash_churn
+from backend.bash_reads import scan
 
 
 def _run_limited_python(code: str, input_text: str = "", *,
