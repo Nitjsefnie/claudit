@@ -31,28 +31,38 @@ static void count_diff(sh_str body, Py_ssize_t times, sh_churn *churn)
     add_lines(&churn->deleted, deleted, times);
 }
 
-/* The bound reader returns (added, deleted, paths, whether an addition has no known size). */
-static void count_python(sh_ctx *cx, sh_str source, Py_ssize_t times, sh_churn *churn)
+/* The bound reader's (added, deleted, paths, whether an addition has no known size), borrowed from the call. */
+PyObject *sh_read_python(sh_ctx *cx, sh_str source)
 {
     PyObject *text = sh_object(source), *result;
-    Py_ssize_t added, deleted;
+    Py_ssize_t i;
+    int fits;
     if (text == NULL)
         SH_FAIL(cx);
+    if (sh_python_scan == NULL)
+        PyErr_SetString(PyExc_RuntimeError, "bind() registered no Python reader");
     result = sh_python_scan ? PyObject_CallOneArg(sh_python_scan, text) : NULL;
     Py_DECREF(text);
     Py_XSETREF(cx->held, result);
-    if (result == NULL) {
-        if (sh_python_scan == NULL)
-            PyErr_SetString(PyExc_RuntimeError, "bind() registered no Python reader");
+    if (result == NULL)
+        SH_FAIL(cx);
+    fits = PyTuple_Check(result) && PyTuple_GET_SIZE(result) == 4 && PyLong_Check(PyTuple_GET_ITEM(result, 0))
+           && PyLong_Check(PyTuple_GET_ITEM(result, 1)) && PyTuple_Check(PyTuple_GET_ITEM(result, 2))
+           && PyBool_Check(PyTuple_GET_ITEM(result, 3));
+    for (i = 0; fits && i < PyTuple_GET_SIZE(PyTuple_GET_ITEM(result, 2)); i++)
+        fits = PyUnicode_Check(PyTuple_GET_ITEM(PyTuple_GET_ITEM(result, 2), i));
+    if (!fits) {
+        PyErr_SetString(PyExc_TypeError, "the Python reader must return (int, int, tuple of str, bool)");
         SH_FAIL(cx);
     }
-    if (!PyTuple_Check(result) || PyTuple_GET_SIZE(result) != 4 || !PyLong_Check(PyTuple_GET_ITEM(result, 0))
-        || !PyLong_Check(PyTuple_GET_ITEM(result, 1)) || !PyBool_Check(PyTuple_GET_ITEM(result, 3))) {
-        PyErr_SetString(PyExc_TypeError, "the Python reader must return (int, int, paths, bool)");
-        SH_FAIL(cx);
-    }
-    added = PyLong_AsSsize_t(PyTuple_GET_ITEM(result, 0));
-    deleted = PyLong_AsSsize_t(PyTuple_GET_ITEM(result, 1));
+    return result;
+}
+
+static void count_python(sh_ctx *cx, sh_str source, Py_ssize_t times, sh_churn *churn)
+{
+    PyObject *result = sh_read_python(cx, source);
+    Py_ssize_t added = PyLong_AsSsize_t(PyTuple_GET_ITEM(result, 0));
+    Py_ssize_t deleted = PyLong_AsSsize_t(PyTuple_GET_ITEM(result, 1));
     if (PyErr_Occurred())
         SH_FAIL(cx);
     add_lines(&churn->added, added, times);
@@ -146,7 +156,7 @@ static void add_targets(sh_ctx *cx, sh_str context, sh_strs *targets)
     for (i = 0; i < tokens.n; i++) {
         target = tokens.v[i];
         if (seen_tee && target.n > 0 && target.p[0] != '-') {
-            if (sh_in(target, "| || && ;"))
+            if (sh_in(target, SH_STAGE_OPERATORS))
                 return;
             if (!redirect_token(target))
                 add_target(cx, targets, target);
@@ -241,7 +251,7 @@ static int below(sh_str path, sh_str directory)
     while (directory.n > 0 && directory.p[directory.n - 1] == '/')
         directory.n--;
     return path.n > directory.n && path.p[directory.n] == '/'
-           && (directory.n == 0 || memcmp(path.p, directory.p, (size_t)directory.n * sizeof(Py_UCS4)) == 0);
+           && sh_same(sh_cut(path, 0, directory.n), directory);
 }
 
 /* The error text says that writing one of the targets failed. */

@@ -1,0 +1,713 @@
+/* What one command reads and writes, its cwd and names tracked as its segments run. */
+#include "sh.h"
+
+/* Chained assignments grow a value exponentially: bounds one expansion, and all of one scan's. */
+#define MAX_EXPANSION_CHARS SH_MAX_COMMAND_CHARS
+#define MAX_SCAN_EXPANSION_CHARS (4 * MAX_EXPANSION_CHARS)
+/* Tokens that nested walks and loop passes may add to the text's length. */
+#define WALK_FLOOR 65536
+
+/* ---- names ----------------------------------------------------------------- */
+
+typedef struct {
+    sh_str text;
+    int blank;  /* a space splits it outside quotes */
+    int globs;  /* a run would expand it further */
+} value;
+
+static sh_slot *name_slot(sh_ctx *cx, sh_scan *scan, sh_str name)
+{
+    Py_ssize_t before = scan->names.n;
+    sh_slot *slot;
+    sh_swap(cx, &cx->scope);
+    slot = sh_insert(cx, &scan->names, NULL, name);
+    if (scan->names.n > before)
+        slot->name = sh_copied(cx, name);
+    sh_swap(cx, &cx->scope);
+    return slot;
+}
+
+/* The name holds something unknown. */
+void sh_forget(sh_ctx *cx, sh_scan *scan, sh_str name)
+{
+    name_slot(cx, scan, name)->value = NULL;
+}
+
+static void forget_all(sh_ctx *cx, sh_scan *scan, sh_strs names)
+{
+    Py_ssize_t i;
+    for (i = 0; i < names.n; i++)
+        sh_forget(cx, scan, names.v[i]);
+}
+
+/* `$(( … ))` assigns names; only a text that holds one is looked through. */
+void sh_forget_arithmetic(sh_ctx *cx, sh_scan *scan, sh_words words)
+{
+    if (scan->shared->arithmetic)
+        forget_all(cx, scan, sh_arithmetic_names(cx, words));
+}
+
+/* The name holds the value, whose text lasts as long as the scan; NULL for an unknown one. */
+static void assign(sh_ctx *cx, sh_scan *scan, sh_str name, const value *given)
+{
+    sh_slot *slot = name_slot(cx, scan, name);
+    sh_swap(cx, &cx->scope);
+    slot->value = NULL;
+    if (given != NULL) {
+        slot->value = sh_alloc(cx, 1, sizeof(value));
+        *(value *)slot->value = *given;
+    }
+    SH_PUSH(cx, scan->assigned, slot->name);
+    sh_swap(cx, &cx->scope);
+}
+
+static value literal_value(sh_ctx *cx, sh_str text)
+{
+    value given = {text, 0, 0};
+    Py_ssize_t i;
+    for (i = 0; i < text.n; i++) {
+        given.blank |= Py_UNICODE_ISSPACE(text.p[i]);
+        given.globs |= sh_any(text.p[i], "`*?[");
+    }
+    sh_swap(cx, &cx->scope);
+    given.text = sh_copied(cx, text);
+    sh_swap(cx, &cx->scope);
+    return given;
+}
+
+void sh_assign(sh_ctx *cx, sh_scan *scan, sh_str name, sh_str text)
+{
+    value given = literal_value(cx, text);
+    assign(cx, scan, name, &given);
+}
+
+/* The name's value, or NULL when it is unknown. */
+static const value *value_of(const sh_scan *scan, sh_str name)
+{
+    for (; scan != NULL && !scan->cut; scan = scan->outer) {
+        const sh_slot *slot = sh_lookup(&scan->names, NULL, name);
+        if (slot != NULL)
+            return slot->value;
+    }
+    return NULL;
+}
+
+/* The command sets IFS, so a value may split at any character. */
+static int splits_anywhere(const sh_scan *scan)
+{
+    static const Py_UCS4 ifs[] = {'I', 'F', 'S'};
+    const sh_str name = {ifs, 3};
+    for (; scan != NULL; scan = scan->outer)
+        if (sh_lookup(&scan->names, NULL, name) != NULL)
+            return 1;
+    return 0;
+}
+
+/* ---- expansion ------------------------------------------------------------- */
+
+/* The name of the `$NAME` or `${NAME}` at i, *end past it; an empty one for any other `$`. */
+static sh_str reference(sh_str s, Py_ssize_t i, Py_ssize_t *end)
+{
+    int braced = i + 1 < s.n && s.p[i + 1] == '{';
+    Py_ssize_t start = i + 1 + braced;
+    for (i = start; i < s.n && sh_name_char(s.p[i]); i++)
+        ;
+    if (i == start || sh_digit(s.p[start]) || (braced && (i == s.n || s.p[i] != '}')))
+        return sh_cut(s, start, start);
+    *end = i + braced;
+    return sh_cut(s, start, i);
+}
+
+/* The characters the word expands to, or -1 when a run decides. */
+static Py_ssize_t expanded_size(const sh_scan *scan, const sh_word *word, int *changed, int *blank)
+{
+    sh_str source = word->expansion;
+    Py_ssize_t i, end, size = 0;
+    int splits = -1;
+    *changed = *blank = 0;
+    for (i = 0; i < source.n; i = end) {
+        const value *held;
+        sh_str name;
+        end = i + 1;
+        if (source.p[i] != '$') {
+            if (sh_any(source.p[i], "`*?["))
+                return -1;
+            *changed |= source.p[i] == 0;
+            *blank |= Py_UNICODE_ISSPACE(source.p[i]);
+            size++;
+            continue;
+        }
+        name = reference(source, i, &end);
+        if (name.n == 0 || (held = value_of(scan, name)) == NULL || held->globs)
+            return -1;
+        if (word->unquoted) {
+            if (splits < 0)
+                splits = splits_anywhere(scan);
+            if (splits || held->blank || held->text.n == 0)
+                return -1;
+        }
+        *changed = 1;
+        *blank |= held->blank;
+        size += held->text.n;
+    }
+    return size;
+}
+
+/* Count the characters against the scan's budget; 0 from the first that exceeds it. */
+static int reserve(sh_scan *scan, Py_ssize_t size)
+{
+    if (scan->expanded + size > MAX_SCAN_EXPANSION_CHARS) {
+        scan->spent = 1;
+        return 0;
+    }
+    scan->expanded += size;
+    return 1;
+}
+
+/* The word with its variables replaced; 0, out unset, when only a run tells. *blank is -1 for text of the word. */
+static int expand(sh_ctx *cx, sh_scan *scan, const sh_word *word, sh_str *out, int *blank)
+{
+    sh_str source = word->expansion;
+    Py_ssize_t size, i, end, n = 0;
+    Py_UCS4 *text;
+    int changed;
+    *blank = -1;
+    if (word->tilde)
+        return 0;
+    if (word->literal) {
+        *out = word->text;
+        return 1;
+    }
+    if (scan->spent || (size = expanded_size(scan, word, &changed, blank)) < 0)
+        return 0;
+    if (!changed) {
+        *blank = -1;
+        *out = source;
+        return 1;
+    }
+    if (size > MAX_EXPANSION_CHARS || !reserve(scan, size))
+        return 0;
+    text = sh_alloc(cx, size, sizeof(Py_UCS4));
+    for (i = 0; i < source.n; i = end) {
+        end = i + 1;
+        if (source.p[i] == '$') {
+            sh_str part = value_of(scan, reference(source, i, &end))->text;
+            if (part.n > 0)
+                memcpy(text + n, part.p, (size_t)part.n * sizeof(Py_UCS4));
+            n += part.n;
+        }
+        else
+            text[n++] = source.p[i] == 0 ? '$' : source.p[i];
+    }
+    out->p = text;
+    out->n = size;
+    return 1;
+}
+
+int sh_expand(sh_ctx *cx, sh_scan *scan, const sh_word *word, sh_str *out)
+{
+    int blank;
+    return expand(cx, scan, word, out, &blank);
+}
+
+/* ---- booking --------------------------------------------------------------- */
+
+static void book(sh_ctx *cx, sh_scan *scan, sh_path *path, int access)
+{
+    if (path == NULL)
+        return;
+    if (access == SH_READ) {
+        scan->reads = 1;
+        if (scan->captured)
+            return;
+    }
+    sh_book(cx, scan->shared->targets, path, access);
+}
+
+static void add(sh_ctx *cx, sh_scan *scan, const sh_word *word, int access)
+{
+    sh_str text;
+    if (sh_expand(cx, scan, word, &text) && text.n > 0 && !sh_null_sink(text))
+        book(cx, scan, sh_resolve(cx, scan->shared->targets, text, scan->base), access);
+}
+
+static void add_all(sh_ctx *cx, sh_scan *scan, sh_words words, int access)
+{
+    Py_ssize_t i;
+    for (i = 0; i < words.n; i++)
+        add(cx, scan, words.v[i], access);
+}
+
+void sh_open_outputs(sh_ctx *cx, sh_scan *scan, sh_words writes)
+{
+    Py_ssize_t i;
+    for (i = 0; i < writes.n; i++)
+        if (sh_literal_path(writes.v[i]) || sh_looks_like_path(writes.v[i]->text, 0))
+            add(cx, scan, writes.v[i], SH_WRITE);
+}
+
+static void read_inputs(sh_ctx *cx, sh_scan *scan, sh_words inputs)
+{
+    Py_ssize_t i;
+    for (i = 0; i < inputs.n; i++)
+        if (sh_looks_like_path(inputs.v[i]->text, sh_on_windows(scan->base)))
+            add(cx, scan, inputs.v[i], SH_READ);
+}
+
+/* ---- inline Python scripts --------------------------------------------------- */
+
+/* Paths of a script that Bash may have changed: only those its text gives as they are. */
+static sh_words script_paths(sh_ctx *cx, const sh_word *script)
+{
+    sh_words paths = {NULL, 0, 0};
+    PyObject *found = PyTuple_GET_ITEM(sh_read_python(cx, script->text), 2);
+    /* Decoding a word dropped the backslash of its escaped `$`; a heredoc keeps it. */
+    const char *protected = sh_chr(script->expansion, 0, 0) >= 0 ? "$" : "\\$";
+    Py_ssize_t i;
+    for (i = 0; i < PyTuple_GET_SIZE(found); i++) {
+        sh_str path = sh_text(cx, PyTuple_GET_ITEM(found, i));
+        if (script->literal || sh_find(path, 0, protected) < 0)
+            SH_PUSH(cx, paths, sh_new_word(cx, path, script->literal));
+    }
+    return paths;
+}
+
+/* The paths of the script the heredoc is, read once. */
+static sh_words heredoc_paths(sh_ctx *cx, sh_shared *shared, Py_ssize_t heredoc)
+{
+    const sh_heredoc *script = &shared->command->heredocs.v[heredoc];
+    if (shared->scripts[heredoc] == NULL) {
+        sh_words *paths;
+        sh_swap(cx, &cx->kept);
+        paths = sh_alloc(cx, 1, sizeof(sh_words));
+        *paths = script_paths(cx, sh_new_word(cx, script->body, script->literal));
+        shared->scripts[heredoc] = paths;
+        sh_swap(cx, &cx->kept);
+    }
+    return *shared->scripts[heredoc];
+}
+
+/* `python3 -c SCRIPT`, or `python3 -` with a heredoc as its last stdin. */
+static void run_script(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words operands)
+{
+    Py_ssize_t i, heredoc = 0;
+    if (operands.n > 1 && sh_is(operands.v[0]->text, "-c"))
+        add_all(cx, scan, script_paths(cx, operands.v[1]), SH_WRITE);
+    if (operands.n == 0 || !sh_is(operands.v[0]->text, "-"))
+        return;
+    for (i = 0; i < words.n; i++) {
+        sh_str kind;
+        if (words.v[i]->op && sh_fd(words.v[i]->text, &kind) <= SH_FD_IN && sh_starts(kind, "<"))
+            heredoc = words.v[i]->heredoc;
+    }
+    if (heredoc > 0)
+        add_all(cx, scan, heredoc_paths(cx, scan->shared, heredoc - 1), SH_WRITE);
+}
+
+/* Give each stdin marker its heredoc, unless a `<&` or `<<` of the command's own can shift the pairing. */
+static void pair_heredocs(const sh_command *command, sh_words tokens)
+{
+    Py_ssize_t i, markers = 0, closes = 0;
+    for (i = 0; i < tokens.n; i++)
+        markers += sh_heredoc_marker(tokens, i);
+    for (i = 0; (i = sh_find(command->rest, i, "<&")) >= 0; i++)
+        closes++;
+    if (markers != command->heredocs.n || closes != markers)
+        return;
+    for (i = markers = 0; i < tokens.n; i++)
+        if (sh_heredoc_marker(tokens, i))
+            tokens.v[i]->heredoc = ++markers;
+}
+
+/* ---- one command ------------------------------------------------------------ */
+
+static void change_directory(sh_ctx *cx, sh_scan *scan, sh_words operands)
+{
+    Py_ssize_t i = 0, k;
+    int ended = 0, known;
+    sh_str target;
+    for (; i < operands.n && !ended; i++) {
+        sh_str word = operands.v[i]->text;
+        for (k = 1; k < word.n && sh_any(word.p[k], "LPe"); k++)
+            ;
+        ended = sh_is(word, "--");
+        if (!ended && !(k > 1 && k == word.n && word.p[0] == '-'))
+            break;
+    }
+    /* A bare `cd` goes to HOME and `cd -` to OLDPWD. */
+    known = i < operands.n && !sh_is(operands.v[i]->text, "-")
+            && (ended || !sh_starts(operands.v[i]->text, "-")) && sh_expand(cx, scan, operands.v[i], &target);
+    scan->moves++;
+    scan->base = known ? sh_resolve(cx, scan->shared->targets, target, scan->base) : NULL;
+}
+
+/* The files a cp, install or mv makes; a directory must show in the text. */
+static void add_copies(sh_ctx *cx, sh_scan *scan, sh_words args, int install)
+{
+    sh_copy copy;
+    Py_ssize_t i;
+    int into;
+    if (!sh_copy_parts(cx, args, install, &copy))
+        return;
+    into = copy.directory || copy.sources.n > 1 || sh_directory_spelling(cx, copy.target->text, scan->base);
+    if (sh_literal_path(copy.target) && into && !copy.file) {
+        sh_directory directory = sh_directory_of(cx, scan->shared->targets, copy.target->text, scan->base);
+        for (i = 0; i < copy.sources.n; i++) {
+            sh_pool mark = cx->pool;
+            sh_str name;
+            if (sh_literal_path(copy.sources.v[i])
+                && sh_source_name(cx, copy.sources.v[i]->text, scan->base, &name))
+                book(cx, scan, sh_resolve_child(cx, scan->shared->targets, &directory, name, scan->base), SH_WRITE);
+            sh_release(&cx->pool, mark);
+        }
+    }
+    else if (sh_literal_path(copy.target) && !into)
+        add(cx, scan, copy.target, SH_WRITE);
+    for (i = 0; i < args.n && !args.v[i]->unsure; i++)
+        ;
+    if (i < args.n && sh_file_sink(copy.target))
+        add(cx, scan, copy.target, SH_WRITE);
+}
+
+/* The operands expanded; one that cannot be keeps its place, so that no other shifts. */
+static sh_words expanded(sh_ctx *cx, sh_scan *scan, sh_words operands)
+{
+    sh_words out = {NULL, 0, 0};
+    Py_ssize_t i;
+    for (i = 0; i < operands.n; i++) {
+        sh_word *word = operands.v[i];
+        sh_str text;
+        if (!word->literal && sh_expand(cx, scan, word, &text))
+            word = sh_new_word(cx, text, 1);
+        SH_PUSH(cx, out, word);
+    }
+    return out;
+}
+
+static void run_command(sh_ctx *cx, sh_scan *scan, sh_str name, const sh_redirects *redirects)
+{
+    static const char whole[] = "cat bat less more";
+    static const char slice[] = "head tail sed grep egrep fgrep rg ag awk jq diff cut column";
+    sh_words operands = redirects->operands, made;
+    int windows = sh_on_windows(scan->base), kind;
+    Py_ssize_t i;
+    if (sh_writes_targets(name) || sh_in(name, "sed cp install mv mkdir mktemp gh")) {
+        operands = expanded(cx, scan, operands);
+        sh_open_outputs(cx, scan, redirects->writes);
+        /* One operand that is unknown or splits can shift every option. */
+        for (i = 0; i < operands.n; i++)
+            if (operands.v[i]->unquoted && !operands.v[i]->unsure)
+                return;
+    }
+    else
+        sh_open_outputs(cx, scan, redirects->writes);
+    if (sh_cd_operands(name, operands, &made)) {
+        change_directory(cx, scan, made);
+        return;
+    }
+    if (sh_in(name, "cp install mv")) {
+        add_copies(cx, scan, operands, sh_is(name, "install"));
+        return;
+    }
+    made = sh_created(cx, name, operands);
+    if (made.n > 0) {
+        add_all(cx, scan, made, SH_WRITE);
+        return;
+    }
+    if (sh_is(name, "tee") || (sh_is(name, "sed") && sh_sed_parts(cx, operands).in_place)) {
+        add_all(cx, scan, sh_operand_paths(cx, name, operands, windows), SH_WRITE);
+        return;
+    }
+    /* `wc`, `ls` and `stat` measure a file: they put none of it into the transcript. */
+    kind = sh_in(name, whole) ? SH_WHOLE : sh_in(name, slice) ? SH_SLICE : SH_NO_KIND;
+    if (kind == SH_NO_KIND)
+        return;
+    /* A stage narrows the pipeline's output, a file of its own or not. */
+    if (kind > scan->kind)
+        scan->kind = kind;
+    add_all(cx, scan, sh_operand_paths(cx, name, operands, windows), SH_READ);
+    read_inputs(cx, scan, redirects->inputs);
+}
+
+/* ---- segments ---------------------------------------------------------------- */
+
+/* The words behind the leading assignments, which are recorded; 0 when `export` and its kind take them. */
+static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *rest)
+{
+    Py_ssize_t i, name;
+    int declared = 0;
+    for (i = 0; i < words.n; i++) {
+        const sh_word *word = words.v[i];
+        Py_ssize_t equals = sh_chr(word->text, 0, '='), slash;
+        if (sh_declares(word->text)) {
+            declared = 1;
+            continue;
+        }
+        if (sh_starts(word->text, "-")) {
+            if (declared)
+                continue;
+            break;
+        }
+        slash = sh_chr(word->text, 0, '/');
+        if (equals < 0 || (slash >= 0 && slash < equals))
+            break;
+        if ((name = sh_assigned(word->text)) > 0) {
+            sh_word right = *word;
+            value given = {{NULL, 0}, 0, 0};
+            int known;
+            right.text = sh_from(word->text, name + 1);
+            right.expansion = sh_from(word->expansion, name + 1);
+            right.unquoted = 0;  /* a value is not split */
+            sh_swap(cx, &cx->scope);
+            known = expand(cx, scan, &right, &given.text, &given.blank);
+            sh_swap(cx, &cx->scope);
+            if (known && given.blank < 0)
+                given = literal_value(cx, given.text);
+            assign(cx, scan, sh_cut(word->text, 0, name), known ? &given : NULL);
+        }
+    }
+    *rest = sh_tail(words, i);
+    if (!declared || rest->n == 0)
+        return 1;
+    for (i = 0; i < rest->n; i++)
+        if ((name = sh_assigned(rest->v[i]->text)) > 0)
+            sh_forget(cx, scan, sh_cut(rest->v[i]->text, 0, name));
+    return 0;
+}
+
+/* The words with the braces of all but the leading assignments expanded. */
+static sh_words expand_braces(sh_ctx *cx, sh_words words)
+{
+    Py_ssize_t from = 0;
+    while (from < words.n && sh_assigned(words.v[from]->text))
+        from++;
+    return sh_expand_braces(cx, words, from);
+}
+
+static void enter(sh_scan *nested, const sh_scan *scan)
+{
+    memset(nested, 0, sizeof(*nested));
+    nested->shared = scan->shared;
+    nested->outer = scan;
+    nested->base = scan->base;
+    nested->depth = scan->depth + 1;
+    nested->repeats = scan->repeats;
+    nested->captured = scan->captured;
+}
+
+static void run_tokens(sh_ctx *cx, sh_scan *scan, sh_words tokens)
+{
+    sh_segments segments;
+    sh_list list;
+    Py_ssize_t i;
+    if (scan->shared->walks) {
+        sh_walk(cx, scan, tokens);
+        return;
+    }
+    segments = sh_split_segments(cx, tokens);
+    sh_list_open(scan, &list);
+    for (i = 0; i < segments.n; i++) {
+        if (segments.v[i].op != SH_FIRST)
+            sh_list_step(cx, scan, &list, segments.v[i].op);
+        sh_scan_segment(cx, scan, segments.v[i].words);
+    }
+}
+
+/* Run the tokens in a scan nested in this one, whose output is the command's own; whether it read. */
+static int run_nested(sh_ctx *cx, sh_scan *scan, sh_words tokens, int names)
+{
+    sh_pool mark = cx->scope;
+    sh_scan nested;
+    enter(&nested, scan);
+    if (!names)
+        nested.outer = NULL;
+    run_tokens(cx, &nested, tokens);
+    if (nested.reads) {
+        scan->reads = 1;
+        if (nested.kind > scan->kind)
+            scan->kind = nested.kind;
+    }
+    sh_release(&cx->scope, mark);
+    return nested.reads;
+}
+
+/* The commands of a `bash -c` string: which names the child sees is not tracked. */
+void sh_scan_child(sh_ctx *cx, sh_scan *scan, sh_words tokens)
+{
+    run_nested(cx, scan, tokens, 0);
+}
+
+/* The writes of a `$( … )`; what it reads goes to its captor. */
+static void run_captured(sh_ctx *cx, sh_scan *scan, sh_words prefix, sh_words tokens)
+{
+    sh_pool mark = cx->scope;
+    sh_scan nested;
+    sh_words rest;
+    if (scan->depth >= SH_MAX_DEPTH)
+        return;
+    prefix = expand_braces(cx, prefix);
+    enter(&nested, scan);
+    nested.captured = 1;
+    take_assignments(cx, &nested, prefix, &rest);
+    run_tokens(cx, &nested, tokens);
+    sh_release(&cx->scope, mark);
+    take_assignments(cx, scan, prefix, &rest);
+}
+
+/* A `)` of the expression closes none of its own: Bash runs the `(( … ))` as nested subshells. */
+static int unbalanced(sh_words words)
+{
+    Py_ssize_t i, depth = 0;
+    for (i = 0; i < words.n && depth >= 0; i++)
+        depth += sh_operator(words.v[i], "(") - sh_operator(words.v[i], ")");
+    return depth < 0;
+}
+
+/* A `( … )`: its commands join this scan's, but its `cd` and names stay inside. */
+static void run_subshell(sh_ctx *cx, sh_scan *scan, sh_words words)
+{
+    Py_ssize_t close = scan->depth < SH_MAX_DEPTH ? sh_matching_paren(words, 0) : -1;
+    sh_redirects after;
+    int read;
+    if (close < 0 || !sh_split_redirects(cx, sh_tail(words, close + 1), &after) || after.operands.n > 0)
+        return;
+    if (words.v[0]->doubled && words.v[close]->doubled && !unbalanced(sh_slice(words, 2, close - 1))) {
+        /* An arithmetic command: its `>` compares, but the redirect behind it still opens. */
+        forget_all(cx, scan, sh_expression_names(cx, sh_slice(words, 2, close - 1)));
+        sh_open_outputs(cx, scan, after.writes);
+        return;
+    }
+    read = run_nested(cx, scan, sh_slice(words, 1, close), 1);
+    sh_open_outputs(cx, scan, after.writes);
+    if (read)
+        read_inputs(cx, scan, after.inputs);
+}
+
+/* The words with each `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
+static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_segments *inner)
+{
+    Py_ssize_t i, close;
+    int glued = 0;
+    outer->v = NULL;
+    outer->n = outer->cap = 0;
+    for (i = 0; i < words.n; i++) {
+        sh_word *word = words.v[i];
+        if (!glued)
+            SH_PUSH(cx, *outer, word);
+        glued = 0;
+        if (!word->op && word->expansion.n > 0 && word->expansion.p[word->expansion.n - 1] == '$'
+            && i + 1 < words.n && sh_operator(words.v[i + 1], "(") && !words.v[i + 1]->doubled) {
+            sh_segment found;
+            if ((close = sh_matching_paren(words, i + 1)) < 0)
+                return 0;
+            found.words = sh_slice(words, i + 2, close);
+            found.op = SH_FIRST;
+            SH_PUSH(cx, *inner, found);
+            glued = words.v[close]->glued;
+            i = close;
+        }
+    }
+    return 1;
+}
+
+/* The names assigned before the command word. */
+static sh_strs leading_names(sh_ctx *cx, sh_words words)
+{
+    sh_strs names = {NULL, 0, 0};
+    Py_ssize_t i, name;
+    for (i = 0; i < words.n && sh_chr(words.v[i]->text, 0, '=') >= 0; i++)
+        if ((name = sh_assigned(words.v[i]->text)) > 0)
+            SH_PUSH(cx, names, sh_cut(words.v[i]->text, 0, name));
+    return names;
+}
+
+static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
+{
+    const sh_words none = {NULL, 0, 0};
+    sh_words inner, segment, moved;
+    sh_redirects redirects;
+    Py_ssize_t at;
+    sh_str name;
+    int walks = scan->shared->walks;
+    sh_forget_arithmetic(cx, scan, words);
+    if (words.n > 0 && sh_operator(words.v[0], "(")) {
+        run_subshell(cx, scan, words);
+        return;
+    }
+    if ((at = sh_capture(cx, words, &inner)) >= 0) {
+        run_captured(cx, scan, sh_slice(words, 0, at), inner);
+        take_assignments(cx, scan, sh_slice(words, at, at + 1), &segment);  /* the name holds runtime output */
+        return;
+    }
+    if (walks) {
+        sh_segments captured = {NULL, 0, 0};
+        if (!take_substitutions(cx, words, &segment, &captured))
+            return;
+        words = segment;
+        for (at = 0; at < captured.n; at++)
+            run_captured(cx, scan, none, captured.v[at].words);
+    }
+    if (!take_assignments(cx, scan, expand_braces(cx, words), &segment))
+        return;
+    if (walks && segment.n > 0) {
+        if (scan->shared->functions.n > 0)
+            segment = sh_called(cx, scan, segment, leading_names(cx, words));
+        segment = sh_unwrapped(cx, scan, segment);
+    }
+    if (segment.n == 0)
+        return;
+    name = sh_basename(segment.v[0]->text);
+    segment = sh_tail(segment, 1);
+    forget_all(cx, scan, sh_reassigned_names(cx, name, segment));
+    if (!sh_split_redirects(cx, segment, &redirects)) {
+        if (sh_cd_operands(name, segment, &moved))  /* a refused `cd` still runs */
+            change_directory(cx, scan, none);
+        return;
+    }
+    if (sh_python_name(name))
+        run_script(cx, scan, segment, redirects.operands);
+    redirects.operands = sh_clone_operands(name, redirects.operands);
+    run_command(cx, scan, name, &redirects);
+}
+
+/* One command, `( … )` or capture. */
+void sh_scan_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
+{
+    sh_pool mark = cx->pool;
+    run_segment(cx, scan, words);
+    sh_release(&cx->pool, mark);
+}
+
+/* Add what a split and tokenized command, run in cwd, reads and writes to targets. */
+void sh_scan_targets(sh_ctx *cx, const sh_command *command, sh_str cwd, sh_targets *targets)
+{
+    sh_words tokens = command->tokens;
+    sh_shared shared;
+    sh_scan scan;
+    /* Braces are kept only where they alone made the text unreadable, and then it books writes only. */
+    if (tokens.n == 0 && sh_chr(command->rest, 0, '{') >= 0)
+        tokens = sh_tokens(cx, command->rest, 1);
+    memset(&shared, 0, sizeof(shared));
+    memset(&scan, 0, sizeof(scan));
+    shared.targets = targets;
+    shared.command = command;
+    shared.lastpipe = -1;
+    if (command->heredocs.n > 0) {
+        shared.scripts = sh_alloc(cx, command->heredocs.n, sizeof(sh_words *));
+        memset(shared.scripts, 0, (size_t)command->heredocs.n * sizeof(sh_words *));
+        pair_heredocs(command, tokens);
+    }
+    if (sh_needs_walk(command->rest) && sh_confirms_walk(tokens)) {
+        shared.walks = 1;
+        shared.arithmetic = sh_find(command->rest, 0, "$((") >= 0;
+        shared.walk_budget = command->rest.n + WALK_FLOOR;
+        sh_function_names(cx, tokens, &shared.functions);
+    }
+    scan.shared = &shared;
+    scan.base = sh_spelled(cx, targets, cwd);
+    scan.repeats = 1;
+    scan.captured = command->tokens.n == 0;
+    run_tokens(cx, &scan, tokens);
+    if (scan.reads && !scan.captured && scan.kind > targets->kind)
+        targets->kind = scan.kind;
+}

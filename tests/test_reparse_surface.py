@@ -16,6 +16,7 @@ committed corpus exercises all four formats `sniff_format` recognizes.
 from __future__ import annotations
 
 import ast
+import functools
 import importlib.util
 import json
 import subprocess
@@ -246,10 +247,9 @@ def test_a_decorated_function_is_found_by_its_code_object():
     from backend import bash_churn  # pylint: disable=import-outside-toplevel
 
     # pylint: disable=protected-access
-    code = walk._code_of(bash_churn.BashCommand.parts)
-    assert code is bash_churn.BashCommand.parts.func.__code__
+    assert walk._code_of(bash_churn._python_scan) is bash_churn._python_scan.__wrapped__.__code__
+    assert walk._code_of(functools.cached_property(_load)) is _load.__code__
     assert walk._code_of(bash_churn.count_lines) is bash_churn.count_lines.__code__
-    assert code is not None
 
 
 def test_the_code_object_table_covers_the_whole_reachable_surface():
@@ -274,15 +274,15 @@ def test_a_missing_allowlist_is_refused(tmp_path):
 def test_an_allowlisted_name_excuses_only_itself():
     # The cheaper reading a future refactor reaches for is a prefix or a
     # substring match: `name.startswith(entry)` would excuse
-    # `bash_reads.scan_command` and `bash_reads.scan_path` for nothing.
+    # `parse_common.iter_lines_raw` for nothing.
     # The entry names ONE function, and its near misses stay reported.
-    reached = {"bash_reads.scan": "bash_reads", "bash_reads.scan_command": "bash_reads"}
-    allowed = {"bash_reads.scan": "one dead branch"}
+    reached = {"parse_common.iter_lines": "parse_common", "parse_common.iter_lines_raw": "parse_common"}
+    allowed = {"parse_common.iter_lines": "one dead branch"}
     assert surface.unexercised(reached, set(reached), allowed) == []
     # The corpus walked the allowlisted one and not its sibling: under a
     # prefix or substring match the sibling would be excused for nothing,
     # and this is the assertion that dies.
-    assert surface.unexercised(reached, {'bash_reads.scan'}, allowed) == ['bash_reads.scan_command']
+    assert surface.unexercised(reached, {'parse_common.iter_lines'}, allowed) == ['parse_common.iter_lines_raw']
 
 
 def test_an_allowlist_entry_for_a_function_that_is_gone_is_reported():

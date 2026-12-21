@@ -126,7 +126,7 @@ word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare `for NAME`,
 one. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
 loop count once. Write targets unroll the same literal loop, scanning
 its body once per word with the loop variable bound to it, so
-`for f in x y; do touch $f; done` writes `x` and `y` (`bash_compound`).
+`for f in x y; do touch $f; done` writes `x` and `y` (`sh_walk.c`).
 It unrolls only within 16 iterations, a one-word loop counting as 2,
 multiplied across every enclosing unrolled loop, subshell and
 substitution included, and within the walk budget (SV-CONTEXT-INTAKE);
@@ -173,10 +173,10 @@ Line churn and the full failed-result text needed for heredoc survival are
 retained.
 
 Targets come from tool arguments for `Read`/`Edit`/`Write` and from
-Command text for `Bash` (`backend/bash_reads.py`). Bash write targets
+Command text for `Bash` (`native/src/sh_scan.c`). Bash write targets
 cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and the paths an inline Python script opens for
-writing (`bash_script_cwd`). Such a script is the word after `python3 -c`,
+writing. Such a script is the word after `python3 -c`,
 or the heredoc that is the last stdin redirect of `python3 -`, with `-c` or
 `-` as the first argument, redirects aside. Its paths resolve and expand
 where the scan reaches that command, with the cwd and names in force there,
@@ -192,7 +192,7 @@ commands inside `if`, `while`, `until`, `for` and `case` bodies and `{ … }`
 groups, behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and `timeout`, and in the
 literal string of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `ash`) run
 with `-c`, `-lc`, `-ic` or `-lic`; the commands inside each `$( … )` add their writes only,
-since the substitution captures their output (`bash_compound`); an unquoted
+since the substitution captures their output (`sh_scan.c`); an unquoted
 backtick span is one runtime word and is not scanned. Such a nested
 scan's paths join the command's as that scan resolved them, so
 `touch '$f'` inside one books a file named `$f`. `builtin cd`, `command
@@ -207,7 +207,7 @@ compound began, even when a later condition, arm or body `cd`s back there,
 and a variable assigned in such a body is unknown after it; only a literal
 `for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its
 names as bash does. The scan follows a command list by list
-(`bash_lists`); an operator between `[[` and `]]` is part of that test. A
+(`sh_segments.c`); an operator between `[[` and `]]` is part of that test. A
 command after `&&` sees the cwd and names the one before it left. From a
 list's first `||` on, the cwd is the list's opening one if nothing before
 moved it, else unknown, names assigned after the list's first command are
@@ -218,7 +218,7 @@ names later commands assigned are unknown. A command holding, outside
 quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs (inside
 double quotes too), a shell with an inline flag, a `{` group or a function
 header is walked
-(`bash_compound`); `grep 'for x' f | head` and `awk '{ print }' f` are
+(`sh_walk.c`); `grep 'for x' f | head` and `awk '{ print }' f` are
 not. In a walked command a compound or group is one command of the list it
 stands in, so `x && { cd s; touch m; }; touch n` books only `s/m`. The
 lists inside it are its own: a condition, an arm, a body and each pass of
@@ -236,7 +236,7 @@ cwd unknown.
 
 A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or
 `( … )` with its redirects, on the same line or the next) books nothing and
-changes nothing: the walk steps past it (`bash_functions`), and its body books
+changes nothing: the walk steps past it (`sh_functions.c`), and its body books
 nowhere. Before the walk the scan collects every name a function header in the
 command gives, wherever it stands: before or after a call, in a branch or a
 loop, in a `( … )`, a `$( … )` or a quoted `bash -c` string; every nested scan
@@ -275,7 +275,7 @@ sets or unsets is unknown, and any surviving `$` means a runtime path,
 which yields nothing. An unquoted `~`-led word is HOME, unknown like
 `$HOME`, and so is the directory after a bare `cd`, `cd ~` or `cd -`:
 relative targets after it yield nothing, absolute ones still book. Every
-arm of a `case` books, matched or not (`bash_cases` drops the patterns and
+arm of a `case` books, matched or not (`sh_cases.c` drops the patterns and
 marks where the arms start). An arm starts at the cwd the `case` opened at,
 except that one after `;&`, or anywhere after an arm that ended in `;;&`,
 has none once an earlier arm moved, and a name an earlier arm assigned is
@@ -285,7 +285,7 @@ with no `esac`, the scan of a command or `bash -c` string ends before the
 outermost `case` still open, keeps what came before and books nothing
 after, a `python3` script included. Nested scans and unrolled loop passes share one
 walk budget of as many tokens as the command has characters, plus 65536
-(`bash_compound.WALK_FLOOR`): a substitution, subshell or `bash -c` scan
+(`WALK_FLOOR` in `sh_scan.c`): a substitution, subshell or `bash -c` scan
 past it books nothing, and a loop past it does not unroll. Heredoc bodies
 are stripped before the scan; a here-string (`<<<`) has none and is only
 its own command's stdin. A command with a redirect the scan cannot read

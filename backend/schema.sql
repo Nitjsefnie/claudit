@@ -477,7 +477,7 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
 -- derivable at read time without an ordered self-join per file, and NULL
 -- for anything that is not a settled whole-file read. Targets come from
 -- tool arguments for Read/Edit/Write and from COMMAND TEXT for Bash
--- (backend/bash_reads.py) — under bypass permissions Bash is ~79% of the
+-- (claudit_shell) — under bypass permissions Bash is ~79% of the
 -- read surface, so an argument-only reader would see almost none of it.
 --
 -- context_impact_rollup sums reads and instruction loads per project-day

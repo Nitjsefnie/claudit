@@ -1,8 +1,7 @@
 from __future__ import annotations
 
+from claudit_shell import scan
 import pytest
-
-from backend.bash_reads import scan
 
 
 @pytest.mark.parametrize("command,target", [

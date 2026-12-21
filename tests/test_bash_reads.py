@@ -4,12 +4,13 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+import time
 from typing import Any
 
+from claudit_shell import scan
 import pytest
 
-from backend.bash_churn import MAX_COMMAND_CHARS, bash_churn
-from backend.bash_reads import scan
+from backend.bash_churn import bash_churn
 
 
 def _run_limited_python(code: str, input_text: str = "", *,
@@ -89,6 +90,7 @@ def test_copy_destination_spellings(program, operands, expected):
     ("cp a.{s,t} 'literal{dir}'/", ["/tmp/literal{dir}/a.s", "/tmp/literal{dir}/a.t"]),
     ("mkdir {one,two}", ["/tmp/one", "/tmp/two"]),
     ("cp a" + "{s,t}" * 20 + " dir/", ["/tmp/dir"]),
+    ("mkdir " + "{a,b}" * 9, []), ("mkdir " + "{a,a}" * 8, ["/tmp/aaaaaaaa"]),
     ('D={a,b}; mkdir "$D"', ["/tmp/{a,b}"]),
     ('D={a,b}; cp source "$D"', ["/tmp/{a,b}"]),
     ('D={a,b}; mkdir "$D"; echo {x,y}', ["/tmp/{a,b}"]),
@@ -485,20 +487,9 @@ def test_unrolled_loops_share_one_budget_through_nested_scans():
     for level in range(6):
         body = f"( {command} )" if level % 2 else f"x=$({command})"
         command = f"for v in {' '.join(map(str, range(16)))}; do {body}; done"
-    calls = []
-
-    def count(frame, event, _arg):
-        if event == "call" and frame.f_code.co_name == "segment":
-            calls.append(1)
-            if len(calls) > 2000:
-                raise RuntimeError("segment budget exceeded")
-
-    previous = sys.getprofile()
-    sys.setprofile(count)
-    try:
-        assert scan(command, "/w")[2] == ["/w/f"]
-    finally:
-        sys.setprofile(previous)
+    started = time.process_time()
+    assert scan(command, "/w")[2] == ["/w/f"]
+    assert time.process_time() - started < 1.0
 
 
 def test_40_assignment_chain_is_bounded_and_keeps_literal_read():
@@ -511,7 +502,7 @@ def test_40_assignment_chain_is_bounded_and_keeps_literal_read():
 import json
 import sys
 import time
-from backend.bash_reads import scan
+from claudit_shell import scan
 command = sys.stdin.read()
 started = time.process_time()
 result = scan(command)
@@ -529,12 +520,13 @@ print(json.dumps([result, elapsed]))
 
 def test_scan_cumulative_expansion_budget_refuses_later_operands():
     value = "x" * 900_000
-    command = "A=" + value + " cat " + " ".join(
+    command = "A=" + value + " B=y cat $A$A/g " + " ".join(
         f"$A/{letter}" for letter in "abcde"
-    )
+    ) + " $B/f"
     kind, reads, writes = scan(command)
     # Four 900k expansions fit under the 4M per-scan budget; the fifth
-    # would exceed it even though each individual result is under 1M.
+    # would exceed it even though each individual result is under 1M,
+    # and nothing expands after it. $A$A/g is over 1M by itself.
     assert kind == "whole"
     assert [path[-2:] for path in reads] == ["/a", "/b", "/c", "/d"]
     assert not writes
@@ -573,26 +565,22 @@ print(json.dumps([tool["read_targets"], tool["read_kind"],
     "$(" * 1_000_000,
     "true " + "x " * 1_000_000,
 ], ids=["unclosed-command-substitution", "many-benign-words"])
-def test_scan_command_skips_over_limit_text_without_tokenizing(command):
+def test_scan_skips_over_limit_text(command):
     code = """
 import json
 import sys
 import time
-from backend.bash_churn import BashCommand
-from backend.bash_reads import scan, scan_command
+from claudit_shell import scan
 text = sys.stdin.read()
 started = time.process_time()
 result = scan(text)
 elapsed = time.process_time() - started
-command = BashCommand(text)
-scan_command(command)
-print(json.dumps([result, elapsed, "tokens" in command.__dict__]))
+print(json.dumps([result, elapsed]))
 """
     completed = _run_limited_python(code, command)
     assert completed.returncode == 0, completed.stderr
-    result, elapsed, tokens_were_computed = json.loads(completed.stdout)
+    result, elapsed = json.loads(completed.stdout)
     assert result == [None, [], []]
-    assert not tokens_were_computed
     assert elapsed < 5.0
 
 
@@ -603,7 +591,7 @@ def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
     code = """
 import sys
 import time
-from backend.bash_reads import scan
+from claudit_shell import scan
 started = time.process_time()
 assert scan(sys.stdin.read(), '/w') == (None, [], [])
 print(time.process_time() - started)
@@ -615,6 +603,5 @@ print(time.process_time() - started)
 
 def test_command_at_size_limit_is_still_scanned():
     prefix = "cat /tmp/f; "
-    command = prefix + "x" * (MAX_COMMAND_CHARS - len(prefix))
-    assert len(command) == MAX_COMMAND_CHARS
+    command = prefix + "x" * (1_000_000 - len(prefix))
     assert scan(command) == ("whole", ["/tmp/f"], [])

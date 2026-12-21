@@ -1,6 +1,9 @@
-"""claudit_shell's contract as a module; what it counts is tested in test_bash_churn*.py."""
+"""claudit_shell's contract as a module, and texts at its edges; test_bash_*.py test what it counts and finds."""
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 from typing import Any, cast
 
 import claudit_shell
@@ -18,8 +21,19 @@ def _bind():
 
 
 @pytest.mark.parametrize("call,args", [
-    (claudit_shell.churn, (None,)), (claudit_shell.churn, (b"ls",)), (claudit_shell.churn_survives_error, ("ls", None)),
-    (claudit_shell.churn_survives_error, (None, "")), (claudit_shell.churn_survives_error, ("ls",)), (claudit_shell.bind, (None,)),
+    (claudit_shell.churn, (None,)),
+    (claudit_shell.churn, (b"ls",)),
+    (claudit_shell.churn_survives_error, ("ls", None)),
+    (claudit_shell.churn_survives_error, (None, "")),
+    (claudit_shell.churn_survives_error, ("ls",)),
+    (claudit_shell.bind, (None,)),
+    (claudit_shell.scan, ()),
+    (claudit_shell.scan, (None,)),
+    (claudit_shell.scan, ("ls", None)),
+    (claudit_shell.scan, ("ls", "", "")),
+    (claudit_shell.analyze, ("ls",)),
+    (claudit_shell.analyze, ("ls", None)),
+    (claudit_shell.windows_absolute, (b"C:/",)),
 ])
 def test_arguments_are_checked(call, args):
     with pytest.raises(TypeError):
@@ -101,6 +115,61 @@ def test_what_a_command_line_declares(command, expected):
 def test_which_write_an_error_reports(target, error, expected):
     command = f"mkdir -p d/e && cat > {target} <<E\nx\nE\npython3 y"
     assert claudit_shell.churn_survives_error(command, error) is expected
+
+
+@pytest.mark.parametrize("command", [
+    "cat a.py | head; cp x y; echo hi > z", "python3 - <<'E'\nopen('o','w').write('a\\nb')\nE", "", "cat a.py;" + "x" * 1_000_000,
+])
+def test_analyze_is_churn_and_scan(command):
+    assert claudit_shell.analyze(command, "/w") == (*claudit_shell.churn(command), *claudit_shell.scan(command, "/w"))
+
+
+@pytest.mark.parametrize("path,expected", [
+    (None, False), ("", False), ("C:/x", True), ("C:\\", True), ("C:x", False), ("1:/", False), ("/c/x", False), (r"\\h\s", True), (r"\\h/s", True),
+    (r"\\h\\s", False), (r"\\h", False), ("\\\\h\\", False), (r"\\?\x", True), ("\\\\.\\", True), ("//h/s", False),
+])
+def test_windows_absolute(path, expected):
+    assert claudit_shell.windows_absolute(path) is expected
+
+
+@pytest.mark.parametrize("command,cwd,expected", [
+    ("touch ../../x.y ./a//b/ .. .", "/a", ["/x.y", "/a/a/b", "/", "/a"]), ("touch ../../x.y .", "//a/b", ["//x.y", "//a/b"]), ("touch ../x", "///a", ["/x"]),
+    ("touch ../x ../../y ../..", "a", ["x", "../y", ".."]), ("touch . b ../../../c", "a/..", [".", "b", "../../../c"]), ("cd /a//b/../c; touch d; cd ''; touch e", "/w", ["/a/c/d", "/a/c/e"]),
+    (r"touch 'a\b' 'a\..'; cd 'a\b'; touch ../c", "/w", [r"/w/a\b", r"/w/a\..", "/w/c"]), (r"cd 'a\..'; touch ../c", "/w", ["/w/c"]), ("cd C:; touch x; cd x; touch y", "", ["C:/x", r"C:\x\y"]),
+    (r"touch .. 'x\..\..\y'", r"\\h\s", ["\\\\h\\s\\", r"\\h\s\y"]), ("cd ..; touch x; cd a/b; touch ../y", r"\\h\s\d", [r"\\h\s\x", r"\\h\s\a\y"]),
+    (r"touch '\x' C:y d:z c:k", r"C:\a\b", [r"C:\x", r"C:\a\b\y", "d:z", r"c:\a\b\k"]), ("touch x; cd a/b; touch ../y", r"\\?\C:", [r"\\?\C:x", r"\\?\C:a/b\../y"]),
+    (r"touch x '\y'; cd 'a\b'; touch ../y", r"\\?\UNC\h\s\p\q", [r"\\?\UNC\h\s\p\q\x", r"\\?\UNC\h\s\y", r"\\?\UNC\h\s\p\q\a\b\../y"]), ("cd x; touch y", r"\\?/a", [r"\\?\a\x\y"]),
+    ("cp a b C:; cp null zero /dev/; cp /a/.. d/; cp a/. d/", "/w", [r"C:\a", r"C:\b", "/dev/zero", "/w", "/w/d"]), ("cp a b c", "", ["c/a", "c/b"]), ("cp -t d a b/a", "a", ["a/d/a"]),
+    ("cd C:; cp a b x; cd x; cp a b y", "", ["C:/x/a", "C:/x/b", r"C:\x\y\a", r"C:\x\y\b"]), (r"cd ~; cp 'x\y' z /d/; cp z d/; cp a 'D:\'", "/w", ["/d/z", r"D:\a"]), (r"cp a '\\h\s'; cp a b ..", r"C:\d", [r"\\h\s\a", r"C:\a", r"C:\b"]),
+])
+def test_paths_resolve_lexically(command, cwd, expected):
+    assert claudit_shell.scan(command, cwd)[2] == expected
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("cat ${a}b.c; a=x; cat ${a}b.c ${a b.c ${}/x $/x ${1}/x $a/$b/x", ["/w/xb.c"]), ("a='$b'; b=1; cat $a/x", ["/w/$b/x"]), ("a='x*'; cat \"$a\"/y", []),
+    ("IFS=; a=b; cat $a/x \"$a\"/y", ["/w/b/y"]), ("a=b; (a=c; cat $a/x); cat $a/x", ["/w/c/x", "/w/b/x"]), ("cat 'a.b\n' a. .b a.123456789 a.12345678 -a.b", ["/w/a.b\n", "/w/.b", "/w/a.12345678"]),
+    ("head -n 5 a.b -c 3 d.e; grep -e x.y a b.c; sed -n 1p a -n b", ["/w/a.b", "/w/d.e", "/w/b.c", "/w/a", "/w/b"]), ("cat 0< c.d; cat 3< e.f; cat < -x", ["/w/c.d"]),
+    ("bash -c 'function  h  { :; }; {m() { :; }'; cat a.b; h; cat c.d", ["/w/a.b"]), ("bash -c '{function h { :; }; xfunction m { :; }'; m; cat a.b; h; cat c.d", ["/w/a.b"]), ("d=\"$(\"; cat a.b", ["/w/a.b"]),
+    ("cat a.b {c,d}.e", []), ("a=x; b=$((a!=1)); c=$((a==1)); cat $a.y", ["/w/x.y"]), ("a='x y'; b=$a; cat \"$b\"/z", ["/w/x y/z"]), ("for a in 1; do " * 4 + "cat $a.x; for b in 1; do cat $b.y; done" + "; done" * 4, ["/w/1.x"]),
+    ("".join(f"for x in{' 1' * 16}; do :{' a' * 1000}; cat $x.f{n}; done; " for n in range(7)), ["/w/1.f0", "/w/1.f1", "/w/1.f2", "/w/1.f3"]),  # the walk budget
+    ("for \u00e9 in a b; do cd d; done; cat e.f", ["/w/d/d/e.f"]), ("for 1a in a; do cd d; done; cat e.f", []), ("time -p [[ a > b ]] then cat c.d", []),
+])
+def test_reads_at_the_edge_of_the_grammar(command, expected):
+    assert claudit_shell.scan(command, "/w")[1] == expected
+
+
+@pytest.mark.parametrize("command,cwd", [
+    ("'cd a;' * {n}", "/w"), ("'cd a;' * {n}", "C:\\w"), ("'cd a;' * {n}", "\\\\?\\UNC\\h\\s\\a\\b"), ("'cd ' + 'b' * 2 * {n} + ';' + '(touch a);' * {n}", "/w"),
+    ("'cd ' + 'b/' * {n} + ';' + '(cd ../c; touch ../a);' * ({n} // 4)", "/w"), ("'cp ' + 'a ' * {n} + 'd/' * {n}", "/w"), ("'X=\"' + 'x' * 3 * {n} + ' \"; ' + 'cat $X/a;' * {n}", "/w"),
+    ("\"$(:) '\" + '{{' * 5 * {n} + \"'\"", "/w"), ("'a (' * 2 * {n}", "/w"), ("'for x in a; ' * {n}", "/w"),
+])
+def test_hostile_text_costs_time_in_proportion(command, cwd):
+    code = ("import json, sys, time\nimport claudit_shell\n"
+            "def cpu(n):\n    text = eval(sys.argv[1].format(n=n))\n    assert len(text) <= 1_000_000\n    started = time.process_time()\n    claudit_shell.scan(text, sys.argv[2])\n    return time.process_time() - started\n"
+            "print(json.dumps([cpu(5_000), cpu(80_000)]))")
+    small, large = json.loads(subprocess.run([sys.executable, "-c", code, command, cwd], check=True, capture_output=True, text=True, timeout=60).stdout)
+    assert large < 60 * small + 5, (small, large)
 
 
 def test_nested_loop_counts_do_not_overflow():

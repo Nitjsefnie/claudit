@@ -113,14 +113,13 @@ def test_wrapped_targets_bound_long_space_runs(api):
     script = textwrap.dedent("""
         import json
         import sys
-        from backend.bash_churn import MAX_COMMAND_CHARS
         from tests.test_parse_codex_exec_targets import _parse_program
 
         for command, kind, reads in [
             (" " * 50_000 + "!", None, []),
-            (" " * (MAX_COMMAND_CHARS + 1) + "!", None, []),
+            (" " * 1_000_001 + "!", None, []),
             (" " * 50_000 + "cat real.py", "whole", ["real.py"]),
-            (" " * MAX_COMMAND_CHARS + "cat real.py", None, []),
+            (" " * 1_000_000 + "cat real.py", None, []),
         ]:
             args = ({"cmd": command} if sys.argv[1] == "exec_command"
                     else {"command": ["bash", "-lc", command]})

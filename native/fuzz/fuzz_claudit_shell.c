@@ -12,7 +12,7 @@ static const char harness[] =
     "import claudit_shell as cs\n"
     "def reader(source):\n"
     "    assert type(source) is str\n"
-    "    return len(source) % 3, len(source) % 2, (), len(source) % 5 == 0\n"
+    "    return len(source) % 3, len(source) % 2, (source[:20], 'a$b'), len(source) % 5 == 0\n"
     "cs.bind(reader)\n"
     "def decode(data):\n"
     "    kind, data = data[0] % 4, data[1:]\n"
@@ -37,6 +37,13 @@ static const char harness[] =
     "        churn = twice(cs.churn, command)\n"
     "        assert type(churn) is tuple and [type(n) for n in churn] == [int, int] and min(churn) >= 0, churn\n"
     "        assert type(twice(cs.churn_survives_error, command, error)) is bool\n"
+    "        cwd = ('/w', '', 'C:\\\\w', '\\\\\\\\h\\\\s', '\\\\\\\\?\\\\C:', '../w/.', error[:12], error[-12:])[len(command) % 8]\n"
+    "        kind, reads, writes = targets = twice(cs.scan, command, cwd)\n"
+    "        assert type(targets) is tuple and kind in (None, 'whole', 'slice') and (kind is not None) == bool(reads), targets\n"
+    "        for paths in reads, writes:\n"
+    "            assert type(paths) is list and len(set(paths)) == len(paths) and all(type(p) is str and p for p in paths), paths\n"
+    "        assert twice(cs.analyze, command, cwd) == (*churn, *targets)\n"
+    "        assert type(cs.windows_absolute(cwd)) is bool\n"
     "    except MemoryError:\n"
     "        pass\n";
 

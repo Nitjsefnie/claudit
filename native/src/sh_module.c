@@ -1,7 +1,7 @@
 /* claudit_shell: the module and its entry points. */
 #include "sh.h"
 
-PyObject *sh_urlsplit;
+PyObject *sh_urlsplit, *sh_ntpath;
 
 /* Its own frame: a local of the function calling setjmp is indeterminate after a jump. */
 static PyObject *guarded(sh_ctx *cx, PyObject *(*body)(sh_ctx *cx, PyObject *const *args), PyObject *const *args)
@@ -15,8 +15,8 @@ static PyObject *run(PyObject *(*body)(sh_ctx *cx, PyObject *const *args), PyObj
 {
     sh_ctx cx;
     PyObject *result;
-    cx.blocks = NULL;
-    cx.at = cx.end = NULL;
+    memset(&cx.pool, 0, sizeof(cx.pool));
+    cx.scratch = cx.scope = cx.kept = cx.pool;
     cx.held = NULL;
     result = guarded(&cx, body, args);
     sh_free(&cx);
@@ -48,11 +48,17 @@ static PyObject *m_bind(PyObject *module, PyObject *python_scan)
     Py_RETURN_NONE;
 }
 
+static sh_command read_command(sh_ctx *cx, PyObject *text)
+{
+    sh_command command = sh_split_heredocs(cx, sh_text(cx, text));
+    command.tokens = sh_tokens(cx, command.rest, 0);
+    return command;
+}
+
 static PyObject *run_churn(sh_ctx *cx, PyObject *const *args)
 {
-    sh_command command = sh_split_heredocs(cx, sh_text(cx, args[0]));
+    sh_command command = read_command(cx, args[0]);
     sh_churn churn;
-    command.tokens = sh_tokens(cx, command.rest);
     sh_count_repeats(cx, &command);
     churn = sh_count_churn(cx, &command);
     return Py_BuildValue("(nn)", churn.added, churn.deleted);
@@ -64,6 +70,122 @@ static PyObject *m_churn(PyObject *module, PyObject *command)
     if (!is_text("churn", command))
         return NULL;
     return refused(command) ? Py_BuildValue("(ii)", 0, 0) : run(run_churn, &command);
+}
+
+/* Give the tuple in cx->held an item, which it owns from here. */
+static void put(sh_ctx *cx, Py_ssize_t at, PyObject *item)
+{
+    if (item == NULL)
+        SH_FAIL(cx);
+    PyTuple_SET_ITEM(cx->held, at, item);
+}
+
+static void put_paths(sh_ctx *cx, Py_ssize_t at, const sh_path_list *paths)
+{
+    PyObject *list = PyList_New(paths->n);
+    Py_ssize_t i;
+    put(cx, at, list);
+    for (i = 0; i < paths->n; i++) {
+        sh_pool mark = cx->pool;
+        PyObject *text = sh_object(sh_path_text(cx, paths->v[i]));
+        if (text == NULL)
+            SH_FAIL(cx);
+        PyList_SET_ITEM(list, i, text);
+        sh_release(&cx->pool, mark);
+    }
+}
+
+static PyObject *kind_name(int kind)
+{
+    if (kind == SH_NO_KIND)
+        return Py_NewRef(Py_None);
+    return PyUnicode_FromString(kind == SH_SLICE ? "slice" : "whole");
+}
+
+/* (kind, reads, writes), behind the churn's (added, deleted) when there is one. */
+static PyObject *access_row(sh_ctx *cx, const sh_targets *targets, const sh_churn *churn)
+{
+    Py_ssize_t at = churn == NULL ? 0 : 2;
+    PyObject *row = PyTuple_New(at + 3);
+    Py_XSETREF(cx->held, row);
+    if (row == NULL)
+        SH_FAIL(cx);
+    if (churn != NULL) {
+        put(cx, 0, PyLong_FromSsize_t(churn->added));
+        put(cx, 1, PyLong_FromSsize_t(churn->deleted));
+    }
+    put(cx, at, kind_name(targets->kind));
+    put_paths(cx, at + 1, &targets->reads);
+    put_paths(cx, at + 2, &targets->writes);
+    cx->held = NULL;
+    return row;
+}
+
+static PyObject *run_scan(sh_ctx *cx, PyObject *const *args)
+{
+    sh_command command = read_command(cx, args[0]);
+    sh_targets targets;
+    memset(&targets, 0, sizeof(targets));
+    sh_scan_targets(cx, &command, sh_text(cx, args[1]), &targets);
+    return access_row(cx, &targets, NULL);
+}
+
+static PyObject *run_analyze(sh_ctx *cx, PyObject *const *args)
+{
+    sh_command command = read_command(cx, args[0]);
+    sh_targets targets;
+    sh_churn churn;
+    memset(&targets, 0, sizeof(targets));
+    sh_count_repeats(cx, &command);
+    churn = sh_count_churn(cx, &command);
+    sh_scan_targets(cx, &command, sh_text(cx, args[1]), &targets);
+    return access_row(cx, &targets, &churn);
+}
+
+static PyObject *m_scan(PyObject *module, PyObject *const *args, Py_ssize_t nargs)
+{
+    PyObject *command = nargs > 0 ? args[0] : NULL, *both[2], *result;
+    (void)module;
+    if (nargs < 1 || nargs > 2) {
+        PyErr_SetString(PyExc_TypeError, "scan() takes one or two arguments");
+        return NULL;
+    }
+    if (!is_text("scan", command) || (nargs == 2 && !is_text("scan", args[1])))
+        return NULL;
+    if (refused(command))
+        return Py_BuildValue("(O[][])", Py_None);
+    both[0] = command;
+    both[1] = nargs == 2 ? Py_NewRef(args[1]) : PyUnicode_New(0, 0);
+    if (both[1] == NULL)
+        return NULL;
+    result = run(run_scan, both);
+    Py_DECREF(both[1]);
+    return result;
+}
+
+static PyObject *m_analyze(PyObject *module, PyObject *const *args, Py_ssize_t nargs)
+{
+    (void)module;
+    if (nargs != 2) {
+        PyErr_SetString(PyExc_TypeError, "analyze() takes exactly two arguments");
+        return NULL;
+    }
+    if (!is_text("analyze", args[0]) || !is_text("analyze", args[1]))
+        return NULL;
+    return refused(args[0]) ? Py_BuildValue("(iiO[][])", 0, 0, Py_None) : run(run_analyze, args);
+}
+
+static PyObject *run_windows_absolute(sh_ctx *cx, PyObject *const *args)
+{
+    return PyBool_FromLong(sh_windows_absolute(sh_text(cx, args[0])));
+}
+
+static PyObject *m_windows_absolute(PyObject *module, PyObject *path)
+{
+    (void)module;
+    if (path == Py_None)
+        Py_RETURN_FALSE;
+    return is_text("windows_absolute", path) ? run(run_windows_absolute, &path) : NULL;
 }
 
 static PyObject *run_survives(sh_ctx *cx, PyObject *const *args)
@@ -88,6 +210,13 @@ static PyMethodDef methods[] = {
      "Register the reader of an inline Python script: source -> (lines added, lines deleted,\n"
      "written paths, whether an addition's size is unknown)."},
     {"churn", m_churn, METH_O, "The (added, deleted) lines a Bash command's text declares."},
+    {"scan", (PyCFunction)(void (*)(void))m_scan, METH_FASTCALL,
+     "(kind, read paths, written paths) of a Bash command run in a directory. kind is \"whole\",\n"
+     "\"slice\", or None when the text names no file as read."},
+    {"analyze", (PyCFunction)(void (*)(void))m_analyze, METH_FASTCALL,
+     "What churn() and scan() return, as one tuple."},
+    {"windows_absolute", m_windows_absolute, METH_O,
+     "Whether a path starts at a drive root, a UNC share or a device namespace."},
     {"churn_survives_error", (PyCFunction)(void (*)(void))m_churn_survives_error, METH_FASTCALL,
      "Whether a failed command's counted churn stands: a heredoc written to a file before\n"
      "another stage failed, the error text reporting no failure of that write."},
@@ -101,6 +230,8 @@ static struct PyModuleDef moduledef = {
 
 PyMODINIT_FUNC PyInit_claudit_shell(void)
 {
+    if (sh_ntpath == NULL && (sh_ntpath = PyImport_ImportModule("ntpath")) == NULL)
+        return NULL;
     if (sh_urlsplit == NULL) {
         PyObject *parse = PyImport_ImportModule("urllib.parse");
         if (parse == NULL)

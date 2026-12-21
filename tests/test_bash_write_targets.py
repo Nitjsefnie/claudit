@@ -3,10 +3,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from claudit_shell import scan
 import pytest
 
 from backend import parse
-from backend.bash_reads import scan
 from backend.bash_churn import bash_churn
 from backend.flags import CollectionPolicy
 from backend.flag_registry import COLLECTION_SPECS

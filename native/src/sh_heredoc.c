@@ -182,9 +182,7 @@ static sh_str take_body(sh_str text, Py_ssize_t *next, const opener *opened)
         sh_str line = take_line(text, next), probe = line;
         while (opened->dash && probe.n > 0 && probe.p[0] == '\t')
             probe = sh_from(probe, 1);
-        probe = sh_strip(probe);
-        if (probe.n == opened->tag.n
-            && (probe.n == 0 || memcmp(probe.p, opened->tag.p, (size_t)probe.n * sizeof(Py_UCS4)) == 0))
+        if (sh_same(sh_strip(probe), opened->tag))
             break;
         end = (Py_ssize_t)(line.p - text.p) + line.n;
     }
@@ -207,7 +205,7 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
     Py_ssize_t next = 0, n = 0, opened_lines = 0;
     Py_UCS4 *rest;
     memset(&command, 0, sizeof(command));
-    command.rest = text;
+    command.text = command.rest = text;
     if (sh_find(text, 0, "<<") < 0)
         return command;
     rest = sh_alloc(cx, text.n, sizeof(Py_UCS4));
@@ -269,7 +267,7 @@ int sh_heredoc_marker(sh_words tokens, Py_ssize_t i)
 }
 
 /* How many words the `for` at i lists, -1 when only a run would tell; *end is past them. */
-static Py_ssize_t for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
+Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
 {
     Py_ssize_t j = i + 2;
     int literal = 1;
@@ -307,7 +305,7 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
             continue;
         }
         if (first && sh_is(word->text, "for")) {
-            pending = for_count(tokens, i, &i);
+            pending = sh_for_count(tokens, i, &i);
             continue;
         }
         if (first && sh_in(word->text, "while until select"))

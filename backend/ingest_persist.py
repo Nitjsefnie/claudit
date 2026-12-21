@@ -159,7 +159,7 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             # empty, so an empty array would add storage without information.
             tu["read_targets"] = tu["read_targets"] or None
             tu["write_targets"] = tu["write_targets"] or None
-            # read_kind is two-valued by construction (bash_reads and
+            # read_kind is two-valued (claudit_shell and
             # parse._tool_access emit only 'whole' / 'slice' / None), so
             # it stores as BOOLEAN: TRUE = the whole file went into
             # context. Anything else is a vocabulary drift and fails

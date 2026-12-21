@@ -11,21 +11,13 @@ from __future__ import annotations
 import ast
 import difflib
 import functools
-import re
 import warnings
 from dataclasses import dataclass
 
 import claudit_shell
 
-from backend.bash_literals import MAX_LITERAL_CHARS, NULL_SINKS, ShellWord, shell_tokens
-
-# Commands longer than this are pathological (a base64 blob, a giant
-# generated fixture); parsing them buys nothing and costs ingest time.
-MAX_COMMAND_CHARS = 1_000_000
-
-_HEREDOC_OPEN = re.compile(
-    r"(?<!<)<<(-?)\s*(?:'([^']*)'|\"([^\"]*)\"|([A-Za-z_][A-Za-z0-9_]*))"
-)
+MAX_LITERAL_CHARS = 100_000
+NULL_SINKS = ("/dev/null", "/dev/stdout", "/dev/stderr", "/dev/tty")
 
 # Attribute writes that put bytes on disk. `sys.stdout.write` is excluded
 # by name below — it is the one common `.write` that is not a file.
@@ -64,48 +56,6 @@ def replace_churn(old: str, new: str) -> tuple[int, int]:
             deleted += i2 - i1
             added += j2 - j1
     return added, deleted
-
-
-def _split_heredocs(command: str) -> tuple[list[tuple[str, ShellWord]], str]:
-    """Split a command into (context, body) heredoc pairs plus the
-    command text with every body removed.
-
-    `context` is the opener's line minus the `<<TAG` tokens themselves,
-    so a redirect written on either side of the opener is visible to the
-    classifier. In leftover text, each opener becomes a descriptor-close
-    marker (`<&-`): the body is analyzed separately, but the receiving stage
-    must still be disconnected from upstream pipeline input. These markers
-    are parser metadata, never executed commands. The leftover text is also
-    what the `python -c` scan runs on:
-    a `-c` mentioned INSIDE a heredoc body is that body's business, not
-    a second script.
-    """
-    lines = command.split("\n")
-    pairs: list[tuple[str, ShellWord]] = []
-    leftover: list[str] = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        openers = list(_HEREDOC_OPEN.finditer(line))
-        leftover.append(_HEREDOC_OPEN.sub("<&-", line))
-        i += 1
-        if not openers:
-            continue
-        context = _HEREDOC_OPEN.sub(" ", line)
-        for m in openers:
-            dash = m.group(1) == "-"
-            tag = m.group(2) or m.group(3) or m.group(4) or ""
-            body: list[str] = []
-            while i < len(lines):
-                cur = lines[i]
-                probe = cur.lstrip("\t") if dash else cur
-                if probe.strip() == tag:
-                    i += 1
-                    break
-                body.append(cur)
-                i += 1
-            pairs.append((context, ShellWord("\n".join(body), m.group(4) is None)))
-    return pairs, "\n".join(leftover)
 
 
 def _const_str(node: ast.expr) -> str | None:
@@ -751,20 +701,3 @@ def _python_churn(src: str) -> tuple[int, int]:
 
 claudit_shell.bind(_python_scan)
 bash_churn = claudit_shell.churn
-
-
-class BashCommand:
-    """One call's lazily split and tokenized command, for the path scan.
-
-    Consumers must treat the cached syntax as read-only."""
-
-    def __init__(self, command: str) -> None:
-        self.command = command
-
-    @functools.cached_property
-    def parts(self) -> tuple[list[tuple[str, ShellWord]], str]:
-        return _split_heredocs(self.command)
-
-    @functools.cached_property
-    def tokens(self) -> list[ShellWord]:
-        return shell_tokens(self.parts[1])

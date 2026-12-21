@@ -56,9 +56,9 @@ if str(ROOT) not in sys.path:
 # boundary rather than guessing past it, so the gate's scope is one list a
 # reviewer can read rather than the whole backend.
 #
-# The bash_* and target_paths modules are here because the Claude path
-# reaches them (the mirror's Bash tool_use does); what the walk then finds
-# reachable in them is what the corpus has to exercise. pricing,
+# The bash_* modules are here because the passes reach them (the mirror's
+# Bash and Codex calls do); what the walk then finds reachable in them is
+# what the corpus has to exercise. pricing,
 # turn_flags, tool_errors, prompt_gate and json_shape are deliberately NOT
 # here: they are helpers the pass calls, not parse paths, and admitting
 # them would make the surface the backend rather than the parse.
@@ -66,9 +66,6 @@ PARSE_SURFACE_MODULES = (
     'agent_sidecar',
     'bash_argv',
     'bash_churn',
-    'bash_literals',
-    'bash_loops',
-    'bash_reads',
     'kimi_content',
     'key_layout',
     'parse',
@@ -80,7 +77,6 @@ PARSE_SURFACE_MODULES = (
     'parse_common',
     'parse_kimi',
     'parse_lanes',
-    'target_paths',
 )
 
 # The first three make up the pass (reparse_phases' partition names them);
@@ -394,10 +390,9 @@ def reachable_surface(root: Path = ROOT) -> dict:
             # to have walked at least once — and each one's own edges
             # count, which is why they are queued rather than only marked.
             # The methods come from the callee's OWN module: a class is
-            # routinely constructed from another module's code (`parse`
-            # builds `bash_churn.BashCommand`), and reading the methods
-            # off the module whose function made the call would expand it
-            # to nothing.
+            # routinely constructed from another module's code, and reading
+            # the methods off the module whose function made the call would
+            # expand it to nothing.
             owner, klass = target
             for name in facts[owner].methods.get(klass, ()):
                 if (owner, name) not in seen:

@@ -3,10 +3,10 @@
 
 /* ---- matching ------------------------------------------------------------- */
 
-/* Past `python`, `python3` or `python3.12` at i and the whitespace behind it, or -1. */
-static Py_ssize_t past_python(sh_str s, Py_ssize_t i)
+/* Past the `python`, `python3` or `python3.12` that starts at i. */
+static Py_ssize_t past_name(sh_str s, Py_ssize_t i)
 {
-    Py_ssize_t start, digits;
+    Py_ssize_t digits;
     i += 6;
     if (i < s.n && s.p[i] == '3') {
         i++;
@@ -17,7 +17,20 @@ static Py_ssize_t past_python(sh_str s, Py_ssize_t i)
                 i = digits;
         }
     }
-    for (start = i; i < s.n && Py_UNICODE_ISSPACE(s.p[i]); i++)
+    return i;
+}
+
+/* The word is the interpreter's name. */
+int sh_python_name(sh_str name)
+{
+    return sh_starts(name, "python") && past_name(name, 0) == name.n;
+}
+
+/* Past the interpreter's name at i and the whitespace behind it, or -1. */
+static Py_ssize_t past_python(sh_str s, Py_ssize_t i)
+{
+    Py_ssize_t start;
+    for (start = i = past_name(s, i); i < s.n && Py_UNICODE_ISSPACE(s.p[i]); i++)
         ;
     return i > start ? i : -1;
 }

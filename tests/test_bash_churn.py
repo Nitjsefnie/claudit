@@ -9,10 +9,9 @@ import re
 import warnings
 
 import pytest
-from claudit_shell import churn_survives_error
+from claudit_shell import churn_survives_error, scan
 
 from backend.bash_churn import bash_churn
-from backend.bash_reads import scan
 
 
 @pytest.mark.parametrize("command,expected", [

@@ -270,34 +270,43 @@ static int deletes_lines(sh_str script)
     return i + 1 == script.n && script.p[i] == 'd';
 }
 
+/* The programs and files of a sed command, none with an unknown option. */
+sh_sed sh_sed_parts(sh_ctx *cx, sh_words args)
+{
+    sh_sed sed;
+    sh_args parsed;
+    memset(&sed, 0, sizeof(sed));
+    if (!sh_options(cx, args, &sed_modes, &parsed))
+        return sed;
+    sed.files = parsed.operands;
+    sed.scripts = sh_values(cx, &parsed, "-e --expression");
+    sed.external = sh_given(&parsed, "-f --file");
+    sed.in_place = sh_given(&parsed, "-i --in-place");
+    if (sed.scripts.n == 0 && sed.files.n > 0 && !sed.external) {
+        sed.scripts = sh_slice(sed.files, 0, 1);
+        sed.files = sh_tail(sed.files, 1);
+    }
+    return sed;
+}
+
 static effect sed_effect(sh_ctx *cx, sh_words args)
 {
     effect out = {UNKNOWN, 0, 0};
-    sh_args parsed;
-    sh_words scripts, files;
+    sh_sed sed = sh_sed_parts(cx, args);
     Py_ssize_t i;
-    if (!sh_options(cx, args, &sed_modes, &parsed))
-        return out;
-    files = parsed.operands;
-    scripts = sh_values(cx, &parsed, "-e --expression");
-    if (scripts.n == 0 && files.n > 0 && !sh_given(&parsed, "-f --file")) {
-        scripts = sh_slice(files, 0, 1);
-        files = sh_tail(files, 1);
-    }
-    if (sh_given(&parsed, "-i --in-place"))
-        for (i = 0; i < files.n; i++)
-            out.sink |= sh_file_sink(files.v[i]);
-    if (scripts.n != 1 || !scripts.v[0]->literal || sh_given(&parsed, "-f --file"))
+    for (i = 0; sed.in_place && i < sed.files.n; i++)
+        out.sink |= sh_file_sink(sed.files.v[i]);
+    if (sed.scripts.n != 1 || !sed.scripts.v[0]->literal || sed.external)
         return out;
     if (out.sink) {
-        if (substitution(scripts.v[0]->text, &out))
+        if (substitution(sed.scripts.v[0]->text, &out))
             return out;
-        if (deletes_lines(scripts.v[0]->text)) {
+        if (deletes_lines(sed.scripts.v[0]->text)) {
             out.payload = 0;
             return out;
         }
     }
-    out.payload = append_lines(scripts.v[0]->text);
+    out.payload = append_lines(sed.scripts.v[0]->text);
     return out;
 }
 
@@ -312,32 +321,42 @@ static const sh_modes install_modes = {
     COPY_FLAGS "d", COPY_LONGS " --directory",
     COPY_VALUES " -o --owner -g --group -m --mode --strip-program", COPY_OPTIONAL};
 
-/* cp, mv and install; only a copy of /dev/null has a known size. */
-static effect copy_effect(sh_ctx *cx, sh_words args, int install)
+/* What a cp, mv or install names; 0 when it copies nothing that can be told. */
+int sh_copy_parts(sh_ctx *cx, sh_words args, int install, sh_copy *out)
 {
-    effect out = {UNKNOWN, 0, 0};
     sh_args parsed;
-    sh_words sources, targets;
-    Py_ssize_t i;
+    sh_words targets;
     if (!sh_options(cx, args, install ? &install_modes : &copy_modes, &parsed)
         || (install && sh_given(&parsed, "-d --directory")))
-        return out;
-    sources = parsed.operands;
+        return 0;
+    out->sources = parsed.operands;
+    out->file = sh_given(&parsed, "-T --no-target-directory");
     targets = sh_values(cx, &parsed, "-t");
     if (targets.n == 0)
         targets = sh_values(cx, &parsed, "--target-directory");
+    out->directory = targets.n > 0;
     if (targets.n == 0) {
-        if (sources.n < 2)
-            return out;
-        targets = sources;
-        sources = sh_slice(sources, 0, sources.n - 1);
+        if (out->sources.n < 2)
+            return 0;
+        targets = out->sources;
+        out->sources = sh_slice(targets, 0, targets.n - 1);
     }
-    if (sources.n == 0)
+    out->target = targets.v[targets.n - 1];
+    return out->sources.n > 0;
+}
+
+/* Only a copy of /dev/null has a known size. */
+static effect copy_effect(sh_ctx *cx, sh_words args, int install)
+{
+    effect out = {UNKNOWN, 0, 0};
+    sh_copy copy;
+    Py_ssize_t i;
+    if (!sh_copy_parts(cx, args, install, &copy))
         return out;
-    out.sink = sh_file_sink(targets.v[targets.n - 1]);
-    for (i = 0; i < sources.n && sh_is(sources.v[i]->text, "/dev/null"); i++)
+    out.sink = sh_file_sink(copy.target);
+    for (i = 0; i < copy.sources.n && sh_is(copy.sources.v[i]->text, "/dev/null"); i++)
         ;
-    if (i == sources.n)
+    if (i == copy.sources.n)
         out.payload = 0;
     return out;
 }

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+from claudit_shell import scan
 import pytest
 
 from backend.bash_churn import bash_churn, replace_churn
-from backend.bash_reads import scan
 
 
 @pytest.mark.parametrize("command,expected", [
