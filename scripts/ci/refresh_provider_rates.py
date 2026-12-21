@@ -33,7 +33,9 @@ These refuse the host or model they concern, which appends nothing:
   price; otherwise that price is a window price and the next fetch outside
   every window starts the row;
 - an empty endpoint list naming no model id, or none in the region;
-  naming any id it is unserved: a notice, rows kept. A model gone from
+  naming any id, or an endpoints 404 for an id the readable catalog
+  lists, it is unserved: a notice, rows kept, refused only when every
+  model of several is. A model gone from
   /api/v1/models is a delisting: skipped, row kept. A readable catalog
   overrides recorded delistings; an unreadable one uses them.
 
@@ -96,7 +98,7 @@ from refresh_report import (arguments as _arguments,  # noqa: E402
                             vendor_report, UNSERVED_NOTICE)
 from refresh_prices import RefreshError  # noqa: E402
 from refresh_selection import Listing, listed_rows  # noqa: E402
-from refresh_selection_rules import Unserved  # noqa: E402
+from refresh_selection_rules import Unserved, empty_on_404  # noqa: E402
 import refresh_vendor_rates  # noqa: E402
 from refresh_provider_history import Move, _append, _occurrences  # noqa: E402
 from refresh_provider_history_logged import _append_logged  # noqa: E402
@@ -269,7 +271,7 @@ def refresh(doc: dict, fetch: Fetch, stamp: str,
     tracked, region = _sources(source_doc)
     logs, catalog = refresh_pricelog.read_logs(tracked, fetch_models, fetch_log)
     context = RefreshContext(
-        source_doc, fetch, region, stamp,
+        source_doc, fetch if catalog is None else empty_on_404(fetch), region, stamp,
         datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc))
     result = _refresh_models(context, tracked, logs, catalog, known_delisted)
     # The loaders' own rules, run on what would be written, including the
@@ -309,6 +311,8 @@ def _refresh_models(context: RefreshContext, tracked: dict,
         result.fetched += outcome.fetched
         result.unread += [] if outcome.read else [model]
         result.unread_hosts += [(model, host) for host in outcome.refused_hosts]
+    if len(live) > 1 and sum(UNSERVED_NOTICE in line for line in result.notices) == len(live):
+        result.refusals.append("every listed model reads as unserved; read as a broken endpoints fetch")
     if result.moves:
         result.doc["provider_rates_fetched"] = max(
             result.doc["provider_rates_fetched"], context.stamp,
