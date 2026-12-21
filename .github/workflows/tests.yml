@@ -320,9 +320,9 @@ jobs:
         run: grep '^cpu ' /proc/stat
 
   codec:
-    # claudit_json built without SSE2 or __int128 (the scalar scans, and the portable multiply MSVC compiles) runs its suite; libFuzzer then drives its decoder and encoder, default paths, under ASan and UBSan.
+    # The extensions built without SSE2 or __int128 (the codec's scalar scans, and the portable multiply MSVC compiles) run their suites; libFuzzer then drives every entry point, default paths, under ASan and UBSan.
     if: inputs.thresholds_only != 'true'
-    name: claudit_json (portable build, sanitizer fuzz)
+    name: native extensions (portable build, sanitizer fuzz)
     runs-on: ubuntu-latest
     timeout-minutes: 22
     steps:
@@ -334,7 +334,7 @@ jobs:
         run: |
           scripts/ci/retry.sh pip install --require-hashes --only-binary=:all: --no-binary=PyYAML -r requirements-pyyaml.txt && scripts/ci/retry.sh pip install -r backend/requirements.txt -r requirements-test.txt && CFLAGS="-U__SSE2__ -DCJ_NO_INT128 -DCJ_DTOA_SSE2=0" scripts/ci/build_native.sh
       - name: Test the portable build
-        run: python -m pytest tests/test_claudit_json.py -q --tb=short -ra -o faulthandler_timeout=240 --durations=20
+        run: python -m pytest tests/test_claudit_json.py tests/test_claudit_shell.py tests/test_bash_churn.py tests/test_bash_churn_loops.py tests/test_bash_churn_more.py tests/test_bash_dash_c.py -q --tb=short -ra -o faulthandler_timeout=240 --durations=20
       - name: Name the default clang's sanitizer runtime
         id: clang
         shell: bash
@@ -347,13 +347,13 @@ jobs:
         timeout-minutes: 15
         with: {packages: "${{ steps.clang.outputs.package }}"}
       # The default build survives a write a few bytes past a buffer; the suite under the sanitizers does not.
-      - name: Test the codec under ASan and UBSan
+      - name: Test the extensions under ASan and UBSan
         timeout-minutes: 10
         run: |
           cp -R native "$RUNNER_TEMP/asan-src" && rm -rf "$RUNNER_TEMP/asan-src/build"
           CC=clang CFLAGS="-O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined" LDFLAGS="-fsanitize=address,undefined" scripts/ci/retry.sh python -m pip install --no-build-isolation --no-cache-dir --target "$RUNNER_TEMP/asan" "$RUNNER_TEMP/asan-src"
-          PYTHONPATH="$RUNNER_TEMP/asan" ASAN_OPTIONS=detect_leaks=0 PYTHONMALLOC=malloc LD_PRELOAD="$(clang -print-file-name=libclang_rt.asan-x86_64.so)" python -m pytest tests/test_claudit_json.py -q --capture=sys --tb=short -ra -o faulthandler_timeout=240 --durations=20
-      - name: Fuzz the decoder and encoder under ASan and UBSan
+          PYTHONPATH="$RUNNER_TEMP/asan" ASAN_OPTIONS=detect_leaks=0 PYTHONMALLOC=malloc LD_PRELOAD="$(clang -print-file-name=libclang_rt.asan-x86_64.so)" python -m pytest tests/test_claudit_json.py tests/test_claudit_shell.py tests/test_bash_churn.py tests/test_bash_churn_loops.py tests/test_bash_churn_more.py tests/test_bash_dash_c.py -q --capture=sys --tb=short -ra -o faulthandler_timeout=240 --durations=20
+      - name: Fuzz the extensions under ASan and UBSan
         id: fuzz
         timeout-minutes: 10
         run: native/fuzz/run.sh 300 "$RUNNER_TEMP/fuzz"
