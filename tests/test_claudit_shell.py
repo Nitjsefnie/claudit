@@ -33,7 +33,7 @@ def _bind():
     (claudit_shell.scan, ("ls", "", "")),
     (claudit_shell.analyze, ("ls",)),
     (claudit_shell.analyze, ("ls", None)),
-    (claudit_shell.windows_absolute, (b"C:/",)),
+    (claudit_shell.windows_absolute, (b"C:/",)), (claudit_shell.program_churn, (None,)), (claudit_shell.program_targets, (b"x",)), (claudit_shell.program_targets, ()),
 ])
 def test_arguments_are_checked(call, args):
     with pytest.raises(TypeError):
@@ -164,13 +164,46 @@ def test_reads_at_the_edge_of_the_grammar(command, expected):
     ("'cd a;' * {n}", "/w"), ("'cd a;' * {n}", "C:\\w"), ("'cd a;' * {n}", "\\\\?\\UNC\\h\\s\\a\\b"), ("'cd ' + 'b' * 2 * {n} + ';' + '(touch a);' * {n}", "/w"),
     ("'cd ' + 'b/' * {n} + ';' + '(cd ../c; touch ../a);' * ({n} // 4)", "/w"), ("'cp ' + 'a ' * {n} + 'd/' * {n}", "/w"), ("'X=\"' + 'x' * 3 * {n} + ' \"; ' + 'cat $X/a;' * {n}", "/w"),
     ("\"$(:) '\" + '{{' * 5 * {n} + \"'\"", "/w"), ("'a (' * 2 * {n}", "/w"), ("'for x in a; ' * {n}", "/w"),
+    ("'{{\"command\":[' * {n}", None), ("'tools.monitor({{x:' * ({n} // 2) + '1' + '}})' * ({n} // 2)", None), ("'`${{' * {n} + '}}`' * {n}", None),
 ])
 def test_hostile_text_costs_time_in_proportion(command, cwd):
     code = ("import json, sys, time\nimport claudit_shell\n"
-            "def cpu(n):\n    text = eval(sys.argv[1].format(n=n))\n    assert len(text) <= 1_000_000\n    started = time.process_time()\n    claudit_shell.scan(text, sys.argv[2])\n    return time.process_time() - started\n"
+            "def cpu(n):\n    text = eval(sys.argv[1].format(n=n))\n    assert len(text) <= 1_000_000\n    started = time.process_time()\n"
+            "    _ = claudit_shell.scan(text, sys.argv[2]) if sys.argv[2:] else (claudit_shell.program_churn(text), claudit_shell.program_targets(text))\n    return time.process_time() - started\n"
             "print(json.dumps([cpu(5_000), cpu(80_000)]))")
-    small, large = json.loads(subprocess.run([sys.executable, "-c", code, command, cwd], check=True, capture_output=True, text=True, timeout=60).stdout)
+    args = [sys.executable, "-c", code, command] + ([] if cwd is None else [cwd])
+    small, large = json.loads(subprocess.run(args, check=True, capture_output=True, text=True, timeout=60).stdout)
     assert large < 60 * small + 5, (small, large)
+
+
+@pytest.mark.parametrize("program,expected", [
+    ('command:[{"command":@}]', (0, 0)), ('command:[{"command":@},x]', (1, 0)), ('command:[[{"command":@}],{"command":[1,{"command":@},', (2, 0)), ('cmd:"cmd":"echo a > f"', (1, 0)),
+    ("x = {'cmd' : \"echo a > f\", \"cmd\":\"echo b > g\", cmd\"echo c > h\", cmd: 'echo d > i', $cmd\n:\t\"echo e > j\"}", (3, 0)), (r'cmd:"\u12" cmd:"echo \ud83d\ude00 > f"', (1, 0)), (r'cmd:"echo \"a\nb\" > f\u0020"', (2, 0)),
+    ('command:["bash","x","-lc","echo a > f"]', (1, 0)), ('command:["/bin/sh","-c","echo a > f","-c","echo a > g"]', (1, 0)), (r'command:["bash\n","-c","echo a > f"]', (0, 0)), ('command:["node","-c","echo a > f"]', (0, 0)),
+    ("command:[\"python3\",\"-c\",\"open('f','w').write('a')\"]", (1, 0)), ('command:[1.5e+3,-0,null,NaN,-Infinity,Infinity,true,false,1E5,2e-3,0,{"command":@}]', (0, 0)), ('command:[01,{"command":@}]', (1, 0)),
+    ('command:[1.e3,{"command":@}]', (1, 0)), ('command:[{"a":1,},{"command":@}]', (1, 0)), (r'command:["\u12g4",{"command":@}]', (1, 0)), ('command:["bash","-lc","echo a > f",]', (0, 0)),
+])
+def test_program_churn(program, expected):
+    assert claudit_shell.program_churn(program.replace("@", '["bash","-lc","echo a > f"]')) == expected
+
+
+@pytest.mark.parametrize("program,expected", [
+    ('tools.exec_command({cmd:"cat a.b > c.d",workdir:"/w"})', ("whole", ["/w/a.b"], ["/w/c.d"])), (r'tools.exec_command({cmd:"cat a.b",workdir:"C:\\w"})', ("whole", [r"C:\w\a.b"], [])),
+    ('tools.exec_command({cmd:"cat a.b","\'cmd\'":1})', None), ('tools.exec_command({cmd/**/:"cat a.b"})', None), ('tools.exec_command({cmd:"cat a.b",** cmd:1})', ("whole", ["a.b"], [])), ('tools.exec_command({cmd:"cat a.b",*cmd:1})', None),
+    ('tools.exec_command({cmd:"cat a.b"},1)', ("whole", ["a.b"], [])), ('tools.exec_command({cmd:"cat a.b"}.x)', None), ('a?.tools.exec_command({cmd:"cat a.b"})', None),
+    ('tools.monitor({command:["python3","-c","cat a.b"]})', ("whole", ["a.b"], [])), ('tools.monitor({command:["bash",/**/"-c","cat a.b"]})', None),
+    ('tools.exec_command({cmd:"head a.b"});tools.exec_command({cmd:"cat c.d"})', ("slice", ["a.b", "c.d"], [])),
+    ('tools.exec_command({cmd:"X=1; cat a.b; touch c"});tools.exec_command({cmd:"cat $X.b a.b; touch c d"})', ("whole", ["a.b"], ["c", "d"])),
+    ("x = a\n++ /}/ 2;<cat>", None), ("x = a?.5:1;<cat>", ("whole", ["a.b"], [])), ("/}\\\n/;<cat>", ("whole", ["a.b"], [])), ("// }\r<cat>", ("whole", ["a.b"], [])), ("for x await (y) /}/;<cat>", None),
+    ("`${if(}${)/}/}`;<cat>", ("whole", ["a.b"], [])), ("@ /}/;<cat>", None), ("\u0663 / 2;<cat>", ("whole", ["a.b"], [])),
+    ("const p = <patch>; tools.apply_patch(p); `p`", (None, [], ["a.b"])), ("const p = <patch>; tools.apply_patch(p); `\\${1}`", None), ("var p = <patch>; tools.apply_patch(p); tools.apply_patch(p)", (None, [], ["a.b"])),
+    (r'tools.apply_patch("*** Begin Patch\r\n*** Update File: a.b\r\n*** Move to:  c d \u2028*** Move to: e\n*** Delete File:f\n*** Update File: g\n*** Move to:\n *** Add File: h\n*** add File: i\n***Add File: j\n*** Add File : k\n*** Add File: a.b\n*** Add File: e")', (None, [], ["e", "f", "a.b"])),
+    (r'tools.apply_patch("*** Begin Patches*** Add File: a\n*** Move to: z")', (None, [], ["z"])),
+    (r'tools.exec_command({cmd:"touch ./a"});tools.apply_patch("*** Begin Patch\n*** Add File: ./a\n*** Add File: a\n*** Add File: C:\\x")', (None, [], ["./a", "a", r"C:\x"])),
+])
+def test_program_targets(program, expected):
+    program = program.replace("<cat>", 'tools.exec_command({cmd:"cat a.b"});').replace("<patch>", r'"*** Begin Patch\n*** Add File: a.b\n+x\n*** End Patch"')
+    assert claudit_shell.program_targets(program) == (expected or (None, [], []))
 
 
 def test_nested_loop_counts_do_not_overflow():

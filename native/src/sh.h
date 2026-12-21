@@ -34,6 +34,12 @@ typedef struct {
 
 #define SH_FAIL(cx) longjmp((cx)->fail, 1)
 
+/* Nothing is read of a command this long. */
+static inline int sh_refused(Py_ssize_t length)
+{
+    return length == 0 || length > SH_MAX_COMMAND_CHARS;
+}
+
 void *sh_alloc(sh_ctx *cx, Py_ssize_t count, size_t size);
 void *sh_grow(sh_ctx *cx, const void *items, Py_ssize_t n, Py_ssize_t *cap, size_t size);
 void sh_release(sh_pool *pool, sh_pool mark);
@@ -258,6 +264,7 @@ typedef struct {
 } sh_churn;
 
 sh_command sh_split_heredocs(sh_ctx *cx, sh_str text);
+sh_command sh_read_command(sh_ctx *cx, sh_str text);
 void sh_count_repeats(sh_ctx *cx, sh_command *command);
 int sh_heredoc_marker(sh_words tokens, Py_ssize_t i);
 Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end);
@@ -289,6 +296,8 @@ sh_sed sh_sed_parts(sh_ctx *cx, sh_words args);
 int sh_copy_parts(sh_ctx *cx, sh_words args, int install, sh_copy *out);
 
 sh_churn sh_count_churn(sh_ctx *cx, const sh_command *command);
+void sh_add_lines(Py_ssize_t *total, Py_ssize_t count, Py_ssize_t times);
+void sh_count_python(sh_ctx *cx, sh_str source, Py_ssize_t times, sh_churn *churn);
 int sh_survives_error(sh_ctx *cx, sh_str command, PyObject *error_text);
 PyObject *sh_read_python(sh_ctx *cx, sh_str source);
 
@@ -473,15 +482,36 @@ void sh_list_open(sh_scan *scan, sh_list *list);
 void sh_list_forget(sh_ctx *cx, sh_scan *scan, Py_ssize_t start);
 void sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op);
 
+int sh_is_shell(sh_str name);
+int sh_inline_flag(sh_str option);
 int sh_needs_walk(sh_str text);
 int sh_confirms_walk(sh_words tokens);
 void sh_walk(sh_ctx *cx, sh_scan *scan, sh_words tokens);
 sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment, sh_strs assigned);
 sh_words sh_unwrapped(sh_ctx *cx, sh_scan *scan, sh_words segment);
 
-/* Bound once, from backend.bash_churn, urllib.parse and ntpath. */
+/* ---- Codex programs --------------------------------------------------------- */
+
+/* A string, a template and a regex are each one token. */
+typedef struct {
+    sh_str text;
+    Py_ssize_t close;  /* an opening bracket's closer, any other token's own index */
+} sh_js_token;
+
+typedef struct {
+    sh_js_token *v;
+    Py_ssize_t n, cap;
+} sh_js_tokens;
+
+int sh_js_name_start(Py_UCS4 c);
+sh_js_tokens sh_js_lex(sh_ctx *cx, sh_str program);
+sh_churn sh_program_churn(sh_ctx *cx, sh_str program);
+void sh_program_targets(sh_ctx *cx, sh_str program, sh_targets *targets);
+
+/* Bound once, from backend.bash_churn, urllib.parse, ntpath and json. */
 extern PyObject *sh_python_scan;
 extern PyObject *sh_urlsplit;
 extern PyObject *sh_ntpath;
+extern PyObject *sh_scan_once;
 
 #endif

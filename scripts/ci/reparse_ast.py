@@ -56,15 +56,14 @@ if str(ROOT) not in sys.path:
 # boundary rather than guessing past it, so the gate's scope is one list a
 # reviewer can read rather than the whole backend.
 #
-# The bash_* modules are here because the passes reach them (the mirror's
-# Bash and Codex calls do); what the walk then finds reachable in them is
+# bash_churn is here because the passes reach it (the mirror's
+# Bash and Codex calls do); what the walk then finds reachable in it is
 # what the corpus has to exercise. pricing,
 # turn_flags, tool_errors, prompt_gate and json_shape are deliberately NOT
 # here: they are helpers the pass calls, not parse paths, and admitting
 # them would make the surface the backend rather than the parse.
 PARSE_SURFACE_MODULES = (
     'agent_sidecar',
-    'bash_argv',
     'bash_churn',
     'kimi_content',
     'key_layout',

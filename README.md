@@ -560,7 +560,7 @@ data is an operator procedure, documented in [`PRIVACY.md`](PRIVACY.md).
   Kimi), R2 client, pricing, caches, schema, SSE broadcaster.
 - `native/` — the backend's own C extensions (the Quick start builds
   them), with their type stubs and fuzz harnesses: `claudit_json` reads and
-  writes JSON, `claudit_shell` reads the shell commands of a transcript.
+  writes JSON, `claudit_shell` reads the shell commands and Codex exec programs of a transcript.
 - `public/` — `index.html`, `app.css`. Served at `/`.
 - `src/` — React JSX modules. Served at `/src/*` with mtime-based
   cache-bust.

@@ -33,8 +33,7 @@ static int is_text(const char *function, PyObject *arg)
 
 static int refused(PyObject *command)
 {
-    Py_ssize_t n = PyUnicode_GET_LENGTH(command);
-    return n == 0 || n > SH_MAX_COMMAND_CHARS;
+    return sh_refused(PyUnicode_GET_LENGTH(command));
 }
 
 static PyObject *m_bind(PyObject *module, PyObject *python_scan)
@@ -48,16 +47,9 @@ static PyObject *m_bind(PyObject *module, PyObject *python_scan)
     Py_RETURN_NONE;
 }
 
-static sh_command read_command(sh_ctx *cx, PyObject *text)
-{
-    sh_command command = sh_split_heredocs(cx, sh_text(cx, text));
-    command.tokens = sh_tokens(cx, command.rest, 0);
-    return command;
-}
-
 static PyObject *run_churn(sh_ctx *cx, PyObject *const *args)
 {
-    sh_command command = read_command(cx, args[0]);
+    sh_command command = sh_read_command(cx, sh_text(cx, args[0]));
     sh_churn churn;
     sh_count_repeats(cx, &command);
     churn = sh_count_churn(cx, &command);
@@ -123,7 +115,7 @@ static PyObject *access_row(sh_ctx *cx, const sh_targets *targets, const sh_chur
 
 static PyObject *run_scan(sh_ctx *cx, PyObject *const *args)
 {
-    sh_command command = read_command(cx, args[0]);
+    sh_command command = sh_read_command(cx, sh_text(cx, args[0]));
     sh_targets targets;
     memset(&targets, 0, sizeof(targets));
     sh_scan_targets(cx, &command, sh_text(cx, args[1]), &targets);
@@ -132,7 +124,7 @@ static PyObject *run_scan(sh_ctx *cx, PyObject *const *args)
 
 static PyObject *run_analyze(sh_ctx *cx, PyObject *const *args)
 {
-    sh_command command = read_command(cx, args[0]);
+    sh_command command = sh_read_command(cx, sh_text(cx, args[0]));
     sh_targets targets;
     sh_churn churn;
     memset(&targets, 0, sizeof(targets));
@@ -175,6 +167,32 @@ static PyObject *m_analyze(PyObject *module, PyObject *const *args, Py_ssize_t n
     return refused(args[0]) ? Py_BuildValue("(iiO[][])", 0, 0, Py_None) : run(run_analyze, args);
 }
 
+static PyObject *run_program_churn(sh_ctx *cx, PyObject *const *args)
+{
+    sh_churn churn = sh_program_churn(cx, sh_text(cx, args[0]));
+    return Py_BuildValue("(nn)", churn.added, churn.deleted);
+}
+
+static PyObject *m_program_churn(PyObject *module, PyObject *program)
+{
+    (void)module;
+    return is_text("program_churn", program) ? run(run_program_churn, &program) : NULL;
+}
+
+static PyObject *run_program_targets(sh_ctx *cx, PyObject *const *args)
+{
+    sh_targets targets;
+    memset(&targets, 0, sizeof(targets));
+    sh_program_targets(cx, sh_text(cx, args[0]), &targets);
+    return access_row(cx, &targets, NULL);
+}
+
+static PyObject *m_program_targets(PyObject *module, PyObject *program)
+{
+    (void)module;
+    return is_text("program_targets", program) ? run(run_program_targets, &program) : NULL;
+}
+
 static PyObject *run_windows_absolute(sh_ctx *cx, PyObject *const *args)
 {
     return PyBool_FromLong(sh_windows_absolute(sh_text(cx, args[0])));
@@ -215,6 +233,11 @@ static PyMethodDef methods[] = {
      "\"slice\", or None when the text names no file as read."},
     {"analyze", (PyCFunction)(void (*)(void))m_analyze, METH_FASTCALL,
      "What churn() and scan() return, as one tuple."},
+    {"program_churn", m_program_churn, METH_O,
+     "The (added, deleted) lines of the shell commands in a Codex exec program."},
+    {"program_targets", m_program_targets, METH_O,
+     "What scan() returns, for the shell commands and patches a Codex exec program's calls are given\n"
+     "as literal text."},
     {"windows_absolute", m_windows_absolute, METH_O,
      "Whether a path starts at a drive root, a UNC share or a device namespace."},
     {"churn_survives_error", (PyCFunction)(void (*)(void))m_churn_survives_error, METH_FASTCALL,
@@ -250,13 +273,17 @@ PyMODINIT_FUNC PyInit_claudit_shell(void)
     PyObject *module;
     if (sh_ntpath == NULL && (sh_ntpath = PyImport_ImportModule("ntpath")) == NULL)
         return NULL;
-    if (sh_urlsplit == NULL) {
-        PyObject *parse = PyImport_ImportModule("urllib.parse");
-        if (parse == NULL)
+    if (sh_urlsplit == NULL && (sh_urlsplit = PyImport_ImportModuleAttrString("urllib.parse", "urlsplit")) == NULL)
+        return NULL;
+    if (sh_scan_once == NULL) {
+        PyObject *type = PyImport_ImportModuleAttrString("json", "JSONDecoder");
+        PyObject *decoder = type == NULL ? NULL : PyObject_CallNoArgs(type);
+        Py_XDECREF(type);
+        if (decoder == NULL)
             return NULL;
-        sh_urlsplit = PyObject_GetAttrString(parse, "urlsplit");
-        Py_DECREF(parse);
-        if (sh_urlsplit == NULL)
+        sh_scan_once = PyObject_GetAttrString(decoder, "scan_once");
+        Py_DECREF(decoder);
+        if (sh_scan_once == NULL)
             return NULL;
     }
     module = PyModule_Create(&moduledef);

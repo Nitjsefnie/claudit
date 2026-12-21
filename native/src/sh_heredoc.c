@@ -324,3 +324,11 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
         for (i = 0; i < found.n; i++)
             command->heredocs.v[i].repeats = found.v[i];
 }
+
+/* The command split and tokenized, as its churn and its scan take it. */
+sh_command sh_read_command(sh_ctx *cx, sh_str text)
+{
+    sh_command command = sh_split_heredocs(cx, text);
+    command.tokens = sh_tokens(cx, command.rest, 0);
+    return command;
+}

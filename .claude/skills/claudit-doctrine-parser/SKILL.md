@@ -172,8 +172,10 @@ files, stores all ten columns as NULL and empties `context_impact_rollup`.
 Line churn and the full failed-result text needed for heredoc survival are
 retained.
 
-Targets come from tool arguments for `Read`/`Edit`/`Write` and from
-Command text for `Bash` (`native/src/sh_scan.c`). Bash write targets
+Targets come from tool arguments for `Read`/`Edit`/`Write`, from
+Command text for `Bash` (`native/src/sh_scan.c`), and from the shell
+commands and patches a Codex exec program's calls are given as literal
+text (`native/src/sh_codex.c`). Bash write targets
 cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and the paths an inline Python script opens for
 writing. Such a script is the word after `python3 -c`,

@@ -6,9 +6,10 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from claudit_shell import program_targets
+
+from backend.bash_churn import program_churn
 from backend.parse_common import _append_tool_use, _nonempty_str, _settle_lane_tool_result
-from backend.parse_codex_churn import _codex_program_churn
-from backend.codex_exec_targets import program_targets
 from backend.json_shape import as_dict
 from backend.tool_errors import ERROR_KIND_FAILED
 from backend.parse_collection import ALL_PARSE_COLLECTION, ParseCollection
@@ -137,7 +138,7 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
         program = str(payload.get("input") or "")
         apis = _CODEX_API_RE.findall(program)
         name = apis[0] if apis else str(payload.get("name") or "")
-        churn = _codex_program_churn(program)
+        churn = program_churn(program)
         if st.collect.context_intake:
             targets = program_targets(program)
     else:

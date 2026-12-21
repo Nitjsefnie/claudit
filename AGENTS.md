@@ -50,7 +50,7 @@ Per-file detail: [Module map](CONTRIBUTING.md#module-map).
 - `backend/` (FastAPI): `app.py` startup, routes, static serving and
   index.html rewriting; `api*.py` endpoints; `parse*.py`, `codex_fork.py`,
   `instruction_files.py`, `kimi_content.py`, `prompt_gate.py`,
-  `reply_timing.py`, `error_records.py`, `turn_flags.py`, `bash_*.py` the parsers, with the Bash scans in `native/src/sh_*.c`
+  `reply_timing.py`, `error_records.py`, `turn_flags.py`, `bash_*.py` the parsers, with the Bash scans and Codex exec programs in `native/src/sh_*.c`
   (SV-PARSER-SPEC, SV-BASH-CHURN, SV-CONTEXT-INTAKE, SV-API-ERRORS); `ingest*.py` R2 walk,
   persistence, rollups, reprice; `pricing.py` (logic only), `pricing_load.py`,
   `long_context.py`, `rate_*.py` rates (SV-RATE-DATA, SV-PROVIDER-RATES);
