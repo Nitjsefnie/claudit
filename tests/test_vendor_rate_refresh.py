@@ -141,8 +141,7 @@ def test_unadaptable_vendor_pair_keeps_original_ambiguity_refusal() -> None:
 
 
 @pytest.mark.parametrize("resolve,payload,needle", [
-    pytest.param({GPT_KEY: {"select": "cheapest"}},
-                 _payload(_endpoint("openai", _price(1.0, 5.0))), "pin", id="malformed-pin"),
+    pytest.param({GPT_KEY: {"select": "cheapest"}}, _payload(_endpoint("openai", _price(1.0, 5.0))), "pin", id="malformed-pin"),
     pytest.param(
         None, _payload({
             key: value for key, value in _endpoint("openai", _price(1.0, 5.0)).items()
@@ -209,7 +208,8 @@ def test_only_exact_text_output_models_reach_vendor_selection() -> None:
     ("Other", "-1", "-1", None, "refused"), ("Router", "-1", "0.2", None, "refused"),
     ("Router", "0.1", "-1", None, "refused"), ("Router", -1, -1, None, "refused"),
     (*_LISTED, "openai/gpt-5.2-chat", "unserved"),  # the live shape: priced, listed, unserved
-    (*_LISTED, "openai/gpt-5.2", "unserved"), (*_LISTED, ["openai/gpt-5.2-chat"], "refused"), (*_LISTED, "", "refused")])
+    (*_LISTED, "openai/gpt-5.2", "unserved"), (*_LISTED, ["openai/gpt-5.2-chat"], "refused"), (*_LISTED, "", "refused"),
+    (*_LISTED, 404, "unserved"), (*_LISTED, 410, "fetch refused")])
 def test_an_empty_endpoints_answer_is_a_notice_only_for_a_router_or_an_unserved_model(tokenizer, prompt, completion, echo, outcome):
     model_id = "openai/gpt-5.2-chat"
     catalog = _catalog(model_id)
@@ -217,23 +217,19 @@ def test_an_empty_endpoints_answer_is_a_notice_only_for_a_router_or_an_unserved_
     catalog["data"][0]["pricing"] = {"prompt": prompt, "completion": completion}
     payload = {"data": {"name": "OpenAI: GPT-5.2 Chat", "architecture": {}, "endpoints": [], **({} if echo is None else {"id": echo})}}
     catalogs, calls, doc, before = [catalog], [], _doc(prefixes=["openai"]), _doc(prefixes=["openai"])
-    out = vendor.vendor_pass(doc, catalogs.pop, lambda mid: calls.append(mid) or payload)
+
+    def fetch(mid: str) -> object:
+        calls.append(mid)
+        if isinstance(echo, int):
+            raise urllib.error.HTTPError("https://example.invalid", echo, "gone", email.message.Message(), None)
+        return payload
+    out = vendor.vendor_pass(doc, catalogs.pop, fetch)
     assert not catalogs and not out.moves and doc == before and calls == ([] if outcome == "router" else [model_id])
     assert out.notices == {"router": [f"{model_id}: a router with no price of its own; skipped"], "unserved": [
         f"{model_id}: OpenRouter lists it, but no endpoint serves it; skipped"]}.get(outcome, [])
     assert (f"serves it; skipped: {model_id}" in vendor.vendor_report("", out)) is (outcome == "unserved")
-    assert out.refusals == ([f"{model_id}: no endpoints listed; read as a broken fetch, "
-                             "never as every host vanishing"] if outcome == "refused" else [])
-
-
-@pytest.mark.parametrize("code,unserved", [(404, True), (410, False)])
-def test_an_endpoints_404_for_a_catalog_id_is_an_unserved_notice(code, unserved):
-    def fetch(_model_id: str) -> dict:
-        raise urllib.error.HTTPError("https://example.invalid", code, "gone", email.message.Message(), None)
-
-    out = vendor.vendor_pass(_doc(prefixes=["openai"]), lambda: _catalog(GPT_ID), fetch)
-    assert not out.moves and bool(out.refusals) is not unserved
-    assert out.notices == ([f"{GPT_ID}: OpenRouter lists it, but no endpoint serves it; skipped"] if unserved else [])
+    assert out.refusals == {"refused": [f"{model_id}: no endpoints listed; read as a broken fetch, never as every host vanishing"],
+                            "fetch refused": [f"{model_id}: fetching its endpoints failed: HTTP Error 410: gone"]}.get(outcome, [])
 
 
 def test_the_prefix_list_is_config():
@@ -279,10 +275,8 @@ def test_entries_with_no_vendor_source_stand_byte_identical():
 
 
 @pytest.mark.parametrize("threshold,factors,cache", [
-    pytest.param(long_context.LONG_CONTEXT_THRESHOLD, {}, {"read": 0.1},
-                 id="default-meter"),
-    pytest.param(100_000, {"input_mult": 5.0, "output_mult": 5.0},
-                 {"read": 0.1, "write": 1.25, "write_1h": 2.0}, id="custom-meter"),
+    pytest.param(long_context.LONG_CONTEXT_THRESHOLD, {}, {"read": 0.1}, id="default-meter"),
+    pytest.param(100_000, {"input_mult": 5.0, "output_mult": 5.0}, {"read": 0.1, "write": 1.25, "write_1h": 2.0}, id="custom-meter"),
 ])
 def test_banded_model_joins_the_meter_with_its_entry(threshold, factors, cache):
     listing = _price(1.0, 5.0, **cache, overrides=[_band(1.0, 5.0, **cache, threshold=threshold, **factors)])
@@ -312,8 +306,7 @@ def test_band_removal_leaves_the_meter():
 
 
 @pytest.mark.parametrize("stored,threshold,factors,cache", [
-    pytest.param({"threshold": 200_000}, 300_000, {},
-                 {"read": 0.1, "write": 1.25, "write_1h": 2.0}, id="threshold-move"),
+    pytest.param({"threshold": 200_000}, 300_000, {}, {"read": 0.1, "write": 1.25, "write_1h": 2.0}, id="threshold-move"),
     pytest.param({"threshold": 100_000, "input_mult": 3.0, "output_mult": 1.25},
                  100_000, {"input_mult": 5.0, "output_mult": 5.0},
                  {"read": 0.1}, id="factor-move"),
@@ -367,12 +360,10 @@ def test_a_bad_band_threshold_refuses():
 
 
 @pytest.mark.parametrize("bands,needle", [
-    pytest.param([{key: value for key, value in _band(1.0, 5.0).items()
-                   if key != "completion"}], "does not restate input and output",
+    pytest.param([{key: value for key, value in _band(1.0, 5.0).items() if key != "completion"}], "does not restate input and output",
                  id="missing-output"),
     pytest.param([_band(1.0, 5.0), _band(2.0, 5.0)], "two long-context bands share threshold", id="shared-threshold"),
-    pytest.param([{**_band(1.0, 5.0), "utc_days": ["monday"]}],
-                 "not modelled", id="utc-fields"),
+    pytest.param([{**_band(1.0, 5.0), "utc_days": ["monday"]}], "not modelled", id="utc-fields"),
 ])
 def test_invalid_band_refuses(bands, needle):
     _, out = _run(_doc(), _catalog(GPT_ID), {GPT_ID: _payload(_endpoint("openai", _price(1.0, 5.0, overrides=bands)))})
@@ -381,8 +372,7 @@ def test_invalid_band_refuses(bands, needle):
 
 
 @pytest.mark.parametrize("extra,needle", [
-    pytest.param({"overrides": [{"latency_ms": 100, "prompt": _per_token(1.0)}]},
-                 "override kind not modelled", id="unknown-override"),
+    pytest.param({"overrides": [{"latency_ms": 100, "prompt": _per_token(1.0)}]}, "override kind not modelled", id="unknown-override"),
     pytest.param({"web_search": "free"}, "web_search", id="bad-search-rate"),
     pytest.param({"internal_reasoning": _per_token(6.0)}, "internal_reasoning", id="reasoning-price-differs"),
 ])
@@ -552,10 +542,8 @@ def test_main_vendor_report_carries_custom_meter_factors(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("endpoints,needle", [
-    pytest.param([_endpoint("openai/mxfp4", _price(1.0, 5.0)),
-                  _endpoint("openai/int4", _price(2.0, 9.0))], "2 prices", id="ambiguous"),
-    pytest.param([_endpoint("openai", _price(1.0, 5.0, image_output="0.00004"))],
-                 "image_output", id="untracked-price-shape"),
+    pytest.param([_endpoint("openai/mxfp4", _price(1.0, 5.0)), _endpoint("openai/int4", _price(2.0, 9.0))], "2 prices", id="ambiguous"),
+    pytest.param([_endpoint("openai", _price(1.0, 5.0, image_output="0.00004"))], "image_output", id="untracked-price-shape"),
 ])
 def test_main_vendor_refusal_turns_run_red(tmp_path, capsys, endpoints, needle):
     run = MainRun(tmp_path, _main_doc({}, []), _catalog(GPT_ID, "openai/gpt-test-8.8"),
