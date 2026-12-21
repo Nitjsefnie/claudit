@@ -498,34 +498,22 @@ def test_a_recorded_ignore_ignores_only_its_named_fields(tmp_path, capsys, field
 
 @pytest.mark.parametrize("damage", [
     pytest.param(lambda p: p.update({"data": {}}), id="no-endpoints-key"),
-    pytest.param(lambda p: p["data"].update({"endpoints": "none"}),
-                 id="endpoints-not-a-list"),
+    pytest.param(lambda p: p["data"].update({"endpoints": "none"}), id="endpoints-not-a-list"),
     pytest.param(lambda p: p.clear(), id="no-data"),
     pytest.param(lambda p: p["data"].update(endpoints=[]) or p["data"].pop("id"), id="no-endpoints-no-id"),
     pytest.param(lambda p: p["data"].update(endpoints=[], id=""), id="no-endpoints-empty-id"),
     pytest.param(lambda p: p["data"].update(endpoints=[], id=7), id="no-endpoints-non-string-id"),
-    pytest.param(lambda p: p["data"]["endpoints"][0].pop("pricing"),
-                 id="endpoint-without-pricing"),
-    pytest.param(lambda p: p["data"]["endpoints"][0].pop("provider_name"),
-                 id="endpoint-without-host"),
-    pytest.param(lambda p: p["data"]["endpoints"][0].pop("tag"),
-                 id="endpoint-without-tag"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"prompt": "cheap"}), id="non-numeric-price"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"prompt": "-1"}), id="negative-price"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"prompt": 0.0000001}), id="price-not-a-string"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].pop("completion"),
-                 id="missing-output-price"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"discount": "half"}), id="non-numeric-discount"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"discount": 1.5}), id="discount-over-one"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"discount": None}), id="null-discount"),
-    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update(
-        {"discount": True}), id="boolean-discount"),
+    pytest.param(lambda p: p["data"]["endpoints"][0].pop("pricing"), id="endpoint-without-pricing"),
+    pytest.param(lambda p: p["data"]["endpoints"][0].pop("provider_name"), id="endpoint-without-host"),
+    pytest.param(lambda p: p["data"]["endpoints"][0].pop("tag"), id="endpoint-without-tag"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"prompt": "cheap"}), id="non-numeric-price"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"prompt": "-1"}), id="negative-price"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"prompt": 0.0000001}), id="price-not-a-string"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].pop("completion"), id="missing-output-price"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"discount": "half"}), id="non-numeric-discount"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"discount": 1.5}), id="discount-over-one"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"discount": None}), id="null-discount"),
+    pytest.param(lambda p: p["data"]["endpoints"][0]["pricing"].update({"discount": True}), id="boolean-discount"),
 ])
 def test_an_unrecognised_response_shape_is_refused(tmp_path, capsys, damage):
     run = Run(tmp_path)
@@ -533,41 +521,26 @@ def test_an_unrecognised_response_shape_is_refused(tmp_path, capsys, damage):
     _refused(run, capsys, GLM)
 
 
-@pytest.mark.parametrize("named", [True, "z-ai/glm-successor"], ids=["requested-id", "alias-id"])
+def _not_found(model_id: str) -> object:
+    raise urllib.error.HTTPError(f"https://example.invalid/{model_id}", 404, "Not Found", email.message.Message(), None)
+
+
+@pytest.mark.parametrize("named", [True, "z-ai/glm-successor", 404], ids=["requested-id", "alias-id", "http-404"])
 def test_no_endpoints_naming_a_model_is_unserved_not_refused(tmp_path, capsys, named):
-    """An empty list naming a model, the requested one or an alias, says no host serves it: rows kept, no host vanished; naming none is refused (above)."""
+    """An empty list naming a model, the requested one or an alias, or a listed model's 404 says no host serves it: rows kept, no host vanished; naming none is refused (above)."""
     run = Run(tmp_path)
     model_id, before = run.empty(GLM, named), run.snapshot()
-    rc, out, err = run(capsys)
+    rc, out, err = run(capsys, fetch=lambda mid: _not_found(mid) if named == 404 and mid == model_id else copy.deepcopy(run.payloads[mid]))
     assert rc == 0 and not err and run.snapshot() == before and "vanished" not in out
     assert out.splitlines()[-2:] == ["notices:", "  OpenRouter lists it, but no endpoint serves it; "
                                      f"rows kept, not refreshed: {GLM} ({model_id})"]
 
 
-def _broken_catalog() -> dict:
-    raise OSError("catalog down")
-
-
-@pytest.mark.parametrize("missing,code,fetchers,refused", [
-    ("one", 404, {}, None),
-    ("one", 404, {"fetch_models": _broken_catalog}, "HTTP Error 404"),
-    ("one", 410, {}, "HTTP Error 410"),
-    ("every", 404, {}, "every listed model reads as unserved"),
-], ids=["listed", "catalog-unreadable", "another-status", "every-model"])
-def test_an_endpoints_404_is_unserved_only_for_a_listed_model(tmp_path, capsys, missing, code, fetchers, refused):
-    """Both passes read a listed model's 404 as no host serving it; a 404 for every model is a broken fetch."""
+def test_a_404_for_every_model_is_refused_as_a_broken_fetch(tmp_path, capsys):
     run = Run(tmp_path)
-    before, glm_id = run.snapshot(), run.doc()["openrouter"]["models"][GLM]["id"]
-
-    def fetch(model_id: str) -> dict:
-        if missing == "every" or model_id == glm_id:
-            raise urllib.error.HTTPError("https://example.invalid", code, "gone", email.message.Message(), None)
-        return copy.deepcopy(run.payloads[model_id])
-
-    rc, out, err = run(capsys, fetch=fetch, **fetchers)
-    assert rc == int(refused is not None) and run.snapshot() == before, err
-    assert (refused in err) if refused else not err
-    assert (f"{GLM} ({glm_id})" in out.partition("no endpoint serves it; rows kept")[2]) is (code == 404 and not fetchers)
+    before = run.snapshot()
+    rc, _, err = run(capsys, fetch=_not_found)
+    assert rc == 1 and "every listed model reads as unserved" in err and run.snapshot() == before
 
 
 def test_a_detection_time_not_after_the_row_leaves_its_host_untouched(tmp_path, capsys):

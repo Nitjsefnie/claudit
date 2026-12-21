@@ -33,9 +33,8 @@ These refuse the host or model they concern, which appends nothing:
   price; otherwise that price is a window price and the next fetch outside
   every window starts the row;
 - an empty endpoint list naming no model id, or none in the region;
-  naming any id, or an endpoints 404 for an id the readable catalog
-  lists, it is unserved: a notice, rows kept, refused only when every
-  model of several is. A model gone from
+  naming any id, or a 404 for a cataloged id, is unserved: a notice,
+  rows kept; every model unserved is refused. A model gone from
   /api/v1/models is a delisting: skipped, row kept. A readable catalog
   overrides recorded delistings; an unreadable one uses them.
 
