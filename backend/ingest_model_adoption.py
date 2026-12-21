@@ -84,7 +84,7 @@ def adopt_original_models(
                     newer_ids = [key for key, value in conn.execute(
                         "SELECT id, value FROM dim_pricing_version").fetchall()
                         if stored_pricing_version_is_newer(value, constants.PRICING_VERSION)]
-                    # Stage the identity join once, without an ordered LIMIT's row-goal plan.
+                    # Stage the candidates once, without an ordered LIMIT's row-goal plan.
                     # The temp relation stays on this checked-out connection across commits.
                     conn.execute(
                         f"""
