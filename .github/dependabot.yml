@@ -3,13 +3,10 @@
 # The cost of that choice is that pins go stale silently, and a stale pin is
 # how a fixed CVE stays exploitable. Dependabot pays that cost back — it is
 # the counterpart to audit.yml, which detects the problem but cannot fix it.
+# Dependabot cannot see a pin inside a workflow `run:` line.
 # The npm entry below owns package.json + package-lock.json: the CI
-# toolchain only. The frontend
-# still has no npm dependency and no build step (see CONTRIBUTING.md and
-# eslint.yml) — that manifest is private, carries devDependencies only, and
-# nothing in the served app reads it. Pins inside a workflow `run:` line
-# are invisible to update mechanisms.
-# A `dependencies` block here would be the bundler creep CONTRIBUTING.md
+# toolchain only, as devDependencies; the served app reads neither. A
+# `dependencies` block there would be the bundler creep CONTRIBUTING.md
 # forbids; tests/test_js_toolchain.py fails if one appears.
 
 version: 2
@@ -34,14 +31,10 @@ updates:
       prefix: "build"
       include: "scope"
 
-  # The CI toolchain only: eslint (the JS lint gate), eslint-plugin-react and
-  # globals and playwright. One
-  # grouped PR per run, for the same reason the actions entry is grouped — a
-  # toolchain that half-moves is a lockfile that does not install, and the
-  # grouping keeps eslint, its plugin and its config's `globals` dependency
-  # reviewed as one change. Dependabot rewrites package.json and
-  # package-lock.json in the same PR, so the pin and the tree it resolves to
-  # can never disagree.
+  # The CI toolchain: eslint (the JS lint gate), eslint-plugin-react, globals
+  # and playwright. One grouped PR per run, for the same reason the actions
+  # entry is grouped: a toolchain that half-moves is a lockfile that does not
+  # install.
   - package-ecosystem: npm # zizmor: ignore[dependabot-cooldown] -- Exact pins and weekly CI-tested updates; fixes need no extra delay.
     directory: "/"
     schedule:
@@ -54,8 +47,7 @@ updates:
       prefix: "build"
       include: "scope"
     groups:
-      js-toolchain:
-        applies-to: version-updates
+      npm:
         patterns:
           - "*"
       # A group covers version updates only unless it names `applies-to`,
@@ -63,7 +55,7 @@ updates:
       # would arrive one package per PR, leaving eslint, its plugin and
       # globals on a lockfile that does not install. The twin group below
       # is what keeps the security bump atomic.
-      js-toolchain-security:
+      npm-security:
         applies-to: security-updates
         patterns:
           - "*"
@@ -92,13 +84,10 @@ updates:
     # tests/test_ci_workflows.py.
     groups:
       github-actions:
-        applies-to: version-updates
         patterns:
           - "*"
-      # A group covers its own `applies-to` kind only, and the kind DEFAULTS
-      # to version updates, so a version-updates group — explicit or by
-      # default — is skipped by security updates entirely. They are enabled
-      # here, so without the twin below a codeql-action CVE bump lands as one PR per
+      # The group above covers version updates only, the default kind, so
+      # without this twin a codeql-action CVE bump lands as one PR per
       # `uses:` line, which splits init and analyze across versions and turns
       # the security fix itself red at SARIF processing — the exact failure
       # the group above exists to prevent.

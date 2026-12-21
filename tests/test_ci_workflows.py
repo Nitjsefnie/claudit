@@ -119,10 +119,9 @@ def test_dependabot_groups_action_updates_into_one_pr() -> None:
     assert groups, ("the github-actions entry must group its updates — ungrouped, "
                     "Dependabot files one half-bump PR per codeql-action pin")
     versions = [group for group in groups.values() if isinstance(group, dict)
-                and group.get("applies-to") == "version-updates" and "*" in (group.get("patterns") or [])]
-    assert versions, ("the entry must carry a group applying to version-updates with a "
-                      'catch-all "*" pattern — a security-updates-only or narrowed group '
-                      "never bundles the weekly bump and the half-bumps return")
+                and group.get("applies-to", "version-updates") == "version-updates" and "*" in (group.get("patterns") or [])]
+    assert versions, ('the entry needs a version-updates group, the default kind, with a catch-all "*" pattern: '
+                      "a security-updates-only or narrowed group never bundles the weekly bump")
 
 
 def test_every_group_has_a_security_updates_twin() -> None:
