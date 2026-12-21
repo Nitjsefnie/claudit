@@ -85,12 +85,12 @@ def test_unknown_model_uses_the_current_family_tier_fallback(model, families):
 def test_tier_fallback_follows_the_highest_table_version(monkeypatch):
     """A newer row moves its family's fallback with no second edit;
     a two-part version outranks its one-part prefix (5-5 > 5)."""
-    newer = dict(pricing._list_rates("claude-opus-5-5"), fresh=3.00)  # pylint: disable=protected-access
+    one_part, two_part, newer = ({"fresh": rate} for rate in (1.0, 2.0, 3.0))
+    monkeypatch.setattr(pricing, "MODEL_RATES", {"claude-opus-5": one_part, "claude-opus-5-5": two_part})
+    monkeypatch.setattr(pricing, "VENDOR_BARE", {})
+    assert pricing._latest("opus") is two_part  # pylint: disable=protected-access
     monkeypatch.setitem(pricing.MODEL_RATES, "claude-opus-10", newer)
     assert pricing._latest("opus") is newer  # pylint: disable=protected-access
-    monkeypatch.delitem(pricing.MODEL_RATES, "claude-opus-10")
-    assert pricing._latest("opus") is pricing._list_rates(  # pylint: disable=protected-access
-        "claude-opus-5-5")
 
 
 def test_compute_cost_prices_fresh_at_the_fresh_rate():
