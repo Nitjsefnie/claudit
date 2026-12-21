@@ -4,30 +4,30 @@
 #
 # starlette is NOT pinned here on purpose — it arrives underneath fastapi,
 # and pinning it separately is how the two end up in conflict. Its version
-# is whatever pip resolves under fastapi's `starlette>=0.46.0` floor, so it
+# is whatever pip resolves above fastapi's own starlette floor, so it
 # moves with time; nothing here records a snapshot of it.
-fastapi==0.168.0
+fastapi==0.168.4
 uvicorn[standard]==0.55.0
 psycopg[pool,binary]==3.3.10
-boto3==1.44.23
+boto3==1.45.6
 apscheduler==3.11.3
 # Not imported anywhere; FastAPI needs it to parse the login form
 # (backend/login.py uses Form()). Removing it breaks POST /login at
 # runtime, not at import.
-python-multipart==0.0.34
+python-multipart==0.0.37
 pytest==9.2.0
 pytest-asyncio==1.5.0
 httpx2==2.18.1
 # Transitive floors (issue #938): urllib3 arrives under botocore and
 # anyio under starlette/httpx, so audit.yml's pip-audit and Dependabot
 # see neither unless THIS file names them — which is how both shipped
-# with open PYSEC advisories. Pinned at the advisories' fix versions:
+# with open PYSEC advisories. Never pin below the advisories' fix versions:
 # urllib3 2.8.0 clears PYSEC-2026-141/-142/-4175/-4176/-4177, anyio
 # 4.14.2 clears PYSEC-2026-4024/-4025. Both sit inside the declaring
-# packages' floors: botocore wants urllib3 (!=2.2.0,<3,>=1.25.4),
-# starlette wants anyio (<5,>=3.6.2).
-urllib3==2.8.0
+# packages' bounds: botocore wants urllib3 (!=2.2.0,<3,>=1.25.4),
+# starlette wants anyio (<5,>=4.0.0).
+urllib3==2.8.1
 anyio==4.16.0
 # Transitive, under fastapi: 1.46.0 makes every request raise a TypeError
-# with fastapi up to 0.165.1 (issue #1488); 1.46.1 works.
-opentelemetry-api==1.46.1
+# with fastapi up to 0.165.1 (issue #1488); 1.46.1 is the first that works.
+opentelemetry-api==1.46.2
