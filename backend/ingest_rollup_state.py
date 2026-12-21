@@ -6,6 +6,8 @@ import logging
 from collections.abc import Callable
 from datetime import datetime
 
+import psycopg
+
 from backend import db, uuid_split
 from backend.constants import DEFAULT_AGENT_TYPE
 from backend.ingest_api_errors import settle_canonical
@@ -162,28 +164,44 @@ def purge_suppressed(scope: Scope | None = None) -> int:
     return deleted
 
 
-def resolve_teammate_agent_types(scope: Scope | None = None) -> int:
-    scope = _phase_scope(scope)
-    with db.viz_conn() as conn:
-        cur = conn.execute(
-            """
-            WITH resolved AS (
+def _teammate_roles_sql(scoped: bool) -> str:
+    """Give each teammate the role its session's last fitting dispatch names.
+    Scoped, the %(mates)s files and the dispatches in the %(files)s of their
+    sessions are read once each, however many share a session or a name."""
+    ctes, teammates = "", "files"
+    source = """JOIN files p ON p.project_id = f.project_id
+                            AND p.session_id = f.session_id
+                JOIN tool_uses tu ON tu.file_id = p.file_id"""
+    started = """COALESCE(
+                       (SELECT min(r.ts) FROM records r
+                         WHERE r.file_id = f.file_id),
+                       'infinity')"""
+    if scoped:
+        ctes = f"""mates AS MATERIALIZED (
+              SELECT f.file_key, f.project_id, f.session_id, f.teammate_name,
+                     {started} AS started
+                FROM files f WHERE f.file_id = ANY(%(mates)s)
+            ), dispatches AS MATERIALIZED (
+              SELECT p.project_id, p.session_id, tu.*
+                FROM tool_uses tu JOIN files p ON p.file_id = tu.file_id
+               WHERE tu.file_id = ANY(%(files)s) AND tu.dispatch_name IS NOT NULL
+            ), """
+        teammates, started = "mates", "f.started"
+        source = """JOIN dispatches tu ON tu.project_id = f.project_id
+                                 AND tu.session_id = f.session_id"""
+    return f"""
+            WITH {ctes}resolved AS (
               SELECT DISTINCT ON (f.file_key) f.file_key,
                      COALESCE(dt.value, %(default)s) AS agent_type
-                FROM files f
-                JOIN files p ON p.project_id = f.project_id
-                            AND p.session_id = f.session_id
-                JOIN tool_uses tu ON tu.file_id = p.file_id
+                FROM {teammates} f
+                {source}
                 LEFT JOIN dim_agent_type dt ON dt.id = tu.agent_type_id
                WHERE f.teammate_name IS NOT NULL
                  AND tu.dispatch_name = f.teammate_name
                  AND tu.is_error IS NOT TRUE
                  -- SV-CANONICAL-FLAG: a compaction sidecar replays the lead's dispatch; the original and twin share the role and timestamp.
                  AND tu.is_canonical
-                 AND tu.ts <= COALESCE(
-                       (SELECT min(r.ts) FROM records r
-                         WHERE r.file_id = f.file_id),
-                       'infinity')
+                 AND tu.ts <= {started}
                ORDER BY f.file_key, tu.ts DESC, tu.line_num DESC
             )
             UPDATE files f SET agent_type = resolved.agent_type
@@ -191,9 +209,41 @@ def resolve_teammate_agent_types(scope: Scope | None = None) -> int:
              WHERE f.file_key = resolved.file_key
                AND f.agent_type <> resolved.agent_type
             RETURNING f.file_key
-            """, {"default": DEFAULT_AGENT_TYPE})
+            """
+
+
+def _affected_teammates(conn: psycopg.Connection, scope: Scope) -> dict[str, list[int]]:
+    """The teammate files whose role the run can have changed, and every file of their sessions."""
+    sessions = sorted(scope.tool_sessions)
+    row = conn.execute(
+        """
+        SELECT array_agg(DISTINCT f.file_id), array_agg(DISTINCT p.file_id)
+          FROM files f JOIN files p ON p.project_id = f.project_id
+                                   AND p.session_id = f.session_id
+         WHERE f.teammate_name IS NOT NULL
+           AND (f.file_key = ANY(%s) OR (f.project_id, f.session_id) IN (
+                  SELECT * FROM unnest(%s::text[], %s::text[])))
+        """, (sorted(scope.dirty_files), [project_id for project_id, _ in sessions],
+              [session_id for _, session_id in sessions])).fetchone()
+    assert row is not None
+    return {"mates": row[0] or [], "files": row[1] or []}
+
+
+def resolve_teammate_agent_types(scope: Scope | None = None) -> int:
+    scope = _phase_scope(scope)
+    incremental_scope = (
+        scope if scope is not None and not scope.full else None)
+    if incremental_scope is not None and not (
+            incremental_scope.dirty_files or incremental_scope.tool_sessions):
+        return 0
+    with db.viz_conn() as conn:
+        affected = (_affected_teammates(conn, incremental_scope)
+                    if incremental_scope is not None else {})
+        cur = conn.execute(
+            db.sql_text(_teammate_roles_sql(incremental_scope is not None)),
+            {"default": DEFAULT_AGENT_TYPE, **affected})
         changed_files = {row[0] for row in cur.fetchall()}
-        if scope is not None and not scope.full and changed_files:
+        if incremental_scope is not None and changed_files:
             for project_id, hour in conn.execute(
                 """
                 SELECT f.project_id, date_trunc('hour', r.ts)
@@ -201,7 +251,7 @@ def resolve_teammate_agent_types(scope: Scope | None = None) -> int:
                  WHERE f.file_key = ANY(%s)
                 """, (list(changed_files),),
             ).fetchall():
-                scope.add_hour(project_id, hour)
+                incremental_scope.add_hour(project_id, hour)
         conn.commit()
     changed = len(changed_files)
     log.info("resolve_teammate_agent_types: %d rows", changed)
@@ -329,7 +379,7 @@ def recompute_canonical(
             if incremental_scope.affected_tool_use_ids:
                 rows = conn.execute(db.sql_text(f"""
                     WITH winners AS (
-                      SELECT t.file_id, t.line_num, t.idx, f.project_id, t.is_canonical,
+                      SELECT t.file_id, t.line_num, t.idx, f.project_id, f.session_id, t.is_canonical,
                              ROW_NUMBER() OVER (
                                PARTITION BY t.tool_use_id
                                ORDER BY {_winner_order('t')}, t.idx
@@ -344,12 +394,15 @@ def recompute_canonical(
                        WHERE t.file_id = w.file_id
                          AND t.line_num = w.line_num AND t.idx = w.idx
                          AND {_FLIPS}
-                      RETURNING w.project_id,
+                      RETURNING w.project_id, w.session_id,
                                 date_trunc('hour', t.ts) AS hour
-                    ) SELECT project_id, hour FROM changed
+                    ) SELECT project_id, session_id, hour FROM changed
                     """), (sorted(incremental_scope.affected_tool_use_ids),),
                 ).fetchall()
-                _updated_tool_hours(incremental_scope, rows)
+                # The other updates flip no dispatch outside a dirty file: rows with patch ids name none.
+                for project_id, session_id, hour in rows:
+                    incremental_scope.add_hour(project_id, hour)
+                    incremental_scope.tool_sessions.add((project_id, session_id))
                 changed += len(rows)
             if incremental_scope.affected_patch_ids:
                 rows = conn.execute(db.sql_text(_patch_winners_sql(True)), {

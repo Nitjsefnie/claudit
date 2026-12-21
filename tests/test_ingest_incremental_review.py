@@ -155,6 +155,46 @@ def test_differential_shapes(fresh_db, shape):
     assert incremental == _rebuild_derived()
 
 
+def _seed_dispatches(conn) -> None:
+    """Leads `a` and `b` send one teammate out, `b` last; `0` replays `b`'s dispatch elsewhere."""
+    model = dims_seed.dim_id(conn, "dim_model", "model")
+    agent = dims_seed.dim_id(conn, "dim_tool_name", "Agent")
+    for key, project, hour, role in (("a", "p", 10, "early"), ("b", "p", 11, "late"),
+                                     ("0", "q", 11, "late"), ("mate", "p", 12, None)):
+        fid = dims_seed.seed_file(conn, key, project, project, teammate_name=None if role else "mate")
+        ts = datetime(2026, 1, 1, hour, tzinfo=timezone.utc)
+        conn.execute("INSERT INTO records (file_id, line_num, ts, model_id) VALUES (%s, 1, %s, %s)", (fid, ts, model))
+        conn.execute("INSERT INTO records_price (file_id, line_num) VALUES (%s, 1)", (fid,))
+        if role:
+            conn.execute(
+                "INSERT INTO tool_uses (file_id, line_num, idx, tool_name_id, tool_use_id, ts, model_id, "
+                "agent_type_id, dispatch_name, is_replay) VALUES (%s, 1, 0, %s, %s, %s, %s, %s, 'mate', %s)",
+                (fid, agent, role, ts, model, dims_seed.dim_id(conn, "dim_agent_type", role), key == "0"))
+
+
+@pytest.mark.parametrize("dirty,change,role", (
+    ("b", "DELETE FROM files WHERE file_id = %s", "early"),
+    ("b", "UPDATE tool_uses SET dispatch_name = 'other' WHERE file_id = %s", "early"),
+    ("b", "UPDATE files SET project_id = 'q' WHERE file_id = %s", "early"),
+    ("0", "UPDATE tool_uses SET is_replay = NULL WHERE file_id = %s", "early"),
+    ("mate", "UPDATE files SET agent_type = 'reparsed' WHERE file_id = %s", "late"),
+), ids=("lead-deleted", "lead-reparsed", "lead-moved", "dispatch-reflagged", "teammate-reparsed"))
+def test_a_teammates_role_follows_its_sessions_dispatches(fresh_db, dirty, change, role):
+    """Whichever file of the session changed, a scoped run leaves the role a full one would."""
+    with db.viz_conn() as conn:
+        _seed_dispatches(conn)
+        conn.commit()
+        assert ("mate", "late") in _rebuild_derived()["files.agent_type"]
+        scope = ingest_scope.Scope(False, "test", 2000)
+        ingest_scope.capture_and_add(scope, conn, {dirty})
+        conn.execute(change, (dims_seed.file_id(conn, dirty),))
+        conn.commit()
+        ingest_scope.capture_and_add(scope, conn, {dirty})
+    incremental = _rebuild_derived(scope)
+    assert ("mate", role) in incremental["files.agent_type"]
+    assert incremental == _rebuild_derived()
+
+
 def test_dirty_hour_bucket_endpoint_is_half_open():
     """A bucket at the expanded dirty interval's end is not touched."""
     hour = datetime(2026, 1, 1, 13, tzinfo=timezone.utc)
