@@ -18,16 +18,13 @@ def _phase_scope(scope: Scope | None) -> Scope | None:
 
 
 def _scope_params(scope: Scope) -> dict:
-    """The dirty (project, hour) pairs, and the ranges that hold their rows.
-
-    A range takes in the hour on each side as a margin; the pairs decide which rows count."""
+    """The dirty (project, hour) pairs, and the ranges that hold their rows."""
     pairs = sorted((project_id, hour) for project_id, hour in scope.dirty_hours
                    if hour is not None)
     return {
         "projects": [project_id for project_id, _ in pairs],
         "starts": [hour for _, hour in pairs],
-        **merged_ranges((hour - timedelta(hours=1), hour + timedelta(hours=2))
-                        for _, hour in pairs),
+        **merged_ranges((hour, hour + timedelta(hours=1)) for _, hour in pairs),
     }
 
 
@@ -74,6 +71,9 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
             return 0
     with db.viz_conn() as conn:
         conn.execute("SET LOCAL work_mem = '64MB'")
+        if scoped:
+            # A range's estimated cost alone passes the JIT threshold.
+            conn.execute("SET LOCAL jit = off")
         _delete_scope(conn, table, scoped, values)
         cur = conn.execute(
             db.sql_text(insert_sql.format(source_from=_source_from(source_alias, scoped))),

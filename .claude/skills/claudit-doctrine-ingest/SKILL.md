@@ -361,11 +361,14 @@ its dirty hours or replaced buckets span, merged across projects so that no
 row is read twice (`ingest_rollup_ranges.py`). Reaching the rows through
 `files` instead reads the whole history of every dirty project. `OFFSET 0`
 fences hold that order: the planner cannot estimate a range it gets as a
-parameter, and a join it moves ahead of the filter multiplies the rows. The
-eight hour-keyed rollups delete by exact `(project_id, hour)` instant equality,
-read a range wider than each hour, and keep a row only if its own
-`(project_id, date_trunc('hour', ts))` is a dirty instant. Prices are looked up
-per kept row by primary key.
+parameter, and a join it moves ahead of the filter multiplies the rows. That
+estimate alone passes the JIT threshold, so a scoped rollup runs with `jit` off.
+The eight hour-keyed rollups delete by exact `(project_id, hour)` instant
+equality, read `[hour, hour + 1 hour)`, and keep a row only if its own
+`(project_id, date_trunc('hour', ts))` is a dirty instant. `date_trunc` keeps
+the row's own UTC offset, so that range holds every row of the hour in any
+timezone, a repeated hour included. Prices are looked up per kept row by primary
+key.
 
 `latency_rollup` and `response_size_rollup` (the canonical rows' positive
 `text_chars` p50/p90, at the same grain) replace whole affected display
