@@ -211,13 +211,15 @@ Reads must filter `WHERE is_canonical` and must not reintroduce
 `ingest.recompute_canonical()` runs after every successful ingest. A
 full rebuild ranks the full tables; an incremental run ranks only UUIDs,
 tool-use ids and patch ids contributed by dirty files before or after
-mutation, so deleting a former winner still promotes the next row. Dirty
-files' NULL-identity rows (a tool row also without patch ids) are set
-canonical. The UPDATE touches only rows whose flag flips, and each flip
-adds its project-hour to the rollup scope via the UTC-instant normalizer,
-so both folds of a repeated local hour stay distinct. The column defaults
-to TRUE, so a migrated-but-unrecomputed DB over-counts rather than drops
-rows.
+mutation, so deleting a former winner still promotes the next row. It
+reaches the UUIDs through `records_uuid_idx` and `records_fallback_idx`:
+`uuid_split.uuid_probe_sql` returns a UUID with every counter of it, whole
+partitions that rank as in a full rebuild. Dirty files' NULL-identity rows
+(a tool row also without patch ids) are set canonical. The UPDATE touches
+only rows whose flag flips, and each flip adds its project-hour to the
+rollup scope via the UTC-instant normalizer, so both folds of a repeated
+local hour stay distinct. The column defaults to TRUE, so a
+migrated-but-unrecomputed DB over-counts rather than drops rows.
 
 Changing the winner rule changes `recompute_canonical()` and
 `src/record-dedup.js` (the browser dedup parser.js calls) in lockstep
@@ -254,9 +256,11 @@ the record; the adoption rewrites `records.model_id` by uuid and
 adopted models. With no original of the identity present, the fallback
 (the fork's first declared model) stands; a NULL winner model is never
 adopted; a replay promoted after the original's deletion keeps the model
-it adopted while the original was there. The pass rewrites only
-non-canonical rows, so no rollup re-scope follows. The browser half is
-the codex lane's record dedup (see SV-PARSER-SPEC).
+it adopted while the original was there. An incremental run reads the
+winner's model with a window over the probed partitions: joining replays to
+originals nests a loop over every pair while the statistics miss a new fork.
+The pass rewrites only non-canonical rows, so no rollup re-scope follows.
+The browser half is the codex lane's record dedup (see SV-PARSER-SPEC).
 
 ## Foreign models are purged, not filtered (SV-SUPPRESSED-MODELS)
 

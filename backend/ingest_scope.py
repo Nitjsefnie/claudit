@@ -13,8 +13,8 @@ import psycopg
 from backend import constants, db, flags, parser_version, uuid_split
 
 # records.uuid is the split column set: the affected
-# identities a run captures are the REBUILT texts, so the equality probes
-# downstream (ingest_rollup_state) match on the same reconstruction.
+# identities a run captures are the REBUILT texts, which
+# uuid_split.uuid_probe_params splits again for the probes downstream.
 _UUID_TEXT = uuid_split.uuid_text_sql("r")
 
 

@@ -12,6 +12,7 @@ uuid_col alone merges U with U:n and must never define the partition.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from typing import LiteralString, NamedTuple, cast
 
 # The INT4 ceiling for the seq slot: a larger counter stores verbatim in
@@ -130,3 +131,20 @@ def uuid_partition_sql(alias: str = "r") -> LiteralString:
     comparing 16-byte uuids instead of rebuilding text per row per pass."""
     return cast(LiteralString,
                 f"({alias}.uuid_col, {alias}.seq, {alias}.fallback)")
+
+
+def uuid_probe_sql(alias: str = "r") -> LiteralString:
+    """Every row of the partitions :func:`uuid_probe_params` names, by index.
+
+    ``U:5`` also returns ``U`` and ``U:6``, whole too: ranking them is correct, with no recheck."""
+    return cast(LiteralString,
+                f"({alias}.uuid_col = ANY(%(uuid_cols)s::uuid[]) OR "
+                f"{alias}.fallback = ANY(%(uuid_fallbacks)s::text[]))")
+
+
+def uuid_probe_params(values: Iterable[str]) -> dict[str, list[str]]:
+    parts = [split_uuid(value) for value in sorted(values)]
+    return {
+        "uuid_cols": list(dict.fromkeys(p.uuid_col for p in parts if p.uuid_col)),
+        "uuid_fallbacks": [p.fallback for p in parts if p.fallback is not None],
+    }

@@ -16,6 +16,43 @@ _UUID_TEXT = uuid_split.uuid_text_sql("r")
 _WINNER_UUID_TEXT = uuid_split.uuid_text_sql("w")
 _UUID_PRESENT = uuid_split.uuid_present_sql("r")
 
+_FULL_ADOPT = f"""
+    WITH winners AS (
+      SELECT r.uuid_col, r.seq, r.fallback, r.model_id
+        FROM records r
+       WHERE r.is_canonical AND r.is_replay IS NOT TRUE
+         AND {_UUID_PRESENT}
+    ), adopt AS (
+      SELECT r.file_id, r.line_num,
+             w.model_id AS winner_model_id
+        FROM records r JOIN winners w
+          ON {_WINNER_UUID_TEXT} = {_UUID_TEXT}
+        LEFT JOIN records_price rp
+          ON rp.file_id = r.file_id AND rp.line_num = r.line_num
+       WHERE r.is_replay IS TRUE AND r.is_canonical IS FALSE
+         AND r.model_id IS DISTINCT FROM w.model_id
+         AND (rp.pricing_version_id IS NULL
+              OR rp.pricing_version_id <> ALL(%(newer_ids)s::smallint[]))
+    ) SELECT * FROM adopt
+"""
+
+# A window, not a join: a fresh fork is unknown to the statistics, and one estimated
+# replay makes the planner pair every replay with every original in a nested loop.
+_SCOPED_ADOPT = f"""
+    SELECT r.file_id, r.line_num, r.winner_model_id
+      FROM (SELECT r.file_id, r.line_num, r.model_id, r.is_replay, r.is_canonical,
+                   max(r.model_id) FILTER (WHERE r.is_canonical AND r.is_replay IS NOT TRUE)
+                     OVER (PARTITION BY {uuid_split.uuid_partition_sql("r")}) AS winner_model_id
+              FROM records r
+             WHERE {uuid_split.uuid_probe_sql("r")}) AS r
+      LEFT JOIN records_price rp
+        ON rp.file_id = r.file_id AND rp.line_num = r.line_num
+     WHERE r.is_replay IS TRUE AND r.is_canonical IS FALSE
+       AND r.model_id <> r.winner_model_id
+       AND (rp.pricing_version_id IS NULL
+            OR rp.pricing_version_id <> ALL(%(newer_ids)s::smallint[]))
+"""
+
 
 def adopt_original_models(
         scope: Scope | None = None,
@@ -32,7 +69,8 @@ def adopt_original_models(
                                               or incremental_scope.affected_tool_use_ids):
         return 0
     changed = 0
-    uuids = sorted(incremental_scope.affected_uuids) if incremental_scope is not None else None
+    identities = (uuid_split.uuid_probe_params(incremental_scope.affected_uuids)
+                  if incremental_scope is not None else {})
     with db.viz_conn() as conn:
         after_key: tuple[int, int] = (-1, 0)
         staged = False
@@ -51,26 +89,8 @@ def adopt_original_models(
                     conn.execute(
                         f"""
                         CREATE TEMP TABLE model_adoption_candidates ON COMMIT PRESERVE ROWS AS
-                        WITH winners AS (
-                          SELECT r.uuid_col, r.seq, r.fallback, r.model_id
-                            FROM records r
-                           WHERE r.is_canonical AND r.is_replay IS NOT TRUE
-                             AND {_UUID_PRESENT}
-                        ), adopt AS (
-                          SELECT r.file_id, r.line_num,
-                                 w.model_id AS winner_model_id
-                            FROM records r JOIN winners w
-                              ON {_WINNER_UUID_TEXT} = {_UUID_TEXT}
-                            LEFT JOIN records_price rp
-                              ON rp.file_id = r.file_id AND rp.line_num = r.line_num
-                           WHERE r.is_replay IS TRUE AND r.is_canonical IS FALSE
-                             AND r.model_id IS DISTINCT FROM w.model_id
-                             AND (rp.pricing_version_id IS NULL
-                                  OR rp.pricing_version_id <> ALL(%(newer_ids)s::smallint[]))
-                             AND (%(uuids)s::text[] IS NULL
-                                  OR {_UUID_TEXT} = ANY(%(uuids)s))
-                        ) SELECT * FROM adopt
-                        """, {"newer_ids": newer_ids, "uuids": uuids})
+                        {_SCOPED_ADOPT if incremental_scope is not None else _FULL_ADOPT}
+                        """, {"newer_ids": newer_ids, **identities})
                     conn.execute("CREATE UNIQUE INDEX ON model_adoption_candidates (file_id, line_num)")
                     conn.execute("ANALYZE model_adoption_candidates")
                     conn.commit()

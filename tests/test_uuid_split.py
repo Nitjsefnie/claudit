@@ -21,6 +21,7 @@ import psycopg
 import pytest
 
 from backend import db, ingest_rollup_state, parser_version, uuid_split
+from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
 
 # The canonical lowercase 8-4-4-4-12 form: exactly what PostgreSQL
@@ -106,9 +107,19 @@ def test_the_split_rule_is_one_deterministic_function():
     assert first == second
 
 
+def test_the_probe_names_each_uuid_once_and_every_fallback():
+    assert uuid_split.uuid_probe_params({CANON, f"{CANON}:5", f"{CANON}:007", "kimi:1"}) == {
+        "uuid_cols": [CANON], "uuid_fallbacks": [f"{CANON}:007", "kimi:1"]}
+
+
 # --------------------------------------------------------------------------
 # The applied schema: one slot per row, byte-identical rebuild.
 # --------------------------------------------------------------------------
+
+@pytest.fixture(name="fresh_db")
+def _fresh_db_fixture(monkeypatch):
+    yield from scratch_db.scratch_viz_database(monkeypatch, "uksplit")
+
 
 def _seed(conn):
     """A project, two files and a model, so records rows can exist."""
@@ -156,47 +167,37 @@ def _assert_row(row, value: str, slot: str) -> None:
         assert fallback == value
 
 
-@pytest.mark.db
-def test_every_shape_stores_in_one_slot_and_reads_back_byte_identical():
+def test_every_shape_stores_in_one_slot_and_reads_back_byte_identical(fresh_db):
     """The SQL rebuild the readers use returns the original text, and only
     the classified slot is populated — asserted against the live column."""
-    name = scratch_db.create_database("uksplit_rt")
-    try:
-        with psycopg.connect(f"postgresql:///{name}") as conn:
-            files, model, now = _seed(conn)
-            for line, (value, _slot) in enumerate(ALL_SHAPES, start=1):
-                _insert(conn, files["bucket/p/a.jsonl"], line,
-                        uuid_split.split_uuid(value), model, now)
-            rows = conn.execute(
-                f"SELECT line_num, uuid_col, seq, fallback, "
-                f"{uuid_split.uuid_text_sql('r')} AS text "
-                f"FROM records r ORDER BY line_num").fetchall()
-            conn.commit()
-        assert len(rows) == len(ALL_SHAPES)
-        for (value, slot), row in zip(ALL_SHAPES, rows):
-            _assert_row(row, value, slot)
-    finally:
-        scratch_db.drop_database(name)
+    with db.viz_conn() as conn:
+        files, model, now = _seed(conn)
+        for line, (value, _slot) in enumerate(ALL_SHAPES, start=1):
+            _insert(conn, files["bucket/p/a.jsonl"], line,
+                    uuid_split.split_uuid(value), model, now)
+        rows = conn.execute(
+            f"SELECT line_num, uuid_col, seq, fallback, "
+            f"{uuid_split.uuid_text_sql('r')} AS text "
+            f"FROM records r ORDER BY line_num").fetchall()
+        conn.commit()
+    assert len(rows) == len(ALL_SHAPES)
+    for (value, slot), row in zip(ALL_SHAPES, rows):
+        _assert_row(row, value, slot)
 
 
-@pytest.mark.db
-def test_a_null_identity_stays_null_through_the_rebuild():
-    name = scratch_db.create_database("uksplit_null")
-    try:
-        with psycopg.connect(f"postgresql:///{name}") as conn:
-            files, model, now = _seed(conn)
-            _insert(conn, files["bucket/p/a.jsonl"], 1,
-                    uuid_split.split_uuid(None), model, now)
-            row = conn.execute(
-                f"SELECT {uuid_split.uuid_text_sql('r')}, "
-                f"{uuid_split.uuid_present_sql('r')} "
-                f"FROM records r").fetchone()
-            conn.commit()
-        # NULL uuid still means always-canonical in the winner rule: the
-        # rebuild is NULL and the row does NOT read as uuid-bearing.
-        assert row == (None, False)
-    finally:
-        scratch_db.drop_database(name)
+def test_a_null_identity_stays_null_through_the_rebuild(fresh_db):
+    with db.viz_conn() as conn:
+        files, model, now = _seed(conn)
+        _insert(conn, files["bucket/p/a.jsonl"], 1,
+                uuid_split.split_uuid(None), model, now)
+        row = conn.execute(
+            f"SELECT {uuid_split.uuid_text_sql('r')}, "
+            f"{uuid_split.uuid_present_sql('r')} "
+            f"FROM records r").fetchone()
+        conn.commit()
+    # NULL uuid still means always-canonical in the winner rule: the
+    # rebuild is NULL and the row does NOT read as uuid-bearing.
+    assert row == (None, False)
 
 
 def _refused(conn, insert) -> None:
@@ -209,135 +210,108 @@ def _refused(conn, insert) -> None:
     conn.execute("ROLLBACK TO SAVEPOINT slot_probe")
 
 
-@pytest.mark.db
-def test_the_stores_are_mutually_exclusive():
+def test_the_stores_are_mutually_exclusive(fresh_db):
     """CHECK: fallback is exclusive, and seq needs its uuid_col."""
-    name = scratch_db.create_database("uksplit_chk")
-    try:
-        with psycopg.connect(f"postgresql:///{name}") as conn:
-            files, model, now = _seed(conn)
-            file_id = files["bucket/p/a.jsonl"]
-            # uuid_col + fallback together: refused.
-            _refused(conn, functools.partial(
-                _insert, conn, file_id, 1,
-                uuid_split.UuidParts(CANON, None, "some-fallback"),
-                model, now))
-            # seq without uuid_col: refused.
-            _refused(conn, functools.partial(
-                conn.execute,
-                "INSERT INTO records (file_id, line_num, seq, model_id, "
-                "ts) VALUES (%s, %s, %s, %s, %s)",
-                (file_id, 2, 5, model, now)))
-            conn.rollback()
-    finally:
-        scratch_db.drop_database(name)
+    with db.viz_conn() as conn:
+        files, model, now = _seed(conn)
+        file_id = files["bucket/p/a.jsonl"]
+        # uuid_col + fallback together: refused.
+        _refused(conn, functools.partial(
+            _insert, conn, file_id, 1,
+            uuid_split.UuidParts(CANON, None, "some-fallback"),
+            model, now))
+        # seq without uuid_col: refused.
+        _refused(conn, functools.partial(
+            conn.execute,
+            "INSERT INTO records (file_id, line_num, seq, model_id, "
+            "ts) VALUES (%s, %s, %s, %s, %s)",
+            (file_id, 2, 5, model, now)))
+        conn.rollback()
 
 
-@pytest.mark.db
-def test_the_fallback_never_holds_a_form_another_slot_owns():
+def test_the_fallback_never_holds_a_form_another_slot_owns(fresh_db):
     """CHECK: the three stores' TEXT sets are pairwise disjoint — a
     fallback cannot be a pure uuid or a valid uuid:seq, so partitioning
     by the parts cannot merge two different identity texts."""
-    name = scratch_db.create_database("uksplit_dis")
-    try:
-        with psycopg.connect(f"postgresql:///{name}") as conn:
-            files, model, now = _seed(conn)
-            file_id = files["bucket/p/a.jsonl"]
-            # A canonical uuid belongs to uuid_col.
-            _refused(conn, functools.partial(
-                _insert, conn, file_id, 1,
-                uuid_split.UuidParts(None, None, CANON), model, now))
-            # A valid uuid:seq belongs to uuid_col + seq.
-            _refused(conn, functools.partial(
-                _insert, conn, file_id, 2,
-                uuid_split.UuidParts(None, None, f"{CANON}:7"),
-                model, now))
-            # But the forms that CLASSIFY as fallback must still be
-            # storable there: leading zeros, an INT4-overflow counter and
-            # the trailing-newline shapes (the SQL mirror of the pattern
-            # lives in this CHECK — PG's `$` does not match before a
-            # trailing newline, so `"U:5\n"` must NOT hit the numeric
-            # cast branch; if it ever did, the cast would raise and this
-            # insert would fail rather than store).
-            for line, value in ((1, f"{CANON}:007"),
-                                (2, f"{CANON}:2147483648"),
-                                (3, f"{CANON.upper()}:5"),
-                                (4, f"{CANON}\n"),
-                                (5, f"{CANON}:5\n")):
-                _insert(conn, file_id, line,
-                        uuid_split.split_uuid(value), model, now)
-            texts = [row[0] for row in conn.execute(
-                f"SELECT {uuid_split.uuid_text_sql('r')} FROM records r "
-                "ORDER BY line_num").fetchall()]
-            conn.commit()
-        assert texts == [f"{CANON}:007", f"{CANON}:2147483648",
-                         f"{CANON.upper()}:5", f"{CANON}\n",
-                         f"{CANON}:5\n"]
-    finally:
-        scratch_db.drop_database(name)
+    with db.viz_conn() as conn:
+        files, model, now = _seed(conn)
+        file_id = files["bucket/p/a.jsonl"]
+        # A canonical uuid belongs to uuid_col.
+        _refused(conn, functools.partial(
+            _insert, conn, file_id, 1,
+            uuid_split.UuidParts(None, None, CANON), model, now))
+        # A valid uuid:seq belongs to uuid_col + seq.
+        _refused(conn, functools.partial(
+            _insert, conn, file_id, 2,
+            uuid_split.UuidParts(None, None, f"{CANON}:7"),
+            model, now))
+        # But the forms that CLASSIFY as fallback must still be
+        # storable there: leading zeros, an INT4-overflow counter and
+        # the trailing-newline shapes (the SQL mirror of the pattern
+        # lives in this CHECK — PG's `$` does not match before a
+        # trailing newline, so `"U:5\n"` must NOT hit the numeric
+        # cast branch; if it ever did, the cast would raise and this
+        # insert would fail rather than store).
+        for line, value in ((1, f"{CANON}:007"),
+                            (2, f"{CANON}:2147483648"),
+                            (3, f"{CANON.upper()}:5"),
+                            (4, f"{CANON}\n"),
+                            (5, f"{CANON}:5\n")):
+            _insert(conn, file_id, line,
+                    uuid_split.split_uuid(value), model, now)
+        texts = [row[0] for row in conn.execute(
+            f"SELECT {uuid_split.uuid_text_sql('r')} FROM records r "
+            "ORDER BY line_num").fetchall()]
+        conn.commit()
+    assert texts == [f"{CANON}:007", f"{CANON}:2147483648",
+                     f"{CANON.upper()}:5", f"{CANON}\n",
+                     f"{CANON}:5\n"]
 
 
-@pytest.mark.db
-def test_pure_and_split_rows_of_one_uuid_keep_separate_winners(monkeypatch):
+@pytest.mark.parametrize("full", [True, False])
+def test_pure_and_split_rows_of_one_uuid_keep_separate_winners(fresh_db, full):
     """Coexistence pin: ``U`` and ``U:5`` share uuid_col but are DIFFERENT
     identities — each gets its own winner, and the split must keep it so.
     A partition keyed on uuid_col alone would merge them and flip one row's
     flag; this test fails on that scheme."""
-    name = scratch_db.create_database("uksplit_coex")
-    monkeypatch.setenv("CLAUDIT_DATABASE_URL_VIZ", f"postgresql:///{name}")
-    db.reset_viz_pool()
-    try:
-        with db.viz_conn() as conn:
-            files, model, now = _seed(conn)
-            # Two identities in one file plus a second file's copy of the
-            # split identity, so a merged partition would have to pick one
-            # winner across all three.
-            _insert(conn, files["bucket/p/a.jsonl"], 1,
-                    uuid_split.split_uuid(CANON), model, now)
-            _insert(conn, files["bucket/p/a.jsonl"], 2,
-                    uuid_split.split_uuid(f"{CANON}:5"), model, now)
-            _insert(conn, files["bucket/p/b.jsonl"], 1,
-                    uuid_split.split_uuid(f"{CANON}:5"), model, now)
-            conn.commit()
+    with db.viz_conn() as conn:
+        files, model, now = _seed(conn)
+        # Two identities in one file plus a second file's copy of the
+        # split identity, so a merged partition would have to pick one
+        # winner across all three.
+        _insert(conn, files["bucket/p/a.jsonl"], 1,
+                uuid_split.split_uuid(CANON), model, now)
+        _insert(conn, files["bucket/p/a.jsonl"], 2,
+                uuid_split.split_uuid(f"{CANON}:5"), model, now)
+        _insert(conn, files["bucket/p/b.jsonl"], 1,
+                uuid_split.split_uuid(f"{CANON}:5"), model, now)
+        conn.commit()
 
-        ingest_rollup_state.recompute_canonical()
+    scope = Scope(full, "test", 2000, affected_uuids={f"{CANON}:5"})
+    ingest_rollup_state.recompute_canonical(scope)
 
-        with db.viz_conn() as conn:
-            rows = conn.execute(
-                f"SELECT line_num, {uuid_split.uuid_text_sql('r')} AS text, "
-                "is_canonical FROM records r ORDER BY file_id, line_num"
-            ).fetchall()
-        winners = {text for _line, text, canon in rows if canon}
-        # The pure identity has exactly its one row as winner...
-        assert winners == {CANON, f"{CANON}:5"}, rows
-        # ..and the split identity still picks ONE of its two copies.
-        split_rows = [row for row in rows if row[1] == f"{CANON}:5"]
-        assert sum(1 for row in split_rows if row[2]) == 1, rows
-    finally:
-        db.reset_viz_pool()
-        scratch_db.drop_database(name)
+    with db.viz_conn() as conn:
+        rows = conn.execute(
+            f"SELECT line_num, {uuid_split.uuid_text_sql('r')} AS text, "
+            "is_canonical FROM records r ORDER BY file_id, line_num"
+        ).fetchall()
+    winners = {text for _line, text, canon in rows if canon}
+    # The pure identity has exactly its one row as winner...
+    assert winners == {CANON, f"{CANON}:5"}, rows
+    # ..and the split identity still picks ONE of its two copies.
+    split_rows = [row for row in rows if row[1] == f"{CANON}:5"]
+    assert sum(1 for row in split_rows if row[2]) == 1, rows
 
 
-@pytest.mark.db
-def test_the_uuid_index_is_gone_with_its_readers_named():
-    """records_uuid_idx is absent (-class: measured 140 MB on the
-    full corpus). The only queries it would serve are the two hourly
-    equality probes in ingest_rollup_state's incremental branches
-    (recompute_canonical's ``uuid = ANY`` winners scan and
-    adopt_original_models' join) — 4 ms CPU with the index vs ~86 ms
-    without, while adopt's winners CTE already seq-scans the whole table
-    every incremental run anyway, and a window PARTITION BY never consults
-    a b-tree index at all."""
-    name = scratch_db.create_database("uksplit_idx")
-    try:
-        with psycopg.connect(f"postgresql:///{name}") as conn:
-            names = {row[0] for row in conn.execute(
-                "SELECT indexname FROM pg_indexes "
-                "WHERE tablename = 'records'").fetchall()}
-            conn.commit()
-        assert "records_uuid_idx" not in names, names
-    finally:
-        scratch_db.drop_database(name)
+def test_each_identity_store_has_its_index(fresh_db):
+    with db.viz_conn() as conn:
+        indexes = dict(conn.execute(
+            "SELECT indexname, indexdef FROM pg_indexes "
+            "WHERE tablename = 'records'").fetchall())
+    for name, column in (("records_uuid_idx", "uuid_col"),
+                         ("records_fallback_idx", "fallback")):
+        assert indexes[name].endswith(
+            f"({column}) WHERE ({column} IS NOT NULL)"), indexes
 
 
 @pytest.mark.db
