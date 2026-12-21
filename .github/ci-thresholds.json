@@ -1,5 +1,10 @@
 {
   "coverage": {
+    "c": {
+      "cell": "ubuntu-latest-3.15.2",
+      "floor": 94.0,
+      "measured": 95.5
+    },
     "javascript": {
       "floor": 88.9,
       "measured": 90.4
@@ -7,15 +12,9 @@
     "python": {
       "floor": 95.7,
       "measured": 97.2
-    },
-    "c": {
-      "floor": 94.0,
-      "measured": 95.5,
-      "cell": "ubuntu-latest-3.15.2"
     }
   },
   "pylint_suppression_baseline": {
-    "backend/bash_dash_c.py": 2,
     "backend/ingest.py": 2,
     "backend/ingest_fetch.py": 5,
     "backend/ingest_reprice.py": 1
@@ -23,8 +22,8 @@
   "reparse": {
     "parse_body": {
       "bytecodes": {
-        "floor": 34.9,
-        "measured": 33.4
+        "floor": 29.6,
+        "measured": 28.1
       },
       "share": {
         "floor": 88.4,
@@ -61,6 +60,10 @@
         "measured": 7.1
       }
     }
+  },
+  "reparse_native": {
+    "floor": 32.8,
+    "measured": 31.3
   },
   "schema_version": 1,
   "suite_cost": {
