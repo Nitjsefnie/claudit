@@ -2,8 +2,8 @@
   "coverage": {
     "c": {
       "cell": "ubuntu-latest-3.15.2",
-      "floor": 94.0,
-      "measured": 95.5
+      "floor": 96.0,
+      "measured": 97.5
     },
     "javascript": {
       "floor": 88.9,
