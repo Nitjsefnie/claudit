@@ -142,6 +142,7 @@
     "gemma-3-27b-it via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "gemma-3-4b-it via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex', 'deepinfra/bf16/priority'",
     "gemma-4-26b-a4b-it via Cloudflare: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
+    "gemma-4-26b-a4b-it via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "glm-4-6 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
     "glm-4-7 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
     "glm-5-2 via Alibaba: rule-resolved (service tier): took the standard endpoint 'alibaba/fp8' over service tiers 'alibaba/fast'",
@@ -531,6 +532,9 @@
     },
     "gemini-helium": {
       "Google": "log series count mismatch"
+    },
+    "gemma-4-26b-a4b-it": {
+      "InferenceNet": "2 endpoints at one current price"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -1233,6 +1237,7 @@
     ],
     "qwen3-8-27b": [
       "AtlasCloud",
+      "InferenceNet",
       "Inworld",
       "Ionstream",
       "Mancer 2",
