@@ -4,9 +4,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from test_ingest import (  # pylint: disable=unused-import
-    _fresh_db_fixture as ingest_fresh_db_fixture,
-)
+from test_ingest import _fresh_db_fixture as ingest_fresh_db_fixture  # pylint: disable=unused-import
 from test_ingest_incremental import _derived_snapshot
 from test_ingest_incremental_review import _rebuild_rollups, _seed_rollups
 from backend import db, ingest_scope
@@ -24,16 +22,16 @@ _DST_CASES = (
 )
 
 
-def _use_timezone(monkeypatch: pytest.MonkeyPatch, zone: str) -> None:
+def _use_setting(monkeypatch: pytest.MonkeyPatch, name: str, value: str) -> None:
     original = db.viz_conn
 
     @contextmanager
-    def zoned():
+    def configured():
         with original() as conn:
-            conn.execute("SELECT set_config('TimeZone', %s, true)", (zone,))
+            conn.execute("SELECT set_config(%s, %s, true)", (name, value))
             yield conn
 
-    monkeypatch.setattr(db, "viz_conn", zoned)
+    monkeypatch.setattr(db, "viz_conn", configured)
 
 
 def _assert_rollups_match_full(scope: ingest_scope.Scope) -> None:
@@ -73,14 +71,14 @@ def _change_records_and_compare(times: tuple[str, str]) -> None:
 @pytest.mark.parametrize("zone,times", _DST_CASES)
 def test_dst_differential(fresh_db, monkeypatch, zone, times):
     """Incremental rollups equal full rebuilds on both sides of DST shifts."""
-    _use_timezone(monkeypatch, zone)
+    _use_setting(monkeypatch, "TimeZone", zone)
     _seed_rollups()
     _change_records_and_compare(times)
 
 
 def test_lord_howe_fallback_tool_rollup_differential(fresh_db, monkeypatch):
     """Overlapping Lord Howe ranges do not multiply tool rollup source rows."""
-    _use_timezone(monkeypatch, "Australia/Lord_Howe")
+    _use_setting(monkeypatch, "TimeZone", "Australia/Lord_Howe")
     _seed_rollups()
     with db.viz_conn() as conn:
         conn.execute(

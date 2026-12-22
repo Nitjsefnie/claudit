@@ -114,7 +114,7 @@ def _rebuild_bucket_rollup(table: str,
     with db.viz_conn() as conn:
         conn.execute("SET LOCAL work_mem = '128MB'")
         if incremental:
-            # A parameterised range is costed as a share of the table, enough to trigger JIT.
+            # The planner costs each range as a share of the table: a few of them trigger JIT.
             conn.execute("SET LOCAL jit = off")
         # The reserved all-projects row (project_id '') is
         # schema state, but a wholesale DELETE FROM projects takes it —
