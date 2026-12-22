@@ -94,7 +94,8 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   machine load, with no privileged counter (`perf stat` finds no events
   on a hosted runner); exact but for the address-keyed hash table's probe
   counts, which address randomisation moves by far less than one 0.1
-  step. The same action measures and gates it, and
+  step. Its gate step is separate from the bytecode gate's, so each
+  prints its verdict whatever the other's is, and
   its measurement rides in the `reparse-measurement` artifact; it fails
   closed on a count not taken or a `sh_*.c` file the workload no longer
   reaches. `floor = measured + 1.5`; master's ratchet job seeds an absent
