@@ -1,47 +1,37 @@
 #!/usr/bin/env python3
 """Perturb the tree's test data (SV-TEST-DATA's enforcement).
 
-The perturbed-data CI leg runs the suite against a tree that simulates
-what the automated refresh does: every rate row in src/pricing.json
-gains FIVE appended entries per run — the predecessor's five rates
-scaled whole by ×2.0, by ×0.37, and by a per-row irregular factor in
-[0.61, 1.47) derived from (run seed, row key); then each field scaled
-by its OWN seeded factor, derived from (run seed, row key, field), in
-the same range; then a single-field move, exactly one seeded field
-scaled by its own seeded factor and the other four copying the
-per-field entry — so any within-row ratio the data once had (read ==
-fresh * k, say) can flip. A zero rate becomes one on its first move.
-Each append derives from its predecessor, with bounded seeded retries
-and a minimal nonzero-field nudge if rounding would leave it unchanged.
-Every PROVIDER row's appended entries also carry the optional
-`web_search` rate (SV-RATE-REFRESH carries it forward). The first four
-moves scale their predecessor's search rate by its own seeded factor;
-the single-field move copies it,
-so the leg exercises the shape a refresh appends; a
-models-table row never carries it, the loader refusing the field
-there. The rows are processed in a seeded-shuffled
-order; the run seed is `int(now.timestamp())`, or the `--seed N`
-value. The seed drives the factors and the shuffle, and so which stamps
-a row takes: the appended entries take theirs in that order from a global
-counter one second apart, based at the document's newest real rate stamp,
-so every appended stamp is after every real one, and neither the base nor
-the stamp set depends on the seed — any seed is valid: a window closed
-before the run answers as it did, under every seed the leg can name.
-When NO entry in the document
-carries a `from`, there is nothing older to protect and the run
-instant is the base instead. The three version constants —
-PARSER_VERSION in backend/parser_version.py, PRICING_VERSION and
-MARKER_READER_VERSION in backend/constants.py — move up one. A test that pins repository-managed
-data then fails as a test failure on this tree, never as a broken
-refresh. The CI leg calls this script before pytest.
+The perturbed-data CI leg runs the suite on a tree changed as the
+automated refresh changes it, so a test that pins repository-managed
+data fails as a test there, never as a broken refresh:
 
-The pricing document is rewritten through the shared compact serializer
-(SV-RATE-DATA's canonical layout), and the serialized document is
-validated through the same loader the backend uses — pricing.load_tables
-refuses a broken file before anything is written. Schedules and the
-openrouter section are untouched; provider_rates_fetched moves only as
-far as the appended stamps. A second run appends a further
-five entries per row and moves the constants again.
+- every rate row in src/pricing.json gains five entries, each a genuine
+  move off its predecessor: the rates scaled whole by ×2.0, by ×0.37 and
+  by a per-row irregular factor in [0.61, 1.47); each field scaled by its
+  own factor; then one field alone, so any within-row ratio the data
+  holds can flip. A zero rate becomes one on its first move. A provider
+  row's entries also carry the optional `web_search` rate, scaled by its
+  own factor and copied by the single-field move; the loader refuses the
+  field on a models-table row;
+- every tracked Claude family gains a priced next minor and next major
+  version, and every tracked, priced model one new host
+  (perturb_additions.py);
+- the three version constants — PARSER_VERSION in
+  backend/parser_version.py, PRICING_VERSION and MARKER_READER_VERSION
+  in backend/constants.py — move up one.
+
+The run seed is `int(now.timestamp())`, or the `--seed N` value. It
+drives the factors, the row order and what is added, never the stamps:
+the entries take theirs from one counter, a second apart, based at the
+document's newest real stamp (the run instant when no entry is dated),
+and the added rows begin one second after the last of them. So a window
+closed before the run answers as it did under any seed, and a (document,
+seed) pair reproduces byte for byte.
+
+The document is written by the shared compact serializer (SV-RATE-DATA)
+once the backend's own loader has accepted it. Schedules are untouched;
+provider_rates_fetched moves only as far as the added stamps. A second
+run perturbs its input again.
 """
 from __future__ import annotations
 
@@ -58,7 +48,9 @@ from typing import cast
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO_ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 # pylint: disable=wrong-import-position
+import perturb_additions  # noqa: E402  (sibling, not a package)
 from backend import pricing  # noqa: E402
 from backend.pricing_document import effective_rates, serialize_pricing_doc  # noqa: E402
 from backend.pricing_rows import decode_pricing_doc, flatten_provider_history  # noqa: E402
@@ -76,35 +68,12 @@ SINGLE_FIELD_NOTE_SUFFIX = ")"
 FIXED_FACTORS = ("2.0", "0.37")
 
 
-def perturb_pricing(path: Path,
-                    seed: int | None = None) -> tuple[int, int, str]:
-    """Append five scaled entries to every rate row; report the run.
+def perturb_pricing(path: Path, seed: int | None = None
+                    ) -> tuple[int, tuple[int, int], int, str]:
+    """Append five entries to every rate row, then add the refresh's rows.
 
-    Each append scales its predecessor. The first three scale whole: by
-    ×2.0, by ×0.37, and by a per-row irregular factor in [0.61, 1.47)
-    derived from (run seed, row key). The fourth scales each field by
-    its OWN seeded factor, derived from (run seed, row key, field), in
-    the same range. The fifth moves exactly one seeded field — scaled
-    by its own seeded factor — and copies the fourth's other four, so
-    any within-row ratio the data once had can flip. A zero rate
-    becomes one on its first move; every append changes billing state.
-
-    The seed drives the factors and the row order, and so which stamps
-    a row takes from one global counter: it starts one second past the
-    document's newest real rate stamp and adds one second per appended
-    entry, five per row, in row order, so every appended stamp is after
-    every real one whatever the seed — per-row stamps stay strictly
-    increasing, and a closed window keeps answering at every instant it
-    answered before. When NO entry carries a
-    `from`, there is nothing older to protect and the run instant is
-    the base instead. `_stamp_after`'s clamp stays as a retained belt,
-    its semantics unchanged: the document is read once here, so no
-    in-process stamp can be newer than the counter and the clamp
-    cannot fire on this path. The same (document, seed) reproduces the
-    run byte for byte. The document is validated through the backend's
-    own loader before it is written.
-
-    Returns (row count, seed, stamp base) for the run report.
+    Returns (row count, (hosts, versions) added, seed, stamp base) for
+    the run report.
     """
     doc = json.loads(path.read_text(encoding="utf-8"))
     if "_format" in doc:
@@ -118,19 +87,21 @@ def perturb_pricing(path: Path,
         # about the rate half.
         raise ValueError(f"{path}: no rate rows under models/providers; "
                          "perturbing nothing would price nothing")
-    base = _append_rows(doc, all_rows, seed)
+    base, last_appended = _append_rows(all_rows, seed)
+    detected = _stamp_after(last_appended, candidate=base)
+    added = perturb_additions.add_rows(doc, seed, detected)
+    _bump_fetch_stamp(doc, detected)
     serialized = serialize_pricing_doc(doc)
     pricing.load_tables(json.loads(serialized))
     path.write_text(serialized, encoding="utf-8", newline="\n")
-    return len(all_rows), seed, base.astimezone(timezone.utc).strftime(
+    return len(all_rows), added, seed, base.astimezone(timezone.utc).strftime(
         STAMP_FORMAT)
 
 
-def _append_rows(doc: dict, all_rows: list[tuple[str, list, bool]],
-                 seed: int) -> datetime:
-    """Append the five seeded entries to every row, then move the fetch
-    stamp to cover them (no `from` postdates the fetch
-    stamp). Returns the run's stamp base."""
+def _append_rows(all_rows: list[tuple[str, list, bool]],
+                 seed: int) -> tuple[datetime, str | None]:
+    """Append the five seeded entries to every row. Returns the run's
+    stamp base and the last stamp it appended."""
     base = _newest_stamp(all_rows)
     if base is None:
         base = datetime.now(timezone.utc).replace(microsecond=0)
@@ -152,18 +123,15 @@ def _append_rows(doc: dict, all_rows: list[tuple[str, list, bool]],
             if last_appended is None or _parse_stamp(entry_from) > _parse_stamp(last_appended):
                 last_appended = entry_from
             counter += timedelta(seconds=1)
-    _bump_fetch_stamp(doc, last_appended)
-    return base
+    return base, last_appended
 
 
-def _bump_fetch_stamp(doc: dict, last_appended: str | None) -> None:
-    """Move provider_rates_fetched to the last appended stamp when it
+def _bump_fetch_stamp(doc: dict, detected: str) -> None:
+    """Move provider_rates_fetched to the run's last stamp when that
     postdates it — the way a committing run does."""
     stamped = doc.get("provider_rates_fetched")
-    if last_appended is not None and (
-            stamped is None
-            or _parse_stamp(last_appended) > _parse_stamp(stamped)):
-        doc["provider_rates_fetched"] = last_appended
+    if stamped is None or _parse_stamp(detected) > _parse_stamp(stamped):
+        doc["provider_rates_fetched"] = detected
 
 
 def _newest_stamp(rows: list[tuple[str, list, bool]]) -> datetime | None:
@@ -383,19 +351,18 @@ def main(argv: list[str] | None = None) -> int:
                     "per-row irregular factor in [0.61, 1.47), five "
                     "independent per-field factors, and a single-field move "
                     "(a zero rate becomes one under every factor), plus the "
-                    "optional web_search rate on every provider row — and "
-                    "bump the three version constants, so the suite runs "
-                    "against data the repository changed by design. The "
-                    "seed drives the row order and the factors, and so "
-                    "which appended `from` stamps a row takes; their base is "
-                    "the document's own newest real stamp, so any seed is "
-                    "valid (issue #227).")
+                    "optional web_search rate on every provider row — add a "
+                    "priced next minor and next major version to every "
+                    "tracked Claude family and one new host to every "
+                    "tracked, priced model, and bump the three version "
+                    "constants, so the suite runs against data the "
+                    "repository changes by design. Every stamp follows the "
+                    "document's newest real one, so any seed is valid.")
     parser.add_argument("--seed", type=int, default=None,
                         help="the run seed, an absolute epoch-seconds int: "
-                             "drives the row shuffle, the per-row irregular "
-                             "factor, the per-field factors and the "
-                             "single-field choice, and so which `from` "
-                             "stamps a row takes, never the stamp base "
+                             "drives the row shuffle, the factors, the "
+                             "single-field choice and the added hosts and "
+                             "rates, never the stamps themselves "
                              "(default: the wall clock)")
     parser.add_argument("--pricing", type=Path, default=PRICING_JSON,
                         help="path to the pricing document "
@@ -408,11 +375,12 @@ def main(argv: list[str] | None = None) -> int:
                         help="path to the parser-version module "
                              "(default: backend/parser_version.py)")
     args = parser.parse_args(argv)
-    rows, seed, base_text = perturb_pricing(args.pricing, seed=args.seed)
+    rows, (hosts, versions), seed, base_text = perturb_pricing(args.pricing, seed=args.seed)
     bump_constants(args.constants, args.parser_version)
     print(f"perturbed {rows} rate rows (5 entries per row: ×2.0, ×0.37, "
           f"seeded per-row irregular, independent per-field factors, "
           f"single-field moves, web_search on provider rows), "
+          f"added {hosts} hosts and {versions} model versions, "
           f"seed={seed}, stamp base={base_text}, "
           f"and bumped {len(VERSION_NAMES)} version constants")
     return 0

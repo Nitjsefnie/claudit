@@ -90,7 +90,7 @@ def run_seed(pristine_pricing: bytes, pristine_constants: bytes,
     parser_version_path.write_bytes(pristine_parser_version)
     cpu_start = time.process_time()
     wall_start = time.perf_counter()
-    rows, _seed, stamp_base = perturb_test_data.perturb_pricing(
+    rows, added, _seed, stamp_base = perturb_test_data.perturb_pricing(
         pricing_path, seed=seed)
     perturb_test_data.bump_constants(constants_path, parser_version_path)
     perturb = {
@@ -99,6 +99,7 @@ def run_seed(pristine_pricing: bytes, pristine_constants: bytes,
         "exit_code": 0,
     }
     print(f"perturbed {rows} rate rows (5 entries per row), "
+          f"added {added[0]} hosts and {added[1]} model versions, "
           f"seed={seed}, stamp base={stamp_base}")
     return SeedRun(seed, {"perturb": perturb,
                           "suite": _suite_phase([

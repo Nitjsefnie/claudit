@@ -1,14 +1,13 @@
 name: test data
 
 # The perturbed-data gate leg: SV-TEST-DATA's enforcement, called by ci-gate. It
-# perturbs the tree's test data (scripts/ci/perturb_test_data.py: every
-# rate row gains five appended entries — scaled whole by ×2.0, ×0.37,
-# and a per-row irregular factor in [0.61, 1.47), then by five
-# independent per-field factors, then a single-field move; a zero rate
-# becomes one — and the three version constants bumped) and runs the
-# FULL suite against it, with late starts — no coverage, no ratchet; the
-# verdict is the suite's pass/fail. A test that pins repository-managed data
-# fails here, before it can fail a refresh bot's run.
+# perturbs the tree's test data as a refresh changes it
+# (scripts/ci/perturb_test_data.py: every rate row gains five entries, every
+# Claude family a newer minor and major version, every priced model a new
+# host, and the three version constants move up) and runs the FULL suite
+# against it, with late starts — no coverage, no ratchet; the verdict is the
+# suite's pass/fail. A test that pins repository-managed data fails here,
+# before it can fail a refresh bot's run.
 
 on:
   workflow_call:
