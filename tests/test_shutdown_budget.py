@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import queue
 import re
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi import FastAPI
 import pytest
 # The fixtures register on import; pylint only sees names nobody calls here.
@@ -91,6 +93,28 @@ def _stub_lifespan(monkeypatch) -> None:
 async def _teardown() -> None:
     async with app_mod.lifespan(FastAPI()):
         pass
+
+
+def test_late_scheduler_wake_still_runs_both_ingests(monkeypatch):
+    ran: queue.Queue[str] = queue.Queue()
+
+    class _Late(BackgroundScheduler):
+        def add_job(self, *args, **kwargs):
+            late = datetime.now(timezone.utc) - timedelta(seconds=30)
+            return super().add_job(*args, **{**kwargs, "next_run_time": late})
+
+    async def triggers() -> set[str]:
+        async with app_mod.lifespan(FastAPI()):
+            return {await asyncio.to_thread(ran.get, True, _HANG_GUARD_S)
+                    for _ in range(2)}
+
+    def record(trigger: str) -> None:
+        ran.put(trigger)
+
+    _stub_lifespan(monkeypatch)
+    monkeypatch.setattr(app_mod, "BackgroundScheduler", _Late)
+    monkeypatch.setattr(app_mod.ingest, "run_ingest", record)
+    assert asyncio.run(triggers()) == {"cron", "startup"}
 
 
 class _WedgedRender:
