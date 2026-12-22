@@ -356,19 +356,20 @@ current ones after persistence and identity moves. Scope stores every hour
 as a UTC-aware instant, so distinct fall-back folds survive; full-rebuild
 grouping uses `date_trunc` in the DB session timezone.
 
-An incremental rollup reads its source table by timestamp alone: the ranges
-its dirty hours or replaced buckets span, merged across projects so that no
-row is read twice (`ingest_rollup_ranges.py`). Reaching the rows through
-`files` instead reads the whole history of every dirty project. `OFFSET 0`
-fences hold that order: the planner cannot estimate a range it gets as a
-parameter, and a join it moves ahead of the filter multiplies the rows. That
-estimate alone passes the JIT threshold, so a scoped rollup runs with `jit` off.
-The eight hour-keyed rollups delete by exact `(project_id, hour)` instant
-equality, read `[hour, hour + 1 hour)`, and keep a row only if its own
-`(project_id, date_trunc('hour', ts))` is a dirty instant. `date_trunc` keeps
-the row's own UTC offset, so that range holds every row of the hour in any
-timezone, a repeated hour included. Prices are looked up per kept row by primary
-key.
+An incremental rollup reads its source table by timestamp alone: the ranges its
+dirty hours or replaced buckets span, merged across projects so that no row is
+read twice (`ingest_rollup_ranges.py`). Reaching the rows through `files`
+instead reads the whole history of every dirty project. `OFFSET 0` fences hold
+that order: the planner cannot estimate a range it gets as a parameter, and a
+join it moves ahead of the filter multiplies the rows. It guesses a share of the
+whole table for such a range, so on a large table a statement's estimated cost
+can pass the JIT threshold however few rows it reads: the scoped hour-keyed and
+display-bucket rollups turn `jit` off for their transaction. The eight
+hour-keyed rollups delete by exact `(project_id, hour)` instant equality, read
+`[hour, hour + 1 hour)`, and keep a row only if its own `(project_id,
+date_trunc('hour', ts))` is a dirty instant. `date_trunc` keeps the row's own
+UTC offset, so that range holds every row of the hour in any timezone, a
+repeated hour included. Prices are looked up per kept row by primary key.
 
 `latency_rollup` and `response_size_rollup` (the canonical rows' positive
 `text_chars` p50/p90, at the same grain) replace whole affected display
