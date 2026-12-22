@@ -1,6 +1,6 @@
 """Dimension id resolution shared by the ingest write paths.
 
-The fact tables store dim FK ids (`dim_model`, `dim_provider`, ...), so
+The fact tables store dim ids (`dim_model`, `dim_provider`, ...), so
 every writer resolves its TEXT values through these helpers first. Read
 what the table already holds, insert only the values it does not, then
 read those ids back — never an upsert of a value that is already stored,

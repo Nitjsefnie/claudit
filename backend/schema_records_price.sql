@@ -1,15 +1,14 @@
--- The reprice-column sidecar (issue #959, ruling R4).
+-- The reprice-column sidecar.
 --
 -- Applied in schema's one stamped transaction (backend/schema_files.py),
 -- after schema_dims.sql and schema_types.sql establish the record shape and widths.
 -- The reprice-written columns (cost_usd, long_context, the meter
 -- multipliers, the retired request_fee_usd, and the pricing_version /
--- rate_fingerprint staleness markers as dim FK ids) move to this narrow
+-- rate_fingerprint staleness markers as dim ids) move to this narrow
 -- (file_id, line_num) sidecar at fillfactor 50; `records` returns to
 -- fillfactor 100. Tuple versions are whole-row, so an in-row column
--- split could never lower `records`' fillfactor — only this physical
--- split can. Cost accepted by R4: a PK join on cost-reading live
--- queries; rollup-served paths are unaffected.
+-- split could never lower `records`' fillfactor — only a second table
+-- can. The cost: a PK join on cost-reading live queries.
 --
 -- Pair invariant: exactly one production writer (ingest_persist._write_facts)
 -- writes BOTH the records row and its records_price row in one transaction.
@@ -30,8 +29,7 @@
 -- stores full at 100 and stops reserving half of every page for a
 -- rewrite that no longer lands there. One-time compaction of an existing
 -- deploy's `records` (the reloption only shapes future page use):
--- `VACUUM FULL records` — ACCESS EXCLUSIVE, so off-peak (Task 4 owns the
--- vacuum follow-up).
+-- `VACUUM FULL records` — ACCESS EXCLUSIVE, so off-peak.
 --
 -- Deployment states, and what each one takes:
 --   * fresh database, or a pre-#959 deploy: the width guard's drop and
@@ -53,8 +51,7 @@
 --     below remove the in-row columns (and schema_dims step 10 any
 --     retired TEXT column a restore carried), and both fillfactors are
 --     restamped.
--- Rollback stays one-directional: an older binary cannot read this
--- shape (issue #959's constraint, stated in the PR).
+-- Rollback stays one-directional: an older binary cannot read this shape.
 --
 -- The FK from records_price to records(file_id, line_num) ON DELETE
 -- CASCADE keeps the pair invariant under every deletion path (the
@@ -65,10 +62,8 @@
 -- has no meaning. The sidecar is rebuilt with records by the same
 -- path, so the pair never splits.
 
--- 1. The sidecar. Dim FK ids, not TEXT (the binding resolution): the
---    sidecar mirrors the columns' types exactly, so carried-over values
---    convert without a cast. Widths match records' own columns (task 7):
---    INTEGER file_id, SMALLINT dimension ids.
+-- 1. The sidecar mirrors the columns' types exactly (INTEGER file_id,
+--    SMALLINT dim ids), so carried-over values convert without a cast.
 CREATE TABLE IF NOT EXISTS records_price (
   file_id                  INTEGER    NOT NULL,
   line_num                 INTEGER    NOT NULL,
@@ -77,8 +72,8 @@ CREATE TABLE IF NOT EXISTS records_price (
   long_context_input_mult  DOUBLE PRECISION,
   long_context_output_mult DOUBLE PRECISION,
   request_fee_usd          NUMERIC(12,6),
-  pricing_version_id       SMALLINT   REFERENCES dim_pricing_version(id),
-  rate_fingerprint_id      SMALLINT   REFERENCES dim_rate_fingerprint(id),
+  pricing_version_id       SMALLINT,
+  rate_fingerprint_id      SMALLINT,
   PRIMARY KEY (file_id, line_num),
   FOREIGN KEY (file_id, line_num) REFERENCES records (file_id, line_num)
     ON DELETE CASCADE

@@ -224,7 +224,7 @@ def test_cache_fold_places_token_and_search_cost_in_each_rate_epoch(codex_app, m
 
 def _seed_meter_pair(model: str, old_fingerprint: str) -> None:
     """Retarget the first stored record to the meter pair and plant a
-    second row carrying the old factors (the dim-FK shape)."""
+    second row carrying the old factors (the dim-id shape)."""
     with db.viz_conn() as c:
         file_key, line_num = c.execute(
             "SELECT f.file_key, r.line_num FROM records r "

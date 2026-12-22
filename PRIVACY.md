@@ -339,22 +339,30 @@ files it has stored.
 **Labels.** An agent type, a tool name or an agent model that only their
 transcripts used is still in its `dim_*` table. Wait until `/health`
 shows `"ingest_running": false`: a file being stored while its label goes
-would fail and wait for the next ingest. Then delete the labels that no
-file and no tool call uses; id 0 is the reserved empty label:
+would keep an id that no longer names anything, and the database does not
+refuse that. Then delete the labels that no file, no tool call and no
+rollup uses; id 0 is the reserved empty label:
 
 ```sql
 DELETE FROM dim_agent_type
 WHERE id <> 0 AND value NOT IN (SELECT agent_type FROM files)
-  AND id NOT IN (SELECT agent_type_id FROM tool_uses WHERE agent_type_id IS NOT NULL);
+  AND id NOT IN (SELECT agent_type_id FROM tool_uses WHERE agent_type_id IS NOT NULL
+                 UNION SELECT agent_type_id FROM agent_rollup
+                 UNION SELECT agent_type_id FROM dispatch_rollup
+                 UNION SELECT agent_type_id FROM dispatch_brief_rollup);
 DELETE FROM dim_agent_model
 WHERE id <> 0
-  AND id NOT IN (SELECT agent_model_id FROM tool_uses WHERE agent_model_id IS NOT NULL);
-DELETE FROM dim_tool_name WHERE id NOT IN (SELECT tool_name_id FROM tool_uses);
+  AND id NOT IN (SELECT agent_model_id FROM tool_uses WHERE agent_model_id IS NOT NULL
+                 UNION SELECT agent_model_id FROM dispatch_rollup);
+DELETE FROM dim_tool_name
+WHERE id NOT IN (SELECT tool_name_id FROM tool_uses
+                 UNION SELECT tool_name_id FROM tool_rollup
+                 UNION SELECT tool_name_id FROM tool_error_rollup);
 ```
 
-The rollups take their labels from those two tables, so after a complete
-run they use no other. If a foreign key refuses the `DELETE`, a rollup
-still holds an erased label: go back to step 2.
+The rollups take their labels from `files` and `tool_uses`, so after a
+complete run they use no other. A label that a rollup still holds stays,
+and step 5 counts it.
 
 The other `dim_*` tables keep their labels. `dim_error_kind` and
 `dim_api_error_kind` hold fixed words of the parser, and
@@ -362,8 +370,24 @@ The other `dim_*` tables keep their labels. `dim_error_kind` and
 version numbers and hashes. The models, providers, stop reasons, effort
 levels and client versions are what the API or the client wrote into the
 transcript, shared by everyone who uses the same ones. The exception is
-a model that somebody named after a person: delete its row from
-`dim_model` by hand, which the foreign keys allow once no row uses it.
+a model that somebody named after a person. Once `/health` shows no
+running ingest, this deletes its label, unless a row still uses it:
+
+```sql
+DELETE FROM dim_model
+WHERE id <> 0 AND value = '<model>'
+  AND id NOT IN (SELECT model_id FROM records
+                 UNION SELECT model_id FROM tool_uses WHERE model_id IS NOT NULL
+                 UNION SELECT model_id FROM usage_rollup
+                 UNION SELECT model_id FROM tool_rollup
+                 UNION SELECT model_id FROM tool_error_rollup
+                 UNION SELECT model_id FROM ctx_cost_rollup
+                 UNION SELECT model_id FROM agent_rollup
+                 UNION SELECT model_id FROM latency_rollup
+                 UNION SELECT model_id FROM response_size_rollup);
+```
+
+If it deletes nothing, no label has that name or a row still uses it.
 
 **Cached transcript versions.** Skip this only if the service has never
 set `CLAUDIT_R2_BLOB_CACHE`: a directory it used before still holds its
@@ -460,7 +484,8 @@ one that stopped early they can all be 0 while a rollup still names the
 person, because the rollups are rebuilt last. `records`,
 `records_price`, `tool_uses` and `api_errors` cannot outlive `files`
 (the FKs cascade). If only the `sessions` number or a label number is
-above 0, run the `DELETE`s of step 3 again.
+above 0, run the `DELETE`s of step 3 again. A label number that stays
+above 0 counts a label that a rollup still holds: go back to step 2.
 
 The `projects` and `lane_markers` numbers also count somebody else's
 project that is named after the person, and the `projects` number also

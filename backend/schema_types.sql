@@ -87,9 +87,8 @@ END $$;
 --     BIGINT -> INTEGER (36k / 3k / 9k rows today; 2.1B ceiling);
 --   every dim lookup's id BIGINT -> SMALLINT (SMALLSERIAL on a fresh
 --     create; only a table an earlier build made at BIGSERIAL lands
---     here), which is what makes the fact and rollup FK columns —
---     already declared SMALLINT by schema_dims.sql — finally point at
---     a same-typed parent.
+--     here), the width schema_dims.sql declares for every fact and
+--     rollup column holding one.
 --
 -- A value outside the narrow range aborts the transaction loudly (the
 -- assignment cast raises) rather than wrapping — with the migration
@@ -124,6 +123,20 @@ BEGIN
       ALTER COLUMN ses_id TYPE INTEGER,
       ALTER COLUMN proj_id TYPE INTEGER;
   END IF;
+END $$;
+
+-- Foreign keys an earlier build created to the dimensions (schema_dims.sql
+-- step 6 says why there are none).
+DO $$
+DECLARE fk record;
+BEGIN
+  FOR fk IN
+    SELECT k.conrelid::regclass AS holder, k.conname
+      FROM pg_constraint k JOIN pg_class d ON d.oid = k.confrelid
+     WHERE k.contype = 'f' AND starts_with(d.relname, 'dim_')
+  LOOP
+    EXECUTE format('ALTER TABLE %s DROP CONSTRAINT %I', fk.holder, fk.conname);
+  END LOOP;
 END $$;
 
 DO $$

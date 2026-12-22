@@ -50,7 +50,7 @@ _SELECT_SQL = SELECT_RATE_STATE + """
 
 # Restamp unchanged rows in one statement, advancing version and rate
 # fingerprint together so the next run can prove them clean set-wise.
-# Both stamps are dim FK ids.
+# Both stamps are dim ids.
 _SQL_RESTAMP = """
     UPDATE records_price rp
        SET pricing_version_id = %s, rate_fingerprint_id = d.f

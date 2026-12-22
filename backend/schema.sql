@@ -141,7 +141,7 @@ ALTER TABLE records ADD COLUMN IF NOT EXISTS
 -- arrived), effort (the harness's per-request setting), long_context
 -- with its meter multipliers, provider, pricing_version and
 -- rate_fingerprint — belong to the pre-#959 shape only. schema_dims.sql
--- creates their replacements (the nullable dim FKs, and the reprice
+-- creates their replacements (the nullable dim ids, and the reprice
 -- columns that schema_records_price.sql moves onto records_price), and
 -- a database still carrying the old shape loses the whole table to that
 -- file's guarded drop in this same transaction. An ADD of any of them
@@ -154,7 +154,7 @@ ALTER TABLE records ADD COLUMN IF NOT EXISTS
 -- GROUP BY instead of a re-read of the raw file.
 --
 --   cli_version        the Claude Code build that sent the request —
---                      a dim FK since #959 task 7 (no ADD: see above).
+--                      a dim id since #959 task 7 (no ADD: see above).
 --   turn_flags         transcript events in the window before it: a
 --                      blocking Stop hook, an interrupt, a compaction,
 --                      an API-error retry, a /model or /effort switch,
@@ -498,7 +498,7 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS is_reread BOOLEAN;
 -- question about failure causes meant leaving the DB for the raw
 -- transcripts. error_text carries the leading parse.ERROR_TEXT_MAX
 -- characters of the failed result, for GROUP BY drill-down; the coarse
--- harness-generic cause (error_kind) is a dim FK on the #959 shape
+-- harness-generic cause (error_kind) is a dim id on the #959 shape
 -- (schema_dims.sql's dim_error_kind), so its TEXT column is not added
 -- here — see the note above `records`.
 --
@@ -511,7 +511,7 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS error_text TEXT;
 -- 2026-09-07: what a subagent dispatch ASKED for, read off the Agent/Task
 -- call arguments. `files.agent_type` records what actually ran and so
 -- exists only when the subagent wrote a JSONL; the asked-for role and
--- model are dim FKs on the #959 shape (agent_type_id / agent_model_id),
+-- model are dim ids on the #959 shape (agent_type_id / agent_model_id),
 -- added by schema_dims.sql rather than here.
 
 -- 2026-09-07: how a dispatch was BRIEFED, from the same call arguments.
@@ -576,7 +576,7 @@ CREATE INDEX IF NOT EXISTS tool_uses_tool_use_id_idx
   ON tool_uses (tool_use_id) WHERE tool_use_id IS NOT NULL;
 
 -- tool_uses_error_kind_idx and tool_uses_agent_type_idx moved to
--- schema_dims.sql: they key on the dim FKs now.
+-- schema_dims.sql: they key on the dim ids now.
 
 -- 2026-09-24: the model that emitted the call, stored on the call. Readers
 -- used to join `records` on (file_key, line_num) for it, which misses
@@ -586,7 +586,7 @@ CREATE INDEX IF NOT EXISTS tool_uses_tool_use_id_idx
 -- assistant line (the same value records.model gets for that line), the
 -- lanes from the model billing the call's step. NULL only on rows written
 -- before this column existed; the next reparse fills them. Stored as the
--- dim FK model_id (#959), which schema_dims.sql creates.
+-- dim id model_id (#959), which schema_dims.sql creates.
 
 CREATE TABLE IF NOT EXISTS ingest_runs (
   id              BIGSERIAL PRIMARY KEY,

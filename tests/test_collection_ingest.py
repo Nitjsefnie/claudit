@@ -69,7 +69,7 @@ def _run() -> dict:
     return result
 
 
-# stores these fields as dim FK ids; master's assertions read the
+# stores these fields as dim ids; master's assertions read the
 # transport field's TEXT value, so each id resolves through its dim
 # table (a masked or absent id reads NULL, which is what "off" means).
 _DIM_VALUES = {

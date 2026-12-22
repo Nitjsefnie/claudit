@@ -9,7 +9,7 @@
 -- them absent or canonical and never drops; `projects`/`files`/`sessions`
 -- and the dimension lookups migrate in place.
 --
--- Storage widths: dimension ids and every FK column referencing one are
+-- Storage widths: dimension ids and every column holding one are
 -- SMALLINT (a BIGINT id can be wider than the short text it replaces), the
 -- identity surrogates file_id/proj_id/ses_id are INTEGER (2.1B ceiling), and
 -- records/tool_uses DECLARE widest-first (8-byte, then 4-byte, then 2-byte,
@@ -18,7 +18,7 @@
 -- `files.file_key` stays the stored identity (SV-FILES-RECORDS): UNIQUE
 -- TEXT, children referencing it by integer `file_id`. The canonical
 -- winner still orders by `files.file_key` (R2), never `file_id`
--- (first-seen order, not lexicographic). Dim FKs are nullable; where a
+-- (first-seen order, not lexicographic). Dim ids are nullable; where a
 -- grain key was NOT NULL TEXT with '' for "none", the grain keeps a NOT
 -- NULL dim id with the RESERVED id 0 standing for '' (R8), seeded here.
 
@@ -87,18 +87,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   UNIQUE (proj_id, session_id)
 );
 
--- 6. Dimension lookups, populated by ingest. id SMALLINT everywhere
--- (task 7): the id must store the vocabulary, and measured on live
--- pg_stats the TEXT values these replace average 4-13 bytes while a
--- BIGINT id costs 8 — the narrow type is smaller in every row of every
--- fact and rollup table that references it. Headroom: SMALLINT tops out
--- at 32,767 rows and the fastest grower (dim_pricing_version) adds one
--- per rate refresh, roughly weekly — centuries; dim_rate_fingerprint
--- is bounded by distinct (model, provider) pairs times rate eras (43
--- pairs today), so even thousands per decade stay an order of magnitude
--- clear. The '' vocabularies seed their reserved id 0 row (R8): a fold
--- that spelled "none" as '' resolves there, and an upsert of '' is that
--- same row by the UNIQUE constraint.
+-- 6. Dimension lookups, populated by ingest. id SMALLINT everywhere: the
+-- TEXT values it replaces average 4-13 bytes, where a BIGINT costs 8 in
+-- every fact and rollup row. The ceiling is 32,767 rows; the fastest
+-- grower (dim_pricing_version) adds one per rate refresh, about weekly.
+-- The '' vocabularies seed their reserved id 0 row (R8), which an upsert
+-- of '' also reaches by the UNIQUE constraint.
+--
+-- No foreign key references a dimension: it would look up, once per
+-- inserted row, an id its writer has just resolved there (backend/dims.py)
+-- or copied from a stored row, and no code deletes a dimension row.
 CREATE TABLE IF NOT EXISTS dim_model (
   id    SMALLSERIAL PRIMARY KEY,
   value TEXT        NOT NULL UNIQUE
@@ -156,20 +154,17 @@ INSERT INTO dim_agent_type (id, value) VALUES (0, '') ON CONFLICT DO NOTHING;
 INSERT INTO dim_agent_model (id, value) VALUES (0, '') ON CONFLICT DO NOTHING;
 
 -- 7. records: file_id FK + PK (file_id, line_num); dimension columns
--- become nullable dim FKs (model_id keeps the old NOT NULL). Per-row
+-- become nullable dim ids (model_id keeps the old NOT NULL). Per-row
 -- token/text measures narrow to INT4 (R7) and turn_flags store the
 -- R5 INT4 mask. records.uuid is the SPLIT set (task 8): uuid_col, the
 -- seq counter and the verbatim fallback — classified at persist,
 -- rebuilt byte-identically at every read (backend/uuid_split.py has
 -- the full rationale and the equivalence proof). Same defaults. Column
--- order is WIDEST-FIRST (task 7): the 16-byte uuid first (typalign
--- 'c', no padding; its 16 bytes keep ts and the doubles 8-aligned),
--- then the 8-byte aligned columns, then the fixed 4-byte integers (the
--- PK parts, seq among them), then the 2-byte dimension ids, then the
--- variable-length 4-aligned values (text / numeric), then the 1-byte
--- booleans last — a boolean needs no alignment and nothing follows it,
--- so an early boolean could only push every later column off its own
--- alignment.
+-- order is WIDEST-FIRST: the 16-byte uuid (typalign 'c', no padding; it
+-- keeps ts and the doubles 8-aligned), the 8-byte columns, the 4-byte
+-- integers, the 2-byte dimension ids, the variable-length 4-aligned
+-- values (text / numeric), then the 1-byte booleans, which anywhere
+-- earlier would push every later column off its alignment.
 --
 -- records_uuid_idx and records_fallback_idx serve the incremental
 -- canonical and adoption passes, which reach a run's identities through
@@ -205,13 +200,13 @@ CREATE TABLE IF NOT EXISTS records (
   thinking_tokens           INTEGER    NOT NULL DEFAULT 0,
   turn_flags                INTEGER    DEFAULT 0,
   turn_tool_results         INTEGER    DEFAULT 0,
-  model_id                  SMALLINT   NOT NULL REFERENCES dim_model(id),
-  provider_id               SMALLINT   REFERENCES dim_provider(id),
-  stop_reason_id            SMALLINT   REFERENCES dim_stop_reason(id),
-  effort_id                 SMALLINT   REFERENCES dim_effort(id),
-  pricing_version_id        SMALLINT   REFERENCES dim_pricing_version(id),
-  rate_fingerprint_id       SMALLINT   REFERENCES dim_rate_fingerprint(id),
-  cli_version_id            SMALLINT   REFERENCES dim_cli_version(id),
+  model_id                  SMALLINT   NOT NULL,
+  provider_id               SMALLINT,
+  stop_reason_id            SMALLINT,
+  effort_id                 SMALLINT,
+  pricing_version_id        SMALLINT,
+  rate_fingerprint_id       SMALLINT,
+  cli_version_id            SMALLINT,
   fallback                  TEXT,          -- every non-uuid identity, verbatim
   request_id                TEXT       NOT NULL DEFAULT '',
   cost_usd                  NUMERIC(12,6) NOT NULL DEFAULT 0,
@@ -262,11 +257,11 @@ CREATE TABLE IF NOT EXISTS tool_uses (
   lines_deleted         INTEGER    NOT NULL DEFAULT 0,
   dispatch_prompt_chars INTEGER,
   result_chars          INTEGER,
-  tool_name_id          SMALLINT   NOT NULL REFERENCES dim_tool_name(id),
-  model_id              SMALLINT   REFERENCES dim_model(id),
-  error_kind_id         SMALLINT   REFERENCES dim_error_kind(id),
-  agent_type_id         SMALLINT   REFERENCES dim_agent_type(id),
-  agent_model_id        SMALLINT   REFERENCES dim_agent_model(id),
+  tool_name_id          SMALLINT   NOT NULL,
+  model_id              SMALLINT,
+  error_kind_id         SMALLINT,
+  agent_type_id         SMALLINT,
+  agent_model_id        SMALLINT,
   tool_use_id           TEXT,
   error_text            TEXT,
   dispatch_name         TEXT,
@@ -293,7 +288,7 @@ CREATE INDEX IF NOT EXISTS tool_uses_agent_type_idx
   ON tool_uses (agent_type_id, ts) WHERE agent_type_id IS NOT NULL;
 
 -- 9. Rollups: same semantic grains (SV-ROLLUP), TEXT dimensions stored
--- as dim FKs; each keeps the old NOT NULL where the text column had it,
+-- as dim ids; each keeps the old NOT NULL where the text column had it,
 -- the reserved id 0 standing for ''. Grain KEYS narrow with their
 -- dimension (INTEGER identity, SMALLINT dim ids — task 7); every
 -- TOTAL column stays BIGINT (R7): sums over the corpus exceed int4 by
@@ -304,8 +299,8 @@ CREATE TABLE IF NOT EXISTS usage_rollup (
   proj_id           INTEGER     NOT NULL REFERENCES projects(proj_id)
                                   ON DELETE CASCADE,
   hour              TIMESTAMPTZ NOT NULL,
-  model_id          SMALLINT    NOT NULL REFERENCES dim_model(id),
-  provider_id       SMALLINT    NOT NULL REFERENCES dim_provider(id),
+  model_id          SMALLINT    NOT NULL,
+  provider_id       SMALLINT    NOT NULL,
   is_main           BOOLEAN     NOT NULL DEFAULT TRUE,
   first_ts          TIMESTAMPTZ NOT NULL,
   last_ts           TIMESTAMPTZ NOT NULL,
@@ -329,8 +324,8 @@ CREATE TABLE IF NOT EXISTS tool_rollup (
   hour           TIMESTAMPTZ NOT NULL,
   proj_id        INTEGER     NOT NULL REFERENCES projects(proj_id)
                               ON DELETE CASCADE,
-  model_id       SMALLINT    NOT NULL REFERENCES dim_model(id),
-  tool_name_id   SMALLINT    NOT NULL REFERENCES dim_tool_name(id),
+  model_id       SMALLINT    NOT NULL,
+  tool_name_id   SMALLINT    NOT NULL,
   n_total        BIGINT      NOT NULL DEFAULT 0,
   n_rated        BIGINT      NOT NULL DEFAULT 0,
   n_error        BIGINT      NOT NULL DEFAULT 0,
@@ -346,9 +341,9 @@ CREATE TABLE IF NOT EXISTS tool_error_rollup (
   hour           TIMESTAMPTZ NOT NULL,
   proj_id        INTEGER     NOT NULL REFERENCES projects(proj_id)
                               ON DELETE CASCADE,
-  model_id       SMALLINT    NOT NULL REFERENCES dim_model(id),
-  tool_name_id   SMALLINT    NOT NULL REFERENCES dim_tool_name(id),
-  error_kind_id  SMALLINT    NOT NULL REFERENCES dim_error_kind(id),
+  model_id       SMALLINT    NOT NULL,
+  tool_name_id   SMALLINT    NOT NULL,
+  error_kind_id  SMALLINT    NOT NULL,
   n              BIGINT      NOT NULL DEFAULT 0,
   PRIMARY KEY (hour, proj_id, model_id, tool_name_id, error_kind_id)
 );
@@ -359,7 +354,7 @@ CREATE TABLE IF NOT EXISTS api_error_rollup (
   hour               TIMESTAMPTZ NOT NULL,
   proj_id            INTEGER     NOT NULL REFERENCES projects(proj_id)
                                   ON DELETE CASCADE,
-  api_error_kind_id  SMALLINT    NOT NULL REFERENCES dim_api_error_kind(id),
+  api_error_kind_id  SMALLINT    NOT NULL,
   n                  BIGINT      NOT NULL DEFAULT 0,
   PRIMARY KEY (hour, proj_id, api_error_kind_id)
 );
@@ -368,8 +363,8 @@ CREATE TABLE IF NOT EXISTS dispatch_rollup (
   hour            TIMESTAMPTZ NOT NULL,
   proj_id         INTEGER     NOT NULL REFERENCES projects(proj_id)
                                ON DELETE CASCADE,
-  agent_type_id   SMALLINT    NOT NULL REFERENCES dim_agent_type(id),
-  agent_model_id  SMALLINT    NOT NULL REFERENCES dim_agent_model(id),
+  agent_type_id   SMALLINT    NOT NULL,
+  agent_model_id  SMALLINT    NOT NULL,
   n               BIGINT      NOT NULL DEFAULT 0,
   PRIMARY KEY (hour, proj_id, agent_type_id, agent_model_id)
 );
@@ -380,7 +375,7 @@ CREATE TABLE IF NOT EXISTS dispatch_brief_rollup (
   hour            TIMESTAMPTZ NOT NULL,
   proj_id         INTEGER     NOT NULL REFERENCES projects(proj_id)
                                ON DELETE CASCADE,
-  agent_type_id   SMALLINT    NOT NULL REFERENCES dim_agent_type(id),
+  agent_type_id   SMALLINT    NOT NULL,
   brief_ref       BOOLEAN     NOT NULL,
   n               BIGINT      NOT NULL DEFAULT 0,
   prompt_chars    BIGINT      NOT NULL DEFAULT 0,
@@ -393,7 +388,7 @@ CREATE TABLE IF NOT EXISTS ctx_cost_rollup (
   hour          TIMESTAMPTZ NOT NULL,
   proj_id       INTEGER     NOT NULL REFERENCES projects(proj_id)
                              ON DELETE CASCADE,
-  model_id      SMALLINT    NOT NULL REFERENCES dim_model(id),
+  model_id      SMALLINT    NOT NULL,
   ctx_bucket    BIGINT      NOT NULL,
   requests      BIGINT      NOT NULL DEFAULT 0,
   total_tokens  BIGINT      NOT NULL DEFAULT 0,
@@ -409,8 +404,8 @@ CREATE TABLE IF NOT EXISTS agent_rollup (
   hour            TIMESTAMPTZ NOT NULL,
   proj_id         INTEGER     NOT NULL REFERENCES projects(proj_id)
                                ON DELETE CASCADE,
-  model_id        SMALLINT    NOT NULL REFERENCES dim_model(id),
-  agent_type_id   SMALLINT    NOT NULL REFERENCES dim_agent_type(id),
+  model_id        SMALLINT    NOT NULL,
+  agent_type_id   SMALLINT    NOT NULL,
   requests        BIGINT      NOT NULL DEFAULT 0,
   output_tokens   BIGINT      NOT NULL DEFAULT 0,
   total_tokens    BIGINT      NOT NULL DEFAULT 0,
@@ -445,7 +440,7 @@ CREATE TABLE IF NOT EXISTS latency_rollup (
   bucket       TIMESTAMPTZ  NOT NULL,
   proj_id      INTEGER      NOT NULL REFERENCES projects(proj_id)
                              ON DELETE CASCADE,
-  model_id     SMALLINT     NOT NULL REFERENCES dim_model(id),
+  model_id     SMALLINT     NOT NULL,
   n            BIGINT       NOT NULL,
   p10          DOUBLE PRECISION,
   p50          DOUBLE PRECISION,
@@ -462,9 +457,8 @@ CREATE INDEX IF NOT EXISTS latency_rollup_lookup_idx
 
 -- 10. Converge strays: this chain issues no ADD of the retired TEXT
 --      dimension columns (schema.sql and its satellites say so at their
---      records site), but a database that still carries one — a
---      hand-added column, a restore of an older dump — loses it here, in
---      the same transaction, so the shape converges either way. Never
+--      records site), but a database that still carries one, such as a
+--      restored older dump, loses it here in the same transaction. Never
 --      written by this binary; a DROP of an absent column costs nothing.
 ALTER TABLE records DROP COLUMN IF EXISTS stop_reason;
 ALTER TABLE records DROP COLUMN IF EXISTS effort;

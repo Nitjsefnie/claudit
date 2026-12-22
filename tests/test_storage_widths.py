@@ -7,6 +7,7 @@ Check fresh and migrated applied schemas for identical types and order;
 schema-attnum tests separately cover stable catalog counts."""
 from __future__ import annotations
 
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,7 +16,7 @@ import pytest
 
 # The fixture registers on import; the tests below take it as `fresh_db`.
 from test_ingest import (  # pylint: disable=unused-import
-    _fresh_db_fixture,  # noqa: F401
+    _fresh_db_fixture, _mini_r2_env_fixture,  # noqa: F401
 )
 
 from backend import db, ingest, parse
@@ -73,7 +74,7 @@ DIM_TABLES = (
     "dim_rate_fingerprint", "dim_pricing_version", "dim_cli_version", "dim_api_error_kind",
 )
 
-# Every FK column referencing a dim table stores SMALLINT too.
+# Every column holding a dimension id stores SMALLINT too: `<name>_id` is an id of `dim_<name>`.
 SMALLINT_COLUMNS = {
     "records": ("model_id", "provider_id", "stop_reason_id", "effort_id",
                 "cli_version_id"),
@@ -92,6 +93,7 @@ SMALLINT_COLUMNS = {
     "latency_rollup": ("model_id",),
     "response_size_rollup": ("model_id",),
 }
+DIM_ID_COLUMNS = [(table, column) for table, columns in SMALLINT_COLUMNS.items() for column in columns]
 
 # The surrogate identity keys and their referencing grain columns store
 # INTEGER (files 36k / projects 3k / sessions 9k rows today; 2.1B
@@ -137,8 +139,16 @@ def _types(conn, table: str) -> dict[str, str]:
     ).fetchall())
 
 
+def _foreign_keys(conn) -> set[tuple[str, str, str]]:
+    """Every foreign key: its table, the table it references, its definition."""
+    return set(conn.execute(
+        "SELECT conrelid::regclass::text, confrelid::regclass::text, pg_get_constraintdef(oid) "
+        "FROM pg_constraint WHERE contype = 'f'").fetchall())
+
+
 def _assert_canonical(conn) -> None:
-    """Types + order every deployment state must converge onto."""
+    """Types, order and foreign keys every deployment state must converge onto."""
+    assert {target for _, target, _ in _foreign_keys(conn)} == {"files", "projects", "sessions", "records"}
     for table, columns in SMALLINT_COLUMNS.items():
         types = _types(conn, table)
         for column in columns:
@@ -247,6 +257,35 @@ def test_reapply_keeps_the_order_and_destroys_no_rows(monkeypatch):
         scratch_db.drop_database(name)
 
 
+@pytest.mark.db
+def test_applying_the_schema_drops_the_dimension_foreign_keys_and_no_other(fresh_db):
+    with psycopg.connect(f"postgresql:///{fresh_db}") as conn:
+        kept = _foreign_keys(conn)
+        for table, column in DIM_ID_COLUMNS:
+            conn.execute(db.sql_text(f"ALTER TABLE {table} ADD FOREIGN KEY ({column}) REFERENCES dim_{column[:-3]}(id)"))
+        assert len(_foreign_keys(conn) - kept) == len(DIM_ID_COLUMNS)
+    db.apply_schema()
+    with psycopg.connect(f"postgresql:///{fresh_db}") as conn:
+        assert _foreign_keys(conn) == kept
+        _assert_canonical(conn)
+
+
+@pytest.mark.db
+def test_every_dimension_id_an_ingest_stores_is_in_its_dimension(fresh_db, mini_r2_env):
+    # With the mirror's own transcripts, these give every column an id other than the reserved 0.
+    for stem in ("agent_dispatch", "api_errors_rate_limit", "error_kinds", "request_fee", "turn_flags"):
+        session = mini_r2_env / "projFix" / stem
+        session.mkdir(parents=True)
+        shutil.copy(FIX / f"{stem}.jsonl", session)
+    assert ingest.run_ingest(trigger="manual")["error"] is None
+    with db.viz_conn() as conn:
+        for table, column in DIM_ID_COLUMNS:
+            stored, absent = conn.execute(db.sql_text(
+                f"SELECT count(NULLIF(f.{column}, 0)), count(f.{column}) FILTER (WHERE d.id IS NULL) "
+                f"FROM {table} f LEFT JOIN dim_{column[:-3]} d ON d.id = f.{column}")).fetchone() or (0, 0)
+            assert stored and not absent, (table, column, stored, absent)
+
+
 def _persist_fixture(fixture: str, key: str) -> None:
     """Parse one parser fixture and push it through the real persist.
 
@@ -264,7 +303,7 @@ def _persist_fixture(fixture: str, key: str) -> None:
 
 @pytest.mark.db
 def test_cli_version_round_trips_through_its_smallint_dim(fresh_db):
-    """records.cli_version is a dim FK: the TEXT value reads back."""
+    """records.cli_version is a dim id: the TEXT value reads back."""
     _persist_fixture("turn_flags.jsonl",
                      "claude/widths/sess-tf/sess-tf.jsonl")
     # A lane row carries no cli_version and must store NULL — no dim row
