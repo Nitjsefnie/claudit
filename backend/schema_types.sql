@@ -1,10 +1,10 @@
 -- Per-row type compaction (issue #959): the R5 turn_flags mask and the
 -- R7 INT4 measures, converged on a database that already carries the
--- surrogate-id shape.
+-- surrogate-id shape; then drops foreign keys to dimensions.
 --
--- Applied near the end of schema's one stamped transaction
--- (backend/schema_files.py), after schema_dims.sql and before
--- schema_records_price.sql, the file that follows it:
+-- Applied in schema's one stamped transaction
+-- (backend/schema_files.py), between schema_dims.sql and
+-- schema_records_price.sql:
 --   * a pre-#959 database: schema_dims.sql's guarded drop-and-recreate
 --     has just rebuilt records/tool_uses in this shape, so every guard
 --     below finds the narrow type already and is a no-op;
