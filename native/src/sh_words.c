@@ -592,7 +592,7 @@ static Py_ssize_t operator_end(sh_str s, Py_ssize_t i)
     return i + 1;
 }
 
-/* The words of text; none when its syntax is malformed or unsupported, as braces are unless kept. */
+/* The words of a joined text; none when its syntax is malformed or unsupported, as braces are unless kept. */
 sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
 {
     static const Py_UCS4 semicolon[] = {';'};
@@ -601,7 +601,6 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
     Py_ssize_t i = 0, no_brace;
     if (sh_chr(text, 0, 0) >= 0)
         return none;
-    text = sh_joined(cx, text);
     no_brace = text.n;
     while (i < text.n) {
         Py_UCS4 c = text.p[i];
