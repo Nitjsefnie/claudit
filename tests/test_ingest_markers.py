@@ -11,7 +11,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _FIX_ROOT, _fresh_db_fixture, _scalar,
 )
 
-from backend import (constants, db, ingest, key_layout, lane_markers, lane_projects, r2)
+from backend import constants, db, ingest, key_layout, lane_markers, r2
 
 _MARKER = "project.json"
 
@@ -299,34 +299,6 @@ def test_nul_in_marker_path_still_stores(fresh_db):
     key = f"claude/sessions/aaaa1111/{_MARKER}"
     lane_markers.save_markers({key: ("etag-1", "/home/me/\x00gamma")}, {key})
     assert _marker_rows()[key] == "/home/me/gamma"
-
-
-def test_nul_in_rekey_marker_path_still_moves(fresh_db):
-    """The rekey INSERT carries the marker path as the project's
-    display_name; a NUL in it must not abort the move, and
-    the stripped path keys the destination project like a clean one."""
-    with db.viz_conn() as c, c.cursor() as cur:
-        cur.execute(
-            "INSERT INTO projects (project_id, display_name, first_seen_at, "
-            "last_seen_at) VALUES ('aaaa1111', 'aaaa1111', now(), now())")
-        cur.execute(
-            "INSERT INTO files (file_key, project_id, session_id, is_main, "
-            "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-            "parser_version) "
-            "VALUES ('claude/sessions/aaaa1111/s-1/wire.jsonl.xz', "
-            "'aaaa1111', 's-1', TRUE, 'e', 1, now(), now(), 't')")
-        c.commit()
-
-    moved = lane_projects.rekey_stale_lane_projects(
-        {"aaaa1111": "/home/me/\x00gamma"}, {"aaaa1111": "aaaa1111"})
-    assert moved == 1
-    slug = key_layout.canonical_project_id(key_layout.project_slug("/home/me/gamma"))
-    with db.viz_conn() as c:
-        assert c.execute(
-            "SELECT project_id, display_name FROM projects "
-            "WHERE project_id <> ''").fetchall() == [
-            (slug, "/home/me/gamma")]
-        assert c.execute("SELECT project_id FROM files").fetchall() == [(slug,)]
 
 
 def test_a_nul_in_a_marker_path_does_not_abort_the_run(fresh_db, lane_tree, marker_gets):

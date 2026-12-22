@@ -69,10 +69,8 @@ def _seed(cur: psycopg.Cursor, pid: str, keys: list[str]) -> None:
 
 def _alias(pattern: str, target: str) -> None:
     with db.viz_conn() as c:
-        c.execute(
-            "INSERT INTO project_aliases (pattern, project_id, note) "
-            "VALUES (%s, %s, 'test')",
-            (pattern, target))
+        c.execute("INSERT INTO project_aliases (pattern, project_id, note) "
+                  "VALUES (%s, %s, 'test')", (pattern, target))
         c.commit()
 
 
@@ -122,9 +120,7 @@ def _pairs() -> dict[str, str]:
 def _owners() -> dict[str, int]:
     """File count per stored project id — who owns what after the pass."""
     with db.viz_conn() as c:
-        return dict(c.execute(
-            "SELECT project_id, COUNT(*) FROM files GROUP BY 1 ORDER BY 1"
-        ).fetchall())
+        return dict(c.execute("SELECT project_id, COUNT(*) FROM files GROUP BY 1").fetchall())
 
 
 def _project_ids() -> set[str]:
@@ -223,12 +219,15 @@ def test_project_whose_id_is_its_own_target_is_skipped(fresh_db):
     assert _project_ids() == {"-tmp-x-main"}
 
 
-def test_fold_labels_existing_target_with_its_id(fresh_db):
-    """Folding into an existing target resets a path label to its id."""
-    source = "-tmp-acme-wt-1"
-    target = "Acme"
+@pytest.mark.parametrize("moves", [True, False])
+def test_fold_labels_an_existing_target_with_its_id(fresh_db, moves):
+    """A pass resets a target's path label to its id, also when its files
+    already folded. The return counts the rows the pass changed, so a
+    relabel-only run gates the response-cache invalidation like a fold."""
+    source, target = "-tmp-acme-wt-1", "Acme"
     with db.viz_conn() as c, c.cursor() as cur:
-        _seed(cur, source, [f"claude/{source}/s1/f.jsonl"])
+        if moves:
+            _seed(cur, source, [f"claude/{source}/s1/f.jsonl"])
         _seed(cur, target, [f"claude/{target}/s1/f.jsonl"])
         cur.execute(
             "UPDATE projects SET display_name = %s WHERE project_id = %s",
@@ -236,44 +235,17 @@ def test_fold_labels_existing_target_with_its_id(fresh_db):
         c.commit()
     _alias("-tmp-acme-wt-%", target)
 
-    # 1 re-key + the target's own label reset: the return is
-    # the rows the pass changed, not only the re-keyed ids.
-    assert project_aliases.rekey_folded_projects() == 2
+    assert _pairs() == ({source: target} if moves else {})
+    assert project_aliases.rekey_folded_projects() == (2 if moves else 1)
     with db.viz_conn() as c:
-        label = _scalar(
-            c, "SELECT display_name FROM projects WHERE project_id = %s",
-            (target,))
-    assert label == target
-
-
-def test_fold_relabels_target_when_there_are_no_moves(fresh_db):
-    """An alias target is relabeled even after its files already folded."""
-    target = "Acme"
-    with db.viz_conn() as c, c.cursor() as cur:
-        _seed(cur, target, [f"claude/{target}/s1/f.jsonl"])
-        cur.execute(
-            "UPDATE projects SET display_name = %s WHERE project_id = %s",
-            ("/tmp/acme-wt/issue-1", target))
-        c.commit()
-    _alias("-tmp-acme-wt-%", target)
-
-    assert _pairs() == {}
-    # the relabel is a real change — the pass returns it, so a
-    # relabel-only run gates the response-cache invalidation like a fold.
-    assert project_aliases.rekey_folded_projects() == 1
-    with db.viz_conn() as c:
-        label = _scalar(
-            c, "SELECT display_name FROM projects WHERE project_id = %s",
-            (target,))
-    assert label == target
+        assert _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s",
+                       (target,)) == target
 
 
 def test_fold_keeps_non_target_project_display_name(fresh_db):
     """An alias pass changes labels only for projects that are targets."""
-    source = "-tmp-acme-wt-1"
-    target = "Acme"
-    other = "Other"
-    other_label = "/tmp/acme-wt/unrelated"
+    source, target = "-tmp-acme-wt-1", "Acme"
+    other, other_label = "Other", "/tmp/acme-wt/unrelated"
     with db.viz_conn() as c, c.cursor() as cur:
         _seed(cur, source, [f"claude/{source}/s1/f.jsonl"])
         _seed(cur, target, [f"claude/{target}/s1/f.jsonl"])
@@ -454,8 +426,7 @@ def test_deleting_lane_alias_returns_files_to_remaining_destination(
     assert _owners() == {target: 1}
 
     with db.viz_conn() as c:
-        c.execute("DELETE FROM project_aliases WHERE pattern = %s",
-                  (intermediate,))
+        c.execute("DELETE FROM project_aliases WHERE pattern = %s", (intermediate,))
         c.commit()
     second = ingest.run_ingest(trigger="manual")
 
@@ -465,14 +436,18 @@ def test_deleting_lane_alias_returns_files_to_remaining_destination(
     assert _owners() == {intermediate: 1}
 
 
-def test_resolve_chain_stops_before_revisiting_an_id(fresh_db):
-    """A cycle returns its last unseen id deterministically."""
-    _alias("a", "b")
-    _alias("b", "a")
-
+def test_resolve_chains_walks_each_id_to_its_own_stop(fresh_db):
+    """Together: a cycle returns its last unseen id, a chain its fixed point
+    or its eighth hop, the first pattern in key order wins case-sensitively,
+    and an id no pattern matches stays."""
+    for pattern, target in (("a", "b"), ("b", "a"), ("-tmp-x-%", "end"), ("-tmp-x-1%", "late"),
+                            *((f"hop{n}", f"hop{n + 1}") for n in range(10))):
+        _alias(pattern, target)
+    ends = {"a": "b", "b": "a", "-tmp-x-1": "end", "-TMP-x-1": "-TMP-x-1",
+            "hop0": "hop8", "hop1": "hop9", "hop5": "hop10", "none": "none"}
     with db.viz_conn() as c:
-        assert project_aliases.resolve_chain(c, "a") == "b"
-        assert project_aliases.resolve_chain(c, "a") == "b"
+        assert project_aliases.resolve_chains(c, list(ends)) == ends
+        assert project_aliases.resolve_chains(c, []) == {}
 
 
 def test_marker_recovery_moves_hash_files_directly_to_alias_target(

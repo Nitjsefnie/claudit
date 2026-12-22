@@ -19,8 +19,10 @@ from __future__ import annotations
 
 import json
 import lzma
+from collections.abc import Callable
 from datetime import datetime, timezone
 
+import psycopg
 import pytest
 
 # The fixtures register on import; pylint only sees names nobody calls.
@@ -48,6 +50,24 @@ def _lane(bucket, proj: str, marker: str | None = None) -> None:
         lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
     if marker is not None:
         (bucket / "sessions" / proj / _MARKER).write_text(marker)
+
+
+def _seed_lanes(markers: dict[str, tuple[str, str]]) -> Callable[[], int]:
+    """One file per hash, a day apart, under its stored id; returns the rekey."""
+    with db.viz_conn() as conn:
+        for day, (lane_hash, (stored_id, _)) in enumerate(markers.items(), start=1):
+            when = datetime(2026, 9, day + 1, tzinfo=timezone.utc)
+            conn.execute("INSERT INTO projects VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING",
+                         (stored_id, stored_id, when.replace(day=1), when))
+            conn.execute(
+                "INSERT INTO files (file_key, project_id, session_id, is_main, r2_etag, "
+                "r2_size_bytes, r2_last_modified, parsed_at, parser_version) "
+                "VALUES (%s, %s, 's', TRUE, 'e', 1, %s, %s, '0')",
+                (f"claude/sessions/{lane_hash}/s/wire.jsonl", stored_id, when, when))
+        conn.commit()
+    paths = {lane_hash: path for lane_hash, (_, path) in markers.items()}
+    return lambda: lane_projects.rekey_stale_lane_projects(
+        paths, lane_projects.stored_lane_ids())
 
 
 def _usage_totals(conn, project_id: str) -> tuple:
@@ -160,29 +180,62 @@ def test_a_rekey_that_deletes_the_source_project_rebuilds_the_target(
         assert _usage_totals(conn, slug) == _record_totals(conn, slug)
 
 
+# hash -> (stored id, marker path), then the owner each file ends under and
+# the (display name, first day, last day) of each project left; 0 is a kept row.
+_REKEYS = {
+    "nul-in-path": ({"h1": ("h1", "/home/me/\x00gamma")},
+                    {"h1": "-home-me-gamma"}, {"-home-me-gamma": ("/home/me/gamma", 1, 1)}),
+    "stored-target": ({"h1": ("h1", "/x"), "h2": ("-x", "/x")},
+                      {"h1": "-x", "h2": "-x"}, {"-x": ("-x", 0, 2)}),
+    "swap": ({"h1": ("-a", "/b"), "h2": ("-b", "/a")},
+             {"h1": "-b", "h2": "-a"}, {"-b": ("-b", 0, 2), "-a": ("/a", 2, 2)}),
+    "shared-target": ({"h1": ("h1", "/x.y"), "h2": ("h2", "/x-y")},
+                      {"h1": "-x-y", "h2": "-x-y"}, {"-x-y": ("/x.y", 1, 1)}),
+    "shared-source": ({"h1": ("-a", "/b"), "h2": ("-a", "/c"), "h3": ("h3", "/a")},
+                      {"h1": "-b", "h2": "-c", "h3": "-a"},
+                      {"-b": ("/b", 1, 1), "-c": ("/c", 2, 2), "-a": ("/a", 3, 3)}),
+    "wildcard": ({"h_": ("-a", "/b"), "h2": ("-c", "/a")},
+                 {"h_": "-b", "h2": "-a"}, {"-b": ("/b", 1, 2), "-a": ("/a", 2, 2)}),
+}
+
+
 @pytest.mark.db
-def test_rekey_onto_a_preexisting_target_spends_no_project_id(fresh_db):
-    """The rekey's projects insert is an allocation site: a target the
-    store already holds costs no proj_id. The end-to-end run above
-    cannot reach this case — there its target is new — so the conflict
-    path gets its own assertion."""
-    when = datetime(2026, 9, 22, tzinfo=timezone.utc)
-    slug = key_layout.canonical_project_id(key_layout.project_slug(_PATH))
+@pytest.mark.parametrize("case", _REKEYS)
+def test_each_marker_sees_what_the_ones_before_it_moved(fresh_db, case):
+    """A dropped source needed again as a target returns as a new row, the
+    first marker to need a target names it with its path less any NUL, and
+    a target the store already holds costs no proj_id."""
+    markers, owners, projects = _REKEYS[case]
+    rekey = _seed_lanes(markers)
     with db.viz_conn() as conn:
-        scratch_db.seed_projects_with_file(
-            conn, (_HASH, slug),
-            f"claude/sessions/{_HASH}/s-1/wire.jsonl", "s-1", when)
-        conn.commit()
-        before = scratch_db.seq_used(conn, "projects_proj_id_seq")
-
-    moved = lane_projects.rekey_stale_lane_projects(
-        {_HASH: _PATH}, {_HASH: _HASH})
-    assert moved == 1
-
+        spent = scratch_db.seq_used(conn, "projects_proj_id_seq")
+    assert rekey() == {"stored-target": 1, "wildcard": 3}.get(case, len(markers))
     with db.viz_conn() as conn:
-        assert scratch_db.seq_used(conn, "projects_proj_id_seq") == before, (
-            "re-keying onto a stored target burned a proj_id")
-        assert _scalar(conn, "SELECT COUNT(*) FROM files "
-                             "WHERE project_id = %s", (slug,)) == 1
-        assert _scalar(conn, "SELECT COUNT(*) FROM projects "
-                             "WHERE project_id = %s", (_HASH,)) == 0
+        assert scratch_db.seq_used(conn, "projects_proj_id_seq") - spent == sum(
+            first > 0 for _, first, _ in projects.values())
+        assert dict(conn.execute("SELECT split_part(file_key, '/', 3), project_id "
+                                 "FROM files").fetchall()) == owners
+        assert {pid: (name, first.day - 1, last.day - 1) for pid, name, first, last in conn.execute(
+            "SELECT project_id, display_name, first_seen_at, last_seen_at FROM projects "
+            "WHERE project_id <> ''").fetchall()} == projects
+
+
+@pytest.mark.db
+def test_the_rekey_sends_as_many_statements_for_many_markers_as_for_two(
+        fresh_db, monkeypatch):
+    sent: list = []
+    execute = psycopg.Cursor.execute
+
+    def counted(self, query, *args, **kwargs):
+        sent.append(query)
+        return execute(self, query, *args, **kwargs)
+
+    monkeypatch.setattr(psycopg.Cursor, "execute", counted)
+    counts: dict[int, list[int]] = {2: [], 20: []}
+    for size, sizes in counts.items():
+        rekey = _seed_lanes({f"{size}h{n}": (f"{size}h{n}", f"/{size}/{n}") for n in range(size)})
+        for moved in (size, 0):
+            sent.clear()
+            assert rekey() == moved
+            sizes.append(len(sent))
+    assert counts[20] == counts[2]
