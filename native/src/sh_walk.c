@@ -19,8 +19,8 @@ static const struct {
 static int find_wrapper(sh_str name)
 {
     int i;
-    for (i = 0; wrappers[i].name != NULL; i++)
-        if (sh_is(name, wrappers[i].name))
+    for (i = 0; name.n > 0 && wrappers[i].name != NULL; i++)
+        if (name.p[0] == (unsigned char)wrappers[i].name[0] && sh_is(name, wrappers[i].name))
             return i;
     return -1;
 }
@@ -200,7 +200,7 @@ sh_words sh_unwrapped(sh_ctx *cx, sh_scan *scan, sh_words segment)
     }
     if (segment.n > 2 && sh_is_shell(name) && inline_flag(segment, 1) && segment.v[2]->literal
         && scan->depth < SH_MAX_DEPTH)
-        sh_scan_child(cx, scan, sh_tokens(cx, segment.v[2]->text, 1));
+        sh_scan_child(cx, scan, sh_tokens(cx, sh_joined(cx, segment.v[2]->text), 1));
     return segment;
 }
 
