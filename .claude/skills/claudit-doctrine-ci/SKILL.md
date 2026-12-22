@@ -217,8 +217,10 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
 
 A test never depends on data the repository changes by design — the
 rate rows in `src/pricing.json`, the committed `PARSER_VERSION` /
-`PRICING_VERSION` / `MARKER_READER_VERSION`, or the host/model set the
-refresh maintains (SV-RATE-REFRESH). Assert against synthetic data, or
+`PRICING_VERSION` / `MARKER_READER_VERSION`, or the model and host set the
+refresh maintains (SV-RATE-REFRESH, SV-VENDOR-RATES): which model ids are
+tracked, which version of a model family is the newest (and so what its tier
+fallback costs), and which hosts price a model. Assert against synthetic data, or
 values derived at run time (`str(int(constants.PRICING_VERSION) + 1)`).
 A rounded expectation is exact only when computed by the same algorithm
 over the same values in the same order as the code under test;
@@ -228,7 +230,7 @@ accumulated rounding).
 One more legitimate shape: a literal rate vector on a synthetic row pinned
 at a fixed past instant inside an already-closed dated window, testing
 end-exclusivity and promotion boundaries against known vectors. The
-perturbation leg only appends entries stamped after every real stamp, so
+perturbation leg only adds entries stamped after every real stamp, so
 closed-window pins stay perturbation-invariant. A live row never backs a
 rate pin: the automated refresh can rewrite any log-backed history,
 including its closed windows (SV-RATE-REFRESH). Tests seed their own rows
@@ -239,12 +241,14 @@ that run, so a rewrite moves both sides together. Reads of
 `openrouter.models` keys alone are catalog configuration, not rate pins.
 
 Enforcement is the perturbed-data CI leg plus review. The leg
-(`scripts/ci/perturb_test_data.py`) runs the suite on a tree where each
-rate row gains five appended entries per run — ×2, ×0.37, a per-row
-irregular factor, five independent per-field factors, and a
-single-field move, in seeded-shuffled row order — and the version
-constants are bumped, so a hidden dependency fails as a test, not as a
-broken refresh. Each seed also starts the Python children and threads of a
+(`scripts/ci/perturb_test_data.py`) runs the suite on a tree changed as a
+refresh changes it, so a hidden dependency fails as a test, not as a
+broken refresh: each rate row gains five appended entries — ×2, ×0.37, a
+per-row irregular factor, five independent per-field factors, and a
+single-field move, in seeded-shuffled row order; each tracked Claude family
+gains a priced next minor and next major version, and each tracked, priced
+model one host that did not price it (`scripts/ci/perturb_additions.py`);
+and the version constants are bumped. Each seed also starts the Python children and threads of a
 third of the tests late (`scripts/ci/late_starts.py`), so a failure there
 can be a tight wall-clock margin instead of pinned data. Reviewers read
 each test for the shapes the leg may miss: a literal assigned to one of the
