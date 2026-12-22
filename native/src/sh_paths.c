@@ -104,7 +104,7 @@ static sh_path *extend(sh_ctx *cx, sh_targets *targets, sh_path *path, sh_str te
 static sh_path *closed(sh_ctx *cx, sh_targets *targets, sh_path *path, Py_UCS4 with)
 {
     if (path->closed == NULL || !ends_with(path->closed, with)) {
-        /* Behind `a\\`, a `/` is a part of its own. */
+        /* A separator behind another is a part of its own, as take_part() cuts it. */
         int apart = separator(path->part.p[path->part.n - 1]);
         Py_ssize_t kept = apart ? 0 : path->part.n;
         Py_UCS4 *text = sh_alloc(cx, kept + 1, sizeof(Py_UCS4));
