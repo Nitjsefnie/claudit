@@ -323,7 +323,7 @@ def _stdin_script(path: str) -> str:
      + _stdin_script("a"), ["/w/a"]),
     ("uv run cd s; touch a; uv sync; uv run pytest > o", ["/w/a", "/w/o"]),
     ("uv run --directory d " + _stdin_script("a"), []),
-    ("uv run --directory d touch a; uv pip install touch b", []),
+    ("uv run --directory d touch a; uv pip install touch b", []), ("uv venv v; $L a; sed -i 's/a.wait()/b/' f; touch k", ["/w/f", "/w/k"]),
     ("ssh host uv run " + _stdin_script("a"), []),
 ])
 def test_uv_run_wraps_the_command_behind_its_options(command, expected):

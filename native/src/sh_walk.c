@@ -41,10 +41,11 @@ static int inline_flag(sh_words words, Py_ssize_t k)
     return k < words.n && sh_inline_flag(words.v[k]->text);
 }
 
-/* A word that opens a compound or wraps a command. */
+/* A word that opens a compound or wraps a command; `uv` does so only with `run` behind it. */
 static int starts_walk(sh_str name)
 {
-    return ((SH_OPENERS | SH_LOOPS) & SH_BIT(sh_keyword_of(name))) || sh_is(name, "case") || find_wrapper(name) >= 0;
+    return ((SH_OPENERS | SH_LOOPS) & SH_BIT(sh_keyword_of(name))) || sh_is(name, "case")
+           || (find_wrapper(name) >= 0 && !sh_is(name, "uv"));
 }
 
 static int name_part(Py_UCS4 c)
@@ -98,7 +99,8 @@ int sh_needs_walk(sh_str text)
         for (end = i; end < text.n && name_part(text.p[end]); end++)
             ;
         word = sh_cut(text, i, end);
-        if (starts_walk(word) || sh_is_shell(word) || (sh_is(word, "function") && names_function(text, end)))
+        if (starts_walk(word) || sh_is_shell(word) || (sh_is(word, "function") && names_function(text, end))
+            || (sh_is(word, "uv") && sh_starts(sh_from(text, past_space(text, end)), "run")))
             return 1;
         i = end;
     }
@@ -122,7 +124,8 @@ int sh_confirms_walk(sh_words tokens)
         if (word->quoted)
             continue;
         text = sh_basename(word->text);
-        if (starts_walk(text) || sh_is(text, "!") || (sh_is_shell(text) && inline_flag(tokens, k + 1)))
+        if (starts_walk(text) || sh_is(text, "!") || (sh_is_shell(text) && inline_flag(tokens, k + 1))
+            || (sh_is(text, "uv") && k + 1 < tokens.n && sh_is(tokens.v[k + 1]->text, "run")))
             return 1;
     }
     return 0;
