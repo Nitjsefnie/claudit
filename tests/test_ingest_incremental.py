@@ -12,7 +12,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture as ingest_fresh_db_fixture,
     _mini_r2_env_fixture as ingest_mini_r2_env,
 )
-from backend import constants, db, ingest, pricing, timing, uuid_split
+from backend import constants, db, ingest, pricing, rate_fingerprint, timing, uuid_split
 from tests import dims_seed
 
 # Synthetic rates, deliberately unlike any real price (SV-TEST-DATA):
@@ -31,83 +31,53 @@ _PARSER_FIXTURES = _ROOT / "fixtures" / "parser"
 # on one row per logical grain.
 _ROLLUPS = {
     "usage_rollup": (
-        "SELECT s.session_id, p.project_id, u.hour, dm.value, dp.value, "
-        "u.is_main, u.long_context, u.first_ts, u.last_ts, u.requests, "
-        "u.fresh_tokens, u.output_tokens, u.cache_creation_tokens, "
-        "u.cache_read_tokens, u.eph5_tokens, u.eph1h_tokens, "
-        "u.thinking_tokens, u.cost_usd "
-        "FROM usage_rollup u "
-        "JOIN sessions s ON s.ses_id = u.ses_id "
-        "JOIN projects p ON p.proj_id = u.proj_id "
-        "JOIN dim_model dm ON dm.id = u.model_id "
-        "JOIN dim_provider dp ON dp.id = u.provider_id "
-        "ORDER BY s.session_id, u.hour, dm.value, dp.value, u.is_main, "
+        "SELECT s.session_id, p.project_id, u.hour, dm.value, dp.value, u.is_main, u.long_context, u.first_ts, "
+        "u.last_ts, u.requests, u.fresh_tokens, u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens, "
+        "u.eph5_tokens, u.eph1h_tokens, u.thinking_tokens, u.cost_usd FROM usage_rollup u JOIN sessions s ON "
+        "s.ses_id = u.ses_id JOIN projects p ON p.proj_id = u.proj_id JOIN dim_model dm ON dm.id = u.model_id JOIN "
+        "dim_provider dp ON dp.id = u.provider_id ORDER BY s.session_id, u.hour, dm.value, dp.value, u.is_main, "
         "u.long_context"),
     "tool_rollup": (
-        "SELECT tr.hour, p.project_id, dm.value, dtn.value, tr.n_total, "
-        "tr.n_rated, tr.n_error, tr.lines_added, tr.lines_deleted "
-        "FROM tool_rollup tr "
-        "JOIN projects p ON p.proj_id = tr.proj_id "
-        "JOIN dim_model dm ON dm.id = tr.model_id "
-        "JOIN dim_tool_name dtn ON dtn.id = tr.tool_name_id "
-        "ORDER BY tr.hour, p.project_id, dm.value, dtn.value"),
+        "SELECT tr.hour, p.project_id, dm.value, dtn.value, tr.n_total, tr.n_rated, tr.n_error, tr.lines_added, "
+        "tr.lines_deleted FROM tool_rollup tr JOIN projects p ON p.proj_id = tr.proj_id JOIN dim_model dm ON dm.id "
+        "= tr.model_id JOIN dim_tool_name dtn ON dtn.id = tr.tool_name_id ORDER BY tr.hour, p.project_id, "
+        "dm.value, dtn.value"),
     "tool_error_rollup": (
-        "SELECT ter.hour, p.project_id, dm.value, dtn.value, dek.value, "
-        "ter.n "
-        "FROM tool_error_rollup ter "
-        "JOIN projects p ON p.proj_id = ter.proj_id "
-        "JOIN dim_model dm ON dm.id = ter.model_id "
-        "JOIN dim_tool_name dtn ON dtn.id = ter.tool_name_id "
-        "JOIN dim_error_kind dek ON dek.id = ter.error_kind_id "
-        "ORDER BY ter.hour, p.project_id, dm.value, dtn.value, dek.value"),
+        "SELECT ter.hour, p.project_id, dm.value, dtn.value, dek.value, ter.n FROM tool_error_rollup ter JOIN "
+        "projects p ON p.proj_id = ter.proj_id JOIN dim_model dm ON dm.id = ter.model_id JOIN dim_tool_name dtn ON "
+        "dtn.id = ter.tool_name_id JOIN dim_error_kind dek ON dek.id = ter.error_kind_id ORDER BY ter.hour, "
+        "p.project_id, dm.value, dtn.value, dek.value"),
     "dispatch_rollup": (
-        "SELECT dr.hour, p.project_id, dat.value, dam.value, dr.n "
-        "FROM dispatch_rollup dr "
-        "JOIN projects p ON p.proj_id = dr.proj_id "
-        "JOIN dim_agent_type dat ON dat.id = dr.agent_type_id "
-        "JOIN dim_agent_model dam ON dam.id = dr.agent_model_id "
-        "ORDER BY dr.hour, p.project_id, dat.value, dam.value"),
+        "SELECT dr.hour, p.project_id, dat.value, dam.value, dr.n FROM dispatch_rollup dr JOIN projects p ON "
+        "p.proj_id = dr.proj_id JOIN dim_agent_type dat ON dat.id = dr.agent_type_id JOIN dim_agent_model dam ON "
+        "dam.id = dr.agent_model_id ORDER BY dr.hour, p.project_id, dat.value, dam.value"),
     "dispatch_brief_rollup": (
-        "SELECT br.hour, p.project_id, dat.value, br.brief_ref, br.n, "
-        "br.prompt_chars "
-        "FROM dispatch_brief_rollup br "
-        "JOIN projects p ON p.proj_id = br.proj_id "
-        "JOIN dim_agent_type dat ON dat.id = br.agent_type_id "
-        "ORDER BY br.hour, p.project_id, dat.value, br.brief_ref"),
+        "SELECT br.hour, p.project_id, dat.value, br.brief_ref, br.n, br.prompt_chars FROM dispatch_brief_rollup "
+        "br JOIN projects p ON p.proj_id = br.proj_id JOIN dim_agent_type dat ON dat.id = br.agent_type_id ORDER "
+        "BY br.hour, p.project_id, dat.value, br.brief_ref"),
     "latency_rollup": (
-        "SELECT l.bucket_s, l.bucket, p.project_id, dm.value, l.n, l.p10, "
-        "l.p50, l.p90, l.out_ts, l.out_latency_s, l.out_file_id, l.out_line_num, l.out_high "
-        "FROM latency_rollup l "
-        "JOIN projects p ON p.proj_id = l.proj_id "
-        "JOIN dim_model dm ON dm.id = l.model_id "
-        "ORDER BY l.bucket_s, l.bucket, p.project_id, dm.value"),
+        "SELECT l.bucket_s, l.bucket, p.project_id, dm.value, l.n, l.p10, l.p50, l.p90, l.out_ts, l.out_latency_s, "
+        "l.out_file_id, l.out_line_num, l.out_high FROM latency_rollup l JOIN projects p ON p.proj_id = l.proj_id "
+        "JOIN dim_model dm ON dm.id = l.model_id ORDER BY l.bucket_s, l.bucket, p.project_id, dm.value"),
     "response_size_rollup": (
-        "SELECT s.bucket_s, s.bucket, p.project_id, dm.value, s.n, s.p50, "
-        "s.p90 FROM response_size_rollup s "
-        "JOIN projects p ON p.proj_id = s.proj_id "
-        "JOIN dim_model dm ON dm.id = s.model_id "
-        "ORDER BY s.bucket_s, s.bucket, p.project_id, dm.value"),
+        "SELECT s.bucket_s, s.bucket, p.project_id, dm.value, s.n, s.p50, s.p90 FROM response_size_rollup s JOIN "
+        "projects p ON p.proj_id = s.proj_id JOIN dim_model dm ON dm.id = s.model_id ORDER BY s.bucket_s, "
+        "s.bucket, p.project_id, dm.value"),
     "ctx_cost_rollup": (
-        "SELECT cr.hour, p.project_id, dm.value, cr.ctx_bucket, cr.requests, "
-        "cr.total_tokens, cr.cost_usd "
-        "FROM ctx_cost_rollup cr "
-        "JOIN projects p ON p.proj_id = cr.proj_id "
-        "JOIN dim_model dm ON dm.id = cr.model_id "
+        "SELECT cr.hour, p.project_id, dm.value, cr.ctx_bucket, cr.requests, cr.total_tokens, cr.cost_usd FROM "
+        "ctx_cost_rollup cr JOIN projects p ON p.proj_id = cr.proj_id JOIN dim_model dm ON dm.id = cr.model_id "
         "ORDER BY cr.hour, p.project_id, dm.value, cr.ctx_bucket"),
     "agent_rollup": (
-        "SELECT ar.hour, p.project_id, dm.value, dat.value, ar.requests, "
-        "ar.output_tokens, ar.total_tokens, ar.cost_usd "
-        "FROM agent_rollup ar "
-        "JOIN projects p ON p.proj_id = ar.proj_id "
-        "JOIN dim_model dm ON dm.id = ar.model_id "
-        "JOIN dim_agent_type dat ON dat.id = ar.agent_type_id "
-        "ORDER BY ar.hour, p.project_id, dm.value, dat.value"),
+        "SELECT ar.hour, p.project_id, dm.value, dat.value, ar.requests, ar.output_tokens, ar.total_tokens, "
+        "ar.cost_usd FROM agent_rollup ar JOIN projects p ON p.proj_id = ar.proj_id JOIN dim_model dm ON dm.id = "
+        "ar.model_id JOIN dim_agent_type dat ON dat.id = ar.agent_type_id ORDER BY ar.hour, p.project_id, "
+        "dm.value, dat.value"),
     "context_impact_rollup": (
-        "SELECT c.*, p.project_id FROM context_impact_rollup c "
-        "JOIN projects p ON p.proj_id = c.proj_id ORDER BY c.day, p.project_id, c.path_key"),
+        "SELECT c.*, p.project_id FROM context_impact_rollup c JOIN projects p ON p.proj_id = c.proj_id ORDER BY "
+        "c.day, p.project_id, c.path_key"),
     "api_error_rollup": (
-        "SELECT a.hour, p.project_id, k.value, a.n FROM api_error_rollup a JOIN projects p ON p.proj_id = a.proj_id "
-        "JOIN dim_api_error_kind k ON k.id = a.api_error_kind_id ORDER BY 1, 2, 3"),
+        "SELECT a.hour, p.project_id, k.value, a.n FROM api_error_rollup a JOIN projects p ON p.proj_id = "
+        "a.proj_id JOIN dim_api_error_kind k ON k.id = a.api_error_kind_id ORDER BY 1, 2, 3"),
 }
 _MEMBER_RELATIVE = (
     "projT/sess-t/subagents/"
@@ -281,12 +251,12 @@ def test_incremental_rebuild_matches_full_after_mixed_changes(
 
 
 @pytest.mark.parametrize(
-    "changed_input", ("suppressed", "aliases", "version", "pricing"),
-    ids=["suppressed-models", "project-aliases", "derived-version", "repriced-rates"],
+    "changed_input", ("suppressed", "aliases", "version", "pricing", "bump"),
+    ids=["suppressed-models", "project-aliases", "derived-version", "repriced-rates", "version-only-bump"],
 )
-def test_fingerprint_changes_force_full_rebuild(
+def test_changed_inputs_choose_the_rebuild_scope(
         fresh_db, mini_r2_env, monkeypatch, caplog, changed_input):
-    """Every input to the derived fingerprint invalidates incremental state."""
+    """Fingerprint inputs and repriced records force full; a bump that reprices nothing does not."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as conn:
@@ -307,23 +277,20 @@ def test_fingerprint_changes_force_full_rebuild(
             constants.DERIVED_STATE_VERSION + "-test",
         )
     elif changed_input == "pricing":
-        monkeypatch.setattr(pricing, "MODEL_RATES", {
-            **pricing.MODEL_RATES,
-            "claude-opus-4-7": _BUMP_RATES,
-        })
-        monkeypatch.setattr(pricing, "DATED_RATES", {
-            **pricing.DATED_RATES,
-            # The window covers every fixture timestamp, so the synthetic
-            # vector applies on the dated path too — replacing the whole row
-            # in BOTH tables is what makes the move perturbation-proof (the
-            # perturbed tree appends dated entries to every row).
-            "claude-opus-4-7": [(datetime(2099, 1, 1, tzinfo=UTC), _BUMP_RATES)],
-        })
-        monkeypatch.setattr(constants, "PRICING_VERSION",
-                            str(int(constants.PRICING_VERSION) + 1))
+        # A tracked vendor key: its bare id prices from the (key, vendor_host) provider row, replaced in
+        # both tables so the perturbed tree's appended entries cannot outlast the move.
+        row = ("claude-opus-4-7", pricing.VENDOR_HOSTS["claude-opus-4-7"])
+        monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, row: _BUMP_RATES})
+        monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
+            **pricing.PROVIDER_DATED_RATES, row: [(datetime(2099, 1, 1, tzinfo=UTC), _BUMP_RATES)]})
+        rate_fingerprint.clear_fingerprint_cache()
+    if changed_input in ("pricing", "bump"):
+        monkeypatch.setattr(constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
 
     caplog.clear()
-    _run_and_assert_scope(caplog, "full")
+    _run_and_assert_scope(caplog, "incremental" if changed_input == "bump" else "full")
+    if changed_input == "bump":
+        _force_full_and_compare(caplog, _derived_snapshot())
 
 
 @pytest.mark.parametrize("change", ("incomplete", "stale"))
