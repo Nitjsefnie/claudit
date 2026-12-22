@@ -36,7 +36,8 @@ jobs:
           local-version-manifest: ''
           sdist-wheels: 'requirements-pyyaml.txt'
           sdist-wheels-for: 'backend/requirements.txt requirements-test.txt'
-          ignore-vulns: ''
+          ignore-vulns: |
+            CVE-2026-137940  # pillow 13.0.0 ImageMath crash, dev-only via matplotlib: no fixed release; clears when the first release after 13.0.0 ships
           ecosystems: 'python npm'
           node-version: '24.24.0'
           pnpm-version: '12.23.0'
