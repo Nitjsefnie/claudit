@@ -35,17 +35,14 @@ def _assert_document_shape_resolves(
     run.edit(add_fixture_host)
     run.payloads = _payloads(run.doc())
     endpoints = run.endpoints(GLM)
-    endpoints[:] = [endpoint for endpoint in endpoints
-                    if endpoint["provider_name"] != host]
+    endpoints[:] = [endpoint for endpoint in endpoints if endpoint["provider_name"] != host]
 
     for tag, rates in listings:
         endpoints.append(_endpoint(host, rates, tag=tag))
 
     rc, _, err = run(capsys)
     assert rc == 0, f"refresh refused {key} via {host}: {err}"
-    assert run.doc()["providers"][GLM][host][-1] == {
-        "from": STAMP, "context_length": 131072, **RATES_A,
-    }
+    assert run.doc()["providers"][GLM][host][-1] == {"from": STAMP, "context_length": 131072, **RATES_A}
     assert run.doc()["openrouter"]["models"][GLM].get("resolve", {}).get(host) == pin
 
 
@@ -85,8 +82,7 @@ def _quantization_tag(why: str) -> str | None:
 
 
 def _tiers_in(why: str) -> list[str]:
-    return [tier for tier in ("fast", "highspeed", "flex", "ultrafast")
-            if _mentions_tier(why, tier)]
+    return [tier for tier in ("fast", "highspeed", "flex", "ultrafast") if _mentions_tier(why, tier)]
 
 
 def _scaled_rates(factor: float) -> dict:
@@ -117,8 +113,7 @@ def test_identical_global_and_bare_prices_need_no_automatic_choice():
     pytest.param("fixture/unknown", True, id="unrecognised-region-alternative"),
 ])
 def test_global_preference_resolves_only_regional_alternatives(alternative_tag, regional):
-    global_rates = {"fresh": 1.0, "create_5m": 1.0, "create_1h": 1.0,
-                    "read": 0.3, "output": 2.0}
+    global_rates = {"fresh": 1.0, "create_5m": 1.0, "create_1h": 1.0, "read": 0.3, "output": 2.0}
     alternative_rates = {**global_rates, "read": 0.1}
     selected, refused, notices, _ = _select_synthetic_host(
         "Fixture", [("fixture/global", global_rates),
@@ -146,8 +141,7 @@ def test_same_quantization_uses_cache_read_then_input_then_output_order(
     fields = ("fresh", "read", "output")
     first = {**RATES_A, **dict(zip(fields, first_values))}
     second = {**RATES_A, **dict(zip(fields, second_values))}
-    selected, refused, notices, _ = _select_synthetic_host(
-        "Fixture", [("fixture/fp8", first), ("fixture/fp8", second)])
+    selected, refused, notices, _ = _select_synthetic_host("Fixture", [("fixture/fp8", first), ("fixture/fp8", second)])
 
     assert refused == {}
     assert selected["Fixture"].rates == first
@@ -222,8 +216,7 @@ def test_single_endpoint_quantization_tag_pin_keeps_precedence():
 
 
 def test_ambiguous_non_quantization_tag_pin_still_refuses():
-    endpoints = [fixture_endpoint("Alibaba", rates, tag="alibaba")
-                 for rates in (RATES_A, RATES_B)]
+    endpoints = [fixture_endpoint("Alibaba", rates, tag="alibaba") for rates in (RATES_A, RATES_B)]
 
     selected, refused, _, _ = refresh.listed_rows(
         "glm-5-2", {"data": {"endpoints": endpoints}}, None,
@@ -267,8 +260,7 @@ def _synthetic_pin_shape(pin: dict, host: str) -> tuple[list[tuple], str, str, b
     if target and target.endswith("/zdr"):
         quant_tag = _quantization_tag(why)
         assert quant_tag, f"no quantization tag in {why!r}"
-        return [(target, RATES_A), (quant_tag, RATES_A),
-                (quant_tag, RATES_B)], "same quantization", target, True
+        return [(target, RATES_A), (quant_tag, RATES_A), (quant_tag, RATES_B)], "same quantization", target, True
 
     if pin.get("select") == "cheapest":
         quant_tag = target or _quantization_tag(why)
@@ -288,8 +280,7 @@ def _synthetic_pin_shape(pin: dict, host: str) -> tuple[list[tuple], str, str, b
     if target and "/" not in target:
         tiers = _tiers_in(why) or ["fast", "flex"]
         entries = [(target, RATES_A)]
-        entries.extend((f"{target}/{tier}", _scaled_rates(index + 2))
-                       for index, tier in enumerate(tiers))
+        entries.extend((f"{target}/{tier}", _scaled_rates(index + 2)) for index, tier in enumerate(tiers))
         return entries, "bare namespace", target, False
 
     if target and target.rsplit("/", 1)[1] in refresh_prices.QUANTIZATIONS:
@@ -306,15 +297,13 @@ def _assert_resolve_pin_shape(model: str, model_id: str, host: str,
                               pin: dict, region: str | None) -> str:
     """Prove one synthetic pin's listing keeps its resolved shape."""
     listings, rule, pinned_tag, interchangeable = _synthetic_pin_shape(pin, host)
-    selected, refused, notices, _ = _select_synthetic_host(
-        host, listings, region=region)
+    selected, refused, notices, _ = _select_synthetic_host(host, listings, region=region)
     assert refused == {}, f"{model} via {host}: {refused}"
     assert host in selected, f"{model} via {host}: no endpoint was selected"
     chosen = selected[host]
     assert chosen.rates == RATES_A, f"{model_id} via {host}: wrong price vector"
     if not interchangeable:
-        assert chosen.tag == pinned_tag, (
-            f"{model_id} via {host}: expected {pinned_tag}, got {chosen.tag}")
+        assert chosen.tag == pinned_tag, f"{model_id} via {host}: expected {pinned_tag}, got {chosen.tag}"
     assert any("rule-resolved" in note and rule in note for note in notices), (
         f"{model_id} via {host}: expected rule {rule!r} in {notices!r}")
     if interchangeable:
@@ -336,12 +325,10 @@ def test_synthetic_resolve_pin_shapes_match_the_automatic_rules():
     ]
     counts: dict[str, int] = {}
     for pin in pins:
-        rule = _assert_resolve_pin_shape(
-            "synthetic/model", "synthetic/model-id", "Fixture", pin, None)
+        rule = _assert_resolve_pin_shape("synthetic/model", "synthetic/model-id", "Fixture", pin, None)
         counts[rule] = counts.get(rule, 0) + 1
 
-    assert {"bare namespace", "unique quantization", "data region",
-            "same quantization"} <= set(counts)
+    assert {"bare namespace", "unique quantization", "data region", "same quantization"} <= set(counts)
 
 
 @pytest.mark.parametrize("standard", [
@@ -351,8 +338,7 @@ def test_synthetic_resolve_pin_shapes_match_the_automatic_rules():
 def test_a_listed_service_tier_is_set_aside_whatever_its_tags_spell(standard):
     tiers = [("fixture/novel", _scaled_rates(0.1), {"service_tier": "priority"}),
              ("fixture/fp4/other", RATE_C, {"service_tier": "unheard-of"})]
-    selected, refused, notices, _ = _select_synthetic_host(
-        "Fixture", tiers + standard, stored=_scaled_rates(3))
+    selected, refused, notices, _ = _select_synthetic_host("Fixture", tiers + standard, stored=_scaled_rates(3))
     assert refused == {}
     assert selected["Fixture"].tag == "fixture/fp4"
     assert selected["Fixture"].rates == RATES_A

@@ -10,13 +10,7 @@ UTC = timezone.utc
 
 
 def _rates(fresh: float) -> dict[str, float]:
-    return {
-        "fresh": fresh,
-        "create_5m": fresh * 1.25,
-        "create_1h": fresh * 2,
-        "read": fresh / 10,
-        "output": fresh * 5,
-    }
+    return {"fresh": fresh, "create_5m": fresh * 1.25, "create_1h": fresh * 2, "read": fresh / 10, "output": fresh * 5}
 
 
 def _install_rate_table(monkeypatch, dated_fixture):
@@ -131,19 +125,15 @@ def _install_rate_table(monkeypatch, dated_fixture):
 def _rate_boundaries_function():
     spec = importlib.util.find_spec("backend.rate_boundaries")
     assert spec is not None, "backend.rate_boundaries.rate_boundaries is missing"
-    return getattr(
-        importlib.import_module("backend.rate_boundaries"), "rate_boundaries")
+    return getattr(importlib.import_module("backend.rate_boundaries"), "rate_boundaries")
 
 
 def _pair_probes(boundaries: list[datetime]) -> list[list[datetime]]:
     if not boundaries:
-        return [[datetime(2025, 1, 1, tzinfo=UTC),
-                 datetime(2030, 1, 1, tzinfo=UTC)]]
-    intervals = [[boundaries[0] - timedelta(days=1),
-                  boundaries[0] - timedelta(microseconds=1)]]
+        return [[datetime(2025, 1, 1, tzinfo=UTC), datetime(2030, 1, 1, tzinfo=UTC)]]
+    intervals = [[boundaries[0] - timedelta(days=1), boundaries[0] - timedelta(microseconds=1)]]
     for left, right in zip(boundaries, boundaries[1:], strict=False):
-        intervals.append([left, left + (right - left) / 2,
-                          right - timedelta(microseconds=1)])
+        intervals.append([left, left + (right - left) / 2, right - timedelta(microseconds=1)])
     intervals.append([boundaries[-1], boundaries[-1] + timedelta(days=1)])
     return intervals
 
@@ -160,16 +150,12 @@ def test_rate_boundaries_partition_every_synthetic_resolution(
     for model, provider in pairs:
         boundaries = rate_boundaries(model, provider)
         assert boundaries == sorted(set(boundaries))
-        assert all(value.tzinfo is not None and value.utcoffset() == timedelta(0)
-                   for value in boundaries)
+        assert all(value.tzinfo is not None and value.utcoffset() == timedelta(0) for value in boundaries)
         for probes in _pair_probes(boundaries):
-            resolved_rates = [pricing.resolve(model, ts, provider).rates
-                              for ts in probes]
-            assert all(value == resolved_rates[0]
-                       for value in resolved_rates[1:]), (model, provider, probes)
+            resolved_rates = [pricing.resolve(model, ts, provider).rates for ts in probes]
+            assert all(value == resolved_rates[0] for value in resolved_rates[1:]), (model, provider, probes)
         for boundary in boundaries:
-            before = pricing.resolve(
-                model, boundary - timedelta(microseconds=1), provider).rates
+            before = pricing.resolve(model, boundary - timedelta(microseconds=1), provider).rates
             at = pricing.resolve(model, boundary, provider).rates
             assert before != at, (model, provider, boundary)
 
@@ -185,9 +171,7 @@ def test_rate_boundaries_partition_every_synthetic_resolution(
     assert pricing.resolve(
         table["exact_variant"][0], exact_cutover - timedelta(microseconds=1),
         table["exact_variant"][1]).rates == exact_rates[0]
-    assert pricing.resolve(
-        table["exact_variant"][0], exact_cutover,
-        table["exact_variant"][1]).rates == exact_rates[1]
+    assert pricing.resolve(table["exact_variant"][0], exact_cutover, table["exact_variant"][1]).rates == exact_rates[1]
     assert rate_boundaries(*table["model_only"]) == table["model_only_boundaries"]
     assert rate_boundaries(*table["tier"]) == []
 
@@ -201,12 +185,10 @@ def test_search_only_provider_move_is_a_rate_boundary(monkeypatch):
     before = {**token_rates, "web_search": 0.0137}
     after = {**token_rates, "web_search": 0.045}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: after})
-    monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES",
-                        {pair: [(cutover, before)]})
+    monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {pair: [(cutover, before)]})
     monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
 
     assert rate_boundaries(model, host) == [cutover]
-    assert pricing.resolve(model, cutover - timedelta(microseconds=1),
-                           host).rates["web_search"] == 0.0137
+    assert pricing.resolve(model, cutover - timedelta(microseconds=1), host).rates["web_search"] == 0.0137
     assert pricing.resolve(model, cutover, host).rates["web_search"] == 0.045

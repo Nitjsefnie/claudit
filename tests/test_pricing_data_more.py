@@ -216,9 +216,7 @@ def test_racing_first_uses_load_the_document_once(unbound_document, monkeypatch)
 def test_the_browser_fetches_pricing_without_blocking(attr, url):  # live document: compares a live rate with the backend's
     got = _browser_load(pricing_attr=attr)
     assert got["error"] is None
-    assert got["requests"] == [{
-        "url": ORIGIN + url, "options": {"headers": {"Cache-Control": "no-cache"}},
-    }]
+    assert got["requests"] == [{"url": ORIGIN + url, "options": {"headers": {"Cache-Control": "no-cache"}}}]
     assert got["installedAtRequire"] is False
     assert got["fresh"] == pricing._list_rates("claude-opus-4-7")["fresh"]  # pylint: disable=protected-access
 
@@ -247,17 +245,14 @@ def test_the_page_names_the_file_with_its_own_cache_bust():
     """Every /src asset the page loads carries ?v=<mtime>, so an edge cache
     serves a fresh copy the moment the file changes; pricing.json too."""
     client = TestClient(app_mod.app)
-    client.cookies.set(session_mod.SESSION_COOKIE_NAME,
-                       session_mod.make_guest_session_token())
+    client.cookies.set(session_mod.SESSION_COOKIE_NAME, session_mod.make_guest_session_token())
     page = client.get("/").text
     version = int(_pricing_json().stat().st_mtime)
-    tag = re.search(
-        r'<script[^>]*src="/src/pricing-loader\.js[^"]*"[^>]*>', page)
+    tag = re.search(r'<script[^>]*src="/src/pricing-loader\.js[^"]*"[^>]*>', page)
     assert tag, page
     assert f'data-pricing="/src/pricing.json?v={version}"' in tag.group(0)
     # The parser half loads after its loader and names no pricing of its own.
-    parser_tag = re.search(
-        r'<script[^>]*src="/src/parser\.js[^"]*"[^>]*>', page)
+    parser_tag = re.search(r'<script[^>]*src="/src/parser\.js[^"]*"[^>]*>', page)
     assert parser_tag, page
     assert "data-pricing" not in parser_tag.group(0)
 
@@ -266,29 +261,20 @@ def test_the_page_names_the_file_with_its_own_cache_bust():
 @pytest.mark.parametrize("stamp", EDGE_STAMPS)
 def test_both_sides_read_an_edge_spelling_as_the_same_instant(
         tmp_path, stamp: str) -> None:
-    rates = {"fresh": 7.0, "create_5m": 8.0, "create_1h": 9.0,
-             "read": 0.7, "output": 70.0}
+    rates = {"fresh": 7.0, "create_5m": 8.0, "create_1h": 9.0, "read": 0.7, "output": 70.0}
     model = "acme/edge-9"
-    doc = seed_doc(
-        models={model: [{"from": None, **rates},
-                        {"from": stamp, **rates,
-                         "read": 0.8}]},
-        fetched=stamp,
-    )
+    doc = seed_doc(models={model: [{"from": None, **rates}, {"from": stamp, **rates, "read": 0.8}]}, fetched=stamp)
     want = int(_at(stamp).timestamp() * 1000)
-    assert want in [int(e.timestamp() * 1000)
-                    for e in pricing.load_tables(doc)["RATE_EPOCHS"]]
+    assert want in [int(e.timestamp() * 1000) for e in pricing.load_tables(doc)["RATE_EPOCHS"]]
     (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(doc)), encoding="utf-8")
     _copy_browser(tmp_path)
-    assert want in _node(tmp_path / "parser.js",
-                         "console.log(JSON.stringify(window.rateEpochs));")
+    assert want in _node(tmp_path / "parser.js", "console.log(JSON.stringify(window.rateEpochs));")
 
 
 @needs_node
 def test_a_provider_row_that_begins_at_a_time_prices_from_then_on_in_the_browser(
         tmp_path):
-    (tmp_path / "pricing.json").write_text(
-        json.dumps(encode_pricing_doc(_with_newcomer())), encoding="utf-8")
+    (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(_with_newcomer())), encoding="utf-8")
     _copy_browser(tmp_path)
     before = _stamp(_at(CUT) - timedelta(seconds=1))
     got = _node(tmp_path / "parser.js", f"""
@@ -387,11 +373,9 @@ def test_a_naive_timestamp_against_a_row_that_begins_is_read_as_utc(monkeypatch)
 @needs_node
 def test_rate_epochs_include_provider_window_ends_and_row_starts_in_the_browser(
         tmp_path):
-    (tmp_path / "pricing.json").write_text(
-        json.dumps(encode_pricing_doc(_provider_only_doc())), encoding="utf-8")
+    (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(_provider_only_doc())), encoding="utf-8")
     _copy_browser(tmp_path)
-    got = _node(tmp_path / "parser.js",
-                "console.log(JSON.stringify(window.rateEpochs));")
+    got = _node(tmp_path / "parser.js", "console.log(JSON.stringify(window.rateEpochs));")
     start = int(_at(P_START).timestamp() * 1000)
     cut = int(_at(P_CUT).timestamp() * 1000)
     assert cut in got, got
@@ -439,8 +423,7 @@ _METER_MODEL_C = "meter-model-c"
 
 
 def _grouped_meter_doc(groups):
-    doc = seed_doc(models={key: [dict(DEFAULT_ROW)] for key in (
-        _METER_MODEL_A, _METER_MODEL_B, _METER_MODEL_C)})
+    doc = seed_doc(models={key: [dict(DEFAULT_ROW)] for key in (_METER_MODEL_A, _METER_MODEL_B, _METER_MODEL_C)})
     doc["long_context_meters"] = groups
     return doc
 
@@ -462,8 +445,7 @@ def test_grouped_long_context_meters_fold_to_ascending_bands():
         _METER_MODEL_C: [{"threshold": 100_000,
                           "input_mult": 5.0, "output_mult": 5}],
     }
-    assert tables["LONG_CONTEXT_MODELS"] == frozenset({
-        _METER_MODEL_A, _METER_MODEL_B, _METER_MODEL_C})
+    assert tables["LONG_CONTEXT_MODELS"] == frozenset({_METER_MODEL_A, _METER_MODEL_B, _METER_MODEL_C})
 
 
 def test_grouped_long_context_field_is_required_and_old_field_is_refused():
