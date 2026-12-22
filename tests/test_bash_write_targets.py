@@ -259,7 +259,7 @@ def test_bash_named_command_write_targets_and_churn(command, expected):
     ("touch k; git commit -m \"one \\\n  two\"; touch j", ["/w/k", "/w/j"]), ("d=\"$(mktemp -d \\\n  /tmp/p.XX)\"", ["/tmp/p.XX"]),
     ("if x; \\\n  then\\\n  cd s; touch a; fi", ["/w/s/a"]), ("(touch a)\\\n  && touch b", ["/w/a", "/w/b"]),
     ("bash -c 'cat x | \\\n  tee /o/f'", ["/o/f"]), ("python3 \\\n  -c \"open('/o/f', 'w').write('a\\nb\\n')\"", ["/o/f"]),
-    ("cat <<'EOF' \\\n  > /o/f\nx\nEOF\ntouch k", ["/o/f", "/w/k"]), ("cat > /o/f \\\n  <<'EOF'\na\nb\nEOF", ["/o/f"]),
+    ("cat <<'EOF' \\\n  > /o/f\nx\nEOF\ntouch k", ["/o/f", "/w/k"]), ("cat > /o/f \\\n  <<'EOF'\na\nb\nEOF", ["/o/f"]), ("python3 - <<PY\n# \\\nopen('a','w')\nPY", []),
 ])
 def test_a_continued_command_reads_as_its_one_line_form(command, writes):
     assert analyze(command, "/w") == analyze(command.replace("\\\n", ""), "/w")

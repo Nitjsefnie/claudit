@@ -175,18 +175,26 @@ static sh_str take_line(sh_str text, Py_ssize_t *next)
     return sh_cut(text, start, end < 0 ? text.n : end);
 }
 
-static sh_str take_body(sh_str text, Py_ssize_t *next, const opener *opened)
+/* The body at *next; with out, its continued lines are joined there, as bash does before it looks for the tag. */
+static sh_str take_body(sh_str text, Py_ssize_t *next, const opener *opened, Py_UCS4 *out)
 {
-    Py_ssize_t start = *next < 0 ? text.n : *next, end = start;
+    sh_str body = {out != NULL ? out : text.p + (*next < 0 ? 0 : *next), 0};
+    Py_ssize_t start = 0;
+    Py_UCS4 unquoted = '\n';  /* no line closes this quote, so that nothing else in the body is read as syntax */
     while (*next >= 0) {
-        sh_str line = take_line(text, next), probe = line;
+        sh_str line = {body.p + start, 0}, probe;
+        line.n = out != NULL ? sh_join_line(text, next, &unquoted, out + start) : take_line(text, next).n;
+        probe = line;
         while (opened->dash && probe.n > 0 && probe.p[0] == '\t')
             probe = sh_from(probe, 1);
         if (sh_same(sh_strip(probe), opened->tag))
             break;
-        end = (Py_ssize_t)(line.p - text.p) + line.n;
+        body.n = start + line.n;
+        start = body.n + 1;
+        if (out != NULL && *next >= 0)
+            out[body.n] = '\n';
     }
-    return sh_cut(text, start, end);
+    return body;
 }
 
 static void copy(Py_UCS4 *out, Py_ssize_t *n, sh_str s)
@@ -203,7 +211,8 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
     const sh_str close = {marker, 3}, blank = {space, 1};
     sh_command command;
     Py_ssize_t next = 0, n = 0, opened_lines = 0;
-    Py_UCS4 *joined, *rest, quote = 0;
+    Py_UCS4 *joined, *rest, quote = 0;  /* joined: each joined line, where the text has it */
+    int continued = sh_find(text, 0, "\\\n") >= 0;
     memset(&command, 0, sizeof(command));
     command.text = text;
     if (sh_find(text, 0, "<<") < 0) {
@@ -219,8 +228,8 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
         Py_UCS4 *context;
         if (next > 0)
             rest[n++] = '\n';
-        line.p = joined;
-        line.n = sh_join_line(text, &next, &quote, joined);
+        line.p = joined + next;
+        line.n = sh_join_line(text, &next, &quote, joined + next);
         if (!next_opener(line, 0, &found)) {
             copy(rest, &n, line);
             continue;
@@ -234,7 +243,8 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
             copy(context, &written, sh_cut(line, from, found.start));
             copy(context, &written, blank);
             from = found.end;
-            heredoc.body = take_body(text, &next, &found);
+            heredoc.body = take_body(text, &next, &found,
+                                     continued && !found.literal && next >= 0 ? joined + next : NULL);
             heredoc.literal = (unsigned char)found.literal;
             heredoc.repeats = 1;
             heredoc.line = opened_lines;

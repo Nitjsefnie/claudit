@@ -125,7 +125,7 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
     pytest.param("tee -a /etc/hosts <<'EOF'\n1.2.3.4 host\nEOF\n", (1, 0), id='test_tee_heredoc_counts_body_lines'),
     pytest.param("cat <<'EOF' > out.txt\nx\ny\nEOF\n", (2, 0), id='test_redirect_written_after_the_opener_still_counts'),
     pytest.param("cat > f <<'EOF'\nEOF\n", (0, 0), id='test_empty_heredoc_body_counts_zero'),
-    pytest.param("cat > f <<EOF\none\ntwo\nEOF\n", (2, 0), id='test_unquoted_heredoc_tag_is_recognised'),
+    pytest.param("cat > f <<EOF\none\ntwo\nEOF\n", (2, 0), id='test_unquoted_heredoc_tag_is_recognised'), ("cat > f <<E\na \\\nb\nE", (1, 0)), ("cat > f <<'E'\na \\\nb\nE", (2, 0)), ("cat > f <<E\na \\\\\nb\nE", (2, 0)), ("cat > f <<E\na\nE\\\n\ntouch k", (1, 0)),
     pytest.param("cat > f <<-'EOF'\n\ta\n\tb\n\tEOF\n", (2, 0), id='test_dash_suppressed_heredoc_terminator_is_recognised'),
     pytest.param("cat > a <<'A'\n1\n2\nA\n"
                  "cat >> b <<'B'\n3\nB\n", (3, 0),
