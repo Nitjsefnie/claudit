@@ -72,7 +72,7 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
     with db.viz_conn() as conn:
         conn.execute("SET LOCAL work_mem = '64MB'")
         if scoped:
-            # A range's estimated cost alone passes the JIT threshold.
+            # A parameterised range is costed as a share of the table, enough to trigger JIT.
             conn.execute("SET LOCAL jit = off")
         _delete_scope(conn, table, scoped, values)
         cur = conn.execute(
