@@ -212,8 +212,8 @@
     12337
   ],
   "backend/dims.py": [
-    947,
-    1996
+    945,
+    2015
   ],
   "backend/env_config.py": [
     1172,
@@ -404,8 +404,8 @@
     17372
   ],
   "backend/project_aliases.py": [
-    4595,
-    7215
+    4590,
+    7529
   ],
   "backend/prompt_gate.py": [
     632,
@@ -448,8 +448,8 @@
     837
   ],
   "backend/schema_dims.sql": [
-    5956,
-    18459
+    5607,
+    17386
   ],
   "backend/schema_files.py": [
     1237,
@@ -460,8 +460,8 @@
     1449
   ],
   "backend/schema_records_price.sql": [
-    4248,
-    5686
+    4012,
+    5383
   ],
   "backend/schema_replay.sql": [
     628,
@@ -916,8 +916,8 @@
     6523
   ],
   "tests/reprice_fixture_builders.py": [
-    480,
-    2745
+    478,
+    2743
   ],
   "tests/schema_policy.py": [
     63,
@@ -1348,8 +1348,8 @@
     11105
   ],
   "tests/test_project_aliases.py": [
-    3759,
-    17076
+    3717,
+    16900
   ],
   "tests/test_project_case_fold.py": [
     1289,
@@ -1436,8 +1436,8 @@
     18668
   ],
   "tests/test_reprice_pairs.py": [
-    6385,
-    23401
+    6079,
+    22865
   ],
   "tests/test_reprice_parity.py": [
     4831,
