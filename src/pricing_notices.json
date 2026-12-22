@@ -86,6 +86,7 @@
     "deepseek-v4-1-flash-1017 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1017 via Together: rule-resolved (tier variant base): took the base endpoint 'together' over tier variants 'together/spot'",
     "deepseek-v4-1-flash-1017 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
+    "deepseek-v4-1-flash-1214 via Anyscale: rule-resolved (data region): took the global endpoint 'anyscale' over 'anyscale/spot'",
     "deepseek-v4-1-flash-1214 via BaseTen: rule-resolved (service tier): took the standard endpoint 'baseten' over service tiers 'baseten/fast'",
     "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (data region): the global data region leaves 'doubleword/fp8'; dropped 'doubleword/fp8/us'",
     "deepseek-v4-1-flash-1214 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
@@ -299,6 +300,7 @@
     "tag 'alibaba/fast' names neither a known region nor a quantization: glm-5-2 via Alibaba",
     "tag 'alibaba/prime' names neither a known region nor a quantization: glm-5-3 via Alibaba, kimi-k3-1-pro via Alibaba",
     "tag 'anthropic/fast' names neither a known region nor a quantization: claude-fable-5-2 via Anthropic, claude-opus-5 via Anthropic, claude-opus-5-5 via Anthropic",
+    "tag 'anyscale/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Anyscale",
     "tag 'baseten/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via BaseTen, deepseek-v4-1-flash-1214 via BaseTen, glm-5-2 via BaseTen, glm-5-3 via BaseTen",
     "tag 'baseten/us/fast' names neither a known region nor a quantization: glm-5-2 via BaseTen, glm-5-3 via BaseTen",
     "tag 'crusoe/fp8/fast' names neither a known region nor a quantization: deepseek-v4-1-flash via Crusoe, deepseek-v4-1-flash-1017 via Crusoe",
@@ -346,8 +348,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-1-flash-1214 via Morph; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -479,7 +480,6 @@
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "Morph": "listing lags log",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
     },
