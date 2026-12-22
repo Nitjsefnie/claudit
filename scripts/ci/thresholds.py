@@ -86,6 +86,11 @@ REPARSE_METRICS = ('bytecodes', 'share')
 REPARSE_GATED_METRICS = ('bytecodes',)
 REPARSE_NATIVE_FAMILY = 'reparse_native'
 REPARSE_NATIVE_UNIT = 'thirty_thousand_executed_lines_per_pass'
+REPARSE_NATIVE_REMEDY = (
+    'Make the shell-command analysis in native/src/sh_*.c cheaper. Raising '
+    'the budget needs a feat commit in the judged range. A changed workload '
+    'or compiler removes the family with a Thresholds-Removed: '
+    'reparse_native=definition trailer, and master seeds it afresh.')
 # The phases the reparse bench splits a pass into — the same names it
 # instruments (scripts/ci/reparse_bench.py reads them from here, so the
 # document and the measurement cannot disagree about what a phase is).
