@@ -339,14 +339,14 @@ sh_str sh_behind_builtin(sh_str name, sh_words words, Py_ssize_t *at)
     return name;
 }
 
-/* The command amounts to a `cd` with the operands, none of which say where when it has none. */
+/* The command amounts to a `cd` with the operands, none when they do not say where: a sourced file may `cd`. */
 int sh_cd_operands(sh_str name, sh_words words, sh_words *operands)
 {
     Py_ssize_t at;
-    if (!sh_in(name, "cd pushd popd builtin command"))
+    if (!sh_in(name, "cd pushd popd source . builtin command"))
         return 0;
     name = sh_behind_builtin(name, words, &at);
-    if (!sh_in(name, "cd pushd popd") || (at > 0 && !sh_same(words.v[at - 1]->text, name)))
+    if (!sh_in(name, "cd pushd popd source .") || (at > 0 && !sh_same(words.v[at - 1]->text, name)))
         return 0;  /* `command /bin/cd` runs no builtin */
     words = sh_tail(words, at);
     *operands = sh_slice(words, 0, 0);
