@@ -77,7 +77,8 @@ async def lifespan(fastapi_app: FastAPI):
     api_export.sweep_stale_exports()
     events.set_loop(asyncio.get_running_loop())
 
-    sched = BackgroundScheduler(daemon=True, timezone="UTC")
+    sched = BackgroundScheduler(daemon=True, timezone="UTC",
+                                job_defaults={"misfire_grace_time": None})
     sched.add_job(
         lambda: ingest.run_ingest(trigger="cron"),
         "cron", minute=15,

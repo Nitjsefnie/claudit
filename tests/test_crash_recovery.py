@@ -12,7 +12,6 @@ aged past any live render's lifetime.
 from __future__ import annotations
 
 import os
-import threading
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -22,6 +21,7 @@ from fastapi import FastAPI
 from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture, _scalar,
 )
+from test_shutdown_budget import _stub_lifespan
 
 import backend.app as app_mod
 from backend import api_export, db, ingest
@@ -203,28 +203,9 @@ def _stub_lifespan_env(monkeypatch, calls: list) -> None:
     """Silence the lifespan's schema, scheduler and events surfaces (the
     teardown path is asserted nowhere here; the stubs keep module state
     clean for the next test)."""
-    class _Scheduler:
-        def __init__(self, **_kwargs):
-            pass
-
-        def add_job(self, *_args, **_kwargs):
-            pass
-
-        def start(self):
-            calls.append("sched_start")
-
-        def shutdown(self, *, wait):
-            pass
-
-    monkeypatch.setattr(app_mod.db, "apply_schema", lambda: None)
-    monkeypatch.setattr(app_mod.db, "schema_check", lambda: None)
-    monkeypatch.setattr(app_mod.db, "cancel_viz_queries", lambda: None)
-    monkeypatch.setattr(app_mod, "BackgroundScheduler", _Scheduler)
-    monkeypatch.setattr(app_mod.events, "set_loop", lambda _loop: None)
-    monkeypatch.setattr(app_mod.events, "signal_shutdown", lambda: None)
-    monkeypatch.setattr(app_mod.events, "clear_loop", lambda: None,
-                        raising=False)
-    monkeypatch.setattr(app_mod.ingest, "_SHUTDOWN", threading.Event())
+    _stub_lifespan(monkeypatch)
+    monkeypatch.setattr(app_mod.BackgroundScheduler, "start",
+                        lambda _self: calls.append("sched_start"))
     # The teardown must never reach the real fallback close: the real one
     # reads progress state the last DB test may have left behind.
     monkeypatch.setattr(app_mod.ingest, "close_open_run",

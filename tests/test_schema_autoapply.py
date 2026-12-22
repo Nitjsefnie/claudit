@@ -21,6 +21,7 @@ from psycopg import sql as pgsql
 from test_api import (  # pylint: disable=unused-import
     _app_with_fresh_data_fixture,
 )
+from test_shutdown_budget import _stub_lifespan, _teardown
 
 from backend import app as app_mod
 from backend import db
@@ -265,28 +266,11 @@ def test_startup_applies_the_schema_before_checking_it(monkeypatch):
     was about to repair.
     """
     calls = []
+    _stub_lifespan(monkeypatch)
     monkeypatch.setattr(app_mod.db, "apply_schema", lambda: calls.append("apply"))
     monkeypatch.setattr(app_mod.db, "schema_check", lambda: calls.append("check"))
-    monkeypatch.setattr(app_mod.events, "set_loop", lambda _loop: None)
 
-    class _Sched:
-        def add_job(self, *a, **k):
-            pass
-
-        def start(self):
-            pass
-
-        def shutdown(self, wait=True):
-            pass
-
-    monkeypatch.setattr(app_mod, "BackgroundScheduler", lambda **k: _Sched())
-    monkeypatch.setattr(app_mod.events, "signal_shutdown", lambda: None)
-
-    async def _run():
-        async with app_mod.lifespan(app_mod.app):
-            pass
-
-    asyncio.run(_run())
+    asyncio.run(_teardown())
     assert calls == ["apply", "check"]
 
 
