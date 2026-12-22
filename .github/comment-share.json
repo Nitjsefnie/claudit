@@ -20,16 +20,16 @@
     1438
   ],
   ".github/dependabot.yml": [
-    3086,
-    3866
+    3006,
+    4017
   ],
   ".github/docker-smoke.compose.yaml": [
     303,
     440
   ],
   ".github/workflows/actionlint.yml": [
-    2945,
-    4842
+    2940,
+    5073
   ],
   ".github/workflows/ci-gate.yml": [
     6113,
@@ -92,8 +92,8 @@
     5190
   ],
   ".github/workflows/types.yml": [
-    989,
-    2243
+    983,
+    2529
   ],
   ".github/workflows/version-guard.yml": [
     2338,
