@@ -285,6 +285,7 @@
     "qwen3-5-9b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/bf16' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "qwen3-6-27b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-6-35b-a3b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
+    "qwen3-6-35b-a3b via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "qwen3-6-35b-a3b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp8' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "qwen3-7-plus via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-8-27b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp8' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
@@ -739,6 +740,9 @@
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
+    },
+    "qwen3-6-35b-a3b": {
+      "InferenceNet": "2 endpoints at one current price"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
