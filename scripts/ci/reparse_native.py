@@ -6,7 +6,9 @@ Compiled code retires no bytecodes, so ``reparse_bench.py`` cannot see
 ``CLAUDIT_NATIVE_COVERAGE=1``, parses the pinned workload through
 ``parse_file`` in one child ``PASSES`` times and in another zero times,
 and differences their ``gcov`` line counts: unmoved by machine load and
-unprivileged (``perf stat`` finds no events on a hosted runner). Address
+unprivileged (``perf stat`` finds no events on a hosted runner). gcov's
+counts follow the gcc that built the code, so CI runs ``--write`` in the
+image ``.github/actions/reparse-bench/Dockerfile`` pins. Address
 randomisation moves the address-keyed hash table's probes by about a
 hundred lines per pass, far inside a 0.1 step of the unit (30,000
 lines, so the 1.5 gap is about 5%). Any failure, or an unreached

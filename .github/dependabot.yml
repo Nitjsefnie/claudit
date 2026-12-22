@@ -96,14 +96,14 @@ updates:
         patterns:
           - "*"
 
-  # Owns two FROMs: the root Dockerfile's Python base and the Postgres
-  # base, pinned by digest in compose/postgres/Dockerfile. The ignore holds
+  # Owns every FROM: the root Dockerfile's Python base, Postgres in
+  # compose/postgres and the native reparse gate's compiler. The ignore holds
   # Postgres in major 16: a major bump changes on-disk storage semantics,
   # so it is a deliberate migration, not a weekly PR. Dependabot names the
   # mirror.gcr.io image library/postgres — an ignore on `postgres` does not
   # match it.
   - package-ecosystem: docker # zizmor: ignore[dependabot-cooldown] -- Exact pins and weekly CI-tested updates; fixes need no extra delay.
-    directories: ['/compose/postgres', '/']
+    directories: ['/compose/postgres', '/.github/actions/reparse-bench', '/']
     schedule:
       interval: weekly
       day: wednesday

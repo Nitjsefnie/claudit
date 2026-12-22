@@ -10,7 +10,9 @@ description: >-
 # explain themselves (scripts/ci/reparse_bench.py, reparse_native.py);
 # this is their CI shape:
 #
-#   measure each ONCE, into files the caller's ratchet step can read
+#   measure each ONCE, into files the caller's ratchet step can read:
+#   C lines in the image the Dockerfile here pins, because gcov's count
+#   follows the gcc that built the code; bytecodes on the runner's Python
 #     -> upload both as the reparse-measurement artifact (the seeds'
 #        runner-measurement source), before the gates so a breach lands
 #     -> gate each in its own step, so neither verdict hides the other
@@ -25,14 +27,50 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Identify the pinned compiler image
+      id: image
+      shell: bash
+      run: |
+        set -euo pipefail
+        dockerfile="$GITHUB_ACTION_PATH/Dockerfile"
+        froms="$(grep -c '^FROM' "$dockerfile" || true)"
+        pin="$(sed -n -E 's|^FROM mirror\.gcr\.io/(library/python:[A-Za-z0-9_.-]+@sha256:[0-9a-f]{64})$|\1|p' "$dockerfile")"
+        if [ "$froms" != 1 ] || [ -z "$pin" ]; then
+          echo "::error::$dockerfile must hold one FROM line, naming mirror.gcr.io/library/python:tag@sha256:digest"
+          exit 1
+        fi
+        digest="${pin##*:}"
+        {
+          echo "ref=mirror.gcr.io/${pin}"
+          echo "fallback=public.ecr.aws/docker/${pin}"
+          echo "tag=claudit-reparse:${digest}"
+          echo "key=reparse-${RUNNER_OS}-${RUNNER_ARCH}-${digest}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore or pull the compiler image
+      uses: $/.github/actions/cached-image
+      with:
+        label: Reparse compiler
+        ref: ${{ steps.image.outputs.ref }}
+        fallback-ref: ${{ steps.image.outputs.fallback }}
+        tag: ${{ steps.image.outputs.tag }}
+        key: ${{ steps.image.outputs.key }}
+        archive: reparse-image.tar
+
     - name: Measure and report the native reparse work
       shell: bash
+      env:
+        CLAUDIT_REPARSE_IMAGE: ${{ steps.image.outputs.tag }}
+      # The runner's own user, so the ratchet's files stay the runner's.
       run: |
         set -euo pipefail
         {
           echo '### Native reparse work'
           echo
-          python3 scripts/ci/reparse_native.py --write reparse-native.json
+          docker run --rm --pull never --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --volume "$PWD:/claudit" --workdir /claudit "$CLAUDIT_REPARSE_IMAGE" bash -c '
+              scripts/ci/retry.sh pip install --quiet --require-hashes --only-binary=:all: -r requirements-build.txt &&
+              python3 scripts/ci/reparse_native.py --write reparse-native.json'
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Measure and report the reparse pass

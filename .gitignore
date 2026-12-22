@@ -92,6 +92,7 @@
 /.github/actions/*
 !/.github/actions/*/
 !/.github/actions/*/action.yml
+!/.github/actions/reparse-bench/Dockerfile
 
 # ---- backend/ — FastAPI app ------------------------------------------------
 # `!/backend/*.py` is deliberately unanchored-free (no `**`): it matches only

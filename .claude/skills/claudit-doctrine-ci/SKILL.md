@@ -90,7 +90,11 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
   scratch copy of `native/` with `CLAUDIT_NATIVE_COVERAGE=1`, parses the
   pinned shell-calling fixtures (`scripts/ci/reparse_native_files.txt`)
   through `parse_file` in one child N times and in another zero times,
-  and differences their `gcov --json-format` line counts. Independent of
+  and differences their `gcov --json-format` line counts. The count
+  follows the gcc that built the code, so the same action measures it in
+  the image `.github/actions/reparse-bench/Dockerfile` pins by digest; a
+  new compiler that moves the reading removes the family with its
+  `reparse_native=definition` trailer. Independent of
   machine load, with no privileged counter (`perf stat` finds no events
   on a hosted runner); exact but for the address-keyed hash table's probe
   counts, which address randomisation moves by far less than one 0.1
