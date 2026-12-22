@@ -16,10 +16,10 @@ SCHEMA_PATH = _HERE / "schema.sql"
 # The size-ratchet action requires additions in separate files; schema.sql
 # stays first because later ALTERs depend on it. Run additive files before
 # schema_dims' guarded fact/rollup rebuild, so all columns exist on the
-# shape being converted. schema_types then converges surrogate column
-# types; schema_records_price handles either in-row or split price storage.
-# schema_timelines follows identity conversions and converges file timelines
-# and latency outlier arrays; schema_response_sizes needs proj_id and
+# shape being converted. schema_types then narrows surrogate columns and
+# drops dimension foreign keys; schema_records_price handles in-row or
+# split prices. schema_timelines follows identity conversions and converges
+# timelines and outlier arrays; schema_response_sizes needs proj_id and
 # schema_api_errors needs file_id and its kind dimension.
 # Ordering does not weaken transaction atomicity.
 SCHEMA_PATHS = (SCHEMA_PATH, _HERE / "schema_web_metrics.sql",
