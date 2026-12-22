@@ -272,3 +272,16 @@ def test_a_continued_command_reads_as_its_one_line_form(command, writes):
 ])
 def test_a_backslash_newline_that_bash_keeps_stays(command, writes):
     assert scan(command, "/w")[2] == writes
+
+
+@pytest.mark.parametrize("script,writes", [
+    ("import os; os.chdir('s'); open('m', 'w').write('a'); open('/abs/m', 'w')", ["/abs/m"]),
+    ("from os import chdir; chdir('s'); open('m', 'w'); open('C:/abs/m', 'w')", ["C:\\abs\\m"]),
+    ("with TemporaryDirectory() as d:\n  os.chdir(d)\n  open('data.json', 'w').write('a')", []),
+    ("with contextlib.chdir(d): Path('m').write_text('a')", []),
+    ("open('m', 'w').write('os.chdir(d)')  # no chdir", ["/w/m"]),
+])
+def test_a_script_that_changes_directory_writes_no_relative_target(script, writes):
+    command = f'python3 -c "{script}"; touch k'
+    assert scan(command, "/w")[2] == [*writes, "/w/k"]
+    assert bash_churn(command) == bash_churn(command.replace("chdir(", "enter("))

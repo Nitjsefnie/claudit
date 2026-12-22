@@ -619,17 +619,15 @@ def _python_scan(src: str) -> tuple[int, int, tuple[str, ...], bool]:
     force: `old = ...` above a replace is the literal that replace
     used, and a later `old = ...` rebinds it for the statements below.
     A name bound to anything but a literal, or bound inside a compound
-    statement (a loop target, a `with ... as`), is unknown from there
-    on. Literal list/tuple loops enumerate candidate paths under ordered
-    local bindings; unresolved loop sizes use the per-call fallback. Function bodies are counted
-    once per CALL through the helper table, never on their own.
+    statement (a loop target, a `with ... as`), is unknown from there on.
+    Literal list/tuple loops enumerate candidate paths under ordered local
+    bindings; unresolved loop sizes use the per-call fallback. Function bodies
+    count once per CALL through the helper table. A script that calls `chdir`
+    gives only its absolute paths.
     """
     try:
-        # Transcript scripts are arbitrary third-party text: compiling
-        # them raises SyntaxWarning for things like a stray `\$`, and
-        # ingest compiles hundreds of thousands of them. Left alone
-        # that is thousands of journald lines per run about files
-        # nobody is going to fix.
+        # Compiling arbitrary transcript scripts raises SyntaxWarning (a
+        # stray `\$`): thousands of journald lines per ingest run.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             tree = ast.parse(src)
@@ -654,6 +652,8 @@ def _python_scan(src: str) -> tuple[int, int, tuple[str, ...], bool]:
         added += a
         deleted += d
         paths.extend(p for p in stmt_paths if p not in paths)
+    if "chdir" in src and any("chdir" in (getattr(n.func, "attr", ""), getattr(n.func, "id", "")) for n in calls):
+        paths = [p for p in paths if p.startswith("/") or claudit_shell.windows_absolute(p)]
     return (added, deleted, tuple(paths), writes.unknown) if writes.recognized else (0, 0, (), False)
 
 
