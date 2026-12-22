@@ -21,12 +21,11 @@ data fails as a test there, never as a broken refresh:
   in backend/constants.py — move up one.
 
 The run seed is `int(now.timestamp())`, or the `--seed N` value. It
-drives the factors, the row order and what is added, never the stamps:
-the entries take theirs from one counter, a second apart, based at the
-document's newest real stamp (the run instant when no entry is dated),
-and the added rows begin one second after the last of them. So a window
-closed before the run answers as it did under any seed, and a (document,
-seed) pair reproduces byte for byte.
+drives the factors, what is added and the row order, so which stamps a
+row takes. The stamp set is the same under any seed: a second apart,
+from the document's newest real one (the run instant when none is
+dated); the added rows share the last. So a window closed before the
+run answers as it did, and a (document, seed) pair reproduces exactly.
 
 The document is written by the shared compact serializer (SV-RATE-DATA)
 once the backend's own loader has accepted it. Schedules are untouched;
@@ -88,6 +87,7 @@ def perturb_pricing(path: Path, seed: int | None = None
         raise ValueError(f"{path}: no rate rows under models/providers; "
                          "perturbing nothing would price nothing")
     base, last_appended = _append_rows(all_rows, seed)
+    # A second after the last stamp; base is earlier.
     detected = _stamp_after(last_appended, candidate=base)
     added = perturb_additions.add_rows(doc, seed, detected)
     _bump_fetch_stamp(doc, detected)
@@ -360,9 +360,10 @@ def main(argv: list[str] | None = None) -> int:
                     "document's newest real one, so any seed is valid.")
     parser.add_argument("--seed", type=int, default=None,
                         help="the run seed, an absolute epoch-seconds int: "
-                             "drives the row shuffle, the factors, the "
-                             "single-field choice and the added hosts and "
-                             "rates, never the stamps themselves "
+                             "drives the row shuffle (so which stamps a row "
+                             "takes), the factors, the single-field choice "
+                             "and the added hosts and rates, never the stamp "
+                             "base or the set of stamps "
                              "(default: the wall clock)")
     parser.add_argument("--pricing", type=Path, default=PRICING_JSON,
                         help="path to the pricing document "
