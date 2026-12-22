@@ -116,12 +116,10 @@ def _rebuild_bucket_rollup(table: str,
         if incremental:
             # The planner costs each range as a share of the table: a few of them trigger JIT.
             conn.execute("SET LOCAL jit = off")
-        # The reserved all-projects row (project_id '') is
-        # schema state, but a wholesale DELETE FROM projects takes it —
-        # re-seed before any proj_id = 0 insert can violate the FK.
-        # WHERE NOT EXISTS: when the row stands (every rebuild but the
-        # one after such a wipe) the SELECT yields no row, so no insert
-        # is ever attempted; ON CONFLICT stays for the concurrent race.
+        # The reserved all-projects row (project_id '') is schema state, but a
+        # wholesale DELETE FROM projects takes it: re-seed it before a proj_id = 0
+        # insert violates the FK. WHERE NOT EXISTS: while the row stands no insert
+        # is attempted; ON CONFLICT stays for the concurrent race.
         conn.execute(
             "INSERT INTO projects (proj_id, project_id, display_name, "
             "first_seen_at, last_seen_at) "
