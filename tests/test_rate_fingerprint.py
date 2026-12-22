@@ -52,8 +52,7 @@ def _refresh() -> None:
 
 def _prefixed_tables(monkeypatch) -> dict:
     """One tracked bare row shared by prefixed host and vendor fallback."""
-    rates = {"fresh": 10.0, "create_5m": 10.0, "create_1h": 10.0,
-             "read": 1.0, "output": 20.0, "web_search": 0.015}
+    rates = {"fresh": 10.0, "create_5m": 10.0, "create_1h": 10.0, "read": 1.0, "output": 20.0, "web_search": 0.015}
     for name, value in {
         "VENDOR_PREFIXES": ["acme"], "VENDOR_BARE": {"toy": "toy"},
         "VENDOR_HOSTS": {"toy": "Host"},
@@ -92,15 +91,9 @@ def _rate_tables_fixture(monkeypatch):
     distinguishable), a synthetic default, and synthetic tier fallbacks
     (production derives those from MODEL_RATES lazily; a patched
     MODEL_RATES needs the same re-derivation here)."""
-    monkeypatch.setattr(pricing, "MODEL_RATES", {
-        _AFFECTED_MODEL: dict(_R1),
-        _UNRELATED_MODEL: dict(_R2),
-    })
+    monkeypatch.setattr(pricing, "MODEL_RATES", {_AFFECTED_MODEL: dict(_R1), _UNRELATED_MODEL: dict(_R2)})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_RATES", {
-        _PROVIDER_PAIR: dict(_R1),
-        ("vendor/m-9", "HostY"): dict(_R2),
-    })
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {_PROVIDER_PAIR: dict(_R1), ("vendor/m-9", "HostY"): dict(_R2)})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
     monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
@@ -145,21 +138,16 @@ def _mutations():
         return _AFFECTED_MODEL, None
 
     def model_list(monkeypatch):
-        monkeypatch.setattr(pricing, "MODEL_RATES", {
-            **pricing.MODEL_RATES, _AFFECTED_MODEL: dict(_R7)})
+        monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, _AFFECTED_MODEL: dict(_R7)})
         return _AFFECTED_MODEL, None
 
     def provider_window(monkeypatch):
-        monkeypatch.setattr(pricing, "PROVIDER_RATES",
-                            {**pricing.PROVIDER_RATES,
-                             _PROVIDER_PAIR: dict(_R1)})
+        monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, _PROVIDER_PAIR: dict(_R1)})
         monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {_PROVIDER_PAIR: [(end, dict(_R7))]})
         return _PROVIDER_MODEL, _PROVIDER_HOST
 
     def provider_list(monkeypatch):
-        monkeypatch.setattr(pricing, "PROVIDER_RATES",
-                            {**pricing.PROVIDER_RATES,
-                             _PROVIDER_PAIR: dict(_R7)})
+        monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, _PROVIDER_PAIR: dict(_R7)})
         return _PROVIDER_MODEL, _PROVIDER_HOST
 
     def provider_schedule(monkeypatch):
@@ -182,8 +170,7 @@ def _mutations():
         return exact, None
 
     def newer_family_key_moves_tier(monkeypatch):
-        monkeypatch.setattr(pricing, "MODEL_RATES", {
-            **pricing.MODEL_RATES, "claude-sonnet-6": dict(_R7)})
+        monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, "claude-sonnet-6": dict(_R7)})
         # The tier table derives lazily from the tables in force; seed
         # the memo with the sonnet family re-derived from the patched
         # table so it is what resolves (the other families keep the
@@ -261,9 +248,7 @@ def test_search_rate_is_part_of_the_pair_fingerprint(rate_tables, monkeypatch):
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: first_rates})
     _refresh()
     before = rate_fingerprint.pair_fingerprint(*pair)
-    monkeypatch.setattr(pricing, "PROVIDER_RATES", {
-        pair: {**first_rates, "web_search": 0.045},
-    })
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: {**first_rates, "web_search": 0.045}})
     _refresh()
 
     assert rate_fingerprint.pair_fingerprint(*pair) != before
@@ -302,15 +287,13 @@ def test_normalisation_folds_spellings_and_free_is_table_free(rate_tables, monke
             == rate_fingerprint.pair_fingerprint("claude-opus-4-8", None))
     free = "gpt-9:free"
     stealth = "stealth/gpt-9"
-    assert (rate_fingerprint.pair_fingerprint(free, None)
-            == rate_fingerprint.pair_fingerprint(free.upper(), None))
+    assert rate_fingerprint.pair_fingerprint(free, None) == rate_fingerprint.pair_fingerprint(free.upper(), None)
     assert (rate_fingerprint.pair_fingerprint(stealth, None)
             == rate_fingerprint.pair_fingerprint("STEALTH/gpt-9", None))
 
     free_fp = rate_fingerprint.pair_fingerprint(free, None)
     stealth_fp = rate_fingerprint.pair_fingerprint(stealth, None)
-    monkeypatch.setattr(pricing, "MODEL_RATES", {
-        **pricing.MODEL_RATES, free.split(":", maxsplit=1)[0]: dict(_R7)})
+    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, free.split(":", maxsplit=1)[0]: dict(_R7)})
     monkeypatch.setattr(pricing, "DEFAULT_RATES", dict(_R4))
     _refresh()
     assert rate_fingerprint.pair_fingerprint(free, None) == free_fp, (
@@ -322,8 +305,7 @@ def test_normalisation_folds_spellings_and_free_is_table_free(rate_tables, monke
              ("claude-sonnet-99", None), ("weird-thing-9", None),
              ("vendor/m-9", "HostX"), ("vendor/m-9", "HostY")]
     with_provider_rows = {pair: rate_fingerprint.pair_fingerprint(*pair) for pair in pairs}
-    assert len(set(with_provider_rows.values())) == len(pairs), (
-        "distinct pairs never collide")
+    assert len(set(with_provider_rows.values())) == len(pairs), "distinct pairs never collide"
 
 
 def test_memo_and_cache_clear(rate_tables, monkeypatch):
@@ -334,8 +316,7 @@ def test_memo_and_cache_clear(rate_tables, monkeypatch):
     memo = rate_fingerprint._FP_CACHE  # pylint: disable=protected-access
     assert memo[(_AFFECTED_MODEL, None)] == first, "the memo holds the pair"
 
-    monkeypatch.setattr(pricing, "MODEL_RATES", {
-        **pricing.MODEL_RATES, _AFFECTED_MODEL: dict(_R7)})
+    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, _AFFECTED_MODEL: dict(_R7)})
     _refresh()
     memo = rate_fingerprint._FP_CACHE  # pylint: disable=protected-access
     assert not memo, "clear_fingerprint_cache empties the memo"
@@ -388,8 +369,7 @@ def test_derivation_source_edit_moves_the_fingerprint(monkeypatch, module_name, 
     after = rate_fingerprint.pair_fingerprint(model, None)
     monkeypatch.undo()
     importlib.reload(rate_fingerprint)
-    assert after != before, (
-        "editing the derivation's source must move the fingerprint")
+    assert after != before, "editing the derivation's source must move the fingerprint"
 
 
 def test_changed_projection_cost_moves_the_fingerprint(rate_tables, monkeypatch):
@@ -418,8 +398,7 @@ def test_changed_projection_cost_moves_the_fingerprint(rate_tables, monkeypatch)
     assert after != before, "changing a projected price must invalidate its fingerprint"
 
 
-_FAMILY_RATES = {"fresh": 1.0, "create_5m": 1.25, "create_1h": 2.0,
-                 "read": 0.1, "output": 4.0}
+_FAMILY_RATES = {"fresh": 1.0, "create_5m": 1.25, "create_1h": 2.0, "read": 0.1, "output": 4.0}
 
 
 def test_lazy_tier_table_skips_empty_families_and_forgets_on_clear(monkeypatch):
@@ -431,17 +410,14 @@ def test_lazy_tier_table_skips_empty_families_and_forgets_on_clear(monkeypatch):
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {})
     pricing.clear_tier_fallbacks()
     try:
-        monkeypatch.setattr(pricing, "MODEL_RATES",
-                            {"suite-synth-model": dict(_FAMILY_RATES)})
+        monkeypatch.setattr(pricing, "MODEL_RATES", {"suite-synth-model": dict(_FAMILY_RATES)})
         assert not pricing._tier_fallbacks()  # pylint: disable=protected-access
         pricing.clear_tier_fallbacks()
-        monkeypatch.setattr(pricing, "MODEL_RATES",
-                            {"claude-opus-9": dict(_FAMILY_RATES)})
+        monkeypatch.setattr(pricing, "MODEL_RATES", {"claude-opus-9": dict(_FAMILY_RATES)})
         populated = pricing._tier_fallbacks()  # pylint: disable=protected-access
         assert [p.pattern for p, _ in populated] == ["opus"]
         pricing.clear_tier_fallbacks()
-        monkeypatch.setattr(pricing, "MODEL_RATES",
-                            {"suite-synth-model": dict(_FAMILY_RATES)})
+        monkeypatch.setattr(pricing, "MODEL_RATES", {"suite-synth-model": dict(_FAMILY_RATES)})
         assert not pricing._tier_fallbacks()  # pylint: disable=protected-access
     finally:
         pricing.clear_tier_fallbacks()

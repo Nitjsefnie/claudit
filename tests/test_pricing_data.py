@@ -137,10 +137,7 @@ def _cases(doc: dict) -> list[tuple[str, str | None, str | None]]:
 
 def _node_raw(script: str):
     # The program goes on stdin: inlined cases outgrow one argv string.
-    proc = run_node(
-        ["node", "-"], input=script, capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "-"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -184,26 +181,22 @@ def test_the_file_has_every_cutover_the_backend_prices_by():
         for entry in history:
             state = (tuple(entry.get(field, entry["fresh"]) for field in RATE_FIELDS), entry.get("web_search", 0), entry.get("schedule"))
             if entry["from"]:
-                cutovers = (context_only_cutovers if state == previous
-                            else priced_cutovers)
+                cutovers = (context_only_cutovers if state == previous else priced_cutovers)
                 cutovers.add(_at(entry["from"]))
             previous = state
     # Offset spellings are loader-accepted; compare instants (SV-RATE-DATA).
     assert pricing.RATE_EPOCHS == sorted(priced_cutovers)
     # A shared instant may still price another row's actual rate change.
-    assert not (context_only_cutovers - priced_cutovers).intersection(
-        pricing.RATE_EPOCHS)
+    assert not (context_only_cutovers - priced_cutovers).intersection(pricing.RATE_EPOCHS)
     assert pricing.PROVIDER_RATES_FETCHED == _at(doc["provider_rates_fetched"])
 
 
-NEWCOMER = {"create_1h": 0.2, "create_5m": 0.2, "fresh": 0.2,
-            "output": 0.9, "read": 0.05}
+NEWCOMER = {"create_1h": 0.2, "create_5m": 0.2, "fresh": 0.2, "output": 0.9, "read": 0.05}
 
 
 def _with_newcomer() -> dict:
     doc = _trimmed()
-    doc["providers"][_GLM_MODEL]["Newcomer"] = [
-        {"from": CUT, **NEWCOMER}]
+    doc["providers"][_GLM_MODEL]["Newcomer"] = [{"from": CUT, **NEWCOMER}]
     # A row beginning at CUT implies a fetch that saw it at or after CUT.
     doc["provider_rates_fetched"] = CUT
     return doc
@@ -390,8 +383,7 @@ def test_neither_side_carries_a_rate_literal():
     assert not re.search(r"""["']create_5m["']\s*:\s*[\d.]""",
                          PRICING_PY.read_text(encoding="utf-8"))
     for js in (PARSER_JS, RATES_JS, LOADER_JS):
-        assert not re.search(r"\bc5\s*:\s*[\d.]",
-                             js.read_text(encoding="utf-8"))
+        assert not re.search(r"\bc5\s*:\s*[\d.]", js.read_text(encoding="utf-8"))
 
 
 # --- history is append-only --------------------------------------------------
@@ -444,15 +436,11 @@ def _appended(path: tuple[str, ...]) -> tuple[dict, dict, dict]:
     # `web_search` rate a provider row carries (SV-RATE-DATA) — the
     # appended entry restates whatever the row's newest one holds, so
     # the shape is read off the row, never pinned to five fields.
-    before = {field: history[-1][field]
-              for field in (*RATE_FIELDS, "web_search")
-              if field in history[-1]}
-    after = {field: (0.123456 if value != 0.123456 else 0.654321)
-             for field, value in before.items()}
+    before = {field: history[-1][field] for field in (*RATE_FIELDS, "web_search") if field in history[-1]}
+    after = {field: (0.123456 if value != 0.123456 else 0.654321) for field, value in before.items()}
     newest = max((_at(entry["from"]) for entry in history if entry["from"]),
                  default=datetime.min.replace(tzinfo=timezone.utc))
-    cut = _stamp(max(newest, _at(doc["provider_rates_fetched"]))
-                 + timedelta(seconds=1))
+    cut = _stamp(max(newest, _at(doc["provider_rates_fetched"])) + timedelta(seconds=1))
     history.append({"from": cut, **after})
     doc["provider_rates_fetched"] = cut
     return doc, before, after
@@ -465,8 +453,7 @@ def test_an_appended_entry_prices_from_its_cutover_on_in_the_backend(
     cut = _at(doc["provider_rates_fetched"])
     _install(monkeypatch, _trimmed())
     previous_epochs = set(pricing.RATE_EPOCHS)
-    earlier = {epoch: pricing.rate_for(model, epoch - timedelta(seconds=1), host)
-               for epoch in pricing.RATE_EPOCHS}
+    earlier = {epoch: pricing.rate_for(model, epoch - timedelta(seconds=1), host) for epoch in pricing.RATE_EPOCHS}
     _install(monkeypatch, doc)
     assert previous_epochs.issubset(pricing.RATE_EPOCHS)
     assert cut in pricing.RATE_EPOCHS
@@ -486,8 +473,7 @@ def test_an_appended_entry_prices_from_its_cutover_on_in_the_browser(
     (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(doc)), encoding="utf-8")
     _copy_browser(tmp_path)
     cut = _at(doc["provider_rates_fetched"])
-    stamps = [_stamp(cut - timedelta(seconds=1)),
-              doc["provider_rates_fetched"], None]
+    stamps = [_stamp(cut - timedelta(seconds=1)), doc["provider_rates_fetched"], None]
     got = _node(tmp_path / "parser.js", f"""
       const stamps = {json.dumps(stamps)};
       console.log(JSON.stringify({{

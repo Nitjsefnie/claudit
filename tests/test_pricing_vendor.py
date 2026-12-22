@@ -35,17 +35,13 @@ HHMM_JS = ROOT / "src" / "hhmm-spelling.js"
 RATES_JS = ROOT / "src" / "rates.js"
 PARSER_USAGE_JS = ROOT / "src" / "parser-usage.js"
 PARSER_JS = ROOT / "src" / "parser.js"
-JS_FIELDS = {"fresh": "fresh", "c5": "create_5m", "c1h": "create_1h",
-             "read": "read", "out": "output"}
+JS_FIELDS = {"fresh": "fresh", "c5": "create_5m", "c1h": "create_1h", "read": "read", "out": "output"}
 RATE_FIELDS = ("fresh", "create_5m", "create_1h", "read", "output")
 UTC = timezone.utc
-needs_node = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available")
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
-R_OLD = {"fresh": 3.0, "create_5m": 3.75, "create_1h": 6.0,
-         "read": 0.3, "output": 15.0}
-R_NEW = {"fresh": 4.0, "create_5m": 5.0, "create_1h": 8.0,
-         "read": 0.4, "output": 20.0}
+R_OLD = {"fresh": 3.0, "create_5m": 3.75, "create_1h": 6.0, "read": 0.3, "output": 15.0}
+R_NEW = {"fresh": 4.0, "create_5m": 5.0, "create_1h": 8.0, "read": 0.4, "output": 20.0}
 # The shared default-row literal's vector: the five
 # rate fields only — the row wrappers add "from" themselves.
 R_THIRD = {f: DEFAULT_ROW[f] for f in RATE_FIELDS}
@@ -80,8 +76,7 @@ def _doc(*, vendor_host=True, prefixed=True, schedules=False, web_search=False,
         for entry in acme_history:
             entry["web_search"] = SEARCH_RATE
     if schedules:
-        acme_history[0]["schedule"] = [
-            {"days": ["saturday"], "rates": R_THIRD}]
+        acme_history[0]["schedule"] = [{"days": ["saturday"], "rates": R_THIRD}]
     tracked = {
         KEY: {"id": "acme/claude-opus.9",
               **({"vendor_host": HOST} if vendor_host else {})},
@@ -89,8 +84,7 @@ def _doc(*, vendor_host=True, prefixed=True, schedules=False, web_search=False,
     }
     if prefixed:
         tracked[PKEY] = {"id": "acme/glm-acme.9", "vendor_host": HOST}
-        providers = {KEY: {HOST: acme_history},
-                     PKEY: {HOST: [_entry(R_THIRD)]}}
+        providers = {KEY: {HOST: acme_history}, PKEY: {HOST: [_entry(R_THIRD)]}}
     else:
         providers = {KEY: {HOST: acme_history}}
     return {
@@ -110,8 +104,7 @@ def _doc(*, vendor_host=True, prefixed=True, schedules=False, web_search=False,
 def _bare_id_doc():
     """A synthetic document whose GLM-shaped vendor model is tracked bare."""
     doc = _doc(prefixed=False)
-    doc["openrouter"]["models"][BARE] = {
-        "id": "acme/glm-acme.9", "vendor_host": HOST}
+    doc["openrouter"]["models"][BARE] = {"id": "acme/glm-acme.9", "vendor_host": HOST}
     doc["providers"][BARE] = {
         HOST: [_entry(R_OLD), _entry(R_NEW, STAMP)],
         ROUTER_HOST: [_entry(R_OLD)],
@@ -133,9 +126,7 @@ def _install(monkeypatch, doc):
 
 
 def _node_raw(script: str):
-    proc = run_node(
-        ["node", "-"], input=script, capture_output=True, text=True, timeout=60,
-        check=False)
+    proc = run_node(["node", "-"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -204,8 +195,7 @@ def test_the_browser_builds_the_same_vendor_tables(tmp_path):
 
 @needs_node
 def test_the_browser_loads_bare_only_vendor_data_and_exposes_fold_data(tmp_path):
-    (tmp_path / "pricing.json").write_text(
-        json.dumps(encode_pricing_doc(_bare_id_doc())), encoding="utf-8")
+    (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(_bare_id_doc())), encoding="utf-8")
     _copy_browser(tmp_path)
     got = _node_raw(f"""
       global.window = {{}};
@@ -226,8 +216,7 @@ def test_the_browser_loads_bare_only_vendor_data_and_exposes_fold_data(tmp_path)
 @needs_node
 def test_both_vendor_spellings_are_refused_by_both_loaders(tmp_path):
     doc = _bare_id_doc()
-    doc["openrouter"]["models"][PKEY] = {
-        "id": "acme/glm-acme.9", "vendor_host": ROUTER_HOST}
+    doc["openrouter"]["models"][PKEY] = {"id": "acme/glm-acme.9", "vendor_host": ROUTER_HOST}
     doc["providers"][PKEY] = {ROUTER_HOST: [_entry(R_THIRD)]}
 
     with pytest.raises(ValueError, match="both carry the bare form"):
@@ -273,8 +262,7 @@ def test_an_empty_vendor_host_refuses():
 
 def test_two_tracked_entries_matching_one_bare_form_refuse():
     doc = _doc()
-    doc["openrouter"]["models"]["glm-acme-9"] = {
-        "id": "acme/glm-acme.9", "vendor_host": HOST}
+    doc["openrouter"]["models"]["glm-acme-9"] = {"id": "acme/glm-acme.9", "vendor_host": HOST}
     with pytest.raises(ValueError, match="bare form"):
         pricing.load_tables(doc)
 
@@ -378,13 +366,10 @@ def test_a_family_fallback_is_fed_from_the_vendor_keys(monkeypatch):
 def test_default_rates_read_the_tracked_claude_row(monkeypatch):
     """The default estimate is the merged view's claude-opus-4-7 row — a
     tracked vendor row. Seed both sides of its dated cutover explicitly."""
-    frozen = {"fresh": 5.0, "create_5m": 6.25, "create_1h": 10.0,
-              "read": 0.5, "output": 25.0}
+    frozen = {"fresh": 5.0, "create_5m": 6.25, "create_1h": 10.0, "read": 0.5, "output": 25.0}
     doc = _doc(models={})
-    doc["openrouter"]["models"]["claude-opus-4-7"] = {
-        "id": "acme/claude-opus-4-7", "vendor_host": HOST}
-    doc["providers"]["claude-opus-4-7"] = {
-        HOST: [_entry(frozen), _entry(R_NEW, STAMP)]}
+    doc["openrouter"]["models"]["claude-opus-4-7"] = {"id": "acme/claude-opus-4-7", "vendor_host": HOST}
+    doc["providers"]["claude-opus-4-7"] = {HOST: [_entry(frozen), _entry(R_NEW, STAMP)]}
     _install(monkeypatch, doc)
     assert pricing.DEFAULT_RATES is pricing._list_rates("claude-opus-4-7")  # pylint: disable=protected-access
     assert pricing.rate_for("claude-opus-4-7", datetime(2020, 1, 1, tzinfo=UTC)) == frozen
@@ -513,8 +498,7 @@ def test_the_vendor_pass_never_re_adds_a_tracked_key():
     tracked identity and the models table untouched."""
     doc = _doc()
     before = json.loads(json.dumps(doc))
-    catalog = {"data": [{"id": "acme/claude-opus.9", "architecture": {
-        "output_modalities": ["text"]}}]}
+    catalog = {"data": [{"id": "acme/claude-opus.9", "architecture": {"output_modalities": ["text"]}}]}
     payload = {"data": {"endpoints": [
         {"provider_name": HOST, "tag": "acme", "quantization": "fp8",
          "status": 0, "context_length": 131072,
@@ -523,14 +507,12 @@ def test_the_vendor_pass_never_re_adds_a_tracked_key():
                                     long_context.LONG_CONTEXT_THRESHOLD,
                                     "prompt": "0.000006",
                                     "completion": "0.0000225"}]}}]}}
-    outcome = _load_vendor().vendor_pass(
-        doc, lambda: catalog, lambda _mid: payload)
+    outcome = _load_vendor().vendor_pass(doc, lambda: catalog, lambda _mid: payload)
     assert outcome.refusals == []
     assert outcome.moves, "the tracked key's listing was not selected"
     assert KEY in pricing.load_tables(doc)["LONG_CONTEXT_MODELS"]
     assert doc["models"] == before["models"], "the models table was written"
-    assert (doc["openrouter"]["models"][KEY]
-            == {**before["openrouter"]["models"][KEY], "context_length": 131072})
+    assert doc["openrouter"]["models"][KEY] == {**before["openrouter"]["models"][KEY], "context_length": 131072}
 
 
 @pytest.mark.parametrize("probe,family", [
@@ -547,8 +529,7 @@ def test_real_family_fallbacks_feed_from_the_tracked_table(probe, family):
 
 
 # Each family's newest and older versions, as tuples compare.
-_VERSIONS = {"fable": ("9-0-0", "9"), "mythos": ("6", "5-9"),
-             "sonnet": ("9-0", "9"), "haiku": ("4-10", "4-9-1")}
+_VERSIONS = {"fable": ("9-0-0", "9"), "mythos": ("6", "5-9"), "sonnet": ("9-0", "9"), "haiku": ("4-10", "4-9-1")}
 _EQUAL_TO_OPUS_9 = {"claude-opus-09": [_entry(R_OLD)]}
 
 

@@ -28,8 +28,7 @@ def _synthetic_doc() -> dict:
     """An old-spelling document with rates, a fee, schedule, and meter."""
     doc = _doc()
     row = doc["providers"][ROW_KEY][HOST][0]
-    rates = {"fresh": 2.0, "create_5m": 2.0, "create_1h": 2.0,
-             "read": 0.2, "output": 6.0}
+    rates = {"fresh": 2.0, "create_5m": 2.0, "create_1h": 2.0, "read": 0.2, "output": 6.0}
     row.update({"from": None, **rates, "web_search": 0.015})
     row["schedule"] = [
         {"days": ["monday"], "rates": dict(rates)},
@@ -41,10 +40,7 @@ def _synthetic_doc() -> dict:
         "create_5m": 3.5, "create_1h": 3.0, "read": 0.3,
         "output": 7.0, "web_search": 0.015,
     })
-    doc["long_context_meters"] = [{
-        "threshold": 100_000,
-        "models": [{"claude-opus-4-8": {"input_mult": 3.5}}],
-    }]
+    doc["long_context_meters"] = [{"threshold": 100_000, "models": [{"claude-opus-4-8": {"input_mult": 3.5}}]}]
     # The appended cutover must not postdate the fetch stamp.
     doc["provider_rates_fetched"] = "2027-01-01T00:00:00Z"
     return doc
@@ -96,8 +92,7 @@ def _js_tables(tmp_path: Path, doc: dict) -> dict:
       require({str(where / 'pricing-loader.js')!r});
       console.log(JSON.stringify(window));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -115,9 +110,7 @@ def test_python_loader_folds_sparse_rates_and_leading_from():
     assert window_rates["create_1h"] == 2.0
     schedule = sparse_tables["PROVIDER_SCHEDULES"][ROW_KEY, HOST][0]
     assert schedule[1][3]["create_5m"] == 2.5
-    assert sparse_tables["LONG_CONTEXT_METERS"] == {
-        "claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}],
-    }
+    assert sparse_tables["LONG_CONTEXT_METERS"] == {"claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}]}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -134,22 +127,18 @@ def test_browser_loader_folds_sparse_rates_and_leading_from(tmp_path):
     assert dated_rates["c1h"] == 2.0
     schedules = sparse_tables["providerSchedules"][ROW_KEY][HOST]["0"]
     assert schedules[1]["rates"]["c5"] == 2.5
-    assert sparse_tables["longContextMeters"] == {
-        "claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}],
-    }
+    assert sparse_tables["longContextMeters"] == {"claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}]}
 
 
 def test_rate_fingerprints_are_equal_for_old_and_sparse_spellings(monkeypatch):
     old, sparse = _synthetic_doc(), _sparse_doc(_synthetic_doc())
-    pairs = [("claude-opus-4-7", None), ("claude-opus-4-8", None),
-             (ROW_KEY, HOST), (ROW_KEY, None)]
+    pairs = [("claude-opus-4-7", None), ("claude-opus-4-8", None), (ROW_KEY, HOST), (ROW_KEY, None)]
     fingerprints = []
 
     for doc in (old, sparse):
         _install(monkeypatch, doc)
         rate_fingerprint.clear_fingerprint_cache()
-        fingerprints.append({pair: rate_fingerprint.pair_fingerprint(*pair)
-                             for pair in pairs})
+        fingerprints.append({pair: rate_fingerprint.pair_fingerprint(*pair) for pair in pairs})
 
     assert fingerprints[0] == fingerprints[1]
 
@@ -164,8 +153,7 @@ def test_context_metadata_and_context_only_appends_leave_fingerprints_unchanged(
     for context in (None, 'row-only', 786432, 1048576, 'append'):
         if context == 'append':
             history = doc['providers'][ROW_KEY][HOST]
-            history.append({**history[-1], 'from': '2027-01-02T00:00:00Z',
-                            'context_length': 2097152})
+            history.append({**history[-1], 'from': '2027-01-02T00:00:00Z', 'context_length': 2097152})
             doc['provider_rates_fetched'] = '2027-01-02T00:00:00Z'
         elif context == 'row-only':
             doc['providers'][ROW_KEY][HOST][-1]['context_length'] = 786432
@@ -206,8 +194,7 @@ def _convert(path: Path) -> subprocess.CompletedProcess:
 
 def test_conversion_is_idempotent_and_keeps_canonical_layout(tmp_path):
     path = tmp_path / "pricing.json"
-    path.write_text(json.dumps(_synthetic_doc(), indent=2, sort_keys=True) + "\n",
-                    encoding="utf-8")
+    path.write_text(json.dumps(_synthetic_doc(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     first = _convert(path)
     assert first.returncode == 0, first.stderr
