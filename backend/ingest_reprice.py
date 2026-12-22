@@ -41,11 +41,15 @@ REPRICE_BATCH = 20_000
 
 # All writes target records_price: repricing rewrites narrow sidecar
 # pages with HOT updates, never records. INNER JOIN excludes records
-# without a price row.
-_SELECT_SQL = SELECT_RATE_STATE + """
-     WHERE (r.file_id, r.line_num) > (%s, %s) AND rp.pricing_version_id IS DISTINCT FROM %s
+# without a price row. The batch is cut from records_price before the
+# joins (each row has one record and one model), so no join order can
+# read price rows outside it.
+_SELECT_SQL = SELECT_RATE_STATE.replace("JOIN records_price rp", """JOIN (
+        SELECT * FROM records_price
+         WHERE (file_id, line_num) > (%s, %s) AND pricing_version_id IS DISTINCT FROM %s
+         ORDER BY file_id, line_num
+         LIMIT %s) rp""") + """
      ORDER BY r.file_id, r.line_num
-     LIMIT %s
 """
 
 # Restamp unchanged rows in one statement, advancing version and rate
