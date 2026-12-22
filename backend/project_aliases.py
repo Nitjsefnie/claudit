@@ -60,7 +60,9 @@ def resolve_chains(c: psycopg.Connection,
     for _ in range(8):
         if not visited:
             break
-        # Sorted once in the CTE: a sort inside each lookup is most of the cost.
+        # The CTE reads the aliases once per statement, not once per id. From
+        # PostgreSQL 17 the planner also uses its sort order (release notes,
+        # Optimizer), so a lookup ends at its first match.
         targets: dict[str, str | None] = dict(c.execute(
             """
             WITH a AS MATERIALIZED (
