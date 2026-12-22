@@ -12,16 +12,16 @@
     1281
   ],
   ".github/actions/reparse-bench/action.yml": [
-    939,
-    2068
+    708,
+    3177
   ],
   ".github/actions/suite-bench/action.yml": [
     615,
     1438
   ],
   ".github/dependabot.yml": [
-    3006,
-    4017
+    3005,
+    4049
   ],
   ".github/docker-smoke.compose.yaml": [
     303,
@@ -40,8 +40,8 @@
     3281
   ],
   ".github/workflows/docker-smoke.yml": [
-    3774,
-    8255
+    3747,
+    8232
   ],
   ".github/workflows/eslint.yml": [
     962,
@@ -88,8 +88,8 @@
     3921
   ],
   ".github/workflows/test-data.yml": [
-    1854,
-    5190
+    1783,
+    5119
   ],
   ".github/workflows/types.yml": [
     983,
@@ -548,8 +548,8 @@
     8680
   ],
   "scripts/ci/fuzz_test_data.py": [
-    3786,
-    13439
+    3782,
+    13505
   ],
   "scripts/ci/js_comment_tokens.mjs": [
     1251,
@@ -576,8 +576,8 @@
     4691
   ],
   "scripts/ci/perturb_test_data.py": [
-    6065,
-    15047
+    4168,
+    13426
   ],
   "scripts/ci/perturbed_leg_bench.py": [
     2865,
@@ -1260,8 +1260,8 @@
     18800
   ],
   "tests/test_parse_codex_more.py": [
-    2379,
-    13353
+    2332,
+    13189
   ],
   "tests/test_parse_codex_pricing.py": [
     1328,
@@ -1404,20 +1404,20 @@
     16483
   ],
   "tests/test_reparse_ci_wiring.py": [
-    1446,
-    6852
+    1097,
+    7224
   ],
   "tests/test_reparse_count.py": [
     1649,
     6871
   ],
   "tests/test_reparse_gate.py": [
-    2290,
-    9033
+    1870,
+    8248
   ],
   "tests/test_reparse_seed.py": [
-    1268,
-    7053
+    1156,
+    6633
   ],
   "tests/test_reparse_surface.py": [
     5404,
