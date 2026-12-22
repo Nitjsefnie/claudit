@@ -12,6 +12,8 @@ import re
 import time
 from datetime import datetime, timezone
 
+import pytest
+
 # The fixtures register on import; pylint only sees names nobody calls.
 from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture,
@@ -53,11 +55,8 @@ _MOVED_RATES = {"fresh": 8.5, "create_5m": 10.625, "create_1h": 17.0, "read": 0.
 _B_PAIR_MODEL = "claude-sonnet-4-5"
 
 
-def _seed_block(c, model: str, first_line: int, count: int, *,
-                fp: str | None,
-                cost: float, provider: str | None = None,
-                pricing_version: str | None = "0",
-                ts=_SEED_TS) -> None:
+def _seed_block(c, model: str, first_line: int, count: int, *, fp: str | None, cost: float,
+                provider: str | None = None, pricing_version: str | None = "0", ts=_SEED_TS) -> None:
     """`count` stale rows of one (model, provider) pair under the seeded
     file, all with the fixed tally, one cost and one fingerprint — the
     block shapes the pair-qualified tests need."""
@@ -95,6 +94,16 @@ def _timing_line(caplog) -> str:
     lines = [record.getMessage() for record in caplog.records if record.getMessage().startswith("TIMING reprice")]
     assert lines, "the pass must emit its TIMING line"
     return lines[-1]
+
+
+def _stale_rows() -> int:
+    """How many records are not at the current version."""
+    with db.viz_conn() as c:
+        row = c.execute(
+            "SELECT COUNT(*) FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num LEFT JOIN dim_pricing_version pv ON pv.id = rp.pricing_version_id WHERE pv.value IS DISTINCT FROM %s",
+            (constants.PRICING_VERSION,)).fetchone()
+    assert row is not None
+    return row[0]
 
 
 def _sql_recorder(monkeypatch) -> list[str]:
@@ -152,11 +161,7 @@ def test_clean_bump_restamps_set_based_without_reading_rows(fresh_db, monkeypatc
     assert any("AS d(m, p, f)" in sql for sql in sqls), ("the SQL clean restamp must fire for the stamped pairs")
     assert not any("AS d(k, n" in sql for sql in sqls), ("no per-batch keyset write may run when every row went clean")
 
-    with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT COUNT(*) FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num LEFT JOIN dim_pricing_version pv ON pv.id = rp.pricing_version_id WHERE pv.value IS DISTINCT FROM %s",
-            (constants.PRICING_VERSION,)).fetchone()
-    assert row is not None and row[0] == 0, ("every row of a clean bump ends at the current version")
+    assert _stale_rows() == 0, "every row of a clean bump ends at the current version"
 
 
 def test_clean_restamp_reads_the_price_table_once(fresh_db, monkeypatch):
@@ -404,12 +409,10 @@ def test_clean_restamp_and_python_guard_agree_on_odd_versions(fresh_db, monkeypa
             assert float(row_cost) == 0.5, "its sentinel survives"
 
 
-# --------------------------------------------------------------------------
 # a change to the reprice pass's OWN long-context rule,
 # shipped with a PRICING_VERSION bump, must reprice: the fingerprint
 # covers the pass's derivation, so the rule edit moves the pair's
 # fingerprint and the clean restamp cannot claim the rows.
-# --------------------------------------------------------------------------
 
 _METER_377 = "gpt-5.6-sol"
 
@@ -468,27 +471,34 @@ def test_long_context_rule_change_shipped_with_a_bump_reprices(fresh_db, monkeyp
         "FALSE -> TRUE)")
 
 
-# --------------------------------------------------------------------------
 # when Phase A's clean restamp covered every stale row the
 # pairs scan counted (clean == stale_total), the keyset loop (Phase B)
 # is skipped outright — its terminating SELECT walks the entire PK
 # index only to prove emptiness. The skip is exact: every row shape the
 # SQL set cannot restamp leaves clean < stale_total and Phase B runs.
-# --------------------------------------------------------------------------
 
-_KEYSET_POISON = "SENTINEL-phase-b-keyset-select (issue #400)"
+@pytest.mark.parametrize("join", ["mergejoin", "hashjoin", "nestloop"])
+def test_keyset_batch_reads_the_price_rows_it_returns(fresh_db, monkeypatch, join):
+    """Whatever the join, a batch reads no records_price row outside it."""
+    monkeypatch.setattr(ingest_reprice, "REPRICE_BATCH", 100)
+    with db.viz_conn() as c:
+        _seed_block(c, _SEED_MODEL, 1, 2_000, fp=None, cost=_seeded_cost())
+        c.commit()
+    read: list[int] = []
 
+    def count_rows(conn, statement, params):
+        if statement == ingest_reprice._SELECT_SQL:  # pylint: disable=protected-access
+            # A table this small is read whole by a sequential scan; at size the primary key serves the cursor.
+            for other in {"mergejoin", "hashjoin", "nestloop", "seqscan"} - {join}:
+                conn.execute(f"SET LOCAL enable_{other} = off")
+            read.append(sum(
+                node["Actual Loops"] * (node["Actual Rows"] + node.get("Rows Removed by Filter", 0))
+                for node in plan_capture.walk(plan_capture.explain(conn, statement, params)["Plan"])
+                if node.get("Relation Name") == "records_price"))
 
-def _sentinel_recorder(monkeypatch) -> None:
-    """Swap the keyset SELECT's SQL for a poison token the SQL recorder
-    turns into a failure: the test dies the instant Phase B starts."""
-    monkeypatch.setattr(ingest_reprice, "_SELECT_SQL", _KEYSET_POISON)
-
-    def refuse(_conn, statement, _params):
-        assert statement != _KEYSET_POISON, (
-            "Phase B's keyset SELECT ran — the clean-restamp skip did not fire")
-
-    plan_capture.watch_statements(monkeypatch, refuse)
+    plan_capture.watch_statements(monkeypatch, count_rows)
+    assert ingest_reprice.reprice_stale() == 0
+    assert read == [100] * 20 + [0]
 
 
 def _seed_skip_fixture(c, *, with_escapee: bool) -> None:
@@ -498,38 +508,32 @@ def _seed_skip_fixture(c, *, with_escapee: bool) -> None:
     if with_escapee:
         _seed(c, _FILE_KEY, 20_001, SeedRecord(
             pricing_version=f"+{int(constants.PRICING_VERSION) - 1}",
-            cost_usd=_seeded_cost(),
-            rate_fingerprint=rate_fingerprint.pair_fingerprint(
-                _SEED_MODEL, None)))
+            cost_usd=_seeded_cost(), rate_fingerprint=rate_fingerprint.pair_fingerprint(_SEED_MODEL, None)))
 
 
 def test_phase_b_skipped_when_every_stale_row_clean_restamps(fresh_db, monkeypatch, caplog):
     """THE skip pin: every stale row clean-restampable →
     the pass returns 0, every row ends at the current version, and the
-    keyset SELECT provably never executes — the poisoned _SELECT_SQL
-    sentinel fails the test the moment Phase B starts (delete the skip
-    and this test is red for exactly that reason)."""
+    keyset SELECT never executes (delete the skip and this test is red
+    for exactly that reason)."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
     with db.viz_conn() as c:
         _seed_skip_fixture(c, with_escapee=False)
         c.commit()
 
-    _sentinel_recorder(monkeypatch)
+    sqls = _sql_recorder(monkeypatch)
 
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
         assert ingest_reprice.reprice_stale() == 0
 
+    assert sqls and ingest_reprice._SELECT_SQL not in sqls  # pylint: disable=protected-access
     timing_line = _timing_line(caplog)
     assert not re.search(r"\bselect=\d", timing_line), (
         f"Phase B must be skipped outright when the clean restamp "
         f"covered every stale row: {timing_line}")
     assert re.search(r"\brows=0\b", timing_line)
     assert re.search(r"\bclean_rows=20000\b", timing_line)
-    with db.viz_conn() as c:
-        stale = c.execute(
-            "SELECT COUNT(*) FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num LEFT JOIN dim_pricing_version pv ON pv.id = rp.pricing_version_id WHERE pv.value IS DISTINCT FROM %s",
-            (constants.PRICING_VERSION,)).fetchone()
-    assert stale is not None and stale[0] == 0, ("every stale row ends at the current version")
+    assert _stale_rows() == 0, "every stale row ends at the current version"
 
 
 def test_phase_b_runs_while_any_row_escapes_the_sql_set(fresh_db, monkeypatch, caplog):
@@ -550,14 +554,9 @@ def test_phase_b_runs_while_any_row_escapes_the_sql_set(fresh_db, monkeypatch, c
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
         assert ingest_reprice.reprice_stale() == 0
 
-    keyset_runs = sum(1 for sql in sqls
-                      if sql == ingest_reprice._SELECT_SQL)  # pylint: disable=protected-access
-    assert keyset_runs >= 1, ("Phase B must still run when a row escapes the SQL restamp set")
+    # pylint: disable-next=protected-access
+    assert ingest_reprice._SELECT_SQL in sqls, "Phase B must still run when a row escapes the SQL restamp set"
     timing_line = _timing_line(caplog)
     assert re.search(r"\brows=1\b", timing_line), (f"only the escapee may reach Python: {timing_line}")
     assert re.search(r"\bclean_rows=20000\b", timing_line)
-    with db.viz_conn() as c:
-        stale = c.execute(
-            "SELECT COUNT(*) FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num LEFT JOIN dim_pricing_version pv ON pv.id = rp.pricing_version_id WHERE pv.value IS DISTINCT FROM %s",
-            (constants.PRICING_VERSION,)).fetchone()
-    assert stale is not None and stale[0] == 0, ("the escapee ends at the current version like the clean rows")
+    assert _stale_rows() == 0, "the escapee ends at the current version like the clean rows"
