@@ -9,11 +9,16 @@ none of them is the bench's arithmetic, which `test_reparse_bench.py` owns.
 """
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import subprocess
 from pathlib import Path
 
 import pytest
 import yaml
+
+from tests.workflow_checks import output_references
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "tests.yml"
@@ -119,6 +124,35 @@ def test_no_step_after_the_first_measurement_is_skipped_by_a_failure():
     assert max(write) < upload[0] < min(check)
     assert all(step.get("if") == "${{ !cancelled() }}" for step in steps[write[0] + 1:])
     assert not any("continue-on-error" in step for step in steps)
+
+
+def test_the_native_measurement_runs_in_the_acquired_image_without_a_pull():
+    steps = _action_steps()
+    cached, = [i for i, step in enumerate(steps) if step.get("uses") == "$/.github/actions/cached-image"]
+    for name in ("ref", "fallback-ref", "tag", "key"):
+        assert output_references(steps[cached]["with"][name], steps)
+    measure = steps[cached + 1]
+    args = shlex.split(measure["run"][measure["run"].index("docker run "):].partition("} >>")[0])
+    assert args[args.index("--pull") + 1] == "never"
+    assert args[-4:-1] == ["$CLAUDIT_REPARSE_IMAGE", "bash", "-c"] and "reparse_native.py --write" in args[-1]
+    assert measure["env"] == {"CLAUDIT_REPARSE_IMAGE": steps[cached]["with"]["tag"]}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the step runs under ubuntu-latest's bash")
+@pytest.mark.parametrize(("dockerfile", "passes"), [
+    ("# FROM here\nFROM {0}\n", True), ("FROM {0}\nFROM {0}\n", False), ("FROM {0}0\n", False),
+    ("FROM mirror.gcr.io/library/python:0.1\n", False), ("FROM other.{0}\n", False), ("RUN true\n", False)])
+def test_the_image_step_takes_one_digest_pinned_reference(tmp_path, dockerfile, passes):
+    digest = "ab" * 32
+    reference = f"library/python:0.1-synthetic@sha256:{digest}"
+    (tmp_path / "Dockerfile").write_text(dockerfile.format(f"mirror.gcr.io/{reference}"), encoding="utf-8")
+    env = os.environ | {"GITHUB_ACTION_PATH": str(tmp_path), "GITHUB_OUTPUT": str(tmp_path / "out"),
+                        "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64"}
+    run = subprocess.run(["bash", "-c", _action_steps()[0]["run"]], env=env, capture_output=True, text=True, check=False)
+    assert (run.returncode == 0, run.stdout.startswith("::error::")) == (passes, not passes), run.stdout + run.stderr
+    written = (tmp_path / "out").read_text(encoding="utf-8").splitlines() if passes else []
+    assert written == ([f"ref=mirror.gcr.io/{reference}", f"fallback=public.ecr.aws/docker/{reference}",
+                        f"tag=claudit-reparse:{digest}", f"key=reparse-Linux-X64-{digest}"] if passes else [])
 
 
 def test_the_measurement_default_is_the_file_the_ratchet_reads(workflow):
