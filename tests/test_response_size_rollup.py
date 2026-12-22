@@ -4,10 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from math import floor
 
-from test_ingest import (  # pylint: disable=unused-import
-    _fresh_db_fixture as ingest_fresh_db_fixture,
-)
-from backend import db, ingest
+from test_ingest import _fresh_db_fixture as ingest_fresh_db_fixture  # pylint: disable=unused-import
+from backend import db, ingest, ingest_scope
 from backend.api_dashboard import _dashboard_sources, _response_size_source
 from backend.constants import LATENCY_BUCKETS
 from backend.dashboard_queries import _dashboard_queries
@@ -26,14 +24,7 @@ def _seed() -> None:
     with db.viz_conn() as conn:
         files = {}
         for project in ("size-pA", "size-pB"):
-            dims_seed.seed_project(conn, project)
-            key = f"{project}/s/{project}.jsonl"
-            conn.execute(
-                "INSERT INTO files (file_key, project_id, session_id, "
-                "is_main, r2_etag, r2_size_bytes, r2_last_modified, "
-                "parsed_at, parser_version) VALUES (%s, %s, 's', TRUE, "
-                "'e', 1, now(), now(), 'test')", (key, project))
-            files[project] = dims_seed.file_id(conn, key)
+            files[project] = dims_seed.seed_file(conn, f"{project}/s/{project}.jsonl", project)
         models = [dims_seed.dim_id(conn, "dim_model", m) for m in _MODELS]
         rows = []
         for i in range(60):
@@ -48,10 +39,8 @@ def _seed() -> None:
                  (files["size-pB"], 9003, None, models[1], extreme, True)]
         with conn.cursor() as cur:
             cur.executemany(
-                "INSERT INTO records (file_id, line_num, fallback, ts, "
-                "model_id, output_tokens, text_chars, is_canonical) "
-                "VALUES (%s, %s, 'size-' || %s::text, %s, %s, 1, %s, %s)",
-                [(f, n, n, ts, m, c, k) for f, n, ts, m, c, k in rows])
+                "INSERT INTO records (file_id, line_num, ts, model_id, text_chars, is_canonical) "
+                "VALUES (%s, %s, %s, %s, %s, %s)", rows)
         conn.commit()
 
 
@@ -59,16 +48,14 @@ def _sizes(bucket_s: int, since: datetime, project: str | None,
            model: str | None, use_rollup: bool | None = None) -> list[tuple]:
     src = _dashboard_sources(project, model, since, bucket_s)
     if use_rollup is not None:
-        src.update(_response_size_source(project, model, since, bucket_s,
-                                         use_rollup))
+        src.update(_response_size_source(project, model, since, bucket_s, use_rollup))
     with db.viz_conn() as conn:
         rows = _dashboard_queries(conn, Phases("test"), bucket_s, src)
     return [tuple(row) for row in rows["response_sizes"]]
 
 
 def _floored(since: datetime, bucket_s: int) -> datetime:
-    return datetime.fromtimestamp(
-        floor(since.timestamp() / bucket_s) * bucket_s, UTC)
+    return datetime.fromtimestamp(floor(since.timestamp() / bucket_s) * bucket_s, UTC)
 
 
 def test_rollup_serves_the_live_percentiles_at_every_stored_width(fresh_db):
@@ -98,5 +85,31 @@ def test_dashboard_reads_the_rollup_only_at_stored_widths(fresh_db):
     assert _sizes(1800, _SINCE, None, None)
     assert not _sizes(3600, _SINCE, None, None)
     ingest.rebuild_response_size_rollup()
-    assert _sizes(3600, _SINCE, None, None) == _sizes(
-        3600, _floored(_SINCE, 3600), None, None, False)
+    assert _sizes(3600, _SINCE, None, None) == _sizes(3600, _floored(_SINCE, 3600), None, None, False)
+
+
+def test_stored_buckets_are_epoch_floors_at_every_width(fresh_db):
+    """In full and scoped runs, a microsecond either side of a bucket edge and before 1970 too."""
+    stamps = {datetime.fromtimestamp(day * 86400 + edge, UTC) + timedelta(microseconds=offset)
+              for day in (-731, -1, 0, 20514) for edge in (0, *LATENCY_BUCKETS)
+              for offset in (-1, 0, 1, 500_000)}
+    scope = ingest_scope.Scope(False, "buckets", 2000)
+    scope.add_hours("p", (_floored(ts, 3600) for ts in stamps))
+    with db.viz_conn() as conn:
+        fid, model = dims_seed.seed_file(conn, "p/s"), dims_seed.dim_id(conn, "dim_model", "m")
+        conn.execute("INSERT INTO records (file_id, line_num, ts, model_id, text_chars, reply_latency_s)"
+                     " SELECT %s, n, ts, %s, n, n FROM unnest(%s::timestamptz[]) WITH ORDINALITY AS t(ts, n)",
+                     (fid, model, sorted(stamps)))
+        conn.commit()
+        for table in ("latency_rollup", "response_size_rollup"):
+            for run in (None, scope):
+                conn.execute(f"TRUNCATE {table}")
+                conn.commit()
+                getattr(ingest, f"rebuild_{table}")(run)
+                for width in LATENCY_BUCKETS:
+                    stored, floors = (conn.execute(query, {"w": width}).fetchall() for query in (
+                        f"SELECT proj_id > 0, bucket, n FROM {table} WHERE bucket_s = %(w)s ORDER BY 1, 2",
+                        "SELECT p, to_timestamp(floor(EXTRACT(EPOCH FROM ts) / %(w)s) * %(w)s + %(w)s / 2),"
+                        " COUNT(*) FROM records, unnest('{f,t}'::boolean[]) p GROUP BY 1, 2 ORDER BY 1, 2"))
+                    assert stored == floors, (table, run and "scoped", width)
+                conn.commit()

@@ -17,6 +17,16 @@ from backend.ingest_scope import Scope, current_scope
 log = logging.getLogger("claudit.ingest")
 
 
+def _bucket_start_sql(width: int) -> str:
+    """The epoch-aligned start of the row's bucket, without EXTRACT's numeric arithmetic."""
+    return f"date_bin(interval '{width} seconds', r.ts, to_timestamp(0))"
+
+
+def _bucket_middle_sql(start: str, width: int) -> str:
+    """The stored `bucket` of the bucket that starts at `start`."""
+    return f"{start} + interval '{width // 2} seconds'"
+
+
 def _overlapping_bucket_starts(hour: datetime, width: int) -> list[datetime]:
     start = hour.astimezone(timezone.utc)
     end = start + timedelta(hours=2)
@@ -47,6 +57,7 @@ def _bucket_params(scope: Scope, width: int) -> dict:
 
 def _delete_affected_buckets(conn, table: str, bucket_width: int,
                              params: dict) -> None:
+    bucket = _bucket_middle_sql("d.bucket_start", bucket_width)
     conn.execute(
         db.sql_text(f"""
         DELETE FROM {table} l
@@ -59,8 +70,7 @@ def _delete_affected_buckets(conn, table: str, bucket_width: int,
          ) d
          WHERE l.bucket_s = {bucket_width}
            AND l.proj_id = d.proj_id
-           AND l.bucket = d.bucket_start
-                 + interval '{bucket_width // 2} seconds'
+           AND l.bucket = {bucket}
         """), params)
     conn.execute(
         db.sql_text(f"""
@@ -71,8 +81,7 @@ def _delete_affected_buckets(conn, table: str, bucket_width: int,
                   AS d(bucket_start)
          ) d
          WHERE l.bucket_s = {bucket_width} AND l.proj_id = 0
-           AND l.bucket = d.bucket_start
-                 + interval '{bucket_width // 2} seconds'
+           AND l.bucket = {bucket}
         """), params)
 
 
@@ -84,8 +93,7 @@ def _bucket_sources(bucket_width: int, population: str,
     by_project = every_project = f"records r{join_files}"
     if scoped:
         by_project = pair_rows_sql(
-            "records", "r", "to_timestamp(floor(EXTRACT(EPOCH FROM r.ts)"
-            f" / {bucket_width}) * {bucket_width})", population)
+            "records", "r", _bucket_start_sql(bucket_width), population)
         every_project = range_rows_sql("records", "r", population) + join_files
     return (("p.proj_id", f"{by_project} JOIN projects p ON p.project_id = f.project_id"),
             ("0", every_project))
@@ -145,10 +153,7 @@ def _latency_insert(bucket_width: int, project_expr: str,
                     source: str) -> str:
     return f"""
         WITH src AS (
-          SELECT to_timestamp(
-                   floor(EXTRACT(EPOCH FROM r.ts) / {bucket_width})
-                   * {bucket_width} + {bucket_width} / 2
-                 ) AS bucket,
+          SELECT {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)} AS bucket,
                  {project_expr} AS proj_id,
                  r.model_id AS model_id,
                  r.ts, f.file_key, r.file_id, r.line_num,
@@ -210,9 +215,7 @@ def _response_size_insert(bucket_width: int, project_expr: str,
         INSERT INTO response_size_rollup
           (bucket_s, bucket, proj_id, model_id, n, p50, p90)
         SELECT {bucket_width},
-               to_timestamp(
-                 floor(EXTRACT(EPOCH FROM r.ts) / {bucket_width})
-                 * {bucket_width} + {bucket_width} / 2),
+               {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)},
                {project_expr}, r.model_id, COUNT(*),
                PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY r.text_chars),
                PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY r.text_chars)
