@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 
 from test_ingest import _fresh_db_fixture as ingest_fresh_db_fixture  # pylint: disable=unused-import
-from test_ingest_incremental_dst import _use_timezone
+from test_ingest_incremental_dst import _use_setting
 from backend import db, ingest, ingest_scope
 from tests import dims_seed, plan_capture
 
@@ -119,7 +119,7 @@ def _phase_failures(plans: list[dict[str, Any]], phase: str, per_session: int, s
 def test_scoped_phases_read_only_what_the_run_can_have_changed(
         fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
     """No scan of a whole source table, sequential or through an index, and no join that multiplies rows."""
-    _use_timezone(monkeypatch, "UTC")
+    _use_setting(monkeypatch, "TimeZone", "UTC")
     _seed_corpus()
     plans: list[dict[str, Any]] = []
 
@@ -143,6 +143,7 @@ def test_scoped_phases_read_only_what_the_run_can_have_changed(
 
 def test_only_a_scoped_rollup_turns_jit_off(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
+    _use_setting(monkeypatch, "jit", "on")
 
     def capture(conn: Any, statement: str, _params: Any) -> None:
         if re.search(r"INTO \w+_rollup", statement):
