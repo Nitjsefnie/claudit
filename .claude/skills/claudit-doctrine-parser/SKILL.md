@@ -180,21 +180,31 @@ cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
 operand is never a file), and the paths an inline Python script opens for
 writing. Such a script is the word after `python3 -c`,
 or the heredoc that is the last stdin redirect of `python3 -`, with `-c` or
-`-` as the first argument, redirects aside. Its paths resolve and expand
-where the scan reaches that command, with the cwd and names in force there,
+`-` as the first argument, redirects aside, wherever the scan reaches the
+command: behind a wrapper (`uv run python -`) and in a `$( … )`, quoted
+(`v="$(python3 - <<'PY' …)"`) or not. Its paths resolve and expand
+there, with the cwd and names in force,
 once per pass of an unrolled loop. A script in which Bash expands nothing (a
 `-c` word in single quotes or with every `$` escaped, a heredoc whose tag is
 quoted) keeps its `$`, so `$f` there is part of the file's name. A `-c` word
 with both live and escaped or single-quoted `$` books no path that holds a
 `$`, and a heredoc with an unquoted tag books no path that holds `\$`. The
-text of another command's argument (`ssh host python3 -c …`), another
-command's stdin and a heredoc the scan cannot pair with its command book
-nothing. Read targets, read kind and write targets alike come from the
+text of another command's argument (`ssh host python3 -c …`,
+`ssh host "python3 - <<'PY' …"`) and another command's stdin book nothing.
+The scan pairs heredocs with commands in text order, those in quoted
+substitutions included; when it does not find as many places for a heredoc
+as the command has, no heredoc script books. Read targets, read kind and write targets alike come from the
 commands inside `if`, `while`, `until`, `for` and `case` bodies and `{ … }`
-groups, behind `!`, `time`, `sudo`, `env`, `nohup`, `nice` and `timeout`, and in the
+groups, behind `!`, `time`, `sudo`, `env`, `nohup`, `nice`, `timeout` and
+`uv run`, each with options its table in `sh_walk.c` lists (behind any other
+option the command is unknown), and in the
 literal string of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `ash`) run
 with `-c`, `-lc`, `-ic` or `-lic`; the commands inside each `$( … )` add their writes only,
-since the substitution captures their output (`sh_scan.c`); an unquoted
+since the substitution captures their output (`sh_scan.c`). One in double
+quotes runs as an unquoted one does, in any argument (`echo "a $(touch b)"`,
+`ssh host "$( … )"`), and its quotes are its own; one in single quotes,
+behind `\$` or in a `${x:-…}` is not scanned, nor is a quoted one that holds
+a backslash or a backtick outside its own quotes. An unquoted
 backtick span is one runtime word and is not scanned. Such a nested
 scan's paths join the command's as that scan resolved them, so
 `touch '$f'` inside one books a file named `$f`. `builtin cd`, `command

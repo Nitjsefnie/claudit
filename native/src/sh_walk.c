@@ -6,12 +6,15 @@
 
 /* ---- whether a command needs the walk ---------------------------------------- */
 
-/* Wrappers whose command follows their options: the flags, and the options that take a value. */
+/* Wrappers whose command follows their options: the flags, and the options that take a value, short and long. */
 static const struct {
-    const char *name, *flags, *valued;
+    const char *name, *flags, *valued, *long_flags, *long_valued;
 } wrappers[] = {
-    {"sudo", "AbEHknPS", "CghprTtUu"}, {"env", "0iv", "u"}, {"time", "p", ""}, {"nohup", "", ""},
-    {"nice", "0123456789", "n"}, {"timeout", "v", "ks"}, {NULL, NULL, NULL}};
+    {"sudo", "AbEHknPS", "CghprTtUu", "", ""}, {"env", "0iv", "u", "", ""}, {"time", "p", "", "", ""},
+    {"nohup", "", "", "", ""}, {"nice", "0123456789", "n", "", ""}, {"timeout", "v", "ks", "", ""},
+    {"uv", "", "p", "--no-sync --frozen --offline --no-project --isolated",
+     "--python --project --with --with-requirements --extra"},  /* behind its `run` */
+    {NULL, NULL, NULL, NULL, NULL}};
 
 static int find_wrapper(sh_str name)
 {
@@ -132,10 +135,18 @@ static Py_ssize_t wrapped_start(sh_words words, Py_ssize_t at, int wrapper)
 {
     const char *name = wrappers[wrapper].name;
     Py_ssize_t i = at + 1, k;
+    if (strcmp(name, "uv") == 0 && (i == words.n || !sh_is(words.v[i++]->text, "run")))
+        return -1;
     while (i < words.n && words.v[i]->text.n > 1 && words.v[i]->text.p[0] == '-') {
         sh_str word = words.v[i++]->text;
         if (sh_is(word, "--"))
             break;
+        if (sh_in(word, wrappers[wrapper].long_flags))
+            continue;
+        if (sh_in(word, wrappers[wrapper].long_valued)) {
+            i++;
+            continue;
+        }
         for (k = 1; k < word.n; k++) {
             if (sh_any(word.p[k], wrappers[wrapper].valued)) {
                 i += k + 1 == word.n;

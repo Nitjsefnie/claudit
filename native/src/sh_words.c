@@ -10,13 +10,48 @@ static Py_ssize_t past_single(sh_str s, Py_ssize_t i)
     return i < 0 ? -1 : i + 1;
 }
 
+/* The `$` at i starts a `$(`, not the `$((` of arithmetic. */
+static int substitutes(sh_str s, Py_ssize_t i)
+{
+    return i + 2 < s.n && s.p[i + 1] == '(' && s.p[i + 2] != '(';
+}
+
+/* Past the `$( … )` at i, whose quotes are its own; -1 without a close, or at a backslash or backtick outside them. */
+static Py_ssize_t past_substitution(sh_str s, Py_ssize_t i)
+{
+    Py_UCS4 opened[SH_MAX_DEPTH];  /* each `(` and `"`, the innermost last */
+    int depth = 0;
+    for (i++; i < s.n; i++) {
+        Py_UCS4 c = s.p[i];
+        if (depth > 0 && opened[depth - 1] == '"') {
+            i += c == '\\';
+            depth -= c == '"';
+            if (c != '$' || i + 1 == s.n || s.p[i + 1] != '(')
+                continue;
+            c = s.p[++i];
+        }
+        if (c == ')' && --depth == 0)
+            return i + 1;
+        if (c == '\'' && (i = sh_chr(s, i + 1, c)) < 0)
+            return -1;
+        if (sh_any(c, "\\`") || (sh_any(c, "(\"") && depth == SH_MAX_DEPTH))
+            return -1;
+        if (sh_any(c, "(\""))
+            opened[depth++] = c;
+    }
+    return -1;
+}
+
 static Py_ssize_t past_double(sh_str s, Py_ssize_t i)
 {
+    Py_ssize_t end;
     for (i++; i < s.n; i++) {
         if (s.p[i] == '"')
             return i + 1;
         if (s.p[i] == '\\')
             i++;
+        else if (s.p[i] == '$' && substitutes(s, i) && (end = past_substitution(s, i)) >= 0)
+            i = end - 1;
     }
     return -1;
 }
@@ -155,6 +190,57 @@ static int leading_tilde(sh_str raw)
     return i > 0 && i + 1 < raw.n && raw.p[i] == '=' && raw.p[i + 1] == '~';
 }
 
+/* Decode the word's double-quoted text into out; how much that gave. */
+static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *protected_dollar, Py_UCS4 *out)
+{
+    Py_ssize_t j, end, n = 0, parens = 0;
+    int braced = 0;  /* in a `${ … }`, whose default may not run */
+    for (j = 0; j < text.n; j++) {
+        Py_UCS4 d = text.p[j];
+        switch (d) {
+        case '\\':
+            if (j + 1 == text.n || !sh_any(text.p[j + 1], "$`\"\\"))
+                break;
+            d = text.p[++j];
+            if (d == '`')
+                word->literal = 0;
+            if (d == '$') {
+                *protected_dollar = 1;
+                d = 0;
+            }
+            break;
+        case '$':
+            word->literal = 0;
+            braced |= j + 1 < text.n && text.p[j + 1] == '{';
+            if (!substitutes(text, j) || (end = past_substitution(text, j)) < 0)
+                break;
+            if (!braced)
+                SH_PUSH(cx, word->captures, sh_tokens(cx, sh_cut(text, j + 2, end - 1), 1));
+            while (j < end - 1)
+                out[n++] = text.p[j++];
+            d = text.p[j];
+            break;
+        case '`':
+            word->literal = 0;
+            break;
+        case '}':
+            braced = 0;
+            break;
+        case '(':
+            parens++;
+            break;
+        case ')':
+            if (--parens < 0)  /* a `case` pattern may have closed the substitutions before it */
+                parens = word->captures.n = 0;
+            break;
+        default:
+            break;
+        }
+        out[n++] = d;
+    }
+    return n;
+}
+
 /* The word raw, whose traits are seen. */
 static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
 {
@@ -196,25 +282,13 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
                 protected_dollar = 1;
             out[n++] = raw.p[i + 1] == '$' ? 0 : raw.p[i + 1];
         }
-        else {
+        else if (c == '"')
+            n += decode_double(cx, sh_cut(raw, i + 1, end - 1), word, &protected_dollar, out + n);
+        else
             for (j = i + 1; j < end - 1; j++) {
-                Py_UCS4 d = raw.p[j];
-                if (c == '"' && d == '\\' && sh_any(raw.p[j + 1], "$`\"\\")) {
-                    d = raw.p[++j];
-                    if (d == '`')
-                        word->literal = 0;
-                    if (d == '$')
-                        d = 0;
-                }
-                else if (c == '"' && (d == '$' || d == '`'))
-                    word->literal = 0;
-                else if (d == '$')
-                    d = 0;
-                if (d == 0)
-                    protected_dollar = 1;
-                out[n++] = d;
+                protected_dollar |= raw.p[j] == '$';
+                out[n++] = raw.p[j] == '$' ? 0 : raw.p[j];
             }
-        }
         i = end;
     }
     word->expansion.p = out;
