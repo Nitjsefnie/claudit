@@ -6,23 +6,15 @@ description: >-
 
 # A composite action because .github/workflows/tests.yml sits exactly on
 # its per-file size ratchet entry, and that ratchet's answer to growth is
-# to move code out, never to raise the entry (SV-CI-RATCHETS). The bench's
-# own explanation lives with the bench (scripts/ci/reparse_bench.py); this
-# is the CI shape of it:
+# to move code out, never to raise the entry (SV-CI-RATCHETS). The benches
+# explain themselves (scripts/ci/reparse_bench.py, reparse_native.py);
+# this is their CI shape:
 #
-#   measure ONCE, into files the caller's ratchet step can read
-#     -> print the human report into the step summary (per-phase shares
-#        ride along as TELEMETRY; only the counts gate)
-#     -> upload them as the reparse-measurement artifact
-#        (the reparse seed's runner-measurement source); it
-#        sits BEFORE the gate so a breach still lands, and runs whenever
-#        the action runs
-#     -> gate C lines and every phase against the committed ceilings
-#        (nonzero on one over its count, or on a count never taken,
-#        which fails the caller's job)
-#
-# The measurement path is an input so the caller and this action agree on
-# one file; it lands in the workspace, which is a throwaway CI checkout.
+#   measure each ONCE, into files the caller's ratchet step can read
+#     -> upload both as the reparse-measurement artifact (the seeds'
+#        runner-measurement source), before the gates so a breach lands
+#     -> gate each in its own step, so neither verdict hides the other
+#        (nonzero on a count over its ceiling or never taken)
 
 inputs:
   measurement:
@@ -33,7 +25,18 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Measure and report the native reparse work
+      shell: bash
+      run: |
+        set -euo pipefail
+        {
+          echo '### Native reparse work'
+          echo
+          python3 scripts/ci/reparse_native.py --write reparse-native.json
+        } >> "$GITHUB_STEP_SUMMARY"
+
     - name: Measure and report the reparse pass
+      if: ${{ !cancelled() }}
       shell: bash
       env:
         CLAUDIT_MEASUREMENT: ${{ inputs.measurement }}
@@ -42,18 +45,10 @@ runs:
         {
           echo '### Reparse CPU'
           echo
-          python3 scripts/ci/reparse_bench.py \
-            --write "$CLAUDIT_MEASUREMENT" --report "$CLAUDIT_MEASUREMENT"
-          echo
-          echo '### Native reparse work'
-          echo
-          python3 scripts/ci/reparse_native.py --write reparse-native.json
+          python3 scripts/ci/reparse_bench.py --write "$CLAUDIT_MEASUREMENT" --report "$CLAUDIT_MEASUREMENT"
         } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Upload the reparse measurement
-      # A breach is exactly when the number is needed, so this runs
-      # whenever the action runs: before the gate, never conditioned on
-      # its outcome.
       if: ${{ !cancelled() }}
       uses: $/.github/actions/artifact-upload
       with:
@@ -64,11 +59,14 @@ runs:
         if-no-files-found: error
         retention-days: 1
 
+    - name: Gate the native reparse work
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: python3 scripts/ci/reparse_native.py --check reparse-native.json
+
     - name: Gate the reparse hot path
+      if: ${{ !cancelled() }}
       shell: bash
       env:
         CLAUDIT_MEASUREMENT: ${{ inputs.measurement }}
-      run: |
-        set -euo pipefail
-        python3 scripts/ci/reparse_native.py --check reparse-native.json
-        python3 scripts/ci/reparse_bench.py --check "$CLAUDIT_MEASUREMENT"
+      run: python3 scripts/ci/reparse_bench.py --check "$CLAUDIT_MEASUREMENT"

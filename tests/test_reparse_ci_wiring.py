@@ -42,11 +42,6 @@ def _step(workflow: dict, name: str, job: str = JOB) -> dict:
     raise AssertionError(f"no step named {name!r} in job {job!r}")
 
 
-def test_the_bundled_action_exists():
-    assert ACTION.is_file(), (
-        f"{ACTION} is gone, so the gate step cannot run at all")
-
-
 def test_the_gate_runs_on_every_event_not_only_on_master(workflow):
     """A gate that only runs on master gates nothing on a pull request."""
     step = _step(workflow, GATE_STEP)
@@ -97,28 +92,33 @@ def _action_steps() -> list[dict]:
     return yaml.safe_load(ACTION.read_text(encoding="utf-8"))["runs"]["steps"]
 
 
-def test_the_action_measures_once_and_gates_that_same_file():
-    """Measure and gate must name ONE file each: a gate reading another path gates nothing on a fresh runner."""
-    runs = [step for step in _action_steps() if "run" in step]
-    assert len(runs) == 2, "the action is two run steps, measure and gate; re-check the shape"
-    measure, gate = runs
-    for body in (measure["run"], gate["run"]):
-        assert "set -euo pipefail" in body, "a failed measure can be followed by a gate passing on a stale file"
-    assert measure["run"].count("scripts/ci/reparse_bench.py") == 1
-    assert gate["run"].count("scripts/ci/reparse_bench.py") == 1, "the bench must run once to measure, once to gate"
-    assert "--write" in measure["run"] and "--report" in measure["run"], "the measurement is no longer written and reported"
-    assert "--check" in gate["run"], "the gating invocation no longer checks the measurement"
-    assert measure["run"].count('"$CLAUDIT_MEASUREMENT"') == 2, "the measuring invocation does not name the shared path twice"
-    assert gate["run"].count('"$CLAUDIT_MEASUREMENT"') == 1, "the gating invocation does not name the shared path"
-    assert "scripts/ci/reparse_native.py --write reparse-native.json" in measure["run"]
-    assert "scripts/ci/reparse_native.py --check reparse-native.json" in gate["run"]
+@pytest.mark.parametrize(("script", "measurement"), [
+    ("reparse_native.py", "reparse-native.json"), ("reparse_bench.py", '"$CLAUDIT_MEASUREMENT"')])
+def test_each_check_measures_once_and_gates_that_same_file(script, measurement):
+    """A gate reading another path gates nothing on a fresh runner; a gate with more than its check can absorb the failure."""
+    measure, gate = [step["run"] for step in _action_steps() if script in step.get("run", "")]
+    assert "set -euo pipefail" in measure and measure.count(script) == 1
+    assert measure.rstrip().endswith('} >> "$GITHUB_STEP_SUMMARY"'), "the measurement is no longer reported"
+    assert f"scripts/ci/{script} --write {measurement}" in measure
+    assert gate.strip() == f"python3 scripts/ci/{script} --check {measurement}"
 
 
-def test_every_run_step_binds_MEASUREMENT_to_the_measurement_input():
+def test_every_bench_step_binds_MEASUREMENT_to_the_measurement_input():
     """The shared NAME must also be BOUND to the one input, or the gate reads a file nobody wrote."""
-    misbound = [step.get("name", "<unnamed>") for step in _action_steps()
-                if "run" in step and step.get("env", {}).get("CLAUDIT_MEASUREMENT") != "${{ inputs.measurement }}"]
-    assert not misbound, f"these run steps bind the measurement to something other than the input: {misbound}"
+    bound = [step.get("env", {}).get("CLAUDIT_MEASUREMENT") for step in _action_steps()
+             if "$CLAUDIT_MEASUREMENT" in step.get("run", "")]
+    assert bound == ["${{ inputs.measurement }}"] * 2
+
+
+def test_no_step_after_the_first_measurement_is_skipped_by_a_failure():
+    """measure -> upload -> gate, the upload and both verdicts reached whatever failed before them."""
+    steps = _action_steps()
+    write, upload, check = ([i for i, step in enumerate(steps) if mark in step.get("run", step.get("uses", ""))]
+                            for mark in ("--write", "$/.github/actions/artifact-upload", "--check"))
+    assert (len(write), len(upload), len(check)) == (2, 1, 2)
+    assert max(write) < upload[0] < min(check)
+    assert all(step.get("if") == "${{ !cancelled() }}" for step in steps[write[0] + 1:])
+    assert not any("continue-on-error" in step for step in steps)
 
 
 def test_the_measurement_default_is_the_file_the_ratchet_reads(workflow):
@@ -129,42 +129,6 @@ def test_the_measurement_default_is_the_file_the_ratchet_reads(workflow):
     found = re.search(r"reparse_ratchet\.py\s+--measured-file\s+(\S+)", _step(workflow, RATCHET_STEP, "ratchet").get("run", ""))
     assert found, "the ratchet step no longer names its measurement file"
     assert default == found.group(1), f"the input's default {default!r} is not the ratchet's file {found.group(1)!r}"
-
-
-def test_the_action_uploads_the_measurement_as_an_artifact():
-    """The seed's runner-measurement source, pinned by position: measure -> upload -> gate."""
-    steps = _action_steps()
-    # Position and action identity, never the revision: which upload
-    # release runs is the workflow's business (fleet-rules, "Merging and
-    # CI" — a legitimate CI change never fails a test).
-    uses = [step.get("uses", "") for step in steps]
-    assert len(uses) == 3, (
-        "the action's shape is measure -> upload -> gate; a step was "
-        "added or removed")
-    assert uses[0] == "" and uses[2] == "", (
-        "the action's shape is measure -> upload -> gate; only the "
-        "middle step may carry a uses")
-    assert uses[1] == "$/.github/actions/artifact-upload", (
-        "the action's shape is measure -> upload -> gate; the upload step "
-        "is missing, displaced or not the artifact upload")
-    upload = steps[1]
-    assert upload["if"] == "${{ !cancelled() }}", (
-        "the upload is not always-on: a breached gate is exactly when the "
-        "runner number is needed")
-    # The upload action's inputs (name, path, if-no-files-found,
-    # retention-days) are contract and deliberately unread — fleet-rules
-    # "Merging and CI" with:-inputs ruling.
-
-
-def test_the_action_fails_the_job_when_a_phase_is_over_budget():
-    """The gate's whole job is a nonzero exit, so nothing may absorb it."""
-    gate = [step for step in _action_steps() if "run" in step][-1]
-    body = gate["run"]
-    check = body[body.index("--check"):]
-    assert "||" not in check and "|| true" not in check, (
-        "the gating invocation absorbs its own failure")
-    assert check.rstrip().endswith('"$CLAUDIT_MEASUREMENT"'), (
-        "the gating invocation does not end on the measurement it checked")
 
 
 def test_ratchet_downloads_the_reparse_measurement_at_the_repo_root(workflow):
