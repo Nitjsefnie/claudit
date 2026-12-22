@@ -80,6 +80,16 @@ def _seed_block(c, model: str, first_line: int, count: int, *,
     )
 
 
+def _seed_clean_models(c, models: tuple[str, ...]) -> None:
+    """10k rows per model with a stale version, an exact cost and the current fingerprint."""
+    for index, model in enumerate(models):
+        _seed_block(
+            c, model, index * 10_000 + 1, 10_000, fp=rate_fingerprint.pair_fingerprint(model, None),
+            cost=round(pricing.compute_cost(
+                model, **_SEED_INPUTS, ts=_SEED_TS, adjustments=pricing.CostAdjustments(long_context=False),
+                res=pricing.resolve(model, _SEED_TS, None)), 6))
+
+
 def _timing_line(caplog) -> str:
     """The pass's most recent TIMING line from the captured log."""
     lines = [record.getMessage() for record in caplog.records if record.getMessage().startswith("TIMING reprice")]
@@ -122,20 +132,8 @@ def test_clean_bump_restamps_set_based_without_reading_rows(fresh_db, monkeypatc
     budget below is unmeetable while any of the 30k rows reaches the
     keyset loop."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
-    pairs = [("claude-opus-4-7", None), ("gpt-5.6-sol", None), ("claude-sonnet-4-5", None)]
     with db.viz_conn() as c:
-        _seed_parents(c, _FILE_KEY)
-        line = 1
-        for model, provider in pairs:
-            _seed_block(
-                c, model, line, 10_000,
-                fp=rate_fingerprint.pair_fingerprint(model, provider),
-                cost=round(pricing.compute_cost(
-                    model, **_SEED_INPUTS, ts=_SEED_TS,
-                    adjustments=pricing.CostAdjustments(long_context=False),
-                    res=pricing.resolve(model, _SEED_TS, provider)), 6),
-                provider=provider)
-            line += 10_000
+        _seed_clean_models(c, ("claude-opus-4-7", "gpt-5.6-sol", "claude-sonnet-4-5"))
         c.commit()
 
     sqls = _sql_recorder(monkeypatch)
@@ -159,6 +157,21 @@ def test_clean_bump_restamps_set_based_without_reading_rows(fresh_db, monkeypatc
             "SELECT COUNT(*) FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num LEFT JOIN dim_pricing_version pv ON pv.id = rp.pricing_version_id WHERE pv.value IS DISTINCT FROM %s",
             (constants.PRICING_VERSION,)).fetchone()
     assert row is not None and row[0] == 0, ("every row of a clean bump ends at the current version")
+
+
+def test_clean_restamp_reads_the_price_table_once(fresh_db, monkeypatch):
+    """The restamp is one scan of records_price: joined to it, another table
+    is read once for every row the statement changes."""
+    with db.viz_conn() as c:
+        _seed_skip_fixture(c, with_escapee=False)
+        c.commit()
+    plans: list[dict] = []
+    plan_capture.watch_statements(monkeypatch, lambda conn, statement, params: plans.append(
+        plan_capture.explain(conn, statement, params)["Plan"]) if "AS d(m, p, f)" in statement else None)
+    assert ingest_reprice.reprice_stale() == 0
+    scans = [(node["Relation Name"], node["Actual Loops"]) for plan in plans for node in plan_capture.walk(plan)
+             if "Scan" in node["Node Type"] and "Relation Name" in node and node["Actual Loops"]]
+    assert scans == [("records_price", 1)]
 
 
 def test_clean_restamp_respects_the_rollback_guard(fresh_db):
@@ -459,11 +472,8 @@ def test_long_context_rule_change_shipped_with_a_bump_reprices(fresh_db, monkeyp
 # when Phase A's clean restamp covered every stale row the
 # pairs scan counted (clean == stale_total), the keyset loop (Phase B)
 # is skipped outright — its terminating SELECT walks the entire PK
-# index only to prove emptiness (measured 3.6 s at production shape,
-# up to 66.9 s under load). The scan that feeds the restamp already
-# counts the stale rows, so the skip is exact: every row shape the SQL
-# set cannot restamp leaves clean < stale_total and Phase B runs as
-# before.
+# index only to prove emptiness. The skip is exact: every row shape the
+# SQL set cannot restamp leaves clean < stale_total and Phase B runs.
 # --------------------------------------------------------------------------
 
 _KEYSET_POISON = "SENTINEL-phase-b-keyset-select (issue #400)"
@@ -482,25 +492,11 @@ def _sentinel_recorder(monkeypatch) -> None:
 
 
 def _seed_skip_fixture(c, *, with_escapee: bool) -> None:
-    """Two clean-restampable pairs × 10k rows (fp stamped, plain-digit
-    stale version, cost exact); `with_escapee` adds one row the SQL
-    restamp set refuses — a sign-prefixed version Python's int() parses
-    below V — the discriminating escapee that must keep Phase B alive."""
-    pairs = [(_SEED_MODEL, None), (_B_PAIR_MODEL, None)]
-    _seed_parents(c, _FILE_KEY)
-    line = 1
-    for model, provider in pairs:
-        _seed_block(
-            c, model, line, 10_000,
-            fp=rate_fingerprint.pair_fingerprint(model, provider),
-            cost=round(pricing.compute_cost(
-                model, **_SEED_INPUTS, ts=_SEED_TS,
-                adjustments=pricing.CostAdjustments(long_context=False),
-                res=pricing.resolve(model, _SEED_TS, provider)), 6),
-            provider=provider)
-        line += 10_000
+    """Two clean-restampable pairs × 10k rows; `with_escapee` adds one the SQL
+    set refuses: a sign-prefixed version Python's int() parses below V."""
+    _seed_clean_models(c, (_SEED_MODEL, _B_PAIR_MODEL))
     if with_escapee:
-        _seed(c, _FILE_KEY, line, SeedRecord(
+        _seed(c, _FILE_KEY, 20_001, SeedRecord(
             pricing_version=f"+{int(constants.PRICING_VERSION) - 1}",
             cost_usd=_seeded_cost(),
             rate_fingerprint=rate_fingerprint.pair_fingerprint(
