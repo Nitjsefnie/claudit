@@ -12,6 +12,11 @@ from backend.flags import CollectionPolicy
 from backend.flag_registry import COLLECTION_SPECS
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
+UNSIZED_WRITES = [
+    "curl_output", "wget", "tar_extract", "unzip", "rsync", "python_venv",
+    "git_worktree", "git_checkout", "git_restore", "compiler", "pdftotext",
+    "initdb", "git_clone", "git_init", "perl_inplace", "rustfmt",
+]
 
 
 @pytest.mark.parametrize("family,expected,added", [
@@ -148,11 +153,7 @@ def test_bash_runtime_write_targets_are_not_invented(command, path):
     assert not scan(command.format(path=path), "/work")[2]
 
 
-@pytest.mark.parametrize("family", [
-    "curl_output", "wget", "tar_extract", "unzip", "rsync", "python_venv",
-    "git_worktree", "git_checkout", "git_restore", "compiler", "pdftotext",
-    "initdb", "git_clone", "git_init", "perl_inplace", "rustfmt",
-])
+@pytest.mark.parametrize("family", UNSIZED_WRITES)
 @pytest.mark.parametrize("result", [
     "Exit code 1\ncommand failed",
     "The user doesn't want to proceed with this tool use",
@@ -166,11 +167,7 @@ def test_bash_unknown_write_failure_gets_no_fallback(family, result):
     assert (tool["lines_added"], tool["lines_deleted"]) == (0, 0)
 
 
-@pytest.mark.parametrize("family", [
-    "curl_output", "wget", "tar_extract", "unzip", "rsync", "python_venv",
-    "git_worktree", "git_checkout", "git_restore", "compiler", "pdftotext",
-    "initdb", "git_clone", "git_init", "perl_inplace", "rustfmt",
-])
+@pytest.mark.parametrize("family", UNSIZED_WRITES)
 def test_bash_unknown_write_churn_survives_disabled_intake(family):
     blob = (FIX / f"bash_{family}_write_targets.jsonl").read_bytes()
     policy = CollectionPolicy(frozenset({"context_intake"}), COLLECTION_SPECS)
@@ -225,6 +222,8 @@ def test_bash_unknown_write_churn_survives_disabled_intake(family):
     ("git clone --depth 1 --branch main url out", ["/work/out"]),
     ("git clone --bare url out", ["/work/out"]),
     ("git clone https://example.test/repo.git", ["/work/repo"]),
+    ("cd project && git clone https://example.test/repo.git", ["/work/project/repo"]), ("cd project && git clone https://example.test/repo/", ["/work/project/repo"]),
+    ("cd project && git clone git@example.test:project/repo.git", ["/work/project/repo"]), ("cd project && git clone repo", ["/work/project/repo"]),
     ("git init", ["/work"]), ("git init .", ["/work"]),
     ("git init -b main out", ["/work/out"]),
     ("git init --bare -Bmain out", ["/work/out"]),
@@ -250,16 +249,6 @@ def test_bash_unknown_write_churn_survives_disabled_intake(family):
 def test_bash_named_command_write_targets_and_churn(command, expected):
     assert scan(command, "/work")[2] == expected
     assert bash_churn(command) == ((1, 0) if expected else (0, 0))
-
-
-@pytest.mark.parametrize("source", [
-    "https://example.test/repo.git", "https://example.test/repo/",
-    "git@example.test:project/repo.git", "repo",
-])
-def test_bash_clone_directory_derivation(source):
-    command = f"cd project && git clone {source}"
-    assert scan(command, "/work")[2] == ["/work/project/repo"]
-    assert bash_churn(command) == (1, 0)
 
 
 @pytest.mark.parametrize("command,writes", [
