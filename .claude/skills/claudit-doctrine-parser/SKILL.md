@@ -288,7 +288,10 @@ outermost `case` still open, keeps what came before and books nothing
 after, a `python3` script included. Nested scans and unrolled loop passes share one
 walk budget of as many tokens as the command has characters, plus 65536
 (`WALK_FLOOR` in `sh_scan.c`): a substitution, subshell or `bash -c` scan
-past it books nothing, and a loop past it does not unroll. Heredoc bodies
+past it books nothing, and a loop past it does not unroll. A
+backslash-newline is dropped before anything else is read, for line churn
+too, unless it stands in single quotes, a comment or a heredoc body, so a
+continued command books and counts what its one-line form does. Heredoc bodies
 are stripped before the scan; a here-string (`<<<`) has none and is only
 its own command's stdin. A command with a redirect the scan cannot read
 books nothing, and a `cd` with one leaves the cwd unknown.

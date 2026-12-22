@@ -299,3 +299,13 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   its own redirects, and from there the cwd and every name are unknown to the
   end of the scan that runs it: `g() { cd s; }; touch a; g; touch k` books `a`.
   A function body books nothing, a literal absolute path in it included.
+- **129** — Bash read and write targets and line churn. A backslash-newline
+  outside single quotes, comments and heredoc bodies is dropped before the
+  command is split into words, as bash drops it, so a continued command books
+  and counts what the same command on one line does. It used to leave an empty
+  word where it met the next line's indentation, which hid the command behind
+  it: `cat x | \⏎  tee /o/f` books `/o/f`, and `cd s && \⏎  touch a` books
+  `s/a`. One in double quotes no longer empties the whole command, and one on a
+  heredoc opener's line joins the next line to the opener's, the body starting
+  after both: `cat <<'EOF' \⏎  > /o/f` books `/o/f`. A continued
+  `printf 'a\nb\n' | \⏎  tee /o/f` counts two added lines.

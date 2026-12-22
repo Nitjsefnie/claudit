@@ -199,6 +199,8 @@ static inline sh_words sh_tail(sh_words w, Py_ssize_t from)
     return sh_slice(w, from, w.n);
 }
 
+Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, Py_UCS4 *quote, Py_UCS4 *out); /* *quote: 0, or the one open */
+sh_str sh_joined(sh_ctx *cx, sh_str text);
 sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces);
 sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from);
 sh_word *sh_new_word(sh_ctx *cx, sh_str text, int literal);
@@ -255,7 +257,7 @@ typedef struct {
         sh_heredoc *v;
         Py_ssize_t n, cap;
     } heredocs;
-    sh_str rest;      /* the text without the bodies, each opener as `<&-` */
+    sh_str rest;      /* the text without the bodies, its continued lines joined, each opener as `<&-` */
     sh_words tokens;  /* of rest */
 } sh_command;
 

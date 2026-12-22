@@ -46,13 +46,9 @@ static void open_at(sh_ctx *cx, marking *m, int is_case, int lead, int until)
     SH_PUSH(cx, m->opened, opened);
 }
 
-/* A newline, or a line continuation (an empty word) before a word. */
-static int blank(sh_words tokens, Py_ssize_t i)
+static int newline(const sh_word *word)
 {
-    const sh_word *word = tokens.v[i];
-    if (word->op)
-        return sh_is(word->text, ";") && !word->arm_end;
-    return word->text.n == 0 && i + 1 < tokens.n && !tokens.v[i + 1]->op;
+    return sh_operator(word, ";") && !word->arm_end;
 }
 
 /* Past the `)` of the pattern at i; -1 unless it is words and `|`. */
@@ -61,10 +57,10 @@ static Py_ssize_t past_pattern(sh_words tokens, Py_ssize_t i)
     if (i < tokens.n && sh_operator(tokens.v[i], "("))
         i++;
     for (;;) {
-        Py_ssize_t start = i, words = 0;
+        Py_ssize_t start = i;
         for (; i < tokens.n && (!tokens.v[i]->op || sh_operator(tokens.v[i], "{ }")); i++)
-            words += tokens.v[i]->text.n > 0;
-        if (i == start || words > 1 || i == tokens.n || !sh_operator(tokens.v[i], "| )"))
+            ;
+        if (i != start + 1 || i == tokens.n || !sh_operator(tokens.v[i], "| )"))
             return -1;
         if (sh_is(tokens.v[i++]->text, ")"))
             return i;
@@ -84,7 +80,7 @@ static void close_case(sh_ctx *cx, marking *m)
 static int take_arm(sh_ctx *cx, marking *m, const char *text)
 {
     Py_ssize_t end;
-    while (m->i < m->tokens.n && blank(m->tokens, m->i))
+    while (m->i < m->tokens.n && newline(m->tokens.v[m->i]))
         m->i++;
     if (sh_bare(m->tokens, m->i, "esac")) {
         m->i++;
@@ -167,7 +163,7 @@ static int take_operator(sh_ctx *cx, marking *m, sh_word *word)
 static void take_word(sh_ctx *cx, marking *m, sh_word *word)
 {
     if (word->quoted)
-        m->lead = m->lead && word->text.n == 0;  /* a line continuation */
+        m->lead = 0;
     else if (m->until != NOWHERE) {
         if (m->until == UNTIL_TESTED && sh_is(word->text, "]]")) {
             m->until = NOWHERE;
@@ -199,7 +195,7 @@ static void take_word(sh_ctx *cx, marking *m, sh_word *word)
 static int take_header(sh_ctx *cx, marking *m, sh_word *word)
 {
     int first = m->out.v[m->out.n - 1] == m->start;
-    if (!first && blank(m->tokens, m->i - 1))
+    if (!first && newline(word))
         return 1;
     if (first || prior(m)->glued) {
         SH_PUSH(cx, m->out, word);

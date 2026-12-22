@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from claudit_shell import scan
+from claudit_shell import analyze, scan
 import pytest
 
 from backend import parse
@@ -260,3 +260,26 @@ def test_bash_clone_directory_derivation(source):
     command = f"cd project && git clone {source}"
     assert scan(command, "/work")[2] == ["/work/project/repo"]
     assert bash_churn(command) == (1, 0)
+
+
+@pytest.mark.parametrize("command,writes", [
+    ("cat x | \\\n  tee /o/f", ["/o/f"]), ("cd s && \\\n  touch a", ["/w/s/a"]), ("a || \\\n  cd s; touch k /abs/k", ["/abs/k"]),
+    ("curl -sL url \\\n  -o /o/f", ["/o/f"]), ("printf 'a\\nb\\n' | \\\n  tee /o/f", ["/o/f"]),
+    ("\\\ntouch a \\\n\\\n  b\\\n", ["/w/a", "/w/b"]), ("touch a\\\n  b", ["/w/a", "/w/b"]),
+    ("touch /o/na\\\nme", ["/o/name"]), ("touch \"/o/na\\\nme\"", ["/o/name"]),
+    ("touch k; git commit -m \"one \\\n  two\"; touch j", ["/w/k", "/w/j"]), ("d=\"$(mktemp -d \\\n  /tmp/p.XX)\"", ["/tmp/p.XX"]),
+    ("if x; \\\n  then\\\n  cd s; touch a; fi", ["/w/s/a"]), ("(touch a)\\\n  && touch b", ["/w/a", "/w/b"]),
+    ("bash -c 'cat x | \\\n  tee /o/f'", ["/o/f"]), ("python3 \\\n  -c \"open('/o/f', 'w').write('a\\nb\\n')\"", ["/o/f"]),
+    ("cat <<'EOF' \\\n  > /o/f\nx\nEOF\ntouch k", ["/o/f", "/w/k"]), ("cat > /o/f \\\n  <<'EOF'\na\nb\nEOF", ["/o/f"]),
+])
+def test_a_continued_command_reads_as_its_one_line_form(command, writes):
+    assert analyze(command, "/w") == analyze(command.replace("\\\n", ""), "/w")
+    assert scan(command, "/w")[2] == writes
+
+
+@pytest.mark.parametrize("command,writes", [
+    ("touch 'a\\\nb'", ["/w/a\\\nb"]), ("touch a\\\\\ntouch b", ["/w/a\\", "/w/b"]), ("true # it's \\\ntouch a && \\\n  touch b", ["/w/a", "/w/b"]),
+    ("cat <<'EOF' > /o/f\nx \\\nEOF\ntouch k", ["/o/f", "/w/k"]), ("git commit -m \"$(cat <<'EOF'\nit's \\\nEOF\n)\" && \\\n  touch k", ["/w/k"]),
+])
+def test_a_backslash_newline_that_bash_keeps_stays(command, writes):
+    assert scan(command, "/w")[2] == writes
