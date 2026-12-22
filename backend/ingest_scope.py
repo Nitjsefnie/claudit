@@ -134,8 +134,8 @@ def _fingerprint(conn: psycopg.Connection) -> str:
         "derived": constants.DERIVED_STATE_VERSION,
         "parser": parser_version.PARSER_VERSION,
         "collection_flags": flags.CONFIG.collection.stamp(),
-        # Not PRICING_VERSION: a repriced record promotes the run itself. A rollback and the
-        # return from it move this list, so a deferred model adoption gets its full run.
+        # Not PRICING_VERSION: a repriced record promotes the run itself. This list moves when a
+        # stored version stops being newer, so a deferred model adoption gets its full run.
         "newer_pricing": sorted(newer_pricing_versions(conn).values()),
         "latency_buckets": constants.LATENCY_BUCKETS,
         "ctx_bucket_width": constants.CTX_BUCKET_WIDTH,
