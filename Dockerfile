@@ -10,7 +10,7 @@
 # Patch-pinned, no digest: docker-smoke retags the cached base under this
 # FROM name, and Docker refuses a tag carrying a digest. Both stages start
 # from it, so the one cached base serves the whole build.
-FROM mirror.gcr.io/library/python:3.15.2-slim AS build
+FROM mirror.gcr.io/library/python:3.15.3-slim AS build
 
 # The compiler lives in this stage only: it builds the
 # backend's C extensions (native/) into a wheel for this interpreter,
@@ -26,7 +26,7 @@ COPY native/ native/
 RUN pip install --no-cache-dir --require-hashes --only-binary=:all: -r requirements-build.txt \
     && pip wheel --no-cache-dir --no-build-isolation --no-deps --wheel-dir /wheels ./native
 
-FROM mirror.gcr.io/library/python:3.15.2-slim
+FROM mirror.gcr.io/library/python:3.15.3-slim
 
 # Logs reach the container runtime unbuffered (the unit's journal equivalent)
 # and the tree stays free of .pyc written at run time.
