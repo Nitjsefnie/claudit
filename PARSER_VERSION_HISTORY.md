@@ -309,8 +309,9 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   backslash-newline outside single quotes, comments and heredoc bodies is
   dropped before the command is split into words, as bash drops it, so a
   continued command books and counts what the same command on one line does.
-  One in the body of a heredoc with an unquoted tag stays, though bash would
-  drop it. A continuation used to leave an empty word where it met the next
+  One in the body of a heredoc with an unquoted tag is dropped too, before the
+  closing tag is looked for: `cat > f <<E⏎a \⏎b⏎E` counts one added line,
+  where it counted two. A continuation used to leave an empty word where it met the next
   line's indentation, which hid the command behind it: `cat x | \⏎  tee /o/f`
   books `/o/f`, and `cd s && \⏎  touch a` books `s/a`. One in double quotes no
   longer empties the whole command, and one on a heredoc opener's line joins
