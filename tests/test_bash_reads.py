@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -193,6 +194,12 @@ def test_variable_write_operands(command, cwd, expected):
     pytest.param("for p in ['a.md']:\n    if (p := unknown):\n        open(p,'w')\n    else:\n        open(p,'w')", [], id="condition-unknown"),
     pytest.param("for p in " + repr([f"{idx}.md" for idx in range(1000)]) + ":\n    open(p,'w')", [], id="flat-count-bound"),
     pytest.param("".join("    " * depth + "for p in ['a.md','b.md']:\n" for depth in range(10)) + "    " * 10 + "open(p,'w')", [], id="nesting-depth-bound"),
+    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    continue\n    p='unreachable.md'", ["/work/old.md"]),
+    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    p=item\n    continue\n    p='unreachable.md'", ["/work/old.md", "/work/a.md"]),
+    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    p=item\n    break\n    p='unreachable.md'", ["/work/old.md"]),
+    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    if unknown:\n        continue\n        p='unreachable.md'", ["/work/old.md"]),
+    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    with manager():\n        continue\n        p='unreachable.md'", ["/work/old.md"]),
+    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    try:\n        break\n    finally:\n        p='unreachable.md'", ["/work/old.md"]),
 ])
 def test_python_literal_path_iterations(body, expected):
     assert scan("python3 - <<'PY'\n" + body + "\nPY", "/work")[2] == expected
@@ -236,41 +243,11 @@ def test_python_literal_path_iterations(body, expected):
     ("printf x 2> errors.txt", ["/work/errors.txt"]),
     ("echo '>' example.txt", []),
     ("cd /other && mv a.md README.md", ["/other/README.md"]),
-    pytest.param('cp src.txt dst.txt 2>&1', ['/work/dst.txt'], id="input-or-fd-0"),
-    pytest.param('cp src.txt dst.txt < input.txt', ['/work/dst.txt'], id="input-or-fd-1"),
-    pytest.param('cp src.txt dst.txt 0<&3', ['/work/dst.txt'], id="input-or-fd-2"),
-    pytest.param('cp src.txt dst.txt <&-', ['/work/dst.txt'], id="input-or-fd-3"),
-    pytest.param('cp src.txt dst.txt 3< input.txt', ['/work/dst.txt'], id="input-or-fd-4"),
-    pytest.param('cp src.txt dst.txt 2>&-', ['/work/dst.txt'], id="input-or-fd-5"),
-    pytest.param('install -m 644 src.txt dst.txt 2>&1', ['/work/dst.txt'], id="input-or-fd-6"),
-    pytest.param('install -m 644 src.txt dst.txt < input.txt', ['/work/dst.txt'], id="input-or-fd-7"),
-    pytest.param('install -m 644 src.txt dst.txt 0<&3', ['/work/dst.txt'], id="input-or-fd-8"),
-    pytest.param('install -m 644 src.txt dst.txt <&-', ['/work/dst.txt'], id="input-or-fd-9"),
-    pytest.param('install -m 644 src.txt dst.txt 3< input.txt', ['/work/dst.txt'], id="input-or-fd-10"),
-    pytest.param('install -m 644 src.txt dst.txt 2>&-', ['/work/dst.txt'], id="input-or-fd-11"),
-    pytest.param('mv README.new.md README.md 2>&1', ['/work/README.md'], id="input-or-fd-12"),
-    pytest.param('mv README.new.md README.md < input.txt', ['/work/README.md'], id="input-or-fd-13"),
-    pytest.param('mv README.new.md README.md 0<&3', ['/work/README.md'], id="input-or-fd-14"),
-    pytest.param('mv README.new.md README.md <&-', ['/work/README.md'], id="input-or-fd-15"),
-    pytest.param('mv README.new.md README.md 3< input.txt', ['/work/README.md'], id="input-or-fd-16"),
-    pytest.param('mv README.new.md README.md 2>&-', ['/work/README.md'], id="input-or-fd-17"),
-    pytest.param("sed -i 's/a/b/' README 2>&1", ['/work/README'], id="input-or-fd-18"),
-    pytest.param("sed -i 's/a/b/' README < input.txt", ['/work/README'], id="input-or-fd-19"),
-    pytest.param("sed -i 's/a/b/' README 0<&3", ['/work/README'], id="input-or-fd-20"),
-    pytest.param("sed -i 's/a/b/' README <&-", ['/work/README'], id="input-or-fd-21"),
-    pytest.param("sed -i 's/a/b/' README 3< input.txt", ['/work/README'], id="input-or-fd-22"),
-    pytest.param("sed -i 's/a/b/' README 2>&-", ['/work/README'], id="input-or-fd-23"),
-    pytest.param("perl -pi -e 's/a/b/' README 2>&1", ['/work/README'], id="input-or-fd-24"),
-    pytest.param("perl -pi -e 's/a/b/' README < input.txt", ['/work/README'], id="input-or-fd-25"),
-    pytest.param("perl -pi -e 's/a/b/' README 0<&3", ['/work/README'], id="input-or-fd-26"),
-    pytest.param("perl -pi -e 's/a/b/' README <&-", ['/work/README'], id="input-or-fd-27"),
-    pytest.param("perl -pi -e 's/a/b/' README 3< input.txt", ['/work/README'], id="input-or-fd-28"),
-    pytest.param("perl -pi -e 's/a/b/' README 2>&-", ['/work/README'], id="input-or-fd-29"),
-    pytest.param("cp src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-0"),
-    pytest.param("install -m 644 src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-1"),
-    pytest.param("mv src.txt '2>&1'", ['/work/2>&1'], id="quoted-fd-2"),
-    pytest.param("sed -i 's/a/b/' '2>&1'", ['/work/2>&1'], id="quoted-fd-3"),
-    pytest.param("perl -pi -e 's/a/b/' '2>&1'", ['/work/2>&1'], id="quoted-fd-4"),
+    *[pytest.param(f"{command} {redirect}", [f"/work/{path}"], id=f"input-or-fd-{n}") for n, ((command, path), redirect) in enumerate(product(
+        [("cp src.txt dst.txt", "dst.txt"), ("install -m 644 src.txt dst.txt", "dst.txt"), ("mv README.new.md README.md", "README.md"),
+         ("sed -i 's/a/b/' README", "README"), ("perl -pi -e 's/a/b/' README", "README")], ["2>&1", "< input.txt", "0<&3", "<&-", "3< input.txt", "2>&-"]))],
+    *[pytest.param(f"{command} '2>&1'", ["/work/2>&1"], id=f"quoted-fd-{n}") for n, command in enumerate(
+        ["cp src.txt", "install -m 644 src.txt", "mv src.txt", "sed -i 's/a/b/'", "perl -pi -e 's/a/b/'"])],
     pytest.param('cp src.txt dst.txt > log.txt 2>&1 < input.txt', ['/work/log.txt', '/work/dst.txt'], id="combined-file-input-fd"),
     *[pytest.param("cp src.txt dst.txt " + redirect, [], id=f"refused-redirect-{redirect}") for redirect in ["<>", "><", "2>&", "<", ")"]],
 ])
@@ -328,33 +305,11 @@ def test_read_and_write_classification(command, expected):
     pytest.param("python3 - <<'PY'\nprint(open('in.md').read())\nPY\n", [], id="read-only"),
     pytest.param('python3 -c "open(\'gen.txt\',\'w\').write(\'x\')"', ['/repo/gen.txt'], id="dash-c"),
     pytest.param(".venv/bin/python - <<'PY'\np = 'backend/x.py'; t = open(p).read()\nopen(p, 'w').write(t)\nPY\n", ['/repo/backend/x.py'], id="interpreter-path"),
+    pytest.param("python3 - <<'PY'\ndef sub(path, old, new):\n    t = open(path).read(); assert old in t\n    open(path, 'w').write(t.replace(old, new))\n"
+                 "sub('a/x.md', 'old', 'new')\nsub('a/y.md', 'old', 'new')\nPY\n", ["/repo/a/x.md", "/repo/a/y.md"], id="helper-with-literal-paths"),
 ])
 def test_python_write_targets(command, expected):
     assert scan(command, "/repo")[2] == expected
-
-
-def test_python_helper_called_with_literal_paths_yields_write_targets():
-    cmd = ("python3 - <<'PY'\n"
-           "def sub(path, old, new):\n"
-           "    t = open(path).read(); assert old in t\n"
-           "    open(path, 'w').write(t.replace(old, new))\n"
-           "sub('a/x.md', 'old', 'new')\n"
-           "sub('a/y.md', 'old', 'new')\n"
-           "PY\n")
-    _, _, writes = scan(cmd, "/repo")
-    assert writes == ["/repo/a/x.md", "/repo/a/y.md"]
-
-
-@pytest.mark.parametrize("body,expected", [
-    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    continue\n    p='unreachable.md'", ["/work/old.md"]),
-    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    p=item\n    continue\n    p='unreachable.md'", ["/work/old.md", "/work/a.md"]),
-    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    p=item\n    break\n    p='unreachable.md'", ["/work/old.md"]),
-    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    if unknown:\n        continue\n        p='unreachable.md'", ["/work/old.md"]),
-    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    with manager():\n        continue\n        p='unreachable.md'", ["/work/old.md"]),
-    ("p='old.md'\nfor item in ['a.md','b.md']:\n    open(p,'w')\n    try:\n        break\n    finally:\n        p='unreachable.md'", ["/work/old.md"]),
-])
-def test_loop_exits_do_not_carry_unreachable_assignments(body, expected):
-    assert scan("python3 - <<'PY'\n" + body + "\nPY", "/work")[2] == expected
 
 
 @pytest.mark.parametrize("command,cwd,expected", [
