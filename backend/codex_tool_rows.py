@@ -6,9 +6,7 @@ import re
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from claudit_shell import program_targets
-
-from backend.bash_churn import program_churn
+from backend.bash_churn import program_churn, program_targets
 from backend.parse_common import _append_tool_use, _nonempty_str, _settle_lane_tool_result
 from backend.json_shape import as_dict
 from backend.tool_errors import ERROR_KIND_FAILED
