@@ -337,7 +337,7 @@ def test_uv_run_wraps_the_command_behind_its_options(command, expected):
     (f'cd s; echo "a $({_stdin_script("1")}) $(cd t; {_stdin_script("2")})"$({_stdin_script("3")})"$({_stdin_script("4")})"; {_stdin_script("5")}',
      ["/w/s/1", "/w/s/t/2", "/w/s/3", "/w/s/4", "/w/s/5"]),
     (f'a="$({_stdin_script("1")})" b="$(echo "$(uv run {_stdin_script("2")})")"; {_stdin_script("3")}', ["/w/1", "/w/2", "/w/3"]),
-    (f'gh pr create --title "a b" --body "$(python3 - "$x y" {_stdin_script("a")[10:]})"', ["/w/a"]),
+    (f'gh pr create --title "a b" --body "$(python3 - "$x y" {_stdin_script("a").removeprefix("python3 - ")})"', ["/w/a"]),
     ("v=\"$(python3 -c \"open('a','w')\")\"; echo \"$(python3 -c 'print(\"\\n\", open(\"b\",\"w\"))')\"", ["/w/a", "/w/b"]),
     ('echo "($(grep "a > b" f) lines)" > o; touch "$(touch a)/$(touch b)"', ["/w/o", "/w/a", "/w/b"]),
     (f'ssh host "$({_stdin_script("a")})"', ["/w/a"]),
