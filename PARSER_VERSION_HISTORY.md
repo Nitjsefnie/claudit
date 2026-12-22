@@ -302,7 +302,10 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
 - **129** — Bash read and write targets and line churn. The cwd is unknown
   after `source FILE` and `. FILE`, since the file may `cd` and the scan does
   not follow it: `. ./env.sh; touch k /abs/k` books `/abs/k` alone, where it
-  also booked `k` in the directory the command started in. A backslash-newline
+  also booked `k` in the directory the command started in. An inline Python
+  script that calls `os.chdir`, or any function of that name, books only its
+  absolute paths, a relative one written before the call left out too; its line
+  counts stay. A backslash-newline
   outside single quotes, comments and heredoc bodies is dropped before the
   command is split into words, as bash drops it, so a continued command books
   and counts what the same command on one line does. It used to leave an empty

@@ -184,9 +184,11 @@ or the heredoc that is the last stdin redirect of `python3 -`, with `-c` or
 command: behind a wrapper (`uv run python -`) and in a `$( … )`, quoted
 (`v="$(python3 - <<'PY' …)"`) or not. Its paths resolve and expand
 there, with the cwd and names in force,
-once per pass of an unrolled loop. A script in which Bash expands nothing (a
-`-c` word in single quotes or with every `$` escaped, a heredoc whose tag is
-quoted) keeps its `$`, so `$f` there is part of the file's name. A `-c` word
+once per pass of an unrolled loop; a script that calls `os.chdir`, or any
+function of that name, books only its absolute ones. A script in which Bash
+expands nothing (a `-c` word in single quotes or with every `$` escaped, a
+heredoc whose tag is quoted) keeps its `$`, so `$f` there is part of the
+file's name. A `-c` word
 with both live and escaped or single-quoted `$` books no path that holds a
 `$`, and a heredoc with an unquoted tag books no path that holds `\$`. The
 text of another command's argument (`ssh host python3 -c …`,
