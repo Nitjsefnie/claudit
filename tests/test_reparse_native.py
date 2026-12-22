@@ -31,6 +31,7 @@ def _files(tmp_path, record, total: str | None = "31.3", name="t.json"):
 def test_check_fails_closed_and_over_the_floor(tmp_path, capsys, record, total, code):
     assert native.main(["--check", *_files(tmp_path, record, total)]) == code
     assert ("native/src/sh_*.c" in capsys.readouterr().err) == (total == "32.9")
+    assert native.main(["--check", str(tmp_path / "absent.json"), "--thresholds", str(tmp_path / "t.json")]) == 1
 
 
 @pytest.mark.parametrize(("record", "total", "after"), [
@@ -75,8 +76,7 @@ def test_write_counts_only_the_lines_a_parse_pass_adds(tmp_path, monkeypatch, pe
     monkeypatch.setattr(native, "build", lambda *_: (tmp_path, tmp_path))
     monkeypatch.setattr(native, "_run", child)
     monkeypatch.setattr(native.shutil, "which", lambda _: gcov)
-    monkeypatch.setattr(native.subprocess, "run", lambda command, **_: subprocess.CompletedProcess(
-        command, 0, Path(command[-1]).read_text(encoding="utf-8")))
+    monkeypatch.setattr(native.subprocess, "run", lambda command, **_: subprocess.CompletedProcess(command, 0, Path(command[-1]).read_text(encoding="utf-8")))
     code = native.main(["--write", str(tmp_path / "m.json"), "--native", str(tmp_path)])
     written = json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))
     assert (code, written["total"], written["note"]) == (int(total is None), total, note)
