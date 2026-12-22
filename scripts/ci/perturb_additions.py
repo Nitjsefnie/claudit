@@ -40,8 +40,10 @@ def _new_hosts(doc: dict, seed: int) -> list[tuple[str, str]]:
     pairs = []
     for model in doc["openrouter"]["models"]:
         if hosts := doc["providers"].get(model):
-            free = ([host for host in used if host not in hosts]
-                    or [next(name for n in count(1) if (name := f"Perturbed Host {n}") not in hosts)])
+            free = [host for host in used if host not in hosts]
+            if not free:
+                names = (f"Perturbed Host {n}" for n in count(1))
+                free = [next(name for name in names if name not in hosts)]
             pairs.append((model, random.Random(f"{seed}:{model}:host").choice(free)))
     return pairs
 
