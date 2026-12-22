@@ -14,7 +14,7 @@ import psycopg
 import pytest
 
 from backend import db
-from tests import scratch_db
+from tests import dims_seed, scratch_db
 
 # The legacy chain (every schema file but the four migration
 # files) lives beside SCHEMA: scratch_db.OLD_SCHEMA.
@@ -51,16 +51,10 @@ def _seed_old_shape(conn) -> None:
     not add retired columns only for the migration to drop them in the same
     transaction, consuming attnums. A legacy deployment already has them.
     """
-    for ddl in (
-        "ALTER TABLE records ADD COLUMN IF NOT EXISTS provider TEXT",
-        "ALTER TABLE records ADD COLUMN IF NOT EXISTS stop_reason TEXT",
-        "ALTER TABLE records ADD COLUMN IF NOT EXISTS effort TEXT",
-        "ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS model TEXT",
-        "ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS error_kind TEXT",
-        "ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS agent_type TEXT",
-        "ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS agent_model TEXT",
-    ):
-        conn.execute(ddl)
+    for table, columns in (("records", ("provider", "stop_reason", "effort")),
+                           ("tool_uses", ("model", "error_kind", "agent_type", "agent_model"))):
+        for column in columns:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {column} TEXT")
     now = datetime.now(timezone.utc)
     conn.execute(
         "INSERT INTO projects (project_id, display_name, "
@@ -152,7 +146,7 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
             assert {"file_id", "model_id", "provider_id", "stop_reason_id",
                     "effort_id"} <= rec_cols
             # The staleness markers ride the records_price sidecar (
-            # R4), nullable beside the fact table's own nullable FKs.
+            # R4), nullable beside the fact table's own nullable ids.
             assert {"file_id", "line_num", "pricing_version_id",
                     "rate_fingerprint_id",
                     "cost_usd"} <= _columns(conn, "records_price")
@@ -164,7 +158,7 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
             assert "PRIMARY KEY (file_id, line_num, idx)" in _pk_def(
                 conn, "tool_uses")
 
-            # Rollups recreated with dim-FK grains (same semantic columns).
+            # Rollups recreated with dim-id grains (same semantic columns).
             assert "PRIMARY KEY (ses_id, hour, model_id, provider_id, is_main, long_context, " \
                    "long_context_input_mult, long_context_output_mult, long_context_create_5m_mult, " \
                    "long_context_create_1h_mult, long_context_read_mult)" == _pk_def(conn, "usage_rollup")
@@ -238,10 +232,10 @@ def test_reserved_rows_stand_for_the_empty_grain_keys(monkeypatch):
 
 
 @pytest.mark.db
-def test_dim_fk_columns_stay_nullable_for_switched_off_writers(
+def test_dim_id_columns_stay_nullable_for_switched_off_writers(
         monkeypatch,
 ):
-    """NULL dim FK tolerance: a NULL dim FK inserts and reads as NULL."""
+    """NULL dim id tolerance: a NULL dim id inserts and reads as NULL."""
     name = scratch_db.create_database("dims_null", schema=scratch_db.OLD_SCHEMA)
     monkeypatch.setenv("CLAUDIT_DATABASE_URL_VIZ", f"postgresql:///{name}")
     db.reset_viz_pool()
@@ -249,22 +243,9 @@ def test_dim_fk_columns_stay_nullable_for_switched_off_writers(
         db.apply_schema()
         now = datetime.now(timezone.utc)
         with psycopg.connect(f"postgresql:///{name}") as conn:
-            conn.execute(
-                "INSERT INTO projects (project_id, display_name, "
-                "first_seen_at, last_seen_at) VALUES ('p', 'p', %s, %s)",
-                (now, now),
-            )
-            conn.execute(
-                "INSERT INTO files (file_key, project_id, session_id, "
-                "is_main, r2_etag, r2_size_bytes, r2_last_modified, "
-                "parsed_at, parser_version) VALUES ('k/p/s/m.jsonl', 'p', "
-                "'s', TRUE, 'e', 1, %s, %s, '0')", (now, now),
-            )
-            conn.execute(
-                "INSERT INTO dim_model (value) VALUES ('m') "
-                "ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value"
-            )
-            # Every nullable dim FK omitted: the row still inserts, and
+            dims_seed.seed_file(conn, "k/p/s/m.jsonl")
+            dims_seed.dim_id(conn, "dim_model", "m")
+            # Every nullable dim id omitted: the row still inserts, and
             # the NULLs come back as NULL.
             conn.execute(
                 "INSERT INTO records (file_id, line_num, model_id, ts) "
@@ -320,23 +301,9 @@ def test_reapplying_the_schema_preserves_rows_and_leaves_no_strays(
     db.reset_viz_pool()
     try:
         db.apply_schema()
-        now = datetime.now(timezone.utc)
         with psycopg.connect(f"postgresql:///{name}") as conn:
-            conn.execute(
-                "INSERT INTO projects (project_id, display_name, "
-                "first_seen_at, last_seen_at) VALUES ('p2', 'p2', %s, %s)",
-                (now, now),
-            )
-            conn.execute(
-                "INSERT INTO dim_model (value) VALUES ('m2') "
-                "ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value"
-            )
-            conn.execute(
-                "INSERT INTO files (file_key, project_id, session_id, "
-                "is_main, r2_etag, r2_size_bytes, r2_last_modified, "
-                "parsed_at, parser_version) VALUES ('k/p2/s/m.jsonl', 'p2', "
-                "'s2', TRUE, 'e', 1, %s, %s, '0')", (now, now),
-            )
+            dims_seed.seed_file(conn, "k/p2/s/m.jsonl", "p2", "s2")
+            dims_seed.dim_id(conn, "dim_model", "m2")
             conn.execute(
                 "INSERT INTO records (file_id, line_num, model_id) "
                 "SELECT file_id, 7, id FROM files, dim_model "
@@ -478,69 +445,32 @@ _STAMPED_FACTS = (
 )
 
 # The in-place width narrowing, reverted: every identity, dimension and
-# rollup key column back to BIGINT. Widening the PARENT while a child FK
-# still references it leaves the FK in place (PostgreSQL keeps it — the
-# two integer types share an equality operator), which is why this runs
-# with the rollups still present, exactly as a stamped database has them.
-_STAMPED_WIDEN = (
-    "ALTER TABLE files ALTER COLUMN file_id TYPE BIGINT",
-    "ALTER TABLE projects ALTER COLUMN proj_id TYPE BIGINT",
-    "ALTER TABLE sessions ALTER COLUMN ses_id TYPE BIGINT,"
-    " ALTER COLUMN proj_id TYPE BIGINT",
-    "ALTER TABLE dim_model ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_provider ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_tool_name ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_agent_type ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_agent_model ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_error_kind ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_stop_reason ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_effort ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_rate_fingerprint ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE dim_pricing_version ALTER COLUMN id TYPE BIGINT",
-    "ALTER TABLE usage_rollup ALTER COLUMN ses_id TYPE BIGINT,"
-    " ALTER COLUMN proj_id TYPE BIGINT, ALTER COLUMN model_id TYPE BIGINT,"
-    " ALTER COLUMN provider_id TYPE BIGINT",
-    "ALTER TABLE tool_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN model_id TYPE BIGINT,"
-    " ALTER COLUMN tool_name_id TYPE BIGINT",
-    "ALTER TABLE tool_error_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN model_id TYPE BIGINT,"
-    " ALTER COLUMN tool_name_id TYPE BIGINT,"
-    " ALTER COLUMN error_kind_id TYPE BIGINT",
-    "ALTER TABLE dispatch_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN agent_type_id TYPE BIGINT,"
-    " ALTER COLUMN agent_model_id TYPE BIGINT",
-    "ALTER TABLE dispatch_brief_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN agent_type_id TYPE BIGINT",
-    "ALTER TABLE ctx_cost_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN model_id TYPE BIGINT",
-    "ALTER TABLE agent_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN model_id TYPE BIGINT,"
-    " ALTER COLUMN agent_type_id TYPE BIGINT",
-    "ALTER TABLE latency_rollup ALTER COLUMN proj_id TYPE BIGINT,"
-    " ALTER COLUMN model_id TYPE BIGINT",
-)
+# rollup key column back to BIGINT, with the rollups still present, as a
+# stamped database has them (PostgreSQL keeps a foreign key whose two
+# integer widths differ).
+_STAMPED_WIDEN = tuple(
+    f"ALTER TABLE {table} " + ", ".join(f"ALTER COLUMN {column} TYPE BIGINT" for column in columns.split())
+    for table, columns in (
+        ("files", "file_id"), ("projects", "proj_id"), ("sessions", "ses_id proj_id"),
+        *((dim, "id") for dim in ("dim_model", "dim_provider", "dim_tool_name", "dim_agent_type", "dim_agent_model",
+                                  "dim_error_kind", "dim_stop_reason", "dim_effort", "dim_rate_fingerprint", "dim_pricing_version")),
+        ("usage_rollup", "ses_id proj_id model_id provider_id"),
+        ("tool_rollup", "proj_id model_id tool_name_id"),
+        ("tool_error_rollup", "proj_id model_id tool_name_id error_kind_id"),
+        ("dispatch_rollup", "proj_id agent_type_id agent_model_id"),
+        ("dispatch_brief_rollup", "proj_id agent_type_id"),
+        ("ctx_cost_rollup", "proj_id model_id"),
+        ("agent_rollup", "proj_id model_id agent_type_id"),
+        ("latency_rollup", "proj_id model_id")))
 
 
 def _stamp_earlier_shape(conn, project: str, file_key: str) -> None:
     """Rewind a canonical database to an earlier stamped shape."""
     now = datetime.now(timezone.utc)
-    conn.execute(
-        "INSERT INTO projects (project_id, display_name, "
-        "first_seen_at, last_seen_at) VALUES (%s, %s, %s, %s)",
-        (project, project, now, now))
-    conn.execute(
-        "INSERT INTO files (file_key, project_id, session_id, is_main, "
-        "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
-        "parser_version) VALUES (%s, %s, 's-1', TRUE, 'e', 1, %s, %s, "
-        "'108')", (file_key, project, now, now))
-    conn.execute(
-        "INSERT INTO dim_model (value) VALUES ('m') "
-        "ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value")
+    dims_seed.seed_file(conn, file_key, project, "s-1")
+    dims_seed.dim_id(conn, "dim_model", "m")
     conn.commit()
 
-    # Derived facts first: their FKs block the widenings below only in
-    # the sense that the stamped state does not have them any more.
     conn.execute("DROP TABLE records_price")
     conn.execute("DROP TABLE records")
     conn.execute("DROP TABLE tool_uses")
