@@ -167,8 +167,10 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
                COALESCE(SUM(rp.cost_usd), 0)
           FROM {source_from}
           JOIN projects p ON p.project_id = f.project_id
-          JOIN sessions s ON s.proj_id = p.proj_id
-                        AND s.session_id = f.session_id
+          -- LEFT: the planner expects an inner join to lose almost every record.
+          -- None is lost: ensure_sessions stored every file's pair, and the run lock bars new files.
+          LEFT JOIN sessions s ON s.proj_id = p.proj_id
+                              AND s.session_id = f.session_id
          WHERE r.is_canonical AND r.ts IS NOT NULL
          GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
         """,

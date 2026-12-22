@@ -44,12 +44,8 @@ def _assert_rollups_match_full(scope: ingest_scope.Scope) -> None:
 def _change_records_and_compare(times: tuple[str, str]) -> None:
     with db.viz_conn() as conn:
         for line_num, timestamp in enumerate(times, 1):
-            conn.execute(
-                "UPDATE records r SET ts = %s, reply_latency_s = 5 "
-                "FROM files f WHERE r.file_id = f.file_id "
-                "AND f.file_key = 'a' AND r.line_num = %s",
-                (timestamp, line_num),
-            )
+            conn.execute("UPDATE records r SET ts = %s, reply_latency_s = 5 FROM files f WHERE r.file_id = f.file_id "
+                         "AND f.file_key = 'a' AND r.line_num = %s", (timestamp, line_num))
         conn.execute("UPDATE tool_uses t SET ts = %s FROM files f WHERE t.file_id = f.file_id "
                      "AND f.file_key = 'a' AND t.ts IS NOT NULL", (times[0],))
         conn.execute("UPDATE api_errors e SET ts = %s FROM files f WHERE f.file_id = e.file_id AND f.file_key = 'a'", (times[1],))
@@ -59,11 +55,8 @@ def _change_records_and_compare(times: tuple[str, str]) -> None:
     scope = ingest_scope.Scope(False, "test", 2000)
     with db.viz_conn() as conn:
         ingest_scope.capture_and_add(scope, conn, {"a"})
-        conn.execute(
-            "UPDATE records r SET reply_latency_s = 17, output_tokens = 19 "
-            "FROM files f WHERE r.file_id = f.file_id "
-            "AND f.file_key = 'a'"
-        )
+        conn.execute("UPDATE records r SET reply_latency_s = 17, output_tokens = 19 "
+                     "FROM files f WHERE r.file_id = f.file_id AND f.file_key = 'a'")
         conn.commit()
     _assert_rollups_match_full(scope)
 
@@ -81,33 +74,19 @@ def test_lord_howe_fallback_tool_rollup_differential(fresh_db, monkeypatch):
     _use_setting(monkeypatch, "TimeZone", "Australia/Lord_Howe")
     _seed_rollups()
     with db.viz_conn() as conn:
-        conn.execute(
-            "UPDATE tool_uses t SET ts = '2026-04-04T14:45Z' "
-            "FROM files f WHERE t.file_id = f.file_id "
-            "AND f.file_key = 'a' AND t.line_num = 3"
-        )
-        agent_tool = dims_seed.dim_id(conn, "dim_tool_name", "Agent")
-        model_id = dims_seed.dim_id(conn, "dim_model", "model")
         a_fid = dims_seed.file_id(conn, "a")
+        conn.execute("UPDATE tool_uses SET ts = '2026-04-04T14:45Z' WHERE file_id = %s AND line_num = 3", (a_fid,))
         conn.execute(
-            "INSERT INTO tool_uses (file_id, line_num, idx, tool_name_id, "
-            "tool_use_id, ts, model_id) VALUES "
-            "(%s, 5, 0, %s, 'lord-howe-second-call', "
-            "'2026-04-04T15:15Z', %s)",
-            (a_fid, agent_tool, model_id),
-        )
+            "INSERT INTO tool_uses (file_id, line_num, idx, tool_name_id, tool_use_id, ts, model_id) VALUES "
+            "(%s, 5, 0, %s, 'lord-howe-second-call', '2026-04-04T15:15Z', %s)", (
+                a_fid, dims_seed.dim_id(conn, "dim_tool_name", "Agent"), dims_seed.dim_id(conn, "dim_model", "model")))
         conn.commit()
     _rebuild_rollups()
 
     scope = ingest_scope.Scope(False, "test", 2000)
     with db.viz_conn() as conn:
         ingest_scope.capture_and_add(scope, conn, {"a"})
-        changed = dims_seed.dim_id(conn, "dim_model", "changed-model")
-        conn.execute(
-            "UPDATE tool_uses t SET model_id = %s "
-            "FROM files f WHERE t.file_id = f.file_id "
-            "AND f.file_key = 'a' AND t.line_num IN (3, 5)",
-            (changed,),
-        )
+        conn.execute("UPDATE tool_uses SET model_id = %s WHERE file_id = %s AND line_num IN (3, 5)",
+                     (dims_seed.dim_id(conn, "dim_model", "changed-model"), a_fid))
         conn.commit()
     _assert_rollups_match_full(scope)

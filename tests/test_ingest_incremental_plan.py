@@ -141,6 +141,22 @@ def test_scoped_phases_read_only_what_the_run_can_have_changed(
     assert not failures, "\n".join(failures)
 
 
+def test_the_full_usage_rollup_joins_every_record_by_estimate(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An estimate far under the rows a join returns makes the planner probe an index for each."""
+    _seed_corpus()
+    joins: list[tuple[str, int, float]] = []
+
+    def capture(conn: Any, statement: str, params: Any) -> None:
+        if "INTO usage_rollup" in statement:
+            plan = plan_capture.explain(conn, statement, params)["Plan"]
+            joins.extend((node["Node Type"], node["Plan Rows"], node["Actual Rows"] * node["Actual Loops"])
+                         for node in plan_capture.walk(plan) if "Join Type" in node)
+
+    plan_capture.watch_statements(monkeypatch, capture)
+    assert ingest.rebuild_rollup()
+    assert len(joins) == 4 and all(planned * 2 >= rows for _, planned, rows in joins), joins
+
+
 def test_only_a_scoped_rollup_turns_jit_off(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     _use_setting(monkeypatch, "jit", "on")
