@@ -20,7 +20,7 @@ whose own id equals its matched target is never moved and never deleted
 (the pass drops emptied source project rows, and files FK-cascade on
 project delete).
 
-Marker-backed lane reconciliation uses `resolve_chain` to find the
+Marker-backed lane reconciliation uses `resolve_chains` to find each
 marker slug's bounded alias-chain destination before moving files: it
 repeats the same first-match lookup and stops at an unmatched id, before
 a revisited id, or at eight hops, so a stopped walk may return an id
@@ -35,6 +35,7 @@ reconciliation described above on the next ingest.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 
 import psycopg
 
@@ -44,41 +45,44 @@ from backend.ingest_scope import add_alias_move_contributions, current_scope
 log = logging.getLogger("claudit.ingest")
 
 
-def resolve(c: psycopg.Connection, project_id: str) -> str:
-    """Resolve one id through the first matching alias, or keep it.
+def resolve_chains(c: psycopg.Connection,
+                   project_ids: Collection[str]) -> dict[str, str]:
+    """Each id -> the end of its first-match alias chain.
 
-    Uses the same case-sensitive LIKE and lexicographic first-match rule
-    as the fold pass. This is one lookup only: aliases do not chain here.
+    One statement per hop looks up every id still walking, with the fold
+    pass's case-sensitive LIKE and lexicographic first match. An id stops
+    when no pattern matches or when the next id was already visited,
+    keeping the last unseen id. Acyclic chains stop at their fixed point
+    earlier; the eight-hop cap bounds pathological or cyclic chains.
     """
-    row = c.execute(
-        """
-        SELECT a.project_id
-          FROM project_aliases a
-         WHERE %s LIKE a.pattern
-         ORDER BY a.pattern
-         LIMIT 1
-        """,
-        (project_id,)).fetchone()
-    return row[0] if row else project_id
-
-
-def resolve_chain(c: psycopg.Connection, project_id: str) -> str:
-    """Resolve successive first-match aliases to a lane marker's fixed point.
-
-    Each hop uses the same case-sensitive LIKE and lexicographic
-    first-match rule as `resolve`. Stop when no pattern matches or when
-    the next id was already visited, returning the last unseen id.
-    Acyclic chains stop at their fixed point earlier; the eight-hop cap
-    bounds pathological or cyclic chains.
-    """
-    seen = {project_id}
-    current = project_id
+    current = {project_id: project_id for project_id in project_ids}
+    visited = {project_id: {project_id} for project_id in current}
     for _ in range(8):
-        target = resolve(c, current)
-        if target == current or target in seen:
-            return current
-        seen.add(target)
-        current = target
+        if not visited:
+            break
+        # Sorted once in the CTE: a sort inside each lookup is most of the cost.
+        targets: dict[str, str | None] = dict(c.execute(
+            """
+            WITH a AS MATERIALIZED (
+                SELECT pattern, project_id
+                  FROM project_aliases
+                 ORDER BY pattern)
+            SELECT i.project_id,
+                   (SELECT a.project_id
+                      FROM a
+                     WHERE i.project_id LIKE a.pattern
+                     ORDER BY a.pattern
+                     LIMIT 1)
+              FROM unnest(%s::text[]) AS i(project_id)
+            """,
+            (sorted({current[start] for start in visited}),)).fetchall())
+        for start, seen in list(visited.items()):
+            target = targets[current[start]]
+            if target is None or target in seen:
+                del visited[start]
+                continue
+            seen.add(target)
+            current[start] = target
     return current
 
 
