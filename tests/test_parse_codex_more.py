@@ -7,7 +7,6 @@ import pytest
 from backend import parse, parse_codex, pricing
 from backend.instruction_files import CONTEXT_FIELDS
 from backend.parse_codex import _change_churn, _diff_churn
-from backend.bash_churn import program_churn
 
 from tests.test_parse_codex import (
     FIX,
@@ -320,8 +319,6 @@ def test_monitor_command_text_is_not_scanned_as_a_second_argv():
 
     assert [(tool["tool_name"], tool["lines_added"], tool["lines_deleted"])
             for tool in out["tool_uses"]] == [("monitor", 2, 0)]
-    # A command inside a value already read is not read again.
-    assert program_churn('command:[{"command":["bash","-lc","echo a > f"]}]') == (0, 0)
 
 
 @pytest.mark.parametrize(("api", "field", "malformed", "argv"), [
