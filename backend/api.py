@@ -510,7 +510,7 @@ def list_models() -> dict:
             FROM records r JOIN dim_model dm ON dm.id = r.model_id
             WHERE r.is_canonical AND dm.value <> '' AND dm.value <> '<synthetic>'
             GROUP BY dm.value
-            ORDER BY 2 DESC
+            ORDER BY 2 DESC, dm.value COLLATE "C"
             """
         ).fetchall()
     return {"models": [{"model": m, "n": int(n)} for (m, n) in rows]}
