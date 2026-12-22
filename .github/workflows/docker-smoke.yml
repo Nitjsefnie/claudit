@@ -67,24 +67,23 @@ jobs:
         id: postgres
         uses: $/.github/actions/postgres-image
 
-      # The Dockerfile's FROM, pinned here and checked against the file,
-      # so the cached archive is the base the build asks for.
+      # Read from the Dockerfile's FROM, so the cached archive is the
+      # base the build asks for.
       - name: Identify the Dockerfile's base image
         id: base
-        env:
-          CLAUDIT_BASE_IMAGE: mirror.gcr.io/library/python:3.15.2-slim
-          CLAUDIT_BASE_FALLBACK_IMAGE: public.ecr.aws/docker/library/python:3.15.2-slim
         run: |
           set -euo pipefail
-          if [ "$(grep '^FROM ' Dockerfile | cut -d ' ' -f 2 | sort -u)" != "$CLAUDIT_BASE_IMAGE" ]; then
-            echo "::error::Dockerfile's FROM is not $CLAUDIT_BASE_IMAGE; update docker-smoke.yml with it"
+          reference="$(sed -n -E 's/^FROM[[:space:]]+([^[:space:]#]+).*/\1/p' Dockerfile | sort -u)"
+          tag="${reference#mirror.gcr.io/library/python:}"
+          if [ "$tag" = "$reference" ] || [ -z "$tag" ] || [ "${tag//[^A-Za-z0-9_.-]/}" != "$tag" ]; then
+            echo "::error::Dockerfile's FROM lines must all name one mirror.gcr.io/library/python tag; found '${reference//$'\n'/ }'"
             exit 1
           fi
           week="$(date -u +%G-W%V)"
           {
-            echo "ref=${CLAUDIT_BASE_IMAGE}"
-            echo "fallback=${CLAUDIT_BASE_FALLBACK_IMAGE}"
-            echo "key=python-base-${RUNNER_OS}-${RUNNER_ARCH}-${CLAUDIT_BASE_IMAGE}-${week}"
+            echo "ref=${reference}"
+            echo "fallback=public.ecr.aws/docker/library/python:${tag}"
+            echo "key=python-base-${RUNNER_OS}-${RUNNER_ARCH}-${reference}-${week}"
           } >> "$GITHUB_OUTPUT"
 
       # Tagged as the Dockerfile names it, so the build resolves FROM in

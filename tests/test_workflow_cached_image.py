@@ -6,6 +6,7 @@ import re
 import shlex
 import shutil
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -86,30 +87,18 @@ def test_override_pins_only_the_cached_postgres_tag_and_no_pull():
     assert any(COMPOSE.search(step.get("run", "")) for step in steps)
 
 
-def test_cached_base_image_is_the_dockerfiles_from_reference():
-    froms = [line.split()[1:] for line in
+def test_cached_base_outputs_are_written_by_one_step_for_every_stage():
+    froms = [line.split()[1] for line in
              (ROOT / "Dockerfile").read_text(encoding="utf-8").splitlines()
              if line.startswith("FROM ")]
-    assert len({words[0] for words in froms}) == 1  # every stage starts from the one cached base
+    assert len(set(froms)) == 1  # every stage starts from the one cached base
     steps = _steps()
     cached = next(step for step in steps if step.get("uses") == CACHED)["with"]
-    producer_ids = {producer for producer, _ in output_references(cached["ref"], steps)}
-    base, = [step for step in steps if step.get("id") in producer_ids]
-    reference = base["env"]["CLAUDIT_BASE_IMAGE"]
-    assert reference == froms[0][0]
-    assert base["env"]["CLAUDIT_BASE_FALLBACK_IMAGE"] == (
-        "public.ecr.aws/docker/library/" + reference.rpartition("/library/")[2])
     consumed = {ref for key in ("ref", "tag", "fallback-ref", "key") for ref in output_references(cached[key], steps)}
     emitted = {(step["id"], name) for step in steps
                if step.get("id") in {producer for producer, _ in consumed}
                for name in written_outputs(step.get("run", ""))}
     assert consumed == emitted
-    assert 'echo "ref=${CLAUDIT_BASE_IMAGE}"' in base["run"]
-    assert re.findall(r'(?m)^ *echo "(fallback=[^"]*)"$', base["run"]) == ["fallback=${CLAUDIT_BASE_FALLBACK_IMAGE}"]
-    # A weekly bucket bounds how stale a cached tag-pinned base can get.
-    assert "week=\"$(date -u +%G-W%V)\"" in base["run"]
-    assert ("key=python-base-${RUNNER_OS}-${RUNNER_ARCH}-${CLAUDIT_BASE_IMAGE}-${week}"
-            in base["run"])
     # One job restores both archives; one path would let a save overwrite
     # the other image's archive and share its cache version.
     postgres = next(step for step in _load(POSTGRES_IMAGE)["runs"]["steps"] if step.get("uses") == CACHED)["with"]
@@ -118,16 +107,26 @@ def test_cached_base_image_is_the_dockerfiles_from_reference():
 
 @pytest.mark.skipif(os.name == "nt", reason="the step runs under ubuntu-latest's bash")
 @pytest.mark.parametrize("dockerfile, passes", [
-    ("FROM {0}\n", True), ("FROM {0} AS build\nRUN true\nFROM {0}\n", True), ("FROM {0}-other\n", False),
+    ("FROM {0}\n", True), ("FROM {0} AS build\nRUN true\nFROM {0}\n", True), ("FROM {0} AS build\nFROM {0}-other\n", False),
     ("FROM {0} AS build\nFROM other/python:3\n", False), ("FROM other/python:3 AS build\nFROM {0}\n", False),
-    ("RUN true\n", False)])
-def test_base_guard_rejects_a_dockerfile_that_names_another_base(tmp_path, dockerfile, passes):
+    ("FROM other/python:3\n", False), ("FROM {0}@sha256:0\n", False), ("RUN true\n", False)])
+def test_base_step_takes_its_image_from_the_dockerfile(tmp_path, dockerfile, passes):
     base = next(step for step in _steps() if step.get("id") == "base")
-    (tmp_path / "Dockerfile").write_text(dockerfile.format(base["env"]["CLAUDIT_BASE_IMAGE"]), encoding="utf-8")
-    env = {**os.environ, **base["env"], "GITHUB_OUTPUT": str(tmp_path / "out"), "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64"}
+    reference = "mirror.gcr.io/library/python:0.1-synthetic"
+    (tmp_path / "Dockerfile").write_text(dockerfile.format(reference), encoding="utf-8")
+    env = {**os.environ, "GITHUB_OUTPUT": str(tmp_path / "out"), "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64"}
+    weeks = [f"{datetime.now(timezone.utc):%G-W%V}"]
     run = subprocess.run(["bash", "-c", base["run"]], cwd=tmp_path, env=env, capture_output=True, text=True, check=False)
+    weeks.append(f"{datetime.now(timezone.utc):%G-W%V}")
     # Failing after the outputs were written would still cache the base.
-    assert (run.returncode == 0, (tmp_path / "out").exists()) == (passes, passes), run.stderr
+    assert (run.returncode == 0, (tmp_path / "out").exists()) == (passes, passes), run.stdout + run.stderr
+    if not passes:
+        assert run.stdout.startswith("::error::"), run.stdout
+        return
+    outputs = dict(line.split("=", 1) for line in (tmp_path / "out").read_text(encoding="utf-8").splitlines())
+    # A weekly bucket bounds how stale a cached tag-pinned base can get.
+    assert outputs.pop("key") in {f"python-base-Linux-X64-{reference}-{week}" for week in weeks}
+    assert outputs == {"ref": reference, "fallback": "public.ecr.aws/docker/library/python:0.1-synthetic"}
 
 
 def _acquire_run() -> str:

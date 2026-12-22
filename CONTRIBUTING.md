@@ -455,9 +455,9 @@ the build never uses a base more than seven days old. The leg runs on pull
 requests and master pushes alike, except for a change that is docs-only or
 bot-data-only; the first master push in a week that runs it saves that
 week's entry for PR reads, and a week with no such push leaves each PR to
-pull and cache its own on its first run. A test keeps the workflow's base
-reference equal to the Dockerfile's `FROM` lines, the build stage's and the
-final image's alike. A cold cache needs access to at
+pull and cache its own on its first run. The workflow reads the reference
+from the Dockerfile's `FROM` lines and fails unless the build stage and the
+final image name the same tag. A cold cache needs access to at
 least one registry; if both sources fail, the job reports the cache miss
 and each registry's answers in the log.
 
