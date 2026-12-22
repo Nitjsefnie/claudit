@@ -4,10 +4,10 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable
 
-from backend import constants, db, flags, ingest_reprice, ingest_vacuum, uuid_split
+from backend import db, flags, ingest_reprice, ingest_vacuum, uuid_split
 from backend.ingest_abort import IngestAborted
 from backend.ingest_rate_state import (
-    RateRow, SELECT_ADOPTED_RATE_STATE, reprice_adopted, stored_pricing_version_is_newer,
+    RateRow, SELECT_ADOPTED_RATE_STATE, newer_pricing_versions, reprice_adopted,
 )
 from backend.ingest_scope import Scope, current_scope
 
@@ -81,9 +81,7 @@ def adopt_original_models(
                     raise IngestAborted("shutdown requested")
                 if not staged:
                     conn.execute("SET LOCAL work_mem = '64MB'")
-                    newer_ids = [key for key, value in conn.execute(
-                        "SELECT id, value FROM dim_pricing_version").fetchall()
-                        if stored_pricing_version_is_newer(value, constants.PRICING_VERSION)]
+                    newer_ids = list(newer_pricing_versions(conn))
                     # Stage the candidates once, without an ordered LIMIT's row-goal plan.
                     # The temp relation stays on this checked-out connection across commits.
                     conn.execute(

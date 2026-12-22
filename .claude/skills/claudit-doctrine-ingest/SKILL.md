@@ -411,9 +411,10 @@ dimension table, so replacing the rows removes a key no remaining file names.
 
 `ingest_derived_state` stores the fingerprint of the last completed
 derived semantics and the last full-rebuild time. The fingerprint covers
-`constants.DERIVED_STATE_VERSION`, `PARSER_VERSION`, `PRICING_VERSION`,
-the latency/context bucket constants, the default agent type, and the
-ordered contents of `suppressed_models` and `project_aliases`. Bump
+`constants.DERIVED_STATE_VERSION`, `PARSER_VERSION`, the collection
+flags, the latency/context bucket constants, the default agent type, the
+ordered contents of `suppressed_models` and `project_aliases`, and the
+sorted stored pricing versions newer than `PRICING_VERSION`. Bump
 `DERIVED_STATE_VERSION` whenever rollup SQL semantics change (full
 derived rebuild, no reparse). A full rebuild also runs when the state is
 missing or incomplete (marker lifecycle: SV-SCHEMA-AUTOAPPLY), the last
@@ -421,6 +422,14 @@ full rebuild is over 24 hours old, dirty files exceed the smaller of
 2,000 or 20% of the stored corpus, a lane identity rekey moves files, or
 repricing changes any row's rate-derived data (a restamp-only pass
 changes nothing).
+
+`PRICING_VERSION` itself is not an input: the rollups and the teammate
+pass read stored prices, never the rate tables, and the canonical pass
+prices only the replays it adopts, so a bump that reprices no record
+needs no rebuild. The adoption pass leaves a replay priced by a newer
+version as it is. The newer-version list is empty across a forward bump
+and changes on a rollback and on the return from it, so both of those
+runs are full and the first run allowed to adopt such a replay does.
 
 After an out-of-band mutation of `records`, `records_price`, `tool_uses`,
 `api_errors` or `files`, run `DELETE FROM ingest_derived_state`; the next ingest

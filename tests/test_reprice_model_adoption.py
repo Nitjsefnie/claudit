@@ -16,6 +16,15 @@ from backend import (constants, db, ingest, ingest_rate_state, parse,
                      rate_fingerprint, uuid_split)
 
 
+def _replay_model():
+    """The model stored on the fork's replayed first request."""
+    with db.viz_conn() as c:
+        return c.execute(
+            "SELECT dm.value FROM records r JOIN files f USING (file_id) JOIN dim_model dm ON dm.id = r.model_id "
+            f"WHERE {uuid_split.uuid_text_sql('r')} = %s AND f.file_key LIKE '%%/forkthread/%%'",
+            (REPLAY_UUIDS[0],)).fetchone()
+
+
 def _replay_price():
     """Read the losing first request in the reprice calculator's row shape."""
     with db.viz_conn() as c:
@@ -96,3 +105,21 @@ def test_reprice_preserves_fresh_ingests_adopted_replay_price(
     assert actual[field] == expected[field], (
         f"{phase} reprice must preserve the fresh write's {field} for the "
         "same adopted replay at unchanged rates")
+
+
+def test_adoption_deferred_by_a_rollback_completes_on_the_return(fresh_db, monkeypatch, tmp_path):
+    """The return to the newer version finds nothing dirty, yet must still adopt."""
+    older = constants.PRICING_VERSION
+    newer = str(int(older) + 1)
+    root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, None)
+    monkeypatch.setattr(constants, "PRICING_VERSION", newer)
+    assert ingest.run_ingest(trigger="manual")["error"] is None
+    fork_model = _replay_model()
+    monkeypatch.setattr(constants, "PRICING_VERSION", older)
+    (root / "mini/sessions/toyproj/sessA/wire.jsonl").write_bytes(_switching_parent_rollout())
+    for _ in range(2):
+        assert ingest.run_ingest(trigger="manual")["error"] is None
+        assert _replay_model() == fork_model, "a newer price keeps its model"
+    monkeypatch.setattr(constants, "PRICING_VERSION", newer)
+    assert ingest.run_ingest(trigger="manual")["error"] is None
+    assert _replay_model() != fork_model

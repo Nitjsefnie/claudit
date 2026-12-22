@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 
 from backend import constants, db, flags, parser_version, uuid_split
+from backend.ingest_rate_state import newer_pricing_versions
 
 # records.uuid is the split column set: the affected
 # identities a run captures are the REBUILT texts, which
@@ -133,7 +134,9 @@ def _fingerprint(conn: psycopg.Connection) -> str:
         "derived": constants.DERIVED_STATE_VERSION,
         "parser": parser_version.PARSER_VERSION,
         "collection_flags": flags.CONFIG.collection.stamp(),
-        "pricing": constants.PRICING_VERSION,
+        # Not PRICING_VERSION: a repriced record promotes the run itself. A rollback and the
+        # return from it move this list, so a deferred model adoption gets its full run.
+        "newer_pricing": sorted(newer_pricing_versions(conn).values()),
         "latency_buckets": constants.LATENCY_BUCKETS,
         "ctx_bucket_width": constants.CTX_BUCKET_WIDTH,
         "ctx_bucket_max": constants.CTX_BUCKET_MAX,

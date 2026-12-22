@@ -98,6 +98,13 @@ def stored_pricing_version_is_newer(stored: str | None,
         return False
 
 
+def newer_pricing_versions(conn) -> dict[int, str]:
+    """Stored versions newer than this binary's, by dim id; their rows defer model adoption."""
+    return {key: value for key, value in conn.execute(
+        "SELECT id, value FROM dim_pricing_version").fetchall()
+        if stored_pricing_version_is_newer(value, constants.PRICING_VERSION)}
+
+
 def record_updates(row: RateRow) -> dict:
     """Derive cost and meter provenance from the row's own stored inputs."""
     unsplit_create = max(
