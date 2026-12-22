@@ -22,25 +22,18 @@ _MODELS = ("size-probe-alpha", "size-probe-beta")
 def _seed() -> None:
     """Two projects x two models over four days, plus excluded rows."""
     with db.viz_conn() as conn:
-        files = {}
-        for project in ("size-pA", "size-pB"):
-            files[project] = dims_seed.seed_file(conn, f"{project}/s/{project}.jsonl", project)
+        files = [dims_seed.seed_file(conn, f"{project}/s/{project}.jsonl", project) for project in ("size-pB", "size-pA")]
         models = [dims_seed.dim_id(conn, "dim_model", m) for m in _MODELS]
         rows = []
         for i in range(60):
-            ts = _START + timedelta(minutes=97 * i)
-            fid = files["size-pA" if i % 2 else "size-pB"]
             for offset, chars in ((0, (i * 37) % 500 + 1), (7, i * 11 + 3)):
-                rows.append((fid, len(rows) + 1, ts + timedelta(minutes=offset),
-                             models[1 if i % 3 == 0 else 0], chars, True))
+                rows.append((files[i % 2], len(rows) + 1, _START + timedelta(minutes=97 * i + offset),
+                             models[i % 3 == 0], chars, True))
         extreme, at = 999_999, _START + timedelta(minutes=97 * 24)
-        rows += [(files["size-pB"], 9001, at, models[1], extreme, False),
-                 (files["size-pB"], 9002, at, models[1], 0, True),
-                 (files["size-pB"], 9003, None, models[1], extreme, True)]
-        with conn.cursor() as cur:
-            cur.executemany(
-                "INSERT INTO records (file_id, line_num, ts, model_id, text_chars, is_canonical) "
-                "VALUES (%s, %s, %s, %s, %s, %s)", rows)
+        rows += [(files[0], 9001, at, models[1], extreme, False),
+                 (files[0], 9002, at, models[1], 0, True), (files[0], 9003, None, models[1], extreme, True)]
+        conn.cursor().executemany("INSERT INTO records (file_id, line_num, ts, model_id, text_chars, is_canonical) "
+                                  "VALUES (%s, %s, %s, %s, %s, %s)", rows)
         conn.commit()
 
 
