@@ -242,8 +242,9 @@ including its closed windows (SV-RATE-REFRESH). Tests seed their own rows
 and histories; `tests/test_provider_pricing.py`'s `synthetic_seeded_provider`
 fixture and `SEEDED` instant are the closed-window exemplar. Live-tree
 assertions may compare a resolution or cost with the same row loaded in
-that run, so a rewrite moves both sides together. Reads of
-`openrouter.models` keys alone are catalog configuration, not rate pins.
+that run, so a rewrite moves both sides together. A test may read the
+`openrouter.models` keys at run time; it never pins which ids they are or
+which version is newest.
 
 Enforcement is the perturbed-data CI leg plus review. The leg
 (`scripts/ci/perturb_test_data.py`) runs the suite on a tree changed as a
@@ -253,12 +254,13 @@ per-row irregular factor, five independent per-field factors, and a
 single-field move, in seeded-shuffled row order; each tracked Claude family
 gains a priced next minor and next major version, and each tracked, priced
 model one host that did not price it (`scripts/ci/perturb_additions.py`);
-and the version constants are bumped. Each seed also starts the Python children and threads of a
-third of the tests late (`scripts/ci/late_starts.py`), so a failure there
-can be a tight wall-clock margin instead of pinned data. Reviewers read
-each test for the shapes the leg may miss: a literal assigned to one of the
-three constants, a read of the committed document (`pricing.PRICING_JSON`),
-or a rate call naming a live model or host.
+and the version constants are bumped. Each seed also starts the Python
+children and threads of a third of the tests late
+(`scripts/ci/late_starts.py`), so a failure there can be a tight wall-clock
+margin instead of pinned data. Reviewers read each test for the shapes the
+leg may miss: a literal assigned to one of the three constants, a read of
+the committed document (`pricing.PRICING_JSON`), or a rate call naming a
+live model or host.
 
 ## Test fixtures stay small (SV-FIXTURE-SIZE)
 
