@@ -303,17 +303,19 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   after `source FILE` and `. FILE`, since the file may `cd` and the scan does
   not follow it: `. ./env.sh; touch k /abs/k` books `/abs/k` alone, where it
   also booked `k` in the directory the command started in. An inline Python
-  script that calls `os.chdir`, or any function of that name, books only its
-  absolute paths, a relative one written before the call left out too; its line
-  counts stay. A backslash-newline
-  outside single quotes, comments and heredoc bodies is dropped before the
-  command is split into words, as bash drops it, so a continued command books
-  and counts what the same command on one line does. It used to leave an empty
-  word where it met the next line's indentation, which hid the command behind
-  it: `cat x | \⏎  tee /o/f` books `/o/f`, and `cd s && \⏎  touch a` books
-  `s/a`. One in double quotes no longer empties the whole command, and one on a
-  heredoc opener's line joins the next line to the opener's, the body starting
-  after both: `cat <<'EOF' \⏎  > /o/f` books `/o/f`. A continued
+  script that calls `os.chdir`, or any function of that name, books only the
+  paths written in it as absolute: a relative one before the call is left out
+  too, and so is `'$D/m'` after `D=/tmp/d`. Its line counts stay. A
+  backslash-newline outside single quotes, comments and heredoc bodies is
+  dropped before the command is split into words, as bash drops it, so a
+  continued command books and counts what the same command on one line does.
+  One in the body of a heredoc with an unquoted tag stays, though bash would
+  drop it. A continuation used to leave an empty word where it met the next
+  line's indentation, which hid the command behind it: `cat x | \⏎  tee /o/f`
+  books `/o/f`, and `cd s && \⏎  touch a` books `s/a`. One in double quotes no
+  longer empties the whole command, and one on a heredoc opener's line joins
+  the next line to the opener's, the body starting after both:
+  `cat <<'EOF' \⏎  > /o/f` books `/o/f`. A continued
   `printf 'a\nb\n' | \⏎  tee /o/f` counts two added lines. A command behind
   `uv run` books as the command alone does, an inline script included:
   `uv run python - <<'PY'⏎open('/o/f','w')⏎PY` books `/o/f`. The commands of a
@@ -324,4 +326,5 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   inside one is paired with its command, which used to book nothing and to
   unpair every other heredoc: `python3 - <<'A'⏎open('t.py','w')⏎A⏎git commit
   -m "$(cat <<'EOF'⏎…⏎EOF⏎)"` books `t.py`. A script in the double-quoted
-  argument of `ssh` still books nothing.
+  argument of `ssh` still books nothing, and so does the `$( … )` of
+  `"${x:-$( … )}"`.
