@@ -26,7 +26,7 @@ UTC = timezone.utc
 
 _ROOT = Path(__file__).resolve().parent.parent
 _PARSER_FIXTURES = _ROOT / "fixtures" / "parser"
-# The shape stores dim FK ids; every snapshot projects the TEXT
+# The shape stores dim ids; every snapshot projects the TEXT
 # back through its dim so incremental and full rebuilds still compare
 # on one row per logical grain.
 _ROLLUPS = {

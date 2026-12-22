@@ -15,6 +15,7 @@ from backend import db, ingest, key_layout, lane_markers, parser_version, sessio
 from backend.flag_registry import COLLECTION_SPECS
 from tests import scratch_db
 from tests.persist_fact_fixture import persist_fact_fixture
+from tests.test_storage_widths import DIM_ID_COLUMNS
 
 TEXT = (Path(__file__).resolve().parents[1] / "PRIVACY.md").read_text(encoding="utf-8")
 SQL_BLOCK = re.compile(r"^```sql\n(.*?)^```$", re.M | re.S)
@@ -51,6 +52,7 @@ VALUES = {
     "project-slug": FOLDED.lower(), "session-id": "s1", "user-id": str(SUBJECT_ID),
     "prefix": f"claude/{FOLDED}", "file-key-prefix": f"claude/{FOLDED}", "bucket": "claude", "hash": "subject-hash",
     "the file_key of a hit": _key(FOLDED, "s2"), "the project_id of a hit": OWN, "alias-target": "shared", "neutral-id": "neutral",
+    "model": "third.person model",
 }
 
 
@@ -65,9 +67,9 @@ def _store(monkeypatch, key: str, person: str) -> None:
     project = key_layout.canonical_project_id(key.split("/")[-3])
     # Each person's own project has labels only they use; "shared" has common ones.
     own = "-app/" in key
-    labels = {label: f"{person} {label}" for label in ("tool_name", "agent_type", "agent_model")}
+    labels = {label: f"{person} {label}" for label in ("tool_name", "agent_type", "agent_model", "model")}
     parsed.update(
-        records=[{**parsed["records"][0], "uuid": key}] if key != OTHERS_FILES[1] else [],
+        records=[{**parsed["records"][0], "uuid": key, **({"model": labels["model"]} if own else {})}] if key != OTHERS_FILES[1] else [],
         tool_uses=[{**parsed["tool_uses"][0], "tool_use_id": key, "is_error": own,
                     "error_text": person, "dispatch_name": person,
                     "read_targets": [path], "write_targets": [path], **(labels if own else {})},
@@ -139,6 +141,11 @@ def test_every_name_the_document_uses_is_in_the_schema(fresh_db):
 def test_every_sql_command_is_in_a_sql_block():
     outside = SQL_BLOCK.sub("", TEXT)
     assert not re.findall(rf"^[ \t]*{COMMAND}|[`\"'](?i:{COMMAND})", outside, re.M)
+
+
+def test_a_label_delete_spares_the_ids_of_every_column_that_holds_one():
+    for delete, label in re.findall(r"^(DELETE FROM dim_(\w+).*?;)$", "".join(ERASE), re.M | re.S):
+        assert set(re.findall(rf"SELECT {label}_id FROM (\w+)", delete)) == {t for t, c in DIM_ID_COLUMNS if c == f"{label}_id"}
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the command is for a POSIX shell")
@@ -213,6 +220,9 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
 
     # Steps 1 and 2: the objects are gone from the bucket and an ingest runs.
     ingest._delete_orphans(set(OTHERS_FILES))  # pylint: disable=protected-access
+    labels = [block for block in ERASE if "DELETE FROM dim_" in block]
+    for block in labels:  # the rollups still hold the subject's labels, so the VERIFY below counts them all
+        run(block)
     ingest._delete_orphan_projects()  # pylint: disable=protected-access
     others_marker = "claude/sessions/bystander-hash/project.json"
     lane_markers.save_markers({}, {others_marker})
@@ -220,6 +230,7 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
     assert _numbers(run(VERIFY))[6:] == [1, 2, 1, 1]
 
     assert [n for block in ERASE for n in _numbers(run(block))] == [0, 0]
+    run(labels[1], model="fourth.person model")
     for prefix in prefixes:
         # The two left are the other person's aliases, for the operator to judge.
         assert _numbers(run(VERIFY, prefix=prefix)) == [0] * 5 + [2] + [0] * 4
@@ -228,10 +239,11 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
             ("pattern", "project_aliases"), ("pattern", "suppressed_models"), ("marker_key", "lane_markers"),
             ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
-            ("value", "dim_agent_model"), ("value", "dim_tool_name"), (f"concat({', '.join(ERROR_FIELDS)})", "api_errors"))]
+            ("value", "dim_agent_model"), ("value", "dim_tool_name"), ("value", "dim_model"), (f"concat({', '.join(ERROR_FIELDS)})", "api_errors"))]
     assert left == [
         [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("bystander-hash", "s5"), ("shared", "s3")],
         [(OTHER,), ("-rare-%",), ("-spare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
         [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)],
+        [("",), ("copy-model-雪",), ("fourth.person model",)],
         [("fourth.person",)] * 3 * len(ERROR_FIELDS)]

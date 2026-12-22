@@ -175,9 +175,13 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
   stored `files` before each rebuild of that rollup; a row goes with its
   project, not with its files.
 
-A label column `<name>_id` (`model_id`, `effort_id`) points into
+A label column `<name>_id` (`model_id`, `effort_id`) holds an id of
 `dim_<name>(id, value)`, and a rule that names the label (`records.model`)
-means that `value`. `files` stores its labels as text.
+means that `value`. No foreign key checks the id, because the check would
+cost a lookup per written row: a writer resolves it through `dims.dim_ids`
+or copies it from a stored row, and no code deletes a dimension row. A
+delete by hand must itself spare every id in use (PRIVACY.md, step 3).
+`files` stores its labels as text.
 
 Cross-file dedup lives in `records.is_canonical` (SV-CANONICAL-FLAG).
 There is no `record_uuids` or `session_requests` table, per-session rollup

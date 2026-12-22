@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS response_size_rollup (
   bucket    TIMESTAMPTZ  NOT NULL,
   proj_id   INTEGER      NOT NULL REFERENCES projects(proj_id)
                           ON DELETE CASCADE,
-  model_id  SMALLINT     NOT NULL REFERENCES dim_model(id),
+  model_id  SMALLINT     NOT NULL,
   n         BIGINT       NOT NULL,
   p50       DOUBLE PRECISION,
   p90       DOUBLE PRECISION,

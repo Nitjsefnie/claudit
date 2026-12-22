@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS api_errors (
   ts                 TIMESTAMPTZ,
   file_id            INTEGER  NOT NULL REFERENCES files(file_id) ON DELETE CASCADE,
   line_num           INTEGER  NOT NULL,
-  api_error_kind_id  SMALLINT NOT NULL REFERENCES dim_api_error_kind(id),
+  api_error_kind_id  SMALLINT NOT NULL,
   uuid               TEXT,
   -- Set for 'unknown' only.
   error              TEXT,

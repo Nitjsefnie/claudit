@@ -9,7 +9,7 @@ from backend import db, flags, turn_flag_bits
 from tests import scratch_db
 
 # The collection registry names TRANSPORT fields; stores several of
-# them as dim FK ids, one as an INT4 mask and one as a boolean. Each is
+# them as dim ids, one as an INT4 mask and one as a boolean. Each is
 # written through its own translation and read back through it too, so
 # the round-trip still proves the column accepts the value and NULL.
 _DIM_FIELDS = {
@@ -184,7 +184,7 @@ def test_optional_fields_nullable_and_old_defaults_compatible(monkeypatch):
                 "FROM tool_uses t JOIN files f ON f.file_id = t.file_id "
                 "JOIN dim_tool_name dt ON dt.id = t.tool_name_id "
                 "WHERE f.file_key = 'off'").fetchone() == ("off", "Read", 0, 0)
-            # Retained NOT NULL constraints remain enforced (the dim FK).
+            # Retained NOT NULL constraints remain enforced (the dim id).
             with pytest.raises(psycopg.errors.NotNullViolation):
                 conn.execute(
                     "UPDATE records SET model_id = NULL "

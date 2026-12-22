@@ -106,9 +106,9 @@ def _map_tool_dims(tools, model_ids, tool_ids, error_ids, agent_type_ids,
 
 
 def _resolve_dims(cur, parsed) -> None:
-    """Resolve parse-output dim FKs in place.
+    """Resolve parse-output dim ids in place.
 
-    Nullable FKs preserve disabled fields. The pricing stamp records
+    Nullable ids preserve disabled fields. The pricing stamp records
     constants.PRICING_VERSION and the fingerprint of the rate data used
     for cost; both are resolved to dim ids."""
     records = parsed.get("records") or []
