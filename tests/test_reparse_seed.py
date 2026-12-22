@@ -7,34 +7,17 @@ bytes in the loader's canonical form.
 """
 from __future__ import annotations
 
-import importlib.util
 import json
-import sys
 import tempfile
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-CI = REPO_ROOT / "scripts" / "ci"
+from tests.ci_script import load_ci_script
 
-
-def _load(name):
-    if str(CI) not in sys.path:
-        sys.path.insert(0, str(CI))
-    spec = importlib.util.spec_from_file_location(name, CI / f"{name}.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-# Load order is the import graph: thresholds imports thresholds_validate
-# by name, and the ratchet reaches its sibling the same way.
-thresholds = _load("thresholds")
-reparse_ratchet = _load("reparse_ratchet")
+thresholds = load_ci_script("thresholds")
+reparse_ratchet = load_ci_script("reparse_ratchet")
 
 GAP = Decimal("1.5")
 

@@ -1,34 +1,17 @@
 """The reparse gate compares bytecode budgets, keeps shares as telemetry and fails closed."""
 from __future__ import annotations
 
-import importlib.util
-import sys
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
-# The same by-path loader the sibling CI-script suites use: scripts/ci is
-# not a package and deliberately has no __init__.py, and the directory
-# goes on sys.path first so a module's own importlib imports resolve.
+from tests.ci_script import load_ci_script
+
 SHAPE_PASSES = 4000
 
-
-def _load(name):
-    if str(REPO_ROOT / "scripts" / "ci") not in sys.path:
-        sys.path.insert(0, str(REPO_ROOT / "scripts" / "ci"))
-    spec = importlib.util.spec_from_file_location(name, REPO_ROOT / "scripts" / "ci" / f"{name}.py")
-    assert spec and spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-bench = _load("reparse_bench")
-report_module = _load("reparse_report")
-thresholds = sys.modules["thresholds"]
+thresholds = load_ci_script("thresholds")
+bench = load_ci_script("reparse_bench")
+report_module = load_ci_script("reparse_report")
 
 
 def _short(**kwargs):
@@ -168,16 +151,8 @@ def test_check_fails_on_a_phase_over_its_bytecode_floor(tmp_path, capsys, phase)
 
 @pytest.mark.parametrize("committed", [False, True], ids=["synthetic-budgets", "committed-budgets"])
 def test_check_ignores_a_share_over_its_floor(tmp_path, capsys, committed):
-    """A share is telemetry, not a gate.
-
-    A phase share is a proportion of a timed run: its runner-to-runner
-    spread measures wider than the 1.5-point gap it is compared against
-    , and it moves when the corpus MIX shifts between
-    formats of different parse cost even with no code path slower and
-    every count under its ceiling. The recorded share budgets
-    stay in the document as the reading they recorded; nothing is
-    compared against them.
-    """
+    """A share is telemetry: a proportion of a timed run that moves with the
+    corpus mix, so its recorded budgets are compared against nothing."""
     thresholds_path = tmp_path / "ci-thresholds.json"
     if committed:
         doc = thresholds.load(thresholds.THRESHOLDS)
