@@ -85,6 +85,14 @@ REMOVAL_REMEDY = (
     'Use the full entry name or a bare baseline family name. A path-typed '
     'baseline entry needs no declaration when its subject path is no longer '
     'a tracked file.')
+_REMEDY_BY_MOVE_PREFIX = (
+    ('removed without a reason:', REMOVAL_REMEDY),
+    (f'{thresholds.REPARSE_FAMILY}.', REPARSE_REMEDY),
+    (f'{thresholds.REPARSE_NATIVE_FAMILY}.', thresholds.REPARSE_NATIVE_REMEDY),
+    ('coverage.', COVERAGE_REMEDY),
+    *((f'{member}.', BASELINE_REMEDY) for member in thresholds.BASELINE_MEMBERS),
+    (f'{thresholds.SUITE_COST_FAMILY}.', SUITE_COST_REMEDY),
+)
 
 # A stand-in for a member the base predates, so a base missing it still
 # validates: it is never compared against (the family is not in
@@ -362,15 +370,9 @@ def main(argv=None):
             return 0
         for move in moves:
             print(f'forbidden move: {move}', file=sys.stderr)
-        if any(move.startswith('removed without a reason:') for move in moves):
-            print(REMOVAL_REMEDY, file=sys.stderr)
-        if any(move.startswith((f'{thresholds.REPARSE_FAMILY}.',
-                                f'{thresholds.REPARSE_NATIVE_FAMILY}.'))
-               for move in moves):
-            print(REPARSE_REMEDY, file=sys.stderr)
-        print(COVERAGE_REMEDY, file=sys.stderr)
-        print(BASELINE_REMEDY, file=sys.stderr)
-        print(SUITE_COST_REMEDY, file=sys.stderr)
+        for prefix, remedy in _REMEDY_BY_MOVE_PREFIX:
+            if any(move.startswith(prefix) for move in moves):
+                print(remedy, file=sys.stderr)
         return 1
     except (OSError, ValueError) as error:
         print(str(error), file=sys.stderr)

@@ -169,9 +169,8 @@ def check(path: Path, thresholds_path: Path) -> int:
         return 0
     if total > record['floor']:
         print(f'native reparse work over its recorded budget: {total} '
-              f'{UNIT}, floor {record["floor"]}. Make the shell-command '
-              'analysis cheaper; a recorded budget is never raised by hand.',
-              file=sys.stderr)
+              f'{UNIT}, floor {record["floor"]}. '
+              + thresholds.REPARSE_NATIVE_REMEDY, file=sys.stderr)
         return 1
     print(f'native reparse work within budget: {total} {UNIT}, '
           f'floor {record["floor"]}')
