@@ -989,6 +989,7 @@
       "InferenceNet",
       "Inworld",
       "Mistral",
+      "Nebius",
       "Novita",
       "Phala",
       "Relace",
@@ -1113,6 +1114,7 @@
     "kimi-k3-1-pro": [
       "Decart",
       "Inworld",
+      "Ionstream",
       "Ornn",
       "Pareto Inference",
       "Phala"
