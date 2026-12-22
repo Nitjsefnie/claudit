@@ -696,4 +696,4 @@ def _statement_effects(stmt: ast.stmt, consts: dict[str, str],
 
 claudit_shell.bind(_python_scan)
 bash_churn = claudit_shell.churn
-program_churn = claudit_shell.program_churn
+program_churn, program_targets = claudit_shell.program_churn, claudit_shell.program_targets
