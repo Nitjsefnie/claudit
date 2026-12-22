@@ -75,7 +75,7 @@ def test_text_of_every_width_reaches_the_reader_unchanged(bind, text):
     ("curl -O 'http://[bad/x'", (0, 0)),
     ("curl -O http://example.test/a/..", (0, 0)),
     ("echo a > f\u3000g", (0, 0)), ("# only a comment", (0, 0)), ("echo a > f # > g", (1, 0)),
-    ("echo \"a\\\nb\" > f", (0, 0)),
+    ("echo \"a\\\nb\" > f", (1, 0)),
     ("echo ${x'y} '}' > f", (1, 0)), (r"printf 'a\nb\n' > `f \`g; echo x > y\``; echo `h", (2, 0)),
     ("echo {1..3} > f", (0, 0)), ("echo {a..c..-2} > f", (0, 0)), ("echo {1.3}{a..}{-}{a..b.}{1..2..} > f", (1, 0)),
     (r"printf 'a\nb\n' > f\$A", (2, 0)), (r"""printf "\$a\nb\n" > f""", (2, 0)), (r"""printf "\`a\nb\n" > f""", (1, 0)),

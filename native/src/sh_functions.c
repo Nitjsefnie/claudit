@@ -16,8 +16,6 @@ static int assigning(const sh_word *word)
 const sh_word *sh_function_header(sh_words words, Py_ssize_t k, Py_ssize_t *body)
 {
     int named, parens;
-    while (k < words.n && words.v[k]->text.n == 0 && words.v[k]->quoted)  /* a line continuation */
-        k++;
     named = sh_bare(words, k, "function");
     k += named;
     if (k >= words.n || words.v[k]->op)
@@ -49,28 +47,20 @@ static int redirects(const sh_word *word)
 /* The segment, its command word moved ahead of the redirects; 0 when that is hidden. */
 int sh_command_first(sh_ctx *cx, sh_words words, sh_words *out)
 {
-    Py_ssize_t at = 0, start, i;
-    while (at + 1 < words.n && words.v[at]->text.n == 0 && words.v[at]->quoted)
-        at++;
-    start = at;
+    Py_ssize_t at = 0, i;
     while (at + 2 < words.n && redirects(words.v[at]) && !words.v[at + 1]->op)
         at += 2;
     *out = words;
-    if (words.v[at]->op && (at > start || redirects(words.v[at])))
+    if (words.v[at]->op && (at > 0 || redirects(words.v[at])))
         return at + 2 >= words.n;
     if (at == 0)
         return 1;
     if (sh_chr(words.v[at]->text, 0, '=') >= 0)
         return 0;
-    if (at == start)
-        *out = sh_tail(words, at);
-    else {
-        *out = sh_slice(words, at, at + 1);
-        for (i = start; i < at; i++)
+    *out = sh_slice(words, at, at + 1);
+    for (i = 0; i < words.n; i++)
+        if (i != at)
             SH_PUSH(cx, *out, words.v[i]);
-        for (i = at + 1; i < words.n; i++)
-            SH_PUSH(cx, *out, words.v[i]);
-    }
     return 1;
 }
 

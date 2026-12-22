@@ -203,11 +203,14 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
     const sh_str close = {marker, 3}, blank = {space, 1};
     sh_command command;
     Py_ssize_t next = 0, n = 0, opened_lines = 0;
-    Py_UCS4 *rest;
+    Py_UCS4 *joined, *rest, quote = 0;
     memset(&command, 0, sizeof(command));
-    command.text = command.rest = text;
-    if (sh_find(text, 0, "<<") < 0)
+    command.text = text;
+    if (sh_find(text, 0, "<<") < 0) {
+        command.rest = sh_joined(cx, text);
         return command;
+    }
+    joined = sh_alloc(cx, text.n, sizeof(Py_UCS4));
     rest = sh_alloc(cx, text.n, sizeof(Py_UCS4));
     while (next >= 0) {
         sh_str line;
@@ -216,7 +219,8 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
         Py_UCS4 *context;
         if (next > 0)
             rest[n++] = '\n';
-        line = take_line(text, &next);
+        line.p = joined;
+        line.n = sh_join_line(text, &next, &quote, joined);
         if (!next_opener(line, 0, &found)) {
             copy(rest, &n, line);
             continue;

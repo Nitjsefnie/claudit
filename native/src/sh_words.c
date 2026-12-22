@@ -10,14 +10,13 @@ static Py_ssize_t past_single(sh_str s, Py_ssize_t i)
     return i < 0 ? -1 : i + 1;
 }
 
-/* -1 also for a backslash before a newline, which the grammar does not read. */
 static Py_ssize_t past_double(sh_str s, Py_ssize_t i)
 {
     for (i++; i < s.n; i++) {
         if (s.p[i] == '"')
             return i + 1;
-        if (s.p[i] == '\\' && (++i == s.n || s.p[i] == '\n'))
-            return -1;
+        if (s.p[i] == '\\')
+            i++;
     }
     return -1;
 }
@@ -41,6 +40,59 @@ static Py_ssize_t past_quoted(sh_str s, Py_ssize_t i)
     if (s.p[i] == '"')
         return past_double(s, i);
     return i + 1 < s.n ? i + 2 : -1;
+}
+
+/* ---- continued lines ------------------------------------------------------- */
+
+/* Copy the line at *next, joined at each backslash-newline bash drops; *next moves on, to -1 at the last. */
+Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, Py_UCS4 *quote, Py_UCS4 *out)
+{
+    Py_ssize_t i, n = 0;
+    int between = *quote == 0, comment = 0;  /* between words, where a `#` starts a comment */
+    for (i = *next; i < text.n && text.p[i] != '\n'; i++) {
+        Py_UCS4 c = text.p[i];
+        if (c == '\\' && !comment && *quote != '\'' && i + 1 < text.n) {
+            if (text.p[++i] == '\n')
+                continue;
+            out[n++] = c;
+            out[n++] = text.p[i];
+            between = 0;
+            continue;
+        }
+        out[n++] = c;
+        if (comment)
+            continue;
+        if (*quote != 0)
+            *quote = c == *quote ? 0 : *quote;
+        else if (c == '\'' || c == '"') {
+            *quote = c;
+            between = 0;
+        }
+        else if (c == '#' && between)
+            comment = 1;
+        else
+            between = Py_UNICODE_ISSPACE(c) || sh_any(c, "|;&<>()");
+    }
+    *next = i < text.n ? i + 1 : -1;
+    return n;
+}
+
+/* The text without each backslash-newline bash drops. */
+sh_str sh_joined(sh_ctx *cx, sh_str text)
+{
+    Py_ssize_t next = 0, n = 0;
+    Py_UCS4 quote = 0, *out;
+    if (sh_find(text, 0, "\\\n") < 0)
+        return text;
+    out = sh_alloc(cx, text.n, sizeof(Py_UCS4));
+    while (next >= 0) {
+        if (next > 0)
+            out[n++] = '\n';
+        n += sh_join_line(text, &next, &quote, out + n);
+    }
+    text.p = out;
+    text.n = n;
+    return text;
 }
 
 /* ---- decoding ------------------------------------------------------------- */
@@ -142,8 +194,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
         if (c == '\\') {
             if (raw.p[i + 1] == '$')
                 protected_dollar = 1;
-            if (raw.p[i + 1] != '\n')
-                out[n++] = raw.p[i + 1] == '$' ? 0 : raw.p[i + 1];
+            out[n++] = raw.p[i + 1] == '$' ? 0 : raw.p[i + 1];
         }
         else {
             for (j = i + 1; j < end - 1; j++) {
@@ -473,9 +524,11 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
     static const Py_UCS4 semicolon[] = {';'};
     const sh_words none = {NULL, 0, 0};
     sh_words tokens = {NULL, 0, 0};
-    Py_ssize_t i = 0, no_brace = text.n;
+    Py_ssize_t i = 0, no_brace;
     if (sh_chr(text, 0, 0) >= 0)
         return none;
+    text = sh_joined(cx, text);
+    no_brace = text.n;
     while (i < text.n) {
         Py_UCS4 c = text.p[i];
         Py_ssize_t end;
