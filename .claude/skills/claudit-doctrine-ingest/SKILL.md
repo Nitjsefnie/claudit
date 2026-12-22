@@ -435,9 +435,12 @@ changes nothing).
 pass read stored prices, never the rate tables, and the canonical pass
 prices only the replays it adopts, so a bump that reprices no record
 needs no rebuild. The adoption pass leaves a replay priced by a newer
-version as it is. The newer-version list is empty across a forward bump
-and changes on a rollback and on the return from it, so both of those
-runs are full and the first run allowed to adopt such a replay does.
+version as it is. The newer-version list changes, and the run is full,
+whenever a stored version starts or stops being newer than the running
+one: on a rollback below a stored version, and on the return to it, so the
+first run allowed to adopt such a replay does. A forward bump with no newer
+version stored keeps the list empty, and a return to a version in between
+that was never stored keeps it unchanged: neither forces a full run.
 
 After an out-of-band mutation of `records`, `records_price`, `tool_uses`,
 `api_errors` or `files`, run `DELETE FROM ingest_derived_state`; the next ingest
