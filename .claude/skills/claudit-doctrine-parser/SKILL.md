@@ -209,11 +209,13 @@ backtick span is one runtime word and is not scanned. Such a nested
 scan's paths join the command's as that scan resolved them, so
 `touch '$f'` inside one books a file named `$f`. `builtin cd`, `command
 cd` (also `-p`, `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd as
-`cd` does; any other `pushd`, and `popd`, leave it unknown. Behind a wrapper
-each of them, `cd` included, runs in a child process and leaves the cwd as
-it was, and so does a `cd` inside a substitution or a `bash -c` string. One
-in a body that may not run (an `if` branch, a `case` arm, a `while`/`until`
-body, a `for` body that does not unroll) leaves the cwd unknown after it, and so does
+`cd` does; `popd`, any other `pushd`, and `source` or `.`, whose file may
+`cd` and is not followed, leave it unknown: until a `cd` to an absolute path,
+only absolute paths book. Behind a wrapper each of them, `cd` included, runs
+in a child process and leaves the cwd as it was, and so does a `cd` inside a
+substitution or a `bash -c` string. One in a body that may not run (an `if`
+branch, a `case` arm, a `while`/`until` body, a `for` body that does not
+unroll) leaves the cwd unknown after it, and so does
 one that leaves a condition or arm of a compound away from where the
 compound began, even when a later condition, arm or body `cd`s back there,
 and a variable assigned in such a body is unknown after it; only a literal

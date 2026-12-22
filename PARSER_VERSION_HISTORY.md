@@ -299,7 +299,10 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   its own redirects, and from there the cwd and every name are unknown to the
   end of the scan that runs it: `g() { cd s; }; touch a; g; touch k` books `a`.
   A function body books nothing, a literal absolute path in it included.
-- **129** — Bash read and write targets and line churn. A backslash-newline
+- **129** — Bash read and write targets and line churn. The cwd is unknown
+  after `source FILE` and `. FILE`, since the file may `cd` and the scan does
+  not follow it: `. ./env.sh; touch k /abs/k` books `/abs/k` alone, where it
+  also booked `k` in the directory the command started in. A backslash-newline
   outside single quotes, comments and heredoc bodies is dropped before the
   command is split into words, as bash drops it, so a continued command books
   and counts what the same command on one line does. It used to leave an empty
