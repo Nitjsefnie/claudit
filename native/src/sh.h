@@ -72,7 +72,8 @@ typedef struct {
 /* s[from:to], both inside s. */
 static inline sh_str sh_cut(sh_str s, Py_ssize_t from, Py_ssize_t to)
 {
-    s.p += from;
+    if (from > 0)  /* an empty s may have a null p, which takes no offset, not even 0 */
+        s.p += from;
     s.n = to - from;
     return s;
 }
