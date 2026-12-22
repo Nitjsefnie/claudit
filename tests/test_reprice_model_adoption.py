@@ -122,4 +122,5 @@ def test_adoption_deferred_by_a_rollback_completes_on_the_return(fresh_db, monke
         assert _replay_model() == fork_model, "a newer price keeps its model"
     monkeypatch.setattr(constants, "PRICING_VERSION", newer)
     assert ingest.run_ingest(trigger="manual")["error"] is None
-    assert _replay_model() != fork_model
+    parent = parse.parse_file("mini/sessions/toyproj/sessA/wire.jsonl", _switching_parent_rollout())["records"][0]
+    assert _replay_model() == (parent["model"],) != fork_model
