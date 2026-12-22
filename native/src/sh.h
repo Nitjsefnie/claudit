@@ -163,11 +163,21 @@ sh_slot *sh_insert(sh_ctx *cx, sh_table *table, const void *owner, sh_str name);
 
 /* ---- words ---------------------------------------------------------------- */
 
-/* A decoded word with the provenance its quoting left. */
+typedef struct sh_word sh_word;
 typedef struct {
+    sh_word **v;
+    Py_ssize_t n, cap;
+} sh_words;
+
+/* A decoded word with the provenance its quoting left. */
+struct sh_word {
     sh_str text;
     sh_str expansion;         /* text, each protected `$` as NUL */
     const sh_str *braces;     /* the raw text whose braces expand, or NULL */
+    struct {
+        sh_words *v;
+        Py_ssize_t n, cap;
+    } captures;               /* the commands of each `$( … )` in its double quotes */
     Py_ssize_t heredoc;       /* one past the body this stdin marker stands for, or 0 */
     unsigned char op;         /* a shell operator, never quoted text */
     unsigned char literal;    /* nothing in it expands at run time */
@@ -178,12 +188,7 @@ typedef struct {
     unsigned char glued;      /* `)` right before a word */
     unsigned char arm_end;    /* `;` right before a `;` or `&` */
     unsigned char unsure;     /* a brace expansion's word that a run would complete */
-} sh_word;
-
-typedef struct {
-    sh_word **v;
-    Py_ssize_t n, cap;
-} sh_words;
+};
 
 /* A view, cap = n: an append copies it. */
 static inline sh_words sh_slice(sh_words w, Py_ssize_t from, Py_ssize_t to)
@@ -400,7 +405,7 @@ int sh_operator(const sh_word *word, const char *list);
 sh_segments sh_split_segments(sh_ctx *cx, sh_words tokens);
 Py_ssize_t sh_matching_paren(sh_words words, Py_ssize_t open);
 Py_ssize_t sh_assigned(sh_str text);
-Py_ssize_t sh_capture(sh_ctx *cx, sh_words words, sh_words *inner);
+Py_ssize_t sh_capture(sh_words words, sh_words *inner);
 
 typedef struct {
     sh_words operands, writes, inputs;

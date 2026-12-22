@@ -304,19 +304,32 @@ static void run_script(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words opera
         add_all(cx, scan, heredoc_paths(cx, scan->shared, heredoc - 1), SH_WRITE);
 }
 
+/* Count the stdin markers on from n in text order, each given that number with give. */
+static Py_ssize_t number_markers(sh_words tokens, Py_ssize_t n, int give)
+{
+    Py_ssize_t i, k;
+    for (i = 0; i < tokens.n; i++) {
+        sh_word *word = tokens.v[i];
+        for (k = 0; k < word->captures.n; k++)
+            n = number_markers(word->captures.v[k], n, give);
+        if (!sh_heredoc_marker(tokens, i))
+            continue;
+        n++;
+        if (give)
+            word->heredoc = n;
+    }
+    return n;
+}
+
 /* Give each stdin marker its heredoc, unless a `<&` or `<<` of the command's own can shift the pairing. */
 static void pair_heredocs(const sh_command *command, sh_words tokens)
 {
-    Py_ssize_t i, markers = 0, closes = 0;
-    for (i = 0; i < tokens.n; i++)
-        markers += sh_heredoc_marker(tokens, i);
+    Py_ssize_t i, markers = number_markers(tokens, 0, 0), closes = 0;
     for (i = 0; (i = sh_find(command->rest, i, "<&")) >= 0; i++)
         closes++;
     if (markers != command->heredocs.n || closes != markers)
         return;
-    for (i = markers = 0; i < tokens.n; i++)
-        if (sh_heredoc_marker(tokens, i))
-            tokens.v[i]->heredoc = ++markers;
+    number_markers(tokens, 0, 1);
 }
 
 /* ---- one command ------------------------------------------------------------ */
@@ -583,11 +596,13 @@ static void run_subshell(sh_ctx *cx, sh_scan *scan, sh_words words)
         read_inputs(cx, scan, after.inputs);
 }
 
-/* The words with each `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
+/* The words with each unquoted `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
 static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_segments *inner)
 {
-    Py_ssize_t i, close;
+    Py_ssize_t i, k, close;
+    sh_segment found;
     int glued = 0;
+    found.op = SH_FIRST;
     outer->v = NULL;
     outer->n = outer->cap = 0;
     for (i = 0; i < words.n; i++) {
@@ -595,13 +610,15 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
         if (!glued)
             SH_PUSH(cx, *outer, word);
         glued = 0;
+        for (k = 0; k < word->captures.n; k++) {
+            found.words = word->captures.v[k];
+            SH_PUSH(cx, *inner, found);
+        }
         if (!word->op && word->expansion.n > 0 && word->expansion.p[word->expansion.n - 1] == '$'
             && i + 1 < words.n && sh_operator(words.v[i + 1], "(") && !words.v[i + 1]->doubled) {
-            sh_segment found;
             if ((close = sh_matching_paren(words, i + 1)) < 0)
                 return 0;
             found.words = sh_slice(words, i + 2, close);
-            found.op = SH_FIRST;
             SH_PUSH(cx, *inner, found);
             glued = words.v[close]->glued;
             i = close;
@@ -634,7 +651,7 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
         run_subshell(cx, scan, words);
         return;
     }
-    if ((at = sh_capture(cx, words, &inner)) >= 0) {
+    if ((at = sh_capture(words, &inner)) >= 0) {
         run_captured(cx, scan, sh_slice(words, 0, at), inner);
         take_assignments(cx, scan, sh_slice(words, at, at + 1), &segment);  /* the name holds runtime output */
         return;

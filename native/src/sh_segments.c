@@ -178,30 +178,8 @@ Py_ssize_t sh_assigned(sh_str text)
     return i < text.n && text.p[i] == '=' ? i : 0;
 }
 
-/* The commands of a value that is one `$( … )`; 0 for any other or one whose parens cannot be told. */
-static int quoted_capture(sh_ctx *cx, sh_str value, sh_words *inner)
-{
-    Py_ssize_t i, depth = 1;
-    if (!sh_starts(value, "$(") || value.n < 3 || value.p[2] == '(')  /* `$((` is arithmetic */
-        return 0;
-    for (i = 2; i < value.n; i++) {
-        Py_UCS4 c = value.p[i];
-        if (sh_any(c, "\"`\\"))
-            return 0;
-        if (c == '\'' && (i = sh_chr(value, i + 1, '\'')) < 0)
-            return 0;
-        depth += (c == '(') - (c == ')');
-        if (depth == 0)
-            break;
-    }
-    if (i != value.n - 1)
-        return 0;
-    *inner = sh_tokens(cx, sh_cut(value, 2, i), 1);
-    return 1;
-}
-
-/* The words before a last assignment that captures `$( … )`, whose commands are inner; -1 without one. */
-Py_ssize_t sh_capture(sh_ctx *cx, sh_words words, sh_words *inner)
+/* The words before a last assignment that captures the only `$( … )`, whose commands are inner; -1 without one. */
+Py_ssize_t sh_capture(sh_words words, sh_words *inner)
 {
     Py_ssize_t i, name;
     int declared = 0;
@@ -218,9 +196,13 @@ Py_ssize_t sh_capture(sh_ctx *cx, sh_words words, sh_words *inner)
             continue;
         if ((name = sh_assigned(word->text)) == 0)
             return -1;
+        if (i + 1 == words.n && word->captures.n == 1) {
+            *inner = word->captures.v[0];
+            return i;
+        }
+        if (i + 1 == words.n || word->captures.n > 0)
+            return -1;
         value = sh_from(word->expansion, name + 1);
-        if (i + 1 == words.n)
-            return quoted_capture(cx, value, inner) ? i : -1;
         if (sh_operator(words.v[i + 1], "(") && value.n > 0 && value.p[value.n - 1] == '$') {
             Py_ssize_t close;
             if (i + 2 < words.n && sh_operator(words.v[i + 2], "("))

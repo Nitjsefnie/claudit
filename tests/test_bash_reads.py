@@ -312,6 +312,45 @@ def test_python_write_targets(command, expected):
     assert scan(command, "/repo")[2] == expected
 
 
+def _stdin_script(path: str) -> str:
+    return f"python3 - <<'PY'\nopen('{path}','w')\nPY\n"
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("uv run " + _stdin_script("/o/f"), ["/o/f"]),
+    ("cd s && uv run --no-sync --python 3.12 python -c \"open('a','w')\"", ["/w/s/a"]),
+    ("uv run -p 3.12 --project d --with a --with b --with-requirements r --extra e --frozen --offline --no-project --isolated "
+     + _stdin_script("a"), ["/w/a"]),
+    ("uv run cd s; touch a; uv sync; uv run pytest > o", ["/w/a", "/w/o"]),
+    ("uv run --directory d " + _stdin_script("a"), []),
+    ("uv run --directory d touch a; uv pip install touch b", []),
+    ("ssh host uv run " + _stdin_script("a"), []),
+])
+def test_uv_run_wraps_the_command_behind_its_options(command, expected):
+    assert scan(command, "/w")[2] == expected
+
+
+@pytest.mark.parametrize("command,expected", [
+    (f'v="$({_stdin_script("/o/s")})"', ["/o/s"]),
+    (f'{_stdin_script("t.py")}v="$({_stdin_script("/o/s")})"', ["/w/t.py", "/o/s"]),
+    (_stdin_script("t.py") + "git commit -m \"$(cat <<'EOF'\nit's (a \"b\nEOF\n)\" && touch k", ["/w/t.py", "/w/k"]),
+    (f'cd s; echo "a $({_stdin_script("1")}) $(cd t; {_stdin_script("2")})"$({_stdin_script("3")})"$({_stdin_script("4")})"; {_stdin_script("5")}',
+     ["/w/s/1", "/w/s/t/2", "/w/s/3", "/w/s/4", "/w/s/5"]),
+    (f'a="$({_stdin_script("1")})" b="$(echo "$(uv run {_stdin_script("2")})")"; {_stdin_script("3")}', ["/w/1", "/w/2", "/w/3"]),
+    (f'gh pr create --title "a b" --body "$(python3 - "$x y" {_stdin_script("a")[10:]})"', ["/w/a"]),
+    ("v=\"$(python3 -c \"open('a','w')\")\"; echo \"$(python3 -c 'print(\"\\n\", open(\"b\",\"w\"))')\"", ["/w/a", "/w/b"]),
+    ('echo "($(grep "a > b" f) lines)" > o; touch "$(touch a)/$(touch b)"', ["/w/o", "/w/a", "/w/b"]),
+    (f'ssh host "$({_stdin_script("a")})"', ["/w/a"]),
+    (f'ssh host "{_stdin_script("a")}"', []),
+    (f'v="$(ssh host "cd s && {_stdin_script("a")}")"', []),
+    (f"echo '$({_stdin_script('a')})'", []),
+    (f'echo "\\$({_stdin_script("a")})"', []),
+    ('echo "${x:-$(touch a)}"', []),
+])
+def test_quoted_substitutions_run_where_they_stand(command, expected):
+    assert scan(command, "/w")[2] == expected
+
+
 @pytest.mark.parametrize("command,cwd,expected", [
     pytest.param("cat 'C:/Users/Sample/f.py'", 'D:\\other', ('whole', ['C:\\Users\\Sample\\f.py'], []), id="whole-path-0"),
     pytest.param("cat 'C:\\Users\\Sample\\f.py'", 'D:\\other', ('whole', ['C:\\Users\\Sample\\f.py'], []), id="whole-path-1"),
@@ -544,7 +583,7 @@ print(json.dumps([result, elapsed]))
     assert elapsed < _CPU_LIMIT
 
 
-@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000,
+@pytest.mark.parametrize("command", ["echo " + "$(( " * 100_000, 'echo "' + "$((" * 100_000 + '"', "echo " + "$( " * 80_000 + " echo $((f=2))" + " )" * 80_000, 'echo "$( ' * 100_000, 'echo ' + '"$(' * 300_000, 'echo "' + '$(: ' * 100_000 + '"',
                                      " ".join(f"a{i}=1" for i in range(32_000)) + "; echo " + "$(:) " * 32_000,
                                      "for v in " + "1 " * 16 + "; do " + "x=$(:); " * 20_000 + "done", "sudo env A=1 nice " * 20_000 + ":", "} 2>&1" * 16_000, "case x in x) " * 40_000, "case x in x) " * 20_000 + ":; " + "esac; " * 20_000, "case $x in " + "a|b) f=$x; cd $f;; " * 25_000 + "esac", "x && { " * 10_000 + "".join(f"a{i}=1; " for i in range(20_000)) + "}; " * 10_000, "for x in a; do :; done; " + "".join(f"a{i}=1|" for i in range(30_000)) + ":", "x=$(for v in " + " ".join(f"w{i}" for i in range(16)) + "; do cat " + " ".join(f"$v/{i}.c" for i in range(2000)) + "; done)", "".join(f"f{i}() {{ f{i + 1}; f{i + 1}; }}; " for i in range(40)) + "f40() { :; }; f0", "g() { :; }; " + "\\\n " * 60_000 + "g", "x() " * 60_000, "f() { :; " * 20_000, "".join(f"f{i}() {{ :; }}; " for i in range(9000)) + "(g() { :; }; g); " * 7000, "".join(f"f{i}() {{ :; }}; " for i in range(9000)) + "f1; $x; eval y; " * 9000, "g() { " * 10_000 + ":; " + "}; " * 10_000])
 def test_unclosed_arithmetic_and_nested_substitutions_stay_linear(command):
