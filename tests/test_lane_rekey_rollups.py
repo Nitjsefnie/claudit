@@ -66,8 +66,7 @@ def _seed_lanes(markers: dict[str, tuple[str, str]]) -> Callable[[], int]:
                 (f"claude/sessions/{lane_hash}/s/wire.jsonl", stored_id, when, when))
         conn.commit()
     paths = {lane_hash: path for lane_hash, (_, path) in markers.items()}
-    return lambda: lane_projects.rekey_stale_lane_projects(
-        paths, lane_projects.stored_lane_ids())
+    return lambda: lane_projects.rekey_stale_lane_projects(paths, lane_projects.stored_lane_ids())
 
 
 def _usage_totals(conn, project_id: str) -> tuple:
@@ -185,8 +184,7 @@ def test_a_rekey_that_deletes_the_source_project_rebuilds_the_target(
 _REKEYS = {
     "nul-in-path": ({"h1": ("h1", "/home/me/\x00gamma")},
                     {"h1": "-home-me-gamma"}, {"-home-me-gamma": ("/home/me/gamma", 1, 1)}),
-    "stored-target": ({"h1": ("h1", "/x"), "h2": ("-x", "/x")},
-                      {"h1": "-x", "h2": "-x"}, {"-x": ("-x", 0, 2)}),
+    "fileless-target": ({"h1": ("h1", "/x")}, {"h1": "-x"}, {"-x": ("-x", 0, 0)}),
     "swap": ({"h1": ("-a", "/b"), "h2": ("-b", "/a")},
              {"h1": "-b", "h2": "-a"}, {"-b": ("-b", 0, 2), "-a": ("/a", 2, 2)}),
     "shared-target": ({"h1": ("h1", "/x.y"), "h2": ("h2", "/x-y")},
@@ -204,12 +202,15 @@ _REKEYS = {
 def test_each_marker_sees_what_the_ones_before_it_moved(fresh_db, case):
     """A dropped source needed again as a target returns as a new row, the
     first marker to need a target names it with its path less any NUL, and
-    a target the store already holds costs no proj_id."""
+    a target the store already holds, files or not, costs no proj_id."""
     markers, owners, projects = _REKEYS[case]
     rekey = _seed_lanes(markers)
     with db.viz_conn() as conn:
+        if case == "fileless-target":
+            conn.execute("INSERT INTO projects VALUES ('-x', '-x', '2026-09-01Z', '2026-09-01Z')")
+            conn.commit()
         spent = scratch_db.seq_used(conn, "projects_proj_id_seq")
-    assert rekey() == {"stored-target": 1, "wildcard": 3}.get(case, len(markers))
+    assert rekey() == len(markers) + (case == "wildcard")
     with db.viz_conn() as conn:
         assert scratch_db.seq_used(conn, "projects_proj_id_seq") - spent == sum(
             first > 0 for _, first, _ in projects.values())
@@ -221,8 +222,7 @@ def test_each_marker_sees_what_the_ones_before_it_moved(fresh_db, case):
 
 
 @pytest.mark.db
-def test_the_rekey_sends_as_many_statements_for_many_markers_as_for_two(
-        fresh_db, monkeypatch):
+def test_the_rekey_sends_as_many_statements_for_many_markers_as_for_two(fresh_db, monkeypatch):
     sent: list = []
     execute = psycopg.Cursor.execute
 

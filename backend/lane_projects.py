@@ -157,25 +157,26 @@ def _replay(moves: list[_Move], files: dict[str, list[_LaneFile]],
     """Apply the moves in marker order to `held` (stored project id -> its
     file count), so each sees what the ones before it moved, inserted and
     dropped."""
-    result = _Outcome({}, {}, set(), 0)
+    owners: dict[int, str] = {}
+    inserted: dict[str, tuple[str, datetime, datetime]] = {}
+    dropped: set[str] = set()
     moved = 0
     for move in moves:
         matched = files[move.lane_hash]
         if matched and move.target_id not in held:
             seen = [file.modified for file in matched]
-            result.inserted[move.target_id] = (
-                move.marker_path, min(seen), max(seen))
+            inserted[move.target_id] = (move.marker_path, min(seen), max(seen))
             held[move.target_id] = 0
         for file in matched:
-            held[result.owners.get(file.file_id, file.project_id)] -= 1
+            held[owners.get(file.file_id, file.project_id)] -= 1
             held[move.target_id] += 1
-            result.owners[file.file_id] = move.target_id
+            owners[file.file_id] = move.target_id
         moved += len(matched)
         if held.get(move.stored_id) == 0:
             del held[move.stored_id]
-            result.inserted.pop(move.stored_id, None)
-            result.dropped.add(move.stored_id)
-    return result._replace(moved=moved)
+            inserted.pop(move.stored_id, None)
+            dropped.add(move.stored_id)
+    return _Outcome(owners, inserted, dropped, moved)
 
 
 def _insert_projects(c: psycopg.Connection, rows: list[tuple]) -> None:
