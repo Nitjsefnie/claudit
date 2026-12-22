@@ -22,7 +22,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture,
 )
 
-from backend import constants, db, ingest_reprice, parser_version, pricing, rate_fingerprint
+from backend import constants, db, ingest_reprice, parser_version, pricing, rate_fingerprint, timing
 from tests import dims_seed
 
 UTC = timezone.utc
@@ -62,16 +62,14 @@ def _seed_guard_row(c, line_num: int, *, provider: str | None,
     c.execute(
         "INSERT INTO projects (project_id, display_name, first_seen_at, last_seen_at) "
         "VALUES (%s, %s, %s, %s) ON CONFLICT (project_id) DO NOTHING",
-        ("reprice-guard-test", "reprice-guard-test", _SEED_TS, _SEED_TS),
-    )
+        ("reprice-guard-test", "reprice-guard-test", _SEED_TS, _SEED_TS))
     c.execute(
         "INSERT INTO files (file_key, project_id, session_id, is_main, "
         "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
         "parser_version) VALUES (%s, %s, %s, TRUE, %s, %s, %s, %s, %s) "
         "ON CONFLICT (file_key) DO NOTHING",
         (_FILE_KEY, "reprice-guard-test", "sess-guard", "seed-etag", 12,
-         _SEED_TS, _SEED_TS, parser_version.PARSER_VERSION),
-    )
+         _SEED_TS, _SEED_TS, parser_version.PARSER_VERSION))
     fresh, create, read, output, eph5, eph1h = _TOKENS
     c.execute(
         "INSERT INTO records (file_id, line_num, ts, model_id, "
@@ -82,15 +80,13 @@ def _seed_guard_row(c, line_num: int, *, provider: str | None,
          dims_seed.dim_id(c, "dim_model", _GUARD_MODEL),
          fresh, create, read, output, eph5, eph1h,
          None if provider is None
-         else dims_seed.dim_id(c, "dim_provider", provider)),
-    )
+         else dims_seed.dim_id(c, "dim_provider", provider)))
     c.execute(
         "INSERT INTO records_price (file_id, line_num, cost_usd, pricing_version_id, "
         "rate_fingerprint_id) VALUES (%s, %s, %s, %s, %s)",
         (dims_seed.file_id(c, _FILE_KEY), line_num, cost,
          dims_seed.dim_id(c, "dim_pricing_version", _SEED_VERSION),
-         dims_seed.dim_id(c, "dim_rate_fingerprint", fingerprint)),
-    )
+         dims_seed.dim_id(c, "dim_rate_fingerprint", fingerprint)))
 
 
 def _guard_rows(c) -> dict[int, tuple]:
@@ -107,7 +103,7 @@ def _guard_rows(c) -> dict[int, tuple]:
     return {row[0]: row[1:] for row in rows}
 
 
-def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch):
+def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch, caplog):
     """The provider match in _SQL_CLEAN_RESTAMP (T1).
 
     Rows X (provider 'xh') and Y (NULL) share one stored fingerprint, the
@@ -117,6 +113,7 @@ def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch):
     restamped at its old cost. Without the provider match X cross-matches
     Y's triple and is restamped at the OLD cost: the X assertion fails.
     """
+    monkeypatch.setattr(timing, "TIMING_ON", True)
     monkeypatch.setattr(
         pricing, "MODEL_RATES",
         {**pricing.MODEL_RATES, _GUARD_MODEL: dict(_MODEL_RATES)})
@@ -143,12 +140,12 @@ def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch):
         constants, "PRICING_VERSION",
         str(int(constants.PRICING_VERSION) + 1))
 
-    changed = ingest_reprice.reprice_stale()
+    with caplog.at_level("INFO", logger="claudit.ingest"):
+        changed = ingest_reprice.reprice_stale()
+    assert " clean_rows=1 " in caplog.text, "row Y restamps set-wise although X shares its fingerprint"
 
     with db.viz_conn() as c:
-        rows = _guard_rows(c)
-    x_provider, x_cost, x_version, x_fp = rows[1]
-    y_provider, y_cost, y_version, y_fp = rows[2]
+        (x_provider, x_cost, x_version, x_fp), (y_provider, y_cost, y_version, y_fp) = _guard_rows(c).values()
     assert x_provider == _GUARD_HOST, "row X is the provider-shape row"
     assert float(x_cost) == _hand_cost(_PROVIDER_RATES), (
         "row X must be REPRICED at the provider card, not restamped at "

@@ -23,6 +23,8 @@ import logging
 import time
 from collections.abc import Callable
 
+import psycopg
+
 from backend import constants, db, dims, ingest_vacuum, rate_fingerprint, timing
 from backend.ingest_abort import IngestAborted
 from backend.ingest_rate_state import (
@@ -56,45 +58,73 @@ _SQL_RESTAMP = """
      WHERE rp.file_id = d.k AND rp.line_num = d.n
 """
 
-# Classify stale model/provider pairs and count each pair in one
-# GROUP BY. If clean restamping covers all counted rows, skip the
-# keyset scan that would traverse the PK just to prove emptiness.
+# Classify stale model/provider pairs and count each pair's rows per
+# stored fingerprint in one GROUP BY. If clean restamping covers all
+# counted rows, skip the keyset scan that would traverse the PK just to
+# prove emptiness.
 # Resolve texts through dims; staleness and pair joins use records_price.
 _SQL_STALE_PAIRS = """
-    SELECT dm.value, COALESCE(dp.value, ''), count(*)
+    SELECT dm.value, COALESCE(dp.value, ''), rp.rate_fingerprint_id, count(*)
       FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
       JOIN dim_model dm ON dm.id = r.model_id
       LEFT JOIN dim_provider dp ON dp.id = r.provider_id
-     WHERE rp.pricing_version_id IS DISTINCT FROM %s GROUP BY 1, 2
+     WHERE rp.pricing_version_id IS DISTINCT FROM %s GROUP BY 1, 2, 3
+"""
+
+# The versions a clean restamp may overwrite: 1-9 digit spellings <= V,
+# with the cast inside CASE to avoid int4 overflow; Python guards other
+# spellings and newer versions.
+_SQL_RESTAMPABLE_VERSIONS = """
+    SELECT id FROM dim_pricing_version
+     WHERE id <> %s
+       AND (CASE WHEN value ~ '^[0-9]{1,9}$' THEN value::int END) <= %s
 """
 
 # Clean-restamp only matching fingerprints with complete meter
-# provenance; incomplete pairs go through the keyset path. SQL accepts
-# only 1-9 digit versions <= V, with the cast inside CASE to avoid int4
-# overflow; Python guards other spellings and newer versions.
-# cand AS MATERIALIZED fences the small side and carries the resolved
-# fingerprint id and provider match, so no per-row dimension scan runs.
-# Read texts through dims.
+# provenance; incomplete pairs go through the keyset path.
+# Versions and fingerprints arrive resolved, so this is one scan of
+# records_price: the planner estimates the meter guards at a handful of
+# rows and would run any join here as a nested loop over the whole table.
+# Only a fingerprint shared by a clean and a moved pair is matched to its
+# row's own pair, by primary key.
 _SQL_CLEAN_RESTAMP = """
-    WITH cand AS MATERIALIZED (
-      SELECT r.file_id, r.line_num, df.id AS fp_id
-        FROM unnest(%s::text[], %s::text[], %s::text[]) AS d(m, p, f)
-        JOIN dim_model dm ON dm.value = d.m
-        JOIN dim_rate_fingerprint df ON df.value = d.f
-        JOIN records r ON r.model_id = dm.id
-        LEFT JOIN dim_provider dp ON dp.id = r.provider_id
-       WHERE COALESCE(dp.value, '') = d.p
-    )
     UPDATE records_price rp
        SET pricing_version_id = %s
-      FROM cand, dim_pricing_version pv
-     WHERE rp.file_id = cand.file_id AND rp.line_num = cand.line_num AND rp.rate_fingerprint_id = cand.fp_id
-       AND pv.id = rp.pricing_version_id
-       AND rp.pricing_version_id IS DISTINCT FROM %s
-       AND (CASE WHEN pv.value ~ '^[0-9]{1,9}$' THEN pv.value::int END) <= %s
+     WHERE rp.pricing_version_id = ANY(%s::smallint[])
+       AND rp.rate_fingerprint_id = ANY(%s::smallint[])
        AND COALESCE(rp.long_context, FALSE) = (rp.long_context_input_mult IS NOT NULL)
        AND COALESCE(rp.long_context, FALSE) = (rp.long_context_output_mult IS NOT NULL)
+       AND (rp.rate_fingerprint_id <> ALL(%s::smallint[]) OR EXISTS (
+         SELECT 1
+           FROM records r
+           JOIN dim_model dm ON dm.id = r.model_id
+           LEFT JOIN dim_provider dp ON dp.id = r.provider_id
+           JOIN unnest(%s::text[], %s::text[], %s::smallint[]) AS d(m, p, f)
+             ON d.m = dm.value AND d.p = COALESCE(dp.value, '')
+          WHERE r.file_id = rp.file_id AND r.line_num = rp.line_num
+            AND d.f = rp.rate_fingerprint_id))
 """
+
+
+def _clean_restamp(conn: psycopg.Connection, version_id: int,
+                   stale: list[tuple[str, str, int | None, str]]) -> int:
+    """Restamp the stale rows whose stored fingerprint is their pair's current one.
+
+    `stale` holds (model, provider, stored fingerprint id, current fingerprint)."""
+    current = dims.dim_ids(conn, "dim_rate_fingerprint", [fp for *_, fp in stale])
+    clean = [(model, provider, stored) for model, provider, stored, fp in stale
+             if stored == current[fp]]
+    if not clean:
+        return 0
+    moved = {stored for _, _, stored, fp in stale if stored != current[fp]}
+    versions = [row[0] for row in conn.execute(
+        _SQL_RESTAMPABLE_VERSIONS,
+        (version_id, int(constants.PRICING_VERSION))).fetchall()]
+    models, providers, fp_ids = map(list, zip(*clean))
+    return conn.execute(
+        _SQL_CLEAN_RESTAMP,
+        (version_id, versions, fp_ids, [fp for fp in fp_ids if fp in moved],
+         models, providers, fp_ids)).rowcount
 
 
 def _row_is_unchanged(row: RateRow, updates: dict) -> bool:
@@ -173,21 +203,14 @@ def reprice_stale(should_stop: Callable[[], bool | None] | None = None  # pylint
             pair_counts = c.execute(
                 _SQL_STALE_PAIRS,
                 (version_id,)).fetchall()
-            triples = [
-                (model, provider,
+            stale = [
+                (model, provider, stored,
                  rate_fingerprint.pair_fingerprint(
                      model, None if provider == "" else provider))
-                for model, provider, _count in pair_counts]
-            stale_total = sum(count for _, _, count in pair_counts)
+                for model, provider, stored, _count in pair_counts]
+            stale_total = sum(count for *_, count in pair_counts)
             fp_done = time.perf_counter()
-            if triples:
-                clean = c.execute(
-                    _SQL_CLEAN_RESTAMP,
-                    ([m for m, _, _ in triples],
-                     [p for _, p, _ in triples],
-                     [f for _, _, f in triples],
-                     version_id, version_id,
-                     int(constants.PRICING_VERSION))).rowcount
+            clean = _clean_restamp(c, version_id, stale)
             c.commit()
         if ph is not None:
             marks["pairs"] = fp_done - t0
