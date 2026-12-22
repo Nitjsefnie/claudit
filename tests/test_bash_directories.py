@@ -31,12 +31,6 @@ import pytest
     ("git worktree add $UNKNOWN/wt", []),
     ("git worktree add '$D/wt'", ["/work/$D/wt"]),
     ("git log --oneline -5", []),
-])
-def test_mkdir_and_worktree_write_targets(command, expected):
-    assert scan(command, "/work")[2] == expected
-
-
-@pytest.mark.parametrize("command,expected", [
     ("git clone https://github.com/x/y /tmp/clone-x", ["/tmp/clone-x"]),
     ("git clone https://github.com/x/y", ["/work/y"]),
     ("git clone https://github.com/x/y.git", ["/work/y"]),
@@ -58,12 +52,6 @@ def test_mkdir_and_worktree_write_targets(command, expected):
     ("git clone", []),
     ("git clone https://github.com/x/y /tmp/one /tmp/two", ["/tmp/one"]),
     ("git clone https://github.com/x/*.git", []),
-])
-def test_clone_directory_is_a_write_target(command, expected):
-    assert scan(command, "/work")[2] == expected
-
-
-@pytest.mark.parametrize("command,expected", [
     ("mktemp -d /tmp/probe.XXXXXX", ["/tmp/probe.XXXXXX"]),
     ("mktemp /tmp/f.XXXXXX", ["/tmp/f.XXXXXX"]),
     ("mktemp -d", []),
@@ -75,7 +63,7 @@ def test_clone_directory_is_a_write_target(command, expected):
     ("mktemp -u /tmp/f.XXXXXX", []),
     ("mktemp --unknown x", []),
 ])
-def test_mktemp_template_is_a_write_target(command, expected):
+def test_what_makes_a_directory_or_a_temporary_file_writes_it(command, expected):
     assert scan(command, "/work")[2] == expected
 
 
