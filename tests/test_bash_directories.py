@@ -105,10 +105,10 @@ def test_what_makes_a_directory_or_a_temporary_file_writes_it(command, expected)
     ("(a)) | cat f.py", ("whole", ["/work/f.py"], [])),
     (". ./env.sh; cat f.py /abs/f.py", ("whole", ["/abs/f.py"], [])),
 ])
-def test_only_reads_that_reach_the_transcript_are_booked(command, expected):
-    """A capture's stdout feeds a variable, not the transcript: its inner
-    reads and slice/whole kind stay unbooked, and a `cd` inside moves
-    only the nested scan."""
+def test_only_transcript_reads_at_a_known_path_are_booked(command, expected):
+    """A capture's stdout feeds a variable, not the transcript: its inner reads and slice/whole kind
+    stay unbooked, and a `cd` inside moves only the nested scan. A stray `)` leaves the read behind the
+    pipe booked; after a sourced file, which may `cd`, only an absolute path is known."""
     assert scan(command, "/work") == expected
 
 
