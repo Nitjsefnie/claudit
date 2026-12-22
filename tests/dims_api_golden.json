@@ -1991,10 +1991,6 @@
    "body": {
     "models": [
      {
-      "model": "kimi-k2-7-code",
-      "n": 2
-     },
-     {
       "model": "claude-opus-4-7",
       "n": 2
      },
@@ -2003,11 +1999,15 @@
       "n": 2
      },
      {
-      "model": "kimi-k3",
-      "n": 1
+      "model": "kimi-k2-7-code",
+      "n": 2
      },
      {
       "model": "gpt-5.6-sol",
+      "n": 1
+     },
+     {
+      "model": "kimi-k3",
       "n": 1
      }
     ]
