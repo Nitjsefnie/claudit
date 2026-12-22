@@ -154,7 +154,7 @@ static sh_str inline_script(sh_ctx *cx, sh_str array, int *python)
         program = sh_basename(sh_text(cx, PyList_GET_ITEM(argv, 0)));
         if (sh_is_shell(program))
             return sh_text(cx, PyList_GET_ITEM(argv, i + 1));
-        /* The name's pattern ends in `$`, which a last newline may follow. */
+        /* `python3` with one newline behind it names the interpreter too. */
         program.n -= program.n > 0 && program.p[program.n - 1] == '\n';
         *python = sh_python_name(program);
         return *python ? sh_text(cx, PyList_GET_ITEM(argv, i + 1)) : none;
