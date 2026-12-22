@@ -317,14 +317,16 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   the next line to the opener's, the body starting after both:
   `cat <<'EOF' \⏎  > /o/f` books `/o/f`. A continued
   `printf 'a\nb\n' | \⏎  tee /o/f` counts two added lines. A command behind
-  `uv run` books as the command alone does, an inline script included:
-  `uv run python - <<'PY'⏎open('/o/f','w')⏎PY` books `/o/f`. The commands of a
-  `$( … )` in double quotes book their writes in any argument, as those of an
-  unquoted one do, and no longer only where it is the whole value of a last
-  assignment. Its own quotes are read, so `v="$(python3 -c "open('a','w')")"`
-  books `a` and `echo "$(grep "a > b" f)"` no longer books a file. A heredoc
-  inside one is paired with its command, which used to book nothing and to
-  unpair every other heredoc: `python3 - <<'A'⏎open('t.py','w')⏎A⏎git commit
-  -m "$(cat <<'EOF'⏎…⏎EOF⏎)"` books `t.py`. A script in the double-quoted
-  argument of `ssh` still books nothing, and so does the `$( … )` of
-  `"${x:-$( … )}"`.
+  `uv run` books as one behind `sudo` or `env` does, an inline script included:
+  `uv run python - <<'PY'⏎open('/o/f','w')⏎PY` books `/o/f`. A `cd` behind it
+  leaves the cwd as it was, and an option that `wrappers[]` in
+  `native/src/sh_walk.c` does not list for it, such as `--directory`, leaves
+  the command unknown. The commands of a `$( … )` in double quotes book their
+  writes in any argument, as those of an unquoted one do, and no longer only
+  where it is the whole value of a last assignment. Its own quotes are read, so
+  `v="$(python3 -c "open('a','w')")"` books `a` and `echo "$(grep "a > b" f)"`
+  no longer books a file. A heredoc inside one is paired with its command, which
+  used to book nothing and to unpair every other heredoc: `python3 -
+  <<'A'⏎open('t.py','w')⏎A⏎git commit -m "$(cat <<'EOF'⏎…⏎EOF⏎)"` books `t.py`.
+  A script in the double-quoted argument of `ssh` still books nothing, and so
+  does the `$( … )` of `"${x:-$( … )}"`.
