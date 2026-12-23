@@ -142,6 +142,7 @@
     "gemma-3-4b-it via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex', 'deepinfra/bf16/priority'",
     "gemma-4-26b-a4b-it via Cloudflare: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "gemma-4-26b-a4b-it via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
+    "gemma-4-31b-it via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "glm-4-6 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
     "glm-4-7 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
     "glm-5-2 via Alibaba: rule-resolved (service tier): took the standard endpoint 'alibaba/fp8' over service tiers 'alibaba/fast'",
@@ -274,6 +275,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Reka; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -481,6 +483,7 @@
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
+      "Reka": "no matching log state",
       "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-flash-0731": {
@@ -535,6 +538,9 @@
     "gemma-4-26b-a4b-it": {
       "InferenceNet": "2 endpoints at one current price"
     },
+    "gemma-4-31b-it": {
+      "InferenceNet": "2 endpoints at one current price"
+    },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
     },
@@ -547,6 +553,7 @@
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "KT": "log series count mismatch",
       "Sail Research": "2 endpoints at one current price"
     },
     "gpt-4-1": {
@@ -853,6 +860,7 @@
       "Inworld",
       "Io Net",
       "Ornn",
+      "Perplexity",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -1257,6 +1265,7 @@
       "Novita"
     ],
     "qwen4-35b-a3b": [
+      "InferenceNet",
       "Inworld",
       "Makora"
     ],
