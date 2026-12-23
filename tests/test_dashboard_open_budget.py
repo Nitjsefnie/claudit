@@ -1,19 +1,9 @@
 """The dashboard must not run the context-growth trace query.
 
-After the dashboard payload stopped carrying the per-file ctx
-traces — the Per-Session Context Growth panel fetches
-/api/context-growth/traces itself — but /api/dashboard still ran the FULL
-per-file trace query (api_ctx_growth.ctx_traces_rows, with its file_models
-CTE over records) only to fold each session's ctx_at_end. Nothing in the
-suite bounded the dashboard's query count or its payload size, so the trace
-query could come back — or the traces could quietly re-enter the payload —
-with no test failing.
-
-This pins both, from the outside (a statement-counting cursor proxy and
-the raw response bytes), so neither can regress unnoticed. It also pins
-the panel-side half of the fix — the traces fetch handing `setTraces` to
-`window.deferred.run` — at the source level, since node cannot parse the
-JSX and nothing in the suite renders React.
+The panel fetches /api/context-growth/traces itself; /api/dashboard needs only
+each session's ctx_at_end. Pinned from outside by the statement count and the
+response bytes, and at source level for the panel's deferred `setTraces`
+(node cannot parse the JSX and nothing in the suite renders React).
 """
 from __future__ import annotations
 
@@ -25,11 +15,7 @@ from pathlib import Path
 
 import psycopg
 
-# Reuses the API suite's fresh-DB + mini-R2 fixtures; having the function
-# objects in this module's globals is what registers them here. Imported
-# under their private function names —
-# the registered names stay "app_with_data" / "app_with_fresh_data" — and
-# listed in __all__ so the re-export is explicit, not an unused import.
+# Importing the fixture functions registers them; __all__ marks the re-export.
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture
 
 from backend import cache, db
@@ -40,15 +26,10 @@ _ROOT = Path(__file__).resolve().parents[1]
 _EXTRA_JSX = _ROOT / "src" / "dashboard-charts-extra.jsx"
 
 
-# The most statements one /api/dashboard?range=all may run. It is the
-# endpoint's SHAPE, not a tuned number: 1 `SET LOCAL work_mem` + the eight
-# panel queries (hourly, response_sizes, churn, total_sessions,
-# cost_by_project, tokens_by_project, file_counts, sessions) + the
-# counted-files, ctx-end and rate-limit queries; counted-files adds 3
-# when a session in range has several main files (none in the mini mirror).
-# The trace query is deliberately NOT among them. The count pin fails if a
-# panel query is added without a thought; the file_models pin below fails
-# specifically if the trace query comes back.
+# The most statements one /api/dashboard?range=all may run: `SET LOCAL work_mem`,
+# the eight panel queries, and counted-files, ctx-end and rate-limit; counted-files
+# adds 3 when a session in range has several main files (none in the mini mirror).
+# The trace query is NOT among them.
 _DASHBOARD_STATEMENT_BUDGET = 12
 
 # The payload budget fits the mini fixture but rejects the trace-bearing
@@ -77,17 +58,9 @@ def _counting_conn(real_ctx, log):
 
 
 def _log_statements(monkeypatch):
-    """Record every SQL statement the read endpoints run, per request.
+    """Record every SQL statement the read endpoints run.
 
-    A plain helper, not a fixture: `db.viz_conn` is the single seam every
-    panel query goes through, but the proxy only LOGS — it hands no test a
-    database — so registering it in db_marker.DB_FIXTURES would over-mark
-    (every fixture there creates a database).
-
-    Patching the `db` name as seen by api_dashboard and api_ctx_growth
-    too is belt-and-braces (they are the same module object), so a future
-    refactor to a module-level
-    ``from backend.db import viz_conn`` cannot slip past the count.
+    Not a fixture: it only logs, and db_marker.DB_FIXTURES would over-mark it.
     """
     log: list[str] = []
     real = db.viz_conn
@@ -102,12 +75,7 @@ def _log_statements(monkeypatch):
 
 
 def test_dashboard_runs_no_context_trace_query(app_with_data, monkeypatch):
-    """Opening the dashboard must not run the panel's trace query.
-
-    `file_models` is the trace SQL's distinctive CTE (a records scan
-    grouped per file); its presence means the full per-file trace query
-    ran — exactly what the ctx_at_end fold does not need.
-    """
+    """`file_models`, the trace SQL's records-scanning CTE, marks the trace query."""
     statement_log = _log_statements(monkeypatch)
     cache.response_cache.clear()
     r = app_with_data.get("/api/dashboard?range=all")
@@ -124,8 +92,7 @@ def test_dashboard_runs_no_context_trace_query(app_with_data, monkeypatch):
 
 
 def test_opening_the_dashboard_runs_the_trace_query_at_most_once(app_with_data, monkeypatch):
-    """A dashboard open plus a panel open runs the trace query ONCE — the
-    panel's own fetch. The dashboard contributes none."""
+    """A dashboard open plus a panel open runs the trace query once, the panel's."""
     statement_log = _log_statements(monkeypatch)
     cache.response_cache.clear()
     app_with_data.get("/api/dashboard?range=all")
@@ -143,13 +110,8 @@ def test_opening_the_dashboard_runs_the_trace_query_at_most_once(app_with_data, 
 
 
 def _seed_large_ctx_turns(turns: int = 400) -> None:
-    """Rewrite one main file's typed context timeline to a large, realistic trace.
-
-    The mini fixture's traces are tiny, so a payload budget alone would
-    not notice them returning. This gives one file 400 turns carrying the
-    typed values that the traces reader projects, so its response size
-    would exceed the dashboard's budget.
-    """
+    """Give one main file a trace large enough to break the payload budget:
+    the mini fixture's traces are too small to be noticed returning."""
     with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, conn.cursor() as cur:
         cur.execute(
             "UPDATE files SET (ctx_ts, ctx_line, ctx_input, ctx_output) = ("
@@ -165,13 +127,8 @@ def _seed_large_ctx_turns(turns: int = 400) -> None:
 
 
 def test_dashboard_payload_stays_within_budget(app_with_fresh_data):
-    """The dashboard payload carries no ctx turns and stays inside budget.
-
-    `"turns"` is the traces' per-file key; the dashboard's own
-    `total_turns` scalar does not contain the quoted token, so its absence
-    is exactly "the traces did not return". The byte budget is the second
-    half: even a re-shaped trace payload cannot slip under it.
-    """
+    """No `"turns"` (the traces' per-file key, not `total_turns`) and inside the
+    byte budget, which a re-shaped trace payload cannot slip under either."""
     _seed_large_ctx_turns()
     cache.response_cache.clear()
     r = app_with_fresh_data.get("/api/dashboard?range=all")
@@ -184,8 +141,7 @@ def test_dashboard_payload_stays_within_budget(app_with_fresh_data):
 
 
 def _main_file_with_records() -> tuple[str, str]:
-    """A main file that also has usage records, so its session lands in
-    the dashboard's sessions panel (which is folded from usage_rollup)."""
+    """A main file with usage records, so its session is in the sessions panel."""
     with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, \
             conn.cursor() as cur:
         cur.execute(
@@ -214,14 +170,8 @@ def _seed_ctx_turn_inputs(file_key: str, inputs: list[int]) -> None:
 
 
 def test_ctx_at_end_is_the_last_turn_not_the_first(app_with_fresh_data):
-    """ctx_at_end must read the LAST ctx turn, not the first.
-
-    Every file in fixtures/r2_mini carries exactly ONE ctx turn, so
-    first and last array subscripts are indistinguishable there: a future
-    edit to subscript 1 would silently make every ctx_at_end the FIRST turn.
-    Seed a multi-turn trace whose first and last inputs differ, and pin
-    that the dashboard reports the last one.
-    """
+    """Every fixtures/r2_mini file has ONE ctx turn, so only a seeded multi-turn
+    trace tells the last subscript from the first."""
     file_key, sid = _main_file_with_records()
     _seed_ctx_turn_inputs(file_key, [11, 22, 333])
     cache.response_cache.clear()
@@ -235,15 +185,8 @@ def test_ctx_at_end_is_the_last_turn_not_the_first(app_with_fresh_data):
 
 
 def _strip_comments(src: str) -> str:
-    """Drop JS comments so prose about the routing is never read as the
-    routing itself.
-
-    Block comments first (they span lines), then `//` line comments (the
-    lookbehind spares `https://`). The block pass is load-bearing: without
-    it a `/* window.deferred.run(...) */` left in the file satisfies the
-    pin while the real call was reverted — a false green for the exact
-    defect this pin exists to catch.
-    """
+    """Drop block, then `//` comments (sparing `https://`), so a commented-out
+    `window.deferred.run(...)` cannot satisfy the pin."""
     src = re.sub(r"/\*.*?\*/", "", src, flags=re.S)
     return re.sub(r"(?<![:'\"\w])//.*$", "", src, flags=re.M)
 
@@ -258,17 +201,9 @@ def _traces_effect_src() -> str:
 
 
 def test_traces_fetch_routes_setTraces_through_the_deferred_helper():
-    """The Context Growth panel's traces fetch must resolve its answer from
-    `window.deferred.run`, and `setTraces` runs only after that, as
-    loadPanel's apply, never in the commit that lands the fetch.
-
-    The POSITIVE assertion is the pin: it matches the deferred call in the
-    first traces-fetch effect, so it fails when the routing is reverted to
-    either `setTraces(b.traces || [])` or `setTraces(b.traces)`. A
-    `/*... */` block comment, or a free-standing `//` line comment,
-    spelling the routing does not satisfy it — those are stripped before
-    matching.
-    """
+    """The traces fetch resolves through `window.deferred.run`, and `setTraces`
+    runs only as loadPanel's apply, never in the commit that lands the fetch.
+    The positive match is the pin; comments are stripped before it."""
     effect = _traces_effect_src()
     assert re.search(
         r"window\.deferred\.run\(\s*b\.traces\s*\|\|\s*\[\]\s*,\s*resolve\s*\)",
