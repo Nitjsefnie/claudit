@@ -46,9 +46,10 @@ TRICKY_BLOBS = [
 
 def _node_json(script: str):
     """What `script` prints, parsed."""
+    # STDIN avoids Windows' CreateProcess 32k command-line limit.
     proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
+        ["node"], input=script, capture_output=True, text=True,
+        encoding="utf-8", timeout=120, check=False,
     )
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
@@ -95,13 +96,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
       }}
       console.log(JSON.stringify(out));
     """
-    # STDIN avoids Windows' CreateProcess 32k command-line limit.
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=120,
-        check=False,
-    )
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
+    return _node_json(script)
 
 
 def _browser_records(name: str) -> list[dict]:
@@ -270,12 +265,7 @@ class TestNodeDrivenLaneParsers:
           console.log(JSON.stringify(
             meta.filter(m => m.type === 'assistant_usage').map(m => m.model)));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True,
-            timeout=60, check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        models = json.loads(proc.stdout)
+        models = _node_json(script)
         assert models, "fixture produced no records"
         assert all(m != "unknown" for m in models)
 
@@ -321,13 +311,7 @@ class TestNodeDrivenLaneParsers:
           console.log(JSON.stringify(
             meta.filter(m => m.type === 'assistant_usage').map(m => m.model)));
         """
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True,
-            encoding="utf-8", timeout=60, check=False,
-        )
-        assert proc.returncode == 0, proc.stderr
-        got_browser = json.loads(proc.stdout)
-        assert got_browser == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol", "gpt\u0665.6-sol"]
+        assert _node_json(script) == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol", "gpt\u0665.6-sol"]
 
     @pytest.mark.parametrize("plan_type", [None, "pro"])
     def test_browser_costs_a_long_context_request_exactly_like_the_backend(self, plan_type):
