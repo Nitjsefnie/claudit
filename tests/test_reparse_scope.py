@@ -19,22 +19,29 @@ TREE = {
     "backend/tables.py": "KINDS = [1]\ndef __getattr__(name): return KINDS\n",
     "backend/parse_codex.py": "from backend import parse_common\nimport claudit_shell\nRECORDS = {1}\n"
                               "def parse():\n    # why\n    claudit_shell.churn()\n    return parse_common.settle()\n",
-    "backend/parse_kimi.py": "from typing import TYPE_CHECKING\nfrom backend import parse_common\n"
+    "backend/lazy.py": "import sys\nHERE = sys.modules[__name__]\nONE = 1\ndef bare(): return globals()['ONE']\n"
+                       "def own(): return HERE.ONE\n",
+    "backend/parse_kimi.py": "from typing import TYPE_CHECKING\nfrom backend import lazy, parse_common\n"
                              "if TYPE_CHECKING:\n    from backend.tables import KINDS\n"
                              "class State:\n    def end(self): return parse_common.settle()\n"
                              "def _wire(): return 1\ndef parse_kimi_code(): return State().end()\n"
                              "def parse_legacy(st: KINDS):\n    from backend import tables\n"
-                             "    return State().end(), _wire(), tables.LAZY\n",
+                             "    return State().end(), _wire(), tables.LAZY, lazy.own()\n",
     "backend/parse_lanes.py": "from backend import parse_codex, parse_kimi\nLANES = [parse_codex.parse, "
                               "parse_kimi.parse_kimi_code, parse_kimi.parse_legacy]\n"
                               "def sniff_format(): return parse_codex.RECORDS\ndef to_claudit(): return 1\n",
-    "backend/parse.py": "from backend.parse_common import cost\n"
+    "backend/parse.py": "from backend import lazy\nfrom backend.parse_common import cost\n"
                         "from backend.parse_lanes import LANES, sniff_format, to_claudit\n"
-                        'def _rows():\n    """Doc."""\n    return cost()\ndef _parse_claude(): return _rows()\n'
+                        'def _rows():\n    """Doc."""\n    return cost()\ndef _parse_claude(): return _rows(), lazy.bare()\n'
                         "def parse_file(): return sniff_format(), _parse_claude, LANES, to_claudit()\n",
     "backend/agent_sidecar.py": "def apply_agent_sidecar(): return 1\n",
-    "backend/ingest_persist.py": "from backend import constants, parse\n"
-                                 "def _persist(): return constants.PRICING_VERSION, parse.cost\n",
+    "backend/ingest_fetch.py": "from backend.agent_sidecar import apply_agent_sidecar\n"
+                               "def fetch_and_parse(): return apply_agent_sidecar()\n",
+    "backend/ingest_walk.py": "def _track_walked_project(): return 1\n",
+    # A whole parser module, read for the price stamp alone.
+    "backend/rate_fingerprint.py": "from backend import parse\ndef pair_fingerprint(): return [parse]\n",
+    "backend/ingest_persist.py": "from backend import constants, parse, rate_fingerprint\ndef _persist(): return "
+                                 "constants.PRICING_VERSION, parse.cost, rate_fingerprint.pair_fingerprint()\n",
     "backend/schema.sql": "-- why\nCREATE TABLE t (a int);\n",
     "native/src/sh_codex.c": "1\n", "native/src/sh_walk.c": "1\n",
 }
@@ -62,9 +69,13 @@ def _edited(path, old, new, tree=None):
     ("backend/parse_kimi.py", "_wire(): return 1", "_wire(): return 2", {"legacy"}),
     ("backend/parse_kimi.py", "import KINDS", "import KINDS, OTHER", ()),
     ("backend/tables.py", "[1]", "[2]", {"legacy"}),
+    ("backend/lazy.py", "ONE = 1", "ONE = 2", {"claude", "legacy"}),
     ("backend/parse_lanes.py", "to_claudit(): return 1", "to_claudit(): return 2", LANES),
     ("backend/parse_lanes.py", "sniff_format(): return", "sniff_format(): return 1,", ALL),
     ("backend/ingest_persist.py", "return constants", "return 1, constants", ALL),
+    ("backend/ingest_fetch.py", "return apply", "return 1, apply", ALL),
+    ("backend/agent_sidecar.py", "return 1", "return 2", ALL),
+    ("backend/ingest_walk.py", "return 1", "return 2", ALL),
     ("backend/schema.sql", "a int", "a bigint", ALL),
     ("backend/schema.sql", "-- why", "-- other", ()),
     ("native/src/sh_codex.c", "1", "2", {"codex"}),

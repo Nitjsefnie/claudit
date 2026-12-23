@@ -40,8 +40,7 @@ def _timing_lines(caplog):
 def _assert_phase_line(line):
     phase_positions = [line.index(f"{phase}=") for phase in _INGEST_PHASES]
     assert phase_positions == sorted(phase_positions)
-    assert all(re.search(rf"(?:^|\s){phase}=\d+ms(?:\s|$)", line)
-               for phase in _INGEST_PHASES)
+    assert all(re.search(rf"(?:^|\s){phase}=\d+ms(?:\s|$)", line) for phase in _INGEST_PHASES)
     suppressed = re.search(r"\bsuppressed=(\d+)ms", line)
     assert suppressed and int(suppressed.group(1)) >= 200
 
@@ -51,8 +50,7 @@ def _assert_sum_gap(line):
     sum_match = re.search(r"\bsum=([\d.]+)ms", line)
     gap_match = re.search(r"\bgap=([\d.]+)ms", line)
     assert total_match and sum_match and gap_match
-    total, summed, gap = (float(match.group(1))
-                          for match in (total_match, sum_match, gap_match))
+    total, summed, gap = (float(match.group(1)) for match in (total_match, sum_match, gap_match))
     assert summed <= total
     assert gap <= max(100, total * 0.1)
 
@@ -79,8 +77,7 @@ def test_phases_done_reports_total_sum_and_gap(monkeypatch, caplog):
         "the part prints after the marks, before the tail: " + line)
 
 
-def test_phases_done_keeps_api_line_shape_without_accounting(
-        monkeypatch, caplog):
+def test_phases_done_keeps_api_line_shape_without_accounting(monkeypatch, caplog):
     ticks = iter((10.0, 10.035))
     monkeypatch.setattr(timing.time, "perf_counter", lambda: next(ticks))
     monkeypatch.setattr(timing, "TIMING_ON", True)
@@ -93,12 +90,10 @@ def test_phases_done_keeps_api_line_shape_without_accounting(
 
     line = next(record.getMessage() for record in caplog.records
                 if record.getMessage().startswith("TIMING synthetic "))
-    assert line == (
-        "TIMING synthetic total=35ms first=12ms second=8ms outcome=ok")
+    assert line == "TIMING synthetic total=35ms first=12ms second=8ms outcome=ok"
 
 
-def test_ingest_logs_every_phase_and_run_counts(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_ingest_logs_every_phase_and_run_counts(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     original = ingest.purge_suppressed
 
@@ -125,8 +120,7 @@ def test_ingest_logs_every_phase_and_run_counts(
     assert result["error"] is None
 
 
-def test_ingest_timing_is_silent_when_flag_is_off(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_ingest_timing_is_silent_when_flag_is_off(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", False)
 
     def unexpected_collector(*args, **kwargs):
@@ -167,21 +161,12 @@ def test_a_failing_timing_logger_preserves_the_delegate(monkeypatch):
         ingest.run_ingest_locked("manual")
     assert raised.value is expected
 
-    expected_summary = {
-        "r2_listed": 0,
-        "inserted": 0,
-        "reparsed": 0,
-        "deleted": 0,
-        "aborted": False,
-        "error": None,
-    }
-    monkeypatch.setattr(
-        ingest, "_run_ingest_locked", lambda trigger: expected_summary)
+    expected_summary = {"r2_listed": 0, "inserted": 0, "reparsed": 0, "deleted": 0, "aborted": False, "error": None}
+    monkeypatch.setattr(ingest, "_run_ingest_locked", lambda trigger: expected_summary)
     assert ingest.run_ingest_locked("manual") is expected_summary
 
 
-def test_aborted_ingest_still_logs_its_outcome(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_aborted_ingest_still_logs_its_outcome(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     real = ingest._fetch_parse_persist  # pylint: disable=protected-access
 
