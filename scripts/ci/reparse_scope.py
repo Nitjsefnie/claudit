@@ -37,7 +37,8 @@ FORMAT_ROOTS = {
 }
 SHARED_ROOTS = {
     ('backend.parse', 'parse_file'),
-    ('backend.agent_sidecar', 'apply_agent_sidecar'),
+    ('backend.ingest_fetch', 'fetch_and_parse'),
+    ('backend.ingest_walk', '_track_walked_project'),
     ('backend.ingest_persist', '_persist'),
 }
 REPRICED = {('backend.constants', 'PRICING_VERSION'),
