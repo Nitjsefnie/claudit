@@ -1060,8 +1060,8 @@
     3231
   ],
   "tests/test_dashboard_open_budget.py": [
-    4283,
-    9739
+    1768,
+    7314
   ],
   "tests/test_database_url_viz_default.py": [
     758,
