@@ -428,7 +428,7 @@ def test_parallel_canary_jobs_keep_the_gate_step_order():
         "plan": ["actions/checkout", "canary", "portable"],
         "test": [*database, *shard],
         "baselines": [*preparation, "Pylint suppression baseline",
-                      "Threshold direction guard"],
+                      "Threshold direction guard", "Reparse floor guard"],
         "reparse-gate": [*preparation, "Reparse CPU gate"],
         "suite-bench": [*preparation, "Save the pip cache", "Measure and gate the suite cost",
                         "Upload the suite measurement"],

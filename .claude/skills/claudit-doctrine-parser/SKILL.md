@@ -468,7 +468,9 @@ format that runs through the changed code, and all four for a change to
 dispatch, format detection or persist, or for any schema change that drops,
 rebuilds or empties a table a reparse refills (`records`, `records_price`,
 `tool_uses`, `api_errors`), whichever parser shipped with it. A floor left
-behind leaves stale rows with no error. After a rebase that re-bumps the
+behind leaves stale rows with no error, so CI's reparse floor guard
+(`scripts/ci/reparse_scope.py`) refuses the bump, naming the format and the
+change that reaches it. After a rebase that re-bumps the
 version, the floors the branch moved go to the new version too. Per-bump
 history: PARSER_VERSION_HISTORY.md.
 `constants.PRICING_VERSION` invalidates stored prices: bumping it

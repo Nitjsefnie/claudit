@@ -7,12 +7,7 @@ from typing import MutableMapping, cast
 import pytest
 
 from backend import flags, hide_rate_limits
-from backend.flag_registry import (
-    COLLECTION_SPECS,
-    FEATURE_SPECS,
-    CollectionSpec,
-    FeatureSpec,
-)
+from backend.flag_registry import (COLLECTION_SPECS, FEATURE_SPECS, CollectionSpec, FeatureSpec)
 from backend.flags import ALL_COLLECTIONS_ON, resolve_config
 from tests.node_run import run_node
 
@@ -40,9 +35,7 @@ EXPECTED_FEATURE_ENVS = {
 def test_defaults_reproduce_all_on():
     config = resolve_config({})
 
-    assert {spec.key: spec.env for spec in COLLECTION_SPECS} == (
-        EXPECTED_COLLECTION_ENVS
-    )
+    assert {spec.key: spec.env for spec in COLLECTION_SPECS} == EXPECTED_COLLECTION_ENVS
     assert {spec.key: spec.env for spec in FEATURE_SPECS} == EXPECTED_FEATURE_ENVS
     assert all(config.collection.enabled(key) for key in EXPECTED_COLLECTION_ENVS)
     assert isinstance(config.collection.stamp(), tuple)
@@ -128,10 +121,7 @@ def test_collection_policy_pickle_and_declarative_extension():
     assert enabled.enabled("synthetic_speed") is True
     assert enabled.specs[-1] == synthetic
 
-    disabled = resolve_config(
-        {"TEST_COLLECT_SYNTHETIC_SPEED": "0"},
-        collection_specs=extended_specs,
-    ).collection
+    disabled = resolve_config({"TEST_COLLECT_SYNTHETIC_SPEED": "0"}, collection_specs=extended_specs).collection
     assert disabled.enabled("synthetic_speed") is False
     assert disabled.stamp() == ("synthetic_speed",)
     assert disabled.specs[-1].record_fields == ("speed_tokens",)
@@ -153,10 +143,7 @@ def test_feature_dependencies_are_exclusive():
     assert speed_on.collection.enabled("generation_speed") is True
     assert speed_on.features["speed_only"] is True
 
-    speed_off = resolve_config(
-        {"CLAUDIT_COLLECT_GENERATION_SPEED": "0"},
-        feature_specs=extended_features,
-    )
+    speed_off = resolve_config({"CLAUDIT_COLLECT_GENERATION_SPEED": "0"}, feature_specs=extended_features)
     assert speed_off.collection.enabled("generation_speed") is False
     assert speed_off.features["speed_only"] is False
 
@@ -181,10 +168,7 @@ def test_feature_dependencies_are_exclusive():
         collection_dependencies=("unregistered_collection",),
     )
     with pytest.raises(KeyError, match="Unknown collection key"):
-        resolve_config(
-            {"TEST_BROKEN_FEATURE": "0"},
-            feature_specs=(broken_dependency,),
-        )
+        resolve_config({"TEST_BROKEN_FEATURE": "0"}, feature_specs=(broken_dependency,))
 
 
 def test_bootstrap_helper_defaults_and_known_false():
@@ -198,12 +182,7 @@ window.FEATURES = {known: false};
 if (window.featureOn('missing') !== true) throw new Error('missing key');
 if (window.featureOn('known') !== false) throw new Error('known false');
 """
-    result = run_node(
-        ["node", "-e", script, str(helper)],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
+    result = run_node(["node", "-e", script, str(helper)], check=False, capture_output=True, text=True)
 
     assert result.returncode == 0, result.stderr
     index_html = (root / "public" / "index.html").read_text()

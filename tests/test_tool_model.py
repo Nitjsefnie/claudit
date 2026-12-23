@@ -53,10 +53,8 @@ def test_kimi_code_tool_call_takes_its_step_record_model():
     """kimi-code writes a step's tool calls BEFORE the usage record that
     bills the step, and the session switches model between steps."""
     out = _parse(FIX / "parser" / "kimi_code_step_model.jsonl")
-    assert [r["model"] for r in out["records"]] == ["kimi-k2-7-code",
-                                                    "kimi-k3"]
-    assert [tu["model"] for tu in out["tool_uses"]] == ["kimi-k2-7-code",
-                                                        "kimi-k3"]
+    assert [r["model"] for r in out["records"]] == ["kimi-k2-7-code", "kimi-k3"]
+    assert [tu["model"] for tu in out["tool_uses"]] == ["kimi-k2-7-code", "kimi-k3"]
 
 
 @pytest.mark.parametrize("name,after_record", [
@@ -83,8 +81,7 @@ def _client() -> TestClient:
     return TestClient(app)
 
 
-def test_ingest_stores_the_model_and_the_tool_rollups_carry_it(
-        fresh_db, mini_r2_env):
+def test_ingest_stores_the_model_and_the_tool_rollups_carry_it(fresh_db, mini_r2_env):
     _add_later_line_session(mini_r2_env)
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
@@ -119,27 +116,20 @@ def test_tool_error_rate_counts_a_later_line_call(fresh_db, mini_r2_env):
     ingest.run_ingest(trigger="manual")
     client = _client()
     rolled = _error_rate_rows(client, "3650d")
-    assert [(b["tool"], b["n_total"], b["n_error"]) for b in rolled] == [
-        ("Bash", 1, 1)]
+    assert [(b["tool"], b["n_total"], b["n_error"]) for b in rolled] == [("Bash", 1, 1)]
 
     with db.viz_conn() as c:
-        c.execute("UPDATE tool_uses SET ts = %s "
-                  "WHERE tool_use_id = 'toolu_later1'",
-                  (datetime.now(timezone.utc),))
+        c.execute("UPDATE tool_uses SET ts = %s WHERE tool_use_id = 'toolu_later1'", (datetime.now(timezone.utc),))
         c.commit()
     live = _error_rate_rows(client, "1d")
-    assert [(b["tool"], b["n_total"], b["n_error"]) for b in live] == [
-        ("Bash", 1, 1)]
+    assert [(b["tool"], b["n_total"], b["n_error"]) for b in live] == [("Bash", 1, 1)]
 
 
-def test_tool_usage_model_filter_finds_a_later_line_call(fresh_db,
-                                                         mini_r2_env):
+def test_tool_usage_model_filter_finds_a_later_line_call(fresh_db, mini_r2_env):
     _add_later_line_session(mini_r2_env)
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        c.execute("UPDATE tool_uses SET ts = %s "
-                  "WHERE tool_use_id = 'toolu_later1'",
-                  (datetime.now(timezone.utc),))
+        c.execute("UPDATE tool_uses SET ts = %s WHERE tool_use_id = 'toolu_later1'", (datetime.now(timezone.utc),))
         c.commit()
     ingest.rebuild_tool_rollup()
     client = _client()
@@ -148,18 +138,15 @@ def test_tool_usage_model_filter_finds_a_later_line_call(fresh_db,
         assert sum(b["n"] for b in body["buckets"]) == 1, rng
 
 
-def test_purge_removes_a_suppressed_models_later_line_call(fresh_db,
-                                                           mini_r2_env):
+def test_purge_removes_a_suppressed_models_later_line_call(fresh_db, mini_r2_env):
     _add_later_line_session(mini_r2_env)
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        c.execute("INSERT INTO suppressed_models (pattern, note) "
-                  "VALUES ('claude-haiku-%', 'test')")
+        c.execute("INSERT INTO suppressed_models (pattern, note) VALUES ('claude-haiku-%', 'test')")
         c.commit()
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        left = _scalar(c, "SELECT COUNT(*) FROM tool_uses "
-                          "WHERE tool_use_id = 'toolu_later1'")
+        left = _scalar(c, "SELECT COUNT(*) FROM tool_uses WHERE tool_use_id = 'toolu_later1'")
         rolled = _scalar(c, "SELECT COUNT(*) FROM tool_rollup tr "
                             "JOIN dim_model dm ON dm.id = tr.model_id "
                             "WHERE dm.value IN (%s, '')", (HAIKU,))
@@ -170,8 +157,7 @@ def test_purge_removes_a_suppressed_models_later_line_call(fresh_db,
 def test_kimi_tool_call_in_a_file_with_no_record_resolves_by_date():
     """No usage record to take a model from: the call resolves the way a
     record naming no model would (parse_kimi._model_for's date ladder)."""
-    blob = b"\n".join((FIX / "parser" / "kimi_code_step_model.jsonl")
-                      .read_bytes().splitlines()[:3])
+    blob = b"\n".join((FIX / "parser" / "kimi_code_step_model.jsonl").read_bytes().splitlines()[:3])
     out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
     assert out["records"] == []
     [tu] = out["tool_uses"]
@@ -200,14 +186,11 @@ def test_codex_tool_calls_follow_a_model_switch():
     both sides of the switch disagree with each other and agree with the
     record that follows them."""
     blob = (FIX / "codex" / "rollout_model_switch.jsonl").read_bytes()
-    out = parse.parse_file("codex/switch.jsonl",
-                           _with_a_call_after_each_turn_context(blob))
+    out = parse.parse_file("codex/switch.jsonl", _with_a_call_after_each_turn_context(blob))
     records = out["records"]
-    assert {tu["model"] for tu in out["tool_uses"]} == {"gpt-5.6-sol",
-                                                        "gpt-5.6-terra"}
+    assert {tu["model"] for tu in out["tool_uses"]} == {"gpt-5.6-sol", "gpt-5.6-terra"}
     for tu in out["tool_uses"]:
-        following = next(r for r in records
-                         if r["line_num"] > tu["line_num"])
+        following = next(r for r in records if r["line_num"] > tu["line_num"])
         assert tu["model"] == following["model"], tu
 
 
@@ -221,8 +204,7 @@ def test_purge_leaves_every_other_models_tool_calls(fresh_db, mini_r2_env):
                      "NOT ILIKE 'claude-haiku-%'")
     with db.viz_conn() as c:
         before = _scalar(c, survivors_sql)
-        c.execute("INSERT INTO suppressed_models (pattern, note) "
-                  "VALUES ('claude-haiku-%', 'test')")
+        c.execute("INSERT INTO suppressed_models (pattern, note) VALUES ('claude-haiku-%', 'test')")
         c.commit()
     assert before > 0, "fixture must carry other models' calls"
     ingest.run_ingest(trigger="manual")
@@ -230,8 +212,7 @@ def test_purge_leaves_every_other_models_tool_calls(fresh_db, mini_r2_env):
         assert _scalar(c, survivors_sql) == before
 
 
-def test_purge_same_line_fallback_spares_a_call_with_its_own_model(
-        fresh_db, mini_r2_env):
+def test_purge_same_line_fallback_spares_a_call_with_its_own_model(fresh_db, mini_r2_env):
     """The same-line delete exists for rows stored before tool_uses.model;
     a call that carries a model is judged by that model alone."""
     _add_later_line_session(mini_r2_env)
@@ -249,8 +230,7 @@ def test_purge_same_line_fallback_spares_a_call_with_its_own_model(
             "INSERT INTO tool_uses (file_id, line_num, idx, tool_name_id, "
             "model_id) VALUES ((SELECT file_id FROM files WHERE file_key = "
             "%s), %s, 7, %s, %s)", (*row, bash, sonnet))
-        c.execute("INSERT INTO suppressed_models (pattern, note) "
-                  "VALUES ('claude-haiku-%', 'test')")
+        c.execute("INSERT INTO suppressed_models (pattern, note) VALUES ('claude-haiku-%', 'test')")
         c.commit()
     ingest.purge_suppressed()
     with db.viz_conn() as c:

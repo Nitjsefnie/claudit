@@ -1,0 +1,162 @@
+"""The reparse-floor guard: which formats a diff reaches, and what a bump owes them."""
+from __future__ import annotations
+
+import subprocess
+
+import pytest
+
+from tests import ci_script
+
+scope = ci_script.load_ci_script("reparse_scope")
+ALL = frozenset(scope.FORMAT_ROOTS)
+LANES = ALL - {"claude"}
+VERSION, COMMON = scope.VERSION_PATH, "backend/parse_common.py"
+TREE = {
+    "backend/constants.py": 'PRICING_VERSION = "1"\nLIMIT = 3\n',
+    COMMON: '"""Doc."""\nfrom backend.constants import LIMIT\nlog = None\nif log:\n    LIMIT = 1\n'
+            'def cost(): return LIMIT\ndef settle(): return 1\ndef spare(): return 1\n',
+    "backend/bash_churn.py": "import claudit_shell\ndef _python_scan(): return 1\n",
+    "backend/tables.py": "KINDS = [1]\ndef __getattr__(name): return KINDS\n",
+    "backend/parse_codex.py": "from backend import parse_common\nimport claudit_shell\nRECORDS = {1}\n"
+                              "def parse():\n    # why\n    claudit_shell.churn()\n    return parse_common.settle()\n",
+    "backend/parse_kimi.py": "from typing import TYPE_CHECKING\nfrom backend import parse_common\n"
+                             "if TYPE_CHECKING:\n    from backend.tables import KINDS\n"
+                             "class State:\n    def end(self): return parse_common.settle()\n"
+                             "def _wire(): return 1\ndef parse_kimi_code(): return State().end()\n"
+                             "def parse_legacy(st: KINDS):\n    from backend import tables\n"
+                             "    return State().end(), _wire(), tables.LAZY\n",
+    "backend/parse_lanes.py": "from backend import parse_codex, parse_kimi\nLANES = [parse_codex.parse, "
+                              "parse_kimi.parse_kimi_code, parse_kimi.parse_legacy]\n"
+                              "def sniff_format(): return parse_codex.RECORDS\ndef to_claudit(): return 1\n",
+    "backend/parse.py": "from backend.parse_common import cost\n"
+                        "from backend.parse_lanes import LANES, sniff_format, to_claudit\n"
+                        'def _rows():\n    """Doc."""\n    return cost()\ndef _parse_claude(): return _rows()\n'
+                        "def parse_file(): return sniff_format(), _parse_claude, LANES, to_claudit()\n",
+    "backend/agent_sidecar.py": "def apply_agent_sidecar(): return 1\n",
+    "backend/ingest_persist.py": "from backend import constants, parse\n"
+                                 "def _persist(): return constants.PRICING_VERSION, parse.cost\n",
+    "backend/schema.sql": "-- why\nCREATE TABLE t (a int);\n",
+    "native/src/sh_codex.c": "1\n", "native/src/sh_walk.c": "1\n",
+}
+
+
+def _edited(path, old, new, tree=None):
+    tree = tree or TREE
+    assert old in tree[path]
+    return tree | {path: tree[path].replace(old, new)}
+
+
+@pytest.mark.parametrize("path, old, new, formats", [
+    (COMMON, "settle(): return 1", "settle(): return 2", LANES),
+    (COMMON, "LIMIT = 1", "LIMIT = 2", ALL),
+    (COMMON, "def spare(): return 1\n", "", ()),
+    ("backend/constants.py", "= 3", "= 4", ALL),
+    ("backend/constants.py", '"1"', '"2"', ()),
+    ("backend/parse.py", "return cost()", "return cost(), 1", {"claude"}),
+    ("backend/parse.py", '"""Doc."""', '"""Other."""', ()),
+    ("backend/parse.py", "import cost", "import settle as cost", ALL),
+    ("backend/parse.py", "sniff_format()", "sniff_format(1)", ALL),
+    ("backend/parse_codex.py", "# why", "# other", ()),
+    ("backend/parse_codex.py", "RECORDS = {1}", "RECORDS = {2}", ALL),
+    ("backend/bash_churn.py", "return 1", "return 2", {"codex"}),
+    ("backend/parse_kimi.py", "_wire(): return 1", "_wire(): return 2", {"legacy"}),
+    ("backend/parse_kimi.py", "import KINDS", "import KINDS, OTHER", ()),
+    ("backend/tables.py", "[1]", "[2]", {"legacy"}),
+    ("backend/parse_lanes.py", "to_claudit(): return 1", "to_claudit(): return 2", LANES),
+    ("backend/parse_lanes.py", "sniff_format(): return", "sniff_format(): return 1,", ALL),
+    ("backend/ingest_persist.py", "return constants", "return 1, constants", ALL),
+    ("backend/schema.sql", "a int", "a bigint", ALL),
+    ("backend/schema.sql", "-- why", "-- other", ()),
+    ("native/src/sh_codex.c", "1", "2", {"codex"}),
+    ("native/src/sh_walk.c", "1", "2", ALL),
+])
+def test_a_change_reaches_the_formats_that_run_through_it(path, old, new, formats):
+    head = _edited(path, old, new)
+    for before, after in ((TREE, head), (head, TREE)):
+        assert {fmt for fmt, names in scope.reach(before, after).items() if names} == set(formats)
+
+
+def _at(version, floors=None, tree=None):
+    text = f'PARSER_VERSION = "{version}"\n'
+    if floors:
+        text += f"REPARSE_FLOORS = {dict(zip(scope.FORMAT_ROOTS, floors))}\n"
+    return (tree or TREE) | {VERSION: text}
+
+
+LANE_CHANGE = _edited(COMMON, "settle(): return 1", "settle(): return 2")
+CLAUDE_CHANGE = _edited("backend/parse.py", "return cost()", "return cost(), 1")
+
+
+@pytest.mark.parametrize("base, head, refused", [
+    # Floors in the order claude, codex, kimi-code, legacy.
+    (_at(7, (7, 5, 5, 5)), _at(8, (8, 5, 5, 5), CLAUDE_CHANGE), []),
+    (_at(7), _at(8, (8, 7, 7, 7), CLAUDE_CHANGE), []),
+    (_at(7, (7, 5, 5, 5)), _at(9, (7, 8, 9, 9), LANE_CHANGE), []),
+    (_at(7, (7, 5, 5, 5)), _at(8, (7, 8, 5, 8), LANE_CHANGE),
+     ["kimi-code: floor 5 is not above the base version 7, but the diff reaches it through "
+      "backend.parse_common.settle"]),
+    # Rebased past another bump to 8: a lane floor kept at the branch's old version is stale.
+    (_at(8, (8, 5, 5, 5)), _at(9, (8, 8, 9, 9), LANE_CHANGE), ["codex: floor 8 is not above"]),
+    (_at(7, (7, 5, 5, 5)), _at(8, (7, 5, 5, 5)), ["no floor is at the new PARSER_VERSION 8"]),
+    (_at(7, (7, 5, 5, 5)), _at(8, (9, 8, 4, 5)),
+     ["claude: floor 9 is above PARSER_VERSION 8", "kimi-code: floor goes down: 5 -> 4"]),
+    (_at(7, (7, 5, 5, 5)), _at(7, (7, 5, 5, 5), LANE_CHANGE), []),
+    (_at(7, (7, 5, 5, 5)), _at(7, (7, 7, 5, 5)), ["codex: floor 5 -> 7, but PARSER_VERSION stays 7"]),
+    (_at(7, (7, 5, 5, 5)), _at(6, (6, 5, 5, 5)), ["PARSER_VERSION goes down: 7 -> 6"]),
+    # A root the base lacks is an added definition.
+    (_at(7, None, _edited("backend/parse.py", "_parse_claude", "_claude")), _at(8, (7, 8, 8, 8)),
+     ["claude: floor 7 is not above"]),
+])
+def test_a_bump_moves_every_reached_floor(base, head, refused):
+    found = scope.refusals(base, head)
+    assert len(found) == len(refused)
+    assert all(line.startswith(start) for line, start in zip(found, refused))
+
+
+@pytest.mark.parametrize("edit, error", [
+    (("backend/parse.py", "_parse_claude", "_claude"), "backend.parse._parse_claude"),
+    (("backend/parse.py", "backend.parse_common", "backend.gone"), "backend.gone"),
+    ((COMMON, "def cost", "def def"), COMMON),
+    ((COMMON, "from backend.constants import LIMIT", "from backend.constants import *"), "backend.parse_common"),
+    ((COMMON, "return LIMIT", "import importlib; importlib.import_module(LIMIT)"), "backend.parse_common.cost"),
+])
+def test_what_the_graph_cannot_follow_is_an_error_naming_it(edit, error):
+    with pytest.raises(ValueError, match=error):
+        scope.refusals(_at(7), _at(8, (8, 8, 8, 8), _edited(*edit)))
+    with pytest.raises(ValueError, match="REPARSE_FLOORS names"):
+        scope.refusals(_at(7), _at(8))
+
+
+def test_the_guard_reads_both_revisions_with_git(tmp_path, monkeypatch, capsys):
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=CI",
+                        "-c", "user.email=ci@example.invalid", *args], check=True, timeout=30)
+
+    git("init", "-q")
+    for tag, files in (("base", _at(7)), ("stale", _at(8, (8, 8, 7, 8), LANE_CHANGE)),
+                       ("moved", _at(8, (7, 8, 8, 8), LANE_CHANGE))):
+        for path, text in files.items():
+            (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / path).write_text(text, encoding="utf-8")
+        git("add", ".")
+        git("commit", "-qm", tag)
+        git("tag", tag)
+    monkeypatch.setattr(scope, "ROOT", tmp_path)
+    assert scope.main(["--base-rev", "base"]) == 0
+    assert scope.main(["--base-rev", "base", "--head-rev", "stale"]) == 1
+    assert "refused: kimi-code: floor 7" in capsys.readouterr().err
+    assert scope.main(["--base-rev", "absent"]) == 1
+    assert "refused: absent: " in capsys.readouterr().err
+
+
+def test_the_real_graph_resolves_and_keeps_the_parsers_apart():
+    root = scope.ROOT
+    tree = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+            for path in (root / "backend").glob("*.py")}
+    helper = ("backend/tool_errors.py", "def _pg_text(")
+    reached = scope.reach(tree, _edited(*helper, f"{helper[1]}_extra=0, *", tree))
+    assert reached == dict.fromkeys(ALL, {"backend.tool_errors._pg_text"})
+    graph = scope._Tree(tree)  # pylint: disable=protected-access
+    for fmt, roots in scope.FORMAT_ROOTS.items():
+        others = set().union(*(scope.FORMAT_ROOTS[other] for other in ALL - {fmt})) - roots
+        assert not graph.closure(roots, scope.REPRICED) & others

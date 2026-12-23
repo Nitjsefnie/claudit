@@ -19,8 +19,7 @@ from tests import dims_seed
 # the simulated pricing bump the reprice-gate tests apply before their
 # second ingest. Mutating BOTH tables replaces the whole row whatever
 # the tree's data, so the move survives the perturbed-data CI leg.
-_BUMP_RATES = {"fresh": 9.0, "create_5m": 9.5, "create_1h": 9.75,
-               "read": 0.9, "output": 19.0}
+_BUMP_RATES = {"fresh": 9.0, "create_5m": 9.5, "create_1h": 9.75, "read": 0.9, "output": 19.0}
 UTC = timezone.utc
 
 
@@ -79,10 +78,7 @@ _ROLLUPS = {
         "SELECT a.hour, p.project_id, k.value, a.n FROM api_error_rollup a JOIN projects p ON p.proj_id = "
         "a.proj_id JOIN dim_api_error_kind k ON k.id = a.api_error_kind_id ORDER BY 1, 2, 3"),
 }
-_MEMBER_RELATIVE = (
-    "projT/sess-t/subagents/"
-    "agent-amigrate-rest-0123456789abcdef.jsonl"
-)
+_MEMBER_RELATIVE = "projT/sess-t/subagents/agent-amigrate-rest-0123456789abcdef.jsonl"
 _TEAMMATE_SIDECAR = json.dumps({
     "agentType": "migrate-rest",
     "name": "migrate-rest",
@@ -91,8 +87,7 @@ _TEAMMATE_SIDECAR = json.dumps({
 }).encode()
 
 
-def _single_turn(record_uuid: str, session: str, request_id: str,
-                 user_uuid: str) -> bytes:
+def _single_turn(record_uuid: str, session: str, request_id: str, user_uuid: str) -> bytes:
     raw = (_PARSER_FIXTURES / "single_turn.jsonl").read_bytes()
     return (raw.replace(b'"u1"', f'"{user_uuid}"'.encode())
             .replace(b'"a1"', f'"{record_uuid}"'.encode())
@@ -109,10 +104,7 @@ def _timing_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
 def _derived_snapshot() -> dict[str, list[tuple]]:
     """Return every rollup row and the canonical/agent flags, all ordered."""
     with db.viz_conn() as conn:
-        snapshot = {
-            table: conn.execute(db.sql_text(sql)).fetchall()
-            for table, sql in _ROLLUPS.items()
-        }
+        snapshot = {table: conn.execute(db.sql_text(sql)).fetchall() for table, sql in _ROLLUPS.items()}
         snapshot["records.is_canonical"] = conn.execute(
             "SELECT f.file_key, r.line_num, r.is_canonical "
             "FROM records r JOIN files f ON f.file_id = r.file_id "
@@ -153,14 +145,11 @@ def _prepare_mixed_change_mirror(mini_r2_env: Path) -> None:
 
     member = mini_r2_env / _MEMBER_RELATIVE
     member.parent.mkdir(parents=True)
-    member.write_bytes(
-        (_PARSER_FIXTURES / "teammate_member.jsonl").read_bytes())
-    member.with_name(member.stem + ".meta.json").write_bytes(
-        _TEAMMATE_SIDECAR)
+    member.write_bytes((_PARSER_FIXTURES / "teammate_member.jsonl").read_bytes())
+    member.with_name(member.stem + ".meta.json").write_bytes(_TEAMMATE_SIDECAR)
 
 
-def _run_and_assert_scope(caplog: pytest.LogCaptureFixture,
-                          expected_scope: str) -> dict[str, object]:
+def _run_and_assert_scope(caplog: pytest.LogCaptureFixture, expected_scope: str) -> dict[str, object]:
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
         result = ingest.run_ingest(trigger="manual")
     assert result["error"] is None
@@ -189,13 +178,11 @@ def _apply_mixed_changes(mini_r2_env: Path, old_winner_key: str) -> None:
 
     new_winner = mini_r2_env / "projB" / "000-first" / "000-first.jsonl"
     new_winner.parent.mkdir(parents=True)
-    new_winner.write_bytes(_single_turn(
-        "shared-uuid-1", "sess-C", "new-shared-request", "new-shared-user"))
+    new_winner.write_bytes(_single_turn("shared-uuid-1", "sess-C", "new-shared-request", "new-shared-user"))
 
     alias_file = mini_r2_env / "raw-project-new" / "sess-alias" / "sess-alias.jsonl"
     alias_file.parent.mkdir(parents=True)
-    alias_file.write_bytes(_single_turn(
-        "alias-record", "sess-alias", "alias-request", "alias-user"))
+    alias_file.write_bytes(_single_turn("alias-record", "sess-alias", "alias-request", "alias-user"))
 
     lead = mini_r2_env / "projT" / "sess-t" / "sess-t.jsonl"
     lead.parent.mkdir(parents=True, exist_ok=True)
@@ -218,8 +205,7 @@ def _assert_incremental_mixed_rows() -> None:
     assert teammate_type == ("implementer",)
 
 
-def _force_full_and_compare(caplog: pytest.LogCaptureFixture,
-                            incremental_snapshot: dict[str, list[tuple]]) -> None:
+def _force_full_and_compare(caplog: pytest.LogCaptureFixture, incremental_snapshot: dict[str, list[tuple]]) -> None:
     """Clear derived state to force full mode and compare every derived row."""
     with db.viz_conn() as conn:
         conn.execute("DELETE FROM ingest_derived_state")
@@ -229,8 +215,7 @@ def _force_full_and_compare(caplog: pytest.LogCaptureFixture,
     assert _derived_snapshot() == incremental_snapshot
 
 
-def test_incremental_rebuild_matches_full_after_mixed_changes(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_incremental_rebuild_matches_full_after_mixed_changes(fresh_db, mini_r2_env, monkeypatch, caplog):
     """Every affected derived row must equal the full rebuild reference."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
     _prepare_mixed_change_mirror(mini_r2_env)
@@ -254,17 +239,13 @@ def test_incremental_rebuild_matches_full_after_mixed_changes(
     "changed_input", ("suppressed", "aliases", "version", "pricing", "bump"),
     ids=["suppressed-models", "project-aliases", "derived-version", "repriced-rates", "version-only-bump"],
 )
-def test_changed_inputs_choose_the_rebuild_scope(
-        fresh_db, mini_r2_env, monkeypatch, caplog, changed_input):
+def test_changed_inputs_choose_the_rebuild_scope(fresh_db, mini_r2_env, monkeypatch, caplog, changed_input):
     """Fingerprint inputs and repriced records force full; a bump that reprices nothing does not."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as conn:
         if changed_input == "suppressed":
-            conn.execute(
-                "INSERT INTO suppressed_models (pattern) VALUES (%s)",
-                ("unmatched-model-%",),
-            )
+            conn.execute("INSERT INTO suppressed_models (pattern) VALUES (%s)", ("unmatched-model-%",))
         elif changed_input == "aliases":
             conn.execute(
                 "INSERT INTO project_aliases (pattern, project_id) "
@@ -272,10 +253,7 @@ def test_changed_inputs_choose_the_rebuild_scope(
             )
         conn.commit()
     if changed_input == "version":
-        monkeypatch.setattr(
-            constants, "DERIVED_STATE_VERSION",
-            constants.DERIVED_STATE_VERSION + "-test",
-        )
+        monkeypatch.setattr(constants, "DERIVED_STATE_VERSION", constants.DERIVED_STATE_VERSION + "-test")
     elif changed_input == "pricing":
         # A tracked vendor key: its bare id prices from the (key, vendor_host) provider row, replaced in
         # both tables so the perturbed tree's appended entries cannot outlast the move.
@@ -294,16 +272,12 @@ def test_changed_inputs_choose_the_rebuild_scope(
 
 
 @pytest.mark.parametrize("change", ("incomplete", "stale"))
-def test_incomplete_or_old_full_state_forces_full(
-        fresh_db, mini_r2_env, monkeypatch, caplog, change):
+def test_incomplete_or_old_full_state_forces_full(fresh_db, mini_r2_env, monkeypatch, caplog, change):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as conn:
         if change == "incomplete":
-            conn.execute(
-                "UPDATE ingest_derived_state SET complete = FALSE "
-                "WHERE singleton"
-            )
+            conn.execute("UPDATE ingest_derived_state SET complete = FALSE WHERE singleton")
         else:
             conn.execute(
                 "UPDATE ingest_derived_state "
@@ -315,8 +289,7 @@ def test_incomplete_or_old_full_state_forces_full(
     _run_and_assert_scope(caplog, "full")
 
 
-def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env,
-                                          monkeypatch, caplog):
+def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     for session in ("sess-A", "sess-B"):
@@ -326,8 +299,7 @@ def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env,
     _run_and_assert_scope(caplog, "full")
 
 
-def test_dirty_latency_with_null_timestamp_forces_full(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_dirty_latency_with_null_timestamp_forces_full(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     file_key = "claude/projA/sess-A/sess-A.jsonl"
@@ -352,8 +324,7 @@ def test_abort_after_persist_leaves_incomplete_state_for_full_recovery(
     assert ingest.run_ingest(trigger="manual")["error"] is None
     added = mini_r2_env / "projA" / "sess-new" / "sess-new.jsonl"
     added.parent.mkdir()
-    added.write_bytes(_single_turn(
-        "after-abort", "sess-new", "after-abort-request", "after-abort-user"))
+    added.write_bytes(_single_turn("after-abort", "sess-new", "after-abort-request", "after-abort-user"))
     real = ingest._fetch_parse_persist  # pylint: disable=protected-access
 
     def persist_then_abort(todo, parser_version, failed, seen_keys):
@@ -368,9 +339,7 @@ def test_abort_after_persist_leaves_incomplete_state_for_full_recovery(
         ingest._SHUTDOWN.clear()  # pylint: disable=protected-access
     assert aborted["aborted"] is True
     with db.viz_conn() as conn:
-        complete = conn.execute(
-            "SELECT complete FROM ingest_derived_state WHERE singleton"
-        ).fetchone()
+        complete = conn.execute("SELECT complete FROM ingest_derived_state WHERE singleton").fetchone()
     assert complete == (False,)
 
     monkeypatch.setattr(ingest, "_fetch_parse_persist", real)
@@ -381,13 +350,10 @@ def test_abort_after_persist_leaves_incomplete_state_for_full_recovery(
     assert _derived_snapshot() == after_full
 
 
-def test_tied_latency_outliers_are_deterministic(
-        fresh_db, mini_r2_env):
+def test_tied_latency_outliers_are_deterministic(fresh_db, mini_r2_env):
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as conn:
-        source = conn.execute(
-            "SELECT file_key, project_id FROM files ORDER BY file_key LIMIT 1"
-        ).fetchone()
+        source = conn.execute("SELECT file_key, project_id FROM files ORDER BY file_key LIMIT 1").fetchone()
         assert source is not None
         file_key, project_id = source
         with conn.cursor() as cur:
