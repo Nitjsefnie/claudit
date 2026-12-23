@@ -69,13 +69,18 @@ being able to catch a wrong parser, which is what these rules are for.
    carried by it alone, with no `turn_context` re-declaring before the
    next request (`rollout_settings_switch.jsonl` exists to catch a parser
    that reads only `turn_context`).
-6. **The two spellings must stay unmixed.** `rollout_item_completed.jsonl`
-   carries no `patch_apply_end` and no `event_msg/agent_message`, and the
-   other fixtures carry no `item_completed`, except that
-   `rollout_prompts.jsonl` holds both prompt spellings (`user_message` and
-   `UserMessage`), never both in one turn. Adding one to the other side would
-   assert a file shape Codex has never emitted, and would hide a parser
-   that double-counts a patch it sees twice.
+6. **The two spellings must stay unmixed.** Four fixtures carry
+   `item_completed`: `rollout_item_completed.jsonl`,
+   `rollout_patch_call_id.jsonl` (a `FileChange`),
+   `rollout_generation_old_ordering.jsonl` (a `Reasoning` and an
+   `AgentMessage`) and `rollout_prompts.jsonl` (a `UserMessage`). None of them
+   carries `patch_apply_end`, and only `rollout_prompts.jsonl` carries
+   `event_msg/agent_message`. It also holds both prompt spellings
+   (`user_message` and `UserMessage`), never both in one turn, and
+   `rollout_generation_old_ordering.jsonl` holds both reasoning spellings
+   (`agent_reasoning` and `Reasoning`). Giving a file both spellings of a patch
+   or of a reply would assert a file shape Codex has never emitted, and would
+   hide a parser that double-counts a patch it sees twice.
 7. **Requests within a thread must land on distinct cumulative totals**,
    because `<session_id>:<total_tokens>` is the record uuid that dedups a
    replayed request across files.

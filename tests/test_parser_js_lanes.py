@@ -247,7 +247,7 @@ class TestNodeDrivenLaneParsers:
         assert browser["user_msgs"] == parsed["prompt_count"]
 
     def test_a_codex_turn_shows_its_prompt_text(self):
-        """Typed text first, then the opening response item, then a placeholder."""
+        """Typed text, else the first message sent to the turn that is not injected context, else a placeholder."""
         assert _browser_lane_output()["rollout_prompts.jsonl"]["prompts"] == [
             [4, "Add a wave() helper."],
             [11, "Run the tests.\n\nOnly the greeter ones."],

@@ -25,8 +25,8 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   or Kimi usage belongs to the turn open at its line, and to none when no turn
   is open; the browser reads that from `ctxTurn`. A Codex prompt is one
   `task_started`: the browser emits one `user_message` there, whose text is
-  what was typed in the turn, else the message that opened it, else a
-  placeholder, never blank.
+  what was typed in the turn, else the first message sent to it that is not
+  injected context, else a placeholder, never blank.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
