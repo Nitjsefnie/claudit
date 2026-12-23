@@ -205,6 +205,7 @@
     "gpt-oss-20b via Amazon Bedrock: rule-resolved (data region): the global data region leaves 'amazon-bedrock'; dropped 'amazon-bedrock/eu-west-1'",
     "gpt-oss-20b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex'",
     "hy4-flash via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
+    "inkling-2-mini via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/nvfp4'; dropped 'inference-net/nvfp4/us'",
     "inkling-2-mini via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp4' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "inkling-2-small via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp4' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "kimi-k2-6 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex', 'deepinfra/fp4/priority'",
@@ -275,7 +276,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Reka; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -483,7 +483,6 @@
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "endpoint schedule",
-      "Reka": "no matching log state",
       "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-flash-0731": {
@@ -553,7 +552,6 @@
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "KT": "log series count mismatch",
       "Sail Research": "2 endpoints at one current price"
     },
     "gpt-4-1": {
@@ -728,6 +726,9 @@
     },
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
+    },
+    "inkling-2-mini": {
+      "InferenceNet": "2 endpoints at one current price"
     },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
@@ -1039,6 +1040,7 @@
       "Decart",
       "GMICloud",
       "Inworld",
+      "KT",
       "Morph",
       "NextBit",
       "Novita",
