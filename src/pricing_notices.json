@@ -94,6 +94,7 @@
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/fp8' over service tiers 'inference-net/fast'",
     "deepseek-v4-1-flash-1214 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1214 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
+    "deepseek-v4-1-flash-1214 via Ornn: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "deepseek-v4-1-flash-1214 via Relace: rule-resolved (data region): took the global endpoint 'relace' over 'relace/prime'",
     "deepseek-v4-1-flash-1214 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1214 via Together: rule-resolved (data region): took the global endpoint 'together' over 'together/spot'",
@@ -350,7 +351,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for kimi-k3-1-pro via Morph; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -734,6 +736,7 @@
     "kimi-k3-1-pro": {
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "Morph": "listing lags log",
       "PrimaLabs": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
     },
