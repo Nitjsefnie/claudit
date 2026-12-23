@@ -17,7 +17,10 @@ PARSER_JS = ROOT / "src" / "parser.js"
 CTX_INPUT_JS = ROOT / "src" / "ctx-input.js"
 RATES_JS = ROOT / "src" / "rates.js"
 CONTEXT_GROWTH_JSX = ROOT / "src" / "context-growth-view.jsx"
-KIMI_STEER_FIXTURES = ("kimi_code_background_steer.jsonl", "kimi_code_steer_error.jsonl", "kimi_code_user_steer_turn.jsonl", "kimi_legacy_steer.jsonl")
+# A rename must not silently drop a Kimi turn shape.
+KIMI_TURN_FIXTURES = tuple(f"kimi_{stem}.jsonl" for stem in (
+    "code_background_steer", "code_steer_error", "code_user_steer_turn", "legacy_steer",
+    "code_subagent_prompts", "code_generation", "cache_write", "ttl_split", "unsplit_cache"))
 
 
 @pytest.mark.parametrize(("name", "expected"), [
@@ -87,27 +90,23 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
     return json.loads(proc.stdout)
 
 
-def _fixtures_with_context_turns() -> list[tuple[Path, list[dict]]]:
+def _parity_fixtures() -> list[tuple[Path, list[dict]]]:
     fixtures = []
     for path in sorted(FIXTURE_DIR.glob("*.jsonl")):
         blob = path.read_bytes()
-        if sniff_format(blob) != "claude" and path.name not in KIMI_STEER_FIXTURES:
-            continue
-        turns = parse.parse_file(path.name, blob)["ctx_turns"]
-        if turns:
-            fixtures.append((path, turns))
+        if sniff_format(blob) != "codex":
+            fixtures.append((path, parse.parse_file(path.name, blob)["ctx_turns"]))
     return fixtures
 
 
 def test_browser_context_turns_match_backend_for_fixtures():
-    """Inspector rows match every non-empty Claude fixture trace and the Kimi steer fixtures."""
+    """Inspector rows match every Claude and Kimi fixture trace, empty ones included."""
     if shutil.which("node") is None:
         pytest.skip("node not available")
 
-    fixtures = _fixtures_with_context_turns()
+    fixtures = _parity_fixtures()
     names = {path.name for path, _ in fixtures}
-    assert len(fixtures) >= 5
-    assert {"ctx_reply_before_prompt.jsonl", "ctx_out_of_order_ts.jsonl", "ctx_prompt_inside_merged_request.jsonl", *KIMI_STEER_FIXTURES} <= names
+    assert {"ctx_reply_before_prompt.jsonl", "ctx_out_of_order_ts.jsonl", "ctx_prompt_inside_merged_request.jsonl", *KIMI_TURN_FIXTURES} <= names
 
     result = _browser_context_stats([path for path, _ in fixtures])
     browser_by_name = {fixture["name"]: fixture["turns"] for fixture in result["fixtures"]}
@@ -126,7 +125,7 @@ def test_browser_context_turns_match_backend_for_fixtures():
             continue
         backend_deltas = [turn["delta"] for turn in backend_turns]
         browser_deltas = [turn["delta"] for turn in actual]
-        if browser_deltas[0] is not None:
+        if browser_deltas and browser_deltas[0] is not None:
             disagreements.append(
                 f"{path.name}: browser first-row delta {browser_deltas[0]!r}, "
                 "expected null"

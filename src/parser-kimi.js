@@ -2,8 +2,7 @@
 // the legacy kimi-cli wire and kimi-code. src/parser-lanes.js keeps
 // sniffing, the shared helpers and the lane entry that dispatches each
 // blob here by sniffed format.
-// The same lockstep SV-PARSER-SPEC binds this file as it binds
-// parser-lanes.js: the emitted shapes are the lane shapes —
+// SV-PARSER-SPEC lockstep binds it too, and it emits the lane shapes —
 //   events: user_message / assistant_text / thinking / tool_call / tool_result
 //   meta:   assistant_usage plus rate_limit entries
 
@@ -54,6 +53,8 @@ function parseLaneLegacy(blob) {
   const events = [];
   const meta = [];
   let firstEventTs = null; // epoch seconds; a record with no ts borrows it
+  let turnSeq = 0;
+  let openTurn = null;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -91,9 +92,13 @@ function parseLaneLegacy(blob) {
           .map(p => (laneIsPlainObject(p) ? (p.text || '') : '')).join(' ');
       }
       events.push({ line: lineNum, type: 'user_message', ts: tsIso, detail: String(userInput) });
+      openTurn = ++turnSeq;
       continue;
     }
-    if (msgType === 'TurnEnd') continue;
+    if (msgType === 'TurnEnd') {
+      openTurn = null;
+      continue;
+    }
     if (msgType === 'ContentPart') {
       if (payload.type === 'text') {
         events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(payload.text || '') });
@@ -146,10 +151,10 @@ function parseLaneLegacy(blob) {
       if (!tu || Object.keys(tu).length === 0) continue;
       // Legacy transcripts carry no model string anywhere; dates decide.
       const model = laneModelFor(null, epochSec != null ? epochSec : firstEventTs);
-      meta.push(laneUsageMeta(
+      meta.push({ ctxTurn: openTurn, ...laneUsageMeta(
         lineNum, tsIso, payload.message_id || null, model,
         laneInt(tu.input_other), laneInt(tu.input_cache_creation),
-        laneInt(tu.input_cache_read), laneInt(tu.output), false));
+        laneInt(tu.input_cache_read), laneInt(tu.output), false) });
     }
   }
 
@@ -204,6 +209,11 @@ function parseLaneKimiCode(blob, opts) {
   const meta = [];
   const fileKey = (opts && opts.fileKey) || '';
   let firstEventTs = null;
+  // Backend _kc_input and _kc_step_begin.
+  let turnSeq = 0;
+  let openTurn = null;
+  let turnId = null;
+  let adoptTurnId = false;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -224,7 +234,8 @@ function parseLaneKimiCode(blob, opts) {
     const lineNum = i + 1;
 
     if (typ === 'turn.prompt' || typ === 'turn.steer') {
-      // Only a user's input or a subagent's task counts (backend _kc_input).
+      adoptTurnId = true;
+      // Only a user's input or a subagent's task counts.
       const origin = laneIsPlainObject(obj.origin) ? obj.origin : {};
       if (origin.kind != null && origin.kind !== 'user'
           && !(origin.kind === 'system_trigger' && origin.name === 'subagent')) continue;
@@ -232,6 +243,7 @@ function parseLaneKimiCode(blob, opts) {
       const text = inputParts
         .map(p => (laneIsPlainObject(p) ? (p.text || '') : '')).join('');
       events.push({ line: lineNum, type: 'user_message', ts: tsIso, detail: text });
+      openTurn = ++turnSeq;
       continue;
     }
 
@@ -281,7 +293,15 @@ function parseLaneKimiCode(blob, opts) {
     if (typ === 'context.append_loop_event') {
       const ev = laneIsPlainObject(obj.event) ? obj.event : {};
       const et = ev.type;
-      if (et === 'content.part') {
+      if (et === 'step.begin') {
+        const id = ev.turnId ?? null;
+        if (adoptTurnId && openTurn !== null) turnId = id;
+        else if (id !== turnId) {
+          turnId = id;
+          openTurn = ++turnSeq;
+        }
+        adoptTurnId = false;
+      } else if (et === 'content.part') {
         const part = laneIsPlainObject(ev.part) ? ev.part : {};
         if (part.type === 'text') {
           events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(part.text || '') });
@@ -311,10 +331,10 @@ function parseLaneKimiCode(blob, opts) {
     if (typ === 'usage.record') {
       const usage = laneIsPlainObject(obj.usage) ? obj.usage : {};
       const model = laneModelFor(obj.model || null, epochSec != null ? epochSec : firstEventTs);
-      meta.push(laneUsageMeta(
+      meta.push({ ctxTurn: openTurn, ...laneUsageMeta(
         lineNum, tsIso, `${fileKey}:${lineNum}`, model,
         laneInt(usage.inputOther), laneInt(usage.inputCacheCreation),
-        laneInt(usage.inputCacheRead), laneInt(usage.output), false));
+        laneInt(usage.inputCacheRead), laneInt(usage.output), false) });
       continue;
     }
 
