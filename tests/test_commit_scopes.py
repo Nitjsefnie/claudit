@@ -30,8 +30,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 cs = load_ci_script("commit_scopes")
 
-TYPES = {"build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor",
-         "revert", "style", "test"}
+TYPES = {"build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"}
 GITHUB_MERGE = ("Merge a4cd43dcb7a424193d6b10ae3ef0653336157c62 into "
                 "b17b31ef7777796f12ababe1d0280c86a81d750e")
 WRITTEN_BY_GIT = [
@@ -111,16 +110,13 @@ def test_near_misses_of_git_subjects_are_refused(subject):
 def _automation_subjects() -> list[str]:
     """Subjects the automation writes, built from its own templates."""
     workflows = REPO_ROOT / ".github" / "workflows"
-    templates = re.findall(r"message='([^']*)'",
-                           (workflows / "ratchet-push.yml").read_text())
-    templates += re.findall(r'commit -m "([^"]*)"',
-                            (workflows / "release-dispatch.yml").read_text())
+    templates = re.findall(r"message='([^']*)'", (workflows / "ratchet-push.yml").read_text())
+    templates += re.findall(r'commit -m "([^"]*)"', (workflows / "release-dispatch.yml").read_text())
     assert len(templates) == 3
     subjects = [re.sub(r"\$\w+", "1.2.3", t) for t in templates]
     result = SimpleNamespace(moves=[], meters=[], refusals=["a refusal"])
     subjects.append(refresh.commit_message(result, "").splitlines()[0])
-    updates = yaml.safe_load(
-        (REPO_ROOT / ".github" / "dependabot.yml").read_text())["updates"]
+    updates = yaml.safe_load((REPO_ROOT / ".github" / "dependabot.yml").read_text())["updates"]
     for update in updates:
         message = update["commit-message"]
         assert message["include"] == "scope"
@@ -182,8 +178,7 @@ def test_workflow_name_refuses_a_continuation_line():
 
 
 def _run(argv: list[str], cwd: str | None = None) -> str:
-    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True,
-                          check=False)
+    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
     return done.stdout
 
@@ -212,8 +207,7 @@ def _fixture(tmp_path: Path, head_subjects: list[str]) -> Path:
     _run(["git", "-C", str(repo), "commit", "-m", "chore(seed): fixture base"])
     _run(["git", "-C", str(repo), "push", "-q", str(origin), "master"])
     for subject in head_subjects:
-        _run(["git", "-C", str(repo), "commit", "--allow-empty",
-              "--cleanup=verbatim", "-m", subject])
+        _run(["git", "-C", str(repo), "commit", "--allow-empty", "--cleanup=verbatim", "-m", subject])
     return repo
 
 
@@ -233,8 +227,7 @@ def test_a_workflow_scope_outside_ci_fails_the_head(tmp_path):
 
 
 def test_the_ci_type_on_a_workflow_scope_passes(tmp_path):
-    done = _check(tmp_path, ["ci(tests): restructure the leg",
-                             "ci(codeql): tweak the analysis"])
+    done = _check(tmp_path, ["ci(tests): restructure the leg", "ci(codeql): tweak the analysis"])
     assert done.returncode == 0
     assert "Examined 2 commit subjects in origin/master..HEAD" in done.stdout
 
@@ -245,8 +238,7 @@ def test_the_shared_tests_scope_is_exempt(tmp_path):
 
 
 def _listed(stdout: str) -> list[str]:
-    return [m[1] for line in stdout.splitlines()
-            if (m := re.fullmatch(r" +[0-9a-f]{40} (.*)", line))]
+    return [m[1] for line in stdout.splitlines() if (m := re.fullmatch(r" +[0-9a-f]{40} (.*)", line))]
 
 
 def _header(stdout: str) -> str:
@@ -270,8 +262,7 @@ def test_only_the_refused_subject_of_a_mixed_head_is_listed(tmp_path):
 def test_subjects_outside_the_format_fail_the_head(tmp_path):
     done = _check(tmp_path, list(REFUSED) + NOT_WRITTEN_BY_GIT)
     assert done.returncode == 1
-    assert sorted(_listed(done.stdout)) == sorted(list(REFUSED)
-                                                  + NOT_WRITTEN_BY_GIT)
+    assert sorted(_listed(done.stdout)) == sorted(list(REFUSED) + NOT_WRITTEN_BY_GIT)
     assert "does not read as `type(scope)!: subject`" in done.stdout
 
 
@@ -301,8 +292,7 @@ def test_an_unreadable_answer_is_a_refusal_not_a_green(monkeypatch, capsys):
 
 
 def _aggregate_steps() -> list[dict]:
-    doc = yaml.safe_load(
-        (REPO_ROOT / ".github" / "workflows" / "ci-gate.yml").read_text())
+    doc = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci-gate.yml").read_text())
     return doc["jobs"]["aggregate"]["steps"]
 
 
@@ -315,17 +305,14 @@ def _step_named(fragment: str) -> dict:
 def test_aggregate_job_runs_on_every_outcome():
     # The checks must run where docs-only changes land too: the legs all
     # skip there, and this job is the one read of the tree every run gets.
-    doc = yaml.safe_load(
-        (REPO_ROOT / ".github" / "workflows" / "ci-gate.yml").read_text())
+    doc = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci-gate.yml").read_text())
     assert doc["jobs"]["aggregate"]["if"] == "${{ always() }}"
 
 
 def test_both_integrity_steps_precede_the_fold():
     names = [s.get("name", "") for s in _aggregate_steps()]
-    conflict = next(i for i, n in enumerate(names)
-                    if "merge-conflict marker" in n)
-    scopes = next(i for i, n in enumerate(names)
-                  if "Refuse a commit subject" in n)
+    conflict = next(i for i, n in enumerate(names) if "merge-conflict marker" in n)
+    scopes = next(i for i, n in enumerate(names) if "Refuse a commit subject" in n)
     fold = next(i for i, n in enumerate(names) if "Fold the leg results" in n)
     assert conflict < scopes < fold
 
