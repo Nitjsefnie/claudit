@@ -213,41 +213,42 @@ word and is not scanned. Such a nested scan's paths join the command's as that
 scan resolved them, so `touch '$f'` inside one books a file named `$f`.
 `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
 `pushd -- DIR`) move the cwd as `cd` does; `popd`, any other `pushd`, and
-`source` or `.`, whose file may `cd` and is not followed, leave it unknown:
-until a `cd` to an absolute path, only absolute paths book. Behind a wrapper
-each of them, `cd` included, runs in a child process and leaves the cwd as it
-was, and so does a `cd` inside a substitution or a `bash -c` string. One in a
-body that may not run (an `if` branch, a `case` arm, a `while`/`until` body, a
-`for` body that does not unroll) leaves the cwd unknown after it, and so does
-one that leaves a condition or arm of a compound away from where the compound
-began, even when a later condition, arm or body `cd`s back there, and a
-variable assigned in such a body is unknown after it; only a literal `for` loop
-that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as bash
-does. The scan follows a command list by list (`sh_segments.c`); an operator
-between `[[` and `]]` is part of that test. A command after `&&` sees the cwd
-and names the one before it left. From a list's first `||` on, the cwd is the
-list's opening one if nothing before moved it, else unknown, names assigned
-after the list's first command are unknown, and a later `cd` or assignment
-leaves the cwd or that name unknown to the list's end. Where the list ends
-(`;`, a newline), the cwd is the one its first command left unless a later
-command moved it, and names later commands assigned are unknown. A command
-holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs
-(inside double quotes too), a shell with an inline flag, a `{` group or a
-function header is walked (`sh_walk.c`); `grep 'for x' f | head` and
-`awk '{ print }' f` are not. In a walked command a compound or group is one
-command of the list it stands in, so `x && { cd s; touch m; }; touch n` books
-only `s/m`. The lists inside it are its own: a condition, an arm, a body and
-each pass of an unrolled loop start one, and the next `then`, `do`, `elif`,
-`else` or `case` pattern or the closer ends it. A compound's closing redirects
-open at its opening cwd, so `{ cd s; } > o` books `o`, and expand before its
-body runs, so a closer that expands a word leaves the names its body assigned
-unknown, to it and after it. Pipelines and background jobs run in subshells: a
-list ended by `&` leaves the cwd where the list opened and every name it
-assigned unknown, and each command of a pipeline, a compound or group included,
-runs at the pipeline's opening cwd, its names unknown after it, so
-`cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the command
-mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd
-unknown.
+`source` or `.` of any file but a virtualenv's `activate` (known by its path
+alone: `bin/activate`, or one ending in `/bin/activate`) leave it unknown,
+since a sourced file may `cd` and is not followed: until a `cd` to an absolute
+path, only absolute paths book. Behind a wrapper each of them, `cd` included,
+runs in a child process and leaves the cwd as it was, and so does a `cd` inside
+a substitution or a `bash -c` string. One in a body that may not run (an `if`
+branch, a `case` arm, a `while`/`until` body, a `for` body that does not
+unroll) leaves the cwd unknown after it, and so does one that leaves a
+condition or arm of a compound away from where the compound began, even when a
+later condition, arm or body `cd`s back there, and a variable assigned in such
+a body is unknown after it; only a literal `for` loop that unrolls (see
+SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The scan follows
+a command list by list (`sh_segments.c`); an operator between `[[` and `]]` is
+part of that test. A command after `&&` sees the cwd and names the one before
+it left. From a list's first `||` on, the cwd is the list's opening one if
+nothing before moved it, else unknown, names assigned after the list's first
+command are unknown, and a later `cd` or assignment leaves the cwd or that name
+unknown to the list's end. Where the list ends (`;`, a newline), the cwd is the
+one its first command left unless a later command moved it, and names later
+commands assigned are unknown. A command holding, outside quotes, a compound
+keyword, `!`, a wrapper, a `$(` bash runs (inside double quotes too), a shell
+with an inline flag, a `{` group or a function header is walked (`sh_walk.c`);
+`grep 'for x' f | head` and `awk '{ print }' f` are not. In a walked command a
+compound or group is one command of the list it stands in, so
+`x && { cd s; touch m; }; touch n` books only `s/m`. The lists inside it are
+its own: a condition, an arm, a body and each pass of an unrolled loop start
+one, and the next `then`, `do`, `elif`, `else` or `case` pattern or the closer
+ends it. A compound's closing redirects open at its opening cwd, so
+`{ cd s; } > o` books `o`, and expand before its body runs, so a closer that
+expands a word leaves the names its body assigned unknown, to it and after it.
+Pipelines and background jobs run in subshells: a list ended by `&` leaves the
+cwd where the list opened and every name it assigned unknown, and each command
+of a pipeline, a compound or group included, runs at the pipeline's opening
+cwd, its names unknown after it, so `cd s & touch m` and
+`true | { cd s; }; touch m` book `m`; if the command mentions `lastpipe`, a
+`cd` in a pipeline's last command leaves the cwd unknown.
 
 A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or
 `( … )` with its redirects, on the same line or the next) books nothing and

@@ -24,17 +24,14 @@ import pytest
     ("git worktree add '$D/wt'", ["/work/$D/wt"]),
     ("git log --oneline -5", []),
     ("git clone https://github.com/x/y /tmp/clone-x", ["/tmp/clone-x"]),
-    ("git clone https://github.com/x/y", ["/work/y"]),
-    ("git clone https://github.com/x/y.git", ["/work/y"]),
-    ("git clone git@github.com:x/y.git", ["/work/y"]),
-    ("git clone https://github.com/x/y/", ["/work/y"]),
+    ("git clone https://github.com/x/y", ["/work/y"]), ("git clone https://github.com/x/y.git", ["/work/y"]),
+    ("git clone git@github.com:x/y.git", ["/work/y"]), ("git clone https://github.com/x/y/", ["/work/y"]),
     ("git clone -b main https://github.com/x/y /tmp/clone-x", ["/tmp/clone-x"]),
     ("git clone --origin upstream https://github.com/x/y /tmp/clone-x",
      ["/tmp/clone-x"]),
     ("git clone --depth 1 https://github.com/x/y", ["/work/y"]),
     ("git clone https://github.com/x/y.git /tmp/clone-x", ["/tmp/clone-x"]),
-    ("git clone '$U'", ["/work/$U"]),
-    ("git clone \"$U\"", []),
+    ("git clone '$U'", ["/work/$U"]), ("git clone \"$U\"", []),
     ("git clone -c http.sslVerify=false https://github.com/x/y", ["/work/y"]),
     ("git clone -c http.sslVerify=false https://github.com/x/y /tmp/clone-x",
      ["/tmp/clone-x"]),
@@ -98,29 +95,32 @@ def test_what_makes_a_directory_or_a_temporary_file_writes_it(command, expected)
 
 
 @pytest.mark.parametrize("command,expected", [
-    ("d=$(head -50 f.py)", (None, [], [])),
-    ("d=$(head -50 f.py); cat g.py", ("whole", ["/work/g.py"], [])),
+    ("d=$(head -50 f.py)", (None, [], [])), ("d=$(head -50 f.py); cat g.py", ("whole", ["/work/g.py"], [])),
     ("d=$(cd /tmp && mktemp -d probe.XXXXXX); cat out.py",
      ("whole", ["/work/out.py"], ["/tmp/probe.XXXXXX"])),
     ("(a)) | cat f.py", ("whole", ["/work/f.py"], [])),
     (". ./env.sh; cat f.py /abs/f.py", ("whole", ["/abs/f.py"], [])),
+    ("source .venv/bin/activate && cat f.py && touch k", ("whole", ["/work/f.py"], ["/work/k"])),
 ])
 def test_only_transcript_reads_at_a_known_path_are_booked(command, expected):
     """A capture's stdout feeds a variable, not the transcript: its inner reads and slice/whole kind
     stay unbooked, and a `cd` inside moves only the nested scan. A stray `)` leaves the read behind the
-    pipe booked; after a sourced file, which may `cd`, only an absolute path is known."""
+    pipe booked; after a sourced file, which may `cd`, only an absolute path is known, unless it is a `bin/activate`."""
     assert scan(command, "/work") == expected
 
 
 @pytest.mark.parametrize("command,writes", [
     ("source ./env.sh; touch k /abs/k", ["/abs/k"]), (". ./env.sh; touch k /abs/k", ["/abs/k"]),
-    ("source .venv/bin/activate && touch k", []), (". ./env.sh > o; cd s; touch k; cd /x; touch k", ["/w/o", "/x/k"]),
+    ("source mybin/activate; touch k", []), (". ./env.sh > o; cd s; touch k; cd /x; touch k", ["/w/o", "/x/k"]),
     ("(. ./env.sh; touch a); touch k", ["/w/k"]), ("bash -c '. ./env.sh; touch a'; touch k", ["/w/k"]),
     ("sudo source ./env.sh; touch k", ["/w/k"]), (". ./env.sh | cat; touch k", ["/w/k"]),
     ("x || . ./env.sh; touch k /abs/k", ["/abs/k"]), ("if x; then . ./env.sh; fi; touch k /abs/k", ["/abs/k"]),
     ("builtin source ./env.sh; touch k", []), ("command . ./env.sh; touch k", []),
+    ("source bin/activate; touch k", ["/w/k"]), (". .venv/bin/activate 2>/dev/null; touch k", ["/w/k"]),
+    ('. "$V/bin/activate"; touch k', ["/w/k"]), ("source $V/bin/activate; touch k", ["/w/k"]),
+    ("builtin source v/bin/activate; touch k", ["/w/k"]), ("command . v/bin/activate; touch k", ["/w/k"]),
 ])
-def test_a_sourced_file_leaves_the_cwd_unknown(command, writes):
+def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
     assert scan(command, "/w")[2] == writes
 
 

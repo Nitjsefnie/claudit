@@ -331,3 +331,10 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   <<'A'⏎open('t.py','w')⏎A⏎git commit -m "$(cat <<'EOF'⏎…⏎EOF⏎)"` books `t.py`.
   A script in the double-quoted argument of `ssh` still books nothing, and so
   does the `$( … )` of `"${x:-$( … )}"`.
+- **130** — Bash read and write targets. A sourced virtualenv script keeps the
+  cwd: after `source FILE` or `. FILE` where FILE is `bin/activate` or ends in
+  `/bin/activate`, a relative path books as it does without the `source`.
+  `source .venv/bin/activate && cat f.py && touch k` books its read of `f.py`
+  and its write of `k`, where it booked neither. The scan goes by the name
+  alone, so after another script of that name that does `cd`, a relative path
+  books in the wrong directory.
