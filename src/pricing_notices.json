@@ -168,6 +168,7 @@
     "glm-5-3-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "glm-5-3-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/nvfp4'; dropped 'wafer/us'",
     "glm-5-4 via Amazon Bedrock: rule-resolved (data region): the global data region leaves 'amazon-bedrock/global'; dropped 'amazon-bedrock/us'",
+    "glm-5-4 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "gpt-5-1 via OpenAI: rule-resolved (service tier): took the standard endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
     "gpt-5-2 via OpenAI: rule-resolved (service tier): took the standard endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
     "gpt-5-3-codex via OpenAI: rule-resolved (service tier): took the standard endpoint 'openai' over service tiers 'openai/fast'",
@@ -347,7 +348,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for glm-5-3 via Tenstorrent; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -538,7 +540,8 @@
       "BaseTen": "2 endpoints at one current price",
       "Doubleword": "2 endpoints at one current price",
       "Fireworks": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price"
+      "InferenceNet": "2 endpoints at one current price",
+      "Tenstorrent": "listing lags log"
     },
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
@@ -1168,6 +1171,7 @@
       "Mara",
       "ModelRun",
       "Novita",
+      "PrimaLabs",
       "SambaNova",
       "StreamLake",
       "Together",
