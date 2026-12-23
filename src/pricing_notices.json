@@ -140,7 +140,6 @@
     "gemma-3-27b-it via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "gemma-3-4b-it via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex', 'deepinfra/bf16/priority'",
     "gemma-4-26b-a4b-it via Cloudflare: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
-    "gemma-4-26b-a4b-it via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "glm-4-6 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
     "glm-4-7 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
     "glm-5-2 via Alibaba: rule-resolved (service tier): took the standard endpoint 'alibaba/fp8' over service tiers 'alibaba/fast'",
@@ -203,7 +202,6 @@
     "gpt-oss-20b via Amazon Bedrock: rule-resolved (data region): the global data region leaves 'amazon-bedrock'; dropped 'amazon-bedrock/eu-west-1'",
     "gpt-oss-20b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex'",
     "hy4-flash via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
-    "inkling-2-mini via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/nvfp4'; dropped 'inference-net/nvfp4/us'",
     "inkling-2-mini via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp4' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "inkling-2-small via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp4' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "kimi-k2-6 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex', 'deepinfra/fp4/priority'",
@@ -230,7 +228,9 @@
     "moonshotai/kimi-k2.7-code: stale pin tag 'moonshotai/int4' is not listed; listed tags: 'moonshotai', 'moonshotai/highspeed'; selecting as unpinned; rule-resolved past a stale pin; selected 'moonshotai'; the bare-tag rule took the bare vendor endpoint 'moonshotai'",
     "moonshotai/kimi-k3.1-pro: rule-resolved (service tier): took the standard endpoint 'moonshotai/mxfp4' over service tiers 'moonshotai/highspeed'",
     "muse-glimmer-30b via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
+    "muse-spark-open via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "nemotron-3-5-lightning via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
+    "nemotron-3-5-super-vl via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "nemotron-3-super-120b-a12b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/bf16' over service tiers 'deepinfra/bf16/flex', 'deepinfra/bf16/priority'",
     "nemotron-3-ultra-550b-a55b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex', 'deepinfra/fp4/priority'",
     "nemotron-3-ultra-550b-a55b via Fireworks: rule-resolved (data region): took the global endpoint 'fireworks' over 'fireworks/spot'",
@@ -274,7 +274,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
-    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Ornn; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -288,7 +287,6 @@
     "qwen3-5-9b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/bf16' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "qwen3-6-27b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "qwen3-6-35b-a3b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
-    "qwen3-6-35b-a3b via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
     "qwen3-6-35b-a3b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp8' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
     "qwen3-7-plus via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "qwen3-8-27b via PrimeIntellect: rule-resolved (service tier): took the standard endpoint 'primeintellect/fp8' over service tiers 'primeintellect/fast', 'primeintellect/flex'",
@@ -481,7 +479,6 @@
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "Ornn": "no matching log state",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -533,9 +530,6 @@
     },
     "gemini-helium": {
       "Google": "log series count mismatch"
-    },
-    "gemma-4-26b-a4b-it": {
-      "InferenceNet": "2 endpoints at one current price"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -724,9 +718,6 @@
     "gpt-oss-120b": {
       "BaseTen": "2 endpoints at one current price"
     },
-    "inkling-2-mini": {
-      "InferenceNet": "2 endpoints at one current price"
-    },
     "kimi-k3": {
       "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
@@ -749,9 +740,6 @@
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": "long-context band"
-    },
-    "qwen3-6-35b-a3b": {
-      "InferenceNet": "2 endpoints at one current price"
     },
     "qwen3-6-flash": {
       "Alibaba": "long-context band"
@@ -840,6 +828,7 @@
       "AnyScale",
       "AtlasCloud",
       "Chutes",
+      "Confidential AI",
       "Decart",
       "DeepSeek",
       "DekaLLM",
@@ -855,6 +844,7 @@
       "PrimaLabs"
     ],
     "deepseek-v4-1-flash-1214": [
+      "Confidential AI",
       "Inworld",
       "Io Net",
       "Tinfoil"
@@ -946,6 +936,7 @@
     ],
     "gemma-4-26b-a4b-it": [
       "Ambient",
+      "InferenceNet",
       "Inworld",
       "Novita",
       "Venice"
@@ -1003,6 +994,7 @@
       "Decart",
       "GMICloud",
       "Inceptron",
+      "InferenceNet",
       "Inworld",
       "Mistral",
       "Nebius",
@@ -1091,6 +1083,7 @@
       "Together"
     ],
     "inkling-2-mini": [
+      "InferenceNet",
       "Inworld",
       "Relace"
     ],
@@ -1132,7 +1125,6 @@
       "Decart",
       "Inworld",
       "Ionstream",
-      "Ornn",
       "Pareto Inference",
       "Phala"
     ],
@@ -1235,6 +1227,7 @@
       "Venice"
     ],
     "qwen3-6-35b-a3b": [
+      "InferenceNet",
       "Venice"
     ],
     "qwen3-8-2-4t-a95b": [
