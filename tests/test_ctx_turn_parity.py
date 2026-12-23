@@ -6,11 +6,11 @@ from typing import Any
 import pytest
 
 from backend import constants, parse
-from backend.parse_lanes import sniff_format
 from tests.node_run import BOUNDED_PRICING, run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_DIR = ROOT / "fixtures" / "parser"
+CODEX_DIR = ROOT / "fixtures" / "codex"
 PARSER_LANES_JS = ROOT / "src" / "parser-lanes.js"
 LOADER_JS = ROOT / "src" / "pricing-loader.js"
 PARSER_JS = ROOT / "src" / "parser.js"
@@ -46,8 +46,8 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
       const fs = require('fs');
       const path = require('path');
       global.window = {};
-      const [lanesPath, kimiPath, loaderPath, ratesPath, parserPath, ctxInputPath, viewPath] = __MODULE_PATHS__;
-      require(lanesPath); require(kimiPath);
+      const [lanesPath, kimiPath, codexPath, loaderPath, ratesPath, parserPath, ctxInputPath, viewPath] = __MODULE_PATHS__;
+      require(lanesPath); require(kimiPath); require(codexPath);
       require(loaderPath);
       require(ratesPath);
       require(parserPath);
@@ -77,7 +77,8 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
     """
     script = script.replace(
         "__MODULE_PATHS__",
-        json.dumps([str(PARSER_LANES_JS), str(ROOT / "src" / "parser-kimi.js"), str(LOADER_JS), str(RATES_JS),
+        json.dumps([str(PARSER_LANES_JS), str(ROOT / "src" / "parser-kimi.js"),
+                    str(ROOT / "src" / "parser-codex.js"), str(LOADER_JS), str(RATES_JS),
                     str(PARSER_JS), str(CTX_INPUT_JS),
                     str(CONTEXT_GROWTH_JSX)]),
     ).replace(
@@ -91,22 +92,20 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
 
 
 def _parity_fixtures() -> list[tuple[Path, list[dict]]]:
-    fixtures = []
-    for path in sorted(FIXTURE_DIR.glob("*.jsonl")):
-        blob = path.read_bytes()
-        if sniff_format(blob) != "codex":
-            fixtures.append((path, parse.parse_file(path.name, blob)["ctx_turns"]))
-    return fixtures
+    # The fork prefix names no model, so the backend refuses it.
+    paths = [*sorted(FIXTURE_DIR.glob("*.jsonl")),
+             *(p for p in sorted(CODEX_DIR.glob("*.jsonl")) if p.name != "rollout_fork_prefix.jsonl")]
+    return [(path, parse.parse_file(path.name, path.read_bytes())["ctx_turns"]) for path in paths]
 
 
 def test_browser_context_turns_match_backend_for_fixtures():
-    """Inspector rows match every Claude and Kimi fixture trace, empty ones included."""
+    """Inspector rows match every fixture trace, empty ones included."""
     if shutil.which("node") is None:
         pytest.skip("node not available")
 
     fixtures = _parity_fixtures()
     names = {path.name for path, _ in fixtures}
-    assert {"ctx_reply_before_prompt.jsonl", "ctx_out_of_order_ts.jsonl", "ctx_prompt_inside_merged_request.jsonl", *KIMI_TURN_FIXTURES} <= names
+    assert {"ctx_reply_before_prompt.jsonl", "ctx_out_of_order_ts.jsonl", "ctx_prompt_inside_merged_request.jsonl", "rollout_prompts.jsonl", *KIMI_TURN_FIXTURES} <= names
 
     result = _browser_context_stats([path for path, _ in fixtures])
     browser_by_name = {fixture["name"]: fixture["turns"] for fixture in result["fixtures"]}

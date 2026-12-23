@@ -40,6 +40,7 @@ plausible.
 | `rollout_compaction_usage.jsonl` | 8 | one `token_count` request, then two `token_usage_record` lines: the first repeats that request, the second sits right before a `compacted` record and is the compaction's own request, which no `token_count` reports. Two records: the second books 310,000 input and 4,000 output under `s-1:resp-2` |
 | `rollout_compaction_gap.jsonl` | 14 | a `token_usage_record` booked by the `compacted` right after it, with a `web_search_call` and a 5-character `agent_message` before it, then a `token_usage_record` with a `world_state` between it and the next `compacted`, which books nothing. The closing `token_count` carries the pending search and differences from the counter's own baseline: records `s-2:1100`, `s-2:resp-2`, `s-2:4160` with searches NULL, NULL, 1 and reply text 0, 0, 5 characters: the compaction takes none of the turn's text |
 | `rollout_compaction_latency.jsonl` | 8 | a turn that opens with a compaction (`token_usage_record` then `compacted`) before its first reply: the compaction record carries no reply latency, and the turn's reply keeps its own, from `task_started` to the `agent_message` (31.9 s) |
+| `rollout_prompts.jsonl` | 35 | five turns, each with one `token_count`, whose prompts are: a `user_message` beside its `response_item` mirror; a second `user_message` in the same turn (a steer); an image alone (`"message":""`); an `item_completed` `UserMessage` behind a `response_item` of injected context; and an `agent_message` response item, a task another agent sent, behind two more of injected context, one `AGENTS.md` and one tagged. Three more `token_count` records sit outside any turn: before the first, between a `task_complete` and the next `task_started`, and after the last |
 
 ## Invariants an edit must preserve
 
@@ -70,7 +71,9 @@ being able to catch a wrong parser, which is what these rules are for.
    that reads only `turn_context`).
 6. **The two spellings must stay unmixed.** `rollout_item_completed.jsonl`
    carries no `patch_apply_end` and no `event_msg/agent_message`, and the
-   other fixtures carry no `item_completed`. Adding one to the other side would
+   other fixtures carry no `item_completed`, except that
+   `rollout_prompts.jsonl` holds both prompt spellings (`user_message` and
+   `UserMessage`), never both in one turn. Adding one to the other side would
    assert a file shape Codex has never emitted, and would hide a parser
    that double-counts a patch it sees twice.
 7. **Requests within a thread must land on distinct cumulative totals**,
@@ -102,7 +105,7 @@ being able to catch a wrong parser, which is what these rules are for.
   `spend_control_reached` ride every `token_count` payload and are null
   on every one of them, as they were on every payload measured.
 - **An item type that carries no measurement.**
-  `CommandExecution`, `UserMessage`, `SubAgentActivity`,
+  `CommandExecution`, `SubAgentActivity`,
   `ContextCompaction`, `Extension`, `ImageView` and `CollabAgentToolCall`
   are all real `item_completed` items, and the parser reads none of them —
   `CommandExecution` in particular restates a `custom_tool_call` that is

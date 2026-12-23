@@ -21,9 +21,12 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
 - Sidecar `data/subagents/agent-*.jsonl` resolution.
 - Context turns: backend and browser `computeTurnStats` use line order, take a
   turn's last usage and drop zero context. Claude (`_build_ctx_turns`) splits
-  at user text, keeps pre-prompt turns and drops implausible context. A Kimi
-  usage belongs to the turn open at its line, and to none when no turn is open;
-  the browser reads that from `ctxTurn`.
+  at user text, keeps pre-prompt turns and drops implausible context. A Codex
+  or Kimi usage belongs to the turn open at its line, and to none when no turn
+  is open; the browser reads that from `ctxTurn`. A Codex prompt is one
+  `task_started`: the browser emits one `user_message` there, whose text is
+  what was typed in the turn, else the message that opened it, else a
+  placeholder, never blank.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`

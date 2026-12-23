@@ -92,6 +92,8 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
             return {{ fresh: s.fresh, create: s.create, read: s.read,
                      output: s.output, write: s.write, cost: s.cost, user_msgs: s.userMsgs }};
           }})(),
+          prompts: events.filter(e => e.type === 'user_message')
+            .map(e => [e.line, e.detail]),
         }};
       }}
       console.log(JSON.stringify(out));
@@ -107,9 +109,13 @@ def _browser_totals(name: str) -> dict:
     return _browser_lane_output()[name]["totals"]
 
 
-def _backend_records(name: str) -> list[dict]:
+def _backend_parse(name: str) -> dict:
     blob = (next(p for p in LANE_FIXTURES if p.name == name)).read_bytes()
-    return parse.parse_file(f"sessions/p/s/{name}", blob)["records"]
+    return parse.parse_file(f"sessions/p/s/{name}", blob)
+
+
+def _backend_records(name: str) -> list[dict]:
+    return _backend_parse(name)["records"]
 
 
 def _long_context_blob(plan_type: str | None, write: int = 0) -> bytes:
@@ -225,7 +231,8 @@ class TestNodeDrivenLaneParsers:
 
     @pytest.mark.parametrize("name", [p.name for p in LANE_FIXTURES])
     def test_browser_session_totals_match_backend_sum(self, name):
-        backend = _backend_records(name)
+        parsed = _backend_parse(name)
+        backend = parsed["records"]
         browser = _browser_totals(name)
         assert browser["fresh"] == sum(r["fresh_tokens"] for r in backend)
         assert browser["create"] == sum(r["cache_creation_tokens"] for r in backend)
@@ -237,8 +244,18 @@ class TestNodeDrivenLaneParsers:
         for r in backend:
             total += r["cost_usd"]
         assert browser["cost"] == total
-        if name.startswith("kimi_"):  # the browser's Codex lane emits no user_message
-            assert browser["user_msgs"] == parse.parse_file(f"sessions/p/s/{name}", (FIX_PARSER / name).read_bytes())["prompt_count"]
+        assert browser["user_msgs"] == parsed["prompt_count"]
+
+    def test_a_codex_turn_shows_its_prompt_text(self):
+        """Typed text first, then the opening response item, then a placeholder."""
+        assert _browser_lane_output()["rollout_prompts.jsonl"]["prompts"] == [
+            [4, "Add a wave() helper."],
+            [11, "Run the tests.\n\nOnly the greeter ones."],
+            [19, "(no prompt text)"],
+            [24, "Document wave() in the README."],
+            [29, "Task: review the wave() docs.\nPayload:"],
+        ]
+        assert [25, "Actually, hold on."] in _browser_lane_output()["rollout_model_switch.jsonl"]["prompts"]
 
     def test_a_settings_only_model_switch_labels_the_following_request(self):
         """A settings-only switch labels the next request in both parsers."""
