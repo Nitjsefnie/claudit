@@ -114,13 +114,15 @@ jobs:
             --base-rev "$base" --head-rev HEAD
       - name: Reparse floor guard
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}
+        env:
+          CLAUDIT_PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           base="${CLAUDIT_THRESHOLDS_BASE_REV?Threshold base resolution failed}"
           if [ -z "$base" ]; then
             echo "Reparse floor guard takes NO verdict on this push: no base exists in this clone."
             exit 0
           fi
-          python3 scripts/ci/reparse_scope.py --base-rev "$base" --head-rev HEAD
+          python3 scripts/ci/reparse_scope.py --base-rev "$base" --head-rev HEAD --pr "$CLAUDIT_PR_NUMBER"
 
   reparse-gate:
     if: ${{ !cancelled() }}
