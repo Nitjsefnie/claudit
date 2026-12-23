@@ -348,8 +348,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for glm-5-3 via Tenstorrent; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -540,8 +539,7 @@
       "BaseTen": "2 endpoints at one current price",
       "Doubleword": "2 endpoints at one current price",
       "Fireworks": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price",
-      "Tenstorrent": "listing lags log"
+      "InferenceNet": "2 endpoints at one current price"
     },
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
@@ -843,8 +841,7 @@
       "Novita",
       "OpenInference",
       "Pareto Inference",
-      "Phala",
-      "PrimaLabs"
+      "Phala"
     ],
     "deepseek-v4-1-flash-1214": [
       "Confidential AI",
@@ -1140,12 +1137,12 @@
       "Novita",
       "Relace",
       "StreamLake",
-      "Tenstorrent",
-      "Venice"
+      "Tenstorrent"
     ],
     "mimo-v2-6-pro": [
       "GMICloud",
       "Novita",
+      "PrimaLabs",
       "StreamLake"
     ],
     "minimax-m2-5": [
