@@ -19,9 +19,11 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   file_key` picks. No persisted Phase 2 rollup.
 - `<task-notification>` ref detection for sub-agent jsonls.
 - Sidecar `data/subagents/agent-*.jsonl` resolution.
-- Context turns: backend `_build_ctx_turns` / browser `computeTurnStats`
-  use line order, keep pre-prompt turns, take last usage, and drop zero /
-  implausible context.
+- Context turns: backend and browser `computeTurnStats` use line order, take a
+  turn's last usage and drop zero context. Claude (`_build_ctx_turns`) splits
+  at user text, keeps pre-prompt turns and drops implausible context. A Kimi
+  usage belongs to the turn open at its line, and to none when no turn is open;
+  the browser reads that from `ctxTurn`.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`

@@ -1,18 +1,18 @@
 // Per-turn context growth view for the Inspector.
 // Turn-stats algorithm (the ctx_turns rule of SV-PARSER-SPEC):
-//   1. Walk user-text boundaries and usage records in file (line) order.
-//   2. User text messages with non-empty text content are turn boundaries.
-//      (User messages that are tool_result-only don't count.)
-//   3. Usage before the first user-text boundary forms a leading turn.
-//   4. For each turn, take the LAST assistant_usage record before the
-//      next boundary as that turn's context size = input + cache_create + cache_read.
+//   1. Walk user-text boundaries and usage records in line order.
+//   2. Non-empty user text is a turn boundary (tool_result-only messages
+//      don't count), as is a change of a Kimi usage's ctxTurn; a null
+//      ctxTurn is in no turn.
+//   3. Usage before the first boundary forms a leading turn.
+//   4. A turn's context size is its LAST assistant_usage record's
+//      input + cache_create + cache_read.
 //   5. Drop turns with zero or implausible context (API refusals / interrupts
 //      or cumulative counters above MAX_PLAUSIBLE_CTX).
 
 function computeTurnStats(tx) {
   const allLines = [];
-  // Build a single line-ordered list of {kind, line, ts, ...} events.
-  // We need user text boundaries AND assistant_usage records, sorted by line.
+  // One line-ordered list of user-text boundaries and usage records.
   for (const e of tx.events) {
     if (e.type === 'user_message' && typeof e.detail === 'string' && e.detail.trim()) {
       // Skip likely tool_result-passthrough wrappers — those come through
@@ -29,6 +29,7 @@ function computeTurnStats(tx) {
         ts: m.ts,
         usage: m.usage,
         model: m.model,
+        ctxTurn: m.ctxTurn,
       });
     }
   }
@@ -42,7 +43,12 @@ function computeTurnStats(tx) {
     if (item.kind === 'user_text') {
       if (cur && cur.usages.length) turns.push(cur);
       cur = { startLine: item.line, startTs: item.ts, usages: [] };
-    } else if (item.kind === 'usage' && cur) {
+    } else if (item.kind === 'usage' && item.ctxTurn !== null) {
+      const prev = cur.usages[cur.usages.length - 1];
+      if (prev && item.ctxTurn !== prev.ctxTurn) {
+        turns.push(cur);
+        cur = { startLine: item.line, startTs: item.ts, usages: [] };
+      }
       cur.usages.push(item);
     }
   }
