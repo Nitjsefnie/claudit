@@ -5,25 +5,35 @@ from collections.abc import Callable
 
 from backend import db, key_layout, r2
 from backend.flags import CollectionPolicy
+from backend.parser_version import REPARSE_FLOORS
 from backend.ingest_walk import _stored_version_is_newer
 
 
 def existing_files() -> dict:
     with db.viz_conn() as conn:
         return {
-            key: (etag, version, tuple(stamp or ()))
-            for key, etag, version, stamp in conn.execute(
-                'SELECT file_key, r2_etag, parser_version, collection_flags '
-                'FROM files').fetchall()
+            key: (etag, version, tuple(stamp or ()), fmt)
+            for key, etag, version, stamp, fmt in conn.execute(
+                'SELECT file_key, r2_etag, parser_version, collection_flags, '
+                'transcript_format FROM files').fetchall()
         }
+
+
+def _below_floor(version: str, fmt: str | None) -> bool:
+    """An unknown format or unparsable version is below."""
+    floor = REPARSE_FLOORS.get(fmt or "")
+    try:
+        return floor is None or int(version) < floor
+    except (TypeError, ValueError):
+        return True
 
 
 def needs_reparse(stored: tuple | None, etag: str, parser_version: str,
                   collection: CollectionPolicy) -> bool:
-    """Missing/changed source, code or policy queues, except newer stored code."""
+    """Missing, changed or below-floor rows queue, except newer stored code."""
     if _stored_version_is_newer(stored, parser_version):
         return False
-    return (stored is None or stored[0] != etag or stored[1] != parser_version
+    return (stored is None or stored[0] != etag or _below_floor(stored[1], stored[3])
             or tuple(stored[2] or ()) != collection.stamp())
 
 

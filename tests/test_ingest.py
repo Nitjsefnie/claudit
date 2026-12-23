@@ -179,17 +179,13 @@ def test_project_merge_skips_unchanged_row(fresh_db, display_name_set):
     with db.viz_conn() as c:
         upsert_project(c, proj)
         c.commit()
-        before = _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s",
-                         (proj["project_id"],))
+        before = _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s", (proj["project_id"],))
         upsert_project(c, proj)
         c.commit()
-        assert _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s",
-                       (proj["project_id"],)) == before
-        upsert_project(c, {**proj, "display_name_set": False,
-                           "display_name": proj["project_id"]})
+        assert _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s", (proj["project_id"],)) == before
+        upsert_project(c, {**proj, "display_name_set": False, "display_name": proj["project_id"]})
         c.commit()
-        assert _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s",
-                       (proj["project_id"],)) == before
+        assert _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s", (proj["project_id"],)) == before
 
 
 @pytest.mark.parametrize("stored_display, changes, expected", [
@@ -220,8 +216,7 @@ def test_project_merge_applies_changed_values(fresh_db, stored_display, changes,
             datetime(2026, 5, expected[2], tzinfo=timezone.utc))
         upsert_project(c, {**proj, **changes})
         c.commit()
-        assert _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s",
-                       (proj["project_id"],)) == row[3]
+        assert _scalar(c, "SELECT xmin FROM projects WHERE project_id = %s", (proj["project_id"],)) == row[3]
 
 
 def test_xz_compressed_jsonl_ingests_transparently(fresh_db, mini_r2_env):
@@ -290,14 +285,10 @@ def test_is_canonical_matches_read_time_distinct_on(fresh_db, mini_r2_env):
             ) t ORDER BY file_key, line_num
             """
         ).fetchall()
-        dupes = c.execute(
-            "SELECT COUNT(*) FROM records WHERE NOT is_canonical"
-        ).fetchone()
+        dupes = c.execute("SELECT COUNT(*) FROM records WHERE NOT is_canonical").fetchone()
 
     assert flagged == expected
-    assert dupes is not None and dupes[0] > 0, (
-        "fixture must contain a cross-file duplicate, or this proves nothing"
-    )
+    assert dupes is not None and dupes[0] > 0, ("fixture must contain a cross-file duplicate, or this proves nothing")
 
 
 # --------------------------------------------------------------------------
@@ -389,8 +380,7 @@ def _js_winners() -> dict[str, str]:
       }}
       console.log(JSON.stringify(out));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -451,8 +441,7 @@ def test_warm_common_covers_every_warmed_range(fresh_db, mini_r2_env, monkeypatc
     # warms ONE key per ingest, not one per WARM_RANGES entry. Forcing
     # `rng` into its key would reproduce a key nothing writes.
     deadline = time.time() + 60
-    while (cache.response_cache.get(_warm_key(api.list_models, None))
-           is None and time.time() < deadline):
+    while (cache.response_cache.get(_warm_key(api.list_models, None)) is None and time.time() < deadline):
         time.sleep(0.25)
     assert cache.response_cache.get(
         _warm_key(api.list_models, None)) is not None, \
@@ -516,9 +505,7 @@ def _snapshot():
     return files, records, tools, projects
 
 
-def test_parallel_ingest_matches_sequential_exactly(
-    fresh_db, mini_r2_env, monkeypatch
-):
+def test_parallel_ingest_matches_sequential_exactly(fresh_db, mini_r2_env, monkeypatch):
     """Concurrency must not change what lands in the DB.
 
     Fetch+parse is parallelised; if that leaked into ordering, dedup, or
@@ -606,8 +593,7 @@ def test_suppressed_model_records_are_purged(fresh_db, mini_r2_env):
             c, "SELECT COUNT(*) FROM records r JOIN dim_model dm ON dm.id = r.model_id WHERE dm.value = 'claude-opus-4-7'")
         others = _scalar(
             c, "SELECT COUNT(*) FROM records r JOIN dim_model dm ON dm.id = r.model_id WHERE dm.value <> 'claude-opus-4-7'")
-    assert before > 0 and others > 0, (
-        "fixture must carry both, or this proves nothing")
+    assert before > 0 and others > 0, ("fixture must carry both, or this proves nothing")
 
     _suppress("claude-opus-%")
     ingest.run_ingest(trigger="manual")
@@ -666,9 +652,7 @@ def _plant(mirror, project, session, fixture):
     dest = mirror / project / session
     dest.mkdir(parents=True, exist_ok=True)
     target = dest / f"{session}.jsonl"
-    target.write_bytes(
-        (_FIX_ROOT / "parser" / fixture).read_bytes()
-    )
+    target.write_bytes((_FIX_ROOT / "parser" / fixture).read_bytes())
     return target
 
 

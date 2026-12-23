@@ -482,8 +482,8 @@ def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL
 
     sniff_format chooses _parse_claude or the Codex/Kimi lane parser;
     parse_lanes.to_claudit projects lane rows. Return records, ctx_turns,
-    turn_count, prompt_count, models, rate_limit_hits, api_errors, tool_uses
-    and agent_type, plus agent_type_in_band for agent_sidecar classification.
+    turn_count, prompt_count, models, rate_limit_hits, api_errors, tool_uses,
+    transcript_format, agent_type and agent_type_in_band (for agent_sidecar).
     Claude requests max-merge by requestId."""
     fmt = sniff_format(blob)
     parsed = (_parse_claude(file_key, blob, collection) if fmt == "claude" else
@@ -492,4 +492,5 @@ def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL
     if "cache_write_tokens" not in collection.disabled:
         resolve_cache_writes(parsed["records"])
     parse_lanes.refuse_unattributed(parsed, fmt, file_key)
+    parsed["transcript_format"] = fmt
     return parse_collection.mask_collected_fields(parsed, collection)

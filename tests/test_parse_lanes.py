@@ -68,8 +68,7 @@ def test_codex_models_keep_their_generation_labels(raw, label):
 def test_a_kimi_code_llm_error_line_with_a_string_message_does_not_crash():
     """A fragment leading with an llm.error (a string message) falls
     through to the claude catch-all instead of raising, and parses empty."""
-    blob = (b'{"type":"llm.error","time":1784213155000,'
-            b'"kind":"quota_exhausted","message":"out of quota"}\n')
+    blob = b'{"type":"llm.error","time":1784213155000,"kind":"quota_exhausted","message":"out of quota"}\n'
     assert parse.sniff_format(blob) == "claude"
     assert parse.parse_file("s/f/llm.jsonl", blob)["records"] == []
 
@@ -227,8 +226,7 @@ def test_kimi_code_default_or_empty_profile_is_the_default_agent_type(blob):
 
 
 def test_kimi_code_empty_profile_does_not_shadow_a_later_one():
-    blob = _kc_profile('""') + (b'{"type":"config.update",'
-                                b'"profileName":"implementer"}\n')
+    blob = _kc_profile('""') + (b'{"type":"config.update",' b'"profileName":"implementer"}\n')
     assert parse.parse_file("sessions/p/s/wire.jsonl", blob)["agent_type"] == "implementer"
 
 

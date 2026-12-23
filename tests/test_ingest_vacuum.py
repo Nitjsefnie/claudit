@@ -68,10 +68,9 @@ def _spy_executes(monkeypatch):
 
 
 def _force_full_reparse():
-    """Make every stored file todo and the run's scope full — the state a
-    PARSER_VERSION bump produces (the fingerprint carries the version, so
-    clearing the derived-state marker is what the bump does to the scope,
-    and the version mismatch is what it does to the todo list)."""
+    """Make every stored file todo and the run's scope full, as a bump that
+    raises every floor does (clearing the derived-state marker stands for the
+    changed fingerprint, an unparsable version for one below its floor)."""
     with db.viz_conn() as conn:
         conn.execute("UPDATE files SET parser_version = 'forced-reparse'")
         conn.execute("DELETE FROM ingest_derived_state")
@@ -451,8 +450,7 @@ def test_the_batch_vacuum_waits_for_its_cadence(monkeypatch):
     batch.maybe(cadence - 1)
     assert not executed, "below the cadence nothing runs"
     batch.maybe(cadence)
-    assert executed == [(ingest_vacuum.REPARSE_TABLES, False)], (
-        "at the cadence the batch vacuum runs, plain VACUUM")
+    assert executed == [(ingest_vacuum.REPARSE_TABLES, False)], ("at the cadence the batch vacuum runs, plain VACUUM")
     batch.maybe(cadence + 1)
     assert len(executed) == 1, "one more file must not re-fire"
     batch.maybe(2 * cadence)

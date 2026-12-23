@@ -76,9 +76,7 @@ def _slot(parts: uuid_split.UuidParts) -> str:
     return "split" if parts.seq is not None else "uuid"
 
 
-@pytest.mark.parametrize("value,slot", ALL_SHAPES,
-                         ids=[value or "<empty>"
-                              for value, _slot_ in ALL_SHAPES])
+@pytest.mark.parametrize("value,slot", ALL_SHAPES, ids=[value or "<empty>" for value, _slot_ in ALL_SHAPES])
 def test_every_shape_lands_in_exactly_one_slot(value, slot):
     """Classification: one text, one slot, verbatim where it falls back."""
     parts = uuid_split.split_uuid(value)
@@ -133,8 +131,7 @@ def _seed(conn):
             "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
             "parser_version) VALUES (%s, 'p', 's', TRUE, 'e', 1, %s, %s, "
             "'0')", (key, now, now))
-    files = dict(conn.execute(
-        "SELECT file_key, file_id FROM files").fetchall())
+    files = dict(conn.execute("SELECT file_key, file_id FROM files").fetchall())
     model = dims_seed.dim_id(conn, "dim_model", "model-x")
     return files, model, now
 
@@ -154,9 +151,7 @@ def _assert_row(row, value: str, slot: str) -> None:
     classified slot is populated."""
     line, uuid_col, seq, fallback, text = row
     assert text == value, (line, slot)
-    assert text == uuid_split.reconstruct(
-        uuid_split.UuidParts(str(uuid_col) if uuid_col else None,
-                             seq, fallback))
+    assert text == uuid_split.reconstruct(uuid_split.UuidParts(str(uuid_col) if uuid_col else None, seq, fallback))
     if slot == "uuid":
         assert uuid_col is not None and seq is None and fallback is None
     elif slot == "split":
@@ -173,8 +168,7 @@ def test_every_shape_stores_in_one_slot_and_reads_back_byte_identical(fresh_db):
     with db.viz_conn() as conn:
         files, model, now = _seed(conn)
         for line, (value, _slot) in enumerate(ALL_SHAPES, start=1):
-            _insert(conn, files["bucket/p/a.jsonl"], line,
-                    uuid_split.split_uuid(value), model, now)
+            _insert(conn, files["bucket/p/a.jsonl"], line, uuid_split.split_uuid(value), model, now)
         rows = conn.execute(
             f"SELECT line_num, uuid_col, seq, fallback, "
             f"{uuid_split.uuid_text_sql('r')} AS text "
@@ -188,8 +182,7 @@ def test_every_shape_stores_in_one_slot_and_reads_back_byte_identical(fresh_db):
 def test_a_null_identity_stays_null_through_the_rebuild(fresh_db):
     with db.viz_conn() as conn:
         files, model, now = _seed(conn)
-        _insert(conn, files["bucket/p/a.jsonl"], 1,
-                uuid_split.split_uuid(None), model, now)
+        _insert(conn, files["bucket/p/a.jsonl"], 1, uuid_split.split_uuid(None), model, now)
         row = conn.execute(
             f"SELECT {uuid_split.uuid_text_sql('r')}, "
             f"{uuid_split.uuid_present_sql('r')} "
@@ -257,15 +250,12 @@ def test_the_fallback_never_holds_a_form_another_slot_owns(fresh_db):
                             (3, f"{CANON.upper()}:5"),
                             (4, f"{CANON}\n"),
                             (5, f"{CANON}:5\n")):
-            _insert(conn, file_id, line,
-                    uuid_split.split_uuid(value), model, now)
+            _insert(conn, file_id, line, uuid_split.split_uuid(value), model, now)
         texts = [row[0] for row in conn.execute(
             f"SELECT {uuid_split.uuid_text_sql('r')} FROM records r "
             "ORDER BY line_num").fetchall()]
         conn.commit()
-    assert texts == [f"{CANON}:007", f"{CANON}:2147483648",
-                     f"{CANON.upper()}:5", f"{CANON}\n",
-                     f"{CANON}:5\n"]
+    assert texts == [f"{CANON}:007", f"{CANON}:2147483648", f"{CANON.upper()}:5", f"{CANON}\n", f"{CANON}:5\n"]
 
 
 @pytest.mark.parametrize("full", [True, False])
@@ -279,12 +269,9 @@ def test_pure_and_split_rows_of_one_uuid_keep_separate_winners(fresh_db, full):
         # Two identities in one file plus a second file's copy of the
         # split identity, so a merged partition would have to pick one
         # winner across all three.
-        _insert(conn, files["bucket/p/a.jsonl"], 1,
-                uuid_split.split_uuid(CANON), model, now)
-        _insert(conn, files["bucket/p/a.jsonl"], 2,
-                uuid_split.split_uuid(f"{CANON}:5"), model, now)
-        _insert(conn, files["bucket/p/b.jsonl"], 1,
-                uuid_split.split_uuid(f"{CANON}:5"), model, now)
+        _insert(conn, files["bucket/p/a.jsonl"], 1, uuid_split.split_uuid(CANON), model, now)
+        _insert(conn, files["bucket/p/a.jsonl"], 2, uuid_split.split_uuid(f"{CANON}:5"), model, now)
+        _insert(conn, files["bucket/p/b.jsonl"], 1, uuid_split.split_uuid(f"{CANON}:5"), model, now)
         conn.commit()
 
     scope = Scope(full, "test", 2000, affected_uuids={f"{CANON}:5"})
@@ -308,28 +295,22 @@ def test_each_identity_store_has_its_index(fresh_db):
         indexes = dict(conn.execute(
             "SELECT indexname, indexdef FROM pg_indexes "
             "WHERE tablename = 'records'").fetchall())
-    for name, column in (("records_uuid_idx", "uuid_col"),
-                         ("records_fallback_idx", "fallback")):
-        assert indexes[name].endswith(
-            f"({column}) WHERE ({column} IS NOT NULL)"), indexes
+    for name, column in (("records_uuid_idx", "uuid_col"), ("records_fallback_idx", "fallback")):
+        assert indexes[name].endswith(f"({column}) WHERE ({column} IS NOT NULL)"), indexes
 
 
 @pytest.mark.db
-def test_a_text_uuid_database_drops_to_the_split_and_forces_a_refill(
-        monkeypatch):
+def test_a_text_uuid_database_drops_to_the_split_and_forces_a_refill(monkeypatch):
     """Migration: TEXT-uuid rows converge to the split columns.
 
     The shape guard in schema_widths.sql keys on the live column
     signature; a `uuid:text` records matches neither canonical split
     signature, so it is dropped (facts are derived) and rebuilt by
-    schema_dims.sql. Dropping alone cannot refill it:
-    files.parser_version would still match ingest's stored version, so
-    PARSER_VERSION sits past the pre-split stamp — the seeded '109'
-    below — and the assertion is that the stamp does not match: the bump
-    is what forces the reparse that restores the dropped facts.
+    schema_dims.sql. Dropping alone cannot refill it, so every floor sits
+    past the pre-split stamp, the seeded '109', forcing the reparse that
+    restores the dropped facts.
     """
-    name = scratch_db.create_database("uksplit_mig",
-                                      schema=scratch_db.OLD_SCHEMA)
+    name = scratch_db.create_database("uksplit_mig", schema=scratch_db.OLD_SCHEMA)
     now = datetime.now(timezone.utc)
     try:
         with psycopg.connect(f"postgresql:///{name}") as conn:
@@ -372,12 +353,10 @@ def test_a_text_uuid_database_drops_to_the_split_and_forces_a_refill(
         assert columns.get("seq") == "integer", columns
         assert columns.get("fallback") == "text", columns
         # The TEXT-uuid facts are gone with the dropped table — nothing
-        # refills them until ingest reparses, which the version
-        # mismatch below is what triggers.
+        # refills them until ingest reparses a stamp below its floor.
         assert rows is not None and rows[0] == 0, rows
         assert stamped is not None, stamped
-        assert stamped[0] != parser_version.PARSER_VERSION, (
-            stamped[0], parser_version.PARSER_VERSION)
+        assert int(stamped[0]) < min(parser_version.REPARSE_FLOORS.values()), stamped
     finally:
         db.reset_viz_pool()
         scratch_db.drop_database(name)

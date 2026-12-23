@@ -74,10 +74,13 @@ paths, not stored data. Guarded, idempotent widening exceptions are:
 Older binaries' reads ignore unknown columns, and their ingest never
 reparses a file whose stored `parser_version` is newer than their own,
 so newer column values survive a rollback (erasure already done by even
-older binaries is not repaired). An older binary applying its own schema
-may recreate removed indexes and write its own differing stamp; the next
-forward boot reapplies its effective script and restores policy. Any other
-migration that drops or retypes a column needs a different mechanism, not a
+older binaries is not repaired). A row keeps the version it was parsed at
+until its format's floor passes it (SV-PARSER-VERSION), so a new column
+that ingest writes ships with a version bump: a binary that cannot write
+it then sees every row holding it as newer. An older binary applying its
+own schema may recreate removed indexes and write its own differing stamp;
+the next forward boot reapplies its effective script and restores policy.
+Any other migration that drops or retypes a column needs a different mechanism, not a
 quiet exception.
 
 ## Schema fail-fast (SV-SCHEMA-FAIL-FAST)
@@ -138,7 +141,8 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
 
 - `files(file_id PK, file_key UNIQUE, project_id, session_id, is_main,
   r2_etag, r2_size_bytes, r2_last_modified, parsed_at, parser_version,
-  collection_flags TEXT[], agent_type, teammate_name, models TEXT[],
+  transcript_format, collection_flags TEXT[], agent_type, teammate_name,
+  models TEXT[],
   ctx_ts TIMESTAMPTZ[], ctx_line INTEGER[], ctx_input INTEGER[],
   ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], prompt_count,
   turn_count, rate_limit_hits, start_cwd,
@@ -291,7 +295,8 @@ interleaves another provider's entries into a transcript this bucket
 owns — real usage, but not ours, and priced against our table it
 invents cost. Editing the table changes the derived-state fingerprint
 (full rebuild). Removing a pattern restores rows only on reparse (bump
-`PARSER_VERSION`); a derived rebuild cannot restore deleted rows.
+`PARSER_VERSION` and every floor); a derived rebuild cannot restore
+deleted rows.
 
 `files.models` lists every model that answered in the file, recorded at
 parse time so it survives the purge — the only trace of a lane switch.

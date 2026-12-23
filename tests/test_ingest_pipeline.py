@@ -152,9 +152,8 @@ def test_process_pool_a_broken_fetch_is_fatal(fresh_db, mini_r2_env, monkeypatch
 
 @requires_forkserver
 def test_process_pool_rerun_reparses_and_counts(fresh_db, mini_r2_env, monkeypatch):
-    """A second pool run over an unchanged mirror reparses nothing; a
-    PARSER_VERSION bump reparses every file through the pool path.
-    """
+    """A second pool run over an unchanged mirror reparses nothing; rows below
+    every floor reparse through the pool path."""
     monkeypatch.setenv("CLAUDIT_INGEST_WORKERS", "1")
     monkeypatch.setenv("CLAUDIT_INGEST_PARSE_PROCESSES", "2")
     monkeypatch.setenv("CLAUDIT_INGEST_PERSIST_THREADS", "2")

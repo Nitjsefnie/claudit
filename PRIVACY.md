@@ -90,9 +90,10 @@ API errors are a table of their own, and OFF deletes its rows. Optional rollups
 listed below are emptied and stop rebuilding. Existing values remain until that
 ingest runs.
 
-The stored disabled-key stamp joins etag and parser version in the reparse
-decision, so unchanged transcripts are reparsed when a collection switch flips
-in either direction. Reenabling refills the fields from the source. Historical
+The stored disabled-key stamp joins etag and the parser-version floor of the
+file's format in the reparse decision, so unchanged transcripts are reparsed
+when a collection switch flips in either direction. Reenabling refills the
+fields from the source. Historical
 NULL stamps mean all ON and alone cause no reparse. A stored parser version
 newer than the running binary still blocks rewriting that file on rollback.
 The collection policy also joins the derived-state fingerprint: a flip forces
