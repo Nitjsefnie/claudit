@@ -165,8 +165,13 @@ def test_the_real_graph_resolves_and_keeps_the_parsers_apart():
     tree = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
             for path in (root / "backend").glob("*.py")}
     helper = ("backend/tool_errors.py", "def _pg_text(")
-    reached = scope.reach(tree, _edited(*helper, f"{helper[1]}_extra=0, *", tree))
-    assert reached == dict.fromkeys(ALL, {"backend.tool_errors._pg_text"})
+    edited = _edited(*helper, f"{helper[1]}_extra=0, *", tree)
+    shapes = {fmt: fmt.upper().replace("-", "_") for fmt in ALL}
+    for shape in shapes.values():
+        opening = f"\n{shape}: Shape = {{"
+        edited = _edited("backend/line_decoders.py", opening, f"{opening}'extra': False, ", edited)
+    assert scope.reach(tree, edited) == {
+        fmt: {"backend.tool_errors._pg_text", f"backend.line_decoders.{shape}"} for fmt, shape in shapes.items()}
     graph = scope._Tree(tree)  # pylint: disable=protected-access
     for fmt, roots in scope.FORMAT_ROOTS.items():
         others = set().union(*(scope.FORMAT_ROOTS[other] for other in ALL - {fmt})) - roots
