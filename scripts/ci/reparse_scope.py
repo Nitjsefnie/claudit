@@ -37,6 +37,8 @@ FORMAT_ROOTS = {
 }
 SHARED_ROOTS = {
     ('backend.parse', 'parse_file'),
+    # Runs in fetch_and_parse's fetch argument.
+    ('backend.r2', 'maybe_inflate'),
     ('backend.ingest_fetch', 'fetch_and_parse'),
     ('backend.ingest_walk', '_track_walked_project'),
     ('backend.ingest_persist', '_persist'),

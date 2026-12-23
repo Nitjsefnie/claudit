@@ -37,7 +37,7 @@ TREE = {
     "backend/agent_sidecar.py": "def apply_agent_sidecar(): return 1\n",
     "backend/ingest_fetch.py": "from backend.agent_sidecar import apply_agent_sidecar\n"
                                "def fetch_and_parse(): return apply_agent_sidecar()\n",
-    "backend/ingest_walk.py": "def _track_walked_project(): return 1\n",
+    "backend/ingest_walk.py": "def _track_walked_project(): return 1\n", "backend/r2.py": "def maybe_inflate(): return 1\n",
     # A whole parser module, read for the price stamp alone.
     "backend/rate_fingerprint.py": "from backend import parse\ndef pair_fingerprint(): return [parse]\n",
     "backend/ingest_persist.py": "from backend import constants, parse, rate_fingerprint\ndef _persist(): return "
@@ -76,6 +76,7 @@ def _edited(path, old, new, tree=None):
     ("backend/ingest_fetch.py", "return apply", "return 1, apply", ALL),
     ("backend/agent_sidecar.py", "return 1", "return 2", ALL),
     ("backend/ingest_walk.py", "return 1", "return 2", ALL),
+    ("backend/r2.py", "return 1", "return 2", ALL),
     ("backend/schema.sql", "a int", "a bigint", ALL),
     ("backend/schema.sql", "-- why", "-- other", ()),
     ("native/src/sh_codex.c", "1", "2", {"codex"}),
@@ -104,8 +105,7 @@ CLAUDE_CHANGE = _edited("backend/parse.py", "return cost()", "return cost(), 1")
     (_at(7), _at(8, (8, 7, 7, 7), CLAUDE_CHANGE), []),
     (_at(7, (7, 5, 5, 5)), _at(9, (7, 8, 9, 9), LANE_CHANGE), []),
     (_at(7, (7, 5, 5, 5)), _at(8, (7, 8, 5, 8), LANE_CHANGE),
-     ["kimi-code: floor 5 is not above the base version 7, but the diff reaches it through "
-      "backend.parse_common.settle"]),
+     ["kimi-code: floor 5 is not above the base version 7, but the diff reaches it through backend.parse_common.settle"]),
     # Rebased past another bump to 8: a lane floor kept at the branch's old version is stale.
     (_at(8, (8, 5, 5, 5)), _at(9, (8, 8, 9, 9), LANE_CHANGE), ["codex: floor 8 is not above"]),
     (_at(7, (7, 5, 5, 5)), _at(8, (7, 5, 5, 5)), ["no floor is at the new PARSER_VERSION 8"]),
