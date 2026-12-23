@@ -470,9 +470,12 @@ rebuilds or empties a table a reparse refills (`records`, `records_price`,
 `tool_uses`, `api_errors`), whichever parser shipped with it. A floor left
 behind leaves stale rows with no error, so CI's reparse floor guard
 (`scripts/ci/reparse_scope.py`) refuses the bump, naming the format and the
-change that reaches it. After a rebase that re-bumps the
-version, the floors the branch moved go to the new version too. Per-bump
-history: PARSER_VERSION_HISTORY.md.
+change that reaches it. A bump also ends PARSER_VERSION_HISTORY.md with
+`- **<version>** (#<pull request>) — what changed`, the only one for that
+version, which the guard requires: two pull requests taking one number then add
+different lines at the same place, so the second meets a merge conflict that no
+earlier green run gets past. After a rebase that re-bumps the version, the entry
+and the floors the branch moved go to the new version too.
 `constants.PRICING_VERSION` invalidates stored prices: bumping it
 reprices stale records in place from their stored tokens via
 `pricing.compute_cost`, batched, no R2 fetch (SV-REPRICE). A

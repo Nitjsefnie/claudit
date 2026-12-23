@@ -1,6 +1,7 @@
 """The reparse-floor guard: which formats a diff reaches, and what a bump owes them."""
 from __future__ import annotations
 
+import re
 import subprocess
 
 import pytest
@@ -54,32 +55,24 @@ def _edited(path, old, new, tree=None):
 
 
 @pytest.mark.parametrize("path, old, new, formats", [
-    (COMMON, "settle(): return 1", "settle(): return 2", LANES),
-    (COMMON, "LIMIT = 1", "LIMIT = 2", ALL),
-    (COMMON, "def spare(): return 1\n", "", ()),
-    ("backend/constants.py", "= 3", "= 4", ALL),
-    ("backend/constants.py", '"1"', '"2"', ()),
-    ("backend/parse.py", "return cost()", "return cost(), 1", {"claude"}),
+    (COMMON, "settle(): return 1", "settle(): return 2", LANES), (COMMON, "LIMIT = 1", "LIMIT = 2", ALL),
+    (COMMON, "def spare(): return 1\n", "", ()), ("backend/constants.py", "= 3", "= 4", ALL),
+    ("backend/constants.py", '"1"', '"2"', ()), ("backend/parse.py", "return cost()", "return cost(), 1", {"claude"}),
     ("backend/parse.py", '"""Doc."""', '"""Other."""', ()),
     ("backend/parse.py", "import cost", "import settle as cost", ALL),
-    ("backend/parse.py", "sniff_format()", "sniff_format(1)", ALL),
-    ("backend/parse_codex.py", "# why", "# other", ()),
+    ("backend/parse.py", "sniff_format()", "sniff_format(1)", ALL), ("backend/parse_codex.py", "# why", "# other", ()),
     ("backend/parse_codex.py", "RECORDS = {1}", "RECORDS = {2}", ALL),
     ("backend/bash_churn.py", "return 1", "return 2", {"codex"}),
     ("backend/parse_kimi.py", "_wire(): return 1", "_wire(): return 2", {"legacy"}),
     ("backend/parse_kimi.py", "import KINDS", "import KINDS, OTHER", ()),
-    ("backend/tables.py", "[1]", "[2]", {"legacy"}),
-    ("backend/lazy.py", "ONE = 1", "ONE = 2", {"claude", "legacy"}),
+    ("backend/tables.py", "[1]", "[2]", {"legacy"}), ("backend/lazy.py", "ONE = 1", "ONE = 2", {"claude", "legacy"}),
     ("backend/parse_lanes.py", "to_claudit(): return 1", "to_claudit(): return 2", LANES),
     ("backend/parse_lanes.py", "sniff_format(): return", "sniff_format(): return 1,", ALL),
     ("backend/ingest_persist.py", "return constants", "return 1, constants", ALL),
     ("backend/ingest_fetch.py", "return apply", "return 1, apply", ALL),
-    ("backend/agent_sidecar.py", "return 1", "return 2", ALL),
-    ("backend/ingest_walk.py", "return 1", "return 2", ALL),
-    ("backend/r2.py", "return 1", "return 2", ALL),
-    ("backend/schema.sql", "a int", "a bigint", ALL),
-    ("backend/schema.sql", "-- why", "-- other", ()),
-    ("native/src/sh_codex.c", "1", "2", {"codex"}),
+    ("backend/agent_sidecar.py", "return 1", "return 2", ALL), ("backend/ingest_walk.py", "return 1", "return 2", ALL),
+    ("backend/r2.py", "return 1", "return 2", ALL), ("backend/schema.sql", "a int", "a bigint", ALL),
+    ("backend/schema.sql", "-- why", "-- other", ()), ("native/src/sh_codex.c", "1", "2", {"codex"}),
     ("native/src/sh_walk.c", "1", "2", ALL),
 ])
 def test_a_change_reaches_the_formats_that_run_through_it(path, old, new, formats):
@@ -88,38 +81,55 @@ def test_a_change_reaches_the_formats_that_run_through_it(path, old, new, format
         assert {fmt for fmt, names in scope.reach(before, after).items() if names} == set(formats)
 
 
-def _at(version, floors=None, tree=None):
+def _at(version, floors=None, tree=None, entries=()):
     text = f'PARSER_VERSION = "{version}"\n'
     if floors:
         text += f"REPARSE_FLOORS = {dict(zip(scope.FORMAT_ROOTS, floors))}\n"
-    return (tree or TREE) | {VERSION: text}
+    history = "".join(re.sub(r"^(\d+)", r"- **\1**", each) + "\n" for each in entries or [f"{version} (#{version})"])
+    return (tree or TREE) | {VERSION: text, scope.HISTORY_PATH: history}
 
 
 LANE_CHANGE = _edited(COMMON, "settle(): return 1", "settle(): return 2")
 CLAUDE_CHANGE = _edited("backend/parse.py", "return cost()", "return cost(), 1")
+SEVEN = _at(7, (7, 5, 5, 5))
 
 
-@pytest.mark.parametrize("base, head, refused", [
+def _bumped(*entries):
+    return _at(8, (8, 5, 5, 5), CLAUDE_CHANGE, entries)
+
+
+UNNAMED = [f"{scope.HISTORY_PATH}: the last entry, and the only one for 8, must be"]
+MOVED = [f"{scope.HISTORY_PATH}: PARSER_VERSION stays 7"]
+
+
+@pytest.mark.parametrize("base, head, pr, refused", [
     # Floors in the order claude, codex, kimi-code, legacy.
-    (_at(7, (7, 5, 5, 5)), _at(8, (8, 5, 5, 5), CLAUDE_CHANGE), []),
-    (_at(7), _at(8, (8, 7, 7, 7), CLAUDE_CHANGE), []),
-    (_at(7, (7, 5, 5, 5)), _at(9, (7, 8, 9, 9), LANE_CHANGE), []),
-    (_at(7, (7, 5, 5, 5)), _at(8, (7, 8, 5, 8), LANE_CHANGE),
+    (SEVEN, _at(8, (8, 5, 5, 5), CLAUDE_CHANGE), None, []), (_at(7), _at(8, (8, 7, 7, 7), CLAUDE_CHANGE), None, []),
+    (SEVEN, _at(9, (7, 8, 9, 9), LANE_CHANGE), None, []),
+    (SEVEN, _at(8, (7, 8, 5, 8), LANE_CHANGE), None,
      ["kimi-code: floor 5 is not above the base version 7, but the diff reaches it through backend.parse_common.settle"]),
     # Rebased past another bump to 8: a lane floor kept at the branch's old version is stale.
-    (_at(8, (8, 5, 5, 5)), _at(9, (8, 8, 9, 9), LANE_CHANGE), ["codex: floor 8 is not above"]),
-    (_at(7, (7, 5, 5, 5)), _at(8, (7, 5, 5, 5)), ["no floor is at the new PARSER_VERSION 8"]),
-    (_at(7, (7, 5, 5, 5)), _at(8, (9, 8, 4, 5)),
-     ["claude: floor 9 is above PARSER_VERSION 8", "kimi-code: floor goes down: 5 -> 4"]),
-    (_at(7, (7, 5, 5, 5)), _at(7, (7, 5, 5, 5), LANE_CHANGE), []),
-    (_at(7, (7, 5, 5, 5)), _at(7, (7, 7, 5, 5)), ["codex: floor 5 -> 7, but PARSER_VERSION stays 7"]),
-    (_at(7, (7, 5, 5, 5)), _at(6, (6, 5, 5, 5)), ["PARSER_VERSION goes down: 7 -> 6"]),
+    (_at(8, (8, 5, 5, 5)), _at(9, (8, 8, 9, 9), LANE_CHANGE), None, ["codex: floor 8 is not above"]),
+    (SEVEN, _at(8, (7, 5, 5, 5)), None, ["no floor is at the new PARSER_VERSION 8"]),
+    (SEVEN, _at(8, (9, 8, 4, 5)), None, ["claude: floor 9 is above PARSER_VERSION 8", "kimi-code: floor goes down: 5 -> 4"]),
+    (SEVEN, _at(7, (7, 5, 5, 5), LANE_CHANGE), None, []),
+    (SEVEN, _at(7, (7, 7, 5, 5)), None, ["codex: floor 5 -> 7, but PARSER_VERSION stays 7"]),
+    (SEVEN, _at(6, (6, 5, 5, 5)), None, ["PARSER_VERSION goes down: 7 -> 6"]),
     # A root the base lacks is an added definition.
-    (_at(7, None, _edited("backend/parse.py", "_parse_claude", "_claude")), _at(8, (7, 8, 8, 8)),
+    (_at(7, None, _edited("backend/parse.py", "_parse_claude", "_claude")), _at(8, (7, 8, 8, 8)), None,
      ["claude: floor 7 is not above"]),
+    # The history's last entry is the bump's and names its pull request.
+    (SEVEN, _bumped("7 (#7)", "8 (#5)"), "5", []), (SEVEN, _bumped("7 (#7)", "8 (#5)"), "", []),
+    (SEVEN, _bumped("7 (#7)", "8 (#5)", "9 (#6)") | {VERSION: _at(9, (9, 5, 5, 5))[VERSION]}, "6", []),
+    (SEVEN, _bumped("7 (#7)"), None, UNNAMED), (SEVEN, _bumped("8 (#5)", "7 (#7)"), None, UNNAMED),
+    (SEVEN, _bumped("7 (#7)", "8"), None, UNNAMED), (SEVEN, _bumped("7 (#7)", "8 (#5)"), "6", UNNAMED),
+    (SEVEN, _at(7, (7, 5, 5, 5), entries=("7 (#7)", "7 (#9)")), None, MOVED),
+    (SEVEN, _at(7, (7, 5, 5, 5), entries=("7 (#9)",)), None, MOVED),
+    (SEVEN, _at(7, (7, 5, 5, 5), entries=("7 (#7)", "8 (#9)")), None, MOVED),
+    (SEVEN, _bumped("7 (#7)", "8 (#5)", "8 (#6)"), "6", UNNAMED),
 ])
-def test_a_bump_moves_every_reached_floor(base, head, refused):
-    found = scope.refusals(base, head)
+def test_a_bump_moves_every_reached_floor(base, head, pr, refused):
+    found = scope.refusals(base, head, pr)
     assert len(found) == len(refused)
     assert all(line.startswith(start) for line, start in zip(found, refused))
 
@@ -139,25 +149,36 @@ def test_what_the_graph_cannot_follow_is_an_error_naming_it(edit, error):
 
 
 def test_the_guard_reads_both_revisions_with_git(tmp_path, monkeypatch, capsys):
-    def git(*args):
-        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=CI",
-                        "-c", "user.email=ci@example.invalid", *args], check=True, timeout=30)
+    def git(*args, check=True):
+        return subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=CI", "-c", "user.email=ci@example.invalid",
+                               *args], check=check, timeout=30, capture_output=True, text=True)
 
-    git("init", "-q")
-    for tag, files in (("base", _at(7)), ("stale", _at(8, (8, 8, 7, 8), LANE_CHANGE)),
-                       ("moved", _at(8, (7, 8, 8, 8), LANE_CHANGE))):
+    def commit(tag, files):
         for path, text in files.items():
             (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / path).write_text(text, encoding="utf-8")
         git("add", ".")
         git("commit", "-qm", tag)
         git("tag", tag)
+
+    git("init", "-q")
+    commit("base", _at(7))
+    commit("stale", _at(8, (8, 8, 7, 8), LANE_CHANGE))
+    commit("moved", _at(8, (7, 8, 8, 8), LANE_CHANGE))
     monkeypatch.setattr(scope, "ROOT", tmp_path)
     assert scope.main(["--base-rev", "base"]) == 0
     assert scope.main(["--base-rev", "base", "--head-rev", "stale"]) == 1
     assert "refused: kimi-code: floor 7" in capsys.readouterr().err
     assert scope.main(["--base-rev", "absent"]) == 1
     assert "refused: absent: " in capsys.readouterr().err
+    # Two bumps to one number, each accepted alone, do not merge.
+    for number in ("1", "2"):
+        git("checkout", "-q", "base")
+        commit(f"pr{number}", _at(8, (7, 8, 8, 8), LANE_CHANGE, ("7 (#7)", f"8 (#{number})")))
+        assert scope.main(["--base-rev", "base", "--head-rev", f"pr{number}", "--pr", number]) == 0
+    assert scope.main(["--base-rev", "base", "--head-rev", "pr1", "--pr", "2"]) == 1
+    merge = git("merge", "pr1", check=False)
+    assert merge.returncode and f"Merge conflict in {scope.HISTORY_PATH}" in merge.stdout
 
 
 def test_the_real_graph_resolves_and_keeps_the_parsers_apart():

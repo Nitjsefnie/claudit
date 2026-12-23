@@ -20,19 +20,12 @@ def _workflow(name):
 
 
 @pytest.mark.parametrize('paths,expected', [
-    ([THRESHOLDS], True),
-    (['.github/comment-share.json'], True),
-    (['.github/size-baseline.json'], True),
-    (['.github/test-times.json'], True),
-    ([THRESHOLDS, '.github/comment-share.json'], True),
+    ([THRESHOLDS], True), (['.github/comment-share.json'], True), (['.github/size-baseline.json'], True),
+    (['.github/test-times.json'], True), ([THRESHOLDS, '.github/comment-share.json'], True),
     ([THRESHOLDS, '.github/size-baseline.json'], True),
-    (['.github/size-baseline.json', '.github/comment-share.json'], True),
-    ([THRESHOLDS, 'backend/app.py'], False),
-    (['.github/size-baseline.json', 'backend/app.py'], False),
-    ([THRESHOLDS, 'docs/guide.md'], False),
-    ([THRESHOLDS, '.github/old-thresholds.json'], False),
-    (['docs/guide.md'], False),
-    ([], False),
+    (['.github/size-baseline.json', '.github/comment-share.json'], True), ([THRESHOLDS, 'backend/app.py'], False),
+    (['.github/size-baseline.json', 'backend/app.py'], False), ([THRESHOLDS, 'docs/guide.md'], False),
+    ([THRESHOLDS, '.github/old-thresholds.json'], False), (['docs/guide.md'], False), ([], False),
 ])
 def test_classify_thresholds_exact_path_set(paths, expected, tmp_path):
     event = {'name': 'pull_request', 'repository': 'o/r', 'pull_request': '17'}
@@ -108,8 +101,7 @@ def test_thresholds_narrowing_does_not_hide_classifier_failure():
 
 def test_workflows_declare_thresholds_output_and_input():
     gate = _workflow('ci-gate.yml')['jobs']
-    assert gate['classify']['outputs']['thresholds_only'] == (
-        '${{ steps.classify.outputs.thresholds_only }}')
+    assert gate['classify']['outputs']['thresholds_only'] == ('${{ steps.classify.outputs.thresholds_only }}')
     inputs = _workflow('tests.yml')['on']['workflow_call']['inputs']
     assert inputs['thresholds_only']['type'] == 'string'
     assert inputs['thresholds_only']['default'] == 'false'
@@ -143,8 +135,8 @@ def test_canary_skips_only_the_unrelated_gates():
     for name in ('Threshold direction guard', 'Reparse floor guard'):
         assert steps[name]['if'] == (
             "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}")
-    assert jobs['test-portable']['if'] == (
-        "inputs.comment_only != 'true' && inputs.thresholds_only != 'true'")
+    assert steps['Reparse floor guard']['env'] == {'CLAUDIT_PR_NUMBER': '${{ github.event.pull_request.number }}'}
+    assert jobs['test-portable']['if'] == ("inputs.comment_only != 'true' && inputs.thresholds_only != 'true'")
 
 
 def _threshold_commands(tmp_path):
@@ -193,12 +185,9 @@ def _threshold_base_action():
 
 
 @pytest.mark.parametrize('workflow,job_name,test_step', [
-    ('tests.yml', 'test', 'Run tests'),
-    ('tests.yml', 'pytest-thresholds', 'Run tests'),
-    ('tests.yml', 'test-portable', 'Run tests'),
-    ('tests.yml', 'reparse-gate', 'Reparse CPU gate'),
-    ('tests.yml', 'suite-bench', 'Measure and gate the suite cost'),
-    ('tests.yml', 'ratchet', 'Ratchet the thresholds'),
+    ('tests.yml', 'test', 'Run tests'), ('tests.yml', 'pytest-thresholds', 'Run tests'),
+    ('tests.yml', 'test-portable', 'Run tests'), ('tests.yml', 'reparse-gate', 'Reparse CPU gate'),
+    ('tests.yml', 'suite-bench', 'Measure and gate the suite cost'), ('tests.yml', 'ratchet', 'Ratchet the thresholds'),
     ('test-data.yml', 'perturbed-suite', 'Perturb and test'),
     ('test-data-explore.yml', 'perturbed-suite-explore', 'Perturb and test, per wall-clock seed'),
 ])
@@ -209,11 +198,8 @@ def test_threshold_base_action_runs_once_per_job_before_tests(workflow, job_name
     assert len(resolvers) == 1
     resolver = resolvers[0]
     assert resolver['env'] == {
-        'CLAUDIT_REPO': '${{ github.repository }}',
-        'CLAUDIT_BASE_REF': '${{ github.event.pull_request.base.ref }}',
-        'CLAUDIT_EVENT': '${{ github.event_name }}',
-        'CLAUDIT_BEFORE': '${{ github.event.before }}',
-    }
+        'CLAUDIT_REPO': '${{ github.repository }}', 'CLAUDIT_BASE_REF': '${{ github.event.pull_request.base.ref }}',
+        'CLAUDIT_EVENT': '${{ github.event_name }}', 'CLAUDIT_BEFORE': '${{ github.event.before }}'}
     assert 'if' not in resolver
     assert steps.index(resolver) < next(i for i, step in enumerate(steps) if step.get('name') == test_step)
     checkout = next(step for step in steps if step.get('uses', '').startswith('actions/checkout@'))
@@ -238,13 +224,12 @@ def test_threshold_base_resolved_before_tests_and_shared(event, status, expected
     exported, calls = tmp_path / 'env', tmp_path / 'calls'
     env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}',
                CLAUDIT_EVENT=event, CLAUDIT_REPO='o/r', CLAUDIT_BASE_REF='master', CLAUDIT_BEFORE='b' * 40,
-               RESOLVED='a' * 40, RESOLVER_STATUS=str(status),
+               RESOLVED='a' * 40, RESOLVER_STATUS=str(status), CLAUDIT_PR_NUMBER='9',
                GITHUB_ENV=str(exported), CALLS=str(calls), RUNNER_TEMP=str(tmp_path))
     result = subprocess.run(['bash', '-e', '-c', resolver['run']], cwd=ROOT,
                             env=env, check=False, capture_output=True, text=True)
     assert result.returncode == (1 if expected is None else 0), result.stderr
-    guard_steps = [step for step in steps
-                   if step.get('name') in ('Threshold direction guard', 'Reparse floor guard')]
+    guard_steps = [step for step in steps if step.get('name') in ('Threshold direction guard', 'Reparse floor guard')]
     if expected is None:
         assert not exported.exists()
         env.pop('CLAUDIT_THRESHOLDS_BASE_REV', None)
@@ -255,30 +240,25 @@ def test_threshold_base_resolved_before_tests_and_shared(event, status, expected
         return
     assert exported.read_text() == f'CLAUDIT_THRESHOLDS_BASE_REV={expected}\n'
     if event == 'pull_request':
-        assert _calls(calls, tmp_path) == [
-            'git fetch --no-tags https://github.com/o/r.git refs/heads/master',
-            'git merge-base HEAD FETCH_HEAD']
+        assert _calls(calls, tmp_path) == [BASE_FETCH, 'git merge-base HEAD FETCH_HEAD']
     elif event == 'push':
         assert calls.read_text().splitlines() == [
             f'python3 scripts/ci/threshold_base.py {"b" * 40} .github/ci-thresholds.json']
     env['CLAUDIT_THRESHOLDS_BASE_REV'] = expected
-    for name, script in [('Pylint suppression baseline',
-                          'suppression_baseline')]:
+    for name, script in [('Pylint suppression baseline', 'suppression_baseline')]:
         step = next(step for job in _workflow('tests.yml')['jobs'].values()
                     for step in job['steps'] if step.get('name') == name)
-        subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env,
-                       check=True, capture_output=True, text=True)
+        subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
         assert calls.read_text().splitlines()[-1] == (
             f'python3 scripts/ci/{script}.py --base-rev {expected} --head-rev HEAD')
     previous = calls.read_text().splitlines()
     for step in guard_steps:
-        subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env,
-                       check=True, capture_output=True, text=True)
+        subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
     assert calls.read_text().splitlines()[len(previous):] == ([
         f'git show {expected}:.github/ci-thresholds.json',
         f'python3 scripts/ci/thresholds_guard.py --base {tmp_path}/base-thresholds.json '
         f'--head .github/ci-thresholds.json --base-rev {expected} --head-rev HEAD',
-        f'python3 scripts/ci/reparse_scope.py --base-rev {expected} --head-rev HEAD',
+        f'python3 scripts/ci/reparse_scope.py --base-rev {expected} --head-rev HEAD --pr 9',
     ] if expected else [])
 
 
@@ -318,8 +298,7 @@ def test_thresholds_job_selects_threshold_checks_without_coverage(tmp_path):
     fake_python.chmod(0o755)
     capture = tmp_path / 'argv'
     env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', ARGV_CAPTURE=str(capture))
-    subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env,
-                   check=True, capture_output=True, text=True)
+    subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
     listed = (ROOT / 'scripts/ci/thresholds_test_files.txt').read_text().splitlines()
     files = [line for line in listed if line and not line.startswith('#')]
     assert files

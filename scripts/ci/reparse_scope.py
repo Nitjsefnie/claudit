@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Refuse a parser bump that leaves behind the floor of a format it can alter.
 
-A floor left behind leaves stale rows with no error (SV-PARSER-VERSION).
+A floor left behind leaves stale rows with no error. A bump also ends
+PARSER_VERSION_HISTORY.md with its entry (SV-PARSER-VERSION).
 
 - A top-level definition of a `backend/` module leads to the names it
   references and to its module's other top-level statements. A format is
@@ -13,13 +14,14 @@ A floor left behind leaves stale rows with no error (SV-PARSER-VERSION).
 - An `if TYPE_CHECKING:` body never runs, and a reprice refreshes REPRICED in
   place (SV-REPRICE): neither reaches a format.
 
-  python3 scripts/ci/reparse_scope.py --base-rev BASE --head-rev HEAD
+  reparse_scope.py --base-rev BASE --head-rev HEAD [--pr N]
 """
 from __future__ import annotations
 
 import argparse
 import ast
 import io
+import re
 import subprocess
 import sys
 import tarfile
@@ -27,6 +29,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSION_PATH = 'backend/parser_version.py'
+HISTORY_PATH = 'PARSER_VERSION_HISTORY.md'
 
 _TO_CLAUDIT = ('backend.parse_lanes', 'to_claudit')
 FORMAT_ROOTS = {
@@ -48,8 +51,11 @@ REPRICED = {('backend.constants', 'PRICING_VERSION'),
 # claudit_shell calls back the function bash_churn binds into it.
 SHELL_CALLBACK = ('backend.bash_churn', '_python_scan')
 CODEX_SOURCES = ('native/src/sh_codex.c', 'native/src/sh_js.c')
-REMEDY = ('Raise PARSER_VERSION and set the floor of every format the change can alter to it '
-          f'({VERSION_PATH}, SV-PARSER-VERSION); after a rebase, the floors the branch moved too.')
+_ENTRY = re.compile(r'^- \*\*(\d+)\*\*(?: \(#(\d+)\))?', re.MULTILINE)
+REMEDY = ('Raise PARSER_VERSION, set the floor of every format the change can alter to it and end '
+          f'{HISTORY_PATH} with `- **<version>** (#<pull request>) — what changed` '
+          f'({VERSION_PATH}, SV-PARSER-VERSION); after a rebase, re-number both the entry and '
+          'the floors the branch moved.')
 
 _DEFINITIONS = (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
 _READS_OWN_MODULE = {'globals', 'vars', 'eval', 'exec'}
@@ -224,8 +230,21 @@ def _versions(files):
     return int(found['PARSER_VERSION']), found.get('REPARSE_FLOORS', {})
 
 
-def refusals(base, head):
-    """Why the head's floors cannot stand, one line each."""
+def _entries(files):
+    """The history's (version, pull request or '') pairs."""
+    return [(int(version), number)
+            for version, number in _ENTRY.findall(files.get(HISTORY_PATH, ''))]
+
+
+def _ends_with(entries, new, pr):
+    """The last entry is the only one for `new`, naming the pull request."""
+    version, number = entries[-1] if entries else (None, '')
+    return ([each for each, _ in entries].count(new) == 1 and version == new
+            and bool(number) and (not pr or number == pr))
+
+
+def refusals(base, head, pr=None):
+    """Why the head's floors or history entry cannot stand, one line each."""
     (old, old_floors), (new, floors) = _versions(base), _versions(head)
     if floors.keys() != FORMAT_ROOTS.keys():
         raise ValueError(f'{VERSION_PATH}: REPARSE_FLOORS names {sorted(floors)}, '
@@ -234,8 +253,14 @@ def refusals(base, head):
     if new < old:
         return [f'PARSER_VERSION goes down: {old} -> {new}']
     if new == old:
-        return [f'{fmt}: floor {before[fmt]} -> {floor}, but PARSER_VERSION stays {new}'
-                for fmt, floor in floors.items() if floor != before[fmt]]
+        found = [f'{fmt}: floor {before[fmt]} -> {floor}, but PARSER_VERSION stays {new}'
+                 for fmt, floor in floors.items() if floor != before[fmt]]
+        kept, entries = ([entry for entry in _entries(tree) if entry[0] >= new]
+                         for tree in (base, head))
+        if entries != kept:
+            found.append(f'{HISTORY_PATH}: PARSER_VERSION stays {new}, so the entries from {new} '
+                         "on and their pull requests must stay the base's")
+        return found
     found = [] if new in floors.values() else [f'no floor is at the new PARSER_VERSION {new}']
     reached = reach(base, head)
     for fmt, floor in floors.items():
@@ -246,13 +271,16 @@ def refusals(base, head):
                          f'but the diff reaches it through {", ".join(sorted(reached[fmt]))}')
         elif floor < before[fmt]:
             found.append(f'{fmt}: floor goes down: {before[fmt]} -> {floor}')
+    if not _ends_with(_entries(head), new, pr):
+        found.append(f'{HISTORY_PATH}: the last entry, and the only one for {new}, must be '
+                     f'`- **{new}** (#{pr or "<pull request>"}) — what changed`')
     return found
 
 
 def _files(rev):
-    """{path: text} of the revision's `backend/` and `native/`."""
+    """{path: text} of the revision's `backend/`, `native/` and version history."""
     proc = subprocess.run(
-        ['git', '-C', str(ROOT), 'archive', '--format=tar', rev, 'backend', 'native'],
+        ['git', '-C', str(ROOT), 'archive', '--format=tar', rev, 'backend', 'native', HISTORY_PATH],
         capture_output=True, check=False, timeout=30)
     if proc.returncode:
         raise ValueError(f'{rev}: {proc.stderr.decode("utf-8", "replace").strip()}')
@@ -265,9 +293,10 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--base-rev', required=True, help='the revision the diff starts at')
     parser.add_argument('--head-rev', default='HEAD', help='the judged revision')
+    parser.add_argument('--pr', help="the pull request's number; empty on a push")
     args = parser.parse_args(argv)
     try:
-        found = refusals(_files(args.base_rev), _files(args.head_rev))
+        found = refusals(_files(args.base_rev), _files(args.head_rev), args.pr)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         found = [str(error)]
     for line in found:
@@ -275,7 +304,7 @@ def main(argv=None):
     if found:
         print(REMEDY, file=sys.stderr)
         return 1
-    print('the reparse floors match the diff')
+    print('the reparse floors and version history match the diff')
     return 0
 
 

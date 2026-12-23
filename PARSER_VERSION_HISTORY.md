@@ -38,9 +38,11 @@ drops, rebuilds or empties a table a reparse refills (`records`,
 `records_price`, `tool_uses`, `api_errors`), whichever parser shipped with
 it. A floor left behind leaves stale rows with no error. After a rebase
 that re-bumps the version, the floors the branch moved go to the new
-version too. An entry from **131** on names the formats it reparses. A rate
-change in `src/pricing.json` reprices stored records instead of reparsing
-them: bump `PRICING_VERSION` in `constants.py` for that.
+version too. Each bump also appends its entry to the end of this file,
+`- **<version>** (#<pull request>) — what changed`, naming the formats it reparses;
+a rebase that re-bumps the version re-numbers the entry. A rate change in
+`src/pricing.json` reprices stored records instead of reparsing them: bump
+`PRICING_VERSION` in `constants.py` for that.
 
 ## Per-version history
 
