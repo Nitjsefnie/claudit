@@ -240,8 +240,8 @@
     725
   ],
   "backend/ingest.py": [
-    8388,
-    20571
+    8384,
+    20615
   ],
   "backend/ingest_abort.py": [
     387,
@@ -436,8 +436,8 @@
     737
   ],
   "backend/schema.sql": [
-    21748,
-    30376
+    21721,
+    30349
   ],
   "backend/schema_cache_write.sql": [
     861,
@@ -1144,8 +1144,8 @@
     9540
   ],
   "tests/test_ingest_fetch.py": [
-    4707,
-    19060
+    4560,
+    18776
   ],
   "tests/test_ingest_lock.py": [
     6918,
@@ -1160,16 +1160,16 @@
     17703
   ],
   "tests/test_ingest_pipeline.py": [
-    1150,
-    6823
+    1140,
+    6813
   ],
   "tests/test_ingest_rollback.py": [
     1747,
     5352
   ],
   "tests/test_ingest_vacuum.py": [
-    6313,
-    21044
+    6268,
+    21323
   ],
   "tests/test_js_toolchain.py": [
     3098,
@@ -1324,8 +1324,8 @@
     4914
   ],
   "tests/test_pricing.py": [
-    4220,
-    18918
+    4202,
+    18900
   ],
   "tests/test_pricing_compact_shape.py": [
     692,
@@ -1548,8 +1548,8 @@
     4511
   ],
   "tests/test_uuid_split.py": [
-    3741,
-    12922
+    3592,
+    12756
   ],
   "tests/test_vbar_label_geometry.py": [
     1899,
