@@ -3,15 +3,11 @@
 // shapes parser-lanes.js documents, plus isReplay: true on a fork's replayed
 // prefix, which src/record-dedup.js ranks below the parent's originals.
 
-// The shared lane helpers, bound off window (parser-lanes.js loads first
-// and exposes them). Top-level var, NOT const: this is a classic script
-// sharing the page's global scope with parser-lanes.js, whose same-named
-// top-level function declarations are non-configurable global properties.
-// A global lexical declaration (const/let) of such a name is a SyntaxError
-// that kills this file before its first statement runs - a
-// top-level var lands on that same global property instead and cannot
-// collide. Guarded by tests/test_classic_script_scope.py, which
-// instantiates every classic script index.html loads in one realm.
+// The shared lane helpers, bound off window (parser-lanes.js loads first).
+// Top-level var, NOT const: classic scripts share one global scope, where a
+// const/let named like parser-lanes.js's function declarations is a
+// SyntaxError that kills this file before its first statement runs.
+// Guarded by tests/test_classic_script_scope.py.
 var laneIsPlainObject = window.laneIsPlainObject;
 var laneInt = window.laneInt;
 var laneToIso = window.laneToIso;
@@ -27,6 +23,8 @@ const LANE_CODEX_USAGE_KEYS = [
   'output_tokens', 'reasoning_output_tokens', 'total_tokens',
 ];
 const LANE_CODEX_FAILURE_HEADS = ['Script failed', 'collab spawn failed'];
+// Injected context, not a prompt: a tagged block or AGENTS.md.
+const LANE_CODEX_INJECTED_RE = /^\s*(?:<[A-Za-z][\w-]*[\s/>]|# AGENTS\.md instructions)/;
 
 // A record keeps the model id the transcript names — the
 // relabelling map and flagship fallback are gone (backend _codex_model):
@@ -53,6 +51,22 @@ function laneCodexOutputText(payload) {
     return parts.join('\n');
   }
   return '';
+}
+
+// The text of a message's or item's `content` chunks.
+function laneCodexContentText(content) {
+  return (Array.isArray(content) ? content : [])
+    .filter(chunk => laneIsPlainObject(chunk) && chunk.text)
+    .map(chunk => String(chunk.text)).join('\n');
+}
+
+// Fill in the open turn's prompt: all its typed text, else the first
+// response_item text that is not injected context.
+function laneCodexPromptText(turn, text, typed) {
+  if (!turn || !text.trim()) return;
+  if (typed) turn.typed.push(text);
+  else if (!turn.opener && !LANE_CODEX_INJECTED_RE.test(text)) turn.opener = text;
+  turn.event.detail = turn.typed.join('\n\n') || turn.opener || turn.event.detail;
 }
 
 function parseLaneCodex(blob, opts) {
@@ -118,6 +132,8 @@ function parseLaneCodex(blob, opts) {
     lastRlKind: null,
     usageRecord: null,
     lastRecord: null,
+    turnSeq: 0,
+    openTurn: null,
   };
 
   for (let i = 0; i < lines.length; i++) {
@@ -136,6 +152,15 @@ function parseLaneCodex(blob, opts) {
       if (ptype === 'token_count') {
         laneCodexRateLimit(st, meta, lineNum, tsIso, payload);
         laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload);
+      } else if (ptype === 'task_started') {
+        // Never blank: the turn views skip a blank prompt.
+        const event = { line: lineNum, type: 'user_message', ts: tsIso, detail: '(no prompt text)' };
+        events.push(event);
+        st.openTurn = { seq: ++st.turnSeq, event, typed: [], opener: '' };
+      } else if (ptype === 'task_complete' || ptype === 'turn_aborted') {
+        st.openTurn = null;
+      } else if (ptype === 'user_message') {
+        laneCodexPromptText(st.openTurn, String(payload.message || ''), true);
       } else if (ptype === 'agent_message') {
         events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(payload.message || '') });
       } else if (ptype === 'thread_settings_applied') {
@@ -146,12 +171,9 @@ function parseLaneCodex(blob, opts) {
       } else if (ptype === 'item_completed') {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
         if (item.type === 'AgentMessage') {
-          const parts = [];
-          const content = Array.isArray(item.content) ? item.content : [];
-          for (const chunk of content) {
-            if (laneIsPlainObject(chunk) && chunk.text) parts.push(String(chunk.text));
-          }
-          events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: parts.join('\n') });
+          events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: laneCodexContentText(item.content) });
+        } else if (item.type === 'UserMessage') {
+          laneCodexPromptText(st.openTurn, laneCodexContentText(item.content), true);
         }
       } else if (ptype === 'web_search_end') {
         // A standalone web.run search: counted when its id is a code-mode
@@ -199,6 +221,8 @@ function parseLaneCodex(blob, opts) {
           is_error: LANE_CODEX_FAILURE_HEADS.some(h => head.startsWith(h)),
           detail: text,
         });
+      } else if (ptype === 'agent_message' || (ptype === 'message' && payload.role === 'user')) {
+        laneCodexPromptText(st.openTurn, laneCodexContentText(payload.content), false);
       }
     } else if (rtype === 'turn_context') {
       if (payload.model) st.model = String(payload.model);
@@ -337,6 +361,7 @@ function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests)
     webSearchRequests,
   );
   record.thinking_tokens = reasoning;
+  record.ctxTurn = st.openTurn ? st.openTurn.seq : null;
   meta.push(record);
   st.lastRecord = record;
 }

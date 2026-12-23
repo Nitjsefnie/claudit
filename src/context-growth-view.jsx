@@ -2,7 +2,7 @@
 // Turn-stats algorithm (the ctx_turns rule of SV-PARSER-SPEC):
 //   1. Walk user-text boundaries and usage records in line order.
 //   2. Non-empty user text is a turn boundary (tool_result-only messages
-//      don't count), as is a change of a Kimi usage's ctxTurn; a null
+//      don't count), as is a change of a lane usage's ctxTurn; a null
 //      ctxTurn is in no turn.
 //   3. Usage before the first boundary forms a leading turn.
 //   4. A turn's context size is its LAST assistant_usage record's
@@ -17,7 +17,7 @@ function computeTurnStats(tx) {
     if (e.type === 'user_message' && typeof e.detail === 'string' && e.detail.trim()) {
       // Skip likely tool_result-passthrough wrappers — those come through
       // pushUserContent as type:tool_result, not user_message, so a
-      // user_message here always represents real user text.
+      // user_message here always represents a prompt.
       allLines.push({ kind: 'user_text', line: e.line, ts: e.ts });
     }
   }
