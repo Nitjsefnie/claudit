@@ -1,6 +1,5 @@
 """Keep coupled CodeQL actions compatible and CI-tool pins discoverable.
-Use decoded YAML to reject comment decoys, but inspect pin comments as text.
-Dependabot groups atomic action updates; manifests expose tool pins to audit."""
+Use decoded YAML to reject comment decoys, but inspect pin comments as text. Dependabot groups atomic action updates; manifests expose tool pins to audit."""
 from __future__ import annotations
 
 import re
@@ -57,10 +56,7 @@ def _pip_install_segments(run: str) -> list[str]:
 
 # `uses: github/codeql-action/<step>@<sha>  # vX.Y.Z` — text-only, by
 # necessity: a YAML parse drops comments.
-_PIN_COMMENT = re.compile(
-    r"uses:\s*github/codeql-action/(?P<step>\S+)@(?P<sha>[0-9a-f]{40})"
-    r"\s+#\s*(?P<comment>\S+)"
-)
+_PIN_COMMENT = re.compile(r"uses:\s*github/codeql-action/(?P<step>\S+)@(?P<sha>[0-9a-f]{40})\s+#\s*(?P<comment>\S+)")
 
 
 def _codeql_action_uses() -> list[tuple[str, str]]:
@@ -86,8 +82,7 @@ def test_codeql_action_pins_share_one_sha() -> None:
     assert {"init", "analyze"} <= steps, f"missing pins: {sorted(steps)}"
     shas = {sha for _, sha in uses}
     assert len(shas) == 1, (
-        "codeql-action pins disagree — init and analyze must run the same "
-        "version or every CodeQL run fails at SARIF processing: "
+        "codeql-action pins disagree — init and analyze must run the same version or every CodeQL run fails at SARIF processing: "
         f"{sorted(shas)}"
     )
     assert all(sha for _, sha in uses), "a codeql-action pin carries no SHA"
@@ -118,8 +113,7 @@ def test_dependabot_groups_action_updates_into_one_pr() -> None:
     unwatched = [h for h in sorted(homes) if not any(PurePosixPath(h).full_match(d) for d in watched)]
     assert not unwatched, f"no github-actions directory {watched} watches {unwatched}"
     groups = entries[0].get("groups") or {}
-    assert groups, ("the github-actions entry must group its updates — ungrouped, "
-                    "Dependabot files one half-bump PR per codeql-action pin")
+    assert groups, ("the github-actions entry must group its updates — ungrouped, Dependabot files one half-bump PR per codeql-action pin")
     versions = [group for group in groups.values() if isinstance(group, dict)
                 and group.get("applies-to", "version-updates") == "version-updates" and "*" in (group.get("patterns") or [])]
     assert versions, ('the entry needs a version-updates group, the default kind, with a catch-all "*" pattern: '
@@ -128,8 +122,7 @@ def test_dependabot_groups_action_updates_into_one_pr() -> None:
 
 def test_every_group_has_a_security_updates_twin() -> None:
     """Dependabot groups default to version updates, excluding security updates.
-    Security and version groups must match in every key except applies-to,
-    including patterns, exclude-patterns, update-types and dependency-type.
+    Security and version groups must match in every key except applies-to, including patterns, exclude-patterns, update-types and dependency-type.
     Otherwise a CodeQL update can split init and analyze across versions."""
     doc = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8")) or {}
     unpaired = []
@@ -141,8 +134,7 @@ def test_every_group_has_a_security_updates_twin() -> None:
         for name in groups:
             if not any(n != name and kind[n] == opposite[kind[name]] and shape[n] == shape[name] for n in groups):
                 unpaired.append((entry.get("package-ecosystem"), name, kind[name], sorted(shape[name])))
-    assert not unpaired, ("a group has no twin of the opposite applies-to kind carrying an "
-                          "identical rule, so that kind's bumps arrive unbundled or bundled "
+    assert not unpaired, ("a group has no twin of the opposite applies-to kind carrying an identical rule, so that kind's bumps arrive unbundled or bundled "
                           "differently: " + repr(unpaired))
 
 
@@ -154,9 +146,7 @@ def test_dependabot_subjects_carry_a_conventional_type_and_scope() -> None:
     entries = doc["updates"]
     assert {entry["package-ecosystem"] for entry in entries} == set(_SUBJECT_TYPE)
     for entry in entries:
-        assert entry.get("commit-message") == {
-            "prefix": _SUBJECT_TYPE[entry["package-ecosystem"]],
-            "include": "scope"}, entry["package-ecosystem"]
+        assert entry.get("commit-message") == {"prefix": _SUBJECT_TYPE[entry["package-ecosystem"]], "include": "scope"}, entry["package-ecosystem"]
 
 
 # A step that runs an image instead of an action: `uses: docker://image`.
@@ -165,8 +155,7 @@ _DOCKER_REF = "docker://"
 
 def _workflow_files() -> list[Path]:
     """Every workflow file. GitHub reads `.yml` AND `.yaml`."""
-    found = set(WORKFLOWS_DIR.glob("*.yml")) | set(WORKFLOWS_DIR.glob("*.yaml"))
-    return sorted(found)
+    return sorted(set(WORKFLOWS_DIR.glob("*.yml")) | set(WORKFLOWS_DIR.glob("*.yaml")))
 
 
 def _job_container_images(job: dict) -> list[tuple[str, str]]:
@@ -188,8 +177,7 @@ def _service_images() -> list[tuple[str, str]]:
         for job_name, job in (doc.get("jobs") or {}).items():
             job = job or {}
             where = f"{path.name}:jobs.{job_name}"
-            for label, image in _job_container_images(job):
-                found.append((f"{where}.{label}", image))
+            found.extend((f"{where}.{label}", image) for label, image in _job_container_images(job))
             for svc_name, svc in (job.get("services") or {}).items():
                 image = (svc or {}).get("image")
                 if image:
@@ -213,9 +201,7 @@ def test_every_postgres_job_uses_the_cached_action() -> None:
         doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
         for job in (doc.get("jobs") or {}).values():
             callers.extend(path.name for step in job.get("steps", []) if step.get("uses") == "$/.github/actions/postgres")
-    assert sorted(callers) == sorted([
-        "tests.yml", "tests.yml", "test-data.yml", "test-data-explore.yml",
-        "smoke.yml", "refresh-pricing.yml"]), callers
+    assert sorted(callers) == sorted(["tests.yml", "tests.yml", "test-data.yml", "test-data-explore.yml", "smoke.yml", "refresh-pricing.yml"]), callers
 
 
 def test_postgres_action_uses_the_gcr_mirror_primary() -> None:
@@ -243,8 +229,7 @@ def _public_ecr_froms(dockerfiles: list[Path]) -> tuple[int, list[tuple[Path, st
     froms = [(path, next((word for word in words[1:] if not word.startswith("--")), "$"))
              for path in dockerfiles for words in map(str.split, path.read_text(encoding="utf-8").splitlines())
              if words and words[0].upper() == "FROM"]
-    return len(froms), [(path, ref) for path, ref in froms
-                        if "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws"]
+    return len(froms), [(path, ref) for path, ref in froms if "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws"]
 
 
 def test_no_dependabot_owned_from_names_public_ecr() -> None:
@@ -267,10 +252,8 @@ def test_public_ecr_guard_reports_each_from_it_refuses(tmp_path: Path, text: str
 
 def test_codeql_matrix_analyses_the_workflows() -> None:
     """Analyze actions, Python and JavaScript without a compiled-language build.
-    Workflows hold deploy-key and base-secret paths; dropping actions loses
-    CodeQL dataflow scanning that actionlint/zizmor cannot replace. Require
-    init languages/build-mode and analyze category to consume the matrix:
-    hard-coded languages: python must fail despite a valid include list."""
+    Workflows hold deploy-key and base-secret paths; dropping actions loses CodeQL dataflow scanning that actionlint/zizmor cannot replace. Require
+    init languages/build-mode and analyze category to consume the matrix: hard-coded languages: python must fail despite a valid include list."""
     doc = yaml.safe_load(CODEQL_WORKFLOW.read_text(encoding="utf-8")) or {}
     job = (doc.get("jobs") or {}).get("analyze") or {}
     matrix = job.get("strategy")
@@ -307,27 +290,23 @@ def test_workflow_pip_installs_never_pin_inline() -> None:
                 if _REQ_OPERATOR.search(segment):
                     offenders.append(f"{path.name}: {segment.strip()}")
     assert not offenders, (
-        "a workflow pins a package inline in a run: block, where "
-        "Dependabot's pip ecosystem can never see it — move it into a "
+        "a workflow pins a package inline in a run: block, where Dependabot's pip ecosystem can never see it — move it into a "
         "requirements manifest at the repo root: " + repr(offenders)
     )
 
 
 def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
     """Verify the CI linter's manifest hashes during installation.
-    actionlint precedes other gates; a version pin cannot verify downloaded
-    bytes. --require-hashes must consume a fully hashed manifest."""
+    actionlint precedes other gates; a version pin cannot verify downloaded bytes. --require-hashes must consume a fully hashed manifest."""
     logical = map(str.strip, ZIZMOR_MANIFEST.read_text(encoding="utf-8").replace("\\\n", " ").splitlines())
     requirements = [line for line in logical if line and not line.startswith("#")]
     assert requirements, f"{ZIZMOR_MANIFEST.name} names no requirement"
     unpinned = [entry for entry in requirements if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry) or "--hash=sha256:" not in entry]
     assert not unpinned, (
-        "a requirement in the zizmor manifest lacks a == pin with a hash, "
-        "so --require-hashes would reject the install — every line needs "
+        "a requirement in the zizmor manifest lacks a == pin with a hash, so --require-hashes would reject the install — every line needs "
         "the name==version and at least one --hash=sha256: " + repr(unpinned)
     )
-    installs = [segment for run in _run_blocks(WORKFLOWS_DIR / "actionlint.yml")
-                for segment in _pip_install_segments(run) if "requirements-zizmor.txt" in segment]
+    installs = [segment for run in _run_blocks(WORKFLOWS_DIR / "actionlint.yml") for segment in _pip_install_segments(run) if "requirements-zizmor.txt" in segment]
     assert installs and all("--require-hashes" in segment and re.search(r"(^|\s)-r\s", segment) for segment in installs), (
         "the zizmor manifest install does not use --require-hashes -r: " + repr(installs))
 
@@ -344,13 +323,11 @@ def test_zizmor_step_retries_only_an_audit_error(status: int, calls: str) -> Non
 
 def test_actionlint_pin_parses_self_repository_uses() -> None:
     """Require an actionlint fork build that parses $/ self-repository refs.
-    Stock/older builds reject them despite inline ignores; 1.7.12-queue.2
-    introduced support. Accept later queue builds and refuse unknown shapes."""
+    Stock/older builds reject them despite inline ignores; 1.7.12-queue.2 introduced support. Accept later queue builds and refuse unknown shapes."""
     version = _workflow_jobs("actionlint.yml")["actionlint"]["env"]["CLAUDIT_ACTIONLINT_VERSION"]
     queue = re.fullmatch(r"1\.7\.12-queue\.(\d+)", version)
     assert queue and int(queue.group(1)) >= 2, (
-        "the actionlint pin does not parse the `$/` self-repository uses: "
-        "refs (fork build 1.7.12-queue.2 was the first that did, upstream "
+        "the actionlint pin does not parse the `$/` self-repository uses: refs (fork build 1.7.12-queue.2 was the first that did, upstream "
         "rhysd/actionlint#732) — the migrated refs break the gate on a "
         f"stock or older build: {version}"
     )
@@ -358,16 +335,14 @@ def test_actionlint_pin_parses_self_repository_uses() -> None:
 
 def test_self_repository_uses_use_the_dollar_slash_form() -> None:
     """Self-repository uses references take $/ with no suppression.
-    The pinned actionlint supports that form and zizmor accepts it directly.
-    Scope the check to .github/workflows, the surface the audit scans."""
+    The pinned actionlint supports that form and zizmor accepts it directly. Scope the check to .github/workflows, the surface the audit scans."""
     offenders: list[str] = []
     for path in _workflow_files():
         for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             if re.match(r"^\s*uses:\s+\./", line):
                 offenders.append(f"{path.name}:{lineno}: workspace-relative")
     assert not offenders, (
-        "a workspace-relative local uses: reference remains — migrate it "
-        "to GitHub's $/ self-repository form (the pinned actionlint parses "
+        "a workspace-relative local uses: reference remains — migrate it to GitHub's $/ self-repository form (the pinned actionlint parses "
         "it since 1.7.12-queue.2, see #605): " + repr(offenders)
     )
 
@@ -407,10 +382,7 @@ class TestRefreshPricingShards:
         assert suite["strategy"] == {"fail-fast": False, "matrix": {"shard": [1, 2, 3, 4]}}
         steps = suite["steps"]
         run = next(step["run"] for step in steps if step.get("name") == "Run tests")
-        assert (
-            "python -m pytest $(python3 scripts/ci/pytest_shards.py "
-            "--shard ${{ matrix.shard }} --of 4) -q --tb=short -ra"
-        ) in run
+        assert "python -m pytest $(python3 scripts/ci/pytest_shards.py --shard ${{ matrix.shard }} --of 4) -q --tb=short -ra" in run
         assert "--cov" not in run
 
     def test_fetch_and_suite_interpreters_match_the_explorer(self) -> None:
@@ -484,10 +456,7 @@ class TestRefreshPricingShards:
         refresh_jobs = _workflow_jobs("refresh-pricing.yml")
         steps = {step.get("id"): step for step in refresh_jobs["refresh"]["steps"]}
         fetch = steps["fetch"]["run"]
-        assert refresh_jobs["refresh"]["outputs"] == {
-            "moved": "${{ steps.moved.outputs.moved }}",
-            "fetch_rc": "${{ steps.fetch.outputs.rc }}",
-        }
+        assert refresh_jobs["refresh"]["outputs"] == {"moved": "${{ steps.moved.outputs.moved }}", "fetch_rc": "${{ steps.fetch.outputs.rc }}"}
         for job in ["suite", "stage", "push"]:
             assert refresh_jobs[job]["if"] == "needs.refresh.outputs.moved == 'true'"
         verdict, = refresh_jobs["verdict"]["steps"]
@@ -505,10 +474,7 @@ class TestRefreshPricingShards:
     def test_push_steps_and_script_are_preserved(self) -> None:
         refresh_jobs = _workflow_jobs("refresh-pricing.yml")
         steps = refresh_jobs["push"]["steps"]
-        assert [step["name"] for step in steps] == [
-            "Write a copy of scripts/ci/retry.sh", "Download the tested data",
-            "Push the tested tree to master"
-        ]
+        assert [step["name"] for step in steps] == ["Write a copy of scripts/ci/retry.sh", "Download the tested data", "Push the tested tree to master"]
         run = steps[2]["run"]
         assert 'if [ -z "${CLAUDIT_MASTER_PUSH_DEPLOY_KEY:-}" ]; then' in run
         assert ('fetched="$("$RUNNER_TEMP/retry.sh" git ls-remote "$remote" '
@@ -528,21 +494,12 @@ class TestPerturbedSuiteExploreShards:
         assert job["needs"] == "seeds"
         assert seeds["runs-on"] == "ubuntu-latest"
         assert seeds["outputs"] == {"seed-base": "${{ steps.draw.outputs.seed_base }}"}
-        assert seeds["steps"] == [{
-            "id": "draw",
-            "run": 'echo "seed_base=$(date +%s)" >> "$GITHUB_OUTPUT"',
-        }]
+        assert seeds["steps"] == [{"id": "draw", "run": 'echo "seed_base=$(date +%s)" >> "$GITHUB_OUTPUT"'}]
 
     def test_three_seeds_run_four_shards_without_cancellation(self) -> None:
         job = _workflow_jobs("test-data-explore.yml")["perturbed-suite-explore"]
-        assert job["strategy"] == {
-            "fail-fast": False,
-            "matrix": {"seed-index": [1, 2, 3], "shard": [1, 2, 3, 4]},
-        }
-        assert job["name"] == (
-            "perturbed suite (explorer) seed ${{ matrix.seed-index }} "
-            "shard ${{ matrix.shard }}"
-        )
+        assert job["strategy"] == {"fail-fast": False, "matrix": {"seed-index": [1, 2, 3], "shard": [1, 2, 3, 4]}}
+        assert job["name"] == ("perturbed suite (explorer) seed ${{ matrix.seed-index }} shard ${{ matrix.shard }}")
 
     def test_step_bound_shell_and_env_are_read_from_the_parsed_step(self) -> None:
         job = _workflow_jobs("test-data-explore.yml")["perturbed-suite-explore"]

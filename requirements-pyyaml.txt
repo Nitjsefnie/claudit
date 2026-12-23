@@ -1,5 +1,6 @@
 # PyYAML parses .github/workflows/*.yml for the workflow-shape tests
-# (issue #126). uvicorn[standard] pulls it in too, so the hashed command
+# (issue #126) and the composite actions for the actionlint job.
+# uvicorn[standard] pulls it in too, so the hashed command
 # below runs FIRST on a fresh environment, before the
 # backend/requirements.txt and requirements-test.txt install. It ships
 # cp314 and cp315 wheels, but --no-binary=PyYAML deliberately overrides
