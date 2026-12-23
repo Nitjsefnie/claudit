@@ -855,7 +855,6 @@
       "Inworld",
       "Io Net",
       "Ornn",
-      "Perplexity",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -916,6 +915,7 @@
       "Novita",
       "Parasail",
       "Reka",
+      "StreamLake",
       "Venice"
     ],
     "deepseek-v4-pro-0813": [
@@ -931,6 +931,7 @@
       "Phala",
       "Reka",
       "Sail Research",
+      "StreamLake",
       "Together",
       "Venice"
     ],
@@ -1024,7 +1025,6 @@
       "Phala",
       "PrimeIntellect",
       "River",
-      "Tenstorrent",
       "Venice"
     ],
     "glm-5-3-flash": [
