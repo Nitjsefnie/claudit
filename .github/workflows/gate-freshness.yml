@@ -58,7 +58,7 @@ jobs:
           coverage-exempt: |
             src/pricing.json  # the rate-refresh bot's data file; no gate leg's verdict depends on its content (the perturbed-data leg proves it), and the bot's push is itself gate-silent
             backend/constants.py  # version constants are read at run time and never pinned by the suite, so no gate leg's verdict depends on the file's content; the bot's commit touches it beside the data file
-            backend/parser_version.py  # the parser version is read at run time and never pinned by the suite, so no gate leg's verdict depends on the file's content; the perturbed-data leg perturbs and restores it (issue #986 moved it out of constants.py)
+            backend/parser_version.py  # production source, like backend; the reparse floor guard judges it against the base commit its own run merged the head into, so a later one on master changes no verdict
             src/pricing_notices.json  # the rate-refresh bot's notice baseline, written by the refresh run itself; no gate leg's verdict depends on its content and the bot's push is itself gate-silent
             .github/test-times.json  # test-ratchet's per-file test times, written by its report on a master push; they only balance the shards, so no gate leg's verdict depends on their content, and the push is gate-silent
             VERSION  # the release input; the version guard is not a required check (the ruleset requires the aggregate alone) and no aggregate leg reads it
