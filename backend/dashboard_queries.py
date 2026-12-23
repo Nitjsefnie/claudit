@@ -121,33 +121,40 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     if flags.CONFIG.features["summary"]:
         file_counts_row = ph.execute(
             "file_counts", c, f"""
-            -- The two EXISTS predicates were correlated subqueries evaluated once per file row (four of them, ~9.2k files); LEFT JOIN the sets instead.
-            WITH files_with_records AS (SELECT file_id FROM records GROUP BY file_id),
-            sessions_with_main AS (SELECT session_id FROM files WHERE is_main GROUP BY session_id)
+            -- One LIMIT 1 probe per file in range (unlike EXISTS, never a hash of records); MATERIALIZED
+            -- keeps files off the session index's random order; the session probe runs once per session.
+            WITH counted AS MATERIALIZED (
+              SELECT f.file_id, f.session_id, f.is_main, fr.file_id IS NOT NULL AS main_used,
+                     -- Prompts and turns count by OWN timestamp (issue #214); a missing or junk ts
+                     -- cannot be proven out of range, so it counts.
+                     (SELECT COUNT(*) FILTER (WHERE p IS NULL OR p >= %s)
+                      FROM unnest(f.prompt_ts) AS p) AS prompts,
+                     (SELECT COUNT(*) FILTER (WHERE t IS NULL OR t >= %s)
+                      FROM unnest(f.ctx_ts) AS t) AS turns
+              FROM files f
+              LEFT JOIN LATERAL (
+                SELECT r.file_id FROM records r WHERE f.is_main AND r.file_id = f.file_id LIMIT 1
+              ) fr ON true
+              WHERE {counted.where}
+            ),
+            mainless AS (
+              SELECT s.session_id
+              FROM (SELECT session_id FROM counted GROUP BY session_id HAVING NOT bool_or(is_main)) s
+              LEFT JOIN LATERAL (
+                SELECT m.session_id FROM files m WHERE m.session_id = s.session_id AND m.is_main LIMIT 1
+              ) sm ON true
+              WHERE sm.session_id IS NULL
+            )
             SELECT
-              COUNT(*) FILTER (WHERE f.is_main AND fr.file_id IS NOT NULL) AS main_w_usage,
-              COUNT(*) FILTER (WHERE f.is_main AND fr.file_id IS NULL) AS main_empty,
-              COUNT(*) FILTER (WHERE NOT f.is_main) AS subagent_files,
-              COUNT(DISTINCT f.session_id) FILTER (WHERE sm.session_id IS NULL AND fr.file_id IS NOT NULL) AS subagent_only_sessions,
-              -- A prompt is substantive user text (instrumentation and
-              -- interrupts excluded at parse time); a turn is a ctx_turn
-              -- boundary with a usage-bearing reply. Both are counted PER
-              -- OWN TIMESTAMP across every counted file (main + subagent):
-              -- a file modified in range can carry prompts sent before it
-              -- (issue #214), and a missing or junk ts cannot be proven
-              -- out of range, so it counts (all-range totals stay exactly
-              -- the old SUMs). Typed NULLs include migrated junk prompt
-              -- timestamps; in-range tests bind FIRST.
-              COALESCE(SUM((SELECT COUNT(*) FILTER (
-                  WHERE p IS NULL OR p >= %s)
-                FROM unnest(f.prompt_ts) AS p)), 0) AS total_prompts,
-              COALESCE(SUM((SELECT COUNT(*) FILTER (
-                  WHERE t IS NULL OR t >= %s)
-                FROM unnest(f.ctx_ts) AS t)), 0) AS total_turns
-            FROM files f
-            LEFT JOIN files_with_records fr ON fr.file_id = f.file_id
-            LEFT JOIN sessions_with_main   sm ON sm.session_id = f.session_id
-            WHERE {counted.where}
+              COUNT(*) FILTER (WHERE is_main AND main_used) AS main_w_usage,
+              COUNT(*) FILTER (WHERE is_main AND NOT main_used) AS main_empty,
+              COUNT(*) FILTER (WHERE NOT is_main) AS subagent_files,
+              (SELECT COUNT(DISTINCT c.session_id) FROM mainless JOIN counted c USING (session_id)
+               CROSS JOIN LATERAL (SELECT FROM records r WHERE r.file_id = c.file_id LIMIT 1) fr
+              ) AS subagent_only_sessions,
+              COALESCE(SUM(prompts), 0) AS total_prompts,
+              COALESCE(SUM(turns), 0) AS total_turns
+            FROM counted
             """,
             [src["file_args"][0]] * 2 + counted.args,
         ).fetchone()
