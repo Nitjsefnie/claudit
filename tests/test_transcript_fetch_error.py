@@ -64,9 +64,7 @@ def _matching_brace(src: str, start: int) -> int:
 
 def _extract_function(src: str, name: str) -> str:
     """Extract a named function by balancing its JavaScript braces."""
-    match = re.search(
-        rf"(?:async\s+)?function {re.escape(name)}\s*\([^)]*\)\s*\{{", src
-    )
+    match = re.search(rf"(?:async\s+)?function {re.escape(name)}\s*\([^)]*\)\s*\{{", src)
     assert match, f"could not locate `function {name}` in app.jsx"
     brace_start = match.end() - 1
     end = _matching_brace(src, brace_start)
@@ -75,10 +73,7 @@ def _extract_function(src: str, name: str) -> str:
 
 def _extract_arrow_body(src: str, name: str) -> str:
     """Extract the block body of a named object-property arrow callback."""
-    match = re.search(
-        rf"\b{re.escape(name)}\s*:\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{{",
-        src,
-    )
+    match = re.search(rf"\b{re.escape(name)}\s*:\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{{", src)
     assert match, f"could not locate the `{name}` callback"
     brace_start = match.end() - 1
     return src[brace_start:_matching_brace(src, brace_start)]
@@ -255,12 +250,8 @@ def test_load_from_backend_uses_loader_without_fetching_directly():
     assert re.search(r"transcriptLoaderRef\s*\.\s*current\s*\(\s*sessionId\s*\)", load), (
         "loadFromBackend must start the shared transcript loader"
     )
-    assert not re.search(r"\bfetch\s*\(", load), (
-        "loadFromBackend must not make an unchecked transcript request"
-    )
-    assert ".text()" not in load, (
-        "loadFromBackend must not parse a second unchecked response body"
-    )
+    assert not re.search(r"\bfetch\s*\(", load), "loadFromBackend must not make an unchecked transcript request"
+    assert ".text()" not in load, "loadFromBackend must not parse a second unchecked response body"
     assert re.search(r"fetchText\s*:\s*fetchTranscriptText", src), (
         "the shared loader must use the checked transcript fetch helper"
     )
@@ -281,9 +272,7 @@ def test_transcript_loader_callbacks_keep_inspector_load_lifecycle():
     on_success = _extract_arrow_body(src, "onSuccess")
     on_error = _extract_arrow_body(src, "onError")
 
-    assert re.search(r"setTx\s*\(\s*null\s*\)", on_start), (
-        "starting a load must clear the previous transcript"
-    )
+    assert re.search(r"setTx\s*\(\s*null\s*\)", on_start), "starting a load must clear the previous transcript"
     assert re.search(r"setTranscriptError\s*\(\s*['\"]['\"]\s*\)", on_start), (
         "starting a load must clear the previous error"
     )
@@ -294,14 +283,8 @@ def test_transcript_loader_callbacks_keep_inspector_load_lifecycle():
     assert re.search(r"setRoute\s*\(\s*['\"]session['\"]\s*\)", on_error), (
         "the error callback must route to the Inspector"
     )
-    assert re.search(
-        r"console\.error\s*\(\s*['\"]transcript fetch failed['\"]\s*,\s*err\s*\)",
-        on_error,
-    )
-    assert re.search(
-        r"setTranscriptError\s*\(\s*`transcript fetch failed: \$\{message\}`\s*\)",
-        on_error,
-    )
+    assert re.search(r"console\.error\s*\(\s*['\"]transcript fetch failed['\"]\s*,\s*err\s*\)", on_error)
+    assert re.search(r"setTranscriptError\s*\(\s*`transcript fetch failed: \$\{message\}`\s*\)", on_error)
 
 
 def test_transcript_parse_failure_has_parse_label_and_keeps_error_object():

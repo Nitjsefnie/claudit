@@ -29,8 +29,7 @@ _FORK_NODE_HEAD = f"""
       require({str(PARSER_JS)!r});"""
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available")
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_marks_a_forks_replayed_prefix():
     """The codex lane parser stamps a fork's leading entries isReplay."""
     script = _FORK_NODE_HEAD + f"""
@@ -39,14 +38,12 @@ def test_the_browser_marks_a_forks_replayed_prefix():
       console.log(JSON.stringify(meta.filter(m => m.type === 'assistant_usage')
         .map(m => [m.line, m.isReplay === true])));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout) == [[3, True], [4, True], [7, False]]
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available")
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_fork_scan_advances_past_a_needle_mention():
     """The mirror of the backend's fork-advance edge ( delta):
     a needle mention does not decide the fork flag - the first real meta
@@ -58,22 +55,18 @@ def test_the_browser_fork_scan_advances_past_a_needle_mention():
     text = mention + fixture
     # Lockstep with backend _nonempty_str: a whitespace-only forked_from_id
     # is a non-empty string, so the fork flag fires on both sides.
-    ws = fixture.replace('"forked_from_id":"00000000-0000-4000-8000-000000000003"',
-                         '"forked_from_id":" "')
+    ws = fixture.replace('"forked_from_id":"00000000-0000-4000-8000-000000000003"', '"forked_from_id":" "')
     script = _FORK_NODE_HEAD + f"""
       const verdict = (text) => window.parseTranscript(text).meta
         .filter(m => m.type === 'assistant_usage').map(m => [m.line, m.isReplay === true]);
       console.log(JSON.stringify([verdict({json.dumps(text)}), verdict({json.dumps(ws)})]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == [
-        [[4, True], [5, True], [8, False]], [[3, True], [4, True], [7, False]]]
+    assert json.loads(proc.stdout) == [[[4, True], [5, True], [8, False]], [[3, True], [4, True], [7, False]]]
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available")
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_parent_and_fork_agree_on_the_parents_model():
     """ browser half: a lone fork file cannot know the model
     its replayed prefix ran on (the parent is a different file; a lone
@@ -117,8 +110,7 @@ def test_the_browser_parent_and_fork_agree_on_the_parents_model():
         tc("2026-06-14T11:00:05.000Z",
            (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
     ]
-    parent_text = "".join(
-        json.dumps(lne, separators=(",", ":")) + "\n" for lne in parent_lines)
+    parent_text = "".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in parent_lines)
     fork_text = DIFFERENT_MODEL_FORK.read_text(encoding="utf-8")
 
     script = _FORK_NODE_HEAD + f"""
@@ -140,13 +132,9 @@ def test_the_browser_parent_and_fork_agree_on_the_parents_model():
       }};
       console.log(JSON.stringify([run([parent, fork]), run([fork, parent])]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == [
-        [["100500", "gpt-5.6-sol", False],
-         ["110920", "gpt-5.6-terra", False]],
-    ] * 2
+    assert json.loads(proc.stdout) == [[["100500", "gpt-5.6-sol", False], ["110920", "gpt-5.6-terra", False]]] * 2
 
 
 def _tool_rollout(text, session_id, lines):
@@ -162,22 +150,18 @@ def _tool_rollout(text, session_id, lines):
     for ts, kind, call_id, body in lines:
         ts_iso = f"2026-06-14T11:00:{ts}.000Z"
         if kind == "call":
-            payload = {"type": "custom_tool_call", "name": "exec",
-                       "input": body}
+            payload = {"type": "custom_tool_call", "name": "exec", "input": body}
             if call_id is not None:
                 payload["call_id"] = call_id
         else:
             payload = {"type": "custom_tool_call_output", "output": body}
             if call_id is not None:
                 payload["call_id"] = call_id
-        base.append({"timestamp": ts_iso, "type": "response_item",
-                     "payload": payload})
-    return "".join(
-        json.dumps(lne, separators=(",", ":")) + "\n" for lne in base)
+        base.append({"timestamp": ts_iso, "type": "response_item", "payload": payload})
+    return "".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in base)
 
 
-@pytest.mark.skipif(
-    shutil.which("node") is None, reason="node not available")
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_dedups_a_forks_replayed_tool_calls():
     """ browser half: with a parent and its fork loaded
     together, one copy of each replayed tool call survives — the parent's
@@ -229,8 +213,7 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
         {"timestamp": "2026-06-14T11:00:10.000Z", "type": "response_item",
          "payload": {"type": "custom_tool_call_output", "output": "ok"}},
     ]
-    fork_text = "".join(
-        json.dumps(lne, separators=(",", ":")) + "\n" for lne in fork_lines)
+    fork_text = "".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in fork_lines)
 
     script = _FORK_NODE_HEAD + f"""
       require({str(ROOT / 'src' / 'record-dedup.js')!r});
@@ -261,8 +244,7 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
       console.log(JSON.stringify(
         [run([parent, fork]), run([fork, parent]), run([fork])]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     together = {
         "calls": sorted([

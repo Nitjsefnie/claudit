@@ -100,9 +100,7 @@ def _apply_shape(scope: ingest_scope.Scope, shape: str) -> set[str]:
                 "'2026-01-03T15:00Z', %s, 9, 90)",
                 (zero_fid, model_id),
             )
-            conn.execute(
-                "INSERT INTO records_price (file_id, line_num) "
-                "VALUES (%s, 1)", (zero_fid,))
+            conn.execute("INSERT INTO records_price (file_id, line_num) VALUES (%s, 1)", (zero_fid,))
             conn.execute(
                 "INSERT INTO tool_uses (file_id, line_num, idx, "
                 "tool_name_id, tool_use_id, ts, model_id) VALUES "
@@ -126,9 +124,7 @@ def _apply_shape(scope: ingest_scope.Scope, shape: str) -> set[str]:
     return dirty
 
 
-@pytest.mark.parametrize(
-    "shape", ("delete_winner", "new_winner", "move_remove", "null_ts", "suppressed")
-)
+@pytest.mark.parametrize("shape", ("delete_winner", "new_winner", "move_remove", "null_ts", "suppressed"))
 def test_differential_shapes(fresh_db, shape):
     """Incremental promotions and moved/deleted contributions equal full."""
     _seed_rollups()
@@ -182,12 +178,10 @@ def test_a_teammates_role_follows_its_sessions_dispatches(fresh_db, dirty, chang
 def test_dirty_hour_bucket_endpoint_is_half_open():
     """A bucket at the expanded dirty interval's end is not touched."""
     hour = datetime(2026, 1, 1, 13, tzinfo=timezone.utc)
-    assert _overlapping_bucket_starts(hour, 3600) == [
-        hour, hour + timedelta(hours=1)]
+    assert _overlapping_bucket_starts(hour, 3600) == [hour, hour + timedelta(hours=1)]
 
 
-def test_incremental_alias_phase_keeps_zero_argument_seam(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_incremental_alias_phase_keeps_zero_argument_seam(fresh_db, mini_r2_env, monkeypatch):
     """The alias phase resolves its patch seam through ingest globals."""
     assert ingest.run_ingest(trigger="manual")["error"] is None
     scope = ingest_scope.begin_scope()
@@ -201,8 +195,7 @@ def test_incremental_alias_phase_keeps_zero_argument_seam(
     assert calls == [1]
 
 
-def test_late_full_promotion_does_not_complete_incremental_rollups(
-        fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_late_full_promotion_does_not_complete_incremental_rollups(fresh_db, mini_r2_env, monkeypatch, caplog):
     """Promotion after the first rollup cannot claim a full rebuild."""
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
@@ -210,9 +203,7 @@ def test_late_full_promotion_does_not_complete_incremental_rollups(
     path.write_bytes(path.read_bytes() + b"\n")
     original = ingest.rebuild_rollup
     with db.viz_conn() as conn:
-        previous_full_at = conn.execute(
-            "SELECT last_full_at FROM ingest_derived_state WHERE singleton"
-        ).fetchone()
+        previous_full_at = conn.execute("SELECT last_full_at FROM ingest_derived_state WHERE singleton").fetchone()
     assert previous_full_at is not None
 
     def promote_after_rollups_start():
@@ -227,10 +218,7 @@ def test_late_full_promotion_does_not_complete_incremental_rollups(
     assert result["error"] is None
     assert result["reparsed"] == 1
     with db.viz_conn() as conn:
-        state = conn.execute(
-            "SELECT complete, last_full_at FROM ingest_derived_state "
-            "WHERE singleton"
-        ).fetchone()
+        state = conn.execute("SELECT complete, last_full_at FROM ingest_derived_state WHERE singleton").fetchone()
     assert state is not None and state[0] is False
     assert state[1] == previous_full_at[0]
 
@@ -239,8 +227,7 @@ def test_late_full_promotion_does_not_complete_incremental_rollups(
     _run_and_assert_scope(caplog, "full")
 
 
-def test_reserved_project_reseed_never_attempts_an_insert_when_present(
-        fresh_db):
+def test_reserved_project_reseed_never_attempts_an_insert_when_present(fresh_db):
     """The latency rebuild's reserved-projects re-seed (proj_id 0, R8's
     all-projects row) must do NOTHING when the row already stands — the
     usual case. A BEFORE INSERT probe counts ATTEMPTS (it fires before
@@ -258,10 +245,8 @@ def test_reserved_project_reseed_never_attempts_an_insert_when_present(
         conn.commit()
     ingest.rebuild_latency_rollup()
     with db.viz_conn() as conn:
-        attempts = conn.execute(
-            "SELECT COUNT(*) FROM _reseed_probe").fetchone()
-    assert attempts is not None and attempts[0] == 0, (
-        "the re-seed attempted an insert although proj_id 0 exists")
+        attempts = conn.execute("SELECT COUNT(*) FROM _reseed_probe").fetchone()
+    assert attempts is not None and attempts[0] == 0, "the re-seed attempted an insert although proj_id 0 exists"
 
 
 def test_reserved_project_reseed_restores_the_row_when_missing(fresh_db):
@@ -269,14 +254,10 @@ def test_reserved_project_reseed_restores_the_row_when_missing(fresh_db):
     takes the reserved row, and the next latency rebuild puts it back."""
     with db.viz_conn() as conn:
         conn.execute("DELETE FROM projects WHERE proj_id = 0")
-        count = conn.execute(
-            "SELECT COUNT(*) FROM projects WHERE proj_id = 0"
-        ).fetchone()
+        count = conn.execute("SELECT COUNT(*) FROM projects WHERE proj_id = 0").fetchone()
         assert count is not None and count[0] == 0
         conn.commit()
     ingest.rebuild_latency_rollup()
     with db.viz_conn() as conn:
-        row = conn.execute(
-            "SELECT project_id FROM projects WHERE proj_id = 0"
-        ).fetchone()
+        row = conn.execute("SELECT project_id FROM projects WHERE proj_id = 0").fetchone()
     assert row == ("",), row

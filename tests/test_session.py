@@ -30,8 +30,7 @@ def _clear_user_config_cache():
     session._USER_CONFIG_CACHE.clear()  # pylint: disable=protected-access
 
 
-@pytest.mark.parametrize("user_id", [99, 123456789012345678],
-                         ids=["ordinary-id", "18-digit-id"])
+@pytest.mark.parametrize("user_id", [99, 123456789012345678], ids=["ordinary-id", "18-digit-id"])
 def test_token_roundtrip(user_id):
     secret = "super-secret-32-bytes" * 2
     tok = session.make_session_token(user_id, secret)
@@ -107,10 +106,7 @@ def test_non_ascii_session_signature_is_generic_unauthorized(monkeypatch):
         bodies.append(response.json())
 
     assert statuses == [401, 401]
-    assert bodies == [
-        {"ok": False, "error": "Unauthorized"},
-        {"ok": False, "error": "Unauthorized"},
-    ]
+    assert bodies == [{"ok": False, "error": "Unauthorized"}, {"ok": False, "error": "Unauthorized"}]
 
 
 def test_non_ascii_admin_token_is_unauthorized(monkeypatch):
@@ -146,10 +142,7 @@ def _fresh_db_fixture(monkeypatch):
 
 
 def test_credential_fingerprint_hashes_hash_and_salt_with_a_separator():
-    assert (
-        session.credential_fingerprint(_TEST_CONFIG)
-        == _TEST_CREDENTIAL_FP
-    )
+    assert session.credential_fingerprint(_TEST_CONFIG) == _TEST_CREDENTIAL_FP
     assert session.credential_fingerprint({
         "web_password_hash": "other-hash",
         "web_password_salt": "stored-salt",
@@ -160,8 +153,7 @@ def test_credential_fingerprint_hashes_hash_and_salt_with_a_separator():
     }) != _TEST_CREDENTIAL_FP
 
 
-@pytest.mark.parametrize("user_id", [12345, 123456789012345678],
-                         ids=["ordinary-id", "18-digit-id"])
+@pytest.mark.parametrize("user_id", [12345, 123456789012345678], ids=["ordinary-id", "18-digit-id"])
 def test_session_row_first_call_inserts(fresh_db, user_id):
     secret, generation = session.get_or_create_session_row(user_id, _TEST_CREDENTIAL_FP)
     assert generation == 0
@@ -175,10 +167,7 @@ def test_session_row_conflict_with_null_fingerprint_rotates_secret(fresh_db):
     binding it rotates the secret and invalidates previously captured
     tokens."""
     with db.viz_conn() as c:
-        c.execute(
-            "INSERT INTO user_session (user_id, secret) VALUES (%s, %s)",
-            (555, "winner-secret"),
-        )
+        c.execute("INSERT INTO user_session (user_id, secret) VALUES (%s, %s)", (555, "winner-secret"))
         c.commit()
     secret, generation = session.get_or_create_session_row(555, _TEST_CREDENTIAL_FP)
     assert secret != "winner-secret"
@@ -215,9 +204,7 @@ def test_bump_invalidates_the_token_and_relogin_mints_a_new_one(fresh_db):
     assert session.resolve_session_user_id(tok) is None
     # A re-login after the bump keeps the secret and returns the new
     # generation, so the freshly minted token verifies again.
-    secret2, generation2 = session.get_or_create_session_row(
-        77, _TEST_CREDENTIAL_FP
-    )
+    secret2, generation2 = session.get_or_create_session_row(77, _TEST_CREDENTIAL_FP)
     assert (secret2, generation2) == (secret, generation + 1)
     tok2 = session.make_session_token(77, secret2, generation=generation2)
     assert session.resolve_session_user_id(tok2) == 77
@@ -225,10 +212,7 @@ def test_bump_invalidates_the_token_and_relogin_mints_a_new_one(fresh_db):
 
 def test_preexisting_session_row_without_fingerprint_is_invalid(fresh_db, monkeypatch):
     with db.viz_conn() as c:
-        c.execute(
-            "INSERT INTO user_session (user_id, secret) VALUES (%s, %s)",
-            (808, "legacy-secret"),
-        )
+        c.execute("INSERT INTO user_session (user_id, secret) VALUES (%s, %s)", (808, "legacy-secret"))
         c.commit()
     monkeypatch.setattr(session, "load_user_config", lambda user_id: pytest.fail("NULL fingerprint must reject first"))
     token = session.make_session_token(808, "legacy-secret", generation=0)

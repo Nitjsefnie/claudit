@@ -139,10 +139,10 @@ def test_canary_skips_only_the_unrelated_gates():
     assert jobs['baselines']['if'] == "${{ !cancelled() }}"
     assert 'needs' not in jobs['baselines']
     steps = {step.get('name'): step for step in jobs['baselines']['steps']}
-    for name in ('Pylint suppression baseline',):
-        assert steps[name]['if'] == "${{ !cancelled() && inputs.thresholds_only != 'true' }}"
-    assert steps['Threshold direction guard']['if'] == (
-        "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}")
+    assert steps['Pylint suppression baseline']['if'] == "${{ !cancelled() && inputs.thresholds_only != 'true' }}"
+    for name in ('Threshold direction guard', 'Reparse floor guard'):
+        assert steps[name]['if'] == (
+            "${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'push') }}")
     assert jobs['test-portable']['if'] == (
         "inputs.comment_only != 'true' && inputs.thresholds_only != 'true'")
 
@@ -243,13 +243,15 @@ def test_threshold_base_resolved_before_tests_and_shared(event, status, expected
     result = subprocess.run(['bash', '-e', '-c', resolver['run']], cwd=ROOT,
                             env=env, check=False, capture_output=True, text=True)
     assert result.returncode == (1 if expected is None else 0), result.stderr
-    guard_step = next(step for step in steps if step.get('name') == 'Threshold direction guard')
+    guard_steps = [step for step in steps
+                   if step.get('name') in ('Threshold direction guard', 'Reparse floor guard')]
     if expected is None:
         assert not exported.exists()
         env.pop('CLAUDIT_THRESHOLDS_BASE_REV', None)
-        result = subprocess.run(['bash', '-e', '-c', guard_step['run']], cwd=ROOT,
-                                env=env, check=False, capture_output=True, text=True)
-        assert result.returncode != 0
+        for step in guard_steps:
+            result = subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT,
+                                    env=env, check=False, capture_output=True, text=True)
+            assert result.returncode != 0
         return
     assert exported.read_text() == f'CLAUDIT_THRESHOLDS_BASE_REV={expected}\n'
     if event == 'pull_request':
@@ -269,12 +271,14 @@ def test_threshold_base_resolved_before_tests_and_shared(event, status, expected
         assert calls.read_text().splitlines()[-1] == (
             f'python3 scripts/ci/{script}.py --base-rev {expected} --head-rev HEAD')
     previous = calls.read_text().splitlines()
-    subprocess.run(['bash', '-e', '-c', guard_step['run']], cwd=ROOT, env=env,
-                   check=True, capture_output=True, text=True)
+    for step in guard_steps:
+        subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env,
+                       check=True, capture_output=True, text=True)
     assert calls.read_text().splitlines()[len(previous):] == ([
         f'git show {expected}:.github/ci-thresholds.json',
         f'python3 scripts/ci/thresholds_guard.py --base {tmp_path}/base-thresholds.json '
         f'--head .github/ci-thresholds.json --base-rev {expected} --head-rev HEAD',
+        f'python3 scripts/ci/reparse_scope.py --base-rev {expected} --head-rev HEAD',
     ] if expected else [])
 
 
