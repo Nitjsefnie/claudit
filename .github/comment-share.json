@@ -743,10 +743,6 @@
     2940,
     11031
   ],
-  "src/context-growth-view.jsx": [
-    1441,
-    9243
-  ],
   "src/cost-by-agent-panel.jsx": [
     1345,
     4775
@@ -828,8 +824,8 @@
     13161
   ],
   "src/parser-kimi.js": [
-    2165,
-    10133
+    2138,
+    10478
   ],
   "src/parser-lanes.js": [
     1949,
