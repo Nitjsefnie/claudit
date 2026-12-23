@@ -89,7 +89,8 @@
         6.12,
         4.05,
         3.13,
-        5.17
+        5.17,
+        6.78
       ],
       "tests/test_bash_segments.py": [
         0.01
@@ -172,7 +173,8 @@
         9.16,
         27.56,
         19.16,
-        24.0
+        24.0,
+        23.7
       ],
       "tests/test_ci_gate_thresholds.py": [
         0.86,
@@ -251,7 +253,8 @@
       "tests/test_claudit_shell.py": [
         3.7,
         2.63,
-        1.85
+        1.85,
+        3.7
       ],
       "tests/test_cold_load_legs.py": [
         0.01
@@ -276,7 +279,8 @@
         4.1,
         8.66,
         4.3,
-        3.56
+        3.56,
+        10.13
       ],
       "tests/test_context_impact_panel.py": [
         4.12,
@@ -806,7 +810,8 @@
         4.71,
         5.96,
         2.9,
-        4.71
+        4.71,
+        3.03
       ],
       "tests/test_pricing_compact_shape.py": [
         2.78,
@@ -968,7 +973,8 @@
       ],
       "tests/test_pytest_shards.py": [
         1.45,
-        2.48
+        2.48,
+        3.59
       ],
       "tests/test_r2.py": [
         0.52,
@@ -1038,7 +1044,8 @@
         5.89,
         4.39,
         5.17,
-        6.11
+        6.11,
+        6.26
       ],
       "tests/test_reparse_gate.py": [
         33.31,
@@ -2292,7 +2299,8 @@
       "tests/test_provider_rate_refresh_hosts.py": [
         0.71,
         1.81,
-        2.32
+        2.32,
+        0.77
       ],
       "tests/test_provider_rate_refresh_more.py": [
         0.26
@@ -2683,7 +2691,8 @@
         20.79,
         7.67,
         17.57,
-        9.8
+        9.8,
+        15.87
       ],
       "tests/test_workflow_pytest_options.py": [
         0.11
@@ -2719,7 +2728,8 @@
         6.79,
         3.43,
         9.0,
-        4.18
+        4.18,
+        6.09
       ],
       "tests/test_workflow_scorecard.py": [
         0.13
@@ -2780,7 +2790,8 @@
       ],
       "tests/test_api_errors_panel.py": [
         8.74,
-        11.46
+        11.46,
+        7.57
       ],
       "tests/test_api_export_argv.py": [
         0.03
@@ -2877,7 +2888,8 @@
         3.5,
         9.05,
         6.41,
-        7.05
+        7.05,
+        4.74
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.08
@@ -2977,7 +2989,8 @@
       ],
       "tests/test_commit_scopes.py": [
         2.11,
-        3.28
+        3.28,
+        1.47
       ],
       "tests/test_context_impact_panel.py": [
         3.59,
@@ -3087,7 +3100,8 @@
         8.13,
         3.52,
         6.86,
-        3.83
+        3.83,
+        8.6
       ],
       "tests/test_env_prefix_scripts.py": [
         0.48
@@ -3100,7 +3114,8 @@
       ],
       "tests/test_events.py": [
         1.62,
-        2.73
+        2.73,
+        0.84
       ],
       "tests/test_export_cancel.py": [
         10.25
@@ -3246,7 +3261,8 @@
       "tests/test_login.py": [
         8.29,
         5.66,
-        8.91
+        8.91,
+        5.65
       ],
       "tests/test_login_a11y.py": [
         1.14
@@ -3396,7 +3412,8 @@
         4.61,
         5.79,
         4.95,
-        8.51
+        8.51,
+        5.19
       ],
       "tests/test_parser_js_pricing_loader.py": [
         2.85,
@@ -3463,7 +3480,8 @@
         4.03,
         6.05,
         4.05,
-        6.25
+        6.25,
+        4.08
       ],
       "tests/test_picker_space_js.py": [
         0.06
@@ -3684,7 +3702,6 @@
         0.33
       ],
       "tests/test_reparse_bench.py": [
-        24.35,
         32.93,
         41.67,
         41.15,
@@ -3693,7 +3710,8 @@
         34.7,
         15.74,
         35.15,
-        20.21
+        20.21,
+        15.99
       ],
       "tests/test_reparse_ci_wiring.py": [
         0.23
@@ -4039,7 +4057,8 @@
         0.29,
         2.33,
         0.15,
-        2.39
+        2.39,
+        0.2
       ],
       "tests/test_agent_sidecar.py": [
         0.04
@@ -4067,7 +4086,8 @@
         13.4,
         6.89,
         13.16,
-        8.42
+        8.42,
+        12.63
       ],
       "tests/test_api_export_argv.py": [
         0.03
@@ -4105,7 +4125,8 @@
         2.57,
         1.55,
         6.36,
-        5.24
+        5.24,
+        5.7
       ],
       "tests/test_bash_segments.py": [
         0.0
@@ -4518,7 +4539,8 @@
       ],
       "tests/test_login.py": [
         8.32,
-        5.71
+        5.71,
+        8.93
       ],
       "tests/test_login_a11y.py": [
         0.77
@@ -4778,7 +4800,8 @@
         8.46,
         13.32,
         8.36,
-        7.6
+        7.6,
+        11.83
       ],
       "tests/test_pricing_flat_rows.py": [
         0.0
@@ -4974,7 +4997,8 @@
         32.11,
         22.95,
         22.74,
-        19.24
+        19.24,
+        33.61
       ],
       "tests/test_reparse_native.py": [
         0.04
@@ -5230,7 +5254,8 @@
         5.4,
         5.01,
         2.18,
-        2.11
+        2.11,
+        2.12
       ],
       "tests/test_workflow_pytest_options.py": [
         0.11
@@ -5304,7 +5329,8 @@
         2.66,
         0.2,
         0.16,
-        1.94
+        1.94,
+        0.18
       ],
       "tests/test_agent_list_caps_js.py": [
         0.12,
@@ -5360,7 +5386,8 @@
         4.47,
         4.02,
         8.02,
-        2.7
+        2.7,
+        3.29
       ],
       "tests/test_api_errors.py": [
         2.42,
@@ -5418,7 +5445,8 @@
         5.94,
         5.99,
         3.46,
-        5.77
+        5.77,
+        4.02
       ],
       "tests/test_bash_directories.py": [
         0.05
@@ -5507,7 +5535,8 @@
         6.62,
         5.47,
         6.42,
-        4.03
+        4.03,
+        6.85
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.06
@@ -5533,7 +5562,8 @@
         16.49,
         18.56,
         18.48,
-        11.57
+        11.57,
+        18.78
       ],
       "tests/test_ci_gate_thresholds.py": [
         0.59
@@ -5591,7 +5621,8 @@
       "tests/test_claudit_shell.py": [
         4.28,
         3.0,
-        2.43
+        2.43,
+        4.25
       ],
       "tests/test_cold_load_legs.py": [
         0.0
@@ -5620,7 +5651,8 @@
         30.46,
         33.01,
         19.81,
-        31.71
+        31.71,
+        19.74
       ],
       "tests/test_collection_schema.py": [
         0.41
@@ -5639,7 +5671,8 @@
         3.92,
         6.38,
         2.31,
-        5.14
+        5.14,
+        2.21
       ],
       "tests/test_context_panels_selection.py": [
         10.85,
@@ -5648,7 +5681,8 @@
         16.6,
         9.45,
         15.45,
-        16.89
+        16.89,
+        10.16
       ],
       "tests/test_cost_buckets.py": [
         2.57,
@@ -5712,7 +5746,8 @@
         9.27,
         1.93,
         8.03,
-        3.28
+        3.28,
+        1.81
       ],
       "tests/test_deferred_js.py": [
         0.14
@@ -5733,7 +5768,8 @@
         3.09,
         7.02,
         1.31,
-        4.5
+        4.5,
+        1.28
       ],
       "tests/test_docs_setup.py": [
         0.01
@@ -5777,14 +5813,16 @@
         4.43,
         5.88,
         7.84,
-        3.38
+        3.38,
+        3.49
       ],
       "tests/test_feature_serving.py": [
         10.06,
         13.43,
         22.33,
         17.64,
-        19.68
+        19.68,
+        9.88
       ],
       "tests/test_feature_ui.py": [
         0.12
@@ -5849,7 +5887,8 @@
         12.21,
         16.09,
         21.47,
-        9.82
+        9.82,
+        9.73
       ],
       "tests/test_ingest_forkserver.py": [
         32.38,
@@ -5868,7 +5907,8 @@
         7.22,
         4.55,
         7.77,
-        12.83
+        12.83,
+        4.96
       ],
       "tests/test_ingest_incremental_dst.py": [
         2.68,
@@ -5876,13 +5916,15 @@
         6.83,
         5.0,
         5.92,
-        3.2
+        3.2,
+        3.13
       ],
       "tests/test_ingest_incremental_finalize.py": [
         4.1,
         2.37,
         5.77,
-        3.02
+        3.02,
+        4.58
       ],
       "tests/test_ingest_incremental_plan.py": [
         1.79,
@@ -5920,7 +5962,8 @@
         18.92,
         5.85,
         6.1,
-        16.21
+        16.21,
+        5.79
       ],
       "tests/test_ingest_pipeline.py": [
         3.4,
@@ -5948,7 +5991,8 @@
         7.47,
         4.25,
         9.39,
-        7.64
+        7.64,
+        4.15
       ],
       "tests/test_instruction_files.py": [
         0.02
@@ -6015,7 +6059,8 @@
         2.05,
         4.76,
         2.3,
-        7.99
+        7.99,
+        2.04
       ],
       "tests/test_long_context_meters.py": [
         0.01
@@ -6036,7 +6081,6 @@
         0.2
       ],
       "tests/test_multi_bucket.py": [
-        3.06,
         6.39,
         8.38,
         10.55,
@@ -6045,7 +6089,8 @@
         4.59,
         3.26,
         3.75,
-        7.17
+        7.17,
+        3.26
       ],
       "tests/test_noop_command.py": [
         0.0
@@ -6164,7 +6209,8 @@
         24.67,
         4.54,
         7.35,
-        4.97
+        4.97,
+        5.51
       ],
       "tests/test_parser_js_pricing_loader.py": [
         2.14,
@@ -6182,7 +6228,8 @@
         1.73,
         0.68,
         0.05,
-        1.89
+        1.89,
+        0.04
       ],
       "tests/test_parser_performance.py": [
         0.98
@@ -6457,7 +6504,8 @@
         8.61,
         10.75,
         4.68,
-        2.99
+        2.99,
+        3.07
       ],
       "tests/test_refresh_fetch_deadline.py": [
         1.09,
@@ -6504,7 +6552,8 @@
         55.68,
         28.79,
         22.06,
-        47.05
+        47.05,
+        47.71
       ],
       "tests/test_reparse_native.py": [
         0.05
@@ -6531,7 +6580,8 @@
         23.52,
         5.91,
         4.56,
-        10.69
+        10.69,
+        3.67
       ],
       "tests/test_reprice_clean_restamp_guards.py": [
         0.27,
@@ -6550,7 +6600,6 @@
         2.74
       ],
       "tests/test_reprice_pairs.py": [
-        6.33,
         4.54,
         8.15,
         11.65,
@@ -6559,7 +6608,8 @@
         5.15,
         9.02,
         5.23,
-        9.2
+        9.2,
+        9.44
       ],
       "tests/test_reprice_parity.py": [
         0.9,
@@ -6580,7 +6630,8 @@
       "tests/test_schema_attnums.py": [
         0.81,
         2.29,
-        2.6
+        2.6,
+        0.54
       ],
       "tests/test_schema_autoapply.py": [
         4.91,
@@ -6630,7 +6681,8 @@
         5.73,
         3.59,
         1.9,
-        4.27
+        4.27,
+        1.65
       ],
       "tests/test_short_model_name.py": [
         0.25
@@ -6639,7 +6691,8 @@
         4.55,
         6.04,
         2.88,
-        2.7
+        2.7,
+        2.61
       ],
       "tests/test_signin_perf_marker.py": [
         0.65
@@ -6659,7 +6712,8 @@
         1.58,
         2.78,
         3.21,
-        4.78
+        4.78,
+        1.8
       ],
       "tests/test_suite_bench.py": [
         46.2,
@@ -6811,7 +6865,8 @@
         3.82,
         13.35,
         3.52,
-        7.89
+        7.89,
+        3.85
       ],
       "tests/test_web_metrics_rollup.py": [
         14.05,
@@ -6867,7 +6922,8 @@
         2.05,
         4.24,
         2.21,
-        5.34
+        5.34,
+        2.17
       ],
       "tests/test_workflow_pytest_options.py": [
         0.29
@@ -6887,7 +6943,8 @@
         10.12,
         6.61,
         13.06,
-        6.6
+        6.6,
+        6.19
       ],
       "tests/test_workflow_release_target.py": [
         0.3
@@ -7008,7 +7065,8 @@
         5.79,
         7.24,
         7.38,
-        8.81
+        8.81,
+        9.61
       ],
       "tests/test_bash_segments.py": [
         0.02
@@ -7071,7 +7129,8 @@
         7.19,
         13.95,
         3.16,
-        3.21
+        3.21,
+        6.29
       ],
       "tests/test_ci_classify_comment_gate.py": [
         0.15
@@ -7115,7 +7174,8 @@
         4.41,
         9.03,
         14.22,
-        4.76
+        4.76,
+        8.29
       ],
       "tests/test_ci_thresholds.py": [
         0.73,
@@ -7180,7 +7240,8 @@
         11.84,
         17.61,
         7.85,
-        7.1
+        7.1,
+        12.35
       ],
       "tests/test_context_impact_panel.py": [
         5.76,
@@ -7857,7 +7918,8 @@
         1.26,
         1.32,
         2.67,
-        3.35
+        3.35,
+        1.33
       ],
       "tests/test_provider_rate_refresh_more.py": [
         0.73,
@@ -7993,7 +8055,8 @@
         44.35,
         18.49,
         42.42,
-        24.76
+        24.76,
+        43.27
       ],
       "tests/test_reparse_native.py": [
         0.2
@@ -8309,7 +8372,6 @@
         2.07
       ],
       "tests/test_agent_list_caps_js.py": [
-        2.8,
         0.37,
         20.41,
         0.32,
@@ -8318,7 +8380,8 @@
         0.29,
         2.18,
         2.84,
-        0.36
+        0.36,
+        0.27
       ],
       "tests/test_agent_sidecar.py": [
         0.04
@@ -8369,7 +8432,8 @@
         3.53,
         8.96,
         3.7,
-        6.1
+        6.1,
+        3.77
       ],
       "tests/test_bash_directories.py": [
         0.1
@@ -8407,7 +8471,8 @@
         7.88,
         13.39,
         5.02,
-        6.67
+        6.67,
+        10.28
       ],
       "tests/test_breakdown_exact_rate.py": [
         8.28,
@@ -8522,7 +8587,8 @@
         3.04,
         3.35,
         4.39,
-        2.29
+        2.29,
+        2.26
       ],
       "tests/test_claudit_json.py": [
         0.57
@@ -8553,7 +8619,8 @@
         23.19,
         9.46,
         17.55,
-        10.89
+        10.89,
+        8.53
       ],
       "tests/test_context_impact_panel.py": [
         6.49,
@@ -8896,7 +8963,8 @@
         1.83,
         1.86,
         0.98,
-        0.83
+        0.83,
+        0.79
       ],
       "tests/test_parse_codex_more.py": [
         0.06
@@ -8952,7 +9020,8 @@
         10.52,
         18.99,
         16.36,
-        13.26
+        13.26,
+        13.0
       ],
       "tests/test_parser_js_meter_factors.py": [
         1.03,
@@ -8966,7 +9035,8 @@
         5.34,
         10.44,
         8.64,
-        6.83
+        6.83,
+        6.99
       ],
       "tests/test_parser_js_pricing_loader.py": [
         4.52,
@@ -9306,7 +9376,8 @@
         17.5,
         17.86,
         39.57,
-        38.28
+        38.28,
+        39.7
       ],
       "tests/test_reparse_native.py": [
         2.11,
@@ -9408,7 +9479,8 @@
       "tests/test_suite_bench.py": [
         93.58,
         69.33,
-        41.05
+        41.05,
+        47.31
       ],
       "tests/test_suite_ci_wiring.py": [
         0.44
