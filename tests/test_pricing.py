@@ -137,9 +137,9 @@ def test_unsplit_cache_charges_at_1h_rate(monkeypatch: pytest.MonkeyPatch) -> No
 
 
 def test_expired_windows_keep_pricing_their_own_period(synthetic_glm_history):
-    """An expired window is NOT dead weight. Every PARSER_VERSION bump
-    reparses the whole bucket, and a record from inside a retained window
-    must price by that window. The synthetic vendor history keeps this
+    """An expired window is NOT dead weight. A reparse re-prices old records,
+    and a record from inside a retained window must price by that window.
+    The synthetic vendor history keeps this
     check independent of the refresh's corrections to live rows."""
     windows = pricing.PROVIDER_DATED_RATES[(SYNTH_GLM, "SyntheticVendor")]
     cutover, window_rates = windows[-1]

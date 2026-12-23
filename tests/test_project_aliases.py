@@ -80,9 +80,8 @@ def _seed_current_lane_file(lane_r2_env: dict[str, str], project_id: str) -> Non
         _seed(cur, project_id, [lane_r2_env["wire_key"]])
         cur.execute(
             "UPDATE files SET r2_etag = %s, r2_size_bytes = %s, "
-            "parser_version = %s, transcript_format = 'kimi-code' WHERE file_key = %s",
-            (wire.etag, wire.size, parser_version.PARSER_VERSION,
-             lane_r2_env["wire_key"]))
+            "parser_version = %s, transcript_format = 'codex' WHERE file_key = %s",
+            (wire.etag, wire.size, parser_version.PARSER_VERSION, lane_r2_env["wire_key"]))
         c.commit()
 
 

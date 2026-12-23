@@ -71,6 +71,7 @@ def test_a_floor_raised_by_an_earlier_bump_still_applies(keys, monkeypatch):
     version = bump(monkeypatch, "codex")
     assert _run()["reparsed"] == 2
     assert [_version(key) for key in keys.values()] == [version, version, stored, stored]
+    assert _run()["reparsed"] == 0
 
 
 @pytest.mark.parametrize("fmt", [None, "unheard-of"])

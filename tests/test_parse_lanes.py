@@ -226,7 +226,7 @@ def test_kimi_code_default_or_empty_profile_is_the_default_agent_type(blob):
 
 
 def test_kimi_code_empty_profile_does_not_shadow_a_later_one():
-    blob = _kc_profile('""') + (b'{"type":"config.update",' b'"profileName":"implementer"}\n')
+    blob = _kc_profile('""') + b'{"type":"config.update","profileName":"implementer"}\n'
     assert parse.parse_file("sessions/p/s/wire.jsonl", blob)["agent_type"] == "implementer"
 
 
