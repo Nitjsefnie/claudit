@@ -188,10 +188,7 @@ def test_lane_layout_ingests_with_marker_display_name(fresh_db, tmp_path, monkey
     lane = bucket / "sessions" / proj / sess
     (lane / "subagents" / "019f-child").mkdir(parents=True)
     (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
-    shutil.copy(
-        _FIX_ROOT / "parser" / "kimi_code_min.jsonl",
-        lane / "subagents" / "019f-child" / "wire.jsonl",
-    )
+    shutil.copy(_FIX_ROOT / "parser" / "kimi_code_min.jsonl", lane / "subagents" / "019f-child" / "wire.jsonl",)
     (bucket / "sessions" / proj / "project.json").write_text(json.dumps({"path": "/home/me/lanework"}))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
@@ -417,8 +414,7 @@ def test_state_reset_forces_full_rebuild(fresh_db, mini_r2_env):
         assert _scalar(c, "SELECT COUNT(*) FROM tool_error_rollup") > 0
 
 
-def test_a_stored_test_session_row_is_swept_as_an_orphan(fresh_db,
-                                                         mini_r2_env):
+def test_a_stored_test_session_row_is_swept_as_an_orphan(fresh_db, mini_r2_env):
     """The test-session rule at the ingest level: rows
     stored under a `test`-session lane key by a pre-rule binary are
     deleted by the orphan sweep on the next ingest — the walk never lists
@@ -453,8 +449,7 @@ def test_cache_write_tokens_persist_through_ingest(fresh_db):
     """the derived provider-neutral cache-write count lands in
     the records column, one value per file-order record."""
     key = "sessions/p/s/wire.jsonl"
-    out = parse.parse_file(
-        key, (_FIX_ROOT / "parser" / "cache_write_split.jsonl").read_bytes())
+    out = parse.parse_file(key, (_FIX_ROOT / "parser" / "cache_write_split.jsonl").read_bytes())
     assert [r["cache_write_tokens"] for r in out["records"]] == \
         [600, 100, 40, 0, 500, 0]
     when = datetime(2026, 9, 22, tzinfo=timezone.utc)

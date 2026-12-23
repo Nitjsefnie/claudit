@@ -25,14 +25,14 @@ from test_ingest import (  # pylint: disable=unused-import
 from backend import db, ingest, parser_version
 
 from tests import dims_seed, mini_mirror
+from tests.version_bump import bump
 
 # How many transcripts the committed mirror holds, read from its
 # tree ( grew it with the lane layout).
 _MIRROR = mini_mirror.counts()["transcripts"]
 
 
-def test_newer_stored_parser_version_is_never_reparsed(
-        fresh_db, mini_r2_env, caplog):
+def test_newer_stored_parser_version_is_never_reparsed(fresh_db, mini_r2_env, caplog):
     """A file stored by a NEWER parser_version keeps its file row and its
     records verbatim across a rollback — even when the object's etag
     changed, because the older binary's rewrite would NULL the columns
@@ -79,9 +79,7 @@ def test_newer_stored_parser_version_is_never_reparsed(
         "the guarded file row and its records must stay verbatim — "
         "etag and parser_version included")
     with db.viz_conn() as c:
-        stored = c.execute(
-            "SELECT newer FROM ingest_runs WHERE id = %s",
-            (result["id"],)).fetchone()
+        stored = c.execute("SELECT newer FROM ingest_runs WHERE id = %s", (result["id"],)).fetchone()
     assert stored == (1,), (
         "the run row must carry the newer skip count — /health reads it "
         "from there (issue #161)")
@@ -91,8 +89,7 @@ def test_newer_stored_parser_version_is_never_reparsed(
             "JOIN files f ON f.file_id = r.file_id "
             "LEFT JOIN dim_provider dp ON dp.id = r.provider_id "
             "WHERE f.file_key LIKE '%sess-A.jsonl'").fetchall()
-    assert kept == [("sentinel",)], (
-        "the newer binary's column values must survive the rollback run")
+    assert kept == [("sentinel",)], ("the newer binary's column values must survive the rollback run")
     warned = [r for r in caplog.records
               if r.levelno == logging.WARNING
               and "parser_version is newer" in r.getMessage()]
@@ -126,29 +123,23 @@ def test_health_surfaces_stored_newer_end_to_end(fresh_db, mini_r2_env):
     assert last["newer"] == 1
 
 
-def test_older_stored_parser_version_still_reparses(
-        fresh_db, mini_r2_env, monkeypatch):
+def test_older_stored_parser_version_still_reparses(fresh_db, mini_r2_env, monkeypatch):
     """The guard only blocks NEWER stored versions: a file stored by an
     older parser_version still reparses when the binary moves forward —
     the etag/parser_version contract."""
     ingest.run_ingest(trigger="manual")
-    monkeypatch.setattr(
-        parser_version, "PARSER_VERSION",
-        str(int(parser_version.PARSER_VERSION) + 1))
+    bump(monkeypatch)
     result = ingest.run_ingest(trigger="manual")
     assert result["reparsed"] == _MIRROR
     assert result["newer"] == 0
     with db.viz_conn() as c:
-        stored = c.execute(
-            "SELECT newer FROM ingest_runs WHERE id = %s",
-            (result["id"],)).fetchone()
+        stored = c.execute("SELECT newer FROM ingest_runs WHERE id = %s", (result["id"],)).fetchone()
     assert stored == (0,), (
         "a run that skipped nothing must store 0, not NULL — NULL marks "
         "rows written before the column existed")
 
 
-def test_unparsable_stored_parser_version_still_reparses(
-        fresh_db, mini_r2_env):
+def test_unparsable_stored_parser_version_still_reparses(fresh_db, mini_r2_env):
     """A stored value that does not parse as an int cannot be shown
     newer, so the ordinary reparse decision applies."""
     ingest.run_ingest(trigger="manual")
@@ -159,6 +150,5 @@ def test_unparsable_stored_parser_version_still_reparses(
     assert result["reparsed"] == _MIRROR
     assert result["newer"] == 0
     with db.viz_conn() as c:
-        stored = {r[0] for r in c.execute(
-            "SELECT DISTINCT parser_version FROM files").fetchall()}
+        stored = {r[0] for r in c.execute("SELECT DISTINCT parser_version FROM files").fetchall()}
     assert stored == {parser_version.PARSER_VERSION}

@@ -283,7 +283,7 @@ def test_an_empty_file_parses_to_an_empty_result():
     out = parse.parse_file("codex/empty.jsonl", b"")
     assert out == {"records": [], "ctx_turns": [], "turn_count": 0,
                    "prompt_count": 0, "prompt_ts": [], "models": [],
-                   "rate_limit_hits": [], "api_errors": [], "tool_uses": [], "agent_type": parse.DEFAULT_AGENT_TYPE, "agent_type_in_band": False} | dict.fromkeys(CONTEXT_FIELDS)
+                   "rate_limit_hits": [], "api_errors": [], "tool_uses": [], "agent_type": parse.DEFAULT_AGENT_TYPE, "agent_type_in_band": False, "transcript_format": "claude"} | dict.fromkeys(CONTEXT_FIELDS)
 
 
 @pytest.mark.parametrize("index,expected", [

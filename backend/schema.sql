@@ -1,5 +1,5 @@
--- claudit schema. Two constants in backend/constants.py invalidate stored
--- rows: bump PARSER_VERSION to rePARSE every file (parser-semantics
+-- claudit schema. Two code versions invalidate stored rows: PARSER_VERSION
+-- and its format floors rePARSE files (parser-semantics
 -- changes), and PRICING_VERSION to rePRICE stored records in place — a
 -- recompute of cost_usd from each row's own stored columns, no R2
 -- refetch.
@@ -364,8 +364,8 @@ CREATE INDEX IF NOT EXISTS ctx_cost_rollup_hour_idx
 --
 -- Stored columns are pure sums, so they compose across hours, projects
 -- and models like the other two composable rollups. Derived from
--- `files.agent_type`, so re-attributing a file needs a reparse (bump
--- PARSER_VERSION) but re-aggregating does not.
+-- `files.agent_type`, so re-attributing a file needs a reparse (raise
+-- its floor) but re-aggregating does not.
 CREATE TABLE IF NOT EXISTS agent_rollup (
   hour        TIMESTAMPTZ NOT NULL,
   project_id  TEXT        NOT NULL,
@@ -450,7 +450,7 @@ ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS is_error BOOLEAN;
 -- parse._tool_churn). Two separate POSITIVE series — deletions are
 -- not negative additions. Errored calls are zeroed at parse. Both
 -- default 0, so historical rows read as "no churn known" until a
--- PARSER_VERSION bump reparses them.
+-- floor raise reparses them.
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
   lines_added BIGINT NOT NULL DEFAULT 0;
 ALTER TABLE tool_uses ADD COLUMN IF NOT EXISTS
@@ -623,7 +623,7 @@ CREATE TABLE IF NOT EXISTS ingest_runs (
 -- `tool_uses` whose own model (or same-line record) matches are
 -- deleted, so every read path and rollup excludes
 -- them without a filter of its own. Removing a pattern brings the
--- rows back only on a reparse (bump PARSER_VERSION).
+-- rows back only on a reparse (raise every floor).
 CREATE TABLE IF NOT EXISTS suppressed_models (
   pattern   TEXT PRIMARY KEY,
   note      TEXT,

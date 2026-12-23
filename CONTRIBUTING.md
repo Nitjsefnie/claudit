@@ -526,9 +526,10 @@ the rates in `src/pricing.json`, or how they are applied — bumps
 same commit: the next ingest reprices stored `cost_usd` from each
 record's own stored columns, with no reparse and no R2 fetch (see
 SV-REPRICE). A change to parser semantics bumps `PARSER_VERSION`
-instead, and every file reparses on the next ingest. Without the
-matching bump, stored rows keep the old numbers and the dashboard
-silently mixes them. Mention the bump in your PR so deployers know a
+instead and raises, in `REPARSE_FLOORS`, the floor of every transcript
+format it can alter (SV-PARSER-VERSION); those formats' files reparse on
+the next ingest. Without the matching bump, stored rows keep the old
+numbers and the dashboard silently mixes them. Mention the bump in your PR so deployers know a
 reprice or reparse is coming.
 
 Rates live in `src/pricing.json`, which both `backend/pricing.py` and

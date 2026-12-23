@@ -429,8 +429,9 @@ keeps it. An error no row matches is `unknown` and keeps its `error`,
 `apiError`, status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind
 stores none of them. A time in the first or last year `datetime` can hold is
 stored as NULL, because the rollup intervals and time zones would push it out
-of range. A kind named later is one row plus a `PARSER_VERSION` bump, and the
-reparse re-kinds the stored errors. There is no browser mirror:
+of range. A kind named later is one row plus a `PARSER_VERSION` bump with the
+`claude` floor (a `KIMI_CODE_KINDS` entry raises the `kimi-code` floor), and
+the reparse re-kinds the stored errors. There is no browser mirror:
 `src/parser.js` does not read API errors.
 
 A kimi-code transcript's error is an `llm.error` record, and each one is a
@@ -455,14 +456,26 @@ turn flag do not depend on this switch.
 
 `parser_version.PARSER_VERSION` lives in `backend/parser_version.py`, a
 dependency-free module outside the pricing bot's write surface
-(`backend/constants.py`). It invalidates stored
-Parse results: bumping it reparses every stored file, refetching each
-from R2. Per-bump history: PARSER_VERSION_HISTORY.md.
+(`backend/constants.py`). It stamps each stored Parse result, and beside it
+`REPARSE_FLOORS` holds, per transcript format (`sniff_format`'s labels), the
+version of the last change that could alter that format's stored rows. Ingest
+reparses a stored file, refetching it from R2, when its `parser_version` is
+below the floor of its recorded `files.transcript_format`, or when no known
+format is recorded; a file at or above its floor keeps the version it was
+parsed at. The bump rule: raise `PARSER_VERSION`, and set to the new version the
+floor of every format whose stored rows the change can alter. That is every
+format that runs through the changed code, and all four for a change to
+dispatch, format detection or persist, or for any schema change that drops,
+rebuilds or empties a table a reparse refills (`records`, `records_price`,
+`tool_uses`, `api_errors`), whichever parser shipped with it. A floor left
+behind leaves stale rows with no error. After a rebase that re-bumps the
+version, the floors the branch moved go to the new version too. Per-bump
+history: PARSER_VERSION_HISTORY.md.
 `constants.PRICING_VERSION` invalidates stored prices: bumping it
 reprices stale records in place from their stored tokens via
 `pricing.compute_cost`, batched, no R2 fetch (SV-REPRICE). A
-parse-semantics change bumps PARSER_VERSION; a rate-data change bumps
-PRICING_VERSION. Both live in code so the bump ships in the same commit
+parse-semantics change bumps PARSER_VERSION and floors; a rate-data change
+bumps PRICING_VERSION. Both live in code so the bump ships in the same commit
 as its cause; never reintroduce an env override. The explicit per-file collection
 policy is separate: `files.collection_flags` records sorted disabled keys;
 NULL/empty means all ON. Policy changes belong to the reparse key, while

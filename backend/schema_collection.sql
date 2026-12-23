@@ -1,6 +1,7 @@
 -- Optional collection storage permits NULL for fields not collected. Keep
 -- types/defaults so older named-column writers still satisfy the schema.
 ALTER TABLE files ADD COLUMN IF NOT EXISTS collection_flags TEXT[];
+ALTER TABLE files ADD COLUMN IF NOT EXISTS transcript_format TEXT;
 
 -- The directory a transcript started in and the instruction files it loaded
 -- (context_intake): one array element per file per `instructions` attachment,

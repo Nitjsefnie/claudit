@@ -11,9 +11,7 @@ from psycopg import sql
 
 from test_ingest import _fresh_db_fixture
 from test_collection_flags import GROUPS, sample, synthetic_rates
-from test_canonical_model_attribution import (
-    DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout,
-)
+from test_canonical_model_attribution import (DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout,)
 from backend import cache, db, flags, ingest, parse, parser_version, pricing, timing
 from backend.flag_registry import COLLECTION_SPECS
 from backend.flags import CollectionPolicy
@@ -101,9 +99,7 @@ def _rows(table: str, key: str) -> list[dict]:
             marker = field + "_id"
             if not any(marker in row for row in rows):
                 continue
-            values = dict(conn.execute(
-                sql.SQL("SELECT id, value FROM {}").format(
-                    sql.Identifier(dim))).fetchall())
+            values = dict(conn.execute(sql.SQL("SELECT id, value FROM {}").format(sql.Identifier(dim))).fetchall())
             for row in rows:
                 if marker in row:
                     row[field] = values.get(row[marker])
@@ -162,7 +158,7 @@ def test_null_stamp_equals_default_without_reparse(fresh_db, mirror):
             assert _run()['reparsed'] == 0
             assert spy.call_count == 0
         with db.viz_conn() as conn:
-            conn.execute('UPDATE files SET parser_version = %s', (str(int(parser_version.PARSER_VERSION) - 1),))
+            conn.execute("UPDATE files SET parser_version = '0'")
             conn.commit()
         assert _run()['reparsed'] == 1
         assert spy.call_count == 1
@@ -191,8 +187,7 @@ def test_newer_parser_version_protects_rows_even_when_policy_differs(fresh_db, m
 
 @pytest.mark.parametrize('layout', [CLAUDE_KEY, LANE_KEY])
 @pytest.mark.parametrize('group', GROUPS)
-def test_collection_flip_off_and_on_replaces_stored_rows(
-        fresh_db, mirror, monkeypatch, group, layout):
+def test_collection_flip_off_and_on_replaces_stored_rows(fresh_db, mirror, monkeypatch, group, layout):
     key = _put(mirror, layout, _blob())
     spec = next(s for s in COLLECTION_SPECS if s.key == group)
     _run()
@@ -235,8 +230,7 @@ def _assert_masked(before: dict, key: str, fields: dict) -> None:
             assert any(row[name] not in (None, [], 0, '') for row in before[table]), (table, name)
         after = _rows(table, key)
         assert len(after) == len(before[table])
-        for on, off in zip(sorted(before[table], key=_row_identity),
-                           sorted(after, key=_row_identity)):
+        for on, off in zip(sorted(before[table], key=_row_identity), sorted(after, key=_row_identity)):
             for name in names:
                 assert off[name] is None, (table, name)
             skipped = set(names) | {'parsed_at', 'collection_flags'}
@@ -245,13 +239,11 @@ def _assert_masked(before: dict, key: str, fields: dict) -> None:
 
 
 @pytest.mark.parametrize('timed', [False, True])
-def test_thread_and_process_workers_use_parent_policy(
-        fresh_db, mirror, monkeypatch, timed):
+def test_thread_and_process_workers_use_parent_policy(fresh_db, mirror, monkeypatch, timed):
     key = _put(mirror, CLAUDE_KEY, _blob())
     side_key = 'proj/sess/subagents/agent-worker.jsonl'
     side = _put(mirror, side_key, (FIX / 'teammate_member.jsonl').read_bytes())
-    _put(mirror, side_key.replace('.jsonl', '.meta.json'),
-         b'{"agentType":"code-reviewer","toolUseId":"a"}')
+    _put(mirror, side_key.replace('.jsonl', '.meta.json'), b'{"agentType":"code-reviewer","toolUseId":"a"}')
     monkeypatch.setattr(timing, 'TIMING_ON', timed)
     real = parse.parse_file
     expected = flags.ALL_COLLECTIONS_ON
@@ -287,8 +279,7 @@ def test_thread_and_process_workers_use_parent_policy(
     assert snapshots[0] == snapshots[1]
 
 
-def test_disabled_rollups_are_cleared_without_rebuild(
-        fresh_db, mirror, monkeypatch):
+def test_disabled_rollups_are_cleared_without_rebuild(fresh_db, mirror, monkeypatch):
     _put(mirror, CLAUDE_KEY, _blob())
     _run()
     optional = ('tool_error_rollup', 'dispatch_rollup', 'dispatch_brief_rollup', 'context_impact_rollup', 'api_error_rollup')
@@ -357,8 +348,7 @@ def test_policy_flip_promotes_full_with_no_queued_files(fresh_db, mirror, monkey
     assert _marker()[2] > previous[2]
 
 
-def test_persist_defends_transport_stamp_without_null_coercion(
-        fresh_db, mirror, monkeypatch):
+def test_persist_defends_transport_stamp_without_null_coercion(fresh_db, mirror, monkeypatch):
     key = _put(mirror, CLAUDE_KEY, _blob())
     _run()
     assert _rows('records', key)[0]['turn_flags']
@@ -375,8 +365,7 @@ def test_persist_defends_transport_stamp_without_null_coercion(
                              ('tool_uses', 'tool_fields'), ('files', 'file_fields'))}
     for table, fields in spec_fields.items():
         for field in fields:
-            assert any(row[field] not in (None, [], 0, '')
-                       for row in _rows(table, key)), (table, field)
+            assert any(row[field] not in (None, [], 0, '') for row in _rows(table, key)), (table, field)
     _config(monkeypatch, *groups)
     real = parse.parse_file
 
@@ -419,8 +408,7 @@ def test_file_models_off_stays_null_after_adoption(fresh_db, mirror, monkeypatch
     # adopts, but must not refill metadata last parsed under the OFF stamp.
     _config(monkeypatch)
     parent_path = mirror / 'sessions/proj/sess/wire.jsonl'
-    parent_path.write_bytes(parent_path.read_bytes().replace(
-        b'gpt-5.6-sol', b'replay-test-model'))
+    parent_path.write_bytes(parent_path.read_bytes().replace(b'gpt-5.6-sol', b'replay-test-model'))
     real = ingest._fetch_with_retry  # pylint: disable=protected-access
 
     def failing(file_key):
@@ -441,8 +429,7 @@ def test_file_models_off_stays_null_after_adoption(fresh_db, mirror, monkeypatch
 def test_analytics_off_still_resolves_teammate_role(fresh_db, mirror, monkeypatch):
     lead_rows = [json.loads(line) for line in (FIX / 'teammate_lead.jsonl').read_bytes().splitlines()]
     lead_rows[1]['message']['content'][0]['input']['model'] = 'haiku'
-    _put(mirror, 'proj/sess/sess.jsonl', b''.join(
-        json.dumps(row).encode() + b'\n' for row in lead_rows))
+    _put(mirror, 'proj/sess/sess.jsonl', b''.join(json.dumps(row).encode() + b'\n' for row in lead_rows))
     member_key = 'proj/sess/subagents/agent-member.jsonl'
     key = _put(mirror, member_key, (FIX / 'teammate_member.jsonl').read_bytes())
     _put(mirror, member_key.replace('.jsonl', '.meta.json'), json.dumps({
@@ -470,8 +457,7 @@ def test_analytics_off_still_resolves_teammate_role(fresh_db, mirror, monkeypatc
 
 @pytest.mark.parametrize('processes', [1, 2])
 @pytest.mark.parametrize('stage', ['fetch', 'parse', 'persist'])
-def test_failed_file_keeps_old_policy_stamp_and_retries(
-        fresh_db, mirror, monkeypatch, stage, processes):
+def test_failed_file_keeps_old_policy_stamp_and_retries(fresh_db, mirror, monkeypatch, stage, processes):
     key = _put(mirror, CLAUDE_KEY, _blob())
     peer = _put(mirror, LANE_KEY, _blob())
     _run()

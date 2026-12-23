@@ -46,8 +46,7 @@ def _mini_r2_env_fixture(monkeypatch):
 
 def _scalar(cur, sql: str, params=None):
     """First column of the first row; the query must yield one."""
-    row = (cur.execute(sql, params) if params is not None
-           else cur.execute(sql)).fetchone()
+    row = (cur.execute(sql, params) if params is not None else cur.execute(sql)).fetchone()
     assert row is not None, f"expected a row: {sql[:80]}"
     return row[0]
 
@@ -74,16 +73,14 @@ def _alias(pattern: str, target: str) -> None:
         c.commit()
 
 
-def _seed_current_lane_file(lane_r2_env: dict[str, str],
-                            project_id: str) -> None:
+def _seed_current_lane_file(lane_r2_env: dict[str, str], project_id: str) -> None:
     """Seed the marker wire at an existing id with its current R2 identity."""
-    wire = next(obj for obj in r2.list_keys()
-                if obj.key == lane_r2_env["wire_key"])
+    wire = next(obj for obj in r2.list_keys() if obj.key == lane_r2_env["wire_key"])
     with db.viz_conn() as c, c.cursor() as cur:
         _seed(cur, project_id, [lane_r2_env["wire_key"]])
         cur.execute(
             "UPDATE files SET r2_etag = %s, r2_size_bytes = %s, "
-            "parser_version = %s WHERE file_key = %s",
+            "parser_version = %s, transcript_format = 'kimi-code' WHERE file_key = %s",
             (wire.etag, wire.size, parser_version.PARSER_VERSION,
              lane_r2_env["wire_key"]))
         c.commit()
@@ -99,10 +96,8 @@ def _lane_r2_env_fixture(tmp_path, monkeypatch) -> dict[str, str]:
     bucket = tmp_path / "r2" / "claude"
     lane = bucket / "sessions" / lane_hash / session_id
     lane.mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
-    (bucket / "sessions" / lane_hash / "project.json").write_text(
-        json.dumps({"path": marker_path}))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (bucket / "sessions" / lane_hash / "project.json").write_text(json.dumps({"path": marker_path}))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
     return {
         "hash": lane_hash,
@@ -130,8 +125,7 @@ def _project_ids() -> set[str]:
             "WHERE project_id <> ''").fetchall()}
 
 
-def test_first_match_is_the_lexicographically_smallest_matching_pattern(
-        fresh_db):
+def test_first_match_is_the_lexicographically_smallest_matching_pattern(fresh_db):
     """Two patterns match one id: the FIRST in `pattern` order names the
     target. PK(pattern) fixes the order, so which row wins never depends
     on insertion order."""
@@ -162,12 +156,10 @@ def test_alias_match_is_case_sensitive(fresh_db):
 
     assert _pairs() == {"-TMP-x": "parent"}
     assert project_aliases.rekey_folded_projects() == 1
-    assert _owners() == {"-tmp-x": 1, "parent": 1}, (
-        "the lowercase id matches nothing and must stay put")
+    assert _owners() == {"-tmp-x": 1, "parent": 1}, ("the lowercase id matches nothing and must stay put")
 
 
-def test_fold_converges_across_passes_without_chaining_within_a_pass(
-        fresh_db):
+def test_fold_converges_across_passes_without_chaining_within_a_pass(fresh_db):
     """'keep-b' is both a target (of '-tmp-a-%') and itself aliased (by
     'keep%'): only the row stored under 'keep-b' BEFORE pass one moves
     on to 'final'. The rows folded onto it stop there for that pass; on
@@ -175,8 +167,7 @@ def test_fold_converges_across_passes_without_chaining_within_a_pass(
     ids once against its pre-fold id set, and repeated passes converge
     without losing or duplicating files."""
     with db.viz_conn() as c, c.cursor() as cur:
-        _seed(cur, "-tmp-a-1", ["claude/-tmp-a-1/s1/f.jsonl",
-                                "claude/-tmp-a-1/s2/f.jsonl"])
+        _seed(cur, "-tmp-a-1", ["claude/-tmp-a-1/s1/f.jsonl", "claude/-tmp-a-1/s2/f.jsonl"])
         _seed(cur, "keep-b", ["claude/keep-b/s3/f.jsonl"])
         c.commit()
     _alias("-tmp-a-%", "keep-b")
@@ -184,8 +175,7 @@ def test_fold_converges_across_passes_without_chaining_within_a_pass(
 
     assert _pairs() == {"-tmp-a-1": "keep-b", "keep-b": "final"}
     assert project_aliases.rekey_folded_projects() == 2
-    assert _owners() == {"final": 1, "keep-b": 2}, (
-        "the folded rows stop on 'keep-b'; only its own rows move on")
+    assert _owners() == {"final": 1, "keep-b": 2}, ("the folded rows stop on 'keep-b'; only its own rows move on")
     assert _project_ids() == {"final", "keep-b"}, (
         "'-tmp-a-1' is emptied and dropped; 'keep-b' now holds the "
         "folded rows, so its own project row survives")
@@ -193,8 +183,7 @@ def test_fold_converges_across_passes_without_chaining_within_a_pass(
     pass_two = project_aliases.rekey_folded_projects()
     owners_after_two = _owners()
     assert pass_two == 1, "the single matched source project id advances"
-    assert owners_after_two == {"final": 3}, (
-        "the two files folded onto keep-b advance with keep-b's own file")
+    assert owners_after_two == {"final": 3}, ("the two files folded onto keep-b advance with keep-b's own file")
     assert sum(owners_after_two.values()) == 3, "no files are lost or added"
 
     pass_three = project_aliases.rekey_folded_projects()
@@ -208,8 +197,7 @@ def test_project_whose_id_is_its_own_target_is_skipped(fresh_db):
     project rows and files FK-cascade on project delete."""
     with db.viz_conn() as c, c.cursor() as cur:
         _seed(cur, "-tmp-x-main", ["claude/-tmp-x-main/s1/f.jsonl"])
-        _seed(cur, "-tmp-x-1", ["claude/-tmp-x-1/s1/f.jsonl",
-                                "claude/-tmp-x-1/s2/f.jsonl"])
+        _seed(cur, "-tmp-x-1", ["claude/-tmp-x-1/s1/f.jsonl", "claude/-tmp-x-1/s2/f.jsonl"])
         c.commit()
     _alias("-tmp-x-%", "-tmp-x-main")
 
@@ -229,17 +217,14 @@ def test_fold_labels_an_existing_target_with_its_id(fresh_db, moves):
         if moves:
             _seed(cur, source, [f"claude/{source}/s1/f.jsonl"])
         _seed(cur, target, [f"claude/{target}/s1/f.jsonl"])
-        cur.execute(
-            "UPDATE projects SET display_name = %s WHERE project_id = %s",
-            ("/tmp/acme-wt/issue-1", target))
+        cur.execute("UPDATE projects SET display_name = %s WHERE project_id = %s", ("/tmp/acme-wt/issue-1", target))
         c.commit()
     _alias("-tmp-acme-wt-%", target)
 
     assert _pairs() == ({source: target} if moves else {})
     assert project_aliases.rekey_folded_projects() == (2 if moves else 1)
     with db.viz_conn() as c:
-        assert _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s",
-                       (target,)) == target
+        assert _scalar(c, "SELECT display_name FROM projects WHERE project_id = %s", (target,)) == target
 
 
 def test_fold_keeps_non_target_project_display_name(fresh_db):
@@ -250,16 +235,13 @@ def test_fold_keeps_non_target_project_display_name(fresh_db):
         _seed(cur, source, [f"claude/{source}/s1/f.jsonl"])
         _seed(cur, target, [f"claude/{target}/s1/f.jsonl"])
         _seed(cur, other, [f"claude/{other}/s1/f.jsonl"])
-        cur.execute(
-            "UPDATE projects SET display_name = %s WHERE project_id = %s",
-            (other_label, other))
+        cur.execute("UPDATE projects SET display_name = %s WHERE project_id = %s", (other_label, other))
         c.commit()
     _alias("-tmp-acme-wt-%", target)
 
     assert project_aliases.rekey_folded_projects() == 1
     with db.viz_conn() as c:
-        labels = dict(c.execute(
-            "SELECT project_id, display_name FROM projects").fetchall())
+        labels = dict(c.execute("SELECT project_id, display_name FROM projects").fetchall())
     assert labels[target] == target
     assert labels[other] == other_label
 
@@ -322,15 +304,13 @@ def test_ingest_folds_an_aliased_project_end_to_end(fresh_db, mini_r2_env):
                 c.commit()
 
 
-def test_alias_added_after_first_ingest_folds_without_a_reparse(
-        fresh_db, mini_r2_env):
+def test_alias_added_after_first_ingest_folds_without_a_reparse(fresh_db, mini_r2_env):
     """An alias row added AFTER the files landed takes effect on the next
     ingest with no new files: no reparse, no R2 fetch, parser_version
     untouched — the pass re-keys stored identity only."""
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        stored = {r[0] for r in c.execute(
-            "SELECT DISTINCT parser_version FROM files").fetchall()}
+        stored = {r[0] for r in c.execute("SELECT DISTINCT parser_version FROM files").fetchall()}
     assert stored == {parser_version.PARSER_VERSION}
 
     _alias("projA%", "projB")
@@ -339,15 +319,13 @@ def test_alias_added_after_first_ingest_folds_without_a_reparse(
     assert result["reparsed"] == 0
     assert result["inserted"] == 0
     with db.viz_conn() as c:
-        stored = {r[0] for r in c.execute(
-            "SELECT DISTINCT parser_version FROM files").fetchall()}
+        stored = {r[0] for r in c.execute("SELECT DISTINCT parser_version FROM files").fetchall()}
     assert stored == {parser_version.PARSER_VERSION}, (
         "folding is not a reparse: the stored parser_version is unchanged")
     assert _owners() == mini_mirror.folded_owners("projA", "projB")
 
 
-def test_alias_row_deleted_no_reparse_no_lane_pass_keeps_existing_claude_rows_at_target(
-        fresh_db, mini_r2_env):
+def test_alias_row_deleted_no_reparse_no_lane_pass_keeps_existing_claude_rows_at_target(fresh_db, mini_r2_env):
     """With this unchanged Claude-layout mirror file, deletion alone
     causes no reparse and no lane pass, so this ingest leaves its existing
     folded row at the target. A later identity pass may re-key it; this
@@ -362,30 +340,23 @@ def test_alias_row_deleted_no_reparse_no_lane_pass_keeps_existing_claude_rows_at
     assert _owners() == mini_mirror.folded_owners("projA", "projB")
 
 
-def _assert_lane_project_is_folded(target: str, slug: str,
-                                   display_name: str) -> None:
+def _assert_lane_project_is_folded(target: str, slug: str, display_name: str) -> None:
     """Pin the lane file, target row, and absence of intermediate slug."""
     with db.viz_conn() as c:
-        project_ids = [row[0] for row in c.execute(
-            "SELECT DISTINCT project_id FROM files").fetchall()]
-        target_rows = c.execute(
-            "SELECT display_name FROM projects WHERE project_id = %s",
-            (target,)).fetchall()
-        slug_files = _scalar(
-            c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (slug,))
+        project_ids = [row[0] for row in c.execute("SELECT DISTINCT project_id FROM files").fetchall()]
+        target_rows = c.execute("SELECT display_name FROM projects WHERE project_id = %s", (target,)).fetchall()
+        slug_files = _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (slug,))
     assert project_ids == [target]
     assert target_rows == [(display_name,)]
     assert slug_files == 0
 
 
 @pytest.mark.parametrize("chain", [False, True], ids=["single-alias", "alias-chain"])
-def test_marker_lane_alias_stays_folded_and_labels_target_with_its_id(
-        fresh_db, lane_r2_env, chain):
+def test_marker_lane_alias_stays_folded_and_labels_target_with_its_id(fresh_db, lane_r2_env, chain):
     """Marker reconciliation preserves resolved identity."""
     target = "lane-project-b" if chain else "lanework-repository"
     intermediate = "lane-project-a" if chain else target
-    display_name = ("Lanework's main checkout" if chain
-                    else "Lanework repository (main checkout)")
+    display_name = ("Lanework's main checkout" if chain else "Lanework repository (main checkout)")
     _alias(lane_r2_env["slug"], intermediate)
     if chain:
         _alias(intermediate, target)
@@ -394,23 +365,19 @@ def test_marker_lane_alias_stays_folded_and_labels_target_with_its_id(
     for pass_number in range(2):
         if pass_number == (1 if chain else 0):
             with db.viz_conn() as c:
-                c.execute(
-                    "UPDATE projects SET display_name = %s WHERE project_id = %s",
-                    (display_name, target))
+                c.execute("UPDATE projects SET display_name = %s WHERE project_id = %s", (display_name, target))
                 c.commit()
         result = ingest.run_ingest(trigger="manual")
         assert result["error"] is None
         assert result["reparsed"] == 0
-        _assert_lane_project_is_folded(
-            target, lane_r2_env["slug"], target)
+        _assert_lane_project_is_folded(target, lane_r2_env["slug"], target)
         if chain:
             assert _owners() == {target: 1}
             assert intermediate not in _owners()
 
 
 @pytest.mark.parametrize("chain", [False, True], ids=["delete-only-alias", "delete-inner-hop"])
-def test_deleting_lane_alias_returns_files_to_remaining_destination(
-        fresh_db, lane_r2_env, chain):
+def test_deleting_lane_alias_returns_files_to_remaining_destination(fresh_db, lane_r2_env, chain):
     """Lane deletion follows the remaining alias chain."""
     target = "lane-project-b" if chain else "lanework-repository"
     intermediate = "lane-project-a" if chain else lane_r2_env["slug"]
@@ -450,8 +417,7 @@ def test_resolve_chains_walks_each_id_to_its_own_stop(fresh_db):
         assert project_aliases.resolve_chains(c, []) == {}
 
 
-def test_marker_recovery_moves_hash_files_directly_to_alias_target(
-        fresh_db, lane_r2_env):
+def test_marker_recovery_moves_hash_files_directly_to_alias_target(fresh_db, lane_r2_env):
     """A marker recovery run rekeys hash-stalled files straight to the
     alias-resolved slug, without an intermediate bare-slug placement."""
     target = "lanework-repository"
@@ -485,8 +451,7 @@ def _projects_client_fixture(fresh_db, mini_r2_env):
     return TestClient(app)
 
 
-def test_projects_hides_a_project_whose_files_carry_zero_usage_records(
-        projects_client):
+def test_projects_hides_a_project_whose_files_carry_zero_usage_records(projects_client):
     """The all-time-token inner JOIN drops a project whose files parsed to
     ZERO usage records — the state a folded-away worktree's source
     project would otherwise present in the picker. A project

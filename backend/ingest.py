@@ -6,11 +6,11 @@ across EVERY configured bucket (CLAUDIT_R2_BUCKET names one or more, joined by
 `<bucket>/<object-key>`, + N rows in `records` (per Phase-1-deduped
 record). Cross-file uuid dedup resolves at ingest into records.is_canonical; reads filter the flag.
 
-Reparse trigger per FILE: missing row, changed etag, parser version or
-collection policy — never a NEWER stored parser_version: an older binary's
-ingest rewrites each file's rows with its own column list, which would
-NULL every column the older binary does not know. Orphan
-files (R2 key gone) are deleted. CASCADE drops their rows.
+Reparse trigger per FILE: missing row, changed etag or policy, or a version
+below its format's floor — never a NEWER stored parser_version: an older
+binary's ingest rewrites each file's rows with its own column list, which
+would NULL every column it does not know. Orphan files (R2 key gone) are
+deleted. CASCADE drops their rows.
 
 Per-session work spans TWO transactions:
   1. One file's `files` UPSERT and the rewrite of its fact rows, so a

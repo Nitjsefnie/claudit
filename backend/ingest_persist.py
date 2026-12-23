@@ -457,6 +457,7 @@ def _persist(obj, proj, parsed, parser_version) -> None:
             "r2_last_modified": obj.last_modified,
             "parsed_at": datetime.now(timezone.utc),
             "parser_version": parser_version,
+            "transcript_format": parsed.get("transcript_format"),
             **ctx_columns(parsed["ctx_turns"]),
             "turn_count": parsed["turn_count"],
             "prompt_count": parsed["prompt_count"],

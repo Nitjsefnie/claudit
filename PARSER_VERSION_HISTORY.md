@@ -12,10 +12,13 @@ that module are disjoint, pinned by `tests/test_parser_version_home.py`.
 
 ## What the constant is
 
-The parse-output schema/semantics version. Ingest reparses every file
-whose stored `parser_version` is older. This code version invalidates
-parse output; `files.collection_flags` separately records the explicit
-collection policy.
+The parse-output schema/semantics version, stored on each file as
+`parser_version` beside its `transcript_format`. `REPARSE_FLOORS`, in the
+same module, holds per format the version of the last change that could
+alter that format's stored rows. Ingest reparses a file whose stored
+version is below its format's floor, or whose row records no known format.
+This code version invalidates parse output; `files.collection_flags`
+separately records the explicit collection policy.
 
 It lives in code, and not in the environment: a parser change and the
 reparse it requires must travel in the same commit. Read from `.env`, a
@@ -27,8 +30,16 @@ default.
 ## Bump rule
 
 BUMP `PARSER_VERSION` in the same commit as any change to `parse.py`
-semantics or to the set of columns `parse_file()` emits. A rate change
-in `src/pricing.json` reprices stored records instead of reparsing
+semantics or to the set of columns `parse_file()` emits, and set to the new
+version the floor of every format whose stored rows the change can alter:
+every format that runs through the changed code, and all four for a change
+to dispatch, format detection or persist, or for any schema change that
+drops, rebuilds or empties a table a reparse refills (`records`,
+`records_price`, `tool_uses`, `api_errors`), whichever parser shipped with
+it. A floor left behind leaves stale rows with no error. After a rebase
+that re-bumps the version, the floors the branch moved go to the new
+version too. An entry from **131** on names the formats it reparses. A rate
+change in `src/pricing.json` reprices stored records instead of reparsing
 them: bump `PRICING_VERSION` in `constants.py` for that.
 
 ## Per-version history
@@ -338,3 +349,6 @@ them: bump `PRICING_VERSION` in `constants.py` for that.
   and its write of `k`, where it booked neither. The scan goes by the name
   alone, so after another script of that name that does `cd`, a relative path
   books in the wrong directory.
+- **131** — each stored file records its transcript format
+  (`files.transcript_format`), which its reparse floor is keyed on. Reparses
+  `claude`, `codex`, `kimi-code` and `legacy`.
