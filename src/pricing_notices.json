@@ -544,9 +544,6 @@
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
-    "glm-5-4": {
-      "Ornn": "log series count mismatch"
-    },
     "gpt-4-1": {
       "Azure": "log series count mismatch",
       "OpenAI": "log series count mismatch"
@@ -848,6 +845,7 @@
       "Confidential AI",
       "Inworld",
       "Io Net",
+      "Ornn",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -1045,7 +1043,8 @@
     ],
     "glm-5-4": [
       "Baidu",
-      "Inworld"
+      "Inworld",
+      "Ornn"
     ],
     "gpt-4-1-nano": [
       "OpenAI"
