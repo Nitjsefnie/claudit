@@ -55,21 +55,32 @@ def _node_json(script: str):
     return json.loads(proc.stdout)
 
 
+_CODEX_LANE = (LANES_JS, CODEX_JS)
+_CODEX_PARSER = (*_CODEX_LANE, LOADER_JS, RATES_JS, PARSER_JS)
+
+
+def _node_setup(*modules: Path, bounded: bool = False, window: str = '{}') -> str:
+    """Initialize the Node browser shim and load modules in their specified order."""
+    prelude = BOUNDED_PRICING if bounded else ''
+    requires = '\n'.join(f'require({str(module)!r});' for module in modules)
+    return f'{prelude}global.window = {window};\n{requires}'
+
+
 @lru_cache(maxsize=1)
 def _browser_lane_output() -> dict:  # live document: its costs are compared with the backend's
     fixtures = {p.name: p.read_text(encoding="utf-8") for p in LANE_FIXTURES}
     script = f"""
-      global.window = {{}};
-      require({str(CACHE_WRITE_JS)!r});
-      require({str(LANES_JS)!r});
-      require({str(KIMI_JS)!r});
-      require({str(CODEX_JS)!r});
-      require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+      {_node_setup(CACHE_WRITE_JS, LANES_JS, KIMI_JS, *_CODEX_PARSER[1:], window="{ shortModelName: m => m }")}
+      require({str(CTX_INPUT_JS)!r}); require('./src/feature-flags.js'); require({str(APP_JSX)!r});
       const fixtures = {json.dumps(fixtures)};
       const out = {{}};
       for (const [name, text] of Object.entries(fixtures)) {{
-        const {{ events, meta }} = window.parseTranscript(text);
+        const tx = window.parseTranscript(text);
+        const {{ events, meta }} = tx;
         out[name] = {{
+          dashboard: name === 'rollout_model_switch.jsonl'
+            ? window.txToDashData(tx).events.map(e => [e.turn_index, e.model_id, e.output_tokens, e.cost_usd])
+            : null,
           records: meta
             .filter(m => m.type === 'assistant_usage')
             .map(m => ({{
@@ -143,10 +154,7 @@ def _long_context_blob(plan_type: str | None, write: int = 0) -> bytes:
 
 def _node_long_context(plan_type: str | None) -> dict:  # live document: its cost is compared with the backend's
     script = f"""
-      global.window = {{}};
-      require({str(LANES_JS)!r});
-      require({str(CODEX_JS)!r});
-      require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+      {_node_setup(*_CODEX_PARSER)}
       const text = {json.dumps(_long_context_blob(plan_type).decode())};
       const {{ events, meta }} = window.parseTranscript(text);
       const s = window.computeSessionStats(events, meta);
@@ -164,10 +172,7 @@ def _node_long_context(plan_type: str | None) -> dict:  # live document: its cos
 def _node_long_context_shape(blob: str, meters: dict) -> list:
     """Codex long_context flags under injected per-model meters."""
     script = f"""
-      {BOUNDED_PRICING}global.window = {{}};
-      require({str(LANES_JS)!r});
-      require({str(CODEX_JS)!r});
-      require({str(LOADER_JS)!r}); require({str(PARSER_JS)!r});
+      {_node_setup(*_CODEX_LANE, LOADER_JS, PARSER_JS, bounded=True)}
       window.longContextMeters = {json.dumps(meters)};
       const {{ meta }} = window.parseTranscript({json.dumps(blob)});
       console.log(JSON.stringify(
@@ -179,9 +184,7 @@ def _node_long_context_shape(blob: str, meters: dict) -> list:
 
 def _node_sniff(blobs: list[bytes]) -> list[str]:
     script = f"""
-      global.window = {{}};
-      require({str(LANES_JS)!r});
-      require({str(CODEX_JS)!r});
+      {_node_setup(*_CODEX_LANE)}
       const blobs = {json.dumps([b.decode('utf-8', 'surrogateescape') for b in blobs])};
       console.log(JSON.stringify(blobs.map(b => window.sniffTranscriptFormat(b))));
     """
@@ -191,11 +194,6 @@ def _node_sniff(blobs: list[bytes]) -> list[str]:
 APP_JSX = ROOT / "src" / "dashboard-shape.js"
 CTX_INPUT_JS = ROOT / "src" / "ctx-input.js"
 TOKEN_BREAKDOWN_JS = ROOT / "src" / "token-breakdown.js"
-
-
-def _token_breakdown_source() -> str:
-    """Read the standalone Token Breakdown fold (Node cannot parse JSX)."""
-    return (ROOT / "src" / "token-breakdown.js").read_text(encoding="utf-8")
 
 
 _NAIVE_LANE_BLOB = (
@@ -218,14 +216,11 @@ class TestNodeDrivenLaneParsers:
         assert len(browser) == len(backend), "record count"
         for got, want in zip(browser, backend):
             label = f"{name} line {want['line_num']}"
-            assert got["line"] == want["line_num"], label
-            assert got["model"] == want["model"], f"{label}: model"
-            assert got["fresh"] == want["fresh_tokens"], f"{label}: fresh"
-            assert got["create"] == want["cache_creation_tokens"], f"{label}: create"
-            assert got["read"] == want["cache_read_tokens"], f"{label}: read"
-            assert got["output"] == want["output_tokens"], f"{label}: output"
-            assert got["thinking_tokens"] == want["thinking_tokens"], (f"{label}: thinking_tokens")
-            assert got["cache_write"] == want["cache_write_tokens"], (f"{label}: cache_write")
+            for js, py in (("line", "line_num"), ("model", "model"), ("fresh", "fresh_tokens"),
+                           ("create", "cache_creation_tokens"), ("read", "cache_read_tokens"),
+                           ("output", "output_tokens"), ("thinking_tokens", "thinking_tokens"),
+                           ("cache_write", "cache_write_tokens")):
+                assert got[js] == want[py], f"{label}: {js}"
             # Match the backend's term order and per-record rounding.
             assert got["cost"] == want["cost_usd"], f"{label}: cost"
 
@@ -234,11 +229,9 @@ class TestNodeDrivenLaneParsers:
         parsed = _backend_parse(name)
         backend = parsed["records"]
         browser = _browser_totals(name)
-        assert browser["fresh"] == sum(r["fresh_tokens"] for r in backend)
-        assert browser["create"] == sum(r["cache_creation_tokens"] for r in backend)
-        assert browser["read"] == sum(r["cache_read_tokens"] for r in backend)
-        assert browser["output"] == sum(r["output_tokens"] for r in backend)
-        assert browser["write"] == sum(r["cache_write_tokens"] for r in backend)
+        for js, py in (("fresh", "fresh_tokens"), ("create", "cache_creation_tokens"),
+                       ("read", "cache_read_tokens"), ("output", "output_tokens"), ("write", "cache_write_tokens")):
+            assert browser[js] == sum(r[py] for r in backend)
         # Sum left to right like the browser; CPython sum may differ by an ulp.
         total = 0.0
         for r in backend:
@@ -258,30 +251,16 @@ class TestNodeDrivenLaneParsers:
         assert [25, "Actually, hold on."] in _browser_lane_output()["rollout_model_switch.jsonl"]["prompts"]
 
     def test_dashboard_counts_every_request_of_a_typed_turn(self):  # live document: expected costs use the live rates
-        text = (FIX_CODEX / "rollout_model_switch.jsonl").read_text(encoding="utf-8")
-        script = f"""
-          global.window = {{ shortModelName: m => m }};
-          require({str(CACHE_WRITE_JS)!r});
-          require({str(LANES_JS)!r}); require({str(KIMI_JS)!r}); require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
-          require({str(CTX_INPUT_JS)!r}); require('./src/feature-flags.js'); require({str(APP_JSX)!r});
-          const tx = window.parseTranscript({json.dumps(text)});
-          const dash = window.txToDashData(tx);
-          const requests = tx.meta.filter(m => m.type === 'assistant_usage');
-          console.log(JSON.stringify({{
-            events: dash.events.map(e => [e.turn_index, e.model_id, e.output_tokens, e.cost_usd]),
-            costs: requests.map(m => window.computeSessionStats([], [m]).cost),
-          }}));
-        """
-        got = _node_json(script)
-        assert [event[:3] for event in got["events"]] == [
+        got = _browser_lane_output()["rollout_model_switch.jsonl"]
+        events = got["dashboard"]
+        assert [event[:3] for event in events] == [
             [0, "gpt-5.6-sol", 200], [1, "gpt-5.6-sol", 700], [2, "gpt-5.6-sol", 3600],
             [3, "gpt-5.6-terra", 160], [4, "gpt-5.6-terra", 1100],
         ]
-        assert sum(event[2] for event in got["events"]) == 5760
+        assert sum(event[2] for event in events) == 5760
         # The inspector rounds each record to six decimals; the dashboard
         # retains the raw calculated cost, but both price the same requests.
-        assert [event[3] for event in got["events"]] == pytest.approx(got["costs"], abs=1e-6)
+        assert [event[3] for event in events] == pytest.approx([r["cost"] for r in got["records"]], abs=1e-6)
 
     def test_dashboard_keeps_request_order_and_zero_input_billed_records(self):
         script = f"""
@@ -326,9 +305,7 @@ class TestNodeDrivenLaneParsers:
         """An unattributed browser record keeps null, never 'unknown'."""
         text = (FIX_CODEX / "rollout_fork_prefix.jsonl").read_text(encoding="utf-8")
         script = f"""
-          global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
+          {_node_setup(*_CODEX_LANE)}
           const {{ meta }} = window.parseTranscriptLanes(
             {json.dumps(text)}, {{}});
           console.log(JSON.stringify(
@@ -371,10 +348,7 @@ class TestNodeDrivenLaneParsers:
         assert got == ["gpt-6-sol", "gpt-6.1-sol", "sol", "gpt-5.6-sol", "gpt\u0665.6-sol"]
 
         script = f"""
-          {BOUNDED_PRICING}global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+          {_node_setup(*_CODEX_PARSER, bounded=True)}
           const {{ events, meta }} = window.parseTranscript(
             {json.dumps(blob.decode())});
           console.log(JSON.stringify(
@@ -398,9 +372,7 @@ class TestNodeDrivenLaneParsers:
 
     def test_browser_long_context_threshold_equals_backend(self):
         script = f"""
-          global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
+          {_node_setup(*_CODEX_LANE)}
           console.log(JSON.stringify(window.LONG_CONTEXT_THRESHOLD));
         """
         assert _node_json(script) == pricing.LONG_CONTEXT_THRESHOLD
@@ -408,10 +380,7 @@ class TestNodeDrivenLaneParsers:
     def test_browser_threshold_and_flag_decide_per_model(self):
         """The threshold and Claude flag follow the model's meter."""
         script = f"""
-          {BOUNDED_PRICING}global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+          {_node_setup(*_CODEX_PARSER, bounded=True)}
           window.longContextModels = ['acme-test-1'];
           window.longContextMeters = {{'acme-test-1': [{{threshold: 200000}}]}};
           const usage = {{input_tokens: 250000, cache_creation_input_tokens: 0,
@@ -463,45 +432,36 @@ class TestNodeDrivenLaneParsers:
     @pytest.mark.parametrize("name", [p.name for p in LANE_FIXTURES])
     def test_lane_output_carries_the_fields_the_inspector_renders(self, name):
         """Pin the event shapes consumed by Inspector components."""
-        fixtures = {p.name: p.read_text(encoding="utf-8") for p in [next(p for p in LANE_FIXTURES if p.name == name)]}
+        text = next(p for p in LANE_FIXTURES if p.name == name).read_text(encoding="utf-8")
         script = f"""
-          {BOUNDED_PRICING}global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(KIMI_JS)!r});
-          require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
-          const fixtures = {json.dumps(fixtures)};
-          const out = {{}};
-          for (const [name, text] of Object.entries(fixtures)) {{
-            const {{ events, meta }} = window.parseTranscript(text);
-            out[name] = {{
-              event_types: [...new Set(events.map(e => e.type))],
-              tool_calls_shaped: events
-                .filter(e => e.type === 'tool_call')
-                .every(e => typeof e.tool_name === 'string'
-                         && e.tool_input !== null && typeof e.tool_input === 'object'
-                         && typeof e.line === 'number'),
-              tool_results_shaped: events
-                .filter(e => e.type === 'tool_result')
-                .every(e => typeof e.tool_use_id === 'string'
-                         && typeof e.detail === 'string'
-                         && typeof e.is_error === 'boolean'
-                         && typeof e.line === 'number'),
-              usages_shaped: meta
-                .filter(m => m.type === 'assistant_usage')
-                .every(m => typeof m.line === 'number' && m.ts != null
-                         && typeof m.model === 'string'
-                         && typeof m.usage === 'object' && m.usage !== null
-                         && Number.isFinite(m.usage.input_tokens)
-                         && Number.isFinite(m.usage.output_tokens)
-                         && Number.isFinite(m.usage.cache_creation_input_tokens)
-                         && Number.isFinite(m.usage.cache_read_input_tokens)),
-              stats: Object.keys(window.computeSessionStats(events, meta)).sort(),
-            }};
-          }}
-          console.log(JSON.stringify(out));
+          {_node_setup(LANES_JS, KIMI_JS, *_CODEX_PARSER[1:], bounded=True)}
+          const {{ events, meta }} = window.parseTranscript({json.dumps(text)});
+          console.log(JSON.stringify({{
+            event_types: [...new Set(events.map(e => e.type))],
+            tool_calls_shaped: events
+              .filter(e => e.type === 'tool_call')
+              .every(e => typeof e.tool_name === 'string'
+                       && e.tool_input !== null && typeof e.tool_input === 'object'
+                       && typeof e.line === 'number'),
+            tool_results_shaped: events
+              .filter(e => e.type === 'tool_result')
+              .every(e => typeof e.tool_use_id === 'string'
+                       && typeof e.detail === 'string'
+                       && typeof e.is_error === 'boolean'
+                       && typeof e.line === 'number'),
+            usages_shaped: meta
+              .filter(m => m.type === 'assistant_usage')
+              .every(m => typeof m.line === 'number' && m.ts != null
+                       && typeof m.model === 'string'
+                       && typeof m.usage === 'object' && m.usage !== null
+                       && Number.isFinite(m.usage.input_tokens)
+                       && Number.isFinite(m.usage.output_tokens)
+                       && Number.isFinite(m.usage.cache_creation_input_tokens)
+                       && Number.isFinite(m.usage.cache_read_input_tokens)),
+            stats: Object.keys(window.computeSessionStats(events, meta)).sort(),
+          }}));
         """
-        got = _node_json(script)[name]
+        got = _node_json(script)
 
         assert set(got["event_types"]) <= {
             "user_message", "assistant_text", "thinking",
@@ -530,12 +490,9 @@ class TestNodeDrivenLaneParsers:
             unsplit_create=0, read=0, ts=ts,
         )
         script = f"""
-          global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+          {_node_setup(*_CODEX_PARSER)}
           window.dashboardCol = {{}};
-          eval({json.dumps(_token_breakdown_source())});
+          eval({json.dumps(TOKEN_BREAKDOWN_JS.read_text(encoding="utf-8"))});
           const events = [
             {{ ts: Date.parse('2026-06-14T12:00:00Z'), model: 'gpt-5-6-sol',
                model_id: 'gpt-5-6-sol',
@@ -569,9 +526,7 @@ class TestNodeDrivenLaneParsers:
     def test_browser_long_context_multipliers_equal_backend(self):
         """Global browser fallback factors mirror pricing."""
         script = f"""
-          global.window = {{}};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
+          {_node_setup(*_CODEX_LANE)}
           console.log(JSON.stringify({{
             in: window.LONG_CONTEXT_INPUT_MULT,
             out: window.LONG_CONTEXT_OUTPUT_MULT,
@@ -590,19 +545,10 @@ class TestNodeDrivenLaneParsers:
             ts=datetime(2026, 6, 14, 12, 0, 3, tzinfo=UTC),
         )
         script = f"""
-          global.window = {{ shortModelName: m => m }};
-          require({str(LANES_JS)!r});
-          require({str(CODEX_JS)!r});
-          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
-          require({str(CTX_INPUT_JS)!r});
-          const text = {json.dumps(_long_context_blob(None).decode())};
-          const tx = window.parseTranscript(text);
-          const src = require('fs').readFileSync({str(APP_JSX)!r}, 'utf8');
-          const start = src.indexOf('function txToDashData');
-          const end = src.indexOf('\\nfunction backendAggregateRange', start);
-          require('./src/feature-flags.js');
-          eval(src.slice(start, end));
-          const dash = txToDashData(tx);
+          {_node_setup(*_CODEX_PARSER, CTX_INPUT_JS, window="{ shortModelName: m => m }")}
+          require('./src/feature-flags.js'); require({str(APP_JSX)!r});
+          const tx = window.parseTranscript({json.dumps(_long_context_blob(None).decode())});
+          const dash = window.txToDashData(tx);
           console.log(JSON.stringify({{
             turns: dash.events.length,
             cost: dash.events.reduce((s, e) => s + e.cost_usd, 0),
