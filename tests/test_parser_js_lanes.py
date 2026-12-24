@@ -267,7 +267,7 @@ class TestNodeDrivenLaneParsers:
           global.window = {{ shortModelName: m => m, featureOn: () => false,
             usageCtxInput: u => u.input_tokens || 0,
             resolveModelRate: () => ({{ rates: {{ fresh: 1, out: 2, c5: 1.25, c1h: 2, read: 0.1, search: 0.01 }} }}) }};
-          require({str(APP_JSX)!r});
+          require({str(APP_JSX)!r}); require({str(CTX_INPUT_JS)!r});
           const record = (sid, line, minute, usage, searches = 0) => ({{
             type: 'assistant_usage', sessionId: sid, line,
             ts: `2026-09-01T12:0${{minute}}:00Z`, model: 'test', usage, web_search_requests: searches,

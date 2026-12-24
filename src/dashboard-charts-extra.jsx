@@ -24,15 +24,13 @@ function buildSessionTurns(events) {
     for (const e of evs) counts[e.model] = (counts[e.model] || 0) + 1;
     let dom = 'unknown', max = 0;
     for (const [m, c] of Object.entries(counts)) if (c > max) { max = c; dom = m; }
-    // Default behavior: every session has an implicit (turn 0, ctx 0)
-    // origin. Real turns are 1-indexed off that.
+    const plotted = evs.filter(e => e.ctx_turn_index !== null);
+    if (!plotted.length) continue;
+    // The origin is implicit; real turns are 1-indexed.
     const seq = [{ t: 0, ctx: 0 }];
-    evs.forEach((e, i) => {
-      const t = (e.turn_index != null ? e.turn_index : i) + 1;
-      // Per-call context window. Prefer the per-event `ctx` produced by
-      // txToDashData (which respects usage.iterations max via
-      // usageCtxInput); fall back to the input+create+read sum when an
-      // older event-shape lacks it.
+    plotted.forEach((e, i) => {
+      const t = (e.ctx_turn_index ?? e.turn_index ?? i) + 1;
+      // Prefer the peak per-call context; retain the older event fallback.
       seq.push({
         t,
         ctx: e.ctx != null

@@ -16,7 +16,7 @@ LOADER_JS = ROOT / "src" / "pricing-loader.js"
 PARSER_JS = ROOT / "src" / "parser.js"
 CTX_INPUT_JS = ROOT / "src" / "ctx-input.js"
 RATES_JS = ROOT / "src" / "rates.js"
-CONTEXT_GROWTH_JSX = ROOT / "src" / "context-growth-view.jsx"
+DASHBOARD = ROOT / "src" / "dashboard-charts-extra.jsx"
 # A rename must not silently drop a Kimi turn shape.
 KIMI_TURN_FIXTURES = tuple(f"kimi_{stem}.jsonl" for stem in (
     "code_background_steer", "code_steer_error", "code_user_steer_turn", "legacy_steer",
@@ -45,43 +45,40 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
     script = r"""
       const fs = require('fs');
       const path = require('path');
-      global.window = {};
-      const [lanesPath, kimiPath, codexPath, loaderPath, ratesPath, parserPath, ctxInputPath, viewPath] = __MODULE_PATHS__;
-      require(lanesPath); require(kimiPath); require(codexPath);
-      require(loaderPath);
-      require(ratesPath);
-      require(parserPath);
-      require(ctxInputPath);
-      const source = fs.readFileSync(viewPath, 'utf8');
-      const boundary = source.indexOf('function ContextGrowthView');
-      if (boundary < 0) throw new Error('ContextGrowthView boundary not found');
-      const computeTurnStats = new Function(
-        'window', source.slice(0, boundary) + '\nreturn computeTurnStats;'
-      )(window);
+      global.window = {shortModelName: m => m, featureOn: () => false};
+      for (const module of __MODULE_PATHS__) require(module);
+      const source = fs.readFileSync(__CHART_PATH__, 'utf8');
+      const buildSessionTurns = new Function('window', source.slice(source.indexOf('function buildSessionTurns'),
+        source.indexOf('// Backend bucket projections')) + '\nreturn buildSessionTurns;')(window);
+      const fallback = tx => Object.values(buildSessionTurns(window.txToDashData(tx)?.events || []))
+        .flatMap(series => series.flatMap(s => s.seq.slice(1).map(p => [p.t, p.ctx])));
       const rows = __FIXTURE_PATHS__.map((filename) => {
         const text = fs.readFileSync(filename, 'utf8');
         const tx = window.parseTranscript(text);
         return {
-          name: path.basename(filename),
-          turns: computeTurnStats(tx).map((turn) => ({
-            line: turn.line,
-            ctx: turn.ctx,
-            delta: turn.delta,
+          name: path.basename(filename), fallback: fallback(tx),
+          turns: window.computeTurnStats(tx).map((turn) => ({
+            line: turn.line, ctx: turn.ctx, delta: turn.delta,
           })),
         };
       });
-      console.log(JSON.stringify({
-        maxPlausibleCtx: window.MAX_PLAUSIBLE_CTX,
-        fixtures: rows,
+      const claude = (contexts, sid) => window.parseTranscript(contexts.map((n, i) => JSON.stringify({
+        type: n === null ? 'user' : 'assistant', sessionId: sid(i), timestamp: `2026-09-01T12:00:0${i}Z`, requestId: 'req' + i,
+        message: n === null ? {role: 'user', content: 'prompt'} : {role: 'assistant', model: 'synthetic',
+          content: [{type: 'text', text: 'reply'}], usage: {input_tokens: n, output_tokens: 5}}})).join('\n'));
+      console.log(JSON.stringify({maxPlausibleCtx: window.MAX_PLAUSIBLE_CTX, fixtures: rows,
+        mixed: buildSessionTurns([0, 1, 2, 3].map(i => ({session_id: 'mixed', model: i === 3 ? 'b' : 'a', turn_index: i, ctx_turn_index: i === 3 ? 0 : null, ctx: 42}))),
+        legacy: Object.values(buildSessionTurns([{session_id: 'old', model: 'synthetic', turn_index: 0, input_tokens: 42}]))[0][0].seq,
+        claude: fallback(claude([null, 100, 150, 0, null, 200, 0, 250], () => 'synthetic')),
+        multi: fallback(claude([null, 100, null, 200, null, 300, null, 400], i => Math.floor(i / 2) % 2 ? 'b' : 'a')),
       }));
     """
     script = script.replace(
         "__MODULE_PATHS__",
         json.dumps([str(PARSER_LANES_JS), str(ROOT / "src" / "parser-kimi.js"),
                     str(ROOT / "src" / "parser-codex.js"), str(LOADER_JS), str(RATES_JS),
-                    str(PARSER_JS), str(CTX_INPUT_JS),
-                    str(CONTEXT_GROWTH_JSX)]),
-    ).replace(
+                    str(PARSER_JS), str(CTX_INPUT_JS), str(ROOT / "src" / "dashboard-shape.js")]),
+    ).replace("__CHART_PATH__", json.dumps(str(DASHBOARD))).replace(
         "__FIXTURE_PATHS__",
         json.dumps([str(path) for path in fixtures]),
     )
@@ -109,6 +106,11 @@ def test_browser_context_turns_match_backend_for_fixtures():
 
     result = _browser_context_stats([path for path, _ in fixtures])
     browser_by_name = {fixture["name"]: fixture["turns"] for fixture in result["fixtures"]}
+    fallback = {f["name"]: f["fallback"] for f in result["fixtures"]}
+    assert fallback["rollout_model_switch.jsonl"] == [[1, 90000], [2, 92000], [3, 99000], [4, 100000]]
+    assert result["claude"] == [[1, 250]] and fallback["request_fee.jsonl"] == [[1, 500]]
+    assert result["multi"] == [[1, 100], [2, 300], [1, 200], [2, 400]]
+    assert result["mixed"] == {"a": [{"id": "mixed", "seq": result["legacy"]}]} and result["legacy"] == [{"t": 0, "ctx": 0}, {"t": 1, "ctx": 42}]
     disagreements = []
     for path, backend_turns in fixtures:
         expected = [(turn["line"], turn["input"]) for turn in backend_turns]

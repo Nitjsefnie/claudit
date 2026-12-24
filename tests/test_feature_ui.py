@@ -19,7 +19,7 @@ def _node(script: str, window: str = '{}') -> None:
 
 def test_sparse_server_payload_preserves_surviving_features() -> None:
     script = """
-require('./src/dashboard-shape.js');
+require('./src/dashboard-shape.js'); require('./src/ctx-input.js');
 require('./src/dashboard-fetch.js');
 const map = window.backendDashToShape;
 const rich = {

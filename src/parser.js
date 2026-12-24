@@ -103,11 +103,11 @@ window.parseTranscript = function parseTranscript(text, opts) {
     return refs;
   }
 
-  function pushUserContent(content, toolUseResult, lineNum, ts, countsPrompt) {
+  function pushUserContent(content, toolUseResult, lineNum, ts, countsPrompt, sessionId) {
     if (typeof content === 'string') {
       if (!countsPrompt || !shouldPushUserText(content)) return;
       const refs = detectRefs(content);
-      events.push({ line: lineNum, type: 'user_message', ts, detail: content, refs });
+      events.push({ line: lineNum, type: 'user_message', ts, sessionId, detail: content, refs });
       return;
     }
     if (!Array.isArray(content)) return;
@@ -149,7 +149,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
       const detail = texts
         .concat(sawImage ? ['[image attachment]'] : [])
         .join('\n\n');
-      events.push({ line: lineNum, type: 'user_message', ts, detail });
+      events.push({ line: lineNum, type: 'user_message', ts, sessionId, detail });
     }
   }
 
@@ -238,7 +238,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
     if (role === 'user') {
       // isMeta text is a prompt only as a typed command's expansion (parse.py).
       const isMeta = obj.isMeta === true;
-      pushUserContent(content, obj.toolUseResult, i + 1, ts, afterCommand || !isMeta);
+      pushUserContent(content, obj.toolUseResult, i + 1, ts, afterCommand || !isMeta, obj.sessionId || '');
       afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
       const usage = window.parserUsage.flattenUsage(m.usage);
