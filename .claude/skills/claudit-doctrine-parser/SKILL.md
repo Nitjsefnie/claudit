@@ -38,7 +38,8 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   searches a fork makes after its first own model declaration join no replayed
   request, which loses to the parent's original: they book a record with zero
   tokens, no reply and no context, whose uuid is that request's plus the first
-  search's id (the thread's, if it has none). A replayed search still joins it.
+  search's id (the thread's, if it has none), and which leaves that request's
+  derived `cache_write_tokens` 0. A replayed search still joins it.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is

@@ -99,10 +99,12 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
+    repeated = max(delta.values()) <= 0  # Trap 2: a duplicate or non-advancing snapshot.
+    if repeated and not st.web_search_requests:
+        return
     uuid = _codex_record_uuid(st, cumulative, line_num)
-    if max(delta.values()) <= 0:  # Trap 2: a duplicate or non-advancing snapshot.
-        if st.web_search_requests:
-            _codex_bill_searches(st, line_num, ts, uuid, delta)
+    if repeated:
+        _codex_bill_searches(st, line_num, ts, uuid, delta)
         return
 
     _codex_book(st, line_num, ts, uuid, delta, st.web_search_requests or None,

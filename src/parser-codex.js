@@ -316,9 +316,11 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   const delta = {};
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];
   st.prevUsage = cumulative;
+  const repeated = LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0);
+  if (repeated && !st.webSearchRequests) return;
   const uuid = st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`;
-  if (LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0)) {
-    if (st.webSearchRequests) laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, delta);
+  if (repeated) {
+    laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, delta);
     return;
   }
 
