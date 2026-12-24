@@ -316,7 +316,7 @@ def rebuild_ctx_cost_rollup(scope: Scope | None = None) -> int:
                COUNT(*) AS requests,
                SUM(r.fresh_tokens + r.cache_creation_tokens
                    + r.cache_read_tokens + r.output_tokens) AS total_tokens,
-               SUM(rp.cost_usd) AS cost_usd
+               COALESCE(SUM(rp.cost_usd), 0) AS cost_usd
           FROM {source_from}
           JOIN projects p ON p.project_id = f.project_id
          WHERE r.is_canonical AND r.ts IS NOT NULL
@@ -343,7 +343,7 @@ def rebuild_agent_rollup(scope: Scope | None = None) -> int:
                SUM(r.output_tokens) AS output_tokens,
                SUM(r.fresh_tokens + r.cache_creation_tokens
                    + r.cache_read_tokens + r.output_tokens) AS total_tokens,
-               SUM(rp.cost_usd) AS cost_usd
+               COALESCE(SUM(rp.cost_usd), 0) AS cost_usd
           FROM {source_from}
           JOIN projects p ON p.project_id = f.project_id
           JOIN dim_agent_type dat ON dat.value = f.agent_type

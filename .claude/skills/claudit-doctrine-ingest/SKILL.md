@@ -489,7 +489,8 @@ buckets) is live.
 It is derived state: anything mutating `records` or `records_price`
 outside ingest must rebuild or clear it. Its totals (requests, tokens,
 cost, distinct sessions) equal the aggregate over those two tables — keep
-that true.
+that true. A group whose records have no price row costs 0 here, in
+`ctx_cost_rollup` and in `agent_rollup`.
 
 `ctx_cost_rollup`, grain `(hour, project_id, model, ctx_bucket)` holding
 `requests`, `total_tokens` and `cost_usd`, serves cost-by-context:
