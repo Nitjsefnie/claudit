@@ -24,6 +24,11 @@ function txToDashData(tx) {
   const events = [];
   for (const [sid, usages] of usageBySid) {
     usages.sort((a, b) => a.line - b.line);
+    const boundaries = tx.eventsBySession?.get(sid) ?? (tx.events || []).filter(e =>
+      (e.sessionId || (usageBySid.size === 1 ? sid : 'live')) === sid);
+    // Context points follow typed turns, independently of billable requests.
+    const contextTurns = new Map(window.computeTurnStats({ events: boundaries, meta: usages })
+      .filter(row => !isNaN(Date.parse(row.ts))).map((row, i) => [row.line, i]));
     let turnIdx = 0;
     for (const u of usages) {
       const t = Date.parse(u.ts); if (isNaN(t)) continue;
@@ -47,6 +52,7 @@ function txToDashData(tx) {
         ts: t,
         session_id: sid,
         turn_index: turnIdx++,
+        ctx_turn_index: contextTurns.get(u.line) ?? null,
         model: shortM(u.model),
         model_id: u.model,
         provider: u.provider || null, web_search_requests: u.web_search_requests || null,
