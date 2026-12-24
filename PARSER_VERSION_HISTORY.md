@@ -369,5 +369,6 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   a Claude transcript. A web search a forked Codex rollout makes after its fork
   point, billed at a `token_count` that repeats the replayed total, books its own
   record of zero tokens, where its fee joined the replayed request and was counted
-  nowhere once the parent was stored too. Reparses `claude`, `codex`, `kimi-code`
-  and `legacy`.
+  nowhere once the parent was stored too; that record follows the last replayed
+  request, whose derived `cache_write_tokens` is then 0. Reparses `claude`,
+  `codex`, `kimi-code` and `legacy`.

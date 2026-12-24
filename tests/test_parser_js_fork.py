@@ -12,24 +12,23 @@ import pytest
 from backend import parse
 from tests.node_run import BOUNDED_PRICING, run_node
 from tests.test_canonical_model_attribution import _parent_rollout, _switching_parent_rollout
+from tests.test_parse_codex import FORK_SEARCH_VARIANTS, FORK_THREAD, fork_search_rollout
 
 ROOT = Path(__file__).resolve().parents[1]
-LANES_JS = ROOT / "src" / "parser-lanes.js"
-CODEX_JS = ROOT / "src" / "parser-codex.js"
-LOADER_JS = ROOT / "src" / "pricing-loader.js"
-PARSER_JS = ROOT / "src" / "parser.js"
 RECORD_DEDUP_JS = ROOT / "src" / "record-dedup.js"
-RATES_JS = ROOT / "src" / "rates.js"
 FIX_CODEX = ROOT / "fixtures" / "codex"
 
 DIFFERENT_MODEL_FORK = FIX_CODEX / "rollout_fork_different_model.jsonl"
 
-_FORK_NODE_HEAD = f"""
-      {BOUNDED_PRICING}global.window = {{}};
-      require({str(LANES_JS)!r});
-      require({str(CODEX_JS)!r});
-      require({str(LOADER_JS)!r}); require({str(RATES_JS)!r});
-      require({str(PARSER_JS)!r});"""
+_FORK_NODE_HEAD = f"\n{BOUNDED_PRICING}global.window = {{}};\n" + "".join(
+    f"require({str(ROOT / 'src' / name)!r});\n"
+    for name in ("parser-lanes.js", "parser-codex.js", "pricing-loader.js", "rates.js", "parser.js"))
+
+
+def _node_output(script: str) -> list:
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
+    assert proc.returncode == 0, proc.stderr
+    return json.loads(proc.stdout)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -41,9 +40,7 @@ def test_the_browser_marks_a_forks_replayed_prefix():
       console.log(JSON.stringify(meta.filter(m => m.type === 'assistant_usage')
         .map(m => [m.line, m.isReplay === true])));
     """
-    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
-    assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == [[3, True], [4, True], [7, False]]
+    assert _node_output(script) == [[3, True], [4, True], [7, False]]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -64,9 +61,7 @@ def test_the_browser_fork_scan_advances_past_a_needle_mention():
         .filter(m => m.type === 'assistant_usage').map(m => [m.line, m.isReplay === true]);
       console.log(JSON.stringify([verdict({json.dumps(text)}), verdict({json.dumps(ws)})]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
-    assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == [[[4, True], [5, True], [8, False]], [[3, True], [4, True], [7, False]]]
+    assert _node_output(script) == [[[4, True], [5, True], [8, False]], [[3, True], [4, True], [7, False]]]
 
 
 def _surviving_usage(parent: bytes, fork: bytes, row: str) -> list:
@@ -86,9 +81,7 @@ def _surviving_usage(parent: bytes, fork: bytes, row: str) -> list:
       }};
       console.log(JSON.stringify([run([parent, fork]), run([fork, parent]), run([fork])]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
-    assert proc.returncode == 0, proc.stderr
-    return json.loads(proc.stdout)
+    return _node_output(script)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -113,6 +106,14 @@ def test_the_browser_keeps_a_forks_own_search_fee_once():
     assert len(alone) == 4
     assert _surviving_usage(parent, path.read_bytes(), "[m.uuid, m.web_search_requests, m.isReplay === true]") == [
         together, together, alone]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+@FORK_SEARCH_VARIANTS
+def test_the_browser_gives_a_forks_search_fee_its_own_uuid(dropped, first_search, suffix):
+    runs = _surviving_usage(_parent_rollout(), fork_search_rollout(dropped, first_search),
+                            "[m.uuid, m.web_search_requests]")
+    assert [[row for row in run if ":110920:" in row[0]] for run in runs] == [[[f"{FORK_THREAD}:110920:{suffix}", 2]]] * 3
 
 
 def _tool_rollout(meta: dict, steps: list[tuple]) -> str:
@@ -154,16 +155,14 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
          ("call", None, "delta(4);"), ("out", None, "ok")])
 
     script = _FORK_NODE_HEAD + f"""
-      require({str(ROOT / 'src' / 'record-dedup.js')!r});
-      const parent = {json.dumps(parent)};
-      const fork = {json.dumps(fork_text)};
+      require({str(RECORD_DEDUP_JS)!r});
+      const [parent, fork] = {json.dumps([parent, fork_text])};
       const run = (texts) => {{
         const seen = new Map();
         const seenToolIds = new Map();
         const allEvents = [], allMeta = [];
         for (const text of texts) {{
-          const {{ events, meta }} =
-            window.parseTranscript(text, {{ seenUuids: seen, seenToolIds }});
+          const {{ events, meta }} = window.parseTranscript(text, {{ seenUuids: seen, seenToolIds }});
           allEvents.push(...events);
           allMeta.push(...meta);
         }}
@@ -174,16 +173,12 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
           calls: allEvents.filter(e => e.type === 'tool_call')
             .map(e => [e.tool_use_id, e.tool_input._raw, e.isReplay === true])
             .sort(),
-          results: allEvents.filter(e => e.type === 'tool_result')
-            .map(e => [e.tool_use_id, e.detail]).sort(),
+          results: allEvents.filter(e => e.type === 'tool_result').map(e => [e.tool_use_id, e.detail]).sort(),
           statsToolCalls: stats.toolCalls,
         }};
       }};
-      console.log(JSON.stringify(
-        [run([parent, fork]), run([fork, parent]), run([fork])]));
+      console.log(JSON.stringify([run([parent, fork]), run([fork, parent]), run([fork])]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
-    assert proc.returncode == 0, proc.stderr
     together = {
         "calls": sorted([
             ["c1", "alpha(1);", False],      # the parent's original wins
@@ -191,9 +186,7 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
             ["", "delta(4);", False],        # NULL-identity: never deduped
             ["", "gamma(3);", False],
         ]),
-        "results": sorted([
-            ["c1", "ok"], ["c2", "own-ok"], ["", "ok"], ["", "ok"],
-        ]),
+        "results": sorted([["c1", "ok"], ["c2", "own-ok"], ["", "ok"], ["", "ok"]]),
         "statsToolCalls": 4,
     }
     lone_fork = {
@@ -202,9 +195,7 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
             ["c2", "beta(2);", False],
             ["", "delta(4);", False],
         ]),
-        "results": sorted([
-            ["c1", "replayed-ok"], ["c2", "own-ok"], ["", "ok"],
-        ]),
+        "results": sorted([["c1", "replayed-ok"], ["c2", "own-ok"], ["", "ok"]]),
         "statsToolCalls": 3,
     }
-    assert json.loads(proc.stdout) == [together, together, lone_fork]
+    assert _node_output(script) == [together, together, lone_fork]
