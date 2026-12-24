@@ -1001,6 +1001,7 @@
       "InferenceNet",
       "Inworld",
       "Mistral",
+      "Morph",
       "Nebius",
       "Novita",
       "Phala",
@@ -1010,6 +1011,7 @@
     "glm-5-3": [
       "AtlasCloud",
       "Baidu",
+      "Crusoe",
       "DekaLLM",
       "Featherless",
       "GMICloud",
@@ -1018,6 +1020,7 @@
       "Ionstream",
       "Krea",
       "Makora",
+      "Morph",
       "Nex AGI",
       "Novita",
       "OpenInference",
@@ -1154,6 +1157,7 @@
       "GMICloud",
       "Inworld",
       "Novita",
+      "PrimaLabs",
       "StreamLake"
     ],
     "minimax-m2-5": [
