@@ -168,7 +168,7 @@ def _teammate_roles_sql(scoped: bool) -> str:
     """Give each teammate the role its session's last fitting dispatch names.
     Scoped, the %(mates)s files and the dispatches in the %(files)s of their
     sessions are read once each, however many share a session or a name."""
-    ctes, teammates = "", "files"
+    ctes, teammates, lead = "", "files", "p"
     source = """JOIN files p ON p.project_id = f.project_id
                             AND p.session_id = f.session_id
                 JOIN tool_uses tu ON tu.file_id = p.file_id"""
@@ -183,11 +183,11 @@ def _teammate_roles_sql(scoped: bool) -> str:
                 FROM files f WHERE f.file_id = ANY(%(mates)s)
             ), dispatches AS MATERIALIZED (
               SELECT p.project_id, p.session_id, tu.agent_type_id, tu.dispatch_name,
-                     tu.is_error, tu.is_canonical, tu.ts, tu.line_num
+                     tu.is_error, tu.is_canonical, tu.ts, tu.line_num, p.file_key, tu.idx
                 FROM tool_uses tu JOIN files p ON p.file_id = tu.file_id
                WHERE tu.file_id = ANY(%(files)s) AND tu.dispatch_name IS NOT NULL
             ), """
-        teammates, started = "mates", "f.started"
+        teammates, lead, started = "mates", "tu", "f.started"
         source = """JOIN dispatches tu ON tu.project_id = f.project_id
                                  AND tu.session_id = f.session_id"""
     return f"""
@@ -203,7 +203,7 @@ def _teammate_roles_sql(scoped: bool) -> str:
                  -- SV-CANONICAL-FLAG: a compaction sidecar replays the lead's dispatch; the original and twin share the role and timestamp.
                  AND tu.is_canonical
                  AND tu.ts <= {started}
-               ORDER BY f.file_key, tu.ts DESC, tu.line_num DESC
+               ORDER BY f.file_key, tu.ts DESC, tu.line_num DESC, {lead}.file_key, tu.idx DESC
             )
             UPDATE files f SET agent_type = resolved.agent_type
               FROM resolved
