@@ -81,9 +81,9 @@ class RateTables(TypedDict):
 # month, hour 0-23, minute and second 0-59, offset under 24:00 with minutes
 # 0-59). The ranges are enforced by the datetime CONSTRUCTOR, never left to
 # fromisoformat: Python 3.14 accepts the ISO 24:00:00 spelling and rolls it
-# over to the next midnight where 3.13 raised, and src/parser.js checks the
-# same fields itself rather than trusting Date.parse, so the Python loader
-# must not lean on the interpreter's whim either way.
+# over to the next midnight where 3.13 raised, and src/pricing-loader.js
+# checks the same fields itself rather than trusting Date.parse, so the
+# Python loader must not lean on the interpreter's whim.
 _INSTANT = re.compile(
     r"(?P<y>[0-9]{4})-(?P<mo>[0-9]{2})-(?P<d>[0-9]{2})"
     r"T(?P<h>[0-9]{2}):(?P<mi>[0-9]{2}):(?P<s>[0-9]{2})"
