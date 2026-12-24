@@ -17,7 +17,7 @@
 // are kept (<pasted_content> wraps a human paste, which IS a prompt).
 // Mirrors backend/parse.py:_is_prompt_text (SV-PARSER-SPEC). A text failing
 // the gate is not pushed as a user_message event at all, so the userMsgs
-// stat, the ctx-turn boundaries in context-growth-view.jsx and the prompt
+// stat, the ctx-turn boundaries in src/ctx-input.js and the prompt
 // lists in app.jsx all skip it the way backend prompt_count does. The
 // interrupt marker mirrors backend/constants.INTERRUPT_MARKER, which the
 // backend also denies before a text can anchor or count. This escaped
