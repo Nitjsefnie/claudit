@@ -354,8 +354,8 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
 - **131** — each stored file records its transcript format
   (`files.transcript_format`), which its reparse floor is keyed on. Reparses
   `claude`, `codex`, `kimi-code` and `legacy`.
-- **132** (#1724) — a timestamp that cannot be used is a missing one. One that is
-  neither a string nor a number, a number no date holds (`1e30`) and any time
+- **132** (#1724) — a timestamp that cannot be used is a missing one. One that
+  is neither a string nor a number, a number no date holds (`1e30`) and any time
   whose UTC year is 1 or 9999 give no time: the line is stored without one,
   where it used to fail its whole file or the ingest run. Every stored time is
   in UTC, so an offset PostgreSQL refuses (`+16:00`) is stored as the instant it
@@ -374,6 +374,6 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   too; that record follows the last replayed request, whose derived
   `cache_write_tokens` is then 0. A search from before the fork point that no
   request has taken by then is the parent's and joins the last replayed request,
-  or no record when the fork replays none; the fork's next record took it, so it
-  was counted twice once the parent was stored too. Reparses `claude`, `codex`,
-  `kimi-code` and `legacy`.
+  or no record when the fork replays none, where the fork's next record could
+  take it, and it was then counted twice once the parent was stored too.
+  Reparses `claude`, `codex`, `kimi-code` and `legacy`.

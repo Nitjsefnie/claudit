@@ -92,6 +92,7 @@ def test_a_forks_own_search_books_apart_from_the_replayed_request():
 
 
 _EXEC_F1 = b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"'
+_COMPACTION_THEN_F1 = b'"token_usage_record","payload":{"response_id":"2","usage":{"input_tokens":5}}}\n{"type":"compacted"}\n{"type":' + _EXEC_F1
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("dropped,first_search,expected", [
     ((), _EXEC_F1, {"100500": None, "110920": 1, "110920:exec-f1": 2, "215540": None}),
     ((), b'"response_item","payload":{"type":"web_search_call"',
@@ -100,8 +101,7 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("dropped,first_search,expected", 
     ((3, 4, 7, 9), _EXEC_F1, {"215540": None}),
     ((8, 10), _EXEC_F1, {"100500": None, "110920": 1, "215540": 2}),
     ((3, 4, 8, 10), _EXEC_F1, {"215540": 2}),
-    ((8, 10), b'"token_usage_record","payload":{"response_id":"2","usage":{"input_tokens":5}}}\n{"type":"compacted"}\n{"type":' + _EXEC_F1,
-     {"100500": None, "110920": 1, "2": None, "215540": 2}),
+    ((8, 10), _COMPACTION_THEN_F1, {"100500": None, "110920": 1, "2": None, "215540": 2}),
 ], ids=["repeated-snapshot", "search-without-an-id", "repeated-snapshot-no-request-replayed",
         "no-own-search-no-request-replayed", "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it"])
 
