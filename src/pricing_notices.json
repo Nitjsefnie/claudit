@@ -219,7 +219,6 @@
     "kimi-k3-1-pro via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/mxfp4' over service tiers 'inference-net/fast'",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (service tier): took the standard endpoint 'moonshotai/mxfp4' over service tiers 'moonshotai/highspeed'",
     "kimi-k3-1-pro via Particle AI: rule-resolved (service tier): took the standard endpoint 'particle-ai/mxfp4' over service tiers 'particle-ai/mxfp4/fast'",
-    "kimi-k3-1-pro via PrimaLabs: rule-resolved (service tier): took the standard endpoint 'primalabs/mxfp4' over service tiers 'primalabs/fast'",
     "kimi-k3-1-pro via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
     "kimi-k3-1-pro via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "kimi-k3-1-pro via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
@@ -728,6 +727,7 @@
     "kimi-k3-1-pro": {
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "PrimaLabs": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
