@@ -26,8 +26,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture, _scalar,
 )
 
-from backend import db, dims, ingest, ingest_reprice, ingest_scope, parser_version
-from backend import ingest_rollup_hourly, parse, project_aliases
+from backend import db, dims, ingest, ingest_reprice, ingest_scope, parse, parser_version, project_aliases
 from backend.r2 import R2Object
 from tests import dims_seed, plan_capture, scratch_db
 from tests.reprice_fixture_builders import seed_record
@@ -64,11 +63,7 @@ def test_dim_ids_spends_one_value_per_distinct_value(fresh_db):
             single = dims.dim_id(conn, table, "gamma")
             assert single == dims.dim_id(conn, table, "gamma"), table
         conn.commit()
-    after = _snapshot(sequences.values())
-
-    for table in _DIM_TABLES:
-        spent = _growth(before, after)[sequences[table]]
-        assert spent == 3, f"{table} spent {spent} of 3 possible values"
+    assert _growth(before, _snapshot(sequences.values())) == {seq: 3 for seq in sequences.values()}
 
 
 @pytest.mark.db
@@ -95,32 +90,34 @@ def test_persisting_the_same_file_twice_spends_no_identity_value(fresh_db):
     assert _growth(once, twice) == {seq: 0 for seq in sequences}, f"a repeat persist burned ids: {_growth(once, twice)}"
 
 
+def _store_file(conn, session: str, agent: str) -> int:
+    fid = dims_seed.seed_file(conn, f"claude/seq/{session}/wire.jsonl", "p", session)
+    conn.execute("UPDATE files SET agent_type = %s WHERE file_id = %s", (agent, fid))
+    return fid
+
+
 @pytest.mark.db
-def test_ensure_sessions_and_agent_dims_spend_once_per_distinct_value(fresh_db):
-    """The rollup rebuild's own allocations: called twice over the same
-    files, both sequences move only for rows they actually insert."""
+def test_the_rollups_dimensions_spend_once_per_distinct_value(fresh_db):
+    """Rebuilt twice over the same files, both sequences move only for new rows."""
     with db.viz_conn() as conn:
         for session, agent in (("s-1", "general-purpose"), ("s-2", "explore")):
-            fid = dims_seed.seed_file(conn, f"claude/seq/{session}/wire.jsonl", "p", session)
-            conn.execute("UPDATE files SET agent_type = %s WHERE file_id = %s", (agent, fid))
+            _store_file(conn, session, agent)
         conn.commit()
 
     sequences = ["sessions_ses_id_seq", "dim_agent_type_id_seq"]
-    before = _snapshot(sequences)
-    ingest.rebuild_rollup()
-    ingest_rollup_hourly.ensure_agent_type_dims()
-    once = _snapshot(sequences)
-    ingest.rebuild_rollup()
-    ingest_rollup_hourly.ensure_agent_type_dims()
-    twice = _snapshot(sequences)
-
-    assert _growth(before, once) == {seq: 2 for seq in sequences}
-    assert _growth(once, twice) == {seq: 0 for seq in sequences}, f"a repeat rebuild burned ids: {_growth(once, twice)}"
+    taken = [_snapshot(sequences)]
+    for _ in range(2):
+        ingest.rebuild_rollup()
+        ingest.rebuild_agent_rollup()
+        taken.append(_snapshot(sequences))
+    assert _growth(taken[0], taken[1]) == {seq: 2 for seq in sequences}
+    assert taken[2] == taken[1], f"a repeat rebuild burned ids: {_growth(taken[1], taken[2])}"
 
 
 @pytest.mark.parametrize("full", [True, False], ids=["full", "scoped"])
-def test_no_file_is_stored_between_the_sessions_and_their_rollup(fresh_db, monkeypatch, full):
-    """A file another instance stored there would have no session row for the rollup to join."""
+@pytest.mark.parametrize("rebuild", [ingest.rebuild_rollup, ingest.rebuild_agent_rollup])
+def test_no_file_is_stored_between_a_rollups_dimension_and_its_rows(fresh_db, monkeypatch, rebuild, full):
+    """A file stored there would have no session or agent type for the rollup to join."""
     scope, hour = ingest_scope.Scope(full, "race", 2000), datetime(2026, 9, 22, tzinfo=timezone.utc)
     scope.add_hour("p", hour)
     statements, refused = [], []
@@ -129,11 +126,11 @@ def test_no_file_is_stored_between_the_sessions_and_their_rollup(fresh_db, monke
         with db.viz_conn() as conn:
             conn.execute("SET LOCAL lock_timeout = '100ms'")
             conn.execute("INSERT INTO records (file_id, line_num, ts, model_id) VALUES (%s, 1, %s, %s)",
-                         (dims_seed.seed_file(conn, session, "p", session), hour, dims_seed.dim_id(conn, "dim_model", "m")))
+                         (_store_file(conn, session, session), hour, dims_seed.dim_id(conn, "dim_model", "m")))
 
     def rival(_conn, statement: str, _params) -> None:
         statements.append(statement)
-        if "INTO usage_rollup" in statement:
+        if "_rollup (" in statement:
             try:
                 store("late")
             except psycopg.errors.LockNotAvailable:
@@ -141,11 +138,11 @@ def test_no_file_is_stored_between_the_sessions_and_their_rollup(fresh_db, monke
 
     store("early")
     plan_capture.watch_statements(monkeypatch, rival)
-    assert ingest.rebuild_rollup(scope) == 1
+    assert (rebuild(scope), refused) == (1, ["late"])
     store("late")
-    assert ingest.rebuild_rollup(scope) == 2 and refused == ["late"] * 2
+    assert (rebuild(scope), refused) == (2, ["late"] * 2)
     statements.clear()
-    assert ingest.rebuild_rollup(ingest_scope.Scope(False, "idle", 2000)) == 0 and not statements
+    assert rebuild(ingest_scope.Scope(False, "idle", 2000)) == 0 and not statements
 
 
 @pytest.mark.db

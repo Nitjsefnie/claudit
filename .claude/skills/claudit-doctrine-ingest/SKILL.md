@@ -187,7 +187,11 @@ means that `value`. No foreign key checks the id, because the check would
 cost a lookup per written row: a writer resolves it through `dims.dim_ids`
 or copies it from a stored row, and no code deletes a dimension row. A
 delete by hand must itself spare every id in use (PRIVACY.md, step 3).
-`files` stores its labels as text.
+`files` stores its labels as text. `agent_rollup` joins the type through
+`dim_agent_type`: `ingest_rollup_hourly.ensure_agent_type_dims` adds the values
+missing for the stored `files` as `ensure_sessions` adds the pairs, in the
+rebuild's transaction and under the same lock, so the rollup leaves out no
+stored file's records.
 
 Cross-file dedup lives in `records.is_canonical` (SV-CANONICAL-FLAG).
 There is no `record_uuids` or `session_requests` table, per-session rollup
