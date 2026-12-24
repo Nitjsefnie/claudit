@@ -45,6 +45,8 @@ class _ParseState:
 class _CodexState(_ParseState):
     prev_usage: dict | None = None
     web_search_requests: int = 0
+    fork_line: int = 0  # a fork's first own line, else 0
+    fork_searches: list[str] = field(default_factory=list)
     web_run_calls: set[str] = field(default_factory=set)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None

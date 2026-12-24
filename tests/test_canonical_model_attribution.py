@@ -201,6 +201,21 @@ def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch,
     assert is_main is False
 
 
+@pytest.mark.parametrize("with_parent", [True, False])
+def test_a_forks_own_search_fee_is_canonical_once(fresh_db, monkeypatch, tmp_path, with_parent):
+    fork = FIX / "rollout_web_search_fork.jsonl"
+    lines = fork.read_bytes().splitlines(keepends=True)
+    replayed_search, repeated_snapshot = lines[5], lines[8]
+    parent = _parent_rollout() + replayed_search + repeated_snapshot
+    _mirror(monkeypatch, tmp_path, fork, parent if with_parent else None)
+    assert ingest.run_ingest(trigger="manual")["error"] is None
+    with db.viz_conn() as c:
+        rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests FROM records r "
+                         "WHERE r.is_canonical ORDER BY 1").fetchall()
+    assert rows == [(REPLAY_UUIDS[0], None), (REPLAY_UUIDS[1], 1),
+                    (f"{REPLAY_UUIDS[1]}:exec-f1", 2), (f"{S}:215540", None)]
+
+
 def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypatch, tmp_path):
     """The adoption is an ingest pass, so it also fires when the parent
     ARRIVES after the fork was stored: the fork's first ingest keeps the
