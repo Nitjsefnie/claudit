@@ -427,6 +427,7 @@ def test_rate_limit_detection_is_shape_based_not_wording_based():
                  [{"tool_name": name, "error_kind": "tool_error", "write_targets": [],
                    "lines_added": 0, "lines_deleted": 0} for name in ("Edit", "Bash", "Write")],
                  id="tool-use-error-refused"),
+    pytest.param("notebook_edit_refused.jsonl", "k/s/s.jsonl", {"tool_name": "NotebookEdit", "error_kind": "tool_error", "write_targets": []}, id="notebook-edit-refused"),
     pytest.param("bash_exit_code_echoes_tool_use_error.jsonl", "k/s/s.jsonl", {"write_targets": ["/w/d.txt"], "lines_added": 1}, id="exit-code-echoes-tool-use-error"),
     pytest.param("edit_structured_patch_churn.jsonl", "claude/p/s/s.jsonl", [{"lines_added": a, "lines_deleted": d} for a, d in ((1, 0), (1, 1), (0, 0), (1, 0))], id="edit-structured-patch-churn"),
 ])

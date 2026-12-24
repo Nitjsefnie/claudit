@@ -279,13 +279,12 @@ def test_bash_write_estimates_remain_zero_on_error(fixture, result):
 
 
 @pytest.mark.parametrize("fixture,paths,churn", [
-    pytest.param("windows_reread.jsonl",
-                 (["C:/w/f.py"], [r"C:\w\f.py"], ["C:/w/f.py"]),
-                 (1, 1), id="sed-raw-spellings"),
+    pytest.param("windows_reread.jsonl", (["C:/w/f.py"], [r"C:\w\f.py"], ["C:/w/f.py"]), (1, 1), id="sed-raw-spellings"),
     pytest.param("windows_verbatim_drive.jsonl", None, (1, 0), id="verbatim-drive-copy"),
     pytest.param("windows_verbatim_unc.jsonl", None, (1, 0), id="verbatim-unc-copy"),
+    pytest.param("notebook_edit_reread.jsonl", (["/w/nb.ipynb"],) * 3, (0, 0), id="notebook-edit"),
 ])
-def test_windows_bash_write_invalidates_raw_read_without_rewriting_paths(fixture, paths, churn):
+def test_write_invalidates_raw_read_without_rewriting_paths(fixture, paths, churn):
     tools = parse.parse_file("k/s/s.jsonl", _read(fixture))["tool_uses"]
     assert [row["is_reread"] for row in tools] == [False, None, False]
     if paths is None:
@@ -315,10 +314,15 @@ def test_rereads_compare_supported_windows_spellings_only(first, second, expecte
     assert [row["read_targets"] for row in rows] == [[first], [second]]
 
 
-@pytest.mark.parametrize("name", ["Write", "Edit", "NotebookEdit"])
-def test_raw_windows_write_invalidates_equivalent_read_without_rewriting(name):
+@pytest.mark.parametrize("path", [None, "", 7, ["/w/nb.ipynb"]])
+def test_notebook_edit_without_a_usable_path_writes_nothing(path):
+    assert parse._tool_access("NotebookEdit", {"notebook_path": path, "file_path": "/w/f"}) == (None, [], [])  # pylint: disable=protected-access
+
+
+@pytest.mark.parametrize("name,key", [("Write", "file_path"), ("Edit", "file_path"), ("NotebookEdit", "notebook_path")])
+def test_raw_windows_write_invalidates_equivalent_read_without_rewriting(name, key):
     first, written = "C:/Work/f.py", r"c:\Work\f.py"
-    kind, reads, writes = parse._tool_access(name, {"file_path": written})  # pylint: disable=protected-access
+    kind, reads, writes = parse._tool_access(name, {key: written})  # pylint: disable=protected-access
     rows = [{"read_kind": "whole", "read_targets": [first], "write_targets": [], "is_error": False, "is_reread": None},
             {"read_kind": kind, "read_targets": reads, "write_targets": writes, "is_error": False, "is_reread": None},
             {"read_kind": "whole", "read_targets": [first], "write_targets": [], "is_error": False, "is_reread": None}]
@@ -336,13 +340,8 @@ def test_stop_reason_effort_thinking_merge_per_request():
     out = parse.parse_file("k/sess-sr/sess-sr.jsonl", _read("stop_reason_merge.jsonl"))
     assert len(out["records"]) == 2
     closed, unclosed = out["records"]
-    assert closed["stop_reason"] == "end_turn"
-    assert closed["effort"] == "high"
-    assert closed["thinking_tokens"] == 120
-    assert closed["output_tokens"] == 300
-    assert unclosed["stop_reason"] is None
-    assert unclosed["effort"] is None
-    assert unclosed["thinking_tokens"] == 0
+    assert [closed[key] for key in ("stop_reason", "effort", "thinking_tokens", "output_tokens")] == ["end_turn", "high", 120, 300]
+    assert [unclosed[key] for key in ("stop_reason", "effort", "thinking_tokens")] == [None, None, 0]
 
 
 def test_tool_use_id_kept_on_tool_uses():

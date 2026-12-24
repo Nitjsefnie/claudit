@@ -13,7 +13,7 @@ from backend.tool_errors import (ERROR_TEXT_MAX, _EXIT_CODE_RE,
                                  _classify_error, _flatten_result_text,
                                  _pg_text, _result_size)
 
-WRITE_TOOLS = ("Edit", "Write", "NotebookEdit")
+WRITE_TOOLS = ("Edit", "Write")
 READ_TOOLS = ("Read",)
 DISPATCH_TOOLS = ("Agent", "Task")
 
@@ -67,6 +67,9 @@ def _tool_access(name: str, tool_input: dict) -> tuple[str | None, list[str], li
     A `Read` with an offset or limit is a SLICE, exactly as `sed -n`
     is: it put part of the file in context, not the file.
     """
+    if name == "NotebookEdit":
+        path = tool_input.get("notebook_path")
+        return None, [], [path] if isinstance(path, str) and path else []
     if name in WRITE_TOOLS:
         path = str(tool_input.get("file_path", "") or "")
         return None, [], [path] if path else []

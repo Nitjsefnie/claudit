@@ -360,5 +360,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   where it used to fail its whole file or the ingest run. Every stored time is
   in UTC, so an offset PostgreSQL refuses (`+16:00`) is stored as the instant it
   names, the time of a Claude rate-limit hit included. A kimi-code `time` or
-  `created_at` that is no number gives no time. Reparses `claude`, `codex`,
+  `created_at` that is no number gives no time. A `NotebookEdit` books its
+  `notebook_path` as its write target, where it booked none, so a whole read of
+  that notebook after it is no longer a reread. Reparses `claude`, `codex`,
   `kimi-code` and `legacy`.

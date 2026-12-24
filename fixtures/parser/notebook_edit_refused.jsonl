@@ -1,0 +1,2 @@
+{"type":"assistant","sessionId":"s","message":{"role":"assistant","model":"claude-sonnet-4-5","usage":{"input_tokens":1},"content":[{"type":"tool_use","id":"w","name":"NotebookEdit","input":{"notebook_path":"/w/nb.ipynb","new_source":"print(1)"}}]}}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"w","is_error":true,"content":"<tool_use_error>File has not been read yet.</tool_use_error>"}]}}
