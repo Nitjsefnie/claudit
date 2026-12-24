@@ -39,6 +39,7 @@ window.MAX_PLAUSIBLE_CTX = 2000000;
 // between them, and this file must load first.
 window.laneIsPlainObject = window.laneIsPlainObject || laneIsPlainObject;
 window.laneInt = window.laneInt || laneInt;
+window.laneStampUtc = window.laneStampUtc || laneStampUtc;
 window.laneToIso = window.laneToIso || laneToIso;
 window.laneMsToIso = window.laneMsToIso || laneMsToIso;
 window.laneUsageMeta = window.laneUsageMeta || laneUsageMeta;
@@ -48,14 +49,17 @@ function laneIsPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+// An offset-less ISO string is UTC: unstamped, Date.parse reads the viewer's zone.
+function laneStampUtc(ts) {
+  return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(ts) ? ts + 'Z' : ts;
+}
+
 // Any timestamp a transcript carries -> an ISO string, '' for one that is no
-// time (mirrors parse_common._to_dt). Numbers are epoch SECONDS; an
-// offset-less ISO string is stamped UTC first, since Date.parse would read
-// the viewer's zone.
+// time (mirrors parse_common._to_dt). Numbers are epoch SECONDS.
 function laneToIso(ts) {
   if (!ts) return '';
   if (typeof ts !== 'string') return laneMsToIso(ts, 1000);
-  return laneMsToIso(Date.parse(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(ts) ? ts + 'Z' : ts));
+  return laneMsToIso(Date.parse(laneStampUtc(ts)));
 }
 
 // Epoch milliseconds (kimi-code), or a number of `scale` of them -> the same.

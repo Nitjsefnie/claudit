@@ -47,9 +47,8 @@ function shouldPushUserText(text) {
 }
 
 window.parseTranscript = function parseTranscript(text, opts) {
-  // A lane format is parsed by parser-lanes.js (loaded before this file).
-  // Without parser-lanes.js — a bare require of parser.js in tests — the
-  // Claude path below is the whole parser.
+  // The lane files load before this one. A bare require of this file (tests) is
+  // for Claude transcripts: it loads neither parser-kimi.js nor parser-codex.js.
   if (window.sniffTranscriptFormat) {
     const fmt = window.sniffTranscriptFormat(text);
     if (fmt !== 'claude') return window.parseTranscriptLanes(text, opts);
@@ -202,9 +201,9 @@ window.parseTranscript = function parseTranscript(text, opts) {
       continue;
     }
 
-    // An offset-less ISO timestamp is UTC (mirrors parse_common._to_dt): unstamped, Date.parse reads the viewer's zone.
+    // A usable string keeps the transcript's own spelling.
     let ts = window.laneToIso(obj.timestamp);
-    if (ts && typeof obj.timestamp === 'string') ts = obj.timestamp + (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(obj.timestamp) ? 'Z' : '');
+    if (ts && typeof obj.timestamp === 'string') ts = window.laneStampUtc(obj.timestamp);
     const msgType = obj.type || '';
 
     if (msgType === 'progress' || msgType === 'file-history-snapshot') continue;
