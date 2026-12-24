@@ -1,6 +1,6 @@
 """The per-call context-window size a usage envelope put into context.
 
-Mirrored by src/parser.js's usageCtxInput (SV-PARSER-SPEC lockstep).
+Mirrors src/ctx-input.js's usageCtxInput (SV-PARSER-SPEC lockstep).
 """
 from __future__ import annotations
 
