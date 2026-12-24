@@ -450,12 +450,13 @@ API errors.
 
 A kimi-code transcript's error is an `llm.error` record, and each one is a
 row (`error_records.kimi_code_error_row`): no uuid, `is_system` false, its
-time from `time`. Its `kind` maps through `error_records.KIMI_CODE_KINDS` onto the kinds above (`quota_exhausted` is
-`rate_limit`, `rate_limit` is `rate_limit_transient`, `5xx_server` is
-`server_error`, `context_overflow` is `prompt_too_long`, `empty_response` is
-`malformed_response`; `overloaded` and `auth` keep their names); any other
-is `unknown` and keeps `kind` as `error`, `statusCode`, `errorName` and
-`message`, cut alike. Only `quota_exhausted` is also a rate-limit hit.
+time from `time`. Its `kind` maps through `error_records.KIMI_CODE_KINDS` onto
+the kinds above (`quota_exhausted` is `rate_limit`, `rate_limit` is
+`rate_limit_transient`, `5xx_server` is `server_error`, `context_overflow` is
+`prompt_too_long`, `empty_response` is `malformed_response`; `overloaded` and
+`auth` keep their names); any other is `unknown` and keeps `kind` as `error`,
+`statusCode`, `errorName` and `message`, cut alike. Only `quota_exhausted` is
+also a rate-limit hit.
 
 Ingest stores the rows in `api_errors`, counts an error copied into several
 files once (SV-CANONICAL-FLAG) and sums them in `api_error_rollup` (SV-ROLLUP);
