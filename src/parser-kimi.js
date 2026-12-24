@@ -18,6 +18,7 @@
 var laneIsPlainObject = window.laneIsPlainObject;
 var laneInt = window.laneInt;
 var laneToIso = window.laneToIso;
+var laneMsToIso = window.laneMsToIso;
 var laneUsageMeta = window.laneUsageMeta;
 var lanePairToolEvents = window.lanePairToolEvents;
 // The Kimi model ladder — backend/parse_kimi.py, verbatim
@@ -48,6 +49,11 @@ function laneModelFor(wireModel, epochSec) {
   return 'kimi-k3';
 }
 
+// null for no time: NaN would compare false against every cutoff.
+function laneEpochSec(tsIso) {
+  return tsIso ? Date.parse(tsIso) / 1000 : null;
+}
+
 function parseLaneLegacy(blob) {
   const lines = String(blob).split(/\r?\n/);
   const events = [];
@@ -63,23 +69,9 @@ function parseLaneLegacy(blob) {
     try { obj = JSON.parse(line); } catch { continue; }
     if (!laneIsPlainObject(obj)) continue;
 
-    const ts = obj.timestamp;
-    // An unparsable timestamp is NO timestamp (backend _to_dt returns
-    // None), so the model ladder falls back — NaN must not slip through
-    // and date-compare false against every cutoff.
-    let epochSec;
-    if (typeof ts === 'number') {
-      epochSec = ts;
-    } else if (ts) {
-      const ms = Date.parse(laneToIso(ts));
-      epochSec = Number.isNaN(ms) ? null : ms / 1000;
-    } else {
-      epochSec = null;
-    }
-    if (epochSec != null && firstEventTs == null) {
-      firstEventTs = epochSec;
-    }
-    const tsIso = laneToIso(ts);
+    const tsIso = laneToIso(obj.timestamp);
+    const epochSec = laneEpochSec(tsIso);
+    if (firstEventTs == null) firstEventTs = epochSec;
     const lineNum = i + 1;
     const msg = laneIsPlainObject(obj.message) ? obj.message : {};
     const msgType = msg.type || '';
@@ -224,13 +216,12 @@ function parseLaneKimiCode(blob, opts) {
 
     const typ = obj.type;
     if (typ === 'metadata') {
-      if (obj.created_at && firstEventTs == null) firstEventTs = obj.created_at / 1000;
+      if (firstEventTs == null) firstEventTs = laneEpochSec(laneMsToIso(obj.created_at || null));
       continue;
     }
-    const tsMs = obj.time;
-    const epochSec = tsMs ? tsMs / 1000 : null;
-    if (epochSec != null && firstEventTs == null) firstEventTs = epochSec;
-    const tsIso = tsMs ? new Date(tsMs).toISOString() : '';
+    const tsIso = laneMsToIso(obj.time || null);
+    const epochSec = laneEpochSec(tsIso);
+    if (firstEventTs == null) firstEventTs = epochSec;
     const lineNum = i + 1;
 
     if (typ === 'turn.prompt' || typ === 'turn.steer') {

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import json
-from datetime import MAXYEAR, MINYEAR, datetime, timezone
+from datetime import datetime
 from typing import NamedTuple
 
 from backend.json_shape import as_dict, as_list
@@ -124,8 +124,6 @@ def _fields_match(row: KindRow, src: dict) -> bool:
 
 
 def _row(line_num: int, uuid: object, ts: datetime | None, is_system: bool, kind: str = UNKNOWN) -> dict:
-    # A shift of hours overflows years 1 and 9999; Postgres refuses +16:00.
-    ts = ts.astimezone(timezone.utc) if ts is not None and MINYEAR < ts.year < MAXYEAR else None
     return {"line_num": line_num, "uuid": uuid if isinstance(uuid, str) and uuid else None, "ts": ts,
             "is_system": is_system, "kind": kind, "error": None, "api_error": None,
             "api_error_status": None, "api_error_type": None, "error_text": None}

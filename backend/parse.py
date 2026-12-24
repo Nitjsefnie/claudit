@@ -199,9 +199,10 @@ class _LineWalk:
         message = as_dict(obj.get("message"))
         joined = assistant_text(obj)
         if is_account_cap(joined):
+            ts = _to_dt(obj.get("timestamp"))
             self.rate_limit_hits.append({
                 "line": line_num,
-                "ts": obj.get("timestamp", "") or "",
+                "ts": ts.isoformat().replace("+00:00", "Z") if ts is not None else "",
                 "content": joined[:500],
             })
         # Still the assistant responding, so it terminates any open

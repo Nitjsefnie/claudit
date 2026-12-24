@@ -36,6 +36,14 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   before it in the file, repriced, so their fee is canonical once with that
   request's uuid; only with no record booked yet do they book their own.
   Both Kimi wires store NULL because they carry no count.
+- Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
+  every format's. A string is ISO 8601, UTC when it has no offset; a number is
+  epoch seconds, and kimi-code's `time` and `created_at` are numbers of epoch
+  milliseconds only. Anything else, a number no date holds and a time whose UTC
+  year is 1 or 9999 (rollup intervals and time zones would push it out of
+  range) is no time: the line is kept without one, and the browser's `ts` is
+  `''`. The backend stores the instant in UTC, since PostgreSQL refuses an
+  offset of 16 hours or more.
 - Rate resolution (normalisation, key matching, window selection) over
   `src/pricing.json` (SV-RATE-DATA).
 
@@ -430,17 +438,15 @@ rate-limit rows stay first in the table, so a kind cannot disagree with a
 hit. Rows are appended after the existing ones, so a record that has a kind
 keeps it. An error no row matches is `unknown` and keeps its `error`,
 `apiError`, status, type and text, each cut to `ERROR_TEXT_MAX`; a known kind
-stores none of them. A time in the first or last year `datetime` can hold is
-stored as NULL, because the rollup intervals and time zones would push it out
-of range. A kind named later is one row plus a `PARSER_VERSION` bump with the
-`claude` floor (a `KIMI_CODE_KINDS` entry raises the `kimi-code` floor), and
-the reparse re-kinds the stored errors. There is no browser mirror:
-`src/parser.js` does not read API errors.
+stores none of them. A numeric `timestamp` is stored as NULL. A kind named
+later is one row plus a `PARSER_VERSION` bump with the `claude` floor (a
+`KIMI_CODE_KINDS` entry raises the `kimi-code` floor), and the reparse re-kinds
+the stored errors. There is no browser mirror: `src/parser.js` does not read
+API errors.
 
 A kimi-code transcript's error is an `llm.error` record, and each one is a
 row (`error_records.kimi_code_error_row`): no uuid, `is_system` false, its
-time from `time` under the same year rule. Its `kind` maps through
-`error_records.KIMI_CODE_KINDS` onto the kinds above (`quota_exhausted` is
+time from `time`. Its `kind` maps through `error_records.KIMI_CODE_KINDS` onto the kinds above (`quota_exhausted` is
 `rate_limit`, `rate_limit` is `rate_limit_transient`, `5xx_server` is
 `server_error`, `context_overflow` is `prompt_too_long`, `empty_response` is
 `malformed_response`; `overloaded` and `auth` keep their names); any other
