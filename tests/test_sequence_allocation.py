@@ -28,7 +28,7 @@ from test_ingest import (  # pylint: disable=unused-import
 from backend import db, dims, ingest, ingest_reprice, parser_version
 from backend import ingest_rollup_hourly, parse, project_aliases
 from backend.r2 import R2Object
-from tests import scratch_db
+from tests import dims_seed, scratch_db
 from tests.reprice_fixture_builders import seed_record
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
@@ -73,8 +73,7 @@ def test_dim_ids_spends_one_value_per_distinct_value(fresh_db):
 
 
 @pytest.mark.db
-def test_persisting_the_same_file_twice_spends_no_identity_value(
-        fresh_db):
+def test_persisting_the_same_file_twice_spends_no_identity_value(fresh_db):
     """projects.proj_id, files.file_id and every dim id: one persist
     allocates them, the second identical persist allocates nothing."""
     key = "sessions/p/s/wire.jsonl"
@@ -89,12 +88,10 @@ def test_persisting_the_same_file_twice_spends_no_identity_value(
 
     with db.viz_conn() as conn:
         before = _snapshot(conn, sequences)
-    ingest._persist(  # pylint: disable=protected-access
-        obj, proj, out, parser_version.PARSER_VERSION)
+    ingest._persist(obj, proj, out, parser_version.PARSER_VERSION)  # pylint: disable=protected-access
     with db.viz_conn() as conn:
         once = _snapshot(conn, sequences)
-    ingest._persist(  # pylint: disable=protected-access
-        obj, proj, out, parser_version.PARSER_VERSION)
+    ingest._persist(obj, proj, out, parser_version.PARSER_VERSION)  # pylint: disable=protected-access
     with db.viz_conn() as conn:
         twice = _snapshot(conn, sequences)
 
@@ -106,16 +103,12 @@ def test_persisting_the_same_file_twice_spends_no_identity_value(
 
 
 @pytest.mark.db
-def test_ensure_sessions_and_agent_dims_spend_once_per_distinct_value(
-        fresh_db):
+def test_ensure_sessions_and_agent_dims_spend_once_per_distinct_value(fresh_db):
     """The rollup rebuild's own allocations: called twice over the same
     files, both sequences move only for rows they actually insert."""
     when = datetime(2026, 9, 22, tzinfo=timezone.utc)
     with db.viz_conn() as conn, conn.cursor() as cur:
-        cur.execute(
-            "INSERT INTO projects (project_id, display_name, "
-            "first_seen_at, last_seen_at) VALUES ('p', 'p', %s, %s)",
-            (when, when))
+        dims_seed.seed_project(conn, "p")
         for idx, (session, agent) in enumerate(
                 (("s-1", "general-purpose"), ("s-2", "explore"))):
             cur.execute(
@@ -139,17 +132,13 @@ def test_ensure_sessions_and_agent_dims_spend_once_per_distinct_value(
     with db.viz_conn() as conn:
         twice = _snapshot(conn, sequences)
 
-    assert (once["sessions_ses_id_seq"]
-            - before["sessions_ses_id_seq"]) == 2
-    assert (once["dim_agent_type_id_seq"]
-            - before["dim_agent_type_id_seq"]) == 2
+    assert _growth(before, once) == {seq: 2 for seq in sequences}
     assert _growth(once, twice) == {seq: 0 for seq in sequences}, (
         f"a repeat rebuild burned ids: {_growth(once, twice)}")
 
 
 @pytest.mark.db
-def test_reprice_spends_no_value_when_it_sees_the_same_stale_rows(
-        fresh_db):
+def test_reprice_spends_no_value_when_it_sees_the_same_stale_rows(fresh_db):
     """The reprice pass's dim allocations go through the same
     select-first path: re-stamping the same rows must not move a
     sequence."""
@@ -162,8 +151,7 @@ def test_reprice_spends_no_value_when_it_sees_the_same_stale_rows(
     assert ingest_reprice.reprice_stale() == 1
     with db.viz_conn() as conn:
         once = _snapshot(conn, sequences)
-    assert once["dim_pricing_version_id_seq"] > before[
-        "dim_pricing_version_id_seq"], "the first run must stamp a version"
+    assert once["dim_pricing_version_id_seq"] > before["dim_pricing_version_id_seq"], "the first run must stamp a version"
 
     # The same rows, stale again, under the same values: the stored cost
     # is wrong too, so this run REPRICES them (its return value counts
@@ -182,8 +170,7 @@ def test_reprice_spends_no_value_when_it_sees_the_same_stale_rows(
 
 
 @pytest.mark.db
-def test_alias_fold_spend_no_value_when_the_target_project_exists(
-        fresh_db):
+def test_alias_fold_spend_no_value_when_the_target_project_exists(fresh_db):
     """The alias fold's target upsert is an allocation site too.
 
     `folded_pairs` returns every move whose source still has files, so

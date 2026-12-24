@@ -383,8 +383,10 @@ repeated hour included. Prices are looked up per kept row by primary key.
 `latency_rollup` and `response_size_rollup` (the canonical rows' positive
 `text_chars` p50/p90, at the same grain) replace whole affected display
 buckets for each dirty project and the all-projects row, because
-percentiles need the whole population. Buckets are epoch-aligned; each
-dirty-hour instant replaces every bucket overlapping
+percentiles need the whole population. Buckets are epoch-aligned; `date_bin`
+counts them from the start of year 1, before any stored time, since PostgreSQL
+before 16.3, 15.7 and 14.12 bins an edge before its origin one bucket early.
+Each dirty-hour instant replaces every bucket overlapping
 `[hour, hour + 2 hours)`, and the per-project insert writes exactly the
 `(project, bucket)` pairs it deleted. Tied outlier latencies order by
 `file_key, line_num`. A latency-bearing row with NULL `ts` forces a
