@@ -100,6 +100,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
     repeated = max(delta.values()) <= 0  # Trap 2: a duplicate or non-advancing snapshot.
+    if st.web_search_requests and 0 < st.fork_line < line_num:
+        _codex_settle_inherited_searches(st)
     if repeated and not st.web_search_requests:
         return
     uuid = _codex_record_uuid(st, cumulative, line_num)
@@ -112,6 +114,20 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     st.web_search_requests = 0
 
 
+def _codex_settle_inherited_searches(st: _CodexState) -> None:
+    """Take a fork's pending searches down to its own.
+
+    The parent's file counts the others: its last replayed request, which
+    loses to the original, takes them here, and without one no record does."""
+    inherited = st.web_search_requests - len(st.fork_searches)
+    if inherited <= 0:
+        return
+    replayed = [rec for rec in st.records if rec["line_num"] < st.fork_line]
+    if replayed:
+        _codex_fold_searches(replayed[-1], inherited)
+    st.web_search_requests = len(st.fork_searches)
+
+
 def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
                          uuid: str, usage: dict) -> None:
     """Bill the searches pending at a snapshot that no request produced.
@@ -121,13 +137,13 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
     searches book a record under the first one's id, which a replay repeats."""
     last = st.records[-1] if st.records else None
     own = st.fork_searches if last is None or last["line_num"] < st.fork_line else []
-    if last is not None and st.web_search_requests > len(own):
-        _codex_fold_searches(st, last, st.web_search_requests - len(own))
     if own:
         _codex_book_aside(st, line_num, ts, f"{uuid}:{own[0]}", usage, st.web_search_requests)
         if st.current_turn is not None:
             st.current_turn["status_lines"].pop()  # no context either
-    elif last is None:
+    elif last is not None:
+        _codex_fold_searches(last, st.web_search_requests)
+    else:
         _codex_book(st, line_num, ts, uuid, usage, st.web_search_requests)
     st.web_search_requests = 0
 
@@ -138,9 +154,8 @@ def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
         st.fork_searches.append(str(search_id or st.thread_id))
 
 
-def _codex_fold_searches(st: _CodexState, rec: dict, count: int) -> None:
+def _codex_fold_searches(rec: dict, count: int) -> None:
     rec["web_search_requests"] = searches = (rec["web_search_requests"] or 0) + count
-    st.web_search_requests -= count
     rec["cost_usd"] = round(pricing.compute_cost(  # as _append_usage_record does
         rec["model"], fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
         unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"], ts=rec["ts"],

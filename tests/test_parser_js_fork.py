@@ -11,7 +11,7 @@ import pytest
 
 from backend import parse
 from tests.node_run import BOUNDED_PRICING, run_node
-from tests.test_canonical_model_attribution import _parent_rollout, _switching_parent_rollout
+from tests.test_canonical_model_attribution import _searching_parent_rollout, _switching_parent_rollout
 from tests.test_parse_codex import FORK_SEARCH_VARIANTS, FORK_THREAD, fork_search_rollout
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,9 +45,7 @@ def test_the_browser_marks_a_forks_replayed_prefix():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_fork_scan_advances_past_a_needle_mention():
-    """The mirror of the backend's fork-advance edge ( delta):
-    a needle mention does not decide the fork flag - the first real meta
-    does."""
+    """A needle mention does not decide the fork flag - the first real meta does."""
     mention = ('{"timestamp":"2026-06-14T12:00:00.000Z","type":"event_msg",'
                '"payload":{"type":"agent_message",'
                '"message":"roles: [\\"session_meta\\"]"}}\n')
@@ -95,25 +93,14 @@ def test_the_browser_parent_and_fork_agree_on_the_parents_model():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_the_browser_keeps_a_forks_own_search_fee_once():
-    path = FIX_CODEX / "rollout_web_search_fork.jsonl"
-    lines = path.read_bytes().splitlines(keepends=True)
-    replayed_search, repeated_snapshot = lines[5], lines[8]
-    parent = _parent_rollout() + replayed_search + repeated_snapshot
-    alone = [[r["uuid"], r["web_search_requests"], r["is_replay"]]
-             for r in parse.parse_file(path.name, path.read_bytes())["records"]]
-    together = [[uuid, searches, False] for uuid, searches, _ in alone]
-    assert len(alone) == 4
-    assert _surviving_usage(parent, path.read_bytes(), "[m.uuid, m.web_search_requests, m.isReplay === true]") == [
-        together, together, alone]
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 @FORK_SEARCH_VARIANTS
-def test_the_browser_gives_a_forks_search_fee_its_own_uuid(dropped, first_search, suffix):
-    runs = _surviving_usage(_parent_rollout(), fork_search_rollout(dropped, first_search),
-                            "[m.uuid, m.web_search_requests]")
-    assert [[row for row in run if ":110920:" in row[0]] for run in runs] == [[[f"{FORK_THREAD}:110920:{suffix}", 2]]] * 3
+def test_the_browser_counts_each_search_of_a_parent_and_its_fork_once(dropped, first_search, expected):
+    fork = fork_search_rollout(dropped, first_search)
+    alone = [[r["uuid"], r["web_search_requests"], r["is_replay"]] for r in parse.parse_file("f.jsonl", fork)["records"]]
+    together = [[f"{FORK_THREAD}:{key}", searches, False]
+                for key, searches in ({"100500": None, "110920": 1} | expected).items()]
+    assert _surviving_usage(_searching_parent_rollout(), fork, "[m.uuid, m.web_search_requests, m.isReplay === true]") == [
+        together, together, alone]
 
 
 def _tool_rollout(meta: dict, steps: list[tuple]) -> str:

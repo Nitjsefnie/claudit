@@ -26,6 +26,7 @@ import pytest
 from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
+from tests.test_parse_codex import fork_search_rollout
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
 FORK_FIXTURE = FIX / "rollout_fork_model_switch.jsonl"
@@ -76,13 +77,18 @@ def _parent_rollout() -> bytes:
                      "originator": "codex-tui", "cli_version": "1.0.0"}},
         {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
          "payload": {"model": "gpt-5.6-sol"}},
-        # request 1: the counter opens at zero, so cumulative == last
         _token_count("2026-06-14T11:00:03.000Z",
                      (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
         _token_count("2026-06-14T11:00:04.000Z",
                      (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
     ]
     return ("".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in lines)).encode()
+
+
+def _searching_parent_rollout() -> bytes:
+    """The web-search fork's parent: a search and a repeated snapshot after request 2."""
+    lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
+    return _parent_rollout() + lines[5] + lines[8]
 
 
 def _switching_parent_rollout() -> bytes:
@@ -98,7 +104,6 @@ def _switching_parent_rollout() -> bytes:
                      "originator": "codex-tui", "cli_version": "1.0.0"}},
         {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
          "payload": {"model": "gpt-5.6-sol"}},
-        # request 1: the counter opens at zero, so cumulative == last
         _token_count("2026-06-14T11:00:03.000Z",
                      (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
         {"timestamp": "2026-06-14T11:00:04.000Z", "type": "turn_context",
@@ -156,8 +161,7 @@ def _replay_rows():
 ], ids=["uniform-parent-model", "switching-parent-model"])
 def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(fresh_db, monkeypatch, tmp_path, parent_bytes, models):
     _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, parent_bytes)
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
     rows = _replay_rows()
     assert len(rows) == 4, rows
     by_file = {(u, fk.split("toyproj/")[1]): (m, canon) for u, fk, m, canon in rows}
@@ -174,12 +178,10 @@ def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(fresh_db, monke
 
 def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch, tmp_path):
     """The replay demotion is scoped to the replayed prefix: the fork's
-    own request — parsed from after its own first model declaration —
-    stays canonical, under the model the fork itself ran."""
+    own request stays canonical, under the model the fork itself ran."""
     _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _parent_rollout())
 
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
 
     with db.viz_conn() as c:
         rows = c.execute(
@@ -191,8 +193,6 @@ def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch,
                AND f.file_key LIKE '%subagents/forkthread%'
             """,
         ).fetchall()
-    # The fork's own request (its counter continues past the parent's
-    # readings) is the one non-replayed row on the fork file.
     assert len(rows) == 1, rows
     model, is_replay, canon, is_main = rows[0]
     assert model == "gpt-5.6-terra"
@@ -201,19 +201,19 @@ def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch,
     assert is_main is False
 
 
-@pytest.mark.parametrize("with_parent", [True, False])
-def test_a_forks_own_search_fee_is_canonical_once(fresh_db, monkeypatch, tmp_path, with_parent):
-    fork = FIX / "rollout_web_search_fork.jsonl"
-    lines = fork.read_bytes().splitlines(keepends=True)
-    replayed_search, repeated_snapshot = lines[5], lines[8]
-    parent = _parent_rollout() + replayed_search + repeated_snapshot
-    _mirror(monkeypatch, tmp_path, fork, parent if with_parent else None)
+@pytest.mark.parametrize("dropped,with_parent,own", [
+    ((), True, [("110920:exec-f1", 2), ("215540", None)]), ((), False, [("110920:exec-f1", 2), ("215540", None)]),
+    ((8, 10), True, [("215540", 2)]), ((3, 4, 8, 10), True, [("215540", 2)]),
+], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed"])
+def test_each_search_of_a_parent_and_its_fork_is_canonical_once(fresh_db, monkeypatch, tmp_path, dropped, with_parent, own):
+    fork = tmp_path / "fork.jsonl"
+    fork.write_bytes(fork_search_rollout(dropped))
+    _mirror(monkeypatch, tmp_path, fork, _searching_parent_rollout() if with_parent else None)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as c:
         rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests FROM records r "
                          "WHERE r.is_canonical ORDER BY 1").fetchall()
-    assert rows == [(REPLAY_UUIDS[0], None), (REPLAY_UUIDS[1], 1),
-                    (f"{REPLAY_UUIDS[1]}:exec-f1", 2), (f"{S}:215540", None)]
+    assert rows == [(f"{S}:{key}", searches) for key, searches in [("100500", None), ("110920", 1), *own]]
 
 
 def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypatch, tmp_path):
@@ -223,14 +223,12 @@ def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypat
     uuids joining the scope — adopts the parent's models into the fork's
     stored rows."""
     root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, None)
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
     rows = {(u, fk.split("toyproj/")[1]): m for u, fk, m, _ in _replay_rows()}
     assert rows == {(u, "sessA/subagents/forkthread/wire.jsonl"): "gpt-5.6-terra" for u in REPLAY_UUIDS}
 
     (root / "mini/sessions/toyproj/sessA/wire.jsonl").write_bytes(_switching_parent_rollout())
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
     rows = {(u, fk.split("toyproj/")[1]): m for u, fk, m, _ in _replay_rows()}
     assert rows[(REPLAY_UUIDS[0], "sessA/subagents/forkthread/wire.jsonl")] == "gpt-5.6-sol"
     assert rows[(REPLAY_UUIDS[1], "sessA/subagents/forkthread/wire.jsonl")] == "gpt-5.6-terra"
@@ -242,12 +240,10 @@ def test_a_promoted_replay_keeps_the_adopted_models(fresh_db, monkeypatch, tmp_p
     they adopted while the parent was present, so the promotion surfaces
     the parent's model in force, not the fork's first declaration."""
     root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout())
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
 
     (root / "mini/sessions/toyproj/sessA/wire.jsonl").unlink()
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
 
     rows = {(u, fk.split("toyproj/")[1]): (m, canon) for u, fk, m, canon in _replay_rows()}
     assert len(rows) == 2, rows
@@ -262,8 +258,7 @@ def test_adoption_extends_files_models(fresh_db, monkeypatch, tmp_path):
     journals its parent's requests, so once the originals are present the
     fork's list carries the parent's models too."""
     _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout())
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
 
     with db.viz_conn() as c:
         models = dict(c.execute(
@@ -278,8 +273,7 @@ def test_a_fork_alone_attributes_its_replay_to_the_first_declared_model(fresh_db
     """With the parent file absent, the fork's replayed prefix has no
     competitor: it takes the file's first declared model and
     stays canonical — no `unknown` placeholder is stored."""
-    result = ingest.run_ingest(trigger="manual")
-    assert result["error"] is None
+    assert ingest.run_ingest(trigger="manual")["error"] is None
 
     rows = _replay_rows()
     assert len(rows) == 2, rows

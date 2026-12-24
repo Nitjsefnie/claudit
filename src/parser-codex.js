@@ -317,6 +317,7 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];
   st.prevUsage = cumulative;
   const repeated = LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0);
+  if (st.webSearchRequests && st.forkLine && lineNum > st.forkLine) laneCodexSettleInheritedSearches(st, meta);
   if (repeated && !st.webSearchRequests) return;
   const uuid = st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`;
   if (repeated) {
@@ -333,18 +334,26 @@ function laneCodexSearch(st, lineNum, searchId) {
   if (st.forkLine && lineNum > st.forkLine) st.forkSearches.push(String(searchId || st.threadId));
 }
 
+// Leave the parent's searches to its file (backend _codex_settle_inherited_searches).
+function laneCodexSettleInheritedSearches(st, meta) {
+  const inherited = st.webSearchRequests - st.forkSearches.length;
+  if (inherited <= 0) return;
+  const replayed = meta.filter(m => m.type === 'assistant_usage' && m.line < st.forkLine).pop();
+  if (replayed) replayed.web_search_requests = (replayed.web_search_requests || 0) + inherited;
+  st.webSearchRequests = st.forkSearches.length;
+}
+
 // Bill searches no request followed (backend _codex_bill_searches).
 function laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, usage) {
   const last = st.lastRecord;
   const own = !last || last.line < st.forkLine ? st.forkSearches : [];
-  const inherited = st.webSearchRequests - own.length;
-  if (last && inherited > 0) {
-    last.web_search_requests = (last.web_search_requests || 0) + inherited;
-    st.webSearchRequests = own.length;
-  }
-  if (own.length || !last) {
-    laneCodexBook(st, meta, lineNum, tsIso, own.length ? `${uuid}:${own[0]}` : uuid, usage, st.webSearchRequests);
-    if (own.length) st.lastRecord.ctxTurn = null; // no context either
+  if (own.length) {
+    laneCodexBook(st, meta, lineNum, tsIso, `${uuid}:${own[0]}`, usage, st.webSearchRequests);
+    st.lastRecord.ctxTurn = null; // no context either
+  } else if (last) {
+    last.web_search_requests = (last.web_search_requests || 0) + st.webSearchRequests;
+  } else {
+    laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, st.webSearchRequests);
   }
   st.webSearchRequests = 0;
 }
