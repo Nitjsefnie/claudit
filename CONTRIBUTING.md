@@ -752,8 +752,10 @@ src/              — served at /src/* (in-browser Babel)
                     or parser-kimi.js + window.LONG_CONTEXT_* +
                     longContextThresholdFor + longContextFactorsFor
                     (SV-PARSER-SPEC lockstep)
-  ctx-input.js    — window.usageCtxInput, moved out of parser.js (the
-                    browser half of backend/ctx_input.py)
+  ctx-input.js    — window.usageCtxInput, one call's context size (the
+                    browser half of backend/ctx_input.py), and
+                    window.computeTurnStats, the per-turn context rows
+                    (SV-PARSER-SPEC)
   parser-codex.js — browser codex lane parser: cumulative-token
                     differencing, first-declared-model attribution,
                     replay-prefix marking, multi-load record dedup
