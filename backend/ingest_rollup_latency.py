@@ -18,8 +18,9 @@ log = logging.getLogger("claudit.ingest")
 
 
 def _bucket_start_sql(width: int) -> str:
-    """The epoch-aligned start of the row's bucket, without EXTRACT's numeric arithmetic."""
-    return f"date_bin(interval '{width} seconds', r.ts, to_timestamp(0))"
+    """Epoch-aligned start of a row's bucket; EXTRACT is slow.
+    Older servers misplace edges before the origin."""
+    return f"date_bin(interval '{width} seconds', r.ts, timestamptz '0001-01-01 00:00:00+00')"
 
 
 def _bucket_middle_sql(start: str, width: int) -> str:

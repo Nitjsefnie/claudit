@@ -9,6 +9,7 @@ from backend import db, ingest, ingest_scope
 from backend.api_dashboard import _dashboard_sources, _response_size_source
 from backend.constants import LATENCY_BUCKETS
 from backend.dashboard_queries import _dashboard_queries
+from backend.ingest_rollup_latency import _bucket_start_sql
 from backend.timing import Phases
 from tests import dims_seed
 
@@ -106,3 +107,12 @@ def test_stored_buckets_are_epoch_floors_at_every_width(fresh_db):
                         " COUNT(*) FROM records, unnest('{f,t}'::boolean[]) p GROUP BY 1, 2 ORDER BY 1, 2"))
                     assert stored == floors, (table, run and "scoped", width)
                 conn.commit()
+
+
+def test_date_bin_counts_from_an_edge_before_every_stored_time(fresh_db):
+    """PostgreSQL before 16.3, 15.7 and 14.12 bins an edge before the origin one bucket early."""
+    with db.viz_conn() as conn:
+        for width in LATENCY_BUCKETS:
+            origin = _bucket_start_sql(width).rpartition("r.ts, ")[2].removesuffix(")")
+            assert conn.execute(db.sql_text(f"SELECT o < '0002-01-01 00:00+00', EXTRACT(EPOCH FROM o) % {width}"
+                                            f" FROM (SELECT {origin}) AS t(o)")).fetchone() == (True, 0), origin
