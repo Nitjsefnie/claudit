@@ -366,4 +366,8 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   `local/` model keeps that id, on its tool calls too, and costs $0, where it was
   stored and priced as a Kimi model. A Codex or Kimi turn whose last usage has a
   context above 2,000,000 tokens is no context turn and leaves `turn_count`, as in
-  a Claude transcript. Reparses `claude`, `codex`, `kimi-code` and `legacy`.
+  a Claude transcript. A web search a forked Codex rollout makes after its fork
+  point, billed at a `token_count` that repeats the replayed total, books its own
+  record of zero tokens, where its fee joined the replayed request and was counted
+  nowhere once the parent was stored too. Reparses `claude`, `codex`, `kimi-code`
+  and `legacy`.

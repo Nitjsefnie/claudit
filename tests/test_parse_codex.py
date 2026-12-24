@@ -75,6 +75,34 @@ def test_a_search_on_a_non_advancing_snapshot_folds_into_the_previous_request():
     assert [(r["fresh_tokens"], r["web_search_requests"]) for r in _parse_file_norefusal("codex/a.jsonl", alone)["records"]] == [(0, 2)]
 
 
+FORK_THREAD = "00000000-0000-4000-8000-000000000001"
+
+
+def test_a_forks_own_search_books_apart_from_the_replayed_request():
+    out = _parse("rollout_web_search_fork.jsonl")
+    assert [(r["line_num"], r["uuid"], r["web_search_requests"], r["is_replay"], r["ctx_input"], r["text_chars"])
+            for r in out["records"]] == [
+        (4, f"{FORK_THREAD}:100500", None, True, 100_000, 5), (5, f"{FORK_THREAD}:110920", 1, True, 9_800, 5),
+        (9, f"{FORK_THREAD}:110920:exec-f1", 2, False, 0, 0), (13, f"{FORK_THREAD}:215540", None, False, 104_000, 0)]
+    fee = out["records"][2]
+    assert fee["output_tokens"] == 0 and fee["cost_usd"] == round(pricing.compute_cost(
+        fee["model"], fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=fee["ts"],
+        adjustments=pricing.CostAdjustments(web_search_requests=2)), 6)
+    assert [turn["line"] for turn in out["ctx_turns"]] == [5, 13]  # the fee is no reply and no context
+
+
+@pytest.mark.parametrize("dropped,first_search,suffix", [
+    (slice(3, 6), b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"', "exec-f1"),
+    (slice(0), b'"response_item","payload":{"type":"web_search_call"', "00000000-0000-4000-8000-000000000005"),
+], ids=["no-request-replayed", "search-without-an-id"])
+def test_a_forks_search_fee_never_takes_the_parents_request_uuid(dropped, first_search, suffix):
+    lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
+    lines[7] = lines[7].replace(b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"', first_search)
+    del lines[dropped]
+    (fee,) = [r for r in _parse_file_norefusal("codex/f.jsonl", b"".join(lines))["records"] if r["ctx_input"] == 0]
+    assert (fee["uuid"], fee["web_search_requests"]) == (f"{FORK_THREAD}:110920:{suffix}", 2)
+
+
 def test_a_rollout_without_a_session_meta_header_is_still_detected():
     """The patch fixtures model a window out of the middle of a rollout —
     no session_meta, no turn_context. Detection has to work off the record

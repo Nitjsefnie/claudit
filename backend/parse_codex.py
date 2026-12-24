@@ -99,24 +99,46 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
-    advancing = max(delta.values()) > 0
-    if not advancing:
-        if not st.web_search_requests:
-            return  # Trap 2: a duplicate or non-advancing snapshot.
-        if st.records:  # a fee record would lose to that request's uuid
-            _codex_fold_searches(st, st.records[-1])
-            return
+    uuid = _codex_record_uuid(st, cumulative, line_num)
+    if max(delta.values()) <= 0:  # Trap 2: a duplicate or non-advancing snapshot.
+        if st.web_search_requests:
+            _codex_bill_searches(st, line_num, ts, uuid, delta)
+        return
 
-    _codex_book(st, line_num, ts, _codex_record_uuid(st, cumulative, line_num), delta,
-                st.web_search_requests or None,
-                st.lane_generation.bind()
-                if advancing and st.lane_generation is not None else None)
+    _codex_book(st, line_num, ts, uuid, delta, st.web_search_requests or None,
+                st.lane_generation.bind() if st.lane_generation is not None else None)
     st.web_search_requests = 0
 
 
-def _codex_fold_searches(st: _CodexState, rec: dict) -> None:
-    rec["web_search_requests"] = searches = (rec["web_search_requests"] or 0) + st.web_search_requests
+def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
+                         uuid: str, usage: dict) -> None:
+    """Bill the searches pending at a snapshot that no request produced.
+
+    They join the request before them, since a fee record of its uuid would
+    lose to it. A replayed request loses to its original, so a fork's own
+    searches book a record under the first one's id, which a replay repeats."""
+    last = st.records[-1] if st.records else None
+    own = st.fork_searches if last is None or last["line_num"] < st.fork_line else []
+    if last is not None and st.web_search_requests > len(own):
+        _codex_fold_searches(st, last, st.web_search_requests - len(own))
+    if own:
+        _codex_book_aside(st, line_num, ts, f"{uuid}:{own[0]}", usage, st.web_search_requests)
+        if st.current_turn is not None:
+            st.current_turn["status_lines"].pop()  # no context either
+    elif last is None:
+        _codex_book(st, line_num, ts, uuid, usage, st.web_search_requests)
     st.web_search_requests = 0
+
+
+def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
+    st.web_search_requests += 1
+    if 0 < st.fork_line < line_num:
+        st.fork_searches.append(str(search_id or st.thread_id))
+
+
+def _codex_fold_searches(st: _CodexState, rec: dict, count: int) -> None:
+    rec["web_search_requests"] = searches = (rec["web_search_requests"] or 0) + count
+    st.web_search_requests -= count
     rec["cost_usd"] = round(pricing.compute_cost(  # as _append_usage_record does
         rec["model"], fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
         unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"], ts=rec["ts"],
@@ -152,6 +174,15 @@ def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
         long_context=(total_in > pricing.long_context_threshold(st.model)),
         web_search_requests=web_search_requests, generation_s=generation_s,
     )
+
+
+def _codex_book_aside(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
+                      usage: dict, web_search_requests: int | None = None) -> None:
+    """Book a record that is no reply: the turn keeps its anchor and text."""
+    anchor = st.pending_turn_begin_ts, st.first_assistant_event_ts
+    _codex_book(st, line_num, ts, uuid, usage, web_search_requests)
+    st.pending_turn_begin_ts, st.first_assistant_event_ts = anchor
+    st.records[-1] |= {"reply_latency_s": None, "text_chars": 0}
 
 
 def _codex_rate_limit(st: _CodexState, line_num: int, ts: datetime | None,
@@ -270,10 +301,10 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
     elif ptype == "item_completed":
         _codex_item_completed(st, line_num, ts, payload)
     else:
-        _codex_rare_event(st, ptype, payload)
+        _codex_rare_event(st, ptype, line_num, payload)
 
 
-def _codex_rare_event(st: _CodexState, ptype: str, payload: dict) -> None:
+def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict) -> None:
     """The event_msg types that are neither per-turn nor per-reply."""
     if ptype == "thread_settings_applied":
         settings = as_dict(payload.get("thread_settings"))
@@ -285,7 +316,7 @@ def _codex_rare_event(st: _CodexState, ptype: str, payload: dict) -> None:
         # hosted web_search_call writes none, so any other id adds nothing.
         call_id = str(payload.get("call_id") or "")
         if call_id.startswith("exec-") or call_id in st.web_run_calls:
-            st.web_search_requests += 1
+            _codex_search(st, line_num, call_id)
 
 
 def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
@@ -300,14 +331,10 @@ def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
     usage = as_dict(rec.get("usage"))
     if usage:
         response_id = rec.get("response_id")
-        anchor = st.pending_turn_begin_ts, st.first_assistant_event_ts
-        _codex_book(st, rec_line, rec_ts,
-                    f"{st.session_id}:{response_id}" if st.session_id and response_id
-                    else f"{st.file_key}:{rec_line}",
-                    {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
-        # Not a reply: keep the turn's anchor.
-        st.pending_turn_begin_ts, st.first_assistant_event_ts = anchor
-        st.records[-1] |= {"reply_latency_s": None, "text_chars": 0}
+        _codex_book_aside(st, rec_line, rec_ts,
+                          f"{st.session_id}:{response_id}" if st.session_id and response_id
+                          else f"{st.file_key}:{rec_line}",
+                          {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
@@ -321,7 +348,7 @@ def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
     elif ptype == "web_search_call":
         if clock is not None:
             clock.response_line(ts)
-        st.web_search_requests += 1
+        _codex_search(st, line_num, payload.get("id"))
         _mark_assistant_event(st, ts)
     elif ptype in ("reasoning", "local_shell_call"):
         if clock is not None:
@@ -383,8 +410,9 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
     from backend.lane_state import _CodexState  # pylint: disable=import-outside-toplevel
     lines = blob.splitlines()
     st = _CodexState(file_key, collection=collection)
-    first_model, is_fork, declared_at = head_scan(blob)
-    st.model = first_model
+    st.model, is_fork, declared_at = head_scan(blob)
+    boundary = declared_at if is_fork else None
+    st.fork_line = boundary or 0
 
     for line_num, raw in enumerate(lines, 1):
         if not raw:
@@ -404,5 +432,5 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
         _codex_dispatch(st, str(obj.get("type") or ""), line_num, ts_dt, payload)
 
     out = _finish_parse(st, len(lines))
-    mark_replay(out, declared_at if is_fork else None)
+    mark_replay(out, boundary)
     return out

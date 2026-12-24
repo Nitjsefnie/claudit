@@ -8,7 +8,10 @@ import shutil
 from pathlib import Path
 
 import pytest
+
+from backend import parse
 from tests.node_run import BOUNDED_PRICING, run_node
+from tests.test_canonical_model_attribution import _parent_rollout, _switching_parent_rollout
 
 ROOT = Path(__file__).resolve().parents[1]
 LANES_JS = ROOT / "src" / "parser-lanes.js"
@@ -66,58 +69,11 @@ def test_the_browser_fork_scan_advances_past_a_needle_mention():
     assert json.loads(proc.stdout) == [[[4, True], [5, True], [8, False]], [[3, True], [4, True], [7, False]]]
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_the_browser_parent_and_fork_agree_on_the_parents_model():
-    """ browser half: a lone fork file cannot know the model
-    its replayed prefix ran on (the parent is a different file; a lone
-    parse keeps the fallback — SV-PARSER-SPEC records why), but with
-    a parent and its fork loaded together the dedup winner of a replayed
-    uuid is the parent's original, so the surviving entries carry the
-    model the parent had in force. Pinned in BOTH load orders: the
-    arrival order never decides, the rank does."""
-    s = "00000000-0000-4000-8000-000000000001"
-
-    def tc(ts, cum, last):
-        return {"timestamp": ts, "type": "event_msg",
-                "payload": {"type": "token_count",
-                            "info": {"total_token_usage": {
-                                "input_tokens": cum[0],
-                                "cached_input_tokens": cum[1],
-                                "cache_write_input_tokens": 0,
-                                "output_tokens": cum[2],
-                                "reasoning_output_tokens": cum[3],
-                                "total_tokens": cum[0] + cum[2]},
-                                "last_token_usage": {
-                                "input_tokens": last[0],
-                                "cached_input_tokens": last[1],
-                                "cache_write_input_tokens": 0,
-                                "output_tokens": last[2],
-                                "reasoning_output_tokens": last[3],
-                                "total_tokens": last[0] + last[2]}}}}
-
-    parent_lines = [
-        {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": s,
-                     "id": "00000000-0000-4000-8000-000000000003",
-                     "cwd": "/workspace/toy-project",
-                     "originator": "codex-tui", "cli_version": "1.0.0"}},
-        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-sol"}},
-        tc("2026-06-14T11:00:03.000Z",
-           (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
-        {"timestamp": "2026-06-14T11:00:04.000Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-terra"}},
-        tc("2026-06-14T11:00:05.000Z",
-           (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
-    ]
-    parent_text = "".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in parent_lines)
-    fork_text = DIFFERENT_MODEL_FORK.read_text(encoding="utf-8")
-
+def _surviving_usage(parent: bytes, fork: bytes, row: str) -> list:
+    """`row` of each usage entry that survives the dedup: parent loaded first, fork first, fork alone."""
     script = _FORK_NODE_HEAD + f"""
-      require({str(ROOT / 'src' / 'record-dedup.js')!r});
-      const parent = {json.dumps(parent_text)};
-      const fork = {json.dumps(fork_text)};
-      const replayed = ['{s}:100500', '{s}:110920'];
+      require({str(RECORD_DEDUP_JS)!r});
+      const [parent, fork] = {json.dumps([parent.decode(), fork.decode()])};
       const run = (texts) => {{
         const seen = new Map();
         const allMeta = [];
@@ -126,94 +82,76 @@ def test_the_browser_parent_and_fork_agree_on_the_parents_model():
           allMeta.push(...meta.filter(m => m.type === 'assistant_usage'));
         }}
         window.recordDedup.dropMasked(allMeta, seen);
-        return allMeta.filter(m => replayed.includes(m.uuid))
-          .map(m => [m.uuid.slice(-6), m.model, m.isReplay === true])
-          .sort();
+        return allMeta.map(m => {row}).sort();
       }};
-      console.log(JSON.stringify([run([parent, fork]), run([fork, parent])]));
+      console.log(JSON.stringify([run([parent, fork]), run([fork, parent]), run([fork])]));
     """
     proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
-    assert json.loads(proc.stdout) == [[["100500", "gpt-5.6-sol", False], ["110920", "gpt-5.6-terra", False]]] * 2
+    return json.loads(proc.stdout)
 
 
-def _tool_rollout(text, session_id, lines):
-    base = [
-        {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": session_id,
-                     "id": "00000000-0000-4000-8000-000000000003",
-                     "cwd": "/workspace/toy-project",
-                     "originator": "codex-tui", "cli_version": "1.0.0"}},
-        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
-         "payload": {"model": text}},
-    ]
-    for ts, kind, call_id, body in lines:
-        ts_iso = f"2026-06-14T11:00:{ts}.000Z"
-        if kind == "call":
-            payload = {"type": "custom_tool_call", "name": "exec", "input": body}
-            if call_id is not None:
-                payload["call_id"] = call_id
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_the_browser_parent_and_fork_agree_on_the_parents_model():
+    """A lone fork cannot know the model its replayed prefix ran on, but loaded with its parent
+    the parent's original wins each replayed uuid, in both load orders."""
+    together = _surviving_usage(_switching_parent_rollout(), DIFFERENT_MODEL_FORK.read_bytes(),
+                                "[m.uuid.slice(-6), m.model, m.isReplay === true]")[:2]
+    assert together == [[["100500", "gpt-5.6-sol", False], ["110920", "gpt-5.6-terra", False],
+                         ["215540", "gpt-5.6-terra", False]]] * 2
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_the_browser_keeps_a_forks_own_search_fee_once():
+    path = FIX_CODEX / "rollout_web_search_fork.jsonl"
+    lines = path.read_bytes().splitlines(keepends=True)
+    replayed_search, repeated_snapshot = lines[5], lines[8]
+    parent = _parent_rollout() + replayed_search + repeated_snapshot
+    alone = [[r["uuid"], r["web_search_requests"], r["is_replay"]]
+             for r in parse.parse_file(path.name, path.read_bytes())["records"]]
+    together = [[uuid, searches, False] for uuid, searches, _ in alone]
+    assert len(alone) == 4
+    assert _surviving_usage(parent, path.read_bytes(), "[m.uuid, m.web_search_requests, m.isReplay === true]") == [
+        together, together, alone]
+
+
+def _tool_rollout(meta: dict, steps: list[tuple]) -> str:
+    """A rollout of one session_meta, then one line a step: ctx model, text, call id body, out id body."""
+    rows: list[tuple[str, dict]] = [("session_meta", meta | {
+        "cwd": "/workspace/toy-project", "originator": "codex-tui", "cli_version": "1.0.0"})]
+    for kind, *args in steps:
+        if kind == "ctx":
+            rows.append(("turn_context", {"model": args[0]}))
+        elif kind == "text":
+            rows.append(("event_msg", {"type": "agent_reasoning", "text": args[0]}))
         else:
-            payload = {"type": "custom_tool_call_output", "output": body}
-            if call_id is not None:
-                payload["call_id"] = call_id
-        base.append({"timestamp": ts_iso, "type": "response_item", "payload": payload})
-    return "".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in base)
+            call = {} if args[0] is None else {"call_id": args[0]}
+            rows.append(("response_item", (
+                {"type": "custom_tool_call", "name": "exec", "input": args[1]} if kind == "call"
+                else {"type": "custom_tool_call_output", "output": args[1]}) | call))
+    return "".join(json.dumps({"timestamp": f"2026-06-14T11:00:{n:02d}.000Z", "type": kind, "payload": payload},
+                              separators=(",", ":")) + "\n" for n, (kind, payload) in enumerate(rows, 1))
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_dedups_a_forks_replayed_tool_calls():
-    """ browser half: with a parent and its fork loaded
-    together, one copy of each replayed tool call survives — the parent's
-    original, the same winner the DB's tool_uses.is_canonical keeps — and
-    computeSessionStats does not double-count the replayed calls. The
-    fork's own calls (its first declaration onward) and the empty-id calls
-    (the NULL tool_use_id rows, always canonical) are never deduped. The
-    record-side contract is test_the_browser_parent_and_fork_agree_on_
-    the_parents_model's; this is the tool_use_id keyspace beside it."""
+    """With a parent and its fork loaded together, one copy of each replayed
+    tool call survives: the parent's original, as tool_uses.is_canonical keeps.
+    The fork's own calls and the empty-id calls are never deduped, and
+    computeSessionStats counts each surviving call once."""
     parent = _tool_rollout(
-        "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001",
-        [("03", "call", "c1", "alpha(1);"),
-         ("04", "out", "c1", "ok"),
-         ("05", "call", None, "gamma(3);"),
-         ("06", "out", None, "ok")])
-    # The fork: session_meta (forked_from_id) + replayed c1, then the
-    # boundary turn_context, then its own c2 and an empty-id call.
-    fork_lines = [
-        {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": "00000000-0000-4000-8000-000000000002",
-                     "id": "00000000-0000-4000-8000-000000000005",
-                     "forked_from_id": "00000000-0000-4000-8000-000000000003",
-                     "parent_thread_id": "00000000-0000-4000-8000-000000000003",
-                     "cwd": "/workspace/toy-project",
-                     "originator": "codex-tui", "cli_version": "1.0.0"}},
-        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "event_msg",
-         "payload": {"type": "agent_reasoning",
-                     "text": "Replaying the parent's history."}},
-        {"timestamp": "2026-06-14T11:00:03.000Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call", "name": "exec",
-                     "input": "alpha(1)-REPLAY;", "call_id": "c1"}},
-        {"timestamp": "2026-06-14T11:00:04.000Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call_output", "output": "replayed-ok",
-                     "call_id": "c1"}},
-        {"timestamp": "2026-06-14T11:00:05.000Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-terra"}},
-        {"timestamp": "2026-06-14T11:00:06.000Z", "type": "event_msg",
-         "payload": {"type": "agent_reasoning",
-                     "text": "Picking up where the parent thread left off."}},
-        {"timestamp": "2026-06-14T11:00:07.000Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call", "name": "exec",
-                     "input": "beta(2);", "call_id": "c2"}},
-        {"timestamp": "2026-06-14T11:00:08.000Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call_output", "output": "own-ok",
-                     "call_id": "c2"}},
-        {"timestamp": "2026-06-14T11:00:09.000Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call", "name": "exec",
-                     "input": "delta(4);"}},
-        {"timestamp": "2026-06-14T11:00:10.000Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call_output", "output": "ok"}},
-    ]
-    fork_text = "".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in fork_lines)
+        {"session_id": "00000000-0000-4000-8000-000000000001", "id": "00000000-0000-4000-8000-000000000003"},
+        [("ctx", "gpt-5.6-sol"), ("call", "c1", "alpha(1);"), ("out", "c1", "ok"),
+         ("call", None, "gamma(3);"), ("out", None, "ok")])
+    # The fork replays c1, then the boundary turn_context, then its own c2 and an empty-id call.
+    fork_text = _tool_rollout(
+        {"session_id": "00000000-0000-4000-8000-000000000002", "id": "00000000-0000-4000-8000-000000000005",
+         "forked_from_id": "00000000-0000-4000-8000-000000000003",
+         "parent_thread_id": "00000000-0000-4000-8000-000000000003"},
+        [("text", "Replaying the parent's history."), ("call", "c1", "alpha(1)-REPLAY;"),
+         ("out", "c1", "replayed-ok"), ("ctx", "gpt-5.6-terra"),
+         ("text", "Picking up where the parent thread left off."), ("call", "c2", "beta(2);"), ("out", "c2", "own-ok"),
+         ("call", None, "delta(4);"), ("out", None, "ok")])
 
     script = _FORK_NODE_HEAD + f"""
       require({str(ROOT / 'src' / 'record-dedup.js')!r});
