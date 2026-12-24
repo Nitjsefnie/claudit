@@ -134,13 +134,23 @@ def test_price_rows_round_trip_and_cascade_with_their_records(fresh_db):
         conn.commit()
         assert (conn.execute("SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 2
         conn.execute("DELETE FROM records WHERE line_num = 1")
-        assert (conn.execute(
-            "SELECT COUNT(*) FROM records_price WHERE line_num = 1"
-        ).fetchone() or (0,))[0] == 0, (
+        assert (conn.execute("SELECT COUNT(*) FROM records_price WHERE line_num = 1").fetchone() or (0,))[0] == 0, (
             "a deleted records row must take its price row")
         conn.execute("DELETE FROM files")
         assert (conn.execute("SELECT COUNT(*) FROM records").fetchone() or (0,))[0] == 0
         assert (conn.execute("SELECT COUNT(*) FROM records_price").fetchone() or (0,))[0] == 0
+
+
+@pytest.mark.parametrize("table,rebuild", [
+    ("usage_rollup", ingest.rebuild_rollup), ("ctx_cost_rollup", ingest.rebuild_ctx_cost_rollup),
+    ("agent_rollup", ingest.rebuild_agent_rollup)])
+def test_a_group_without_price_rows_is_stored_at_no_cost(fresh_db, table, rebuild):
+    with db.viz_conn() as conn:
+        seed_record(conn, _FILE_KEY, 1)
+        conn.execute("DELETE FROM records_price")
+        conn.commit()
+        rebuild()
+        assert conn.execute(db.sql_text(f"SELECT requests, cost_usd FROM {table}")).fetchall() == [(1, 0)]
 
 
 def test_ingest_stores_a_price_row_per_record(fresh_db, mini_r2_env):
@@ -151,15 +161,11 @@ def test_ingest_stores_a_price_row_per_record(fresh_db, mini_r2_env):
     assert result["error"] is None
     with db.viz_conn() as conn:
         orphans = (conn.execute(
-            "SELECT COUNT(*) FROM records r "
-            "LEFT JOIN records_price rp "
-            "  ON rp.file_id = r.file_id AND rp.line_num = r.line_num "
+            "SELECT COUNT(*) FROM records r LEFT JOIN records_price rp USING (file_id, line_num) "
             "WHERE rp.file_id IS NULL").fetchone() or (0,))[0]
         assert orphans == 0, "persist must write a price row per record"
         extras = (conn.execute(
-            "SELECT COUNT(*) FROM records_price rp "
-            "LEFT JOIN records r "
-            "  ON r.file_id = rp.file_id AND r.line_num = rp.line_num "
+            "SELECT COUNT(*) FROM records_price rp LEFT JOIN records r USING (file_id, line_num) "
             "WHERE r.file_id IS NULL").fetchone() or (0,))[0]
         assert extras == 0, "no sidecar row may outlive its record"
         priced = (conn.execute("SELECT COUNT(*) FROM records_price WHERE cost_usd IS NOT NULL").fetchone() or (0,))[0]
@@ -195,15 +201,8 @@ def test_the_split_carries_in_row_values_into_the_sidecar(monkeypatch):
                 "is_main, r2_etag, r2_size_bytes, r2_last_modified, "
                 "parsed_at, parser_version) VALUES ('k/p/m.jsonl', 'p-m', "
                 "'s-m', TRUE, 'e', 1, %s, %s, %s)", (now, now, "108"))
-            conn.execute(
-                "INSERT INTO dim_model (value) VALUES ('m') "
-                "ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value")
-            conn.execute(
-                "INSERT INTO dim_pricing_version (value) VALUES ('77') "
-                "ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value")
-            conn.execute(
-                "INSERT INTO dim_rate_fingerprint (value) VALUES ('fp-x') "
-                "ON CONFLICT (value) DO UPDATE SET value = EXCLUDED.value")
+            for table, value in (("dim_model", "m"), ("dim_pricing_version", "77"), ("dim_rate_fingerprint", "fp-x")):
+                dims_seed.dim_id(conn, table, value)
             conn.execute(
                 "INSERT INTO records (file_id, line_num, model_id, ts, "
                 "cost_usd, long_context, long_context_input_mult, "
