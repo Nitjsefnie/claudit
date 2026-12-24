@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import timedelta
+
+import psycopg
 
 from backend import db
 from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH
@@ -62,7 +65,8 @@ def _source_from(alias: str, scoped: bool) -> str:
 
 
 def _run_hourly(table: str, insert_sql: str, source_alias: str,
-                scope: Scope | None, params: dict | None = None) -> int:
+                scope: Scope | None, params: dict | None = None,
+                prepare: Callable[[psycopg.Connection], None] | None = None) -> int:
     values = dict(params or {})
     scoped = scope is not None and not scope.full
     if scope is not None and scoped:
@@ -74,6 +78,8 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
         if scoped:
             # The planner costs each range as a share of the table: a few of them trigger JIT.
             conn.execute("SET LOCAL jit = off")
+        if prepare is not None:
+            prepare(conn)
         _delete_scope(conn, table, scoped, values)
         cur = conn.execute(
             db.sql_text(insert_sql.format(source_from=_source_from(source_alias, scoped))),
@@ -83,8 +89,9 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
     return written
 
 
-def ensure_sessions() -> None:
-    """Insert every stored file's (project, session) into `sessions`.
+def ensure_sessions(conn: psycopg.Connection) -> None:
+    """Insert every stored file's (project, session) into `sessions`, and let
+    no file be written until the transaction ends.
 
     usage_rollup's grain is ses_id, so the rows must exist
     before any rollup row can reference one. `files` is small, so the
@@ -96,21 +103,21 @@ def ensure_sessions() -> None:
     conflict, so rows already stored must never reach the INSERT at all.
     DO NOTHING stays for the race against a concurrent rebuild.
     """
-    with db.viz_conn() as conn:
-        conn.execute(
-            """
-            INSERT INTO sessions (proj_id, session_id)
-            SELECT DISTINCT p.proj_id, f.session_id
-              FROM files f
-              JOIN projects p ON p.project_id = f.project_id
-             WHERE NOT EXISTS (
-                     SELECT 1 FROM sessions s
-                      WHERE s.proj_id = p.proj_id
-                        AND s.session_id = f.session_id)
-            ON CONFLICT (proj_id, session_id) DO NOTHING
-            """
-        )
-        conn.commit()
+    # Each statement has its own snapshot: a run that lost its lock could meet another's new file.
+    conn.execute("LOCK TABLE files IN SHARE MODE")
+    conn.execute(
+        """
+        INSERT INTO sessions (proj_id, session_id)
+        SELECT DISTINCT p.proj_id, f.session_id
+          FROM files f
+          JOIN projects p ON p.project_id = f.project_id
+         WHERE NOT EXISTS (
+                 SELECT 1 FROM sessions s
+                  WHERE s.proj_id = p.proj_id
+                    AND s.session_id = f.session_id)
+        ON CONFLICT (proj_id, session_id) DO NOTHING
+        """
+    )
 
 
 def ensure_agent_type_dims() -> None:
@@ -134,7 +141,6 @@ def ensure_agent_type_dims() -> None:
 
 def rebuild_rollup(scope: Scope | None = None) -> int:
     scope = _phase_scope(scope)
-    ensure_sessions()
     written = _run_hourly(
         "usage_rollup",
         """
@@ -168,13 +174,13 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
           FROM {source_from}
           JOIN projects p ON p.project_id = f.project_id
           -- LEFT: the planner expects an inner join to lose almost every record.
-          -- None is lost: ensure_sessions stored every file's pair, and the run lock bars new files.
+          -- None is lost: ensure_sessions stored every file's pair, and its lock bars new files.
           LEFT JOIN sessions s ON s.proj_id = p.proj_id
                               AND s.session_id = f.session_id
          WHERE r.is_canonical AND r.ts IS NOT NULL
          GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
         """,
-        "r", scope,
+        "r", scope, prepare=ensure_sessions,
     )
     log.info("rebuild_rollup: %d rows", written)
     return written

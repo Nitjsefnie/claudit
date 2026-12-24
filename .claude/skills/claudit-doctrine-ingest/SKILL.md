@@ -176,8 +176,10 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
   `(proj_id, session_id)` — the integer id `usage_rollup` stores for a
   session of a project (`projects.proj_id`).
   `ingest_rollup_hourly.ensure_sessions` adds the pairs missing for the
-  stored `files` before each rebuild of that rollup; a row goes with its
-  project, not with its files.
+  stored `files` in the transaction of each rebuild of that rollup, under a
+  `SHARE` lock on `files`: a file another instance stores meanwhile waits for
+  the commit, so no rollup row lacks its pair. A row goes with its project,
+  not with its files.
 
 A label column `<name>_id` (`model_id`, `effort_id`) holds an id of
 `dim_<name>(id, value)`, and a rule that names the label (`records.model`)
