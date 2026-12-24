@@ -257,6 +257,58 @@ class TestNodeDrivenLaneParsers:
         ]
         assert [25, "Actually, hold on."] in _browser_lane_output()["rollout_model_switch.jsonl"]["prompts"]
 
+    def test_dashboard_counts_every_request_of_a_typed_turn(self):  # live document: expected costs use the live rates
+        text = (FIX_CODEX / "rollout_model_switch.jsonl").read_text(encoding="utf-8")
+        script = f"""
+          global.window = {{ shortModelName: m => m }};
+          require({str(CACHE_WRITE_JS)!r});
+          require({str(LANES_JS)!r}); require({str(KIMI_JS)!r}); require({str(CODEX_JS)!r});
+          require({str(LOADER_JS)!r}); require({str(RATES_JS)!r}); require({str(PARSER_JS)!r});
+          require({str(CTX_INPUT_JS)!r}); require('./src/feature-flags.js'); require({str(APP_JSX)!r});
+          const tx = window.parseTranscript({json.dumps(text)});
+          const dash = window.txToDashData(tx);
+          const requests = tx.meta.filter(m => m.type === 'assistant_usage');
+          console.log(JSON.stringify({{
+            events: dash.events.map(e => [e.turn_index, e.model_id, e.output_tokens, e.cost_usd]),
+            costs: requests.map(m => window.computeSessionStats([], [m]).cost),
+          }}));
+        """
+        got = _node_json(script)
+        assert [event[:3] for event in got["events"]] == [
+            [0, "gpt-5.6-sol", 200], [1, "gpt-5.6-sol", 700], [2, "gpt-5.6-sol", 3600],
+            [3, "gpt-5.6-terra", 160], [4, "gpt-5.6-terra", 1100],
+        ]
+        assert sum(event[2] for event in got["events"]) == 5760
+        # The inspector rounds each record to six decimals; the dashboard
+        # retains the raw calculated cost, but both price the same requests.
+        assert [event[3] for event in got["events"]] == pytest.approx(got["costs"], abs=1e-6)
+
+    def test_dashboard_keeps_request_order_and_zero_input_billed_records(self):
+        script = f"""
+          global.window = {{ shortModelName: m => m, featureOn: () => false,
+            usageCtxInput: u => u.input_tokens || 0,
+            resolveModelRate: () => ({{ rates: {{ fresh: 1, out: 2, c5: 1.25, c1h: 2, read: 0.1, search: 0.01 }} }}) }};
+          require({str(APP_JSX)!r});
+          const record = (sid, line, minute, usage, searches = 0) => ({{
+            type: 'assistant_usage', sessionId: sid, line,
+            ts: `2026-09-01T12:0${{minute}}:00Z`, model: 'test', usage, web_search_requests: searches,
+          }});
+          const dash = window.txToDashData({{
+            meta: [record('a', 3, 3, {{output_tokens: 5}}), record('b', 2, 2, {{input_tokens: 10}}),
+              record('a', 2, 1, {{input_tokens: 10}}), record('b', 3, 4, {{}}, 1), record('a', 4, 5, {{}})],
+            eventsBySession: new Map([['a', [{{type: 'user_message', line: 1, detail: 'prompt'}}]],
+              ['b', [{{type: 'user_message', line: 1, detail: 'prompt'}}]]]),
+          }});
+          console.log(JSON.stringify(dash.events.map(e => [e.session_id, e.turn_index,
+            e.input_tokens, e.output_tokens, e.web_search_requests, e.cost_usd])));
+        """
+        got = _node_json(script)
+        assert [event[:5] for event in got] == [
+            ["a", 0, 10, 0, None], ["b", 0, 10, 0, None],
+            ["a", 1, 0, 5, None], ["b", 1, 0, 0, 1],
+        ]
+        assert [event[5] for event in got] == pytest.approx([0.00001, 0.00001, 0.00001, 0.01])
+
     def test_a_settings_only_model_switch_labels_the_following_request(self):
         """A settings-only switch labels the next request in both parsers."""
         blob = (FIX_CODEX / "rollout_settings_switch.jsonl").read_bytes()

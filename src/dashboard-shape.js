@@ -7,8 +7,8 @@ function modelProviderLabel(model, provider) {
 
 function txToDashData(tx) {
   // Convert a real transcript into dashboard-shaped {events, limitHits, range}.
-  // Each event = ONE assistant turn (after applying the turn-stats
-  // algorithm: user-text boundaries → last usage per turn).
+  // Each event is one parsed assistant request, not one typed prompt.
+  // Several billable requests may occur between two user messages.
   // Rates come from the shared window.modelRates table (parser.js) so the
   // Inspector, Token Breakdown, and this path can never disagree on pricing.
   const shortM = (model) => window.shortModelName(model || 'unknown');
@@ -21,61 +21,18 @@ function txToDashData(tx) {
     usageBySid.get(sid).push(u);
   }
 
-  const boundaryLinesBySid = new Map();
-  const allEv = tx.eventsBySession ? null : tx.events;
-  if (tx.eventsBySession) {
-    for (const [sid, evs] of tx.eventsBySession) {
-      const lines = [];
-      for (const e of evs) {
-        if (e.type === 'user_message' && typeof e.detail === 'string' && e.detail.trim()) {
-          lines.push(e.line);
-        }
-      }
-      lines.sort((a, b) => a - b);
-      boundaryLinesBySid.set(sid, lines);
-    }
-  } else if (allEv) {
-    const byS = new Map();
-    for (const e of allEv) {
-      if (e.type === 'user_message' && typeof e.detail === 'string' && e.detail.trim()) {
-        const sid = e.sessionId || (usageBySid.size === 1 ? [...usageBySid.keys()][0] : 'live');
-        if (!byS.has(sid)) byS.set(sid, []);
-        byS.get(sid).push(e.line);
-      }
-    }
-    for (const [sid, ls] of byS) { ls.sort((a,b)=>a-b); boundaryLinesBySid.set(sid, ls); }
-  }
-
   const events = [];
   for (const [sid, usages] of usageBySid) {
     usages.sort((a, b) => a.line - b.line);
-    const bounds = boundaryLinesBySid.get(sid) || [];
-    // Bucket usages into turns: each bound starts a turn.
-    // Usages before the first bound form turn 0 (initial system→assistant).
-    const turns = [];
-    let bi = 0;
-    let cur = [];
-    for (const u of usages) {
-      while (bi < bounds.length && bounds[bi] <= u.line) {
-        if (cur.length) turns.push(cur);
-        cur = [];
-        bi++;
-      }
-      cur.push(u);
-    }
-    if (cur.length) turns.push(cur);
-    // If no bounds were found (single-file path with all usages, no user_text
-    // captured), fall back to one-usage-per-turn so the panel still works.
-    const turnUsages = bounds.length ? turns.map(t => t[t.length - 1]) : usages;
     let turnIdx = 0;
-    for (const u of turnUsages) {
+    for (const u of usages) {
       const t = Date.parse(u.ts); if (isNaN(t)) continue;
       const us = u.usage || {};
       const inp = us.input_tokens || 0;
       const out = us.output_tokens || 0;
       const cc  = us.cache_creation_input_tokens || 0;
       const cr  = us.cache_read_input_tokens || 0;
-      if ((inp + cc + cr) === 0 && (u.web_search_requests || 0) === 0) continue;
+      if ((inp + out + cc + cr) === 0 && (u.web_search_requests || 0) === 0) continue;
       const eph5 = (us.cache_creation && us.cache_creation.ephemeral_5m_input_tokens) || 0;
       const eph1h = (us.cache_creation && us.cache_creation.ephemeral_1h_input_tokens) || 0;
       const res = window.resolveModelRate(u.model, t, u.provider);
