@@ -155,11 +155,11 @@ def test_browser_context_plausibility_bound_matches_backend():
     assert result.get("maxPlausibleCtx") == constants.MAX_PLAUSIBLE_CTX
 
 
-def test_browser_drops_context_above_backend_plausibility_bound():
-    path = FIXTURE_DIR / "ctx_implausible_context.jsonl"
+@pytest.mark.parametrize("name", ["ctx_implausible_context.jsonl", "kimi_code_implausible_context.jsonl"])
+def test_browser_drops_context_above_backend_plausibility_bound(name):
+    path = FIXTURE_DIR / name
     backend_result = parse.parse_file(path.name, path.read_bytes())
-    assert len(backend_result["records"]) == 1
-    assert len(backend_result["ctx_turns"]) == 0
+    assert (len(backend_result["records"]), backend_result["ctx_turns"]) == (1, [])
 
     if shutil.which("node") is None:
         pytest.skip("node not available")

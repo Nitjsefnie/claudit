@@ -18,7 +18,7 @@ def _ctx_turns_from_turns(turns: list[dict], records: list[dict]) -> list[dict]:
             continue
         last_line = turn["status_lines"][-1]
         rec = rec_by_line.get(last_line)
-        if not rec or rec["ctx_input"] <= 0:
+        if not rec or not 0 < rec["ctx_input"] <= MAX_PLAUSIBLE_CTX:
             continue
         turn_idx += 1
         ctx_input = rec["ctx_input"]

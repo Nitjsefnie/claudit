@@ -364,5 +364,6 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   `notebook_path` as its write target, where it booked none, so a whole read of
   that notebook after it is no longer a reread. A kimi-code usage record naming a
   `local/` model keeps that id, on its tool calls too, and costs $0, where it was
-  stored and priced as a Kimi model. Reparses `claude`, `codex`, `kimi-code` and
-  `legacy`.
+  stored and priced as a Kimi model. A Codex or Kimi turn whose last usage has a
+  context above 2,000,000 tokens is no context turn and leaves `turn_count`, as in
+  a Claude transcript. Reparses `claude`, `codex`, `kimi-code` and `legacy`.
