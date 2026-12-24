@@ -91,24 +91,32 @@ def test_a_forks_own_search_books_apart_from_the_replayed_request():
     assert [turn["line"] for turn in out["ctx_turns"]] == [5, 13]  # the fee is no reply and no context
 
 
-FORK_SEARCH_VARIANTS = pytest.mark.parametrize("dropped,first_search,suffix", [
-    (slice(3, 6), b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"', "exec-f1"),
-    (slice(0), b'"response_item","payload":{"type":"web_search_call"', "00000000-0000-4000-8000-000000000005"),
-], ids=["no-request-replayed", "search-without-an-id"])
+_EXEC_F1 = b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"'
+FORK_SEARCH_VARIANTS = pytest.mark.parametrize("dropped,first_search,expected", [
+    ((), _EXEC_F1, {"100500": None, "110920": 1, "110920:exec-f1": 2, "215540": None}),
+    ((), b'"response_item","payload":{"type":"web_search_call"',
+     {"100500": None, "110920": 1, "110920:00000000-0000-4000-8000-000000000005": 2, "215540": None}),
+    ((3, 4), _EXEC_F1, {"110920:exec-f1": 2, "215540": None}),
+    ((3, 4, 7, 9), _EXEC_F1, {"215540": None}),
+    ((8, 10), _EXEC_F1, {"100500": None, "110920": 1, "215540": 2}),
+    ((3, 4, 8, 10), _EXEC_F1, {"215540": 2}),
+    ((8, 10), b'"token_usage_record","payload":{"response_id":"2","usage":{"input_tokens":5}}}\n{"type":"compacted"}\n{"type":' + _EXEC_F1,
+     {"100500": None, "110920": 1, "2": None, "215540": 2}),
+], ids=["repeated-snapshot", "search-without-an-id", "repeated-snapshot-no-request-replayed",
+        "no-own-search-no-request-replayed", "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it"])
 
 
-def fork_search_rollout(dropped: slice, first_search: bytes) -> bytes:
+def fork_search_rollout(dropped: tuple[int, ...], first_search: bytes = _EXEC_F1) -> bytes:
     lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
-    lines[7] = lines[7].replace(b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"', first_search)
-    del lines[dropped]
-    return b"".join(lines)
+    lines[7] = lines[7].replace(_EXEC_F1, first_search)
+    return b"".join(line for at, line in enumerate(lines) if at not in dropped)
 
 
 @FORK_SEARCH_VARIANTS
-def test_a_forks_search_fee_never_takes_the_parents_request_uuid(dropped, first_search, suffix):
-    rollout = fork_search_rollout(dropped, first_search)
-    (fee,) = [r for r in _parse_file_norefusal("codex/f.jsonl", rollout)["records"] if r["ctx_input"] == 0]
-    assert (fee["uuid"], fee["web_search_requests"]) == (f"{FORK_THREAD}:110920:{suffix}", 2)
+def test_a_forks_records_count_its_own_searches_apart_from_the_parents(dropped, first_search, expected):
+    records = _parse_file_norefusal("codex/f.jsonl", fork_search_rollout(dropped, first_search))["records"]
+    assert [(r["uuid"], r["web_search_requests"]) for r in records] == [(f"{FORK_THREAD}:{k}", n) for k, n in expected.items()]
+    assert all((r["ctx_input"] == 0) is (r["uuid"].count(":") == 2) for r in records)
 
 
 def test_a_rollout_without_a_session_meta_header_is_still_detected():

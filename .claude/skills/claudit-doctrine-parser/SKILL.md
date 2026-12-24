@@ -31,15 +31,20 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
   `web_search_end` (an `exec-` call id, or a booked `web.run` call's); any
-  other `web_search_end` counts nothing. Codex searches pending at a
-  `token_count` that does not advance the counter join the record booked
-  before it in the file, repriced, so their fee is canonical once with that
-  request's uuid; only with no record booked yet do they book their own. The
-  searches a fork makes after its first own model declaration join no replayed
-  request, which loses to the parent's original: they book a record with zero
-  tokens, no reply and no context, whose uuid is that request's plus the first
-  search's id (the thread's, if it has none), and which leaves that request's
-  derived `cache_write_tokens` 0. A replayed search still joins it.
+  other `web_search_end` counts nothing. Codex searches join the request the next
+  `token_count` books. Those pending at one that does not advance the counter
+  join the record booked before it in the file, repriced, so their fee is
+  canonical once with that request's uuid; only with no record booked yet do
+  they book their own. A search in a fork's replayed prefix is the parent's,
+  whose file counts it: one still pending at the first `token_count` after the
+  fork's first own model declaration joins the last replayed request, which
+  loses to the parent's original, and is left out when the prefix replays no
+  request. The searches the fork makes after that declaration never join a
+  replayed request: at a `token_count` that does not advance the counter, with
+  no record of the fork's own before it, they book a record with zero tokens, no
+  reply and no context, whose uuid is that request's plus the first search's id
+  (the thread's, if it has none), and which leaves that request's derived
+  `cache_write_tokens` 0.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is

@@ -372,5 +372,8 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   repeats the replayed total, books its own record of zero tokens, where its fee
   joined the replayed request and was counted nowhere once the parent was stored
   too; that record follows the last replayed request, whose derived
-  `cache_write_tokens` is then 0. Reparses `claude`, `codex`, `kimi-code` and
-  `legacy`.
+  `cache_write_tokens` is then 0. A search from before the fork point that no
+  request has taken by then is the parent's and joins the last replayed request,
+  or no record when the fork replays none; the fork's next record took it, so it
+  was counted twice once the parent was stored too. Reparses `claude`, `codex`,
+  `kimi-code` and `legacy`.
