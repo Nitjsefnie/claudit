@@ -400,7 +400,10 @@ share one TimeZone, as production's single pool does.
 The reader resolves public file keys through `files` (NULL if missing).
 An incremental run resolves the role of a teammate file that is dirty or
 whose session is in the scope, and reads the tool rows of those sessions'
-files only; a full one resolves every teammate file. Files whose role
+files only; a full one resolves every teammate file. The role is the one
+named by the session's last canonical dispatch of that name that did not fail
+and is no later than the file's first record: latest `ts`, then highest
+`line_num`, then lowest `file_key`, then highest `idx`. Files whose role
 changed add their record hours to the scope because `agent_rollup` reads
 `files.agent_type`.
 
