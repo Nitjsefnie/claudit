@@ -40,13 +40,8 @@ def test_single_turn_emits_one_record_one_turn():
     out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
     assert len(out["records"]) == 1
     r = out["records"][0]
-    assert r["uuid"] == "a1"
-    assert r["model"] == "kimi-k2-7-code"
-    assert r["fresh_tokens"] == 100
-    assert r["cache_creation_tokens"] == 0
-    assert r["cache_read_tokens"] == 0
-    assert r["output_tokens"] == 200
-    assert r["ctx_input"] == 100
+    assert (r["uuid"], r["model"]) == ("a1", "kimi-k2-7-code")
+    assert [r[key] for key in ("fresh_tokens", "cache_creation_tokens", "cache_read_tokens", "output_tokens", "ctx_input")] == [100, 0, 0, 200, 100]
     expected_cost = pricing.compute_cost(
         "kimi-k2-7-code", ts=r["ts"],
         fresh=100, output=200, eph5=0, eph1h=0, unsplit_create=0, read=0,
@@ -58,8 +53,7 @@ def test_single_turn_emits_one_record_one_turn():
     assert r["reply_latency_s"] == pytest.approx(1.0, rel=1e-9)
     assert len(out["ctx_turns"]) == 1
     t = out["ctx_turns"][0]
-    assert t["idx"] == 1
-    assert t["input"] == 100
+    assert (t["idx"], t["input"]) == (1, 100)
     assert t["output"] == 200
     assert t["delta"] == 100   # first turn delta == input
 
@@ -166,11 +160,17 @@ def test_model_for_without_wire_string_uses_the_full_date_ladder():
     ("kimi-code/kimi-for-coding", None),
     ("kimi-code/k4-future", parse_kimi.K3_CUTOFF_EPOCH + 86400),
     ("garbage", parse_kimi.K3_CUTOFF_EPOCH + 86400),
-], ids=["missing-wire-and-time", "ambiguous-wire-no-time",
-        "future-wire-after-k3", "unknown-wire-after-k3"])
+    ("acme/local/toy", parse_kimi.K3_CUTOFF_EPOCH + 86400),
+], ids=["missing-wire-and-time", "ambiguous-wire-no-time", "future-wire-after-k3", "unknown-wire-after-k3", "local-not-leading"])
 def test_model_for_unresolved_inputs_falls_back_to_k2_7_code(wire, epoch):
     ts = datetime.fromtimestamp(epoch, tz=timezone.utc) if epoch is not None else None
     assert _model_for(wire, ts) == "kimi-k2-7-code"
+
+
+def test_kimi_code_local_model_keeps_its_id_and_costs_nothing():
+    out = parse.parse_file("sessions/projKC/sess-local/wire.jsonl", _read("kimi_code_local_model.jsonl"))
+    assert [(r["model"], r["cost_usd"]) for r in out["records"]] == [("local/acme-9b", 0), ("Local/k3", 0)]
+    assert [tu["model"] for tu in out["tool_uses"]] == ["local/acme-9b", "Local/k3"]
 
 
 def test_k3_cutoff_matches_earliest_observed_k3_record():

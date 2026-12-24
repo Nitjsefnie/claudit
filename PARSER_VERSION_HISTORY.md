@@ -362,5 +362,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   names, the time of a Claude rate-limit hit included. A kimi-code `time` or
   `created_at` that is no number gives no time. A `NotebookEdit` books its
   `notebook_path` as its write target, where it booked none, so a whole read of
-  that notebook after it is no longer a reread. Reparses `claude`, `codex`,
-  `kimi-code` and `legacy`.
+  that notebook after it is no longer a reread. A kimi-code usage record naming a
+  `local/` model keeps that id, on its tool calls too, and costs $0, where it was
+  stored and priced as a Kimi model. Reparses `claude`, `codex`, `kimi-code` and
+  `legacy`.

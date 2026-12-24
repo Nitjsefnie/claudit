@@ -39,9 +39,9 @@ def test_legacy_records_split_across_the_model_cutoff():
 
 
 def test_parser_only_ever_emits_the_three_canonical_models():
-    """There are exactly three real models. Anything else means a raw provider
-    id leaked past canonicalisation — which is precisely what would bill at
-    DEFAULT_RATES without any label looking obviously wrong.
+    """There are three real models. Anything else but a local/ id means
+    a raw provider id leaked past canonicalisation — which is what
+    would bill at DEFAULT_RATES without any label looking obviously wrong.
     """
     base = parse_kimi.K3_CUTOFF_EPOCH - 3600
     blob = _kc_blob([
