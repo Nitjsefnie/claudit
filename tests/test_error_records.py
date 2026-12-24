@@ -77,6 +77,12 @@ def test_rate_limit_hits_agree_with_the_kind(text, cap):
     assert error_records.is_account_cap(text) is cap
 
 
+@pytest.mark.parametrize('stamp,ts', [('9999-12-31T23:59:59Z', ''), ({'a': 1}, ''), ('2026-06-23T10:00:00+16:00', '2026-06-22T18:00:00Z')])
+def test_a_rate_limit_hit_carries_a_time_postgres_can_cast(stamp, ts):
+    out = parse.parse_file('p/s/s.jsonl', _blob(_asst(_CAPS[0], error='rate_limit', timestamp=stamp)))
+    assert [h['ts'] for h in out['rate_limit_hits']] == [ts]
+
+
 def test_other_errors_are_no_rate_limit_hits():
     out = parse.parse_file('p/s/s.jsonl', _blob(_asst('Prompt is too long', error='invalid_request'), _sys({'message': 'Connection error.'})))
     assert out['rate_limit_hits'] == [] and len(out['api_errors']) == 2

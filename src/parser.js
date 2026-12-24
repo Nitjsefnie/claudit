@@ -55,8 +55,9 @@ window.parseTranscript = function parseTranscript(text, opts) {
     if (fmt !== 'claude') return window.parseTranscriptLanes(text, opts);
   }
   /* eslint-disable no-undef */
-  if (!window.parserUsage && typeof module === 'object' && module.exports) {
-    require('./parser-usage.js');
+  if (typeof module === 'object' && module.exports) {
+    if (!window.parserUsage) require('./parser-usage.js');
+    if (!window.laneToIso) require('./parser-lanes.js');
   }
   /* eslint-enable no-undef */
 
@@ -202,8 +203,8 @@ window.parseTranscript = function parseTranscript(text, opts) {
     }
 
     // An offset-less ISO timestamp is UTC (mirrors parse_common._to_dt): unstamped, Date.parse reads the viewer's zone.
-    let ts = obj.timestamp || '';
-    if (typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(ts)) ts += 'Z';
+    let ts = window.laneToIso(obj.timestamp);
+    if (ts && typeof obj.timestamp === 'string') ts = obj.timestamp + (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(obj.timestamp) ? 'Z' : '');
     const msgType = obj.type || '';
 
     if (msgType === 'progress' || msgType === 'file-history-snapshot') continue;

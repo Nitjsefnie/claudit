@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import MAXYEAR, MINYEAR, datetime, timezone
 from io import BytesIO
 from itertools import pairwise, repeat
 from typing import TYPE_CHECKING
@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     from backend.lane_state import _ParseState
 
 _NO_ADJUSTMENTS = pricing.CostAdjustments()
+_EDGE_YEARS = frozenset({MINYEAR, MAXYEAR})
 
 
 def iter_lines(blob: bytes) -> Iterator[bytes]:
@@ -55,21 +56,23 @@ def iter_lines(blob: bytes) -> Iterator[bytes]:
             return
 
 
-def _to_dt(s: str | float | None):
-    """Every format's timestamp parser; numbers are epoch seconds.
-    A timestamp without a UTC offset is UTC — the same
-    instant must reach pricing and the driver alike."""
+def _to_dt(s: object, per_second: int = 1) -> datetime | None:
+    """Every format's timestamp parser, in UTC; without an offset it is UTC.
+    An edge year is no time: rollup intervals and time zones overflow it."""
     if not s:
         return None
-    if isinstance(s, (int, float)):
-        return datetime.fromtimestamp(s, tz=timezone.utc)
     try:
-        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
-    except (ValueError, TypeError):
+        if isinstance(s, str):
+            dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+            if dt.tzinfo is not timezone.utc:
+                dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+        elif isinstance(s, (int, float)) and s is not True:
+            dt = datetime.fromtimestamp(s / per_second, timezone.utc)
+        else:
+            return None
+    except (ValueError, OverflowError, OSError):
         return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
+    return None if dt.year in _EDGE_YEARS else dt
 
 
 def _close_turn(st: _ParseState, line_num: int, ts: datetime | None) -> None:

@@ -40,6 +40,7 @@ window.MAX_PLAUSIBLE_CTX = 2000000;
 window.laneIsPlainObject = window.laneIsPlainObject || laneIsPlainObject;
 window.laneInt = window.laneInt || laneInt;
 window.laneToIso = window.laneToIso || laneToIso;
+window.laneMsToIso = window.laneMsToIso || laneMsToIso;
 window.laneUsageMeta = window.laneUsageMeta || laneUsageMeta;
 window.lanePairToolEvents = window.lanePairToolEvents || lanePairToolEvents;
 
@@ -47,16 +48,21 @@ function laneIsPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
-// Any timestamp the lane formats carry -> an ISO string ('' when absent or
-// unparsable). Numbers are epoch SECONDS (legacy Kimi); strings (Codex,
-// legacy ISO variants) go through Date.parse — an offset-less ISO string
-// stamped UTC first (mirrors parse_common._to_dt: unstamped,
-// Date.parse reads the viewer's zone); kimi-code's epoch-ms `time` is
-// converted by its caller upstream.
+// Any timestamp a transcript carries -> an ISO string, '' for one that is no
+// time (mirrors parse_common._to_dt). Numbers are epoch SECONDS; an
+// offset-less ISO string is stamped UTC first, since Date.parse would read
+// the viewer's zone.
 function laneToIso(ts) {
-  if (ts == null || ts === '') return '';
-  const ms = typeof ts === 'number' ? ts * 1000 : Date.parse(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(ts) ? ts + 'Z' : ts);
-  return Number.isNaN(ms) ? '' : new Date(ms).toISOString();
+  if (!ts) return '';
+  if (typeof ts !== 'string') return laneMsToIso(ts, 1000);
+  return laneMsToIso(Date.parse(/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(ts) ? ts + 'Z' : ts));
+}
+
+// Epoch milliseconds (kimi-code), or a number of `scale` of them -> the same.
+function laneMsToIso(ms, scale = 1) {
+  const date = new Date(typeof ms === 'number' ? ms * scale : NaN);
+  const year = date.getUTCFullYear();
+  return year > 1 && year < 9999 ? date.toISOString() : '';
 }
 
 // A token count the way the backend lane parsers read one:

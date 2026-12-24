@@ -21,10 +21,7 @@ from tests import dims_seed
 # the tree's data, so the move survives the perturbed-data CI leg.
 _BUMP_RATES = {"fresh": 9.0, "create_5m": 9.5, "create_1h": 9.75, "read": 0.9, "output": 19.0}
 UTC = timezone.utc
-
-
-_ROOT = Path(__file__).resolve().parent.parent
-_PARSER_FIXTURES = _ROOT / "fixtures" / "parser"
+_PARSER_FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "parser"
 # The shape stores dim ids; every snapshot projects the TEXT
 # back through its dim so incremental and full rebuilds still compare
 # on one row per logical grain.
@@ -79,26 +76,19 @@ _ROLLUPS = {
         "a.proj_id JOIN dim_api_error_kind k ON k.id = a.api_error_kind_id ORDER BY 1, 2, 3"),
 }
 _MEMBER_RELATIVE = "projT/sess-t/subagents/agent-amigrate-rest-0123456789abcdef.jsonl"
-_TEAMMATE_SIDECAR = json.dumps({
-    "agentType": "migrate-rest",
-    "name": "migrate-rest",
-    "taskKind": "in_process_teammate",
-    "teamName": "session-sess-t",
-}).encode()
+_TEAMMATE_SIDECAR = json.dumps({"agentType": "migrate-rest", "name": "migrate-rest", "taskKind": "in_process_teammate",
+                                "teamName": "session-sess-t"}).encode()
 
 
 def _single_turn(record_uuid: str, session: str, request_id: str, user_uuid: str) -> bytes:
     raw = (_PARSER_FIXTURES / "single_turn.jsonl").read_bytes()
-    return (raw.replace(b'"u1"', f'"{user_uuid}"'.encode())
-            .replace(b'"a1"', f'"{record_uuid}"'.encode())
-            .replace(b'"req-1"', f'"{request_id}"'.encode())
-            .replace(b'"sess-1"', f'"{session}"'.encode()))
+    return (raw.replace(b'"u1"', f'"{user_uuid}"'.encode()).replace(b'"a1"', f'"{record_uuid}"'.encode())
+            .replace(b'"req-1"', f'"{request_id}"'.encode()).replace(b'"sess-1"', f'"{session}"'.encode()))
 
 
 def _timing_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
     return [record.getMessage() for record in caplog.records
-            if record.name == "claudit.ingest"
-            and record.getMessage().startswith("TIMING ingest ")]
+            if record.name == "claudit.ingest" and record.getMessage().startswith("TIMING ingest ")]
 
 
 def _derived_snapshot() -> dict[str, list[tuple]]:
@@ -106,31 +96,22 @@ def _derived_snapshot() -> dict[str, list[tuple]]:
     with db.viz_conn() as conn:
         snapshot = {table: conn.execute(db.sql_text(sql)).fetchall() for table, sql in _ROLLUPS.items()}
         snapshot["records.is_canonical"] = conn.execute(
-            "SELECT f.file_key, r.line_num, r.is_canonical "
-            "FROM records r JOIN files f ON f.file_id = r.file_id "
-            "ORDER BY f.file_key, r.line_num"
-        ).fetchall()
+            "SELECT f.file_key, r.line_num, r.is_canonical FROM records r "
+            "JOIN files f ON f.file_id = r.file_id ORDER BY f.file_key, r.line_num").fetchall()
         snapshot["tool_uses.is_canonical"] = conn.execute(
-            "SELECT f.file_key, t.line_num, t.idx, t.is_canonical "
-            "FROM tool_uses t JOIN files f ON f.file_id = t.file_id "
-            "ORDER BY f.file_key, t.line_num, t.idx"
-        ).fetchall()
+            "SELECT f.file_key, t.line_num, t.idx, t.is_canonical FROM tool_uses t "
+            "JOIN files f ON f.file_id = t.file_id ORDER BY f.file_key, t.line_num, t.idx").fetchall()
         snapshot["api_errors.is_canonical"] = conn.execute(
             "SELECT f.file_key, e.line_num, e.is_canonical "
-            "FROM api_errors e JOIN files f ON f.file_id = e.file_id ORDER BY 1, 2"
-        ).fetchall()
-        snapshot["files.agent_type"] = conn.execute(
-            "SELECT file_key, agent_type FROM files ORDER BY file_key"
-        ).fetchall()
+            "FROM api_errors e JOIN files f ON f.file_id = e.file_id ORDER BY 1, 2").fetchall()
+        snapshot["files.agent_type"] = conn.execute("SELECT file_key, agent_type FROM files ORDER BY file_key").fetchall()
     return snapshot
 
 
 def _prepare_mixed_change_mirror(mini_r2_env: Path) -> None:
     """Seed a project fold and teammate member before the initial ingest."""
     with db.viz_conn() as conn:
-        conn.execute(
-            "INSERT INTO project_aliases (pattern, project_id) "
-            "VALUES (%s, %s)", ("raw-project-%", "projA"))
+        conn.execute("INSERT INTO project_aliases (pattern, project_id) VALUES (%s, %s)", ("raw-project-%", "projA"))
         conn.commit()
 
     # These clean files keep five changed files below the 20% dirty-file
@@ -139,9 +120,7 @@ def _prepare_mixed_change_mirror(mini_r2_env: Path) -> None:
         session = f"support-{index:02d}"
         path = mini_r2_env / "projZ" / session / f"{session}.jsonl"
         path.parent.mkdir(parents=True)
-        path.write_bytes(_single_turn(
-            f"support-record-{index}", session,
-            f"support-request-{index}", f"support-user-{index}"))
+        path.write_bytes(_single_turn(f"support-record-{index}", session, f"support-request-{index}", f"support-user-{index}"))
 
     member = mini_r2_env / _MEMBER_RELATIVE
     member.parent.mkdir(parents=True)
@@ -160,11 +139,8 @@ def _run_and_assert_scope(caplog: pytest.LogCaptureFixture, expected_scope: str)
 def _canonical_file(record_uuid: str) -> tuple[str, ...] | None:
     with db.viz_conn() as conn:
         return conn.execute(
-            "SELECT f.file_key FROM records r "
-            "JOIN files f ON f.file_id = r.file_id "
-            f"WHERE {uuid_split.uuid_text_sql('r')} = %s AND r.is_canonical",
-            (record_uuid,),
-        ).fetchone()
+            "SELECT f.file_key FROM records r JOIN files f ON f.file_id = r.file_id "
+            f"WHERE {uuid_split.uuid_text_sql('r')} = %s AND r.is_canonical", (record_uuid,)).fetchone()
 
 
 def _apply_mixed_changes(mini_r2_env: Path, old_winner_key: str) -> None:
@@ -172,9 +148,7 @@ def _apply_mixed_changes(mini_r2_env: Path, old_winner_key: str) -> None:
     old_winner_path.unlink()
 
     changed = mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl"
-    changed.write_bytes(
-        changed.read_bytes().rstrip(b"\n") + b"\n" + _single_turn(
-            "appended-record", "sess-A", "appended-request", "appended-user"))
+    changed.write_bytes(changed.read_bytes().rstrip(b"\n") + b"\n" + _single_turn("appended-record", "sess-A", "appended-request", "appended-user"))
 
     new_winner = mini_r2_env / "projB" / "000-first" / "000-first.jsonl"
     new_winner.parent.mkdir(parents=True)
@@ -193,13 +167,8 @@ def _assert_incremental_mixed_rows() -> None:
     winner = _canonical_file("shared-uuid-1")
     with db.viz_conn() as conn:
         alias_project = conn.execute(
-            "SELECT project_id FROM files WHERE file_key = %s",
-            ("claude/raw-project-new/sess-alias/sess-alias.jsonl",),
-        ).fetchone()
-        teammate_type = conn.execute(
-            "SELECT agent_type FROM files WHERE file_key = %s",
-            ("claude/" + _MEMBER_RELATIVE,),
-        ).fetchone()
+            "SELECT project_id FROM files WHERE file_key = %s", ("claude/raw-project-new/sess-alias/sess-alias.jsonl",)).fetchone()
+        teammate_type = conn.execute("SELECT agent_type FROM files WHERE file_key = %s", ("claude/" + _MEMBER_RELATIVE,)).fetchone()
     assert winner == ("claude/projB/000-first/000-first.jsonl",)
     assert alias_project == ("projA",)
     assert teammate_type == ("implementer",)
@@ -226,9 +195,7 @@ def test_incremental_rebuild_matches_full_after_mixed_changes(fresh_db, mini_r2_
     _apply_mixed_changes(mini_r2_env, old_winner[0])
     caplog.clear()
     incremental = _run_and_assert_scope(caplog, "incremental")
-    assert incremental["inserted"] == 3
-    assert incremental["reparsed"] == 1
-    assert incremental["deleted"] == 1
+    assert (incremental["inserted"], incremental["reparsed"], incremental["deleted"]) == (3, 1, 1)
     _assert_incremental_mixed_rows()
     snapshot = _derived_snapshot()
     assert snapshot["response_size_rollup"], "the mirror carries reply text"
@@ -247,10 +214,7 @@ def test_changed_inputs_choose_the_rebuild_scope(fresh_db, mini_r2_env, monkeypa
         if changed_input == "suppressed":
             conn.execute("INSERT INTO suppressed_models (pattern) VALUES (%s)", ("unmatched-model-%",))
         elif changed_input == "aliases":
-            conn.execute(
-                "INSERT INTO project_aliases (pattern, project_id) "
-                "VALUES (%s, %s)", ("unmatched-project-%", "projA"),
-            )
+            conn.execute("INSERT INTO project_aliases (pattern, project_id) VALUES (%s, %s)", ("unmatched-project-%", "projA"))
         conn.commit()
     if changed_input == "version":
         monkeypatch.setattr(constants, "DERIVED_STATE_VERSION", constants.DERIVED_STATE_VERSION + "-test")
@@ -259,8 +223,7 @@ def test_changed_inputs_choose_the_rebuild_scope(fresh_db, mini_r2_env, monkeypa
         # both tables so the perturbed tree's appended entries cannot outlast the move.
         row = ("claude-opus-4-7", pricing.VENDOR_HOSTS["claude-opus-4-7"])
         monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, row: _BUMP_RATES})
-        monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
-            **pricing.PROVIDER_DATED_RATES, row: [(datetime(2099, 1, 1, tzinfo=UTC), _BUMP_RATES)]})
+        monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {**pricing.PROVIDER_DATED_RATES, row: [(datetime(2099, 1, 1, tzinfo=UTC), _BUMP_RATES)]})
         rate_fingerprint.clear_fingerprint_cache()
     if changed_input in ("pricing", "bump"):
         monkeypatch.setattr(constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
@@ -279,11 +242,7 @@ def test_incomplete_or_old_full_state_forces_full(fresh_db, mini_r2_env, monkeyp
         if change == "incomplete":
             conn.execute("UPDATE ingest_derived_state SET complete = FALSE WHERE singleton")
         else:
-            conn.execute(
-                "UPDATE ingest_derived_state "
-                "SET last_full_at = now() - interval '25 hours' "
-                "WHERE singleton"
-            )
+            conn.execute("UPDATE ingest_derived_state SET last_full_at = now() - interval '25 hours' WHERE singleton")
         conn.commit()
     caplog.clear()
     _run_and_assert_scope(caplog, "full")
@@ -299,18 +258,32 @@ def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env, monkeypatch, ca
     _run_and_assert_scope(caplog, "full")
 
 
+@pytest.mark.parametrize("stamp,stored", [
+    ("0001-01-01T00:00:00Z", None), ("9999-12-31T23:59:59Z", None), ("2026-05-08T04:00:00+16:00", datetime(2026, 5, 7, 12, tzinfo=UTC))])
+def test_a_reply_time_postgres_cannot_use_passes_every_incremental_run(fresh_db, mini_r2_env, monkeypatch, caplog, stamp, stored):
+    monkeypatch.setattr(timing, "TIMING_ON", True)
+    _prepare_mixed_change_mirror(mini_r2_env)
+    _run_and_assert_scope(caplog, "full")
+    path = mini_r2_env / "projA" / "sess-new" / "sess-new.jsonl"
+    path.parent.mkdir()
+    blob = _single_turn("edge", "sess-new", "edge-request", "edge-user").replace(b"2026-05-07T10:00:01Z", stamp.encode())
+    for body in (blob, blob + b"\n"):
+        path.write_bytes(body)
+        _run_and_assert_scope(caplog, "incremental")
+        with db.viz_conn() as conn:
+            assert conn.execute("SELECT r.ts FROM records r JOIN files f USING (file_id) WHERE f.session_id = 'sess-new'").fetchall() == [(stored,)]
+    path.unlink()
+    assert _run_and_assert_scope(caplog, "incremental")["deleted"] == 1
+
+
 def test_dirty_latency_with_null_timestamp_forces_full(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
-    file_key = "claude/projA/sess-A/sess-A.jsonl"
     with db.viz_conn() as conn:
-        fid = dims_seed.file_id(conn, file_key)
-        mid = dims_seed.dim_id(conn, "dim_model", "test-model")
+        fid, mid = dims_seed.file_id(conn, "claude/projA/sess-A/sess-A.jsonl"), dims_seed.dim_id(conn, "dim_model", "test-model")
         conn.execute(
-            "INSERT INTO records (file_id, line_num, fallback, model_id, "
-            "reply_latency_s) VALUES (%s, %s, %s, %s, %s)",
-            (fid, 9000, "null-time-latency", mid, 5.0),
-        )
+            "INSERT INTO records (file_id, line_num, fallback, model_id, reply_latency_s) VALUES (%s, %s, %s, %s, %s)",
+            (fid, 9000, "null-time-latency", mid, 5.0))
         conn.commit()
     changed = mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl"
     changed.write_bytes(changed.read_bytes().rstrip(b"\n") + b"\n")
@@ -357,14 +330,10 @@ def test_tied_latency_outliers_are_deterministic(fresh_db, mini_r2_env):
         assert source is not None
         file_key, project_id = source
         with conn.cursor() as cur:
-            fid = dims_seed.file_id(conn, file_key)
-            mid = dims_seed.dim_id(conn, "dim_model", "tied-model")
+            fid, mid = dims_seed.file_id(conn, file_key), dims_seed.dim_id(conn, "dim_model", "tied-model")
             cur.executemany(
-                "INSERT INTO records (file_id, line_num, ts, model_id, "
-                "reply_latency_s) VALUES (%s, %s, %s, %s, %s)",
-                [(fid, 1000 + index, "2026-01-01T12:00:00Z",
-                  mid, 5.0) for index in range(100)],
-            )
+                "INSERT INTO records (file_id, line_num, ts, model_id, reply_latency_s) VALUES (%s, %s, %s, %s, %s)",
+                [(fid, 1000 + index, "2026-01-01T12:00:00Z", mid, 5.0) for index in range(100)])
         conn.commit()
     outliers = []
     for _ in range(2):
@@ -372,10 +341,6 @@ def test_tied_latency_outliers_are_deterministic(fresh_db, mini_r2_env):
         with db.viz_conn() as conn:
             outliers.append(conn.execute(
                 "SELECT l.out_ts, l.out_latency_s, l.out_file_id, l.out_line_num, l.out_high FROM latency_rollup l "
-                "JOIN projects p ON p.proj_id = l.proj_id "
-                "JOIN dim_model dm ON dm.id = l.model_id "
-                "WHERE l.bucket_s = 3600 "
-                "AND p.project_id = %s AND dm.value = 'tied-model'",
-                (project_id,),
-            ).fetchone())
+                "JOIN projects p ON p.proj_id = l.proj_id JOIN dim_model dm ON dm.id = l.model_id "
+                "WHERE l.bucket_s = 3600 AND p.project_id = %s AND dm.value = 'tied-model'", (project_id,)).fetchone())
     assert outliers[0] is not None and outliers[1] == outliers[0]

@@ -237,20 +237,8 @@ def _attribute_tool_models(st: _ParseState) -> None:
 # --------------------------------------------------------------------------
 
 
-def _kc_metadata(st: _ParseState, obj: dict) -> None:
-    ts_ms = obj.get("created_at")
-    if ts_ms and st.first_event_ts is None:
-        st.first_event_ts = datetime.fromtimestamp(
-            ts_ms / 1000.0, tz=timezone.utc
-        )
-
-
-def _kc_event_ts(st: _ParseState, obj: dict) -> datetime | None:
-    ts_ms = obj.get("time")
-    ts_dt = (
-        datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc)
-        if ts_ms else None
-    )
+def _kc_event_ts(st: _ParseState, ts_ms: object) -> datetime | None:
+    ts_dt = None if isinstance(ts_ms, str) else _to_dt(ts_ms, 1000)
     if ts_dt is not None and st.first_event_ts is None:
         st.first_event_ts = ts_dt
     return ts_dt
@@ -477,10 +465,10 @@ def parse_kimi_code(file_key: str, blob: bytes, *, collection: CollectionPolicy 
 
         typ = obj.get("type")
         if typ == "metadata":
-            _kc_metadata(st, obj)
+            _kc_event_ts(st, obj.get("created_at"))
             continue
 
-        ts_dt = _kc_event_ts(st, obj)
+        ts_dt = _kc_event_ts(st, obj.get("time"))
         _kc_dispatch(st, typ, line_num, ts_dt, obj)
 
     _attribute_tool_models(st)
