@@ -544,6 +544,9 @@
       "InferenceNet": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
     },
+    "glm-5-4": {
+      "Ornn": "log series count mismatch"
+    },
     "gpt-4-1": {
       "Azure": "log series count mismatch",
       "OpenAI": "log series count mismatch"
@@ -1041,7 +1044,8 @@
       "Novita"
     ],
     "glm-5-4": [
-      "Baidu"
+      "Baidu",
+      "Inworld"
     ],
     "gpt-4-1-nano": [
       "OpenAI"
@@ -1130,6 +1134,7 @@
       "Cohere",
       "Darkbloom",
       "GMICloud",
+      "Inworld",
       "Io Net",
       "Makora",
       "Novita",
@@ -1139,6 +1144,7 @@
     ],
     "mimo-v2-6-pro": [
       "GMICloud",
+      "Inworld",
       "Novita",
       "StreamLake"
     ],
