@@ -354,7 +354,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
 - **131** — each stored file records its transcript format
   (`files.transcript_format`), which its reparse floor is keyed on. Reparses
   `claude`, `codex`, `kimi-code` and `legacy`.
-- **132** (#0) — a timestamp that cannot be used is a missing one. One that is
+- **132** (#1724) — a timestamp that cannot be used is a missing one. One that is
   neither a string nor a number, a number no date holds (`1e30`) and any time
   whose UTC year is 1 or 9999 give no time: the line is stored without one,
   where it used to fail its whole file or the ingest run. Every stored time is
