@@ -117,8 +117,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
 def _codex_settle_inherited_searches(st: _CodexState) -> None:
     """Take a fork's pending searches down to its own.
 
-    The parent's file counts the others: its last replayed request, which
-    loses to the original, takes them here, and without one no record does."""
+    The parent's file counts the others: the fork's last replayed request,
+    which loses to the original, takes them, and without one no record does."""
     inherited = st.web_search_requests - len(st.fork_searches)
     if inherited <= 0:
         return
