@@ -64,13 +64,13 @@ def _browser_context_stats(fixtures: list[Path]) -> dict[str, Any]:
       });
       const claude = (contexts, sid) => window.parseTranscript(contexts.map((n, i) => JSON.stringify({
         type: n === null ? 'user' : 'assistant', sessionId: sid(i), timestamp: `2026-09-01T12:00:0${i}Z`, requestId: 'req' + i,
-        message: n === null ? {role: 'user', content: 'prompt'} : {role: 'assistant', model: 'synthetic',
+        message: n === null ? {role: 'user', content: sid(i) === 'a' ? [{type: 'text', text: 'prompt'}] : 'prompt'} : {role: 'assistant', model: 'synthetic',
           content: [{type: 'text', text: 'reply'}], usage: {input_tokens: n, output_tokens: 5}}})).join('\n'));
       console.log(JSON.stringify({maxPlausibleCtx: window.MAX_PLAUSIBLE_CTX, fixtures: rows,
         mixed: buildSessionTurns([0, 1, 2, 3].map(i => ({session_id: 'mixed', model: i === 3 ? 'b' : 'a', turn_index: i, ctx_turn_index: i === 3 ? 0 : null, ctx: 42}))),
         legacy: Object.values(buildSessionTurns([{session_id: 'old', model: 'synthetic', turn_index: 0, input_tokens: 42}]))[0][0].seq,
         claude: fallback(claude([null, 100, 150, 0, null, 200, 0, 250], () => 'synthetic')),
-        multi: fallback(claude([null, 100, null, 200, null, 300, null, 400], i => Math.floor(i / 2) % 2 ? 'b' : 'a')),
+        multi: Object.values(buildSessionTurns(window.txToDashData(claude([null, 100, null, 200, 150, null, 300, null, 400, 0], i => 'aabbaaabbc'[i])).events)).flat().map(s => [s.id, s.seq.slice(1).map(p => [p.t, p.ctx])]),
       }));
     """
     script = script.replace(
@@ -109,7 +109,7 @@ def test_browser_context_turns_match_backend_for_fixtures():
     fallback = {f["name"]: f["fallback"] for f in result["fixtures"]}
     assert fallback["rollout_model_switch.jsonl"] == [[1, 90000], [2, 92000], [3, 99000], [4, 100000]]
     assert result["claude"] == [[1, 250]] and fallback["request_fee.jsonl"] == [[1, 500]]
-    assert result["multi"] == [[1, 100], [2, 300], [1, 200], [2, 400]]
+    assert result["multi"] == [["a", [[1, 150], [2, 300]]], ["b", [[1, 200], [2, 400]]]]  # c has no context
     assert result["mixed"] == {"a": [{"id": "mixed", "seq": result["legacy"]}]} and result["legacy"] == [{"t": 0, "ctx": 0}, {"t": 1, "ctx": 42}]
     disagreements = []
     for path, backend_turns in fixtures:
