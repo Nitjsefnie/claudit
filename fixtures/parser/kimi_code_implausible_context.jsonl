@@ -1,3 +1,7 @@
 {"type":"metadata","protocol_version":"1.4","created_at":1783000000000}
 {"type":"turn.prompt","time":1783000001000,"input":[{"type":"text","text":"Go"}],"origin":{"kind":"user"}}
-{"type":"usage.record","time":1783000002000,"model":"kimi-code/k3","usage":{"inputOther":2000001,"output":1}}
+{"type":"usage.record","time":1783000002000,"model":"kimi-code/k3","usage":{"inputOther":1000,"output":1}}
+{"type":"turn.prompt","time":1783000003000,"input":[{"type":"text","text":"Go"}],"origin":{"kind":"user"}}
+{"type":"usage.record","time":1783000004000,"model":"kimi-code/k3","usage":{"inputOther":2000001,"output":1}}
+{"type":"turn.prompt","time":1783000005000,"input":[{"type":"text","text":"Go"}],"origin":{"kind":"user"}}
+{"type":"usage.record","time":1783000006000,"model":"kimi-code/k3","usage":{"inputOther":3000,"output":1}}

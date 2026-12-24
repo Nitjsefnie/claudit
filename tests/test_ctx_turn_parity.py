@@ -34,10 +34,7 @@ KIMI_TURN_FIXTURES = tuple(f"kimi_{stem}.jsonl" for stem in (
 def test_backend_context_turns_use_file_order(name, expected):
     """Leading, out-of-order, and merged requests retain line-order turns."""
     result = parse.parse_file(name, (FIXTURE_DIR / name).read_bytes())
-    assert [
-        (turn["line"], turn["input"], turn["delta"])
-        for turn in result["ctx_turns"]
-    ] == expected
+    assert [(turn["line"], turn["input"], turn["delta"]) for turn in result["ctx_turns"]] == expected
     assert result["turn_count"] == len(expected)
 
 
@@ -155,13 +152,15 @@ def test_browser_context_plausibility_bound_matches_backend():
     assert result.get("maxPlausibleCtx") == constants.MAX_PLAUSIBLE_CTX
 
 
-@pytest.mark.parametrize("name", ["ctx_implausible_context.jsonl", "kimi_code_implausible_context.jsonl"])
-def test_browser_drops_context_above_backend_plausibility_bound(name):
+@pytest.mark.parametrize("name,records,turns", [("ctx_implausible_context.jsonl", 1, []), (
+    "kimi_code_implausible_context.jsonl", 3, [(1, 3, 1000, 1000), (2, 7, 3000, 2000)])])
+def test_browser_drops_context_above_backend_plausibility_bound(name, records, turns):
     path = FIXTURE_DIR / name
     backend_result = parse.parse_file(path.name, path.read_bytes())
-    assert (len(backend_result["records"]), backend_result["ctx_turns"]) == (1, [])
+    assert len(backend_result["records"]) == records
+    assert [(t["idx"], t["line"], t["input"], t["delta"]) for t in backend_result["ctx_turns"]] == turns
 
     if shutil.which("node") is None:
         pytest.skip("node not available")
     browser_result = _browser_context_stats([path])
-    assert browser_result["fixtures"][0]["turns"] == []
+    assert [(t["line"], t["ctx"]) for t in browser_result["fixtures"][0]["turns"]] == [turn[1:3] for turn in turns]
