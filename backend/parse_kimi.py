@@ -68,12 +68,14 @@ def _canonical_model(wire_model: str | None) -> str | None:
     """Raw provider id -> canonical pricing label, or None if the wire cannot
     settle it alone (ambiguous id, unrecognized id, or no id at all).
 
-    Only canonical labels may reach pricing.compute_cost: pricing.rate_for
-    matches keys anchored at the start of the id, so a raw "kimi-code/k3"
-    would match no key and silently bill at the cheaper generic fallback.
+    Only canonical labels and $0 local/ ids may reach pricing.compute_cost:
+    rate_for matches keys anchored at the start of the id, so a raw "kimi-code/k3"
+    would match no key and bill at the cheaper generic fallback.
     """
     if not wire_model:
         return None
+    if wire_model.strip().lower().startswith("local/"):
+        return wire_model
     return _WIRE_MODEL_MAP.get(wire_model.rsplit("/", 1)[-1])
 
 

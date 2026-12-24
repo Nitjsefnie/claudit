@@ -31,6 +31,7 @@ const LANE_WIRE_MODEL_MAP = { k3: 'kimi-k3' };
 
 function laneCanonicalModel(wireModel) {
   if (!wireModel) return null;
+  if (String(wireModel).trim().toLowerCase().startsWith('local/')) return wireModel;
   const tail = String(wireModel).split('/').pop();
   return LANE_WIRE_MODEL_MAP[tail] || null;
 }

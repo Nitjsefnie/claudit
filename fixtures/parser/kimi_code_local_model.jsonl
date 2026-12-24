@@ -1,0 +1,6 @@
+{"type":"metadata","protocol_version":"1.4","created_at":1785000000000}
+{"type":"turn.prompt","time":1785000001000,"input":[{"type":"text","text":"Go"}],"origin":{"kind":"user"}}
+{"type":"context.append_loop_event","time":1785000002000,"event":{"type":"tool.call","turnId":"t1","step":1,"toolCallId":"c1","name":"Bash","args":{"command":"ls"}}}
+{"type":"usage.record","time":1785000003000,"model":"local/acme-9b","usage":{"inputOther":100,"output":20}}
+{"type":"context.append_loop_event","time":1785000004000,"event":{"type":"tool.call","turnId":"t1","step":2,"toolCallId":"c2","name":"Bash","args":{"command":"pwd"}}}
+{"type":"usage.record","time":1785000005000,"model":"Local/k3","usage":{"inputOther":120,"output":30}}
