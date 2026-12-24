@@ -79,6 +79,8 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
             # The planner costs each range as a share of the table: a few of them trigger JIT.
             conn.execute("SET LOCAL jit = off")
         if prepare is not None:
+            # Each statement has its own snapshot: a run that lost its lock could meet another's new file.
+            conn.execute("LOCK TABLE files IN SHARE MODE")
             prepare(conn)
         _delete_scope(conn, table, scoped, values)
         cur = conn.execute(
@@ -90,8 +92,7 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
 
 
 def ensure_sessions(conn: psycopg.Connection) -> None:
-    """Insert every stored file's (project, session) into `sessions`, and let
-    no file be written until the transaction ends.
+    """Insert every stored file's (project, session) into `sessions`.
 
     usage_rollup's grain is ses_id, so the rows must exist
     before any rollup row can reference one. `files` is small, so the
@@ -103,8 +104,6 @@ def ensure_sessions(conn: psycopg.Connection) -> None:
     conflict, so rows already stored must never reach the INSERT at all.
     DO NOTHING stays for the race against a concurrent rebuild.
     """
-    # Each statement has its own snapshot: a run that lost its lock could meet another's new file.
-    conn.execute("LOCK TABLE files IN SHARE MODE")
     conn.execute(
         """
         INSERT INTO sessions (proj_id, session_id)
@@ -120,23 +119,21 @@ def ensure_sessions(conn: psycopg.Connection) -> None:
     )
 
 
-def ensure_agent_type_dims() -> None:
+def ensure_agent_type_dims(conn: psycopg.Connection) -> None:
     """Insert stored files.agent_type TEXT values before joining their dim ids.
 
     The anti-join keeps existing values away from INSERT, so DEFAULT
     nextval spends no id on a conflict. DO NOTHING protects the concurrent
     race without locking every existing row as DO UPDATE would."""
-    with db.viz_conn() as conn:
-        conn.execute(
-            """
-            INSERT INTO dim_agent_type (value)
-            SELECT DISTINCT agent_type FROM files f
-             WHERE NOT EXISTS (SELECT 1 FROM dim_agent_type d
-                                WHERE d.value = f.agent_type)
-            ON CONFLICT (value) DO NOTHING
-            """
-        )
-        conn.commit()
+    conn.execute(
+        """
+        INSERT INTO dim_agent_type (value)
+        SELECT DISTINCT agent_type FROM files f
+         WHERE NOT EXISTS (SELECT 1 FROM dim_agent_type d
+                            WHERE d.value = f.agent_type)
+        ON CONFLICT (value) DO NOTHING
+        """
+    )
 
 
 def rebuild_rollup(scope: Scope | None = None) -> int:
@@ -174,7 +171,7 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
           FROM {source_from}
           JOIN projects p ON p.project_id = f.project_id
           -- LEFT: the planner expects an inner join to lose almost every record.
-          -- None is lost: ensure_sessions stored every file's pair, and its lock bars new files.
+          -- None is lost: ensure_sessions stored every file's pair, and the lock bars new files.
           LEFT JOIN sessions s ON s.proj_id = p.proj_id
                               AND s.session_id = f.session_id
          WHERE r.is_canonical AND r.ts IS NOT NULL
@@ -336,7 +333,6 @@ def rebuild_ctx_cost_rollup(scope: Scope | None = None) -> int:
 
 def rebuild_agent_rollup(scope: Scope | None = None) -> int:
     scope = _phase_scope(scope)
-    ensure_agent_type_dims()
     written = _run_hourly(
         "agent_rollup",
         """
@@ -356,7 +352,7 @@ def rebuild_agent_rollup(scope: Scope | None = None) -> int:
          WHERE r.is_canonical AND r.ts IS NOT NULL
          GROUP BY 1, 2, 3, 4
         """,
-        "r", scope,
+        "r", scope, prepare=ensure_agent_type_dims,
     )
     log.info("rebuild_agent_rollup: %d rows", written)
     return written
