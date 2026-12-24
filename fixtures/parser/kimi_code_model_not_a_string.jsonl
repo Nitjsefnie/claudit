@@ -1,0 +1,5 @@
+{"type":"metadata","protocol_version":"1.4","created_at":1785000000000}
+{"type":"turn.prompt","time":1785000001000,"input":[{"type":"text","text":"Go"}],"origin":{"kind":"user"}}
+{"type":"usage.record","time":1785000002000,"model":7,"usage":{"inputOther":100,"output":20}}
+{"type":"usage.record","time":1785000003000,"model":{"id":"k3"},"usage":{"inputOther":110,"output":30}}
+{"type":"usage.record","time":1785000004000,"model":"kimi-code/kimi-for-coding","usage":{"inputOther":120,"output":40}}

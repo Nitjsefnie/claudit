@@ -362,13 +362,15 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   names, the time of a Claude rate-limit hit included. A kimi-code `time` or
   `created_at` that is no number gives no time. A `NotebookEdit` books its
   `notebook_path` as its write target, where it booked none, so a whole read of
-  that notebook after it is no longer a reread. A kimi-code usage record naming a
-  `local/` model keeps that id, on its tool calls too, and costs $0, where it was
-  stored and priced as a Kimi model. A Codex or Kimi turn whose last usage has a
-  context above 2,000,000 tokens is no context turn and leaves `turn_count`, as in
-  a Claude transcript. A web search a forked Codex rollout makes after its fork
-  point, billed at a `token_count` that repeats the replayed total, books its own
-  record of zero tokens, where its fee joined the replayed request and was counted
-  nowhere once the parent was stored too; that record follows the last replayed
-  request, whose derived `cache_write_tokens` is then 0. Reparses `claude`,
-  `codex`, `kimi-code` and `legacy`.
+  that notebook after it is no longer a reread. A kimi-code usage record naming
+  a `local/` model keeps that id, on its tool calls too, and costs $0, where it
+  was stored and priced as a Kimi model. One whose `model` is not a string
+  counts as naming none, where it used to fail its whole file. A Codex or Kimi
+  turn whose last usage has a context above 2,000,000 tokens is no context turn
+  and leaves `turn_count`, as in a Claude transcript. A web search a forked
+  Codex rollout makes after its fork point, billed at a `token_count` that
+  repeats the replayed total, books its own record of zero tokens, where its fee
+  joined the replayed request and was counted nowhere once the parent was stored
+  too; that record follows the last replayed request, whose derived
+  `cache_write_tokens` is then 0. Reparses `claude`, `codex`, `kimi-code` and
+  `legacy`.

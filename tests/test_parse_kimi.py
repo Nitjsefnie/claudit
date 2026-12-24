@@ -38,8 +38,7 @@ def _status_update_at(epoch: float) -> bytes:
 
 def test_single_turn_emits_one_record_one_turn():
     out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
-    assert len(out["records"]) == 1
-    r = out["records"][0]
+    (r,) = out["records"]
     assert (r["uuid"], r["model"]) == ("a1", "kimi-k2-7-code")
     assert [r[key] for key in ("fresh_tokens", "cache_creation_tokens", "cache_read_tokens", "output_tokens", "ctx_input")] == [100, 0, 0, 200, 100]
     expected_cost = pricing.compute_cost(
@@ -51,11 +50,8 @@ def test_single_turn_emits_one_record_one_turn():
     # TurnBegin 12:00:00 -> first ContentPart 12:00:01, not the 12:00:03
     # StatusUpdate: the window ends at the first assistant output.
     assert r["reply_latency_s"] == pytest.approx(1.0, rel=1e-9)
-    assert len(out["ctx_turns"]) == 1
-    t = out["ctx_turns"][0]
-    assert (t["idx"], t["input"]) == (1, 100)
-    assert t["output"] == 200
-    assert t["delta"] == 100   # first turn delta == input
+    (t,) = out["ctx_turns"]
+    assert (t["idx"], t["input"], t["output"], t["delta"]) == (1, 100, 200, 100)  # first turn delta == input
 
 
 def test_multiple_status_updates_within_turn_keep_last_as_representative():
@@ -173,6 +169,11 @@ def test_kimi_code_local_model_keeps_its_id_and_costs_nothing():
     assert [tu["model"] for tu in out["tool_uses"]] == ["local/acme-9b", "Local/k3"]
 
 
+def test_a_kimi_code_model_that_is_no_string_is_read_as_no_model():
+    out = parse.parse_file("sessions/projKC/sess-odd/wire.jsonl", _read("kimi_code_model_not_a_string.jsonl"))
+    assert [r["model"] for r in out["records"]] == ["kimi-k3", "kimi-k3", "kimi-k2-7-code"]
+
+
 def test_k3_cutoff_matches_earliest_observed_k3_record():
     """The model cutoff must admit the earliest recorded k3 usage."""
     assert parse_kimi.K3_CUTOFF_EPOCH == 1784213155
@@ -231,9 +232,7 @@ def test_two_records_without_message_id_both_kept():
 {"timestamp":"2026-06-14T12:00:02Z","message":{"type":"StatusUpdate","payload":{"token_usage":{"input_other":10,"input_cache_creation":0,"input_cache_read":0,"output":5}}}}
 """
     out = parse.parse_file("sessions/projX/sess-X/wire.jsonl", blob)
-    assert len(out["records"]) == 2
-    assert out["records"][0]["uuid"] is None
-    assert out["records"][1]["uuid"] is None
+    assert [r["uuid"] for r in out["records"]] == [None, None]
 
 
 def test_kimi_code_usage_record_drives_record_and_turn():

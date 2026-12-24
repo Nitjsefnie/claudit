@@ -322,7 +322,7 @@ function parseLaneKimiCode(blob, opts) {
 
     if (typ === 'usage.record') {
       const usage = laneIsPlainObject(obj.usage) ? obj.usage : {};
-      const model = laneModelFor(obj.model || null, epochSec != null ? epochSec : firstEventTs);
+      const model = laneModelFor(typeof obj.model === 'string' ? obj.model : null, epochSec != null ? epochSec : firstEventTs);
       meta.push({ ctxTurn: openTurn, ...laneUsageMeta(
         lineNum, tsIso, `${fileKey}:${lineNum}`, model,
         laneInt(usage.inputOther), laneInt(usage.inputCacheCreation),

@@ -50,8 +50,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `''`. The backend stores the instant in UTC, since PostgreSQL refuses an
   offset of 16 hours or more.
 - Kimi models: a usage record naming a `local/` model, in any case, keeps that
-  id, which costs $0; any other id, or none, becomes `kimi-k3`,
-  `kimi-k2-7-code` or `kimi-k2-6` (`parse_kimi._model_for`, `laneModelFor`).
+  id, which costs $0; any other id, or none (a `model` that is not a string
+  names none), becomes `kimi-k3`, `kimi-k2-7-code` or `kimi-k2-6`
+  (`parse_kimi._model_for`, `laneModelFor`).
 - Rate resolution (normalisation, key matching, window selection) over
   `src/pricing.json` (SV-RATE-DATA).
 

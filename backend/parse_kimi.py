@@ -18,7 +18,7 @@ from backend.kimi_tool_rows import (  # pylint: disable=unused-import
 from backend.parse_common import (_append_tool_use, _append_usage_record,
                                   _arm_reply_anchor, _close_turn,
                                   _end_turn, _finish_parse,
-                                  _mark_assistant_event,
+                                  _mark_assistant_event, _nonempty_str,
                                   _note_agent_role,
                                   _settle_lane_tool_result, _start_turn,
                                   _to_dt, _turn_boundary)
@@ -388,7 +388,7 @@ def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
     # label cannot settle.
     _append_usage_record(
         st, line_num, ts, f"{st.file_key}:{line_num}",
-        _model_for(obj.get("model"), ts or st.first_event_ts), toks,
+        _model_for(_nonempty_str(obj.get("model")), ts or st.first_event_ts), toks,
         generation_s=(st.lane_generation.bind() if st.lane_generation is not None else None),
     )
 
