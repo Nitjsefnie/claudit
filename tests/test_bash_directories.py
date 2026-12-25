@@ -143,22 +143,10 @@ def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
     ("cat <<< {a,b} > o; touch a <<< x{b,c} d", ["/w/o", "/w/a", "/w/d"]),
     ("for x do cd s; touch a; done; touch k", []), ("select x do cd s; touch a; done; touch k", []),
     ("for x; do cd s; touch a; done; touch /abs/k", ["/w/s/a", "/abs/k"]),
-])
-def test_what_moves_the_cwd_or_changes_a_name_unseen_leaves_it_unknown(command, writes):
-    assert scan(command, "/w")[2] == writes
-
-
-@pytest.mark.parametrize("command,writes", [
     ("unset A; A=1 touch $A", []), ("A=2; A=1 touch $A", ["/w/2"]), ("A=1 touch b; touch $A", ["/w/b"]),
     ("A=2; A=1 touch b > $A.o; A=1 > o; touch $A", ["/w/2.o", "/w/b", "/w/1"]), ("A=2; A=1 < <(x) y; touch $A", []),
     ("A=2; x=$(A=1 touch $A) y; A=1 export B=3; touch $A $B", ["/w/2", "/w/1", "/w/3"]),
     ("cd x y; touch a", []), ("cd -P -- s t; touch a", []), ("cd s 2>&1 > o; touch a", ["/w/o", "/w/s/a"]),
-])
-def test_a_prefix_assignment_and_a_cd_with_two_operands_set_nothing(command, writes):
-    assert scan(command, "/w")[2] == writes
-
-
-@pytest.mark.parametrize("command,writes", [
     ("! cd s && touch a", []), ("! cd s; touch a", ["/w/s/a"]), ("! cd s && touch a; touch b", ["/w/s/b"]),
     ("! { cd s; } && touch a", []), ("{ ! cd s; } && touch a", []), ("! true && touch a", ["/w/a"]),
     ("! cd /a && cd /b && touch a", ["/b/a"]), ("! cd s | x && touch a", ["/w/a"]),
@@ -167,7 +155,7 @@ def test_a_prefix_assignment_and_a_cd_with_two_operands_set_nothing(command, wri
     ("if ! x; then touch a; fi; ! cd s", ["/w/a"]),
     ("if { ! cd s; }; then touch a; fi", []), ("if x; then ! cd s; touch a; fi", ["/w/s/a"]),
 ])
-def test_what_runs_where_a_negated_cd_failed_has_no_known_cwd(command, writes):
+def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes
 
 

@@ -1,16 +1,4 @@
-"""Heredoc churn inside shell loops.
-
-A heredoc body inside `for x in a b c; do … done` is written once per
-iteration, and when the word list is LITERAL the iteration count is in
-the command text — no execution needed. Counting the body once
-undercounts by exactly that factor (measured on a real session: a
-two-iteration loop writing a 26-line brief recorded 26 lines, not 52).
-
-The count is taken only when it is certain. A word list containing a
-runtime expansion (`$x`, `$(…)`, an unquoted glob, `"$@"`), a
-`while`/`until` loop, or syntax the tokenizer does not support counts
-as ONE iteration — the floor this estimator already keeps elsewhere.
-"""
+"""Heredoc churn inside shell loops: a literal word list multiplies a body's lines, any other loop counts it once."""
 import pytest
 
 from backend.bash_churn import bash_churn
@@ -73,12 +61,7 @@ def test_the_session_loop_that_found_this():
 
 
 @pytest.mark.parametrize("close,expected", [
-    # `0` is fd 0, the same stdin-close bash sees, so `0<&-` / `00<&-`
-    # must shift the marker pairing exactly as the bare `<&-` does: the
-    # user-written close is a second `<&`-`-` token, the marker count no
-    # longer matches the heredoc count, and the walk floors to one
-    # iteration. `1<&-` closes fd 1, not stdin, so it is not a
-    # marker and the confident loop count stands.
+    # A user-written stdin close, by fd value, unpairs the markers, so the loop counts once; `1<&-` closes no stdin.
     ("<&-", (2, 0)),
     ("0<&-", (2, 0)),
     ("00<&-", (2, 0)),
