@@ -377,3 +377,26 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   or no record when the fork replays none, where the fork's next record could
   take it, and it was then counted twice once the parent was stored too.
   Reparses `claude`, `codex`, `kimi-code` and `legacy`.
+- **133** (#1730) — Bash read and write targets and line churn. The cwd is
+  unknown after `eval`, a `cd` with several operands, one behind leading
+  redirects (`> o cd s`), a relative one once CDPATH has a value, and in what a
+  negated one guards: `cd x y; touch a` booked `x/a` and `! cd s && touch a`
+  booked `s/a`. `eval` and a nameref (`declare -n`) leave every name unknown,
+  `f+=j` leaves `f` and `D=a:~/x` leaves `D`, where `touch $f` and `touch $D`
+  booked a file. An assignment before a command word no longer reaches that
+  command's words or later ones: `f=a; f=b touch $f` books `a`, where it booked
+  `b`, and `S=/t cat > $S/f` books nothing. `for x do` and `select x do` leave
+  the cwd and every name unknown, as `for ((…)) do` does. A command redirected
+  to several words (`echo a > {b,c}`) books nothing, where it booked `b`. `<`
+  and `>` in a `[[ … ]]` compare: `[[ a > b ]]` booked a write of `b` and
+  counted an added line. A heredoc tag quoted in part (`<<PY''`, `<<P'Y'`) makes
+  the body literal and is closed by `PY`. In a script Bash expands, a path whose
+  `$` only Python makes (`open('\x24f','w')`) books nothing, where `f=a` made it
+  `a`. A `$( … )` in a `${ … }` books nothing whatever the quoting:
+  `${x:-"$(touch a)"}` booked `a`. A line continued behind a quote inside
+  `"$( … )"` joins the next: `echo "$(echo "see #1")" && \⏎  touch k` books `k`,
+  where it booked nothing. A heredoc in a literal `for` loop behind `time`
+  counts once per pass, where it counted once. The characters one command or
+  Codex program may spend on expanding names, on braces and on booked paths are
+  bounded: past a bound a word is unknown or a path is left out. Reparses
+  `claude`, `codex`, `kimi-code` and `legacy`.
