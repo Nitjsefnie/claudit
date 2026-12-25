@@ -146,7 +146,7 @@
     "glm-5-3 via Alibaba: rule-resolved (data region): took the global endpoint 'alibaba' over 'alibaba/prime'",
     "glm-5-3 via BaseTen: rule-resolved (service tier): took the standard endpoint 'baseten/fp4' over service tiers 'baseten/fast'",
     "glm-5-3 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp4' over service tiers 'deepinfra/fp4/flex'",
-    "glm-5-3 via Doubleword: rule-resolved (service tier): took the standard endpoint 'doubleword/nvfp4' over service tiers 'doubleword/fast'",
+    "glm-5-3 via Doubleword: rule-resolved (data region): the global data region leaves 'doubleword/nvfp4'; dropped 'doubleword/nvfp4/eu'",
     "glm-5-3 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
     "glm-5-3 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3 via Mistral: rule-resolved (stored price continuity): kept the endpoint 'mistral/nvfp4' at the row's price; assumes the tracked endpoint did not reprice this hour",
@@ -308,8 +308,6 @@
     "tag 'deepinfra/fp8/flex' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-1-flash-1017 via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, minimax-m3 via DeepInfra, qwen-2-5-72b-instruct via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-35b-a3b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
     "tag 'deepinfra/fp8/priority' names neither a known region nor a quantization: deepseek-v4-1-flash via DeepInfra, deepseek-v4-flash via DeepInfra, deepseek-v4-flash-0731 via DeepInfra, deepseek-v4-flash-vision-exp via DeepInfra, deepseek-v4-pro via DeepInfra, deepseek-v4-pro-0813 via DeepInfra, gemma-3-27b-it via DeepInfra, gemma-4-31b-it via DeepInfra, llama-4-scout via DeepInfra, qwen3-14b via DeepInfra, qwen3-235b-a22b-2507 via DeepInfra, qwen3-30b-a3b via DeepInfra, qwen3-32b via DeepInfra, qwen3-5-27b via DeepInfra, qwen3-5-35b-a3b via DeepInfra, qwen3-5-397b-a17b via DeepInfra, qwen3-6-27b via DeepInfra, qwen3-6-35b-a3b via DeepInfra, qwen3-next-80b-a3b-instruct via DeepInfra",
     "tag 'deepinfra/turbo' names neither a known region nor a quantization: gemma-4-31b-it via DeepInfra, llama-3-3-70b-instruct via DeepInfra, qwen3-coder via DeepInfra",
-    "tag 'doubleword/eu/fast' names neither a known region nor a quantization: glm-5-3 via Doubleword",
-    "tag 'doubleword/fast' names neither a known region nor a quantization: glm-5-3 via Doubleword",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
     "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
@@ -346,8 +344,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -530,9 +527,6 @@
     },
     "gemini-helium": {
       "Google": "log series count mismatch"
-    },
-    "gemma-4-31b-it": {
-      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -1063,8 +1057,7 @@
     "glm-5-4": [
       "Baidu",
       "Inworld",
-      "Nebius",
-      "Ornn"
+      "Nebius"
     ],
     "gpt-4-1-nano": [
       "OpenAI"
@@ -1155,7 +1148,6 @@
       "Ionstream",
       "Makora",
       "Nebius",
-      "Ornn",
       "Pareto Inference",
       "Phala"
     ],
