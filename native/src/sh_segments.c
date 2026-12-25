@@ -87,49 +87,64 @@ static void nest(const sh_word *word, Py_ssize_t *depth)
         --*depth;
 }
 
-/* The tokens, each operator between `[[` and `]]` an ordinary word. */
-static sh_words plain_tests(sh_ctx *cx, sh_words tokens)
+/* Make each operator of a `[[ … ]]` an ordinary word: its `>` compares, but one in a `$( … )` inside still opens. */
+void sh_plain_tests(sh_words tokens)
 {
-    sh_words out = {NULL, 0, 0};
-    Py_ssize_t i, depth = 0;
-    int lead = 1, inside = 0;
-    for (i = 0; i < tokens.n; i++) {
+    struct {
+        Py_ssize_t groups, command;  /* the open `(` of the test, and those from a `$(` in it on */
+    } tests[SH_MAX_DEPTH];
+    Py_ssize_t i = 0;
+    int n = 0, lead = 1;  /* lead: a reserved word may stand here */
+    while (i < tokens.n) {
         sh_word *word = tokens.v[i];
-        nest(word, &depth);
-        if (word->op) {
-            int ends = ending(word) != SH_FIRST;
-            if (inside && depth == 0 && ends)
-                word = sh_new_word(cx, word->text, 1);
-            else
-                lead = ends || (SH_LEADS & SH_BIT(sh_keyword_of(word->text)));
+        if (n > 0 && tests[n - 1].command == 0) {
+            const sh_word *before = tokens.v[i - 1];
+            lead = 1;
+            if (sh_bare(tokens, i, "]]"))
+                n--;
+            else if (sh_operator(word, "(")) {
+                if (before->expansion.n > 0 && before->expansion.p[before->expansion.n - 1] == '$')
+                    tests[n - 1].command = 1;
+                else
+                    tests[n - 1].groups++;
+            }
+            else if (sh_operator(word, ")"))
+                n -= tests[n - 1].groups-- == 0;  /* it closes what the test stands in */
+            else if (ending(word) != SH_FIRST || sh_operator(word, "< >"))
+                word->op = 0;
         }
-        else if (inside)
-            inside = !sh_bare(tokens, i, "]]");
+        else if (lead && (SH_LEADS & SH_BIT(sh_reserved(tokens, i)))) {
+            i = sh_past_lead(tokens, i);
+            continue;
+        }
+        else if (word->op) {
+            if (n > 0)
+                tests[n - 1].command += sh_is(word->text, "(") - sh_is(word->text, ")");
+            lead = !sh_redirecting(word);
+        }
         else {
-            inside = lead && depth == 0 && sh_bare(tokens, i, "[[");
-            lead = lead && (SH_LEADS & SH_BIT(sh_reserved(tokens, i)));
+            if (lead && n < SH_MAX_DEPTH && sh_bare(tokens, i, "[[")) {
+                tests[n].groups = tests[n].command = 0;
+                n++;
+            }
+            lead = 0;
         }
-        SH_PUSH(cx, out, word);
+        i++;
     }
-    return out;
 }
 
-static sh_segments split(sh_ctx *cx, sh_words tokens, int tests)
+/* The segments of the tokens; a `( … )` or a `$( … )` stays whole inside its own. */
+sh_segments sh_split_segments(sh_ctx *cx, sh_words tokens)
 {
     sh_segments out = {NULL, 0, 0};
     sh_segment segment = {{NULL, 0, 0}, SH_FIRST};
     Py_ssize_t i, start = 0, depth = 0;
-    int tested = 0;
     for (i = 0; i < tokens.n; i++) {
         int op;
         nest(tokens.v[i], &depth);
         op = depth == 0 ? ending(tokens.v[i]) : SH_FIRST;
-        if (op == SH_FIRST) {
-            tested |= tests && sh_is(tokens.v[i]->text, "[[");
+        if (op == SH_FIRST)
             continue;
-        }
-        if (tested)
-            return split(cx, plain_tests(cx, tokens), 0);
         if (i > start) {
             segment.words = sh_slice(tokens, start, i);
             SH_PUSH(cx, out, segment);
@@ -142,12 +157,6 @@ static sh_segments split(sh_ctx *cx, sh_words tokens, int tests)
         SH_PUSH(cx, out, segment);
     }
     return out;
-}
-
-/* The segments of the tokens; a `( … )` or a `$( … )` stays whole inside its own. */
-sh_segments sh_split_segments(sh_ctx *cx, sh_words tokens)
-{
-    return split(cx, tokens, 1);
 }
 
 /* The `)` that closes the `(` at open, or -1. */

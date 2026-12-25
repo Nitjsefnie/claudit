@@ -82,6 +82,7 @@ def test_text_of_every_width_reaches_the_reader_unchanged(bind, text):
     ("printf 'a\nb\n' >", (0, 0)), ("printf 'a\nb\n' > f 0> g", (2, 0)), ("ls 0> f", (0, 0)), ("ls 3>&1 > f", (1, 0)),
     ("{ echo a; } > f; { echo b; } > g", (0, 0)), ("echo a; } > f {", (0, 0)), ("{ echo a > f", (0, 0)), ("{ echo a; { echo b; } > f", (0, 0)),
     ("ls { echo a; } > f", (0, 0)), ("{ echo a; } b > f", (0, 0)), ("cat <<E > ''\na\nE", (0, 0)), ("cat <<E >\na\nE", (0, 0)),
+    ("[[ a > b && c > d ]]", (0, 0)), ("if [[ a > b ]]; then echo a; fi", (0, 0)), ("[[ a > b ]] > o", (1, 0)), ("[[ a > b ]] && echo a > f", (1, 0)),
     ("cat <<9 > f\na\nb\n9", (0, 0)), ("cat <<'E > f\na\nb\nE", (0, 0)), ("xgit apply <<E\n+a\nE", (0, 0)),
 ])
 def test_text_at_the_edge_of_the_grammar(command, expected):
