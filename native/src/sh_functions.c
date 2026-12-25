@@ -39,7 +39,7 @@ int sh_subshell_body(sh_words tokens, Py_ssize_t k)
     return k < tokens.n && sh_operator(tokens.v[k], "(") && !tokens.v[k]->doubled;
 }
 
-static int redirects(const sh_word *word)
+int sh_redirecting(const sh_word *word)
 {
     return word->op && (sh_chr(word->text, 0, '<') >= 0 || sh_chr(word->text, 0, '>') >= 0);
 }
@@ -48,10 +48,10 @@ static int redirects(const sh_word *word)
 int sh_command_first(sh_ctx *cx, sh_words words, sh_words *out)
 {
     Py_ssize_t at = 0, i;
-    while (at + 2 < words.n && redirects(words.v[at]) && !words.v[at + 1]->op)
+    while (at + 2 < words.n && sh_redirecting(words.v[at]) && !words.v[at + 1]->op)
         at += 2;
     *out = words;
-    if (words.v[at]->op && (at > 0 || redirects(words.v[at])))
+    if (words.v[at]->op && (at > 0 || sh_redirecting(words.v[at])))
         return at + 2 >= words.n;
     if (at == 0)
         return 1;

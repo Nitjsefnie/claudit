@@ -13,6 +13,7 @@ typedef struct {
     sh_str text;
     int blank;  /* a space splits it outside quotes */
     int globs;  /* a run would expand it further */
+    Py_ssize_t evals;  /* the scan's when it was given */
 } value;
 
 static sh_slot *name_slot(sh_ctx *cx, sh_scan *scan, sh_str name)
@@ -56,6 +57,7 @@ static void assign(sh_ctx *cx, sh_scan *scan, sh_str name, const value *given)
     if (given != NULL) {
         slot->value = sh_alloc(cx, 1, sizeof(value));
         *(value *)slot->value = *given;
+        ((value *)slot->value)->evals = scan->evals;
     }
     SH_PUSH(cx, scan->assigned, slot->name);
     sh_swap(cx, &cx->scope);
@@ -63,7 +65,7 @@ static void assign(sh_ctx *cx, sh_scan *scan, sh_str name, const value *given)
 
 static value literal_value(sh_ctx *cx, sh_str text)
 {
-    value given = {text, 0, 0};
+    value given = {text, 0, 0, 0};
     Py_ssize_t i;
     for (i = 0; i < text.n; i++) {
         given.blank |= Py_UNICODE_ISSPACE(text.p[i]);
@@ -84,10 +86,13 @@ void sh_assign(sh_ctx *cx, sh_scan *scan, sh_str name, sh_str text)
 /* The name's value, or NULL when it is unknown. */
 static const value *value_of(const sh_scan *scan, sh_str name)
 {
+    if (scan->aliased)
+        return NULL;
     for (; scan != NULL && !scan->cut; scan = scan->outer) {
         const sh_slot *slot = sh_lookup(&scan->names, NULL, name);
-        if (slot != NULL)
-            return slot->value;
+        const value *held = slot != NULL ? slot->value : NULL;
+        if (slot != NULL || scan->evals > 0)
+            return held != NULL && held->evals == scan->evals ? held : NULL;
     }
     return NULL;
 }
@@ -351,7 +356,19 @@ static void change_directory(sh_ctx *cx, sh_scan *scan, sh_words operands)
     known = i < operands.n && !sh_is(operands.v[i]->text, "-")
             && (ended || !sh_starts(operands.v[i]->text, "-")) && sh_expand(cx, scan, operands.v[i], &target);
     scan->moves++;
-    scan->base = known ? sh_resolve(cx, scan->shared->targets, target, scan->base) : NULL;
+    scan->base = known ? sh_resolve(cx, scan->shared->targets, target, scan->cdpath ? NULL : scan->base) : NULL;
+}
+
+/* The command is a `cd` or its like, whose operands may be hidden. */
+static int moves(sh_ctx *cx, sh_scan *scan, sh_str name, sh_words words, int hidden)
+{
+    sh_words operands;
+    int kind = sh_cd_operands(name, words, &operands);
+    if (!kind)
+        return 0;
+    change_directory(cx, scan, hidden ? sh_slice(words, 0, 0) : operands);
+    scan->evals += kind == SH_EVALUATES;
+    return 1;
 }
 
 /* The files a cp, install or mv makes; a directory must show in the text. */
@@ -414,10 +431,8 @@ static void run_command(sh_ctx *cx, sh_scan *scan, sh_str name, const sh_redirec
     }
     else
         sh_open_outputs(cx, scan, redirects->writes);
-    if (sh_cd_operands(name, operands, &made)) {
-        change_directory(cx, scan, made);
+    if (moves(cx, scan, name, operands, 0))
         return;
-    }
     if (sh_in(name, "cp install mv")) {
         add_copies(cx, scan, operands, sh_is(name, "install"));
         return;
@@ -444,28 +459,37 @@ static void run_command(sh_ctx *cx, sh_scan *scan, sh_str name, const sh_redirec
 
 /* ---- segments ---------------------------------------------------------------- */
 
-/* The words behind the leading assignments, recorded when no command follows; 0 when `export` or its kind takes them. */
+/* `CDPATH=DIR` or `CDPATH+=DIR`; an empty one says nothing. */
+static int sets_cdpath(sh_str text)
+{
+    return text.n > 7 && (sh_starts(text, "CDPATH=") || sh_starts(text, "CDPATH+="));
+}
+
+/* The words behind the leading assignments, recorded if no command follows; 0 when `export` and its kind take them. */
 static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *rest)
 {
     Py_ssize_t i, name, end;
-    int declared = 0, hidden = 0;
+    int declared = 0, refers = 0, hidden = 0;
     sh_words command;
     for (end = 0; end < words.n; end++) {
         sh_str text = words.v[end]->text;
         Py_ssize_t equals, slash;
         if (sh_declares(text)) {
             declared = 1;
+            refers = sh_in(text, "declare typeset local");
             continue;
         }
         if (sh_starts(text, "-")) {
-            if (declared)
-                continue;
-            break;
+            if (!declared)
+                break;
+            scan->aliased |= refers && sh_chr(text, 1, 'n') > 0;
+            continue;
         }
         equals = sh_chr(text, 0, '=');
         slash = sh_chr(text, 0, '/');
         if (equals < 0 || (slash >= 0 && slash < equals))
             break;
+        scan->cdpath |= sets_cdpath(text);
     }
     *rest = sh_tail(words, end);
     if (end > 0 && !declared && rest->n > 0) {
@@ -477,13 +501,13 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
         const sh_word *word = words.v[i];
         if ((name = sh_assigned(word->text)) > 0) {
             sh_word right = *word;
-            value given = {{NULL, 0}, 0, 0};
+            value given = {{NULL, 0}, 0, 0, 0};
             int known;
             right.text = sh_from(word->text, name + 1);
             right.expansion = sh_from(word->expansion, name + 1);
             right.unquoted = 0;  /* a value is not split */
             sh_swap(cx, &cx->scope);
-            known = !hidden && expand(cx, scan, &right, &given.text, &given.blank);
+            known = !hidden && word->text.p[name] == '=' && expand(cx, scan, &right, &given.text, &given.blank);
             sh_swap(cx, &cx->scope);
             if (known && given.blank < 0)
                 given = literal_value(cx, given.text);
@@ -516,6 +540,8 @@ static void enter(sh_scan *nested, const sh_scan *scan)
     nested->depth = scan->depth + 1;
     nested->repeats = scan->repeats;
     nested->captured = scan->captured;
+    nested->aliased = scan->aliased;
+    nested->cdpath = scan->cdpath;
 }
 
 static void run_tokens(sh_ctx *cx, sh_scan *scan, sh_words tokens)
@@ -542,8 +568,10 @@ static int run_nested(sh_ctx *cx, sh_scan *scan, sh_words tokens, int names)
     sh_pool mark = cx->scope;
     sh_scan nested;
     enter(&nested, scan);
-    if (!names)
+    if (!names) {
         nested.outer = NULL;
+        nested.aliased = 0;
+    }
     run_tokens(cx, &nested, tokens);
     if (nested.reads) {
         scan->reads = 1;
@@ -637,10 +665,21 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
     return 1;
 }
 
+/* A `cd` behind leading redirects books nothing, but it moves. */
+static void run_redirected(sh_ctx *cx, sh_scan *scan, sh_words words)
+{
+    sh_redirects redirects;
+    sh_words command;
+    if (!sh_command_first(cx, words, &command))
+        return;
+    sh_split_redirects(cx, sh_tail(command, 1), &redirects);
+    moves(cx, scan, sh_basename(command.v[0]->text), redirects.operands, 1);
+}
+
 static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
 {
     const sh_words none = {NULL, 0, 0};
-    sh_words inner, segment, moved;
+    sh_words inner, segment, operands;
     sh_redirects redirects;
     Py_ssize_t at;
     sh_str name;
@@ -673,17 +712,18 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
     if (segment.n == 0)
         return;
     name = sh_basename(segment.v[0]->text);
-    segment = sh_tail(segment, 1);
-    forget_all(cx, scan, sh_reassigned_names(cx, name, segment));
-    if (!sh_split_redirects(cx, segment, &redirects)) {
-        if (sh_cd_operands(name, segment, &moved))  /* a refused `cd` still runs */
-            change_directory(cx, scan, none);
-        return;
+    operands = sh_tail(segment, 1);
+    forget_all(cx, scan, sh_reassigned_names(cx, name, operands));
+    if (!sh_split_redirects(cx, operands, &redirects))
+        moves(cx, scan, name, operands, 1);  /* refused, it still runs */
+    else {
+        if (sh_python_name(name))
+            run_script(cx, scan, operands, redirects.operands);
+        redirects.operands = sh_clone_operands(name, redirects.operands);
+        run_command(cx, scan, name, &redirects);
     }
-    if (sh_python_name(name))
-        run_script(cx, scan, segment, redirects.operands);
-    redirects.operands = sh_clone_operands(name, redirects.operands);
-    run_command(cx, scan, name, &redirects);
+    if (sh_redirecting(segment.v[0]))
+        run_redirected(cx, scan, segment);
 }
 
 /* One command, `( … )` or capture. */

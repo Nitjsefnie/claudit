@@ -491,7 +491,7 @@ static int brace_words(sh_ctx *cx, sh_str raw, sh_strs *words)
     return 1;
 }
 
-/* The words with those from `from` on expanded; braces that cannot be keep one unknown word. */
+/* The words with those from `from` on expanded, a redirect's aside; braces that cannot be keep one unknown word. */
 sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from)
 {
     static const Py_UCS4 dollar[] = {'$'};
@@ -506,7 +506,7 @@ sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from)
     for (; i < words.n; i++) {
         sh_strs expanded = {NULL, 0, 0};
         int finite;
-        if (words.v[i]->braces == NULL) {
+        if (words.v[i]->braces == NULL || (i > 0 && sh_redirecting(words.v[i - 1]))) {
             SH_PUSH(cx, out, words.v[i]);
             continue;
         }

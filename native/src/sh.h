@@ -416,6 +416,7 @@ void sh_names_in(sh_ctx *cx, sh_str text, int unicode, sh_strs *names);
 sh_strs sh_expression_names(sh_ctx *cx, sh_words words);
 sh_strs sh_arithmetic_names(sh_ctx *cx, sh_words words);
 sh_str sh_behind_builtin(sh_str name, sh_words words, Py_ssize_t *at);
+enum { SH_MOVES = 1, SH_EVALUATES };  /* what sh_cd_operands answers; the second may set any name too */
 int sh_cd_operands(sh_str name, sh_words words, sh_words *operands);
 sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words);
 
@@ -425,6 +426,7 @@ sh_words sh_mark_cases(sh_ctx *cx, sh_words tokens);
 
 const sh_word *sh_function_header(sh_words words, Py_ssize_t k, Py_ssize_t *body);
 int sh_subshell_body(sh_words tokens, Py_ssize_t k);
+int sh_redirecting(const sh_word *word);
 int sh_command_first(sh_ctx *cx, sh_words words, sh_words *out);
 int sh_hides_compound(sh_words words, Py_ssize_t k);
 void sh_function_names(sh_ctx *cx, sh_words tokens, sh_table *names);
@@ -454,6 +456,9 @@ struct sh_scan {
     sh_path *base;         /* the cwd, NULL when unknown */
     sh_table names;        /* a NULL value is set, but unknown */
     sh_strs assigned;      /* names given a value, in order */
+    Py_ssize_t evals;      /* how many ran: one may have set any name given a value before it */
+    int aliased;           /* a nameref may stand for any name: none is known */
+    int cdpath;            /* CDPATH has a value: a relative `cd` may lead anywhere */
     Py_ssize_t moves;      /* calls like `cd` */
     Py_ssize_t repeats;    /* passes of the unrolled loops around it */
     Py_ssize_t expanded;   /* characters expansions made */
