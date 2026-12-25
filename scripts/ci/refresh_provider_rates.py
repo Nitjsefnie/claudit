@@ -92,8 +92,8 @@ from refresh_pricelog import (FetchEndpoints as Fetch, FetchLog, FetchModels)  #
 from refresh_common import (bump_pricing_version,  # noqa: E402
                             detection_stamp, sources as _sources)
 from refresh_report import (arguments as _arguments,  # noqa: E402
-                            commit_message, notice_lines, notice_raws, report,
-                            sampled_state, vanished_state,
+                            commit_message, notice_lines, notice_raws, renamed,
+                            report, sampled_state, vanished_state,
                             vendor_report, UNSERVED_NOTICE)
 from refresh_prices import RefreshError  # noqa: E402
 from refresh_selection import Listing, listed_rows  # noqa: E402
@@ -446,9 +446,12 @@ def main(argv: list[str] | None = None, *, fetch: Fetch = refresh_pricelog.fetch
         print(f"refresh_provider_rates: {exc}", file=sys.stderr)
         refresh_pricelog.refresh_fetch_deadline.report_budget("refresh_provider_rates")
         return 1
-    # The notice baseline is read ONCE, before this run rewrites it.
+    # Read before this run rewrites it.
     previous = _published_values(pricing_path, "notices")
     _carry(result, outcome, notice_raws(sorted(previous)))
+    if outcome is not None and outcome.renames:  # _carry matches the old keys
+        result.notices = renamed(result.notices, outcome.renames)
+        previous |= set(notice_lines(renamed(notice_raws(sorted(previous)), outcome.renames)))
     print(_report_body(stamp, result, outcome, previous))
     if _moved(result, outcome) and not args.dry_run:
         pricing_path.write_text(serialize_pricing_doc(result.doc),

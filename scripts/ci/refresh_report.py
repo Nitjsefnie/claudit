@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from decimal import Decimal
 from typing import TYPE_CHECKING
 from pathlib import Path
@@ -109,6 +110,14 @@ def notice_raws(lines: list[str]) -> list[str]:
         split = [f"{subject}: {message}" for subject in subjects.split(", ")]
         raws += split if notice_lines(split) == [line] else [line]
     return raws
+
+
+def renamed(notices: list[str], renames: dict[str, str]) -> list[str]:
+    """Raw notices naming each renamed model by its new key; an OpenRouter
+    id in parentheses stays, though it can be spelled like the old key."""
+    for old, new in renames.items():
+        notices = [re.sub(rf"(?<!\S){re.escape(old)}(?= via | \(|: )", new, notice) for notice in notices]
+    return notices
 
 
 def vanished_state(vanished: list[tuple[str, str]]) -> dict[str, list[str]]:

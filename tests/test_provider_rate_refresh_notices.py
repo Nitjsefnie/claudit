@@ -42,14 +42,10 @@ def _commit_message(run: Run) -> str:
 
 
 @pytest.mark.parametrize("baseline", [
-    pytest.param(None, id="absent"),
-    pytest.param("", id="empty"),
-    pytest.param("\n", id="blank"),
-    pytest.param("not json at all\n", id="not-json"),
-    pytest.param('{"notices": "a string"}\n', id="wrong-shape"),
+    pytest.param(None, id="absent"), pytest.param("", id="empty"), pytest.param("\n", id="blank"),
+    pytest.param("not json at all\n", id="not-json"), pytest.param('{"notices": "a string"}\n', id="wrong-shape"),
     pytest.param('{"other": []}\n', id="missing-key"),
-    pytest.param("[]\n", id="top-level-array"),
-    pytest.param("null\n", id="top-level-null"),
+    pytest.param("[]\n", id="top-level-array"), pytest.param("null\n", id="top-level-null"),
     pytest.param('{"notices": 5}\n', id="non-list"),
     pytest.param(json.dumps({"notices": {_DELISTED_LINE: 1}}) + "\n", id="non-list-that-would-suppress"),
     pytest.param(json.dumps({"notices": [["nested"]]}) + "\n", id="unhashable-entry"),

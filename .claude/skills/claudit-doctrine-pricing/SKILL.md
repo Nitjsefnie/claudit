@@ -480,9 +480,10 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   suppressed. It must hold the suppressed lines — a baseline read from the
   previous commit's message would lose them and re-emit them in the next
   commit, alternating forever. A notice that is new, or that changed,
-  still appears; an absent, unreadable or malformed file suppresses
-  nothing, so the baseline can only under-suppress. A run with no data
-  move publishes no commit, so it does not move the baseline.
+  still appears, but a line whose only change is a model's rekeyed name
+  (SV-VENDOR-RATES) does not; an absent, unreadable or malformed file
+  suppresses nothing, so the baseline can only under-suppress. A run with
+  no data move publishes no commit, so it does not move the baseline.
 - The commit body also drops the standing blocks — the vanished-host set
   (rows kept) and the sampled host classifications — so an unchanged set
   is not repeated in every run's commit. The run's own stdout report
@@ -669,10 +670,13 @@ pass moved.
   before traversal, including on the standalone dry-run path.
   Adding a namespace takes the entries already under it to their bare keys
   on the next run, even when the catalog is unreadable. The run that rekeys
-  bumps `PRICING_VERSION`. A collision names both source keys and refuses
-  the write; a destination still carrying a tracked prefix refuses with
-  its source and destination. All rekeys are checked before any mutation,
-  then tables and grouped members are rebuilt from their preserved values.
+  bumps `PRICING_VERSION`, records each renamed model's notices and its
+  sampled and vanished entries under the bare key, and announces no notice
+  line that only the rename changed. A collision names both source keys and
+  refuses the write; a destination still carrying a tracked prefix refuses
+  with its source and destination. All rekeys are checked before any
+  mutation, then tables and grouped members are rebuilt from their preserved
+  values.
 
 - **Only text-output catalog entries are in scope.** The vendor pass considers
   an entry only when `architecture.output_modalities` is exactly `["text"]`.
