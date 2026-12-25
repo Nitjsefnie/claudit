@@ -120,6 +120,8 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout(), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"5:215540": None}),
     (fork_search_rollout((), b'"response_item","payload":{"type":"web_search_call"'),
      {"1:100500": None, "1:110920": 1, f"5:110920:{THREAD}5:9": 1, "5:110920:exec-f2": 1, "5:215540": None}),
+    (fork_search_rollout((), b'"response_item","payload":{"type":"web_search_call"').replace(b'"id"', b'"_"', 1),
+     {"1:100500": None, "1:110920": 1, "1:110920::9": 1, "1:110920:exec-f2": 1, "1:215540": None}),
     (fork_search_rollout((3, 4)), OWN_SEARCHES | {"5:215540": None}),
     (fork_search_rollout((3, 4, 8, 10)), {"5:215540": None}),
     (fork_search_rollout((9, 11)), {"1:100500": None, "1:110920": 1, "5:215540": 2}),
@@ -130,7 +132,7 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (SECOND_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
     (USER_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
     (b"".join(SECOND_FORK.splitlines(keepends=True)[:20]), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES),
-], ids=["repeated-snapshot", "search-without-an-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
+], ids=["repeated-snapshot", "search-without-an-id", "nor-a-thread-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
         "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
         "own-session", "own-turn-not-begun"])
 
@@ -139,8 +141,8 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
 def test_a_forks_records_count_its_own_searches_apart_from_the_parents(fork, expected):
     records = _parse_file_norefusal("codex/f.jsonl", fork)["records"]
     assert [(r["uuid"], r["web_search_requests"]) for r in records] == [(THREAD + k, n) for k, n in expected.items()]
-    own = json.loads(fork.splitlines()[0])["payload"]["id"]
-    assert all(r["is_replay"] is not r["uuid"].startswith(own) for r in records)
+    own = json.loads(fork.splitlines()[0])["payload"].get("id")
+    assert own is None or all(r["is_replay"] is not r["uuid"].startswith(own) for r in records)
     assert all((r["ctx_input"] == 0) is (r["uuid"].count(":") > 1) for r in records)
 
 
@@ -213,12 +215,7 @@ def test_duplicate_token_count_events_do_not_double_count():
     booked = {r["line_num"] for r in out["records"]}
     assert 35 not in booked
     assert 44 not in booked
-
-
-def test_a_repeated_snapshot_adds_no_tokens():
-    """Differencing is what drops the repeats, so the totals must equal the
-    totals of the non-repeated events alone."""
-    out = _parse("rollout_fork_prefix.jsonl")
+    # The totals are those of the non-repeated events alone.
     assert sum(_billed_input(r) for r in out["records"]) == FORK_SUM_INPUT
     assert sum(r["output_tokens"] for r in out["records"]) == FORK_SUM_OUTPUT
 
