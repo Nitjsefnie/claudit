@@ -62,17 +62,6 @@ def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path,
       const tx = window.parseTranscript(text);
       const {{ events, meta }} = tx;
       const record = meta.find(m => m.type === 'assistant_usage');
-      const usage = record.usage;
-      const row = {{
-        model_id: record.model, model: record.model, provider: null,
-        ts: Date.parse(record.ts), input_tokens: usage.input_tokens,
-        output_tokens: usage.output_tokens,
-        cache_create: usage.cache_creation_input_tokens,
-        cache_read: usage.cache_read_input_tokens,
-        ephemeral_5m: usage.cache_creation?.ephemeral_5m_input_tokens || 0,
-        ephemeral_1h: usage.cache_creation?.ephemeral_1h_input_tokens || 0,
-        long_context: record.long_context,
-      }};
       const source = require('fs').readFileSync({str(APP_JSX)!r}, 'utf8');
       const start = source.indexOf('function txToDashData');
       const end = source.indexOf('\\nfunction backendAggregateRange', start);
@@ -83,7 +72,7 @@ def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path,
         factors: record.long_context
           ? window.longContextFactorsFor(record.model, 300000) : null,
         session: window.computeSessionStats(events, meta).cost,
-        inspector: window.computeTokenBreakdown([row]).costTotal,
+        inspector: window.computeTokenBreakdown(dashboard.events).costTotal,
         appInspector: dashboard.events.reduce((sum, event) => sum + event.cost_usd, 0),
       }}));
     """

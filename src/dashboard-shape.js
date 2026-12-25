@@ -62,6 +62,7 @@ function txToDashData(tx) {
         cache_read: cr,
         ephemeral_5m: eph5,
         ephemeral_1h: eph1h,
+        long_context: !!u.long_context,
         cost_usd: cost,
         ctx: window.usageCtxInput(us),
       });
