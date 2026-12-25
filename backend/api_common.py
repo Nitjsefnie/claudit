@@ -69,7 +69,7 @@ def main_file_sql(columns: LiteralString, sessions: LiteralString, files: Litera
 class CountedFiles(NamedTuple):
     where: LiteralString
     args: list
-    rollouts: list  # outside `where`: prompts and turns only
+    rollouts: list  # outside `where`: prompts, turns, traces
 
 
 def _other_rollouts(files: list, first: set[int]) -> list:
