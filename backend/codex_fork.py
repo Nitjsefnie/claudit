@@ -1,93 +1,46 @@
-"""Codex rollout head: first model, fork detection and replay boundary.
+"""What a forked Codex rollout repeats, and the model it opens on.
 
-The first declared model attributes the inherited prefix. A fork's
-history before its own first declaration is replayed and ranks
-below an original of the same uuid (SV-CANONICAL-FLAG). parse_codex calls
-head_scan then mark_replay; src/parser-codex.js mirrors it (SV-PARSER-SPEC).
+A fork's file repeats its ancestors' history, which ranks below an original of
+the same uuid (SV-CANONICAL-FLAG). Its session_meta lines, youngest thread
+first, say when each thread was created; a task_started keeps its started_at in
+a copy. So the fork's own history begins at the first task_started since its
+own creation. src/parser-codex.js mirrors this module (SV-PARSER-SPEC).
 """
 from __future__ import annotations
+
+import sys
+from typing import TYPE_CHECKING
 
 from claudit_json import JSONDecodeError, loads
 
 from backend.json_shape import as_dict
-from backend.parse_common import _nonempty_str
+from backend.parse_common import _nonempty_str, _to_dt
+
+if TYPE_CHECKING:
+    from backend.lane_state import _CodexState
 
 
-def _line_at(blob: bytes, pos: int) -> tuple[bytes, int, int]:
-    start = blob.rfind(b"\n", 0, pos) + 1
-    end = blob.find(b"\n", pos)
-    if end < 0:
-        end = len(blob)
-    return blob[start:end], start, end
+def head_scan(blob: bytes) -> str | None:
+    """The file's first declared model, or None when it declares none.
 
-
-def _fork_flag(blob: bytes) -> bool:
-    """Whether the file is a forked rollout: its FIRST session_meta names
-    a parent thread (forked_from_id) - first one wins, the same head rule
-    the parse loop applies to the thread id.
-
-    One C-speed needle search keeps the per-line session_meta check off
-    the common non-fork path; a line that merely mentions the needle
-    advances, and the first session_meta-bearing line decides.
+    It attributes the records before the first declaration. Finding the
+    needles and decoding only their lines costs a common file a few C
+    searches and one decode; the reparse bench gates that work (SV-CI-RATCHETS).
     """
-    if b'"forked_from_id"' not in blob:
-        return False
-    j = blob.find(b'"session_meta"')
-    while j >= 0:
-        raw, _s, end = _line_at(blob, j)
-        j = blob.find(b'"session_meta"', end)
-        try:
-            obj = loads(raw)
-        except JSONDecodeError:
-            continue
-        if not isinstance(obj, dict) or obj.get("type") != "session_meta":
-            continue  # a needle mention advances; the first META decides
-        return bool(_nonempty_str(
-            as_dict(obj.get("payload")).get("forked_from_id")))
-    return False
-
-
-def head_scan(blob: bytes) -> tuple[str | None, bool, int | None]:
-    """The file's first declared model, whether it is a fork, and where
-    the fork's own history begins.
-
-    The scan runs at byte-offset speed: a candidate line is found by
-    `find()` on the model-declaring needles — whichever needle occurs
-    first in the file — and verified by decoding it, so the common file
-    costs a handful of C searches and one decode instead of a per-line
-    Python pass. The reparse bench gates this module's work per file
-    (SV-CI-RATCHETS), which is why the scan pays the byte-offset shape
-    rather than the plainer line iteration. A line that mentions a
-    needle without declaring advances both finds past its own end.
-
-    A forked rollout replays its parent's history before the new thread
-    emits a turn_context, so the leading records have no model in front
-    of them. The replay is the parent's history and the first declaration
-    is the model the parent had in force at the fork point — the
-    inherited settings — so it attributes the prefix. None
-    when the file declares no model at all: nothing derives the model in
-    force, and the file is refused rather than stored as `unknown`.
-
-    The fork flag comes off the first session_meta (first one wins, the
-    same head rule the parse loop applies to the thread id), and the
-    first declaration's line is the replay boundary — records on earlier
-    lines are the parent's history journalled in this file.
-    """
-    is_fork = _fork_flag(blob)
-
-    first_model: str | None = None
-    declared_at: int | None = None
     ti = blob.find(b'"turn_context"')
     si = blob.find(b'"thread_settings_applied"')
     while ti >= 0 or si >= 0:
-        if ti >= 0 and (si < 0 or ti < si):
-            raw, start, end = _line_at(blob, ti)
+        is_turn = ti >= 0 and (si < 0 or ti < si)
+        at = ti if is_turn else si
+        end = blob.find(b"\n", at)
+        if end < 0:
+            end = len(blob)
+        if is_turn:
             ti = blob.find(b'"turn_context"', end)
         else:
-            raw, start, end = _line_at(blob, si)
             si = blob.find(b'"thread_settings_applied"', end)
         try:
-            obj = loads(raw)
+            obj = loads(blob[blob.rfind(b"\n", 0, at) + 1:end])
         except JSONDecodeError:
             continue
         if not isinstance(obj, dict):
@@ -100,26 +53,49 @@ def head_scan(blob: bytes) -> tuple[str | None, bool, int | None]:
         else:
             continue
         if name:
-            # The boundary counts lines the way the parse loop's
-            # splitlines() does, so a lone \r inside an earlier line
-            # cannot push a replayed row past the boundary.
-            first_model, declared_at = str(name), len(blob[:start].splitlines()) + 1
-            break
-    return first_model, is_fork, declared_at
+            return str(name)
+    return None
 
 
-def mark_replay(parsed: dict, boundary: int | None) -> None:
-    """Mark the fork's replayed prefix on its records and tool rows.
+def note_thread(st: _CodexState, payload: dict) -> None:
+    """Read a session_meta: the file's own thread first, then a fork's ancestors."""
+    thread_id = _nonempty_str(payload.get("id"))
+    if not st.thread_seen:
+        st.thread_seen = True
+        st.thread_id = thread_id
+    elif not st.lineage:
+        return
+    if _nonempty_str(payload.get("forked_from_id")):
+        st.lineage.append(_to_dt(payload.get("timestamp")))
+        st.fork_line = sys.maxsize
 
-    `boundary` is head_scan's declared_at for a FORK; a file that is not
-    a fork passes None and is not even walked — its rows keep no key and
-    to_claudit defaults them to NULL ranks-as-original semantics. On a
-    fork, rows before the boundary are the parent's requests journalled
-    in the fork file; is_replay flags them for the canonical rank
-    (ingest_rollup_state's winner rule), and every row of a marked file
-    carries the flag — True in the replayed prefix, False after it.
+
+def note_task(st: _CodexState, line_num: int, started_at: object) -> None:
+    """Hand a fork's history on to each thread created by the time a turn started."""
+    started = _to_dt(started_at)
+    while st.lineage and started is not None:
+        created = st.lineage[-1]
+        # started_at has no fraction of a second.
+        if created is None or created.replace(microsecond=0) > started:
+            return
+        st.lineage.pop()
+        if not st.lineage:
+            st.fork_line = line_num
+
+
+def begin_own_history(st: _CodexState, line_num: int) -> None:
+    """Start the fork's own history here, whatever was created when."""
+    st.lineage.clear()
+    st.fork_line = line_num
+
+
+def mark_replay(parsed: dict, fork_line: int) -> None:
+    """Flag each record and tool row of a fork: is it before the fork's own history?
+
+    Rows of a file that is not a fork (fork_line 0) keep no flag, and
+    to_claudit stores NULL, which ranks as an original.
     """
-    if boundary is None:
+    if not fork_line:
         return
     for row in parsed["records"] + parsed["tool_uses"]:
-        row["is_replay"] = bool(row["line_num"] < boundary)
+        row["is_replay"] = bool(row["line_num"] < fork_line)

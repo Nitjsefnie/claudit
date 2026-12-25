@@ -27,6 +27,16 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   Codex prompt is one `task_started`: the browser emits one `user_message`
   there, whose text is what was typed in the turn, else the first message sent
   to it that is not injected context, else a placeholder, never blank.
+- Codex forks: a forked rollout opens with a `session_meta` per thread, its own
+  first, then its parent's and so on, each with the `timestamp` the thread was
+  created at, and repeats its ancestors' history, model declarations included.
+  A repeated line's own `timestamp` is rewritten, but a `task_started` keeps its
+  `started_at`. So the fork's own history begins at the first `task_started`
+  whose `started_at` is not before the fork's creation, in whole seconds; every
+  row before it is marked `is_replay`, and all of them are when none comes
+  (`backend/codex_fork.py`). A fork in which nothing carries `started_at` begins
+  its own history at its first model declaration. In any rollout, records before
+  the first declaration take its model.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
@@ -41,18 +51,15 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   file instead, repriced, or books that request's uuid when there is none; a
   fork's own takes its thread's id plus the search's line as its id. A search in
   a fork's replayed prefix is the parent's, whose file counts it: one still
-  pending at the first `token_count` after the fork's first own model
-  declaration joins the last replayed request, which loses to the parent's
-  original, and is left out when the prefix replays no request. At a repeated
+  pending at the first `token_count` of the fork's own history joins the last
+  replayed request, which loses to the parent's original, and is left out when
+  the prefix replays no request. At a repeated
   snapshot inside that prefix, a search from before the open turn began may be
   one the middle fork was cut with, so it joins the record before it, as one
-  without an id does. Two known limits. A middle fork's search that a fork of it
+  without an id does. A known limit: a middle fork's search that a fork of it
   joins to a replayed request (one without an id, or one billed in a later turn)
   is counted only if the middle fork is stored or that request's original is
-  not. And a fork whose replay holds its parent's own declarations has almost no
-  prefix, so its copies are not marked as replayed: a search that the fork
-  reaches at a repeated `token_count` is counted twice if it has no id or its
-  parent billed it at an advancing one.
+  not.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
@@ -119,7 +126,7 @@ implementations, and add a pinning fixture, all in one commit.
 The replayed-model adoption is INGEST-level, not parser semantics, and
 is deliberately not a parser change on either side: a parse sees one
 file, and the parent's model in force lives in a different one. A
-browser parse of a lone fork file keeps the fallback (the fork's first
+browser parse of a lone fork file keeps the fallback (the file's first
 declaration) — that is the record the Inspector shows for a session whose
 parent never loads with it. What the browser does mirror is the cross-file
 record dedup: `parseLaneCodex` feeds the lane's derived record identities

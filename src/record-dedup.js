@@ -1,7 +1,7 @@
 // Cross-file record dedup — the browser half of the canonical winner rule
 // (SV-CANONICAL-FLAG). A forked Codex rollout replays
 // its parent's history in its leading lines: those copies are
-// attributed (the fork's first declared model), and a replayed
+// attributed to a declared model, and a replayed
 // copy is marked isReplay and loses to an original of the same uuid,
 // whatever the model and the key order. This module mirrors that rule for
 // the browser's directory / multi-load mode, where several files are parsed

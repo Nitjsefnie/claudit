@@ -31,18 +31,6 @@ def _node_output(script: str) -> list:
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_the_browser_marks_a_forks_replayed_prefix():
-    """The codex lane parser stamps a fork's leading entries isReplay."""
-    script = _FORK_NODE_HEAD + f"""
-      const text = {json.dumps(DIFFERENT_MODEL_FORK.read_text(encoding="utf-8"))};
-      const {{ events, meta }} = window.parseTranscript(text);
-      console.log(JSON.stringify(meta.filter(m => m.type === 'assistant_usage')
-        .map(m => [m.line, m.isReplay === true])));
-    """
-    assert _node_output(script) == [[3, True], [4, True], [7, False]]
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_browser_fork_scan_advances_past_a_needle_mention():
     """A needle mention does not decide the fork flag - the first real meta does."""
     mention = ('{"timestamp":"2026-06-14T12:00:00.000Z","type":"event_msg",'

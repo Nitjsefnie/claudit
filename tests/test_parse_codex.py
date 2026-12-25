@@ -6,7 +6,7 @@ import pytest
 
 from backend import parse, pricing
 from backend.codex_fork import head_scan
-from backend.parse_codex import _codex_first_declared_model, _codex_model
+from backend.parse_codex import _codex_model
 
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
@@ -39,8 +39,7 @@ def _billed_input(rec):
     ("rollout_web_search.jsonl", [1, None]),
     ("rollout_web_search_end.jsonl", [2, 1, None]),
     ("rollout_model_switch.jsonl", [None, None, None, None, None]),
-    ("rollout_web_search_recorded_fork.jsonl", [None, None, 1, 1, 1, None]),
-], ids=["search-call-once-per-reply", "standalone-search-end", "no-search-calls", "replayed-turn-contexts"])
+], ids=["search-call-once-per-reply", "standalone-search-end", "no-search-calls"])
 def test_codex_search_count_per_reply(name, expected):
     out = _parse(name)
     assert [record["web_search_requests"] for record in out["records"]] == expected
@@ -114,7 +113,7 @@ def fork_search_rollout(dropped: tuple[int, ...] = (), first_search: bytes = _EX
     return b"".join(line for at, line in enumerate(lines) if at not in dropped)
 
 
-SECOND_FORK = (FIX / "rollout_web_search_second_fork.jsonl").read_bytes()
+SECOND_FORK = (FIX / "rollout_web_search_recorded_fork.jsonl").read_bytes()
 OWN_SEARCHES = {"110920:exec-f1": 1, "110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout(), {"100500": None, "110920": 1} | OWN_SEARCHES | {"215540": None}),
@@ -128,8 +127,10 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout((), _F0_A_TURN_THEN_F1),
      {"100500": None, "110920": 1, "110920:exec-f0": 1} | OWN_SEARCHES | {"215540": None}),
     (SECOND_FORK, {"100500": None, "110920": 1} | OWN_SEARCHES | {"213540": None}),
+    (b"".join(SECOND_FORK.splitlines(keepends=True)[:20]), {"100500": None, "110920": 1} | OWN_SEARCHES),
 ], ids=["repeated-snapshot", "search-without-an-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
-        "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork"])
+        "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
+        "own-turn-not-begun"])
 
 
 @FORK_SEARCH_VARIANTS
@@ -316,7 +317,7 @@ def test_a_session_that_switches_model_is_priced_at_both_rates():
         "multi-model-fork"])
 def test_first_declaration_backfills_the_prefix(name, columns, expected):
     blob = (FIX / name).read_bytes()
-    assert _codex_first_declared_model(blob) == "gpt-5.6-sol"
+    assert head_scan(blob) == "gpt-5.6-sol"
     if expected is not None:
         out = _parse(name)
         assert [tuple(r[column] for column in columns)
@@ -329,7 +330,7 @@ def test_a_file_declaring_no_model_is_refused_not_stored_as_unknown():
     the transcript does not carry, and ingest fails loudly on the file
     instead of storing `unknown` rows."""
     blob = (FIX / "rollout_fork_prefix.jsonl").read_bytes()
-    assert _codex_first_declared_model(blob) is None
+    assert head_scan(blob) is None
     with pytest.raises(ValueError, match="rollout_fork_prefix"):
         parse.parse_file("codex/rollout_fork_prefix.jsonl", blob)
 
@@ -518,22 +519,14 @@ TOOL_USE_KEYS = {
 }
 
 
-def test_the_fork_head_advances_and_counts_like_the_parse_loop():
-    """Two codex_fork.head_scan edges: a line
-    that merely MENTIONS the session_meta needle (here a JSON string
-    value) advances - the first session_meta line decides - and the
-    boundary counts lines the way the parse loop's splitlines() does, so
-    a lone CR inside an earlier line cannot push a replayed row past it."""
-    meta = b'{"timestamp":"t","type":"session_meta","payload":{"session_id":"s",'
-    meta += b'"id":"t1","forked_from_id":"t0"}}'
-    mention = (b'{"timestamp":"t","type":"event_msg","payload":{"type":'
-               b'"agent_message","message":"roles: [\"session_meta\"]"}}')
-    cr_line = (b'{"timestamp":"t","type":"event_msg","payload":{"type":'
-               b'"token_count","info":{}}}\r{"tail"}\n')
-    decl = b'{"timestamp":"t","type":"turn_context","payload":{"model":"gpt-5.6-terra"}}'
-    blob = mention + b"\n" + meta + b"\n" + cr_line + decl + b"\n"
-    first_model, is_fork, declared_at = head_scan(blob)
-    assert is_fork is True          # the mention advanced; the meta decided
-    assert first_model == "gpt-5.6-terra"
-    # splitlines numbering: the CR line is lines 3-4, the declaration line 5.
-    assert declared_at == 5
+def test_a_recorded_fork_replays_all_that_comes_before_its_own_turn():
+    out = _parse("rollout_web_search_recorded_fork.jsonl")
+    assert [(r["line_num"], r["model"], r["is_replay"]) for r in out["records"]] == [
+        (9, "gpt-5.6-sol", True), (10, "gpt-5.6-sol", True), (16, "gpt-5.6-terra", True),
+        (18, "gpt-5.6-terra", True), (25, "gpt-5.6-terra", False)]
+    assert [(t["line_num"], t["is_replay"]) for t in out["tool_uses"]] == [(6, True), (23, False)]
+
+
+def test_the_first_model_scan_passes_a_line_that_only_mentions_a_declaration():
+    mention = b'{"type":"event_msg","payload":{"type":"agent_message","message":"turn_context","model":"x"}}\n'
+    assert head_scan(mention + b'{"type":"turn_context","payload":{"model":"gpt-5.6-terra"}}\n') == "gpt-5.6-terra"

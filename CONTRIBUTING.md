@@ -596,9 +596,9 @@ backend/          — FastAPI application
                     any non-replayed user line through a message.id's last line;
                     CLAUDIT_COLLECT_GENERATION_SPEED via explicit policy
                     (registry default on; Claude only, other lanes NULL)
-  codex_fork.py   — the Codex rollout's head: first declared model,
-                    fork detection (forked_from_id), replay-prefix
-                    marking for the canonical rank (issue #687)
+  codex_fork.py   — the Codex rollout's first declared model, and where a
+                    fork's own history begins after the history it
+                    repeats, marked for the canonical rank (issue #687)
   parse_codex.py  — Codex rollouts: cumulative-token differencing,
                     cross-file request identity, long-context meter,
                     apply_patch churn

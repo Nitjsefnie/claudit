@@ -93,6 +93,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
               read: m.usage.cache_read_input_tokens || 0,
               output: m.usage.output_tokens || 0,
               web_search_requests: m.web_search_requests ?? null,
+              is_replay: m.isReplay ?? null,
               cache_write: m.cache_write,
               // One record through the real cost path — no formula
               // duplicated in this test.
@@ -219,8 +220,9 @@ class TestNodeDrivenLaneParsers:
             for js, py in (("line", "line_num"), ("model", "model"), ("fresh", "fresh_tokens"),
                            ("create", "cache_creation_tokens"), ("read", "cache_read_tokens"),
                            ("output", "output_tokens"), ("thinking_tokens", "thinking_tokens"),
-                           ("cache_write", "cache_write_tokens")):
-                assert got[js] == want[py], f"{label}: {js}"
+                           ("cache_write", "cache_write_tokens"),
+                           ("web_search_requests", "web_search_requests"), ("is_replay", "is_replay")):
+                assert got[js] == want.get(py), f"{label}: {js}"
             # Match the backend's term order and per-record rounding.
             assert got["cost"] == want["cost_usd"], f"{label}: cost"
 

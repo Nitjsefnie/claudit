@@ -18,15 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 CLAUDE_FIXTURE = ROOT / "fixtures" / "parser" / "web_search.jsonl"
 
 
-@pytest.mark.parametrize("name", [
-    "rollout_web_search.jsonl", "rollout_web_search_end.jsonl", "rollout_model_switch.jsonl", "rollout_web_search_fold.jsonl",
-    "rollout_web_search_second_fork.jsonl", "rollout_web_search_recorded_fork.jsonl", "kimi_single_turn.jsonl",
-    "kimi_code_min.jsonl", "kimi_legacy_min.jsonl",
-])
-def test_browser_search_counts_match_each_lane_backend_record(name):
-    backend = [record["web_search_requests"] for record in _backend_records(name)]
-    assert [record["web_search_requests"] for record in _browser_records(name)] == backend
-    assert backend and (set(backend) == {None} or not name.startswith("kimi"))  # no Kimi wire carries a count
+@pytest.mark.parametrize("name", ["kimi_single_turn.jsonl", "kimi_code_min.jsonl", "kimi_legacy_min.jsonl"])
+def test_no_kimi_wire_carries_a_search_count(name):
+    for records in (_backend_records(name), _browser_records(name)):
+        assert {record["web_search_requests"] for record in records} == {None}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
