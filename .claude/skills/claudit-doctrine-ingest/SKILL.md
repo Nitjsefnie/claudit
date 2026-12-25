@@ -37,13 +37,18 @@ later catalog state is intact. The schema stamp is separate from code
 parser versions and `files.collection_flags` collection metadata.
 
 `ingest_derived_state` is likewise `CREATE TABLE IF NOT EXISTS`. Ingest
-commits `complete = FALSE` before mutating `files`, `records`,
-`tool_uses` or `api_errors`, and marks the fingerprint complete only after
-every derived phase, `_close_run`, notification and `warm_common` succeed.
-The full-rebuild time (`last_full_at`) advances only if the scope was
-full when the first hour-keyed rollup began. A later promotion, or an
-aborted, failed or interrupted run, leaves the marker incomplete,
-forcing a full derived rebuild next run. Older binaries may ignore the
+commits `complete = FALSE` and the fingerprint `incomplete` before mutating
+`files`, `records`, `tool_uses` or `api_errors`. It stores the real
+fingerprint once every derived phase, `_close_run` and the notification
+succeed, and `complete = TRUE` once `warm_common` succeeds too and no object
+failed. The full-rebuild time (`last_full_at`) advances with `complete`, and
+only if the scope was full when the first hour-keyed rollup began. A run that
+finds `complete = FALSE` rebuilds fully. If it also finds the fingerprint
+`incomplete`, an earlier run left the rollups unfinished (it was aborted,
+failed, interrupted or promoted after the first hour-keyed rollup), so once
+rebuilt it marks the response cache stale and broadcasts `ingest_done` even
+when it changed nothing; an object or a warm-up that fails on every run leaves
+the real fingerprint and repeats no refresh. Older binaries may ignore the
 marker.
 
 Rollback is one-directional — an older binary runs against a newer
@@ -442,19 +447,18 @@ from every file of the project with a record or tool call on it, over that
 file's whole request sequence. Rows hold the path keys themselves, with no
 dimension table, so replacing the rows removes a key no remaining file names.
 
-`ingest_derived_state` stores the fingerprint of the last completed
-derived semantics and the last full-rebuild time. The fingerprint covers
-`constants.DERIVED_STATE_VERSION`, `PARSER_VERSION`, the collection
-flags, the latency/context bucket constants, the default agent type, the
-ordered contents of `suppressed_models` and `project_aliases`, and the
-sorted stored pricing versions newer than `PRICING_VERSION`. Bump
-`DERIVED_STATE_VERSION` whenever rollup SQL semantics change (full
-derived rebuild, no reparse). A full rebuild also runs when the state is
-missing or incomplete (marker lifecycle: SV-SCHEMA-AUTOAPPLY), the last
-full rebuild is over 24 hours old, dirty files exceed the smaller of
-2,000 or 20% of the stored corpus, a lane identity rekey moves files, or
-repricing changes any row's rate-derived data (a restamp-only pass
-changes nothing).
+`ingest_derived_state` stores the fingerprint of the derived semantics the
+rollups were last rebuilt under and the last full-rebuild time. The
+fingerprint covers `constants.DERIVED_STATE_VERSION`, `PARSER_VERSION`, the
+collection flags, the latency/context bucket constants, the default agent
+type, the ordered contents of `suppressed_models` and `project_aliases`, and
+the sorted stored pricing versions newer than `PRICING_VERSION`. Bump
+`DERIVED_STATE_VERSION` whenever rollup SQL semantics change (full derived
+rebuild, no reparse). A full rebuild also runs when the state is missing or
+incomplete (marker lifecycle: SV-SCHEMA-AUTOAPPLY), the last full rebuild is
+over 24 hours old, dirty files exceed the smaller of 2,000 or 20% of the
+stored corpus, a lane identity rekey moves files, or repricing changes any
+row's rate-derived data (a restamp-only pass changes nothing).
 
 `PRICING_VERSION` itself is not an input: the rollups and the teammate
 pass read stored prices, never the rate tables, and the canonical pass

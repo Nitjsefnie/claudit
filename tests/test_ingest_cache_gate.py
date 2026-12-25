@@ -37,14 +37,26 @@ _BUMP_RATES = {"fresh": 9.0, "create_5m": 9.5, "create_1h": 9.75,
 UTC = timezone.utc
 
 
-def _prime_and_spy(
-        key: str, monkeypatch: pytest.MonkeyPatch
-) -> list[tuple[object, ...]]:
-    cache.response_cache.put(key, {"v": "old"})
+def _refreshes(monkeypatch: pytest.MonkeyPatch, *, error: str | None = None,
+               raises: str | None = None) -> bool:
+    """Run an ingest that changes no file; whether it refreshed the dashboards."""
+    cache.response_cache.put("gate-key", {"v": "old"})
     broadcasts = []
     monkeypatch.setattr(ingest.events, "broadcast_threadsafe",
-                        lambda *args, **kwargs: broadcasts.append(args))
-    return broadcasts
+                        lambda *args: broadcasts.append(args))
+    if raises is not None:
+        with pytest.raises(RuntimeError, match=raises):
+            ingest.run_ingest_locked("manual")
+    else:
+        summary = ingest.run_ingest_locked("manual")
+        assert summary["error"] == error
+        assert (summary["inserted"], summary["reparsed"],
+                summary["deleted"]) == (0, 0, 0)
+    entry = cache.response_cache.get_entry("gate-key")
+    assert entry == ({"v": "old"}, bool(broadcasts)), (
+        "a run marks responses stale exactly when it broadcasts")
+    assert [args[0] for args in broadcasts] in ([], ["ingest_done"])
+    return bool(broadcasts)
 
 
 def test_a_reprice_only_ingest_invalidates_and_broadcasts(
@@ -80,17 +92,7 @@ def test_a_reprice_only_ingest_invalidates_and_broadcasts(
     rate_fingerprint.clear_fingerprint_cache()
     monkeypatch.setattr(constants, "PRICING_VERSION",
                         str(int(constants.PRICING_VERSION) + 1))
-    broadcasts = _prime_and_spy("reprice-only-key", monkeypatch)
-
-    summary = ingest.run_ingest_locked("manual")
-
-    assert summary["error"] is None
-    assert (summary["inserted"], summary["reparsed"],
-            summary["deleted"]) == (0, 0, 0), (
-        "the run must have changed records ONLY through the reprice pass")
-    assert broadcasts, "a reprice-only run must broadcast ingest_done"
-    assert cache.response_cache.get_entry("reprice-only-key") == (
-        {"v": "old"}, True), "a reprice-only run must mark responses stale"
+    assert _refreshes(monkeypatch)
 
 
 @pytest.mark.parametrize("tool_only", [False, True],
@@ -131,13 +133,7 @@ def test_a_purge_only_ingest_invalidates_and_broadcasts(
             "INSERT INTO suppressed_models(pattern, note) "
             "VALUES (%s, 'suppression gate')", (model,))
         c.commit()
-    broadcasts = _prime_and_spy("purge-only-key", monkeypatch)
-
-    summary = ingest.run_ingest_locked("manual")
-
-    assert summary["error"] is None
-    assert (summary["inserted"], summary["reparsed"],
-            summary["deleted"]) == (0, 0, 0)
+    assert _refreshes(monkeypatch)
     if tool_only:
         with db.viz_conn() as c:
             assert _scalar(
@@ -145,9 +141,6 @@ def test_a_purge_only_ingest_invalidates_and_broadcasts(
                    "JOIN files f ON f.file_id = t.file_id "
                    "WHERE f.file_key = %s AND t.line_num = %s",
                 (row[0], line_num)) == 0, "matching tool_use must be purged"
-    assert broadcasts, "a purge-only run must broadcast ingest_done"
-    assert cache.response_cache.get_entry("purge-only-key") == (
-        {"v": "old"}, True), "a purge-only run must mark responses stale"
 
 
 @pytest.mark.parametrize("relabel_only", [False, True],
@@ -180,16 +173,7 @@ def test_an_alias_fold_only_ingest_invalidates_and_broadcasts(
             "INSERT INTO project_aliases(pattern, project_id, note) "
             "VALUES (%s, %s, 'alias gate')", (pattern, target))
         c.commit()
-    broadcasts = _prime_and_spy("alias-fold-only-key", monkeypatch)
-
-    summary = ingest.run_ingest_locked("manual")
-
-    assert summary["error"] is None
-    assert (summary["inserted"], summary["reparsed"],
-            summary["deleted"]) == (0, 0, 0)
-    assert broadcasts, "an alias-only run must broadcast ingest_done"
-    assert cache.response_cache.get_entry("alias-fold-only-key") == (
-        {"v": "old"}, True), "an alias-only run must mark responses stale"
+    assert _refreshes(monkeypatch)
     with db.viz_conn() as c:
         if relabel_only:
             assert _scalar(
@@ -207,25 +191,37 @@ def test_an_alias_fold_only_ingest_invalidates_and_broadcasts(
                 "the fold must empty the source project projA")
 
 
-def test_a_no_op_ingest_stays_quiet(
-        fresh_db: str, mini_r2_env: Path,
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    """ flip side: a run that changes nothing stays quiet.
-    The rollup rebuilds rewrite their whole derived table every run, so
-    their row counts must NOT gate the invalidation — only the five
-    record-mutating phases do (suppression, reprice, the alias fold,
-    canonical flags, teammate resolution)."""
+def _crash(*_args: object) -> int:
+    raise RuntimeError("gate crash")
+
+
+@pytest.mark.parametrize("trouble", [None, "object", "warm"])
+def test_only_the_repair_of_an_unfinished_rebuild_refreshes(
+        fresh_db: str, mini_r2_env: Path, monkeypatch: pytest.MonkeyPatch,
+        trouble: str | None) -> None:
+    """Runs that change nothing stay quiet, though each rewrites its rollups.
+    The run after a failed rebuild refreshes, once, also while one object
+    fails on every run or the cache warm-up raises after every rebuild."""
     assert ingest.run_ingest_locked("manual")["error"] is None
-    broadcasts = _prime_and_spy("no-op-key", monkeypatch)
+    error = raises = None
+    if trouble == "object":
+        broken = mini_r2_env / "sessions" / "0123456789ab" / "sess" / "wire.jsonl.xz"
+        broken.parent.mkdir(parents=True)
+        broken.write_bytes(b"not xz")
+        error = "1 object failed after retries"
+    elif trouble == "warm":
+        monkeypatch.setattr(ingest, "warm_common", _crash)
+        raises = "gate crash"
+    assert [_refreshes(monkeypatch, error=error, raises=raises)
+            for _ in range(2)] == [False, False]
 
-    summary = ingest.run_ingest_locked("manual")
+    with monkeypatch.context() as patch:
+        patch.setattr(ingest, "rebuild_tool_rollup", _crash)
+        assert not _refreshes(
+            patch, error="RuntimeError: details are in the server log")
 
-    assert summary["error"] is None
-    assert (summary["inserted"], summary["reparsed"],
-            summary["deleted"]) == (0, 0, 0)
-    assert not broadcasts, "a no-op run must not broadcast ingest_done"
-    assert cache.response_cache.get_entry("no-op-key") == (
-        {"v": "old"}, False), "a no-op run must leave responses fresh"
+    assert [_refreshes(monkeypatch, error=error, raises=raises)
+            for _ in range(2)] == [True, False]
 
 
 # --------------------------------------------------------------------------
@@ -254,20 +250,11 @@ def test_a_lane_marker_rekey_only_ingest_invalidates_and_broadcasts(
         assert _scalar(
             c, "SELECT COUNT(*) FROM files WHERE project_id = %s",
             (proj,)) > 0
-    broadcasts = _prime_and_spy("lane-rekey-key", monkeypatch)
 
     # The marker lands; NO etag changes, so nothing reparses.
     (bucket / "sessions" / proj / "project.json").write_text(
         json.dumps({"path": "/home/me/lanework"}))
-    summary = ingest.run_ingest_locked("manual")
-
-    assert summary["error"] is None
-    assert (summary["inserted"], summary["reparsed"],
-            summary["deleted"]) == (0, 0, 0), (
-        "the run must have changed identity ONLY through the lane re-key")
-    assert broadcasts, "a lane-re-key-only run must broadcast ingest_done"
-    assert cache.response_cache.get_entry("lane-rekey-key") == (
-        {"v": "old"}, True), "a lane-re-key-only run must mark responses stale"
+    assert _refreshes(monkeypatch)
     with db.viz_conn() as c:
         assert _scalar(
             c, "SELECT COUNT(*) FROM files WHERE project_id = %s",

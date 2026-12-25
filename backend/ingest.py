@@ -71,7 +71,7 @@ from backend.ingest_rollups import (  # noqa: F401  (re-export)
     recompute_canonical, resolve_teammate_agent_types,
 )
 from backend.ingest_scope import (  # noqa: F401  (re-export)
-    begin_scope, current_scope, finish_scope, mark_complete,
+    begin_scope, current_scope, finish_scope, mark_rebuilt,
 )
 from backend.project_aliases import rekey_folded_projects
 # The run-row module owns the public-facing error formatter.
@@ -559,16 +559,16 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
         }
 
     # On data change, mark cache entries stale and notify SSE clients to
-    # refetch; invalidate preserves servable values and refreshes them in
-    # the background. Count derived-only changes too: reprice, purge and
-    # alias folds change stored data without touching files. Threadsafe;
-    # aborted runs skip.
-    if fatal is None and not aborted and any((inserted, reparsed, deleted, changed)):
+    # refetch; invalidate keeps servable values and refreshes them in the
+    # background. Derived-only changes count too (reprice, purge, alias folds),
+    # as does the repair of rollups an earlier run left unfinished.
+    if fatal is None and not aborted and (scope.repairs_unfinished or any((inserted, reparsed, deleted, changed))):
         with _timed_step("notify"):
             cache.response_cache.invalidate()
             events.broadcast_threadsafe("ingest_done", summary)
 
     if fatal is None and not aborted:
+        mark_rebuilt(complete=False)  # before the warm-up, whose failure must not repeat the refresh
         with _timed_step("warm"):
             _set_progress(phase="warming")
             warm_common()
@@ -582,7 +582,7 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
         if (vacuum_warning := ingest_vacuum.take_warning()) is not None:
             summary["vacuum_warning"] = vacuum_warning
         if fatal is None and not aborted and not failed:
-            mark_complete()
+            mark_rebuilt(complete=True)
     if (current := _RUN_TIMING.get()) is not None:
         current.outcome = "aborted" if aborted else "ok" if fatal is None else "fatal"
         current.changed = changed
