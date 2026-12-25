@@ -428,7 +428,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   opener's line is no longer taken for the redirect of `cat`, and `<<\EOF` opens a
   heredoc whose body is literal; its line booked no write and counted none.
   Reparses `claude`, `codex`, `kimi-code` and `legacy`.
-- **135** (#0) — a forked Codex rollout's own history begins at the first
+- **135** (#1743) — a forked Codex rollout's own history begins at the first
   `task_started` whose `started_at` is not before the fork's creation, the
   `timestamp` in its own `session_meta`, both in whole seconds. It began at the
   file's first model declaration, but the history a fork repeats holds
