@@ -118,8 +118,8 @@ file is its key below its thread's directory, the session's or a
 stored in two buckets counts its prompts, turns and context sizes once.
 Codex's `thread/revert` starts a new rollout that references the history
 it keeps instead of copying it, so the rollouts of one thread share no
-turn: they are one session with one final context, that of the resolved
-main file, and `CountedFiles.rollouts` adds the prompts, turns and
+prompt or reply: they are one session with one final context, that of the
+resolved main file, and `CountedFiles.rollouts` adds the prompts, turns and
 context sizes of the others. The planned
 `codex+kimi` pairing needs no handling; the same session id in two
 buckets with a uuid-less format (kimi-code, legacy Kimi) double-counts

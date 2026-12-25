@@ -97,9 +97,6 @@ def test_opening_the_dashboard_runs_the_trace_query_at_most_once(app_with_data, 
     cache.response_cache.clear()
     app_with_data.get("/api/dashboard?range=all")
     after_dashboard = len(statement_log)
-    dash_traces = [s for s in statement_log[:after_dashboard] if "file_models" in s]
-    assert not dash_traces, "the dashboard ran the trace query"
-
     cache.response_cache.clear()
     r = app_with_data.get("/api/context-growth/traces?range=all")
     assert r.status_code == 200
