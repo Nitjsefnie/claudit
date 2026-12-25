@@ -486,19 +486,19 @@ static int sets_cdpath(sh_str text)
 /* The words behind the leading assignments, recorded if no command follows; 0 when `export` and its kind take them. */
 static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *rest)
 {
-    Py_ssize_t i, name, end;
-    int declared = 0, refers = 0, hidden = 0;
+    Py_ssize_t i, name, end, declared = -1;  /* where the first `export` or its kind stands */
+    int refers = 0, hidden = 0;  /* hidden: no telling whether a command word follows */
     sh_words command;
     for (end = 0; end < words.n; end++) {
         sh_str text = words.v[end]->text;
         Py_ssize_t equals, slash;
         if (sh_declares(text)) {
-            declared = 1;
+            declared = declared < 0 ? end : declared;
             refers = sh_in(text, "declare typeset local");
             continue;
         }
         if (sh_starts(text, "-")) {
-            if (!declared)
+            if (declared < 0)
                 break;
             scan->aliased |= refers && sh_chr(text, 1, 'n') > 0;
             continue;
@@ -510,7 +510,7 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
         scan->cdpath |= sets_cdpath(text);
     }
     *rest = sh_tail(words, end);
-    if (end > 0 && !declared && rest->n > 0) {
+    if (end > 0 && declared < 0 && rest->n > 0) {
         hidden = !sh_command_first(cx, *rest, &command);
         if (!hidden && !command.v[0]->op)
             return 1;  /* one command's environment: its own words do not see it */
@@ -525,14 +525,16 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
             right.expansion = sh_from(word->expansion, name + 1);
             right.unquoted = 0;  /* a value is not split */
             sh_swap(cx, &cx->scope);
-            known = !hidden && word->text.p[name] == '=' && expand(cx, scan, &right, &given.text, &given.blank);
+            /* One before an `export` lasts only if that names it. */
+            known = !hidden && i > declared && word->text.p[name] == '='
+                    && expand(cx, scan, &right, &given.text, &given.blank);
             sh_swap(cx, &cx->scope);
             if (known && given.blank < 0)
                 given = literal_value(cx, given.text);
             assign(cx, scan, sh_cut(word->text, 0, name), known ? &given : NULL);
         }
     }
-    if (!declared || rest->n == 0)
+    if (declared < 0 || rest->n == 0)
         return 1;
     for (i = 0; i < rest->n; i++)
         if ((name = sh_assigned(rest->v[i]->text)) > 0)
