@@ -489,11 +489,12 @@ typedef struct {
     int begun;              /* the first element is done */
     Py_ssize_t command;     /* names assigned before the current command */
     int piped, tail;        /* tail: behind the first `||` */
+    int negated;            /* a `!` stands before the element, or in the group that is the element */
 } sh_list;
 
 void sh_list_open(sh_scan *scan, sh_list *list);
 void sh_list_forget(sh_ctx *cx, sh_scan *scan, Py_ssize_t start);
-void sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op);
+int sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op);
 
 int sh_is_shell(sh_str name);
 int sh_inline_flag(sh_str option);

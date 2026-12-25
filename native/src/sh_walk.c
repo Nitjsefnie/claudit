@@ -264,6 +264,7 @@ typedef struct {
     int keyword;
     int certain;       /* its body runs, once */
     int moved;         /* a part of it left the cwd elsewhere */
+    int failed;        /* a negated `cd` stands in this part */
     sh_path *opened;
     Py_ssize_t names;  /* assigned before it */
     sh_list outer;
@@ -352,8 +353,8 @@ static void take_step(sh_ctx *cx, walk *w, int op)
         w->scan->base = NULL;
         w->list.piped = op == SH_PIPE;
     }
-    else if (op != SH_FIRST)
-        sh_list_step(cx, w->scan, &w->list, op);
+    else if (op != SH_FIRST && sh_list_step(cx, w->scan, &w->list, op) && w->open->n > 0)
+        w->open->v[w->open->n - 1].failed = 1;
 }
 
 /* Structure this walk did not open: no earlier frame places a closer. */
@@ -375,7 +376,7 @@ static void open_compound(sh_ctx *cx, walk *w, int keyword, int certain)
     frame opened;
     opened.keyword = keyword;
     opened.certain = certain;
-    opened.moved = 0;
+    opened.moved = opened.failed = 0;
     opened.opened = w->scan->base;
     opened.names = w->scan->assigned.n;
     opened.outer = w->list;
@@ -395,6 +396,9 @@ static void branch(sh_ctx *cx, walk *w, int keyword)
         else if (top->moved)
             w->scan->base = NULL;
     }
+    else if (top->failed)
+        w->scan->base = NULL;
+    top->failed = 0;
     sh_list_open(w->scan, &w->list);
 }
 
@@ -405,6 +409,7 @@ static void close_compound(sh_ctx *cx, walk *w, sh_words words)
     sh_path *after;
     Py_ssize_t i;
     w->list = top.outer;
+    w->list.negated |= top.failed;
     for (i = 1; i < words.n && words.v[i]->literal; i++)
         ;
     if (!top.certain || i < words.n)
@@ -545,6 +550,8 @@ static Py_ssize_t take_segment(sh_ctx *cx, walk *w, Py_ssize_t i)
         }
         else if ((SH_OPENERS | SH_BIT(SH_GROUP)) & bit)
             open_compound(cx, w, keyword, keyword == SH_GROUP);
+        else if (keyword == SH_BANG)
+            w->list.negated = 1;
         else if (owned && !(SH_CLOSERS & bit))
             branch(cx, w, keyword);
         k = sh_past_lead(words, k);
