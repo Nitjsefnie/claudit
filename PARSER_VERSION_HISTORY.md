@@ -439,3 +439,28 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   not with the session id: a session's forks and subagents share that, so two
   requests at one cumulative total were one record, and a fork the user starts has
   another, so a request it repeats was counted twice. Reparses `codex`.
+- **136** (#1750) — a Codex rollout that goes on from another one, which its first
+  `session_meta` names as `history_base` and it does not repeat, books nothing for a
+  first `token_count` that only repeats that rollout's last request. Codex writes
+  one when a request is refused, as by the usage limit, after a revert or in a fork.
+  It was booked as a request, so after a revert the turn counted twice, and in a
+  fork the request and its tokens too. A web search pending where the next thread of
+  a fork's history begins joins the last replayed request there. It waited for the
+  next `token_count`, so a middle fork's first request could take the first thread's
+  search, which then counted twice while the middle fork was not stored. A middle
+  fork's search billed in a later turn at a repeated total books a record of its
+  own, where it joined the record before it. The id a fork's search without one gets
+  holds nothing for a missing thread id, where it held `None`. A Bash write is left
+  out where the scan booked a path Bash did not write: a `$( … )` behind `export`
+  does not see the names that command sets (`export T=/t d=$(touch $T/k)` booked
+  `/t/k`), a group that calls a function books nothing when its closer is redirected
+  to several words (`{ touch a; f; } > {b,c}` booked `a`), any later `||` behind a
+  negated `cd` leaves the cwd unknown after the list
+  (`! cd s && x || exit 1; touch a` booked `s/a`), and a `$( … )` in a default whose
+  quotes close early books nothing (`"${x:-"$(date)"$(touch e)}"` booked `e`). An
+  `export` behind a leading redirect sets its names: `f=a; > o export f=b; touch $f`
+  books `b`, where it booked `a`. A `>` in a `(( … ))` command on a heredoc opener's
+  line is no longer taken for the redirect of `cat`. A `{` that is an argument opens
+  no group, so a heredoc in a loop behind it (`while echo { for x in a b; do …`)
+  counts once, where it counted once per word. Reparses `claude`, `codex`,
+  `kimi-code` and `legacy`.
