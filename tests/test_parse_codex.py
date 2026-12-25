@@ -225,12 +225,12 @@ REVERTED = (FIX / "rollout_reverted_limit.jsonl").read_bytes()
 # The first request is this rollout's: the model's output or a usage record precedes it, it has no output, or no history is kept.
 ANSWERED = [REVERTED.replace(old, new, 1) for old, new in (
     (b'"turn_context","payload":{', b'"response_item","payload":{"type":"reasoning",'), (b'"turn_context"', b'"token_usage_record"'),
-    (b'"output_tokens":620', b'"output_tokens":0'), (b'"history_base"', b'"_"'))]
+    (b'"output_tokens":620', b'"output_tokens":0'), (b'"history_base"', b'"_"'), (b'"user"', b'"assistant"'))]
 
 
 def test_a_refused_first_request_of_a_reverted_rollout_books_nothing():
     """Its snapshot repeats the total the thread had before the revert."""
-    for rollout, lines in [(REVERTED, [10]), *((blob, [5, 10]) for blob in ANSWERED)]:
+    for rollout, lines in [(REVERTED, [12]), *((blob, [7, 12]) for blob in ANSWERED)]:
         out = _parse_file_norefusal("codex/reverted.jsonl", rollout)
         assert [r["line_num"] for r in out["records"]] == [turn["line"] for turn in out["ctx_turns"]] == lines
         assert (out["records"][-1]["uuid"], out["records"][-1]["ctx_input"]) == (f"{THREAD}1:121620", 10_200)
