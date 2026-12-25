@@ -347,9 +347,10 @@ the commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
 and names. `$VAR` expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`). An assignment before a command word changes neither
 that command's words nor later ones: `f=a; f=b touch $f` books `a`; one before
-`export` and its kind leaves the name unknown. `export` expands all its words
-before it sets a name, so `A=2; export A=1 B=$A` leaves `B` at 2; only a last
-value that is a `$( … )` sees the names before it set. A name that
+`export` and its kind leaves the name unknown. `export` and its kind, behind
+leading redirects too, expand all their words, a `$( … )` included, before they
+set a name, so `A=2; export A=1 B=$A` leaves `B` at 2; of plain assignments only
+a last value that is a `$( … )` sees the names before it set. A name that
 `NAME+=…`, a `for` header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`,
 `printf -v`, `let`, `(( … ))` or `unset` sets or unsets, behind leading
 redirects too, is unknown, as is every name from a nameref (`declare -n`) on,
