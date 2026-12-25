@@ -522,8 +522,11 @@ int sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
             scan->base = scan->moves == list->opened.moves ? list->opened.base : NULL;
             sh_list_forget(cx, scan, list->first.names);
         }
-        if (failed)
+        if (failed) {
             scan->base = NULL;
+            if (op == SH_OR)
+                list->first.base = NULL;  /* a tail that exits leaves the cwd of a failed `cd` */
+        }
         next_element(scan, list);
     }
     return failed;

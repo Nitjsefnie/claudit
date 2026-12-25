@@ -409,4 +409,11 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   fork's own, whose id is its thread's plus the search's line; so does, in a fork,
   one from before the open turn, which its parent may count. The request such a
   record follows now has a derived `cache_write_tokens` of 0 in an original too.
-  Reparses `codex`.
+  A Bash write is left out where the scan booked a path Bash did not write: after
+  leading redirects with an assignment behind them (`> o A=1 cd s`, `> o B=2`), a
+  name `read` or `unset` sets behind them, a value `export` gives from a name it
+  sets itself (`export A=1 B=$A`), a relative `cd` once `read` may have given
+  CDPATH a value, `! cd s || exit 1`, and a compound redirected to several words
+  (`{ touch a; } > {b,c}`). A `$( … )` behind the closed `${ … }` of
+  `"${x:-"$(date)"}"$(touch b)` books `b`, where it booked nothing. Reparses
+  `claude`, `codex`, `kimi-code` and `legacy`.

@@ -158,6 +158,10 @@ def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
     ("D=a:~/x; touch $D", []), ("export D=a:~/x E=b; touch $D; touch $E", ["/w/b"]), ("D=a:b'c':~; touch \"$D\"", []),
     ('D="a:~/x"; touch $D', ["/w/a:~/x"]), ("D=a:'~'/x; E=a\\:~b; F=a=~:b; touch $D $E $F", ["/w/a:~/x", "/w/a:~b", "/w/a=~:b"]),
     ("S=/a; { eval x; S=/b; } | y; touch $S/k", []), ("S=/a; shopt -s lastpipe; x | eval y; touch $S/k", []),
+    ("> o A=1 cd s; touch k /abs/k", ["/abs/k"]), ("B=1; > o B=2; touch $B", []), ("read CDPATH; cd s; touch k /abs/k", ["/abs/k"]),
+    ("f=k; < l read f; touch x$f", []), ("f=k; > o unset f; touch x$f", []), ("! cd s || exit 1; touch a /abs/a", ["/abs/a"]),
+    ("unset A; export A=1 B=$A; touch $B", []), ("A=2; export A=1 B=$A; touch $B; touch $A", ["/w/2", "/w/1"]),
+    ("touch k; { touch a k; } > {b,c}; touch j", ["/w/k", "/w/j"]), ("{ touch a; } 2>&1 <<< {b,c}", ["/w/a"]),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes
