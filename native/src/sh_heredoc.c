@@ -370,13 +370,13 @@ Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
 /* The product of the literal loops around each marker; an uncertain count stays one. */
 void sh_count_repeats(sh_ctx *cx, sh_command *command)
 {
+    /* runs: products, outermost first; expansions: is each open `(` an expansion's; body: last place for a body's `{` */
     struct {
         Py_ssize_t *v;
         Py_ssize_t n, cap;
     } runs = {NULL, 0, 0}, found = {NULL, 0, 0}, expansions = {NULL, 0, 0};
-    /* runs: products, outermost first; expansions: whether each open `(` is a `$(`, `<(` or `>(` */
     sh_words tokens = command->tokens;
-    Py_ssize_t i = 0, pending = -1, body = -1;  /* a function's or `coproc`'s `{` may stand up to body */
+    Py_ssize_t i = 0, pending = -1, body = -1;
     int first = 1;  /* a command may start here */
     while (i < tokens.n) {
         const sh_word *word = tokens.v[i];
