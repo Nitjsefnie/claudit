@@ -120,8 +120,8 @@
     12211
   ],
   "backend/api_ctx_growth.py": [
-    909,
-    5150
+    903,
+    5169
   ],
   "backend/api_dashboard.py": [
     2432,
@@ -1000,8 +1000,8 @@
     4092
   ],
   "tests/test_canonical_model_attribution.py": [
-    4387,
-    19500
+    4219,
+    19422
   ],
   "tests/test_ci_classify_comment_only.py": [
     3059,
@@ -1148,8 +1148,8 @@
     18776
   ],
   "tests/test_ingest_lock.py": [
-    6918,
-    19083
+    6891,
+    19773
   ],
   "tests/test_ingest_markers.py": [
     2284,
@@ -1464,8 +1464,8 @@
     7521
   ],
   "tests/test_sessions_read_canonical.py": [
-    2823,
-    10371
+    2533,
+    10781
   ],
   "tests/test_short_model_name.py": [
     398,
