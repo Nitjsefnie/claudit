@@ -167,7 +167,7 @@ Py_ssize_t sh_matching_paren(sh_words words, Py_ssize_t open)
 
 /* ---- captures -------------------------------------------------------------- */
 
-/* The length of NAME where the text is `NAME=…`, or 0. */
+/* The length of NAME where the text is `NAME=…` or `NAME+=…`, or 0. */
 Py_ssize_t sh_assigned(sh_str text)
 {
     Py_ssize_t i = 0;
@@ -175,7 +175,7 @@ Py_ssize_t sh_assigned(sh_str text)
         return 0;
     while (i < text.n && sh_name_char(text.p[i]))
         i++;
-    return i < text.n && text.p[i] == '=' ? i : 0;
+    return i < text.n && (text.p[i] == '=' || sh_starts(sh_from(text, i), "+=")) ? i : 0;
 }
 
 /* The words before a last assignment that captures the only `$( … )`, whose commands are inner; -1 without one. */
@@ -236,6 +236,8 @@ int sh_split_redirects(sh_ctx *cx, sh_words words, sh_redirects *out)
         if (!sh_in(kind, "> >> <<< < >& <& >| &> &>>") || i + 1 == words.n || words.v[i + 1]->op)
             return 0;
         target = words.v[++i];
+        if (target->braces != NULL && !sh_is(kind, "<<<"))
+            return 0;  /* several words */
         if (sh_in(kind, "> >> >| &> &>>"))
             SH_PUSH(cx, out->writes, target);
         else if (sh_in(kind, ">& <&") && !sh_descriptor(target->text)) {
@@ -346,14 +348,14 @@ static int is_activate(sh_str path)
     return sh_is(path, "bin/activate") || (path.n >= tail && sh_is(sh_from(path, path.n - tail), "/bin/activate"));
 }
 
-/* The command amounts to a `cd` with the operands, none when they do not say where: a sourced file may `cd`. */
+/* The command amounts to a `cd` with the operands, none when they do not say where: `source` and `eval` may `cd`. */
 int sh_cd_operands(sh_str name, sh_words words, sh_words *operands)
 {
     Py_ssize_t at;
-    if (!sh_in(name, "cd pushd popd source . builtin command"))
+    if (!sh_in(name, "cd pushd popd source . eval builtin command"))
         return 0;
     name = sh_behind_builtin(name, words, &at);
-    if (!sh_in(name, "cd pushd popd source .") || (at > 0 && !sh_same(words.v[at - 1]->text, name)))
+    if (!sh_in(name, "cd pushd popd source . eval") || (at > 0 && !sh_same(words.v[at - 1]->text, name)))
         return 0;  /* `command /bin/cd` runs no builtin */
     words = sh_tail(words, at);
     if (sh_in(name, "source .") && words.n > 0 && is_activate(words.v[0]->text))
@@ -364,7 +366,7 @@ int sh_cd_operands(sh_str name, sh_words words, sh_words *operands)
             && ((words.n == 1 && words.v[0]->text.n > 0 && !sh_any(words.v[0]->text.p[0], "-+"))
                 || (words.n == 2 && sh_is(words.v[0]->text, "--")))))
         *operands = words;
-    return 1;
+    return sh_is(name, "eval") ? SH_EVALUATES : SH_MOVES;
 }
 
 /* The name an operand gives, behind the `-a` of an array option. */

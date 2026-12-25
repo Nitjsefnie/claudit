@@ -482,7 +482,7 @@ static Py_ssize_t loop(sh_ctx *cx, walk *w, Py_ssize_t i, Py_ssize_t k)
 {
     sh_scan *scan = w->scan;
     sh_words words = w->segments.v[i].words, values;
-    Py_ssize_t close = sh_bare(words, k + 1, "(") ? sh_matching_paren(words, k + 1) : -1, end, j;
+    Py_ssize_t close = sh_bare(words, k + 1, "(") ? sh_matching_paren(words, k + 1) : k + 1, end, j;
     Py_ssize_t repeats = scan->repeats;
     int keyword = sh_reserved(words, k), named;
     sh_segments body;

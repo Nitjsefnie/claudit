@@ -125,6 +125,30 @@ def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
 
 
 @pytest.mark.parametrize("command,writes", [
+    ("eval cd s; touch k /abs/k", ["/abs/k"]), ("eval 'cd s'; touch k", []), ("builtin eval cd s; touch k", []),
+    ("f=j; eval x; cd /a; touch $f; f=k; touch $f", ["/a/k"]), ("eval x > o; cd /a; touch k", ["/w/o", "/a/k"]),
+    ("f=j; x && eval y && f=k; touch /abs/$f; f=m; touch /abs/$f", ["/abs/m"]), ("f=k; eval x <> o; touch /abs/$f", []),
+    ("f=k; (eval x; touch $f /abs/$f j; f=i; touch /abs/$f); touch $f", ["/abs/i", "/w/k"]),
+    ("f=k; x=$(eval y; touch j /abs/$f); touch $f", ["/w/k"]), ("sudo eval x; touch k", ["/w/k"]),
+    ('eval "$(touch a)"; cd /a && touch k', ["/w/a", "/a/k"]), ("IFS=,; (eval x; f=a,b; touch /abs/$f)", []),
+    ("CDPATH=t; cd s; touch k; cd /a; touch k", ["/a/k"]), ("export CDPATH=t; pushd s; touch k", []),
+    ("CDPATH=t cd s; touch k", []), ("CDPATH=t; (cd s; touch k); touch k", ["/w/k"]), ("CDPATH+=:t; cd s; touch k", []),
+    ("cd s; CDPATH=t; touch k", ["/w/s/k"]), ("CDPATH= cd s; unset CDPATH; cd t; touch k", ["/w/s/t/k"]),
+    ("f=k; f+=j; touch $f", []), ("f=k; export f+=j; touch $f", []), ("f=k; f+=j touch $f", ["/w/k"]),
+    ("f=k; declare -n g=f; touch $g; f=j; touch $f; touch j", ["/w/j"]), ("f=k; local -n g=f; (f=j; touch $f)", []),
+    ("f=k; typeset -gn g=f; touch $f; bash -c 'f=j; touch $f'", ["/w/j"]), ("f=k; export -n f; touch $f", ["/w/k"]),
+    ("> o cd s; touch k", []), ("2>&1 cd s; touch k", []), ("f=k; >> o eval x; touch /abs/$f", []),
+    ("> o cd s > p; touch k", ["/w/p"]), ("> o ls s; > o sudo cd s; > o; touch k", ["/w/k"]),
+    ("echo > {a,b}; touch k", ["/w/k"]), ("(touch a) > {b,c}", []), ("tee a 2>> x{1..3}; echo >& {a,b}", []),
+    ("cat <<< {a,b} > o; touch a <<< x{b,c} d", ["/w/o", "/w/a", "/w/d"]),
+    ("for x do cd s; touch a; done; touch k", []), ("select x do cd s; touch a; done; touch k", []),
+    ("for x; do cd s; touch a; done; touch /abs/k", ["/w/s/a", "/abs/k"]),
+])
+def test_what_moves_the_cwd_or_changes_a_name_unseen_leaves_it_unknown(command, writes):
+    assert scan(command, "/w")[2] == writes
+
+
+@pytest.mark.parametrize("command,writes", [
     ("unset A; A=1 touch $A", []), ("A=2; A=1 touch $A", ["/w/2"]), ("A=1 touch b; touch $A", ["/w/b"]),
     ("A=2; A=1 touch b > $A.o; A=1 > o; touch $A", ["/w/2.o", "/w/b", "/w/1"]), ("A=2; A=1 < <(x) y; touch $A", []),
     ("A=2; x=$(A=1 touch $A) y; A=1 export B=3; touch $A $B", ["/w/2", "/w/1", "/w/3"]),
