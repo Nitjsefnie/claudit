@@ -353,7 +353,7 @@ typedef struct {
 typedef struct {
     int kind;                    /* a slice wins over a whole file */
     sh_path_list reads, writes;  /* each path once, first seen first */
-    Py_ssize_t chars;            /* in their texts */
+    Py_ssize_t chars;            /* in the texts of the paths given to book, refused ones too */
     sh_table paths;              /* every path seen, by its parent and part */
     sh_path *empty;
 } sh_targets;
