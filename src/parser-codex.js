@@ -1,7 +1,7 @@
 // Browser parser for the Codex rollout lane (backend/parse_codex.py), split
 // out of src/parser-lanes.js, in SV-PARSER-SPEC lockstep. It emits the lane
-// shapes parser-lanes.js documents, plus isReplay: true on a fork's replayed
-// prefix, which src/record-dedup.js ranks below the parent's originals.
+// shapes parser-lanes.js documents, plus isReplay: true on what a fork
+// repeats, which src/record-dedup.js ranks below the parent's originals.
 
 // The shared lane helpers, bound off window (parser-lanes.js loads first).
 // Top-level var, NOT const: classic scripts share one global scope, where a
@@ -76,37 +76,10 @@ function parseLaneCodex(blob, opts) {
   const meta = [];
   const fileKey = (opts && opts.fileKey) || '';
 
-  // Cheap pre-scan (backend codex_fork.head_scan): the FIRST model this
-  // file declares, in line order — the model in force where a fork cut,
-  // the inherited settings, attributing the replayed prefix;
-  // a file declaring none keeps null and the backend refuses it. Beside
-  // it: whether the first session_meta names a parent thread
-  // (forked_from_id — a forked rollout), and that first declaration's
-  // line, the replay boundary — a fork's leading lines are its parent's
-  // history journalled here, marked isReplay below.
+  // The model of the records before the first declaration (backend
+  // codex_fork.head_scan); a file declaring none keeps null.
   let firstDeclaredModel = null;
-  let firstDeclaredLine = null;
-  let isFork = false;
-  let threadId = null;
-  // One needle search keeps the per-line session_meta check off the
-  // common non-fork path (backend codex_fork.head_scan).
-  let forkSettled = !text.includes('"forked_from_id"');
-  for (let ln = 0; ln < lines.length; ln++) {
-    const line = lines[ln];
-    if (!forkSettled && line.includes('"session_meta"')) {
-      let sm = null;
-      try { sm = JSON.parse(line); } catch { sm = null; }
-      if (laneIsPlainObject(sm) && sm.type === 'session_meta') {
-        // The FIRST session_meta decides (the parse loop's own head
-        // rule); a non-meta line mentioning the needle just advances.
-        const ffid = laneIsPlainObject(sm.payload) ? sm.payload.forked_from_id : null;
-        // Mirrors backend _nonempty_str: any non-empty string, no trim.
-        isFork = typeof ffid === 'string' && ffid !== '';
-        if (isFork) threadId = sm.payload.id;
-        forkSettled = true;
-      }
-    }
-    if (firstDeclaredLine !== null) continue;
+  for (const line of lines) {
     if (!line.includes('"turn_context"') && !line.includes('"thread_settings_applied"')) continue;
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
@@ -117,20 +90,21 @@ function parseLaneCodex(blob, opts) {
     else if (payload.type === 'thread_settings_applied') {
       name = (laneIsPlainObject(payload.thread_settings) ? payload.thread_settings : {}).model;
     }
-    if (name && firstDeclaredModel === null) {
+    if (name) {
       firstDeclaredModel = String(name);
-      firstDeclaredLine = ln + 1;
+      break;
     }
   }
   const st = {
     prevUsage: null,      // previous cumulative snapshot, for differencing
     searches: [], // { line, id } of each search since the last usage row
-    forkLine: isFork && firstDeclaredLine !== null ? firstDeclaredLine : 0,
-    threadId,
+    threadSeen: false,
+    threadId: '',
+    lineage: [], // creation times of a fork's threads yet to start, youngest first
+    forkLine: 0, // a fork's first own line, Infinity until it comes
+    undated: !text.includes('"started_at"'),
     webRunCalls: new Set(), // call_ids of booked web.run function calls
-    // Model in force: opened as the file's first declared model (the
-    // replayed fork prefix's attribution), then the latest
-    // declaration wins.
+    // Model in force: the latest declaration wins.
     model: firstDeclaredModel,
     sessionId: null,
     lastRlKind: null,
@@ -157,6 +131,7 @@ function parseLaneCodex(blob, opts) {
         laneCodexRateLimit(st, meta, lineNum, tsIso, payload);
         laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload);
       } else if (ptype === 'task_started') {
+        laneCodexNoteTask(st, lineNum, payload.started_at);
         // Never blank: the turn views skip a blank prompt.
         const event = { line: lineNum, type: 'user_message', ts: tsIso, detail: '(no prompt text)' };
         events.push(event);
@@ -171,7 +146,7 @@ function parseLaneCodex(blob, opts) {
         // A settings-only model switch (backend _codex_rare_event).
         const settings = laneIsPlainObject(payload.thread_settings)
           ? payload.thread_settings : {};
-        if (settings.model) st.model = String(settings.model);
+        laneCodexDeclaredModel(st, lineNum, settings.model);
       } else if (ptype === 'item_completed') {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
         if (item.type === 'AgentMessage') {
@@ -229,10 +204,11 @@ function parseLaneCodex(blob, opts) {
         laneCodexPromptText(st.openTurn, laneCodexContentText(payload.content), false);
       }
     } else if (rtype === 'turn_context') {
-      if (payload.model) st.model = String(payload.model);
+      laneCodexDeclaredModel(st, lineNum, payload.model);
     } else if (rtype === 'session_meta') {
-      // First one wins: a rollout declares its own thread once, at the head.
+      // First one wins: a later one belongs to a replayed ancestor.
       if (st.sessionId === null && payload.session_id) st.sessionId = String(payload.session_id);
+      laneCodexNoteThread(st, payload);
     } else if (rtype === 'token_usage_record') {
       st.usageRecord = { lineNum, tsIso, payload };
     } else if (rtype === 'compacted' && st.usageRecord && st.usageRecord.lineNum === lineNum - 1) {
@@ -240,10 +216,7 @@ function parseLaneCodex(blob, opts) {
     }
   }
 
-  // The replayed prefix: the fork's leading lines, before
-  // its own first declaration, are the parent's history — isReplay marks
-  // them, mirroring backend codex_fork.mark_replay, for the canonical
-  // rank record-dedup.js applies in the multi-load mode.
+  // Backend codex_fork.mark_replay: record-dedup.js ranks these copies last.
   if (st.forkLine) {
     for (const e of meta) e.isReplay = e.line < st.forkLine;
     for (const e of events) e.isReplay = e.line < st.forkLine;
@@ -293,6 +266,41 @@ function parseLaneCodex(blob, opts) {
 
   lanePairToolEvents(events);
   return { events, meta };
+}
+
+const laneCodexString = v => (typeof v === 'string' ? v : '');
+
+// Read a session_meta (backend codex_fork.note_thread).
+function laneCodexNoteThread(st, payload) {
+  if (!st.threadSeen) {
+    st.threadSeen = true;
+    st.threadId = laneCodexString(payload.id);
+  } else if (!st.lineage.length) {
+    return;
+  }
+  if (laneCodexString(payload.forked_from_id)) {
+    // Whole seconds, as started_at has; a thread without a time never starts.
+    st.lineage.push(laneToIso(payload.timestamp).slice(0, 19) || '~');
+    st.forkLine = Infinity;
+  }
+}
+
+// Start each thread created by the time a turn did (backend codex_fork.note_task).
+function laneCodexNoteTask(st, lineNum, startedAt) {
+  const started = laneToIso(startedAt).slice(0, 19);
+  while (st.lineage.length && st.lineage.at(-1) <= started) {
+    st.lineage.pop();
+    if (!st.lineage.length) st.forkLine = lineNum;
+  }
+}
+
+function laneCodexDeclaredModel(st, lineNum, model) {
+  if (!model) return;
+  st.model = String(model);
+  if (st.undated && st.lineage.length) { // backend codex_fork.begin_own_history
+    st.lineage = [];
+    st.forkLine = lineNum;
+  }
 }
 
 // Book ONE billing record per real request (backend _codex_token_count,

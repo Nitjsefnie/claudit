@@ -38,7 +38,7 @@ _UNATTRIBUTED_SQL = ("(COALESCE(dm.value, '')"
 
 # An original beats a replayed copy of the same identity regardless
 # of file-key order (SV-CANONICAL-FLAG): fork prefixes re-journal parent
-# requests under the fork's first declared model. Without replay rank,
+# requests under a declared model. Without replay rank,
 # both attributed copies tie and a subagent key can beat its parent.
 # NULL replay markers rank as originals.
 

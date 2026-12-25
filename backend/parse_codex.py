@@ -8,7 +8,7 @@ Difference cumulative token snapshots. Recover the first baseline as
 total - last so fork-inherited usage is excluded; skip non-advancing
 duplicates. Cached input and cache writes are subsets of input, not addends.
 Token events carry no model: use turn_context/thread_settings_applied and
-attribute replayed prefixes from the first declaration. Cross-file request
+attribute what precedes the first declaration to its model. Cross-file request
 identity must survive replay; ingest handles canonical dedup (SV-PARSER-SPEC)."""
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 from backend.line_decoders import JSONDecodeError, codex_loads
 
 from backend import pricing
-from backend.codex_fork import head_scan, mark_replay
+from backend.codex_fork import begin_own_history, head_scan, mark_replay, note_task, note_thread
 from backend.parse_common import (_append_usage_record,
                                   _end_turn, _finish_parse,
                                   _mark_assistant_event, _nonempty_str,
@@ -52,17 +52,6 @@ RECORD_TYPES = frozenset({
     "world_state", "compacted", "inter_agent_communication_metadata",
     "token_usage_record",
 })
-
-
-def _codex_first_declared_model(blob: bytes) -> str | None:
-    """The first model this file declares, in file order.
-
-    The first declaration is the model the parent had in force at the
-    fork point - the inherited settings - so it attributes a fork's
-    replayed prefix. The scan, and the fork/replay facts
-    read beside it, live in backend/codex_fork.
-    """
-    return head_scan(blob)[0]
 
 
 def _codex_record_uuid(st: _CodexState, cumulative: dict,
@@ -298,6 +287,8 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_rate_limit(st, line_num, ts, payload)
         _codex_token_count(st, line_num, ts, payload)
     elif ptype == "task_started":
+        if st.lineage:
+            note_task(st, line_num, payload.get("started_at"))
         _turn_boundary(st, line_num, ts)
     elif ptype in ("task_complete", "turn_aborted"):
         _end_turn(st, line_num, ts)
@@ -323,13 +314,17 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_rare_event(st, ptype, line_num, payload)
 
 
+def _codex_declared_model(st: _CodexState, line_num: int, model: object) -> None:
+    if model:
+        st.model = str(model)
+        if st.undated and st.lineage:
+            begin_own_history(st, line_num)
+
+
 def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict) -> None:
     """The event_msg types that are neither per-turn nor per-reply."""
     if ptype == "thread_settings_applied":
-        settings = as_dict(payload.get("thread_settings"))
-        model = settings.get("model")
-        if model:
-            st.model = str(model)
+        _codex_declared_model(st, line_num, as_dict(payload.get("thread_settings")).get("model"))
     elif ptype == "web_search_end":
         # A standalone web.run search: its end event is the only record. A
         # hosted web_search_call writes none, so any other id adds nothing.
@@ -398,22 +393,14 @@ def _codex_dispatch(st: _CodexState, rtype: str, line_num: int,
         _codex_response_item(st, str(payload.get("type") or ""),
                              line_num, ts, payload)
     elif rtype == "turn_context":
-        model = payload.get("model")
-        if model:
-            st.model = str(model)
+        _codex_declared_model(st, line_num, payload.get("model"))
     elif rtype == "session_meta":
-        # First one wins: a rollout declares its own thread once, at the
-        # head. Anything later belongs to a replayed parent.
+        # First one wins: a later one belongs to a replayed ancestor.
         if st.session_id is None and payload.get("session_id"):
             st.session_id = str(payload["session_id"])
-        # Take the first non-empty role only from this thread's session_meta
-        # (same id as its first). Forks replay parent session_meta too; that
-        # parent role must not become the fork's role.
-        thread_id = _nonempty_str(payload.get("id"))
-        if not st.thread_seen:
-            st.thread_seen = True
-            st.thread_id = thread_id
-        if thread_id == st.thread_id:
+        note_thread(st, payload)
+        # An ancestor's role must not become the fork's.
+        if _nonempty_str(payload.get("id")) == st.thread_id:
             _note_agent_role(st, _codex_session_role(payload))
     elif rtype in ("token_usage_record", "compacted"):
         _codex_compaction(st, rtype, line_num, ts, payload)
@@ -429,9 +416,8 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
     from backend.lane_state import _CodexState  # pylint: disable=import-outside-toplevel
     lines = blob.splitlines()
     st = _CodexState(file_key, collection=collection)
-    st.model, is_fork, declared_at = head_scan(blob)
-    boundary = declared_at if is_fork else None
-    st.fork_line = boundary or 0
+    st.model = head_scan(blob)
+    st.undated = b'"started_at"' not in blob
 
     for line_num, raw in enumerate(lines, 1):
         if not raw:
@@ -451,5 +437,5 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
         _codex_dispatch(st, str(obj.get("type") or ""), line_num, ts_dt, payload)
 
     out = _finish_parse(st, len(lines))
-    mark_replay(out, boundary)
+    mark_replay(out, st.fork_line)
     return out

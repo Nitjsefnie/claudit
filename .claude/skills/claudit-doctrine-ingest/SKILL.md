@@ -212,12 +212,13 @@ table requires a new migration, not a quiet code change.
 files.file_key` would select. A replayed copy loses to an original of the same
 uuid whatever the key order: a forked Codex rollout re-journals its
 parent's requests in its replayed prefix, its `subagents/…` key sorts
-before the parent's `wire.jsonl`, and the prefix is attributed (the fork's
-first declared model), so a bare attribution-then-key rank would let the
-fork's copy win and count the parent's history as the fork's —
+before the parent's `wire.jsonl`, and the prefix is attributed (by the
+declarations it repeats, else the file's first), so a bare
+attribution-then-key rank would let the fork's copy win and count the
+parent's history as the fork's —
 `records.is_replay`/`tool_uses.is_replay`, set by
-`codex_fork.mark_replay` on the rows before the fork's own first model
-declaration, rank those copies last. Then the copy whose
+`codex_fork.mark_replay` on the rows before the fork's own history begins
+(SV-PARSER-SPEC), rank those copies last. Then the copy whose
 model is attributed beats an unattributed one — the lane fallback
 `unknown`, the Claude fallback `(unknown)`, the empty string and NULL
 all count unattributed, as does `<synthetic>` (Claude's
@@ -270,12 +271,12 @@ the scope. Every rollup and live read over `api_errors` must filter
 
 A replayed copy that loses also adopts the winner's model when the
 winner is an original — `adopt_original_models()`, the canonical pass's
-tail. The fork's first declaration is the model at the fork point, and
-only the parent's own copy carries the model the parent had in force for
-the record; the adoption rewrites `records.model_id` by uuid and
-`tool_uses.model_id` by `tool_use_id`, and extends `files.models` with the
-adopted models. With no original of the identity present, the fallback
-(the fork's first declared model) stands; a NULL winner model is never
+tail. A replayed row from before any repeated declaration carries the
+file's first declared model, and only the parent's own copy carries the
+model the parent had in force for the record; the adoption rewrites
+`records.model_id` by uuid and `tool_uses.model_id` by `tool_use_id`, and
+extends `files.models` with the adopted models. With no original of the identity present, the fallback
+(the file's first declared model) stands; a NULL winner model is never
 adopted; a replay promoted after the original's deletion keeps the model
 it adopted while the original was there. An incremental run reads the
 winner's model with a window over the probed partitions: joining replays to

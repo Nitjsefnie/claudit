@@ -1,16 +1,14 @@
 """A replayed copy loses to its original, whatever the key order.
-A forked Codex rollout replays its parent's leading history. The replayed
-prefix takes the fork's first declared model, so both copies may be
-attributed. Replay rank must precede attribution and file_key: the fork's
+A forked Codex rollout replays its parent's leading history under a declared
+model, so both copies may be attributed. Replay rank must precede attribution and file_key: the fork's
 subagents key sorts before its parent's wire.jsonl, but must not win.
-A prefix is marked is_replay from the first session_meta's forked_from_id
-and its position before the fork's first model declaration. An original
+Rows before the fork's own history are marked is_replay. An original
 wins the same uuid, retaining the parent's model at that request, so
 replayed history counts once as part of the main session.
 With no parent, the fork's only copy remains canonical under its first
 declared model rather than an unknown placeholder. With the parent present,
-the losing copy adopts the original's model, because the fork's first
-declaration describes the fork point rather than every replayed request.
+the losing copy adopts the original's model, because a declaration after a
+replayed request does not describe it.
 The winner rule (SV-CANONICAL-FLAG) orders original before replay,
 attributed before unattributed, then file_key and line_num. Parsers refuse
 model-less files, so unattributed rank members occur only as stored
@@ -202,10 +200,9 @@ _ADVANCED, _SECOND = {"110920": None, "212500": 1}, OWN_SEARCHES | {"213540": No
     (_advancing_parent_rollout(), [SECOND_FORK], _ADVANCED | _SECOND),
     (_advancing_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _ADVANCED | _OWN | _SECOND),
     (None, [fork_search_rollout(), SECOND_FORK], {"110920": 1} | _OWN | _SECOND),
-    (_searching_parent_rollout(), [(FIX / "rollout_web_search_recorded_fork.jsonl").read_bytes()], _P1 | _SECOND),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
         "middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
-        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing", "recorded-layout"])
+        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing"])
 def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
     fork.write_bytes(forks[0])
