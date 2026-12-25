@@ -24,7 +24,8 @@ _FORK_NODE_HEAD = f"\n{BOUNDED_PRICING}global.window = {{}};\n" + "".join(
 
 
 def _node_output(script: str) -> list:
-    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
+    # STDIN: Windows caps a command line at 32,767 characters.
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
