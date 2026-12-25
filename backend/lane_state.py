@@ -49,7 +49,7 @@ class _CodexState(_ParseState):
     # A fork's threads yet to start, youngest first: when created, id.
     lineage: list[tuple[datetime | None, str | None]] = field(default_factory=list)
     fork_line: int = 0  # a fork's first own line, past every line until it comes, else 0
-    undated: bool = False  # no task_started carries started_at
+    undated: bool = False  # nothing in the file carries started_at
     web_run_calls: set[str] = field(default_factory=set)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None

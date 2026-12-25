@@ -1,7 +1,8 @@
 """A replayed copy loses to its original, whatever the key order.
 A forked Codex rollout replays its parent's leading history under a declared
-model, so both copies may be attributed. Replay rank must precede attribution and file_key: the fork's
-subagents key sorts before its parent's wire.jsonl, but must not win.
+model, so both copies may be attributed. Replay rank must precede attribution
+and file_key: the fork's subagents key sorts before its parent's wire.jsonl,
+but must not win.
 Rows before the fork's own history are marked is_replay. An original
 wins the same uuid, retaining the parent's model at that request, so
 replayed history counts once as part of the main session.

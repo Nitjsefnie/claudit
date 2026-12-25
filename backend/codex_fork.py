@@ -4,7 +4,8 @@ A fork's file repeats its ancestors' history, which ranks below an original of
 the same uuid (SV-CANONICAL-FLAG). Its session_meta lines, youngest thread
 first, say when each thread was created; a task_started keeps its started_at in
 a copy. So a thread's part begins at the first task_started since its creation,
-the fork's own history with the last part. src/parser-codex.js mirrors this module (SV-PARSER-SPEC).
+the fork's own history with the last part. src/parser-codex.js mirrors this
+module (SV-PARSER-SPEC).
 """
 from __future__ import annotations
 

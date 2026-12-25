@@ -275,14 +275,15 @@ tail. A replayed row from before any repeated declaration carries the
 file's first declared model, and only the parent's own copy carries the
 model the parent had in force for the record; the adoption rewrites
 `records.model_id` by uuid and `tool_uses.model_id` by `tool_use_id`, and
-extends `files.models` with the adopted models. With no original of the identity present, the fallback
-(the file's first declared model) stands; a NULL winner model is never
-adopted; a replay promoted after the original's deletion keeps the model
-it adopted while the original was there. An incremental run reads the
-winner's model with a window over the probed partitions: joining replays to
-originals nests a loop over every pair while the statistics miss a new fork.
-The pass rewrites only non-canonical rows, so no rollup re-scope follows.
-The browser half is the codex lane's record dedup (see SV-PARSER-SPEC).
+extends `files.models` with the adopted models. With no original of the
+identity present, the fallback (the file's first declared model) stands; a
+NULL winner model is never adopted; a replay promoted after the original's
+deletion keeps the model it adopted while the original was there. An
+incremental run reads the winner's model with a window over the probed
+partitions: joining replays to originals nests a loop over every pair while
+the statistics miss a new fork. The pass rewrites only non-canonical rows, so no
+rollup re-scope follows. The browser half is the codex lane's record dedup
+(see SV-PARSER-SPEC).
 
 ## Foreign models are purged, not filtered (SV-SUPPRESSED-MODELS)
 
