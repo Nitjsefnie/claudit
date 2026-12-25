@@ -8,8 +8,7 @@ lines it suppressed. Reading the baseline from the previous commit's message
 instead would drop a suppressed line, which the next commit would re-emit —
 alternating forever, which is the failure this file's first test pins.
 
-Split from tests/test_provider_rate_refresh.py, which sits at the
-test-module size ceiling; it owns the run harness and the fixture payloads.
+tests/test_provider_rate_refresh.py owns the run harness and the payloads.
 """
 from __future__ import annotations
 
@@ -19,20 +18,19 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_provider_rate_refresh import (_catalog_without, _move_openinference, NOW, Run)
+from tests.refresh_fixture_builders import _endpoint
+from tests.test_provider_rate_refresh import (_catalog_without, _move_openinference, NEWCOMER, NOW, refresh, Run)
 from tests.vendor_rate_refresh_helpers import vendor as vendor_refresh
 
 _NOTICES_JSON = Path(__file__).resolve().parents[1] / "src" / "pricing_notices.json"
 
 _DELISTED = "delisted"
 _DELISTED_SUBJECT = "stealth/space-bunny-alpha (stealth/space-bunny-alpha)"
-_DELISTED_LINE = (f"delisted from OpenRouter's catalog; row kept, not fetched: "
-                  f"{_DELISTED_SUBJECT}")
+_DELISTED_LINE = f"delisted from OpenRouter's catalog; row kept, not fetched: {_DELISTED_SUBJECT}"
 
 
 def _delisted_run(tmp_path: Path) -> Run:
-    """A run that moves OpenInference and delists stealth/space-bunny-alpha:
-    it commits while carrying a delisting notice."""
+    """A run that moves OpenInference and delists stealth/space-bunny-alpha."""
     run = Run(tmp_path, pricing_version="73")
     _move_openinference(run)
     run.endpoints("stealth/space-bunny-alpha").clear()
@@ -53,15 +51,10 @@ def _commit_message(run: Run) -> str:
     pytest.param("[]\n", id="top-level-array"),
     pytest.param("null\n", id="top-level-null"),
     pytest.param('{"notices": 5}\n', id="non-list"),
-    pytest.param(json.dumps({"notices": {_DELISTED_LINE: 1}}) + "\n",
-                 id="non-list-that-would-suppress"),
-    pytest.param(json.dumps({"notices": [["nested"]]}) + "\n",
-                 id="unhashable-entry"),
+    pytest.param(json.dumps({"notices": {_DELISTED_LINE: 1}}) + "\n", id="non-list-that-would-suppress"),
+    pytest.param(json.dumps({"notices": [["nested"]]}) + "\n", id="unhashable-entry"),
     pytest.param(b"\xff\xfe\x00not utf-8", id="undecodable"),
-    pytest.param(json.dumps({"notices": [
-        f"delisted from OpenRouter's catalog; row kept, not fetched: "
-        f"{_DELISTED_SUBJECT}, other-model (other/model)"]}) + "\n",
-        id="changed-delisting"),
+    pytest.param(json.dumps({"notices": [f"{_DELISTED_LINE}, other-model (other/model)"]}) + "\n", id="changed-delisting"),
 ])
 def test_an_unusable_baseline_suppresses_nothing(tmp_path, capsys, baseline):
     run = _delisted_run(tmp_path)
@@ -77,8 +70,7 @@ def test_an_unusable_baseline_suppresses_nothing(tmp_path, capsys, baseline):
 
 
 def test_a_run_that_commits_records_the_carried_notice_set(tmp_path, capsys):
-    """The baseline written by a committing run is its full rendered notice
-    set — the line here, not the empty set a show-only record would hold."""
+    """The full rendered set, not the empty set a show-only record would hold."""
     run = _delisted_run(tmp_path)
     rc, out, _ = run(capsys, catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
 
@@ -88,8 +80,7 @@ def test_a_run_that_commits_records_the_carried_notice_set(tmp_path, capsys):
 
 
 def test_a_dry_run_writes_no_baseline(tmp_path, capsys):
-    """--dry-run writes nothing, the baseline included: it is developer-facing
-    and must not move the state the next real run reads."""
+    """--dry-run must not move the state the next real run reads."""
     run = _delisted_run(tmp_path)
 
     rc, out, _ = run(capsys, "--dry-run", catalog=_catalog_without(run, "stealth/space-bunny-alpha"))
@@ -103,23 +94,16 @@ _VENDOR_LINE = "OpenRouter lists it, but no endpoint serves it; skipped: openai/
 
 
 def _vendor_pass(*_args):
-    """A vendor pass carrying one notice, so the baseline's vendor half is
-    exercised end to end."""
+    """A vendor pass carrying one notice, for the baseline's vendor half."""
     return vendor_refresh.VendorOutcome(notices=[_VENDOR_NOTICE])
 
 
-@pytest.mark.parametrize("vendor, needle", [
-    (None, _DELISTED),
-    (_vendor_pass, _VENDOR_LINE),
-], ids=["provider", "vendor"])
+@pytest.mark.parametrize("vendor, needle", [(None, _DELISTED), (_vendor_pass, _VENDOR_LINE)], ids=["provider", "vendor"])
 def test_the_notice_stays_suppressed_across_consecutive_commits(tmp_path, capsys, vendor, needle):
-    """The case this design exists for: the baseline holds the lines
-    the last committing run suppressed, so a permanently-delisted model's
-    notice does not alternate back into every second commit.
-
-    Three commits, because the defect shows on the run AFTER a suppressing
-    one — a two-commit case passes against a baseline that drops what it
-    suppressed."""
+    """The baseline holds the lines the last committing run suppressed, so a
+    permanently-delisted model's notice does not alternate back into every
+    second commit. Three commits: the defect shows on the run AFTER a
+    suppressing one."""
     run = _delisted_run(tmp_path)
     catalog = _catalog_without(run, "stealth/space-bunny-alpha")
 
@@ -138,14 +122,30 @@ def test_the_notice_stays_suppressed_across_consecutive_commits(tmp_path, capsys
         assert needle not in _commit_message(run)
 
 
-def test_the_shipped_baseline_has_the_documents_shape():
-    """The committed baseline is repository-managed data the refresh rewrites
-    on every committing run, so only its SHAPE is pinned, never its content
-    (SV-TEST-DATA).
+def test_a_refused_hosts_future_dated_notice_is_kept_and_not_announced_again(tmp_path, capsys):
+    """The refresh writes the notice, keeps it while the host is refused, and never calls it new later."""
+    run, model, host, future = Run(tmp_path), "deepseek-v4-flash-0731", "Sail Research", "2100-01-01T00:00:00Z"
+    line = f"{model} via {host}: the stored newest entry is dated {future}, {refresh.FUTURE_DATED}"
 
-    The ``delisted``, ``sampled`` and ``vanished`` keys join
-    the file at the first committing run on that code; the shipped baseline
-    predates it, so they are shape-checked only while present."""
+    def postdate(doc):
+        history = doc["providers"][model][host]
+        history.append({**history[-1], "from": future, "output": 9.0})
+        doc["provider_rates_fetched"] = future
+    run.edit(postdate)
+    endpoints, recorded, announced = run.endpoints(model), [], []
+    for hour in range(3):
+        _move_openinference(run)
+        endpoints[1:] = [_endpoint(host, NEWCOMER, tag="sail-research/fp4")] * (hour == 1)  # a second price refuses the host
+        assert run(capsys, now=NOW + timedelta(hours=hour))[0] == 0
+        notices = json.loads((tmp_path / "pricing_notices.json").read_text(encoding="utf-8"))["notices"]
+        recorded.append([text for text in notices if "stored newest entry" in text])
+        announced.append([text.strip() for text in _commit_message(run).splitlines() if "stored newest entry" in text])
+    assert (recorded, announced) == ([[line]] * 3, [[line], [], []])
+
+
+def test_the_shipped_baseline_has_the_documents_shape():
+    """The refresh rewrites this file, so only its SHAPE is pinned
+    (SV-TEST-DATA); keys other than ``notices`` may be absent."""
     doc = json.loads(_NOTICES_JSON.read_text(encoding="utf-8"))
 
     assert set(doc) <= {"delisted", "notices", "sampled", "vanished"}
