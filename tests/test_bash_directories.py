@@ -152,8 +152,9 @@ def test_what_moves_the_cwd_or_changes_a_name_unseen_leaves_it_unknown(command, 
     ("unset A; A=1 touch $A", []), ("A=2; A=1 touch $A", ["/w/2"]), ("A=1 touch b; touch $A", ["/w/b"]),
     ("A=2; A=1 touch b > $A.o; A=1 > o; touch $A", ["/w/2.o", "/w/b", "/w/1"]), ("A=2; A=1 < <(x) y; touch $A", []),
     ("A=2; x=$(A=1 touch $A) y; A=1 export B=3; touch $A $B", ["/w/2", "/w/1", "/w/3"]),
+    ("cd x y; touch a", []), ("cd -P -- s t; touch a", []), ("cd s 2>&1 > o; touch a", ["/w/o", "/w/s/a"]),
 ])
-def test_a_prefix_assignment_sets_nothing(command, writes):
+def test_a_prefix_assignment_and_a_cd_with_two_operands_set_nothing(command, writes):
     assert scan(command, "/w")[2] == writes
 
 

@@ -352,8 +352,8 @@ static void change_directory(sh_ctx *cx, sh_scan *scan, sh_words operands)
         if (!ended && !(k > 1 && k == word.n && word.p[0] == '-'))
             break;
     }
-    /* A bare `cd` goes to HOME and `cd -` to OLDPWD. */
-    known = i < operands.n && !sh_is(operands.v[i]->text, "-")
+    /* A bare `cd` goes to HOME, `cd -` to OLDPWD, and one with two operands fails. */
+    known = i + 1 == operands.n && !sh_is(operands.v[i]->text, "-")
             && (ended || !sh_starts(operands.v[i]->text, "-")) && sh_expand(cx, scan, operands.v[i], &target);
     scan->moves++;
     scan->base = known ? sh_resolve(cx, scan->shared->targets, target, scan->cdpath ? NULL : scan->base) : NULL;
