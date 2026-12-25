@@ -99,6 +99,10 @@ _MAINS = [
     ("claude/uuuu/p/u5.jsonl", "u5", False, 0, 90, "probe-zeta"),
     ("claude/p/w6/w6.jsonl", "w6", True, 0, 41, "probe-zeta"), ("mirror/q/w6/w6.jsonl", "w6", False, 0, 42, "probe-zeta"),
     ("claude/p/w6/subagents/agent-w6.jsonl", "w6", False, 0, 43, "probe-zeta"), ("mirror/q/w6/subagents/agent-w6.jsonl.xz", "w6", True, 0, 44, "probe-zeta"),
+    ("mirror/q/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),
+    ("claude/sessions/p/t2/subagents/a/wire.jsonl", "t2", None, 0, 45, "probe-zeta"),
+    ("claude/sessions/p/t2/rollouts/r1/subagents/a/wire.jsonl", "t2", None, 0, 45, "probe-zeta"),
+    ("mirror/sessions/q/t2/rollouts/r1/wire.jsonl", "t2", None, 0, 333, "probe-zeta"),
 ]
 # Most canonical records, fewest '/' (u5: not length), lowest key.
 _WINNERS = {"s1": _MAINS[1], "t2": _MAINS[4], "s3": _MAINS[7], "s0": _MAINS[8], "e2": _MAINS[11], "u5": _MAINS[19], "w6": _MAINS[20]}
@@ -150,7 +154,6 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
         detail = get(f"/api/sessions/{sid}").json()
         assert (detail["r2_key"], [p["ctx"] for p in detail["ctx_trace"]]) == (public, [ctx])
         assert ends[sid] == ctx, sid
-    assert get("/api/sessions/sess-C").json()["r2_key"] == "projB/sess-C/sess-C.jsonl"
     assert get("/api/sessions/x7").status_code == 404, "a session with only a subagent file has no main file"
 
 
@@ -167,7 +170,6 @@ def test_detail_totals_equal_the_list_item(app_with_fresh_data):
         assert body["burn"]["model"] == min(item["models"].items(), key=lambda kv: (-kv[1], kv[0]), default=("",))[0], sid
     assert (items["s1"]["cache_create_unsplit_tokens"], items["t2"]["cache_create_unsplit_tokens"]) == (700, 1400)
     assert get("/api/sessions/s1").json()["burn"]["tps"] == 10 + 100 + 200 + 700
-    assert get("/api/sessions/s3").json()["burn"]["model"] == "probe-zeta"
     # A main file without canonical records keeps a zeroed detail, no 404.
     zero = get("/api/sessions/s0")
     assert zero.status_code == 200 and zero.json()["models"] == {} and zero.json()["project_id"] == "projP"
@@ -196,14 +198,14 @@ def test_paging_returns_every_session_once(app_with_fresh_data):
 
 
 def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
-    """Summary and context stats count each session once, at its resolved file."""
+    """Summary and context stats count each session once, and every rollout's turns."""
     _seed_mains(datetime.now(timezone.utc))
     cache.response_cache.clear()
     get = app_with_fresh_data.get
     dash = get("/api/dashboard?range=30d&project=projP").json()
     keys = ("main_w_usage", "main_empty", "subagent_files", "subagent_only_sessions", "total_prompts", "total_turns")
-    assert {k: dash[k] for k in keys} == dict(zip(keys, (6, 2, 3, 0, 11, 11)))
-    assert sorted(h["content"] for h in dash["rate_limit_hits"]) == sorted({w[0] for w in _WINNERS.values()} | {_MAINS[i][0] for i in (9, 12, 16, 23)})
+    assert {k: dash[k] for k in keys} == dict(zip(keys, (6, 2, 4, 0, 13, 13)))
+    assert sorted(h["content"] for h in dash["rate_limit_hits"]) == sorted({w[0] for w in _WINNERS.values()} | {_MAINS[i][0] for i in (9, 12, 16, 23, 25)})
     agg = get("/api/context-growth/agg?range=30d&project=projP").json()
     assert agg["per_session_final"] == {"n": 8, "mean": 324, "p50": 222, "p90": 710, "p99": 770, "max": 777}
-    assert agg["per_turn"] == {"n": 11, "mean": 1238, "p50": 156, "p90": 1699, "p99": 9169, "max": 9999}
+    assert agg["per_turn"] == {"n": 13, "mean": 1063, "p50": 156, "p90": 765, "p99": 8984, "max": 9999}

@@ -124,7 +124,9 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             -- One LIMIT 1 probe per file in range (unlike EXISTS, never a hash of records); MATERIALIZED
             -- keeps files off the session index's random order; the session probe runs once per session.
             WITH counted AS MATERIALIZED (
-              SELECT f.file_id, f.session_id, f.is_main, fr.file_id IS NOT NULL AS main_used,
+              SELECT f.file_id, f.session_id, fr.file_id IS NOT NULL AS main_used,
+                     -- NULL, neither main nor subagent: another rollout of a counted main file's thread.
+                     CASE WHEN f.file_id <> ALL(%s::int[]) THEN f.is_main END AS is_main,
                      -- Prompts and turns count by OWN timestamp (issue #214); a missing or junk ts
                      -- cannot be proven out of range, so it counts.
                      (SELECT COUNT(*) FILTER (WHERE p IS NULL OR p >= %s)
@@ -135,7 +137,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               LEFT JOIN LATERAL (
                 SELECT r.file_id FROM records r WHERE f.is_main AND r.file_id = f.file_id LIMIT 1
               ) fr ON true
-              WHERE {counted.where}
+              WHERE ({counted.where}) OR f.file_id = ANY(%s::int[])
             ),
             mainless AS (
               SELECT s.session_id
@@ -156,7 +158,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               COALESCE(SUM(turns), 0) AS total_turns
             FROM counted
             """,
-            [src["file_args"][0]] * 2 + counted.args,
+            [counted.rollouts, *[src["file_args"][0]] * 2, *counted.args, counted.rollouts],
         ).fetchone()
 
     # The rollup already carries per-(session, hour, model) sums, so the

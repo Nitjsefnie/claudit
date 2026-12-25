@@ -46,10 +46,10 @@ def unsplit_cache_sql(alias: str) -> str:
 
 
 def copy_sql(alias: LiteralString) -> LiteralString:
-    """'' for a main file, else its key below the key_layout session
-    directory, sans .xz: one value in every bucket."""
+    """'' for a main file, else its key below its thread's directory (the
+    session's or rollouts/<id>/ in it), sans .xz."""
     return (f"CASE WHEN {alias}.is_main THEN '' ELSE "
-            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/|[.]xz$', '', 'g') END")
+            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/(rollouts/[^/]*/)?|[.]xz$', '', 'g') END")
 
 
 def main_file_sql(columns: LiteralString, sessions: LiteralString, files: LiteralString = "f.is_main") -> LiteralString:
@@ -69,31 +69,43 @@ def main_file_sql(columns: LiteralString, sessions: LiteralString, files: Litera
 class CountedFiles(NamedTuple):
     where: LiteralString
     args: list
+    rollouts: list  # outside `where`: prompts and turns only
+
+
+def _other_rollouts(files: list, first: set[int]) -> list:
+    """A file of each in-range rollout of a reverted Codex thread but the
+    `first` one's. They share no turn: thread/revert references the history
+    it keeps and copies none."""
+    mains = [row for row in files if not row[2]]
+    whole = {(sid, rollout) for sid, fid, _copy, _in, rollout in mains if fid in first}
+    return list({(sid, rollout): fid for sid, fid, _copy, inside, rollout in sorted(mains, reverse=True)
+                 if inside and (sid, rollout) not in whole}.values())
 
 
 def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:
-    """In-range files, but a session with several main files counts one
-    per copy_sql with a file in range: main_file_sql's, wherever it is.
-    JIT is off for main_file_sql: it bills its subplan per row."""
+    """In-range files, but one per copy_sql with a file in range:
+    main_file_sql's, wherever it is, plus _other_rollouts. JIT is off for
+    main_file_sql: it bills its subplan per row."""
     in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
     scope = [since, *([project] if project else [])]
     files = c.execute(f"""
-        SELECT session_id, file_id, copy, inside FROM (
-          SELECT f.session_id, f.file_id, {copy_sql('f')} AS copy, ({in_range}) AS inside,
-                 count(*) FILTER (WHERE f.is_main) OVER (PARTITION BY f.session_id) AS mains
+        SELECT session_id, file_id, copy, inside,
+               substring(file_key FROM '^[^/]*/sessions/[^/]*/[^/]*/(rollouts/[^/]*)/') AS rollout FROM (
+          SELECT f.session_id, f.file_id, f.file_key, {copy_sql('f')} AS copy, ({in_range}) AS inside,
+                 count(*) OVER (PARTITION BY f.session_id, {copy_sql('f')}) AS copies
           FROM files f WHERE f.session_id IN (SELECT f.session_id FROM files f WHERE {in_range})) m
-        WHERE mains > 1""", scope * 2).fetchall()
+        WHERE copies > 1""", scope * 2).fetchall()
     first: set[int] = set()
     if files:
         jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]
-        shared = sorted({sid for sid, _fid, _copy, _in in files})
+        shared = sorted({sid for sid, *_ in files})
         first = {fid for (fid,) in c.execute(main_file_sql("f.file_id", "SELECT unnest(%s::text[])", "TRUE"), (shared,)).fetchall()}
         c.execute("SELECT set_config('jit', %s, true)", (jit,))
-    reached = {(sid, copy) for sid, _fid, copy, inside in files if inside}
+    reached = {(sid, copy) for sid, _fid, copy, inside, _rollout in files if inside}
     return CountedFiles(
         f"({in_range} OR f.file_id = ANY(%s::int[])) AND f.file_id NOT IN (SELECT unnest(%s::int[]))",
-        [*scope, [fid for sid, fid, copy, inside in files if fid in first and not inside and (sid, copy) in reached],
-         [fid for _sid, fid, _copy, _in in files if fid not in first]])
+        [*scope, [fid for sid, fid, copy, inside, _r in files if fid in first and not inside and (sid, copy) in reached],
+         [fid for _sid, fid, *_ in files if fid not in first]], _other_rollouts(files, first))
 
 
 def epoch_ts(index: int) -> datetime | None:
