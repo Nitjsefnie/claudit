@@ -13,6 +13,7 @@ from backend.pricing_document import effective_rates
 from backend.pricing_rows import flatten_provider_history
 
 RATE_FIELDS = pricing.RATE_FIELDS
+FUTURE_DATED = "not before the detection instant; the host was left untouched"
 
 
 @dataclass
@@ -75,8 +76,7 @@ def _append(model: str, hosts: dict, rows: dict[str, Listing], stamp: str,
         if newest_from is not None and _price_instant(
                 newest_from, f"{model} via {host}") >= at:
             notices.append(
-                f"{model} via {host}: the stored newest entry is dated {newest_from}, "
-                "not before the detection instant; the host was left untouched")
+                f"{model} via {host}: the stored newest entry is dated {newest_from}, {FUTURE_DATED}")
             continue
         notice = refresh_alternation.notice(
             occurrences, listing.rates, listing.schedule, newest, at,
