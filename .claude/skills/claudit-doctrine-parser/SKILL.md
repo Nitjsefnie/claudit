@@ -145,21 +145,21 @@ from opaque script names or arbitrary object methods. Read-only calls,
 null sinks and rejected/unlaunched/failed writes get no fallback churn.
 Keep the existing heredoc-write-before-later-error rule.
 
-A heredoc inside `for x in W1 W2 …; do … done` whose words are all
-literal has its churn multiplied by the product of its enclosing literal
-loops (`native/src/sh_heredoc.c`). An unknowable count — a runtime
-word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare `for NAME`,
-`while`/`until`/`select`, or a command the tokenizer rejects — counts
-one. Only heredoc bodies repeat; `echo`/`printf` and `python -c` in a
-loop count once. Write targets unroll the same literal loop, scanning
-its body once per word with the loop variable bound to it, so
-`for f in x y; do touch $f; done` writes `x` and `y` (`sh_walk.c`).
-It unrolls only within 16 iterations, a one-word loop counting as 2,
-multiplied across every enclosing unrolled loop, subshell and
-substitution included, and within the walk budget (SV-CONTEXT-INTAKE);
-any other loop, a brace or tilde word, or a body with `break`,
-`continue`, `exit` or `return` leaves the variable unknown, and a path
-built from it yields nothing.
+A heredoc inside `for x in W1 W2 …; do … done`, behind `time` or not,
+whose words are all literal has its churn multiplied by the product of
+its enclosing literal loops (`native/src/sh_heredoc.c`). An unknowable
+count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare
+`for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects
+— counts one. Only heredoc bodies repeat; `echo`/`printf` and
+`python -c` in a loop count once. Write targets unroll the same literal
+loop, scanning its body once per word with the loop variable bound to
+it, so `for f in x y; do touch $f; done` writes `x` and `y`
+(`sh_walk.c`). It unrolls only within 16 iterations, a one-word loop
+counting as 2, multiplied across every enclosing unrolled loop, subshell
+and substitution included, and within the walk budget
+(SV-CONTEXT-INTAKE); any other loop, a brace or tilde word, or a body
+with `break`, `continue`, `exit` or `return` leaves the variable
+unknown, and a path built from it yields nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
@@ -202,138 +202,150 @@ retained.
 Targets come from tool arguments for `Read`/`Edit`/`Write` (`file_path`) and
 `NotebookEdit` (`notebook_path`), from Command text for `Bash`
 (`native/src/sh_scan.c`), and from the shell commands and patches a Codex exec
-program's calls are given as literal text (`native/src/sh_codex.c`).
-Bash write targets cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read;
-its script operand is never a file), and the paths an inline Python script
-opens for writing. Such a script is the word after `python3 -c`, or the heredoc
-that is the last stdin redirect of `python3 -`, with `-c` or `-` as the first
-argument, redirects aside, wherever the scan reaches the command: behind a
-wrapper (`uv run python -`) and in a `$( … )`, quoted
-(`v="$(python3 - <<'PY' …)"`) or not. Its paths resolve and expand there, with
-the cwd and names in force, once per pass of an unrolled loop; a script that
-calls `os.chdir`, or any function of that name, books only the paths written in
-it as absolute, so `open('$D/m','w')` in one books nothing even after
-`D=/tmp/d`. A script in which Bash expands nothing (a `-c` word in single
-quotes or with every `$` escaped, a heredoc whose tag is quoted) keeps its `$`,
-so `$f` there is part of the file's name. A `-c` word with both live and
-escaped or single-quoted `$` books no path that holds a `$`, and a heredoc with
-an unquoted tag books no path that holds `\$`. The text of another command's
-argument (`ssh host python3 -c …`, `ssh host "python3 - <<'PY' …"`) and another
+program's calls are given as literal text (`native/src/sh_codex.c`). Bash write
+targets cover `>`/`>>`/`tee`, `sed -i` (a write, never a slice read; its script
+operand is never a file), and the paths an inline Python script opens for
+writing. Such a script is the word after `python3 -c`, or the heredoc that is
+the last stdin redirect of `python3 -`, with `-c` or `-` as the first argument,
+redirects aside, wherever the scan reaches the command: behind a wrapper
+(`uv run python -`) and in a `$( … )`, quoted (`v="$(python3 - <<'PY' …)"`) or
+not. Its paths resolve and expand there, with the cwd and names in force, once
+per pass of an unrolled loop; a script that calls `os.chdir`, or any function
+of that name, books only the paths written in it as absolute, so
+`open('$D/m','w')` in one books nothing even after `D=/tmp/d`. A script in
+which Bash expands nothing (a `-c` word in single quotes or with every `$`
+escaped, a heredoc whose tag is quoted, in part too: `<<P'Y'`) keeps its `$`,
+so `$f` there is part of the file's name. Any other books a path only if its
+text spells each `$NAME` of the path live: a heredoc books neither `'\$f'` nor
+`'\x24f'`, and a `-c` word with both live and escaped or single-quoted `$` no
+path that holds a `$`. The text of another command's argument
+(`ssh host python3 -c …`, `ssh host "python3 - <<'PY' …"`) and another
 command's stdin book nothing. The scan pairs heredocs with commands in text
 order, those in quoted substitutions included; when it does not find as many
-places for a heredoc as the command has, no heredoc script books. Read targets,
-read kind and write targets alike come from the commands inside `if`, `while`,
-`until`, `for` and `case` bodies and `{ … }` groups, behind `!`, `time`,
-`sudo`, `env`, `nohup`, `nice`, `timeout` and `uv run`, each with options its
-table in `sh_walk.c` lists (behind any other option the command is unknown),
-and in the literal string of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`,
-`ash`) run with `-c`, `-lc`, `-ic` or `-lic`; the commands inside each `$( … )`
-add their writes only, since the substitution captures their output
-(`sh_scan.c`). One in double quotes runs as an unquoted one does, in any
-argument (`echo "a $(touch b)"`, `ssh host "$( … )"`), and its quotes are its
-own; one in single quotes, behind `\$` or in a `${x:-…}` with no quote opened
-between the two is not scanned (`"${x:-$(touch a)}"` books nothing,
-`${x:-"$(touch a)"}` books `a`), nor is a quoted one that holds a backslash or
-a backtick outside its own quotes. An unquoted backtick span is one runtime
-word and is not scanned. Such a nested scan's paths join the command's as that
-scan resolved them, so `touch '$f'` inside one books a file named `$f`.
-`builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
-`pushd -- DIR`) move the cwd as `cd` does; `popd`, any other `pushd`, and
-`source` or `.` of any file but a virtualenv's `activate` (known by its path
-alone: `bin/activate`, or one ending in `/bin/activate`) leave it unknown,
-since a sourced file may `cd` and is not followed: until a `cd` to an absolute
-path, only absolute paths book. Behind a wrapper each of them, `cd` included,
-runs in a child process and leaves the cwd as it was, and so does a `cd` inside
-a substitution or a `bash -c` string. One in a body that may not run (an `if`
-branch, a `case` arm, a `while`/`until` body, a `for` body that does not
-unroll) leaves the cwd unknown after it, and so does one that leaves a
-condition or arm of a compound away from where the compound began, even when a
-later condition, arm or body `cd`s back there, and a variable assigned in such
-a body is unknown after it; only a literal `for` loop that unrolls (see
-SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The scan follows
-a command list by list (`sh_segments.c`); an operator between `[[` and `]]` is
-part of that test. A command after `&&` sees the cwd and names the one before
-it left. From a list's first `||` on, the cwd is the list's opening one if
-nothing before moved it, else unknown, names assigned after the list's first
-command are unknown, and a later `cd` or assignment leaves the cwd or that name
-unknown to the list's end. Where the list ends (`;`, a newline), the cwd is the
-one its first command left unless a later command moved it, and names later
-commands assigned are unknown. A command holding, outside quotes, a compound
-keyword, `!`, a wrapper, a `$(` bash runs (inside double quotes too), a shell
-with an inline flag, a `{` group or a function header is walked (`sh_walk.c`);
-`grep 'for x' f | head` and `awk '{ print }' f` are not. In a walked command a
-compound or group is one command of the list it stands in, so
-`x && { cd s; touch m; }; touch n` books only `s/m`. The lists inside it are
-its own: a condition, an arm, a body and each pass of an unrolled loop start
-one, and the next `then`, `do`, `elif`, `else` or `case` pattern or the closer
-ends it. A compound's closing redirects open at its opening cwd, so
-`{ cd s; } > o` books `o`, and expand before its body runs, so a closer that
-expands a word leaves the names its body assigned unknown, to it and after it.
-Pipelines and background jobs run in subshells: a list ended by `&` leaves the
-cwd where the list opened and every name it assigned unknown, and each command
-of a pipeline, a compound or group included, runs at the pipeline's opening
-cwd, its names unknown after it, so `cd s & touch m` and
-`true | { cd s; }; touch m` book `m`; if the command mentions `lastpipe`, a
-`cd` in a pipeline's last command leaves the cwd unknown.
+places for a heredoc as the command has, no heredoc script books. Reads, their
+kind and writes alike come from the commands inside `if`, `while`, `until`,
+`for` and `case` bodies and `{ … }` groups, behind `!`, `time`, `sudo`, `env`,
+`nohup`, `nice`, `timeout` and `uv run`, each with options its table in
+`sh_walk.c` lists (behind any other option the command is unknown), and in the
+literal string of a shell (`sh`, `bash`, `zsh`, `dash`, `ksh`, `ash`) run with
+`-c`, `-lc`, `-ic` or `-lic`; the commands inside each `$( … )` add their
+writes only, since the substitution captures their output (`sh_scan.c`). One in
+double quotes runs as an unquoted one does, in any argument
+(`ssh host "$( … )"`), and its quotes are its own; one in single quotes, behind
+`\$` or in a `${ … }`, however quoted (`${x:-"$(touch a)"}`), is not scanned,
+nor is a quoted one that holds a backslash or a backtick outside its own
+quotes. An unquoted backtick span is one runtime word and is not scanned. Such
+a nested scan's paths join the command's as that scan resolved them, so
+`touch '$f'` inside one books a file named `$f`. `builtin cd`, `command cd`
+(also `-p`, `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd as `cd`
+does. It is unknown after `popd`, any other `pushd`, a `cd` with several
+operands or behind leading redirects (`> o cd s`), a relative one once CDPATH
+has a value (an empty one is none), `eval`, and `source` or `.` of any file but
+a virtualenv's `activate` (known by its path alone: `bin/activate`, or one
+ending in `/bin/activate`), since what these two run is not followed: until a
+`cd` to an absolute path, only absolute paths book. `eval` makes every earlier
+name unknown. Behind a wrapper, in a `( … )`, a substitution or a `bash -c`
+string each of them, `cd` included, leaves the cwd and names outside as they
+were. A `cd` in a body that may not run (an `if` branch, a `case` arm, a
+`while`/`until` body, a `for` body that does not unroll) leaves the cwd unknown
+after it, and so does one that leaves a condition or arm of a compound away
+from where the compound began, even when a later condition, arm or body `cd`s
+back there, and a variable assigned in such a body is unknown after it; only a
+literal `for` loop that unrolls (see SV-BASH-CHURN) moves the cwd and keeps its
+names as bash does. The scan follows a command list by list (`sh_segments.c`);
+an operator between `[[` and `]]` is part of that test, `<` and `>` included,
+so `[[ a > b ]]` books and counts nothing. A command after `&&` sees the cwd
+and names the one before it left. A `cd` behind `!` leaves the cwd unknown to
+the rest of its list and to the body behind its condition, and moves it where
+the list ends: `! cd s && touch a; touch b` books only `s/b`. From a list's
+first `||` on, the cwd is the list's opening one if nothing before moved it,
+else unknown, names assigned after the list's first command are unknown, and a
+later `cd` or assignment leaves the cwd or that name unknown to the list's end.
+Where the list ends (`;`, a newline), the cwd is the one its first command left
+unless a later command moved it, and names later commands assigned are unknown.
+A command holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(`
+bash runs (inside double quotes too), a shell with an inline flag, a `{` group
+or a function header is walked (`sh_walk.c`); `grep 'for x' f | head` and
+`awk '{ print }' f` are not. In a walked command a compound or group is one
+command of the list it stands in, so `x && { cd s; touch m; }; touch n` books
+only `s/m`. The lists inside it are its own: a condition, an arm, a body and
+each pass of an unrolled loop start one, and the next `then`, `do`, `elif`,
+`else` or `case` pattern or the closer ends it. A compound's closing redirects
+open at its opening cwd, so `{ cd s; } > o` books `o`, and expand before its
+body runs, so a closer that expands a word leaves the names its body assigned
+unknown, to it and after it. Pipelines and background jobs run in subshells: a
+list ended by `&` leaves the cwd where the list opened and every name it
+assigned unknown, and each command of a pipeline, a compound or group included,
+runs at the pipeline's opening cwd, its names unknown after it, so
+`cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the command
+mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd
+unknown.
 
-A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or
-`( … )` with its redirects, on the same line or the next) books nothing and
-changes nothing: the walk steps past it (`sh_functions.c`), and its body books
-nowhere. Before the walk the scan collects every name a function header in the
-command gives, wherever it stands: before or after a call, in a branch or a
-loop, in a `( … )`, a `$( … )` or a quoted `bash -c` string; every nested scan
-sees the same names. A call is a command whose word, after any assignments
-and reserved words, is one of them, quoted or not, a builtin's name included
+A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or `( … )`
+with its redirects, on the same line or the next) books nothing and changes
+nothing: the walk steps past it (`sh_functions.c`), and its body books nowhere.
+Before the walk the scan collects every name a function header in the command
+gives, wherever it stands: before or after a call, in a branch or a loop, in a
+`( … )`, a `$( … )` or a quoted `bash -c` string; every nested scan sees the
+same names. A call is a command whose word, after any assignments and reserved
+words, is one of them, quoted or not, a builtin's name included
 (`cd() { :; }; cd s`); behind a wrapper, `command` or `builtin` it is an
-ordinary command. A call books its own redirects, then leaves the cwd and
-every name unknown to the end of the scan that runs it, as structure the walk
-did not open does: `g() { cd s; }; touch a; g; touch k /abs/k` books `a` and
-`/abs/k`, and one inside a `( … )` or `$( … )` ends only that scan, so
+ordinary command. A call books its own redirects, then leaves the cwd and every
+name unknown to the end of the scan that runs it, as structure the walk did not
+open does: `g() { cd s; }; touch a; g; touch k /abs/k` books `a` and `/abs/k`,
+and one inside a `( … )` or `$( … )` ends only that scan, so
 `g() { cd s; }; (g; touch a); touch k` books `k`. A literal `for` loop still
 unrolls, and a call in its body cuts on the first pass. Once the command
 defines any function, the scan finds the command word behind leading redirects
-and expands a `$c` command word (`c=cd; $c s` moves the cwd); `eval`, a
-command word that does not resolve to text (`"$@"`, `$cmd`, a backtick; a `~`
-path is no function) and one behind a redirect the scan cannot read cut the
-same way, since each may call a function; and a name assigned before a command
-word is unknown to that command's words and after it.
+and expands a `$c` command word (`c=cd; $c s` moves the cwd); `eval`, a command
+word that does not resolve to text (`"$@"`, `$cmd`, a backtick; a `~` path is
+no function) and one behind a redirect the scan cannot read cut the same way,
+since each may call a function.
 
 The walk opens a compound only from a command's leading reserved words. A
 function header with any other body or with none the walk can close, after
 which the walk looks for no more bodies, a `{`, `for`, `select` or `case` past
 those words and outside a `( … )` (as after `coproc`), a loop whose body is a
-`{ … }` in place of `do`, a `for ((…))` whose `do` follows without a `;` or
-newline, and a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs
-to no compound the walk opened each leave the cwd and every name unknown to the
-walk's end, a later `cd`, assignment or list end included, and every compound
-opened before them without its opening cwd: from there any command, a closer
-included, books only a literal absolute path and the commands of a `( … )`,
-`$( … )` or `bash -c`, which track their own `cd` and names. `$VAR` expands
-only when the same command assigns it (`S=/tmp/s && cat > $S/f`); a name a
-`for` header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`,
-`let`, `(( … ))` or `unset` sets or unsets is unknown, and any surviving `$`
-means a runtime path, which yields nothing. An unquoted `~`-led word is HOME,
-unknown like `$HOME`, and so is the directory after a bare `cd`, `cd ~` or
-`cd -`: relative targets after it yield nothing, absolute ones still book.
-Every arm of a `case` books, matched or not (`sh_cases.c` drops the patterns
-and marks where the arms start). An arm starts at the cwd the `case` opened at,
-except that one after `;&`, or anywhere after an arm that ended in `;;&`, has
-none once an earlier arm moved, and a name an earlier arm assigned is unknown
-in it. A pattern is words and `|`: at a `case` with anything else in one (an
-extglob group, a `$( … )`) or with no `esac`, the scan of a command or
-`bash -c` string ends before the outermost `case` still open, keeps what came
-before and books nothing after, a `python3` script included. Nested scans and
-unrolled loop passes share one walk budget of as many tokens as the command has
-characters, plus 65536 (`WALK_FLOOR` in `sh_scan.c`): a substitution, subshell
-or `bash -c` scan past it books nothing, and a loop past it does not unroll. A
+`{ … }` in place of `do`, a `for ((…))`, `for NAME` or `select NAME` whose `do`
+follows without a `;` or newline, and a `then`, `do`, `elif`, `else`, `fi`,
+`done` or `}` that belongs to no compound the walk opened each leave the cwd
+and every name unknown to the walk's end, a later `cd`, assignment or list end
+included, and every compound opened before them without its opening cwd: from
+there any command, a closer included, books only a literal absolute path and
+the commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
+and names. `$VAR` expands only when the same command assigns it
+(`S=/tmp/s && cat > $S/f`). An assignment before a command word, `export` and
+its kind aside, changes neither that command's words nor later ones:
+`f=a; f=b touch $f` books `a`. A name that `NAME+=…`, a `for` header's `((…))`
+or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or
+`unset` sets or unsets is unknown, as is every name from a nameref
+(`declare -n`) on, and any surviving `$` means a runtime path, which yields
+nothing. An unquoted `~` that leads a word or a value, or follows a `:` in a
+value (`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after
+a bare `cd`, `cd ~` or `cd -`: relative targets after it yield nothing,
+absolute ones still book. Every arm of a `case` books, matched or not
+(`sh_cases.c` drops the patterns and marks where the arms start). An arm starts
+at the cwd the `case` opened at, except that one after `;&`, or anywhere after
+an arm that ended in `;;&`, has none once an earlier arm moved, and a name an
+earlier arm assigned is unknown in it. A pattern is words and `|`: at a `case`
+with anything else in one (an extglob group, a `$( … )`) or with no `esac`, the
+scan of a command or `bash -c` string ends before the outermost `case` still
+open, keeps what came before and books nothing after, a `python3` script
+included. Nested scans and unrolled loop passes share one walk budget of as
+many tokens as the command has characters, plus 65536 (`WALK_FLOOR` in
+`sh_scan.c`): a substitution, subshell or `bash -c` scan past it books nothing,
+and a loop past it does not unroll. Three more budgets each count characters
+over the whole command or Codex program: 4,000,000 that expanding names makes,
+as many that brace expansion reads and 16,000,000 in the booked paths. Past the
+first two a word to expand is unknown, past the third no path books. A
 backslash-newline is dropped before anything else is read, for line churn too,
 unless it stands in single quotes, a comment or the body of a heredoc with a
 quoted tag, so a continued command books and counts what its one-line form
-does. The body of one with an unquoted tag is joined before its closing tag
-is looked for. Heredoc bodies are stripped before the
-scan; a here-string (`<<<`) has none and is only its own command's stdin. A
-command with a redirect the scan cannot read books nothing, and a `cd` with one
-leaves the cwd unknown.
+does. The body of one with an unquoted tag is joined before its closing tag is
+looked for. Heredoc bodies are stripped before the scan; a here-string (`<<<`)
+has none and is only its own command's stdin. A command with a redirect the
+scan cannot read, or a file redirect whose word brace-expands to several
+(`> {a,b}`), books nothing, and a `cd` with one leaves the cwd unknown.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
