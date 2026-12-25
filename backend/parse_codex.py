@@ -137,7 +137,7 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
 
 def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
     if not search_id and 0 < st.fork_line < line_num:
-        search_id = f"{st.thread_id}:{line_num}"
+        search_id = f"{st.thread_id or ''}:{line_num}"
     st.searches.append((line_num, str(search_id or "")))
 
 
