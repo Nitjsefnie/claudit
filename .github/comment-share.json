@@ -960,16 +960,16 @@
     6910
   ],
   "tests/test_bash_churn_loops.py": [
-    1041,
-    2993
+    386,
+    2564
   ],
   "tests/test_bash_groups.py": [
-    1353,
-    3760
+    668,
+    3207
   ],
   "tests/test_bash_segments.py": [
-    1093,
-    2340
+    183,
+    870
   ],
   "tests/test_bash_stream_redirects.py": [
     253,
