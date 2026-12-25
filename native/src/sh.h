@@ -261,7 +261,7 @@ sh_words sh_values(sh_ctx *cx, const sh_args *args, const char *flags);
 enum { SH_UNREAD, SH_PATCH, SH_PYTHON, SH_FILE };
 
 typedef struct {
-    sh_str context;       /* the opener's line, each `<<TAG` a space */
+    sh_str context;       /* the opener's line, each `<<TAG` and compared `>` a space */
     sh_str body;
     Py_ssize_t line;      /* which line opened it, among those that open any */
     Py_ssize_t repeats;   /* runs of the literal loops around it */

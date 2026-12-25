@@ -425,6 +425,6 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   before it is unknown: `f=/w/k; . ./env.sh; touch $f` booked `/w/k`. The lines of
   a heredoc in a literal `for` loop count once per pass where the loop stands
   behind `{`, `(`, `if`, `while` or `until` too, a `>` between `[[` and `]]` on the
-  opener's line makes `cat` write no file, and `<<\EOF` opens a heredoc whose body
-  is literal; its line booked no write and counted none. Reparses `claude`,
-  `codex`, `kimi-code` and `legacy`.
+  opener's line is no longer taken for the redirect of `cat`, and `<<\EOF` opens a
+  heredoc whose body is literal; its line booked no write and counted none.
+  Reparses `claude`, `codex`, `kimi-code` and `legacy`.

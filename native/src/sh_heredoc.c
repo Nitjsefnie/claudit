@@ -7,7 +7,7 @@ typedef struct {
     Py_ssize_t start, end;  /* in its line */
     sh_str tag;
     int dash;      /* `<<-`: tabs before the terminator are dropped */
-    int literal;   /* a tag with a quoted part: nothing in the body expands */
+    int literal;   /* a tag quoted in part or by a backslash: nothing in the body expands */
 } opener;
 
 /* The tag s without its quotes. */
