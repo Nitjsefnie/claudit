@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from math import floor
 
+import pytest
+
 from test_ingest import _fresh_db_fixture as ingest_fresh_db_fixture  # pylint: disable=unused-import
 from backend import db, ingest, ingest_scope
 from backend.api_dashboard import _dashboard_sources, _response_size_source
@@ -11,7 +13,7 @@ from backend.constants import LATENCY_BUCKETS
 from backend.dashboard_queries import _dashboard_queries
 from backend.ingest_rollup_latency import _bucket_start_sql
 from backend.timing import Phases
-from tests import dims_seed
+from tests import dims_seed, plan_capture
 
 UTC = timezone.utc
 _START = datetime(2026, 3, 1, 5, 17, tzinfo=UTC)
@@ -25,11 +27,9 @@ def _seed() -> None:
     with db.viz_conn() as conn:
         files = [dims_seed.seed_file(conn, f"{project}/s/{project}.jsonl", project) for project in ("size-pB", "size-pA")]
         models = [dims_seed.dim_id(conn, "dim_model", m) for m in _MODELS]
-        rows = []
-        for i in range(60):
-            for offset, chars in ((0, (i * 37) % 500 + 1), (7, i * 11 + 3)):
-                rows.append((files[i % 2], len(rows) + 1, _START + timedelta(minutes=97 * i + offset),
-                             models[i % 3 == 0], chars, True))
+        calls = [(i, *call) for i in range(60) for call in ((0, (i * 37) % 500 + 1), (7, i * 11 + 3))]
+        rows = [(files[i % 2], n, _START + timedelta(minutes=97 * i + offset), models[i % 3 == 0], chars, True)
+                for n, (i, offset, chars) in enumerate(calls, 1)]
         extreme, at = 999_999, _START + timedelta(minutes=97 * 24)
         rows += [(files[0], 9001, at, models[1], extreme, False),
                  (files[0], 9002, at, models[1], 0, True), (files[0], 9003, None, models[1], extreme, True)]
@@ -38,14 +38,13 @@ def _seed() -> None:
         conn.commit()
 
 
-def _sizes(bucket_s: int, since: datetime, project: str | None,
-           model: str | None, use_rollup: bool | None = None) -> list[tuple]:
+def _sizes(bucket_s: int, since: datetime, project: str | None, model: str | None,
+           use_rollup: bool | None = None) -> list[tuple]:
     src = _dashboard_sources(project, model, since, bucket_s)
     if use_rollup is not None:
         src.update(_response_size_source(project, model, since, bucket_s, use_rollup))
     with db.viz_conn() as conn:
-        rows = _dashboard_queries(conn, Phases("test"), bucket_s, src)
-    return [tuple(row) for row in rows["response_sizes"]]
+        return [tuple(row) for row in _dashboard_queries(conn, Phases("test"), bucket_s, src)["response_sizes"]]
 
 
 def _floored(since: datetime, bucket_s: int) -> datetime:
@@ -53,8 +52,9 @@ def _floored(since: datetime, bucket_s: int) -> datetime:
 
 
 def test_rollup_serves_the_live_percentiles_at_every_stored_width(fresh_db):
-    """The first bucket is served whole: live from the floored since."""
+    """The first bucket is served whole: live from the floored since. Empty until rebuilt; live below the widths."""
     _seed()
+    assert _sizes(1800, _SINCE, None, None) and not _sizes(3600, _SINCE, None, None)
     ingest.rebuild_response_size_rollup()
     for bucket_s in LATENCY_BUCKETS:
         floored = _floored(_SINCE, bucket_s)
@@ -73,20 +73,10 @@ def test_rollup_serves_the_live_percentiles_at_every_stored_width(fresh_db):
         assert _sizes(bucket_s, _SINCE, None, None, False) != per_project[None]
 
 
-def test_dashboard_reads_the_rollup_only_at_stored_widths(fresh_db):
-    """Live below the stored widths; the rollup, empty until rebuilt, at one."""
-    _seed()
-    assert _sizes(1800, _SINCE, None, None)
-    assert not _sizes(3600, _SINCE, None, None)
-    ingest.rebuild_response_size_rollup()
-    assert _sizes(3600, _SINCE, None, None) == _sizes(3600, _floored(_SINCE, 3600), None, None, False)
-
-
-def test_stored_buckets_are_epoch_floors_at_every_width(fresh_db):
-    """In full and scoped runs, a microsecond either side of a bucket edge and before 1970 too."""
+def test_stored_buckets_are_epoch_floors_at_every_width(fresh_db, monkeypatch: pytest.MonkeyPatch):
+    """In full and scoped runs, at bucket edges and before 1970 too; a full run reads `records` once."""
     stamps = {datetime.fromtimestamp(day * 86400 + edge, UTC) + timedelta(microseconds=offset)
-              for day in (-731, -1, 0, 20514) for edge in (0, *LATENCY_BUCKETS)
-              for offset in (-1, 0, 1, 500_000)}
+              for day in (-731, -1, 0, 20514) for edge in (0, *LATENCY_BUCKETS) for offset in (-1, 0, 1, 500_000)}
     scope = ingest_scope.Scope(False, "buckets", 2000)
     scope.add_hours("p", (_floored(ts, 3600) for ts in stamps))
     with db.viz_conn() as conn:
@@ -95,18 +85,28 @@ def test_stored_buckets_are_epoch_floors_at_every_width(fresh_db):
                      " SELECT %s, n, ts, %s, n, n FROM unnest(%s::timestamptz[]) WITH ORDINALITY AS t(ts, n)",
                      (fid, model, sorted(stamps)))
         conn.commit()
-        for table in ("latency_rollup", "response_size_rollup"):
-            for run in (None, scope):
+    scans: list[str] = []
+
+    def capture(conn, statement, params) -> None:
+        if "records" in statement:
+            plan = plan_capture.explain(conn, statement, params)["Plan"]
+            scans.extend(n["Node Type"] for n in plan_capture.walk(plan) if n.get("Relation Name") == "records")
+
+    plan_capture.watch_statements(monkeypatch, capture)
+    for table in ("latency_rollup", "response_size_rollup"):
+        for run in (None, scope):
+            with db.viz_conn() as conn:
                 conn.execute(f"TRUNCATE {table}")
                 conn.commit()
-                getattr(ingest, f"rebuild_{table}")(run)
+                scans.clear()
+                written = getattr(ingest, f"rebuild_{table}")(run)
+                assert run or (len(scans), conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()) == (1, (written,))
                 for width in LATENCY_BUCKETS:
                     stored, floors = (conn.execute(query, {"w": width}).fetchall() for query in (
                         f"SELECT proj_id > 0, bucket, n FROM {table} WHERE bucket_s = %(w)s ORDER BY 1, 2",
                         "SELECT p, to_timestamp(floor(EXTRACT(EPOCH FROM ts) / %(w)s) * %(w)s + %(w)s / 2),"
                         " COUNT(*) FROM records, unnest('{f,t}'::boolean[]) p GROUP BY 1, 2 ORDER BY 1, 2"))
                     assert stored == floors, (table, run and "scoped", width)
-                conn.commit()
 
 
 def test_date_bin_counts_from_an_edge_before_every_stored_time(fresh_db):
