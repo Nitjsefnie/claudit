@@ -91,7 +91,6 @@
     "deepseek-v4-1-flash-1214 via BaseTen: rule-resolved (service tier): took the standard endpoint 'baseten' over service tiers 'baseten/fast'",
     "deepseek-v4-1-flash-1214 via Doubleword: rule-resolved (data region): the global data region leaves 'doubleword/fp8'; dropped 'doubleword/fp8/eu', 'doubleword/fp8/us'",
     "deepseek-v4-1-flash-1214 via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
-    "deepseek-v4-1-flash-1214 via Inferact vLLM: rule-resolved (service tier): took the standard endpoint 'inferact-vllm/openrouter' over service tiers 'inferact-vllm/fast'",
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/fp8' over service tiers 'inference-net/fast'",
     "deepseek-v4-1-flash-1214 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1214 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
@@ -280,8 +279,6 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
-    "non-uniform schedule: Token Breakdown split is approximate for deepseek-v4-1-flash via Alibaba",
-    "non-uniform schedule: Token Breakdown split is approximate for deepseek-v4-1-flash-1017 via Alibaba",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -331,7 +328,7 @@
     "tag 'google-vertex/global/priority' names neither a known region nor a quantization: gemini-3-1-flash-lite via Google, gemini-3-1-pro-preview via Google, gemini-3-5-flash via Google, gemini-3-5-flash-lite via Google, gemini-3-6-flash via Google, gemini-3-7-flash via Google, gemini-3-8-flash via Google, gemini-3-flash-preview via Google, gemini-4-argon via Google, gemini-4-carbon via Google, gemini-4-hydrogen via Google, gemini-4-neon via Google, gemini-helium via Google",
     "tag 'hyperbolic/zdr/bf16' names neither a known region nor a quantization: glm-5-3-flash via Hyperbolic",
     "tag 'inferact-vllm/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Inferact vLLM",
-    "tag 'inferact-vllm/openrouter' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Inferact vLLM, gemma-4-31b-it via Inferact vLLM, glm-5-4 via Inferact vLLM, inkling-2-mini via Inferact vLLM",
+    "tag 'inferact-vllm/openrouter' names neither a known region nor a quantization: gemma-4-31b-it via Inferact vLLM, glm-5-4 via Inferact vLLM, inkling-2-mini via Inferact vLLM",
     "tag 'inference-net/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via InferenceNet, kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'inference-net/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via InferenceNet, kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'mistral/contributor' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Mistral, glm-5-3 via Mistral, glm-5-3-flash via Mistral",
@@ -355,7 +352,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for glm-5-3 via Inceptron; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -546,7 +544,9 @@
       "BaseTen": "2 endpoints at one current price",
       "Doubleword": "2 endpoints at one current price",
       "Fireworks": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price"
+      "Inceptron": "listing lags log",
+      "InferenceNet": "2 endpoints at one current price",
+      "Tenstorrent": "log series count mismatch"
     },
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
