@@ -543,7 +543,7 @@ def test_scan_cumulative_expansion_budget_refuses_later_operands():
         f"$A/{letter}" for letter in "abcde"
     ) + " $B/f"
     kind, reads, writes = scan(command)
-    # Four 900k expansions fit under the 4M per-scan budget; the fifth
+    # Four 900k expansions fit under the 4M per-call budget; the fifth
     # would exceed it even though each individual result is under 1M,
     # and nothing expands after it. $A$A/g is over 1M by itself.
     assert kind == "whole"

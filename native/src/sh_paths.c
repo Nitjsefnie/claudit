@@ -380,10 +380,13 @@ sh_path *sh_resolve_child(sh_ctx *cx, sh_targets *targets, const sh_directory *d
 
 /* ---- results --------------------------------------------------------------- */
 
+/* Each path a call books holds its directory's whole text: bounds what all of them come to. */
+#define MAX_CALL_PATH_CHARS (16 * SH_MAX_COMMAND_CHARS)
+
 /* Book the path once, first seen first. */
 void sh_book(sh_ctx *cx, sh_targets *targets, sh_path *path, int access)
 {
-    if (path->booked & access)
+    if ((path->booked & access) || (targets->chars += path->length) > MAX_CALL_PATH_CHARS)
         return;
     path->booked |= (unsigned char)access;
     sh_swap(cx, &cx->kept);

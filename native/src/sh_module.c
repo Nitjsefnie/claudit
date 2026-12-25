@@ -18,6 +18,7 @@ static PyObject *run(PyObject *(*body)(sh_ctx *cx, PyObject *const *args), PyObj
     memset(&cx.pool, 0, sizeof(cx.pool));
     cx.scratch = cx.scope = cx.kept = cx.pool;
     cx.held = NULL;
+    cx.expanded = cx.braced = 0;
     result = guarded(&cx, body, args);
     sh_free(&cx);
     return result;

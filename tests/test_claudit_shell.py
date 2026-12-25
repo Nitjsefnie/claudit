@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
+import tracemalloc
 from typing import Any, cast
 
 import claudit_shell
@@ -12,6 +14,7 @@ import pytest
 from backend.bash_churn import _python_scan, bash_churn
 
 HEREDOC = "python3 - <<'PY'\nbody\nPY"
+BRACES = "{a,b}" * 8  # as many words as one expansion may give
 
 
 @pytest.fixture(name="bind")
@@ -175,6 +178,31 @@ def test_hostile_text_costs_time_in_proportion(command, cwd):
     args = [sys.executable, "-c", code, command] + ([] if cwd is None else [cwd])
     small, large = json.loads(subprocess.run(args, check=True, capture_output=True, text=True, timeout=60).stdout)
     assert large < 60 * small + 5, (small, large)
+
+
+@pytest.mark.parametrize("command", [
+    pytest.param("touch " + " ".join(f"p{i}{BRACES}" for i in range(5_000)), id="braces"),
+    pytest.param("cd /" + "d" * 100_000 + "; " + "; ".join(f"touch p{i}{BRACES}" for i in range(30)), id="long-paths"),
+    pytest.param("for x in a b; do " * 4 + ": " + " ".join(f"p{i}{BRACES}{{a,b}}" for i in range(18_000))
+                 + "; done" * 4, id="refused-braces"),
+    *[pytest.param("X=" + "x" * 400_000 + "; " + "for x in a b; do " * 4 + body + ":" + "; done" * 4, id=name)
+      for name, body in (("assignments", "(Y=$X$X); " * 30_000), ("paths", "(cat $X/a); " * 5_000))],
+])
+def test_one_command_keeps_to_its_budgets(command):
+    tracemalloc.start()
+    started = time.process_time()
+    claudit_shell.scan(command, "/w")
+    cpu, peak = time.process_time() - started, tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert cpu < 2 and peak < 128 << 20, (cpu, peak)
+
+
+@pytest.mark.parametrize("command,expected", [
+    (f"touch {{a,b}}; (touch {' '.join([BRACES] * 1_000)}); touch {{c,d}} e; touch f", ["/w/a", "/w/b", "/w/f"]),
+    ("X=" + "x" * 900_000 + " Z=z; " + "(: > $X/a); " * 5 + "touch $Z; touch f", ["/w/" + "x" * 900_000 + "/a", "/w/f"]),
+], ids=["braces", "names"])
+def test_a_word_past_a_budget_is_unknown(command, expected):
+    assert claudit_shell.scan(command, "/w")[2] == expected
 
 
 @pytest.mark.parametrize("program,expected", [
