@@ -263,7 +263,10 @@ static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *pro
             word->literal = 0;
             break;
         case '}':
-            word->closed += open[1] == 0;
+            if (open[1] == 0) {
+                word->closed++;
+                word->inside = word->captures.n;
+            }
             open[1] -= open[1] > 0;
             break;
         case '(':
