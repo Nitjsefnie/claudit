@@ -100,7 +100,7 @@ def test_stored_buckets_are_epoch_floors_at_every_width(fresh_db, monkeypatch: p
                 conn.commit()
                 scans.clear()
                 written = getattr(ingest, f"rebuild_{table}")(run)
-                assert run or (len(scans), conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()) == (1, (written,))
+                assert run or (len(scans), conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()) == (1, (written,)), (table, len(scans))
                 for width in LATENCY_BUCKETS:
                     stored, floors = (conn.execute(query, {"w": width}).fetchall() for query in (
                         f"SELECT proj_id > 0, bucket, n FROM {table} WHERE bucket_s = %(w)s ORDER BY 1, 2",

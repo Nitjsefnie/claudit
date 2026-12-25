@@ -20,6 +20,7 @@ log = logging.getLogger("claudit.ingest")
 
 _LATENCY_ROWS = "r.reply_latency_s IS NOT NULL"
 _SIZE_ROWS = "r.text_chars > 0"
+_LATENCY_WHERE = f"{_LATENCY_ROWS} AND r.is_canonical"
 # The live response_sizes pass's population: canonical text-bearing rows.
 _SIZE_WHERE = f"{_SIZE_ROWS} AND r.is_canonical AND r.ts IS NOT NULL"
 _SIZE_COLUMNS = "(bucket_s, bucket, proj_id, model_id, n, p50, p90)"
@@ -163,7 +164,7 @@ def _rebuild_bucket_rollup(table: str,
 
 def _latency_insert(bucket_width: int, project_expr: str, source: str,
                     file_key: str = "f.file_key",
-                    where: str = f"WHERE {_LATENCY_ROWS} AND r.is_canonical") -> str:
+                    where: str = f"WHERE {_LATENCY_WHERE}") -> str:
     return f"""
         WITH src AS (
           SELECT {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)} AS bucket,
@@ -236,13 +237,13 @@ def _response_size_insert(bucket_width: int, project_expr: str,
 
 
 def _fill_all_latency(conn: psycopg.Connection) -> int:
-    """One read of `records`; each insert ranks its own copy of the rows."""
+    """One read of `records` into a temporary table that every insert reads."""
     conn.execute(db.sql_text(f"""
         CREATE TEMP TABLE latency_src ON COMMIT DROP AS
         SELECT r.ts, p.proj_id, r.model_id, r.reply_latency_s,
                f.file_key, r.file_id, r.line_num
           FROM {_FULL_SOURCE}
-         WHERE {_LATENCY_ROWS} AND r.is_canonical
+         WHERE {_LATENCY_WHERE}
         """))
     return sum(
         conn.execute(db.sql_text(_latency_insert(
