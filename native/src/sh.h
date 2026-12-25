@@ -402,6 +402,7 @@ int sh_keyword(sh_words words, Py_ssize_t k);
 Py_ssize_t sh_past_lead(sh_words words, Py_ssize_t k);
 int sh_declares(sh_str text);
 int sh_operator(const sh_word *word, const char *list);
+void sh_plain_tests(sh_words tokens);
 sh_segments sh_split_segments(sh_ctx *cx, sh_words tokens);
 Py_ssize_t sh_matching_paren(sh_words words, Py_ssize_t open);
 Py_ssize_t sh_assigned(sh_str text);
