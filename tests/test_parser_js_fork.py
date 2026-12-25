@@ -9,10 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from backend import parse
 from tests.node_run import BOUNDED_PRICING, run_node
 from tests.test_canonical_model_attribution import _searching_parent_rollout, _switching_parent_rollout
-from tests.test_parse_codex import FORK_SEARCH_VARIANTS, FORK_THREAD, fork_search_rollout
+from tests.test_parse_codex import FORK_SEARCH_VARIANTS, FORK_THREAD
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD_DEDUP_JS = ROOT / "src" / "record-dedup.js"
@@ -94,13 +93,10 @@ def test_the_browser_parent_and_fork_agree_on_the_parents_model():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 @FORK_SEARCH_VARIANTS
-def test_the_browser_counts_each_search_of_a_parent_and_its_fork_once(dropped, first_search, expected):
-    fork = fork_search_rollout(dropped, first_search)
-    alone = [[r["uuid"], r["web_search_requests"], r["is_replay"]] for r in parse.parse_file("f.jsonl", fork)["records"]]
-    together = [[f"{FORK_THREAD}:{key}", searches, False]
-                for key, searches in ({"100500": None, "110920": 1} | expected).items()]
-    assert _surviving_usage(_searching_parent_rollout(), fork, "[m.uuid, m.web_search_requests, m.isReplay === true]") == [
-        together, together, alone]
+def test_the_browser_counts_each_search_of_a_parent_and_its_fork_once(fork, expected):
+    parent = {"100500": None, "110920": None, "110920:exec-p1": 1}
+    alone, together = (sorted([f"{FORK_THREAD}:{key}", n] for key, n in counts.items()) for counts in (expected, expected | parent))
+    assert _surviving_usage(_searching_parent_rollout(), fork, "[m.uuid, m.web_search_requests]") == [together, together, alone]
 
 
 def _tool_rollout(meta: dict, steps: list[tuple]) -> str:

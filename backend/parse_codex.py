@@ -100,18 +100,19 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
     repeated = max(delta.values()) <= 0  # Trap 2: a duplicate or non-advancing snapshot.
-    if st.web_search_requests and 0 < st.fork_line < line_num:
+    searches = st.searches
+    if searches and 0 < st.fork_line < line_num:
         _codex_settle_inherited_searches(st)
-    if repeated and not st.web_search_requests:
+    if repeated and not searches:
         return
     uuid = _codex_record_uuid(st, cumulative, line_num)
     if repeated:
         _codex_bill_searches(st, line_num, ts, uuid, delta)
-        return
-
-    _codex_book(st, line_num, ts, uuid, delta, st.web_search_requests or None,
-                st.lane_generation.bind() if st.lane_generation is not None else None)
-    st.web_search_requests = 0
+    else:
+        _codex_book(st, line_num, ts, uuid, delta, len(searches) if searches else None,
+                    st.lane_generation.bind() if st.lane_generation is not None else None)
+    if searches:
+        searches.clear()
 
 
 def _codex_settle_inherited_searches(st: _CodexState) -> None:
@@ -119,39 +120,36 @@ def _codex_settle_inherited_searches(st: _CodexState) -> None:
 
     The parent's file counts the others: the fork's last replayed request,
     which loses to the original, takes them, and without one no record does."""
-    inherited = st.web_search_requests - len(st.fork_searches)
-    if inherited <= 0:
+    inherited = sum(line < st.fork_line for line, _ in st.searches)
+    if not inherited:
         return
     replayed = [rec for rec in st.records if rec["line_num"] < st.fork_line]
     if replayed:
         _codex_fold_searches(replayed[-1], inherited)
-    st.web_search_requests = len(st.fork_searches)
+    del st.searches[:inherited]
 
 
 def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
                          uuid: str, usage: dict) -> None:
     """Bill the searches pending at a snapshot that no request produced.
 
-    They join the request before them, since a fee record of its uuid would
-    lose to it. A replayed request loses to its original, so a fork's own
-    searches book a record under the first one's id, which a replay repeats."""
-    last = st.records[-1] if st.records else None
-    own = st.fork_searches if last is None or last["line_num"] < st.fork_line else []
-    if own:
-        _codex_book_aside(st, line_num, ts, f"{uuid}:{own[0]}", usage, st.web_search_requests)
-        if st.current_turn is not None:
-            st.current_turn["status_lines"].pop()  # no context either
-    elif last is not None:
-        _codex_fold_searches(last, st.web_search_requests)
-    else:
-        _codex_book(st, line_num, ts, uuid, usage, st.web_search_requests)
-    st.web_search_requests = 0
+    Each books its own record; one without an id joins the record before it. A
+    replay repeats either uuid, so its copies lose."""
+    for line, search_id in st.searches:
+        if search_id:
+            _codex_book_aside(st, line, ts, f"{uuid}:{search_id}", usage, 1)
+            if st.current_turn is not None:
+                st.current_turn["status_lines"].pop()  # no context either
+        elif st.records:
+            _codex_fold_searches(st.records[-1], 1)
+        else:
+            _codex_book(st, line_num, ts, uuid, usage, 1)
 
 
 def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
-    st.web_search_requests += 1
-    if 0 < st.fork_line < line_num:
-        st.fork_searches.append(str(search_id or st.thread_id))
+    if not search_id and 0 < st.fork_line < line_num:
+        search_id = f"{st.thread_id}:{line_num}"  # the record before may be the parent's
+    st.searches.append((line_num, str(search_id or "")))
 
 
 def _codex_fold_searches(rec: dict, count: int) -> None:

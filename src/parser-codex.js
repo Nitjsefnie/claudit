@@ -124,9 +124,8 @@ function parseLaneCodex(blob, opts) {
   }
   const st = {
     prevUsage: null,      // previous cumulative snapshot, for differencing
-    webSearchRequests: 0, // searches counted since last usage row
+    searches: [], // { line, id } of each search since the last usage row
     forkLine: isFork && firstDeclaredLine !== null ? firstDeclaredLine : 0,
-    forkSearches: [], // ids of a fork's own searches
     threadId,
     webRunCalls: new Set(), // call_ids of booked web.run function calls
     // Model in force: opened as the file's first declared model (the
@@ -317,45 +316,44 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];
   st.prevUsage = cumulative;
   const repeated = LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0);
-  if (st.webSearchRequests && st.forkLine && lineNum > st.forkLine) laneCodexSettleInheritedSearches(st, meta);
-  if (repeated && !st.webSearchRequests) return;
+  if (st.searches.length && st.forkLine && lineNum > st.forkLine) laneCodexSettleInheritedSearches(st, meta);
+  if (repeated && !st.searches.length) return;
   const uuid = st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`;
   if (repeated) {
     laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, delta);
-    return;
+  } else {
+    laneCodexBook(st, meta, lineNum, tsIso, uuid, delta, st.searches.length || null);
   }
-
-  laneCodexBook(st, meta, lineNum, tsIso, uuid, delta, st.webSearchRequests || null);
-  st.webSearchRequests = 0;
+  st.searches = [];
 }
 
-function laneCodexSearch(st, lineNum, searchId) {
-  st.webSearchRequests++;
-  if (st.forkLine && lineNum > st.forkLine) st.forkSearches.push(String(searchId || st.threadId));
+function laneCodexSearch(st, line, searchId) {
+  const own = st.forkLine && line > st.forkLine ? `${st.threadId}:${line}` : '';
+  st.searches.push({ line, id: String(searchId || own) });
 }
 
 // Leave the parent's searches to its file (backend _codex_settle_inherited_searches).
 function laneCodexSettleInheritedSearches(st, meta) {
-  const inherited = st.webSearchRequests - st.forkSearches.length;
-  if (inherited <= 0) return;
+  const own = st.searches.filter(search => search.line > st.forkLine);
+  const inherited = st.searches.length - own.length;
+  if (!inherited) return;
   const replayed = meta.filter(m => m.type === 'assistant_usage' && m.line < st.forkLine).pop();
   if (replayed) replayed.web_search_requests = (replayed.web_search_requests || 0) + inherited;
-  st.webSearchRequests = st.forkSearches.length;
+  st.searches = own;
 }
 
 // Bill searches no request followed (backend _codex_bill_searches).
 function laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, usage) {
-  const last = st.lastRecord;
-  const own = !last || last.line < st.forkLine ? st.forkSearches : [];
-  if (own.length) {
-    laneCodexBook(st, meta, lineNum, tsIso, `${uuid}:${own[0]}`, usage, st.webSearchRequests);
-    st.lastRecord.ctxTurn = null; // no context either
-  } else if (last) {
-    last.web_search_requests = (last.web_search_requests || 0) + st.webSearchRequests;
-  } else {
-    laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, st.webSearchRequests);
+  for (const { line, id } of st.searches) {
+    if (id) {
+      laneCodexBook(st, meta, line, tsIso, `${uuid}:${id}`, usage, 1);
+      st.lastRecord.ctxTurn = null; // no context either
+    } else if (st.lastRecord) {
+      st.lastRecord.web_search_requests = (st.lastRecord.web_search_requests || 0) + 1;
+    } else {
+      laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, 1);
+    }
   }
-  st.webSearchRequests = 0;
 }
 
 // A compaction's own request (backend _codex_compaction).
