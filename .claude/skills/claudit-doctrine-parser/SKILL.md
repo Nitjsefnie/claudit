@@ -171,8 +171,8 @@ null sinks and rejected/unlaunched/failed writes get no fallback churn.
 Keep the existing heredoc-write-before-later-error rule.
 
 A heredoc inside `for x in W1 W2 …; do … done` whose words are all
-literal, the loop itself behind `{`, `(` or a reserved word (`if`,
-`while`, `time`) or not, has its churn multiplied by the product of its
+literal, the loop itself behind a group's `{`, `(` or a reserved word
+(`if`, `while`, `time`) or not, has its churn multiplied by the product of its
 enclosing literal loops (`native/src/sh_heredoc.c`). An unknowable
 count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare
 `for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects
@@ -283,14 +283,16 @@ even when a later condition, arm or body `cd`s back there, and a variable
 assigned in such a body is unknown after it; only a literal `for` loop that
 unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The
 scan follows a command list by list (`sh_segments.c`); an operator between `[[`
-and `]]` is part of that test, `<` and `>` included, so `[[ a > b ]]` books and
-counts nothing. A command after `&&` sees the cwd and names the one before it
-left. A `cd` behind `!` leaves the cwd unknown to the rest of its list and to
-the body behind its condition, and, as the list's first command, moves it where
+and `]]` or in a `(( … ))` command is part of that test, `<` and `>` included,
+so `[[ a > b ]]` and `(( a > b ))` book and count nothing. A command after `&&`
+sees the cwd and names the one before it left. A `cd` behind `!` leaves the cwd
+unknown to the rest of its list and to the body behind its condition, and, as
+the list's first command, moves it where
 the list ends: `! cd s && touch a; touch b` books only `s/b`. A later `||`
 in that list leaves the cwd unknown there too, since
-`! cd s && x || exit 1; touch a` reaches `touch` only when the `cd` failed. From a list's first `||` on, the cwd
-is the list's opening one if nothing before moved it, else unknown, names
+`! cd s && x || exit 1; touch a` reaches `touch` only when the `cd` failed. From
+a list's first `||` on, the cwd is the list's opening one if nothing before
+moved it, else unknown, names
 assigned after the list's first command are unknown, and a later `cd` or
 assignment leaves the cwd or that name unknown to the list's end. Where the
 list ends (`;`, a newline), the cwd is the one its first command left unless a

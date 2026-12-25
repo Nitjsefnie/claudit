@@ -177,7 +177,16 @@ static int writes_a_file(sh_str context)
     return 0;
 }
 
-/* Blank each `>` between `[[` and `]]`: it compares. */
+/* Past the arithmetic command whose `((` is at i, or -1: closed by no `))`, it is nested subshells. */
+static Py_ssize_t past_arithmetic(sh_str s, Py_ssize_t i)
+{
+    Py_ssize_t depth = 0;
+    for (i += 2; i < s.n && depth >= 0 && depth < SH_MAX_DEPTH; i++)
+        depth += (s.p[i] == '(') - (s.p[i] == ')');
+    return depth < 0 && i < s.n && s.p[i] == ')' ? i + 1 : -1;
+}
+
+/* Blank each `>` between `[[` and `]]` or in a `(( … ))`: it compares. */
 static void blank_comparisons(Py_UCS4 *line, Py_ssize_t n)
 {
     const sh_str s = {line, n};
@@ -186,6 +195,12 @@ static void blank_comparisons(Py_UCS4 *line, Py_ssize_t n)
         for (; i < end; i++)
             if (line[i] == '>')
                 line[i] = ' ';
+    for (i = 0; (i = sh_find(s, i, "((")) >= 0; i++) {
+        end = command_start(s, i) ? past_arithmetic(s, i) : -1;
+        for (; i < end; i++)
+            if (line[i] == '>')
+                line[i] = ' ';
+    }
 }
 
 static unsigned char context_kind(sh_str context)
@@ -358,9 +373,10 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
     struct {
         Py_ssize_t *v;
         Py_ssize_t n, cap;
-    } runs = {NULL, 0, 0}, found = {NULL, 0, 0};  /* runs: products, outermost first */
+    } runs = {NULL, 0, 0}, found = {NULL, 0, 0}, expansions = {NULL, 0, 0};
+    /* runs: products, outermost first; expansions: whether each open `(` is a `$(`, `<(` or `>(` */
     sh_words tokens = command->tokens;
-    Py_ssize_t i = 0, pending = -1;
+    Py_ssize_t i = 0, pending = -1, body = -1;  /* a function's or `coproc`'s `{` may stand up to body */
     int first = 1;  /* a command may start here */
     while (i < tokens.n) {
         const sh_word *word = tokens.v[i];
@@ -372,7 +388,14 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
                 first = 0;
                 continue;
             }
-            first = sh_in(word->text, SH_STAGE_OPERATORS " & |& ( {");
+            if (sh_is(word->text, "(")) {
+                sh_str before = i > 0 ? tokens.v[i - 1]->expansion : word->text;
+                SH_PUSH(cx, expansions, before.n > 0 && sh_any(before.p[before.n - 1], "$<>"));
+            }
+            else if (sh_is(word->text, ")") && (expansions.n == 0 || !expansions.v[--expansions.n]))
+                body = i + 1;
+            first = sh_in(word->text, SH_STAGE_OPERATORS " & |& (")
+                    || (sh_is(word->text, "{") && (first || i <= body));
             i++;
             continue;
         }
@@ -389,6 +412,8 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
         }
         else if (first && sh_is(word->text, "done") && runs.n > 0)
             runs.n--;
+        if (first && sh_in(word->text, "function coproc"))
+            body = i + 2;
         first = sh_in(word->text, "do then else elif !") || (first && sh_in(word->text, "if while until time"));
         i = sh_past_lead(tokens, i);
     }
