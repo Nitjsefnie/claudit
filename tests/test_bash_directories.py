@@ -124,6 +124,15 @@ def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
     assert scan(command, "/w")[2] == writes
 
 
+@pytest.mark.parametrize("command,writes", [
+    ("unset A; A=1 touch $A", []), ("A=2; A=1 touch $A", ["/w/2"]), ("A=1 touch b; touch $A", ["/w/b"]),
+    ("A=2; A=1 touch b > $A.o; A=1 > o; touch $A", ["/w/2.o", "/w/b", "/w/1"]), ("A=2; A=1 < <(x) y; touch $A", []),
+    ("A=2; x=$(A=1 touch $A) y; A=1 export B=3; touch $A $B", ["/w/2", "/w/1", "/w/3"]),
+])
+def test_a_prefix_assignment_sets_nothing(command, writes):
+    assert scan(command, "/w")[2] == writes
+
+
 @pytest.mark.parametrize("command,expected", [
     ("export cat f.py", (None, [], [])),
     ("export PATH=/usr/bin:$PATH grep x f.py", (None, [], [])),

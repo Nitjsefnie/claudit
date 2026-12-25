@@ -444,26 +444,37 @@ static void run_command(sh_ctx *cx, sh_scan *scan, sh_str name, const sh_redirec
 
 /* ---- segments ---------------------------------------------------------------- */
 
-/* The words behind the leading assignments, which are recorded; 0 when `export` and its kind take them. */
+/* The words behind the leading assignments, recorded when no command follows; 0 when `export` or its kind takes them. */
 static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *rest)
 {
-    Py_ssize_t i, name;
-    int declared = 0;
-    for (i = 0; i < words.n; i++) {
-        const sh_word *word = words.v[i];
-        Py_ssize_t equals = sh_chr(word->text, 0, '='), slash;
-        if (sh_declares(word->text)) {
+    Py_ssize_t i, name, end;
+    int declared = 0, hidden = 0;
+    sh_words command;
+    for (end = 0; end < words.n; end++) {
+        sh_str text = words.v[end]->text;
+        Py_ssize_t equals, slash;
+        if (sh_declares(text)) {
             declared = 1;
             continue;
         }
-        if (sh_starts(word->text, "-")) {
+        if (sh_starts(text, "-")) {
             if (declared)
                 continue;
             break;
         }
-        slash = sh_chr(word->text, 0, '/');
+        equals = sh_chr(text, 0, '=');
+        slash = sh_chr(text, 0, '/');
         if (equals < 0 || (slash >= 0 && slash < equals))
             break;
+    }
+    *rest = sh_tail(words, end);
+    if (end > 0 && !declared && rest->n > 0) {
+        hidden = !sh_command_first(cx, *rest, &command);
+        if (!hidden && !command.v[0]->op)
+            return 1;  /* one command's environment: its own words do not see it */
+    }
+    for (i = 0; i < end; i++) {
+        const sh_word *word = words.v[i];
         if ((name = sh_assigned(word->text)) > 0) {
             sh_word right = *word;
             value given = {{NULL, 0}, 0, 0};
@@ -472,14 +483,13 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
             right.expansion = sh_from(word->expansion, name + 1);
             right.unquoted = 0;  /* a value is not split */
             sh_swap(cx, &cx->scope);
-            known = expand(cx, scan, &right, &given.text, &given.blank);
+            known = !hidden && expand(cx, scan, &right, &given.text, &given.blank);
             sh_swap(cx, &cx->scope);
             if (known && given.blank < 0)
                 given = literal_value(cx, given.text);
             assign(cx, scan, sh_cut(word->text, 0, name), known ? &given : NULL);
         }
     }
-    *rest = sh_tail(words, i);
     if (!declared || rest->n == 0)
         return 1;
     for (i = 0; i < rest->n; i++)
@@ -627,17 +637,6 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
     return 1;
 }
 
-/* The names assigned before the command word. */
-static sh_strs leading_names(sh_ctx *cx, sh_words words)
-{
-    sh_strs names = {NULL, 0, 0};
-    Py_ssize_t i, name;
-    for (i = 0; i < words.n && sh_chr(words.v[i]->text, 0, '=') >= 0; i++)
-        if ((name = sh_assigned(words.v[i]->text)) > 0)
-            SH_PUSH(cx, names, sh_cut(words.v[i]->text, 0, name));
-    return names;
-}
-
 static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
 {
     const sh_words none = {NULL, 0, 0};
@@ -668,7 +667,7 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
         return;
     if (walks && segment.n > 0) {
         if (scan->shared->functions.n > 0)
-            segment = sh_called(cx, scan, segment, leading_names(cx, words));
+            segment = sh_called(cx, scan, segment);
         segment = sh_unwrapped(cx, scan, segment);
     }
     if (segment.n == 0)

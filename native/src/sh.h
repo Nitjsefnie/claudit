@@ -495,7 +495,7 @@ int sh_inline_flag(sh_str option);
 int sh_needs_walk(sh_str text);
 int sh_confirms_walk(sh_words tokens);
 void sh_walk(sh_ctx *cx, sh_scan *scan, sh_words tokens);
-sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment, sh_strs assigned);
+sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment);
 sh_words sh_unwrapped(sh_ctx *cx, sh_scan *scan, sh_words segment);
 
 /* ---- Codex programs --------------------------------------------------------- */

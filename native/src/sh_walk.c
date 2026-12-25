@@ -222,7 +222,7 @@ static sh_words call(sh_ctx *cx, sh_scan *scan, sh_words words)
 }
 
 /* Nothing after a call or what may be one; else the segment, its command word first and expanded. */
-sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment, sh_strs assigned)
+sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment)
 {
     Py_ssize_t at = 0, i;
     sh_word *word;
@@ -231,9 +231,6 @@ sh_words sh_called(sh_ctx *cx, sh_scan *scan, sh_words segment, sh_strs assigned
     int known;
     if (segment.v[0]->op && (SH_CLOSERS & SH_BIT(sh_keyword_of(segment.v[0]->text))))
         return segment;
-    /* The command's words do not see its own assignments. */
-    for (i = 0; i < assigned.n; i++)
-        sh_forget(cx, scan, assigned.v[i]);
     if (!sh_command_first(cx, segment, &out))
         return call(cx, scan, segment);
     segment = out;
