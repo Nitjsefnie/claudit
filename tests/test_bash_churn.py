@@ -1,10 +1,4 @@
-"""bash_churn.py — line churn recovered from Bash command text.
-
-Most editing in a bypass-permissions session never touches Edit/Write:
-it goes through a heredoc, an inline patch, or a python one-liner.
-Payloads come from command text without execution. Recognized writes
-with unknown addition sizes receive one estimated added line per call.
-"""
+"""Line churn read from Bash command text, nothing executed; a write of unknown size counts one line per call."""
 import re
 import warnings
 
@@ -43,9 +37,7 @@ from backend.bash_churn import bash_churn
     ('echo "EXIT=$?" | tee out.txt 00<&-', (0, 0)),
     ('echo "EXIT=$?" | tee out.txt 1< /dev/null', (1, 0)),
     ('echo "EXIT=$?" | tee out.txt 01< /dev/null', (1, 0)),
-    # `1<` opens fd 1, never stdin, and the earlier `< real.txt` already
-    # set stdin_replaced — so ONLY the fd-value limb can decide this one,
-    # and a widening that accepted fd 1 would sever real.txt to (0, 0).
+    # `1<` is never stdin: only the fd's value keeps real.txt here.
     ('cat < real.txt 1< /dev/null > f.txt', (1, 0)),
     *[(r"printf 'a\nb\n' | tee out.txt " + redirect, expected) for redirect, expected in [
         ("< /dev/null", (0, 0)), ("< input.txt", (1, 0)), ("0<&3", (1, 0)),
@@ -308,10 +300,7 @@ def test_python_bounded_literal_expressions(body, expected):
 
 
 def test_parsing_a_body_with_a_bad_escape_emits_no_warning():
-    """Transcript scripts are arbitrary third-party text — `\\$` in a
-    shell-ish literal is legal enough to run and warned about by the
-    compiler. Ingest parses ~200k of them, so a leaked SyntaxWarning is
-    thousands of journald lines per run, from files nobody will edit."""
+    """Ingest parses about 200k scripts nobody will edit: a leaked SyntaxWarning would flood the journal."""
     cmd = ("python3 - <<'PY'\n"
            "import pathlib\n"
            "pathlib.Path('f').write_text('cost: \\$5')\n"
@@ -345,9 +334,7 @@ def test_lone_heredoc_write_does_not_survive_an_error():
     ("cat <<E > a.txt | tee ; b.txt", ["a.txt"]),
 ])
 def test_tee_arm_books_no_operator_tokens(context, expected):
-    """The tee arm reads raw shlex tokens, so a redirect operator rides
-    in looking like a path: `>&2` is not a file, and the operator shape
-    is filtered while real targets book."""
+    """The tee arm reads raw shlex tokens, where `>&2` looks like a path."""
     command = context + "\nbody\nE\npython3 run.py"
     assert churn_survives_error(command, "Exit code 1") is bool(expected)
     for word in {*expected, *re.findall(r"[\w.]+", context.partition("tee")[2])}:
@@ -357,18 +344,13 @@ def test_tee_arm_books_no_operator_tokens(context, expected):
 
 @pytest.mark.parametrize("fd", ["11>", "10>", "100>"])
 def test_heredoc_sink_line_through_multi_digit_fds(fd):
-    """An fd of two or more digits still opens the target: bash creates
-    f.txt before the command runs, so the redirect is a recognized write
-    of unknown addition size — the same one line a single-digit fd
-    counts."""
+    """Bash opens f.txt for any fd: a write of unknown size, one line as for a single-digit fd."""
     command = f"cat <<EOF {fd} f.txt\nline1\nline2\nline3\nEOF\n"
     assert bash_churn(command) == (1, 0)
 
 
 def test_folded_fd_zero_narrows_other_sink_and_replaces_stdin():
-    """`00>` folds to fd 0, so it books no unknown-size other sink and
-    narrows to the pinned `0>` shape; `00<` folds to fd 0 and counts as
-    stdin-replaced."""
+    """`00>` is `0>`, no other sink; `00<` replaces stdin."""
     assert bash_churn("cat /dev/null 00> f.txt") == (0, 0)
     assert bash_churn("cat /dev/null 0> f.txt") == (0, 0)
     assert bash_churn(r"printf 'a\nb\n' | tee g.txt 00< f.txt") == (1, 0)
@@ -376,9 +358,7 @@ def test_folded_fd_zero_narrows_other_sink_and_replaces_stdin():
 
 @pytest.mark.parametrize("redirect,expected", [
     ('> f.txt', (3, 0)),
-    ('>| f.txt', (3, 0)),
-    ('&> f.txt', (3, 0)),
-    ('&>> f.txt', (3, 0)),
+    ('>| f.txt', (3, 0)), ('&> f.txt', (3, 0)), ('&>> f.txt', (3, 0)),
     ('>& f.txt', (3, 0)),
     ('1> f.txt', (3, 0)),
     ('1>> f.txt', (3, 0)),
