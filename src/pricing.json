@@ -1289,7 +1289,7 @@
       }
     }
   },
-  "provider_rates_fetched": "2026-12-25T12:53:39Z",
+  "provider_rates_fetched": "2026-12-25T13:53:59Z",
   "providers": {
     "claude-3-5-haiku-": {
       "Anthropic": [
@@ -1840,7 +1840,8 @@
         [1497520,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.15,"output":0.6,"read":0.015},"start":0},{"end":0,"rates":{"fresh":0.075,"output":0.3,"read":0.0075},"start":1400}]}],
         [360005,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.21,"output":0.84,"read":0.021},"start":0},{"end":0,"rates":{"fresh":0.105,"output":0.42,"read":0.0105},"start":1400}]}],
         [100772,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.21,"output":0.84,"read":0.0042},"start":0},{"end":0,"rates":{"fresh":0.105,"output":0.42,"read":0.0021},"start":1400}]}],
-        [486010,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":0},{"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1400}]}]
+        [486010,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":0},{"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1400}]}],
+        [3355209,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"days":["saturday","sunday"],"rates":{"fresh":0.09,"output":0.36,"read":0.0018}},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":100,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":0},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":100},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":600,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":400},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":1000,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":600},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1000}]}]
       ],
       "AtlasCloud": [
         [null,0.3,1.2,0.03],
@@ -3693,7 +3694,8 @@
         [100772,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.21,"output":0.84,"read":0.0042},"start":0},{"end":0,"rates":{"fresh":0.105,"output":0.42,"read":0.0021},"start":1400}]}],
         [486010,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":0},{"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1400}]}],
         [1792769,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.1698,"output":0.6786,"read":0.0036},"start":0},{"end":0,"rates":{"fresh":0.0846,"output":0.339,"read":0.0018},"start":1400}]}],
-        [601235,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":0},{"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1400}]}]
+        [601235,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":0},{"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1400}]}],
+        [961205,0.3,1.2,0.03,{"context_length":1000000,"schedule":[{"days":["saturday","sunday"],"rates":{"fresh":0.09,"output":0.36,"read":0.0018}},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":100,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":0},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":400,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":100},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":600,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":400},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":1000,"rates":{"fresh":0.18,"output":0.72,"read":0.0036},"start":600},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":0,"rates":{"fresh":0.09,"output":0.36,"read":0.0018},"start":1000}]}]
       ],
       "Ambient": [
         [1794859913,0.14,0.28,0.028],
@@ -4564,7 +4566,7 @@
         [131405,0.135,0.54,0.0027,55,{"context_length":1024000}],
         [[86998,1464908,165599,90602],0.111,0.444,0.00222,63,{"context_length":1024000}],
         [[1341008,1157698,604482,604800],0.075,0.3,0.0015,75,{"context_length":1024000}],
-        [[258600,77999,85800,432610,86399,86392,86397,259201,86399,86404,86700,86095,259185,86400,86400,86400,86399,259199,86401,86400,86399],0.09,0.36,0.0018,70,{"context_length":1024000}],
+        [[258600,77999,85800,432610,86399,86392,86397,259201,86399,86404,86700,86095,259185,86400,86400,86400,86399,259199,86401,86400,86399,86401],0.09,0.36,0.0018,70,{"context_length":1024000}],
         [[662697,63603,86400,263698,81901,86408,86389,86401,263387,82199,86401,86396,86400,263400,82201,86402,86399,86397],0.105,0.42,0.0021,65,{"context_length":1024000}]
       ],
       "Tenstorrent": [
@@ -4638,7 +4640,8 @@
       "Alibaba": [
         [1797304282,0.3,1.2,0.006],
         [2553,0.3,1.2,0.006,{"context_length":1000000}],
-        [79207,0.3,1.2,0.006,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.3,"output":1.2,"read":0.006},"start":0},{"end":0,"rates":{"fresh":0.165,"output":0.66,"read":0.0033},"start":1400}]}]
+        [79207,0.3,1.2,0.006,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.3,"output":1.2,"read":0.006},"start":0},{"end":0,"rates":{"fresh":0.165,"output":0.66,"read":0.0033},"start":1400}]}],
+        [820797,0.3,1.2,0.006,{"context_length":1000000,"schedule":[{"days":["saturday","sunday"],"rates":{"fresh":0.165,"output":0.66,"read":0.0033}},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":100,"rates":{"fresh":0.165,"output":0.66,"read":0.0033},"start":0},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":400,"rates":{"fresh":0.33,"output":1.32,"read":0.0066},"start":100},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":600,"rates":{"fresh":0.165,"output":0.66,"read":0.0033},"start":400},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":1000,"rates":{"fresh":0.33,"output":1.32,"read":0.0066},"start":600},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":0,"rates":{"fresh":0.165,"output":0.66,"read":0.0033},"start":1000}]}]
       ],
       "Anyscale": [
         [1797557777,0.18,0.72,0.0036],
@@ -4877,7 +4880,7 @@
         [2700,0.049,0.188,0.002,{"context_length":1048576}],
         [4205,0.048,0.182,0.002,{"context_length":1048576}],
         [[2995,66300],0.05,0.3,0.002,{"context_length":1048576}],
-        [43500,0.053,0.318,0.002,{"context_length":1048576}]
+        [[43500,27304],0.053,0.318,0.002,{"context_length":1048576}]
       ],
       "Nex AGI": [
         [1797892679,0.0975,0.39,0.00195,35],
@@ -14195,7 +14198,8 @@
         [7187,0.7,2.2,0.105,{"context_length":1048576}],
         [100891,0.7,2.2,0.105,{"context_length":262144}],
         [3533,0.7,2.2,0.105,{"context_length":1048576}],
-        [3560,0.7,2.2,0.105,{"context_length":262144}]
+        [3560,0.7,2.2,0.105,{"context_length":262144}],
+        [3620,0.7,2.2,0.105,{"context_length":1048576}]
       ],
       "Featherless": [
         [1795551206,1.4,4.4,0.26],
@@ -19466,7 +19470,8 @@
       ],
       "Wafer": [
         [1798137605,1.2,4.0,0.22],
-        [823,1.2,4.0,0.22,{"context_length":262144}]
+        [823,1.2,4.0,0.22,{"context_length":262144}],
+        [68411,1.2,4.0,0.22,{"context_length":1048576}]
       ],
       "Z.AI": [
         [1796188714,1.4,4.4,0.26],
@@ -24490,7 +24495,8 @@
         [2398,0.983,6.194,0.118,{"context_length":1048576}],
         [3001,1.057,6.53,0.125,{"context_length":1048576}],
         [3004,1.121,6.925,0.132,{"context_length":1048576}],
-        [2398,1.174,7.358,0.141,{"context_length":1048576}]
+        [2398,1.174,7.358,0.141,{"context_length":1048576}],
+        [2107,1.237,7.819,0.149,{"context_length":1048576}]
       ],
       "Nebius": [
         [1793818152,2.0,10.0,0.2],
