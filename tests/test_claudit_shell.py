@@ -206,6 +206,8 @@ def test_a_word_past_a_budget_is_unknown(command, expected):
 
 
 @pytest.mark.parametrize("program,expected", [
+    pytest.param("command:" + "[" * 200_000 + "]" * 200_000 + ", command:@", (1, 0), id="deep-array"),
+    pytest.param("command:[" + "1" * 4_301 + ', {"command":@}]', (0, 0), id="long-integer"),
     ('command:[{"command":@}]', (0, 0)), ('command:[{"command":@},x]', (1, 0)), ('command:[[{"command":@}],{"command":[1,{"command":@},', (2, 0)), ('cmd:"cmd":"echo a > f"', (1, 0)),
     ("x = {'cmd' : \"echo a > f\", \"cmd\":\"echo b > g\", cmd\"echo c > h\", cmd: 'echo d > i', $cmd\n:\t\"echo e > j\"}", (3, 0)), (r'cmd:"\u12" cmd:"echo \ud83d\ude00 > f"', (1, 0)), (r'cmd:"echo \"a\nb\" > f\u0020"', (2, 0)),
     ('command:["bash","x","-lc","echo a > f"]', (1, 0)), ('command:["/bin/sh","-c","echo a > f","-c","echo a > g"]', (1, 0)), (r'command:["bash\n","-c","echo a > f"]', (0, 0)), ('command:["node","-c","echo a > f"]', (0, 0)),
@@ -238,4 +240,4 @@ def test_program_targets(program, expected):
 def test_nested_loop_counts_do_not_overflow():
     loops = "for x in a b c d e f g h; do " * 60
     added, deleted = bash_churn(loops + "cat > f <<E\nl1\nl2\nE\n" + "done; " * 60)
-    assert added >= 2 ** 40 and deleted == 0
+    assert (added, deleted) == (2 * 2 ** 40, 0)

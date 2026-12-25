@@ -10,7 +10,8 @@ static Py_ssize_t past_single(sh_str s, Py_ssize_t i)
     return i < 0 ? -1 : i + 1;
 }
 
-/* The `$` at i starts a `$(`, not the `$((` of arithmetic. */
+/* The `$` at i starts a `$(`, not the `$((` of arithmetic. One with nothing behind it (`d="$("`) starts none:
+   the Python scan this replaced raised there. */
 static int substitutes(sh_str s, Py_ssize_t i)
 {
     return i + 2 < s.n && s.p[i + 1] == '(' && s.p[i + 2] != '(';

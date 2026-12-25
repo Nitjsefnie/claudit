@@ -311,7 +311,7 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
 
 /* ---- loops ---------------------------------------------------------------- */
 
-/* No product or sum of counts passes it, so that neither overflows. */
+/* No product or sum of counts passes it, so that neither overflows; those of the Python this replaced grew on. */
 #define MANY ((Py_ssize_t)1 << (sizeof(Py_ssize_t) * 4 + 8))
 
 /* A stdin close at i, as an opener leaves it. */
