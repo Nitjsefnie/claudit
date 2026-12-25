@@ -90,6 +90,10 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
                 raise IngestAborted(
                     f"waited {_FILES_LOCK_TIMEOUT} for the SHARE lock on files") from exc
             prepare(conn)
+        if not scoped and source_alias == "r":
+            # At the default page cost the planner looks up each record's price and sorts to group.
+            conn.execute("SET LOCAL enable_nestloop = off")
+            conn.execute("SET LOCAL enable_sort = off")
         _delete_scope(conn, table, scoped, values)
         cur = conn.execute(
             db.sql_text(insert_sql.format(source_from=_source_from(source_alias, scoped))),

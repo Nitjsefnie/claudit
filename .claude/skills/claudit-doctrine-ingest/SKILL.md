@@ -393,12 +393,16 @@ that order: the planner cannot estimate a range it gets as a parameter, and a
 join it moves ahead of the filter multiplies the rows. It guesses a share of the
 whole table for such a range, so on a large table a statement's estimated cost
 can pass the JIT threshold however few rows it reads: the scoped hour-keyed and
-display-bucket rollups turn `jit` off for their transaction. The eight
-hour-keyed rollups delete by exact `(project_id, hour)` instant equality, read
-`[hour, hour + 1 hour)`, and keep a row only if its own `(project_id,
-date_trunc('hour', ts))` is a dirty instant. `date_trunc` keeps the row's own
-UTC offset, so that range holds every row of the hour in any timezone, a
-repeated hour included. Prices are looked up per kept row by primary key.
+display-bucket rollups turn `jit` off for their transaction. A full run of the
+three hour-keyed rollups that read prices turns `enable_nestloop` and
+`enable_sort` off for its transaction, so that at the default
+`random_page_cost` the planner neither looks up each record's price by itself
+nor sorts every record to group. The eight hour-keyed rollups delete by exact
+`(project_id, hour)` instant equality, read `[hour, hour + 1 hour)`, and keep a
+row only if its own `(project_id, date_trunc('hour', ts))` is a dirty instant.
+`date_trunc` keeps the row's own UTC offset, so that range holds every row of
+the hour in any timezone, a repeated hour included. Prices are looked up per
+kept row by primary key.
 
 `latency_rollup` and `response_size_rollup` (the canonical rows' positive
 `text_chars` p50/p90, at the same grain) replace whole affected display
