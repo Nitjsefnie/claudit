@@ -426,6 +426,8 @@ static int brace_expands(sh_ctx *cx, sh_str raw)
 
 #define MAX_BRACE_WORDS 256
 #define MAX_BRACE_CHARS 100000
+/* Bounds what the brace expansions of one call read, refused ones too: each text is read once for its first pair. */
+#define MAX_CALL_BRACE_CHARS (4 * SH_MAX_COMMAND_CHARS)
 
 /* Room for one word: marks gets its first expanding pair, the `{`, each `,` of its own and the `}`. */
 typedef struct {
@@ -510,6 +512,8 @@ static int brace_words(sh_ctx *cx, sh_str raw, sh_strs *words)
     while (pending.n > 0) {
         sh_str word = pending.v[--pending.n];
         Py_ssize_t start, close, count;
+        if ((cx->braced += word.n) > MAX_CALL_BRACE_CHARS)
+            return 0;
         first_braces(word, &found);
         if (found.n == 0) {
             SH_PUSH(cx, *words, word);

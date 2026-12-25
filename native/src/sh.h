@@ -22,7 +22,7 @@ typedef struct {
     char *at, *end;  /* free room of the newest chunk */
 } sh_pool;
 
-/* One call's memory; a failure jumps to fail with a Python exception set. */
+/* One call's memory and budgets; a failure jumps to fail with a Python exception set. */
 typedef struct {
     jmp_buf fail;
     sh_pool pool;    /* what sh_alloc draws on */
@@ -30,6 +30,7 @@ typedef struct {
     sh_pool scope;   /* the names of the running scans, freed as each ends */
     sh_pool kept;    /* freed with the call */
     PyObject *held;  /* an owned reference a jump may cross */
+    Py_ssize_t expanded, braced;  /* characters that expanding names made, and that brace expansion read */
 } sh_ctx;
 
 #define SH_FAIL(cx) longjmp((cx)->fail, 1)
@@ -352,6 +353,7 @@ typedef struct {
 typedef struct {
     int kind;                    /* a slice wins over a whole file */
     sh_path_list reads, writes;  /* each path once, first seen first */
+    Py_ssize_t chars;            /* in their texts */
     sh_table paths;              /* every path seen, by its parent and part */
     sh_path *empty;
 } sh_targets;
@@ -471,8 +473,6 @@ struct sh_scan {
     int cdpath;            /* CDPATH has a value: a relative `cd` may lead anywhere */
     Py_ssize_t moves;      /* calls like `cd` */
     Py_ssize_t repeats;    /* passes of the unrolled loops around it */
-    Py_ssize_t expanded;   /* characters expansions made */
-    int spent;             /* that ran over the budget */
     int cut;               /* every name holds an unknown value */
     int depth, kind, reads;
     int captured;          /* its output is: it reads nothing into the context */

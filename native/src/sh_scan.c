@@ -1,9 +1,9 @@
 /* What one command reads and writes, its cwd and names tracked as its segments run. */
 #include "sh.h"
 
-/* Chained assignments grow a value exponentially: bounds one expansion, and all of one scan's. */
+/* Chained assignments grow a value exponentially: bounds one expansion, and all of one call's, nested scans' too. */
 #define MAX_EXPANSION_CHARS SH_MAX_COMMAND_CHARS
-#define MAX_SCAN_EXPANSION_CHARS (4 * MAX_EXPANSION_CHARS)
+#define MAX_CALL_EXPANSION_CHARS (4 * MAX_EXPANSION_CHARS)
 /* Tokens that nested walks and loop passes may add to the text's length. */
 #define WALK_FLOOR 65536
 
@@ -158,17 +158,6 @@ static Py_ssize_t expanded_size(const sh_scan *scan, const sh_word *word, int *c
     return size;
 }
 
-/* Count the characters against the scan's budget; 0 from the first that exceeds it. */
-static int reserve(sh_scan *scan, Py_ssize_t size)
-{
-    if (scan->expanded + size > MAX_SCAN_EXPANSION_CHARS) {
-        scan->spent = 1;
-        return 0;
-    }
-    scan->expanded += size;
-    return 1;
-}
-
 /* The word with its variables replaced; 0, out unset, when only a run tells. *blank is -1 for text of the word. */
 static int expand(sh_ctx *cx, sh_scan *scan, const sh_word *word, sh_str *out, int *blank)
 {
@@ -183,14 +172,14 @@ static int expand(sh_ctx *cx, sh_scan *scan, const sh_word *word, sh_str *out, i
         *out = word->text;
         return 1;
     }
-    if (scan->spent || (size = expanded_size(scan, word, &changed, blank)) < 0)
+    if (cx->expanded > MAX_CALL_EXPANSION_CHARS || (size = expanded_size(scan, word, &changed, blank)) < 0)
         return 0;
     if (!changed) {
         *blank = -1;
         *out = source;
         return 1;
     }
-    if (size > MAX_EXPANSION_CHARS || !reserve(scan, size))
+    if (size > MAX_EXPANSION_CHARS || (cx->expanded += size) > MAX_CALL_EXPANSION_CHARS)
         return 0;
     text = sh_alloc(cx, size, sizeof(Py_UCS4));
     for (i = 0; i < source.n; i = end) {
