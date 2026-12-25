@@ -6,8 +6,8 @@ but must not win.
 Rows before the fork's own history are marked is_replay. An original
 wins the same uuid, retaining the parent's model at that request, so
 replayed history counts once as part of the main session.
-With no parent, the fork's only copy remains canonical under its first
-declared model rather than an unknown placeholder. With the parent present,
+With no parent, the fork's only copy remains canonical under the model it was
+parsed with, never an unknown placeholder. With the parent present,
 the losing copy adopts the original's model, because a declaration after a
 replayed request does not describe it.
 The winner rule (SV-CANONICAL-FLAG) orders original before replay,

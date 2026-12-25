@@ -276,8 +276,8 @@ file's first declared model, and only the parent's own copy carries the
 model the parent had in force for the record; the adoption rewrites
 `records.model_id` by uuid and `tool_uses.model_id` by `tool_use_id`, and
 extends `files.models` with the adopted models. With no original of the
-identity present, the fallback (the file's first declared model) stands; a
-NULL winner model is never adopted; a replay promoted after the original's
+identity present, a replayed row keeps the model it was parsed with; a NULL
+winner model is never adopted; a replay promoted after the original's
 deletion keeps the model it adopted while the original was there. An
 incremental run reads the winner's model with a window over the probed
 partitions: joining replays to originals nests a loop over every pair while
