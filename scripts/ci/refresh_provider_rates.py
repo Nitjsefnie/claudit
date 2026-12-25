@@ -99,7 +99,7 @@ from refresh_prices import RefreshError  # noqa: E402
 from refresh_selection import Listing, listed_rows  # noqa: E402
 from refresh_selection_rules import Unserved, empty_on_404  # noqa: E402
 import refresh_vendor_rates  # noqa: E402
-from refresh_provider_history import Move, _append, _occurrences  # noqa: E402
+from refresh_provider_history import FUTURE_DATED, Move, _append, _occurrences  # noqa: E402
 from refresh_provider_history_logged import _append_logged  # noqa: E402
 from backend import pricing  # noqa: E402
 from backend.pricing_document import (  # noqa: E402
@@ -391,7 +391,7 @@ def _carry(result: Result, outcome, recorded: list[str]) -> None:
     hosts = [[f"{model} via {host}"] for model, host in result.unread_hosts]
     restated = [any(raw.endswith(left) for raw in _naming(result.notices, name, tails)) for name in hosts]
     result.notices += _naming(recorded, result.unread) + [
-        raw for name, fresh in zip(hosts, restated) for raw in _naming(recorded, name, tails) if not (fresh and raw.endswith(left))]
+        raw for name, fresh in zip(hosts, restated) for raw in _naming(recorded, name, tails) if not (fresh and raw.endswith(left)) or raw.endswith(FUTURE_DATED)]
     if outcome is not None:
         prefixes = result.doc["openrouter"].get("vendor", {}).get("prefixes", [])
         outcome.notices += [raw for raw in recorded if (name := raw.partition(": ")[0]) in outcome.unread or not outcome.walked
