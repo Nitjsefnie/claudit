@@ -209,13 +209,17 @@ Coverage is governed by `.github/ci-thresholds.json`, validated by
 - The reparse floor guard (`scripts/ci/reparse_scope.py`, the step after the
   direction guard, over the same range) refuses a `PARSER_VERSION` bump that
   leaves behind the floor of a format its diff reaches (SV-PARSER-VERSION). It
-  computes the reach from what the definitions of `backend/*.py` reference, plus
-  the files under `native/` and `backend/schema*`. It judges what changed, not
-  whether the output differs, so a refactor of shared code riding in a bump
-  raises every floor it reaches. A bump's history entry must come last, be the
-  only one for its version and name its pull request. A diff with no bump may
-  not move a floor or change the entries from the current version on. A renamed
-  parser entry point is renamed in the guard's roots too.
+  computes the reach from what the definitions of `backend/*.py` reference,
+  starting at the parsers, the code every format runs through and the two
+  ingest passes that overwrite parsed values, the teammate roles
+  (`resolve_teammate_agent_types`, `claude`) and the adopted models
+  (`adopt_original_models`, `codex`), plus the files under `native/` and
+  `backend/schema*`. It judges what changed, not whether the output differs, so
+  a refactor of shared code riding in a bump raises every floor it reaches. A
+  bump's history entry must come last, be the only one for its version and name
+  its pull request. A diff with no bump may not move a floor or change the
+  entries from the current version on. Renaming a parser entry point or one of
+  those two passes means renaming it in the guard's roots too.
 - Coverage numbers carry exactly one decimal (`92.0`, never `92` or
   `92.00`) — what `report` writes, a total as `coverage report
   --precision=1` shows it. The document is always the bytes one of its

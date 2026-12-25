@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Refuse a parser bump that leaves behind the floor of a format it can alter.
 
-A floor left behind leaves stale rows with no error. A bump also ends
-PARSER_VERSION_HISTORY.md with its entry (SV-PARSER-VERSION).
+A bump's entry ends PARSER_VERSION_HISTORY.md (SV-PARSER-VERSION).
 
 - A top-level definition of a `backend/` module leads to the names it
   references and to its module's other top-level statements. A format is
-  reached when its parser, or code every format runs through, leads to a
-  changed definition.
-- What cannot be followed widens (a module used as a value, an attribute it
-  does not define) or fails (a missing root, an unreadable module, a star or
+  reached when one of its FORMAT_ROOTS, or code every format runs through,
+  leads to a changed definition.
+- What cannot be followed widens (a module used as a value, an undefined
+  attribute) or fails (a missing root, an unreadable module, a star or
   relative import, `import_module`).
-- An `if TYPE_CHECKING:` body never runs, and a reprice refreshes REPRICED in
-  place (SV-REPRICE): neither reaches a format.
+- `if TYPE_CHECKING:` bodies never run, and what only a reprice runs or
+  refreshes (REPRICED) changes prices in place (SV-REPRICE): neither reaches
+  a format.
 
   reparse_scope.py --base-rev BASE --head-rev HEAD [--pr N]
 """
@@ -33,8 +33,12 @@ HISTORY_PATH = 'PARSER_VERSION_HISTORY.md'
 
 _TO_CLAUDIT = ('backend.parse_lanes', 'to_claudit')
 FORMAT_ROOTS = {
-    'claude': {('backend.parse', '_parse_claude')},
-    'codex': {('backend.parse_codex', 'parse'), _TO_CLAUDIT},
+    # Only claude sets teammate_name.
+    'claude': {('backend.parse', '_parse_claude'),
+               ('backend.ingest_rollup_state', 'resolve_teammate_agent_types')},
+    # Only codex_fork marks replays.
+    'codex': {('backend.parse_codex', 'parse'), _TO_CLAUDIT,
+              ('backend.ingest_model_adoption', 'adopt_original_models')},
     'kimi-code': {('backend.parse_kimi', 'parse_kimi_code'), _TO_CLAUDIT},
     'legacy': {('backend.parse_kimi', 'parse_legacy'), _TO_CLAUDIT},
 }
@@ -47,8 +51,10 @@ SHARED_ROOTS = {
     ('backend.ingest_persist', '_persist'),
 }
 REPRICED = {('backend.constants', 'PRICING_VERSION'),
-            ('backend.rate_fingerprint', 'pair_fingerprint')}
-# claudit_shell calls back the function bash_churn binds into it.
+            ('backend.rate_fingerprint', 'pair_fingerprint'),
+            ('backend.ingest_rate_state', 'RateRow'),
+            ('backend.ingest_rate_state', 'reprice_adopted')}
+# claudit_shell calls back what bash_churn binds into it.
 SHELL_CALLBACK = ('backend.bash_churn', '_python_scan')
 CODEX_SOURCES = ('native/src/sh_codex.c', 'native/src/sh_js.c')
 _ENTRY = re.compile(r'^- \*\*(\d+)\*\*(?: \(#(\d+)\))?', re.MULTILINE)
