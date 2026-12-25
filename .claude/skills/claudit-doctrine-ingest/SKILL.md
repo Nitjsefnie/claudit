@@ -111,11 +111,16 @@ session: rows dedup by uuid where the format has them (Claude, Codex),
 and a read picking one main file per session id goes through
 `api_common.main_file_sql` (most canonical records, then fewest `/`,
 then lowest `file_key`); a summary or distribution counting sessions
-reads `api_common.counted_files`, under which a session with several
-main files counts one file per copy (`api_common.copy_sql`: its main
-files are one copy, any other file is its key below the session
-directory, less an `.xz` suffix), so a session stored whole in two
-buckets counts its prompts, turns and context sizes once. The planned
+reads `api_common.counted_files`, under which a session counts one file
+per copy (`api_common.copy_sql`: its main files are one copy, any other
+file is its key below its thread's directory, the session's or a
+`rollouts/<id>/` in it, less an `.xz` suffix), so a session or subagent
+stored in two buckets counts its prompts, turns and context sizes once.
+Codex's `thread/revert` starts a new rollout that references the history
+it keeps instead of copying it, so the rollouts of one thread share no
+turn: they are one session with one final context, that of the resolved
+main file, and `CountedFiles.rollouts` adds the prompts, turns and
+context sizes of the others. The planned
 `codex+kimi` pairing needs no handling; the same session id in two
 buckets with a uuid-less format (kimi-code, legacy Kimi) double-counts
 its records at session level.

@@ -116,7 +116,7 @@ def context_growth_agg(
     project: str | None = Query(None),
 ) -> dict:
     """Distribution stats for context size, computed two ways:
-       - per_turn: every turn of every counted_files file (input distribution)
+       - per_turn: every turn of every counted_files file and rollout
        - per_session_final: each session's ctx_end_rows value
     Returns mean, p50, p90, p99, max, n for both."""
     delta = _parse_range(rng)
@@ -136,10 +136,10 @@ def context_growth_agg(
             FROM (
               SELECT input_int
               FROM files f, unnest(f.ctx_input) AS input_int
-              WHERE {counted.where}
+              WHERE ({counted.where}) OR f.file_id = ANY(%s::int[])
             ) t
             """),
-            counted.args,
+            [*counted.args, counted.rollouts],
         ).fetchone()
 
         finals = list(ctx_end_rows(c, counted).values())
