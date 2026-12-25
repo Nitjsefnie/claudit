@@ -256,30 +256,30 @@ names as bash does. The scan follows a command list by list (`sh_segments.c`);
 an operator between `[[` and `]]` is part of that test, `<` and `>` included,
 so `[[ a > b ]]` books and counts nothing. A command after `&&` sees the cwd
 and names the one before it left. A `cd` behind `!` leaves the cwd unknown to
-the rest of its list and to the body behind its condition, and moves it where
-the list ends: `! cd s && touch a; touch b` books only `s/b`. From a list's
-first `||` on, the cwd is the list's opening one if nothing before moved it,
-else unknown, names assigned after the list's first command are unknown, and a
-later `cd` or assignment leaves the cwd or that name unknown to the list's end.
-Where the list ends (`;`, a newline), the cwd is the one its first command left
-unless a later command moved it, and names later commands assigned are unknown.
-A command holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(`
-bash runs (inside double quotes too), a shell with an inline flag, a `{` group
-or a function header is walked (`sh_walk.c`); `grep 'for x' f | head` and
-`awk '{ print }' f` are not. In a walked command a compound or group is one
-command of the list it stands in, so `x && { cd s; touch m; }; touch n` books
-only `s/m`. The lists inside it are its own: a condition, an arm, a body and
-each pass of an unrolled loop start one, and the next `then`, `do`, `elif`,
-`else` or `case` pattern or the closer ends it. A compound's closing redirects
-open at its opening cwd, so `{ cd s; } > o` books `o`, and expand before its
-body runs, so a closer that expands a word leaves the names its body assigned
-unknown, to it and after it. Pipelines and background jobs run in subshells: a
-list ended by `&` leaves the cwd where the list opened and every name it
-assigned unknown, and each command of a pipeline, a compound or group included,
-runs at the pipeline's opening cwd, its names unknown after it, so
-`cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the command
-mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd
-unknown.
+the rest of its list and to the body behind its condition, and, as the list's
+first command, moves it where the list ends: `! cd s && touch a; touch b` books
+only `s/b`. From a list's first `||` on, the cwd is the list's opening one if
+nothing before moved it, else unknown, names assigned after the list's first
+command are unknown, and a later `cd` or assignment leaves the cwd or that name
+unknown to the list's end. Where the list ends (`;`, a newline), the cwd is the
+one its first command left unless a later command moved it, and names later
+commands assigned are unknown. A command holding, outside quotes, a compound
+keyword, `!`, a wrapper, a `$(` bash runs (inside double quotes too), a shell
+with an inline flag, a `{` group or a function header is walked (`sh_walk.c`);
+`grep 'for x' f | head` and `awk '{ print }' f` are not. In a walked command a
+compound or group is one command of the list it stands in, so
+`x && { cd s; touch m; }; touch n` books only `s/m`. The lists inside it are
+its own: a condition, an arm, a body and each pass of an unrolled loop start
+one, and the next `then`, `do`, `elif`, `else` or `case` pattern or the closer
+ends it. A compound's closing redirects open at its opening cwd, so
+`{ cd s; } > o` books `o`, and expand before its body runs, so a closer that
+expands a word leaves the names its body assigned unknown, to it and after it.
+Pipelines and background jobs run in subshells: a list ended by `&` leaves the
+cwd where the list opened and every name it assigned unknown, and each command
+of a pipeline, a compound or group included, runs at the pipeline's opening
+cwd, its names unknown after it, so `cd s & touch m` and
+`true | { cd s; }; touch m` book `m`; if the command mentions `lastpipe`, a
+`cd` in a pipeline's last command leaves the cwd unknown.
 
 A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or `( … )`
 with its redirects, on the same line or the next) books nothing and changes
@@ -297,10 +297,10 @@ and one inside a `( … )` or `$( … )` ends only that scan, so
 `g() { cd s; }; (g; touch a); touch k` books `k`. A literal `for` loop still
 unrolls, and a call in its body cuts on the first pass. Once the command
 defines any function, the scan finds the command word behind leading redirects
-and expands a `$c` command word (`c=cd; $c s` moves the cwd); `eval`, a command
-word that does not resolve to text (`"$@"`, `$cmd`, a backtick; a `~` path is
-no function) and one behind a redirect the scan cannot read cut the same way,
-since each may call a function.
+(`> o cd s` then moves the cwd) and expands a `$c` command word (so does
+`c=cd; $c s`); `eval`, a command word that does not resolve to text (`"$@"`,
+`$cmd`, a backtick; a `~` path is no function) and one behind a redirect the
+scan cannot read cut the same way, since each may call a function.
 
 The walk opens a compound only from a command's leading reserved words. A
 function header with any other body or with none the walk can close, after
@@ -314,11 +314,11 @@ included, and every compound opened before them without its opening cwd: from
 there any command, a closer included, books only a literal absolute path and
 the commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
 and names. `$VAR` expands only when the same command assigns it
-(`S=/tmp/s && cat > $S/f`). An assignment before a command word, `export` and
-its kind aside, changes neither that command's words nor later ones:
-`f=a; f=b touch $f` books `a`. A name that `NAME+=…`, a `for` header's `((…))`
-or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))` or
-`unset` sets or unsets is unknown, as is every name from a nameref
+(`S=/tmp/s && cat > $S/f`). An assignment before a command word changes neither
+that command's words nor later ones: `f=a; f=b touch $f` books `a`; one before
+`export` and its kind leaves the name unknown. A name that `NAME+=…`, a `for`
+header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`,
+`(( … ))` or `unset` sets or unsets is unknown, as is every name from a nameref
 (`declare -n`) on, and any surviving `$` means a runtime path, which yields
 nothing. An unquoted `~` that leads a word or a value, or follows a `:` in a
 value (`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after
