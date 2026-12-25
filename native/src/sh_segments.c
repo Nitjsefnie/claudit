@@ -437,7 +437,7 @@ static void next_element(const sh_scan *scan, sh_list *list)
 {
     list->element = mark(scan);
     list->command = list->element.names;
-    list->piped = 0;
+    list->piped = list->negated = 0;
 }
 
 void sh_list_open(sh_scan *scan, sh_list *list)
@@ -465,9 +465,10 @@ static int lastpipe(sh_shared *shared)
     return shared->lastpipe;
 }
 
-/* Settle what op ends, before the next command runs. */
-void sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
+/* Settle what op ends, before the next command runs; whether that was a negated `cd`, which succeeds by failing. */
+int sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
 {
+    int failed;
     if (op == SH_PIPE || list->piped) {
         sh_list_forget(cx, scan, list->command);
         if (op != SH_PIPE && scan->moves > list->element.moves && lastpipe(scan->shared))
@@ -479,9 +480,10 @@ void sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
         if (op == SH_PIPE) {
             list->command = scan->assigned.n;
             list->piped = 1;
-            return;
+            return 0;
         }
     }
+    failed = list->negated && scan->moves > list->element.moves;
     if (list->tail) {
         if (scan->moves > list->element.moves)
             scan->base = NULL;
@@ -508,6 +510,9 @@ void sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
             scan->base = scan->moves == list->opened.moves ? list->opened.base : NULL;
             sh_list_forget(cx, scan, list->first.names);
         }
+        if (failed)
+            scan->base = NULL;
         next_element(scan, list);
     }
+    return failed;
 }

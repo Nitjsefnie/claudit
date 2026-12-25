@@ -158,6 +158,19 @@ def test_a_prefix_assignment_and_a_cd_with_two_operands_set_nothing(command, wri
     assert scan(command, "/w")[2] == writes
 
 
+@pytest.mark.parametrize("command,writes", [
+    ("! cd s && touch a", []), ("! cd s; touch a", ["/w/s/a"]), ("! cd s && touch a; touch b", ["/w/s/b"]),
+    ("! { cd s; } && touch a", []), ("{ ! cd s; } && touch a", []), ("! true && touch a", ["/w/a"]),
+    ("! cd /a && cd /b && touch a", ["/b/a"]), ("! cd s | x && touch a", ["/w/a"]),
+    ("if ! cd s; then touch a; fi", []), ("while ! cd s; do touch a; done", []), ("until ! cd s; do touch a; done", []),
+    ("if cd s; then touch a; fi", ["/w/s/a"]), ("if ! cd s; x; then touch a; fi", []),
+    ("if ! x; then touch a; fi; ! cd s", ["/w/a"]),
+    ("if { ! cd s; }; then touch a; fi", []), ("if x; then ! cd s; touch a; fi", ["/w/s/a"]),
+])
+def test_what_runs_where_a_negated_cd_failed_has_no_known_cwd(command, writes):
+    assert scan(command, "/w")[2] == writes
+
+
 @pytest.mark.parametrize("command,expected", [
     ("export cat f.py", (None, [], [])),
     ("export PATH=/usr/bin:$PATH grep x f.py", (None, [], [])),
