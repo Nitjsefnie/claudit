@@ -360,7 +360,7 @@ static void change_directory(sh_ctx *cx, sh_scan *scan, sh_words operands)
 }
 
 /* The command is a `cd` or its like, whose operands may be hidden. */
-static int moves(sh_ctx *cx, sh_scan *scan, sh_str name, sh_words words, int hidden)
+static int run_cd(sh_ctx *cx, sh_scan *scan, sh_str name, sh_words words, int hidden)
 {
     sh_words operands;
     int kind = sh_cd_operands(name, words, &operands);
@@ -431,7 +431,7 @@ static void run_command(sh_ctx *cx, sh_scan *scan, sh_str name, const sh_redirec
     }
     else
         sh_open_outputs(cx, scan, redirects->writes);
-    if (moves(cx, scan, name, operands, 0))
+    if (run_cd(cx, scan, name, operands, 0))
         return;
     if (sh_in(name, "cp install mv")) {
         add_copies(cx, scan, operands, sh_is(name, "install"));
@@ -673,7 +673,7 @@ static void run_redirected(sh_ctx *cx, sh_scan *scan, sh_words words)
     if (!sh_command_first(cx, words, &command))
         return;
     sh_split_redirects(cx, sh_tail(command, 1), &redirects);
-    moves(cx, scan, sh_basename(command.v[0]->text), redirects.operands, 1);
+    run_cd(cx, scan, sh_basename(command.v[0]->text), redirects.operands, 1);
 }
 
 static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
@@ -715,7 +715,7 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
     operands = sh_tail(segment, 1);
     forget_all(cx, scan, sh_reassigned_names(cx, name, operands));
     if (!sh_split_redirects(cx, operands, &redirects))
-        moves(cx, scan, name, operands, 1);  /* refused, it still runs */
+        run_cd(cx, scan, name, operands, 1);  /* refused, it still runs */
     else {
         if (sh_python_name(name))
             run_script(cx, scan, operands, redirects.operands);
