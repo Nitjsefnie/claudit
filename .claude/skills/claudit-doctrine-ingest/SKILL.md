@@ -413,9 +413,14 @@ counts them from the start of year 1, before any stored time, since PostgreSQL
 before 16.3, 15.7 and 14.12 bins an edge before its origin one bucket early.
 Each dirty-hour instant replaces every bucket overlapping
 `[hour, hour + 2 hours)`, and the per-project insert writes exactly the
-`(project, bucket)` pairs it deleted. Tied outlier latencies order by
-`file_key, line_num`. A latency-bearing row with NULL `ts` forces a
-full rebuild. Outlier dots store five parallel arrays: `out_ts TIMESTAMPTZ[]`,
+`(project, bucket)` pairs it deleted. A full run of either reads `records`
+once: `response_size_rollup` is one statement over `GROUPING SETS`, two per
+width with the model before the project so that one sort serves both, and
+`latency_rollup` copies its rows into a temporary table that its inserts read,
+because a single grouped statement would rank a copy of every row per set in
+one sort. Tied outlier latencies order by `file_key, line_num`. A
+latency-bearing row with NULL `ts` forces a full rebuild. Outlier dots store
+five parallel arrays: `out_ts TIMESTAMPTZ[]`,
 `out_latency_s DOUBLE PRECISION[]`, `out_file_id INTEGER[]`,
 `out_line_num INTEGER[]`, and `out_high BOOLEAN[]` (`kind = 'high'`).
 They are all NULL for a group without outliers; otherwise all are non-NULL

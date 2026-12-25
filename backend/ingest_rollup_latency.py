@@ -7,6 +7,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta, timezone
 from math import floor
 
+import psycopg
+
 from backend import db
 from backend.constants import LATENCY_BUCKETS
 from backend.ingest_rollup_ranges import (
@@ -15,6 +17,18 @@ from backend.ingest_rollup_ranges import (
 from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
+
+_LATENCY_ROWS = "r.reply_latency_s IS NOT NULL"
+_SIZE_ROWS = "r.text_chars > 0"
+# The live response_sizes pass's population: canonical text-bearing rows.
+_SIZE_WHERE = f"{_SIZE_ROWS} AND r.is_canonical AND r.ts IS NOT NULL"
+_SIZE_COLUMNS = "(bucket_s, bucket, proj_id, model_id, n, p50, p90)"
+_SIZE_AGGREGATES = """COUNT(*),
+               PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY r.text_chars),
+               PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY r.text_chars)"""
+_JOIN_FILES = " JOIN files f ON f.file_id = r.file_id"
+_JOIN_PROJECTS = " JOIN projects p ON p.project_id = f.project_id"
+_FULL_SOURCE = f"records r{_JOIN_FILES}{_JOIN_PROJECTS}"
 
 
 def _bucket_start_sql(width: int) -> str:
@@ -86,26 +100,25 @@ def _delete_affected_buckets(conn, table: str, bucket_width: int,
         """), params)
 
 
-def _bucket_sources(bucket_width: int, population: str,
-                    scoped: bool) -> tuple[tuple[str, str], tuple[str, str]]:
+def _scoped_sources(bucket_width: int, population: str
+                    ) -> tuple[tuple[str, str], tuple[str, str]]:
     """The proj_id expression and FROM list of the per-project insert, then
     of the all-projects one."""
-    join_files = " JOIN files f ON f.file_id = r.file_id"
-    by_project = every_project = f"records r{join_files}"
-    if scoped:
-        by_project = pair_rows_sql(
-            "records", "r", _bucket_start_sql(bucket_width), population)
-        every_project = range_rows_sql("records", "r", population) + join_files
-    return (("p.proj_id", f"{by_project} JOIN projects p ON p.project_id = f.project_id"),
-            ("0", every_project))
+    by_project = pair_rows_sql(
+        "records", "r", _bucket_start_sql(bucket_width), population)
+    every_project = range_rows_sql("records", "r", population) + _JOIN_FILES
+    return (("p.proj_id", by_project + _JOIN_PROJECTS), ("0", every_project))
 
 
 def _rebuild_bucket_rollup(table: str,
                            insert_sql: Callable[[int, str, str], str],
-                           population: str, scope: Scope | None) -> int:
+                           population: str,
+                           fill_all: Callable[[psycopg.Connection], int],
+                           scope: Scope | None) -> int:
     """Rebuild `table` per LATENCY_BUCKETS width, for each project and the
-    all-projects row; `insert_sql(width, proj_expr, source)` writes the rows
-    of `population`, the predicate its own WHERE also holds."""
+    all-projects row. A full run is `fill_all`; in a scoped one
+    `insert_sql(width, proj_expr, source)` writes the rows of `population`,
+    the predicate its own WHERE also holds."""
     scope = scope if scope is not None else current_scope()
     incremental = scope is not None and not scope.full
     if scope is not None and not scope.full:
@@ -131,34 +144,35 @@ def _rebuild_bucket_rollup(table: str,
             # DELETE keeps concurrent readers on the committed old rows; TRUNCATE
             # takes ACCESS EXCLUSIVE for the full percentile rebuild.
             conn.execute(db.sql_text(f"DELETE FROM {table}"))
-        for bucket_width in LATENCY_BUCKETS:
-            params = None
-            if incremental:
-                assert scope is not None
+            written = fill_all(conn)
+        else:
+            assert scope is not None
+            for bucket_width in LATENCY_BUCKETS:
                 params = _bucket_params(scope, bucket_width)
                 _delete_affected_buckets(conn, table, bucket_width, params)
-            for project_expr, source in _bucket_sources(
-                    bucket_width, population, incremental):
-                cur = conn.execute(
-                    db.sql_text(insert_sql(bucket_width, project_expr, source)),
-                    params)
-                written += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
+                for project_expr, source in _scoped_sources(
+                        bucket_width, population):
+                    cur = conn.execute(
+                        db.sql_text(insert_sql(bucket_width, project_expr, source)),
+                        params)
+                    written += cur.rowcount if cur.rowcount and cur.rowcount > 0 else 0
         conn.commit()
     log.info("rebuild_%s: %d rows", table, written)
     return written
 
 
-def _latency_insert(bucket_width: int, project_expr: str,
-                    source: str) -> str:
+def _latency_insert(bucket_width: int, project_expr: str, source: str,
+                    file_key: str = "f.file_key",
+                    where: str = f"WHERE {_LATENCY_ROWS} AND r.is_canonical") -> str:
     return f"""
         WITH src AS (
           SELECT {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)} AS bucket,
                  {project_expr} AS proj_id,
                  r.model_id AS model_id,
-                 r.ts, f.file_key, r.file_id, r.line_num,
+                 r.ts, {file_key}, r.file_id, r.line_num,
                  r.reply_latency_s AS latency_s
             FROM {source}
-           WHERE r.reply_latency_s IS NOT NULL AND r.is_canonical
+           {where}
         ),
         bands AS (
           SELECT bucket, proj_id, model_id, COUNT(*) AS n,
@@ -209,26 +223,63 @@ def _latency_insert(bucket_width: int, project_expr: str,
 
 def _response_size_insert(bucket_width: int, project_expr: str,
                           source: str) -> str:
-    # The live response_sizes pass's population: canonical text-bearing rows.
     return f"""
         INSERT INTO response_size_rollup
-          (bucket_s, bucket, proj_id, model_id, n, p50, p90)
+          {_SIZE_COLUMNS}
         SELECT {bucket_width},
                {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)},
-               {project_expr}, r.model_id, COUNT(*),
-               PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY r.text_chars),
-               PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY r.text_chars)
+               {project_expr}, r.model_id, {_SIZE_AGGREGATES}
           FROM {source}
-         WHERE r.text_chars > 0 AND r.is_canonical AND r.ts IS NOT NULL
+         WHERE {_SIZE_WHERE}
          GROUP BY 2, 3, 4
         """
 
 
+def _fill_all_latency(conn: psycopg.Connection) -> int:
+    """One read of `records`; each insert ranks its own copy of the rows."""
+    conn.execute(db.sql_text(f"""
+        CREATE TEMP TABLE latency_src ON COMMIT DROP AS
+        SELECT r.ts, p.proj_id, r.model_id, r.reply_latency_s,
+               f.file_key, r.file_id, r.line_num
+          FROM {_FULL_SOURCE}
+         WHERE {_LATENCY_ROWS} AND r.is_canonical
+        """))
+    return sum(
+        conn.execute(db.sql_text(_latency_insert(
+            width, project_expr, "latency_src r", "r.file_key", ""))).rowcount
+        for width in LATENCY_BUCKETS for project_expr in ("r.proj_id", "0"))
+
+
+def _fill_all_response_sizes(conn: psycopg.Connection) -> int:
+    """One read of `records`, grouped per width by project and over all of
+    them. Model sorts before project, so one sort serves both of a width."""
+    columns = [f"b{width}" for width in LATENCY_BUCKETS]
+    widths = " ".join(f"WHEN GROUPING(b{width}) = 0 THEN {width}"
+                      for width in LATENCY_BUCKETS)
+    buckets = ", ".join(
+        f"{_bucket_middle_sql(_bucket_start_sql(width), width)} AS b{width}"
+        for width in LATENCY_BUCKETS)
+    sets = ", ".join(f"({column}, model_id, proj_id), ({column}, model_id)"
+                     for column in columns)
+    return conn.execute(db.sql_text(f"""
+        INSERT INTO response_size_rollup
+          {_SIZE_COLUMNS}
+        SELECT CASE {widths} END,
+               COALESCE({", ".join(columns)}), COALESCE(proj_id, 0),
+               model_id, {_SIZE_AGGREGATES}
+          FROM (SELECT {buckets}, p.proj_id, r.model_id, r.text_chars
+                  FROM {_FULL_SOURCE}
+                 WHERE {_SIZE_WHERE}) r
+         GROUP BY GROUPING SETS ({sets})
+        """)).rowcount
+
+
 def rebuild_latency_rollup(scope: Scope | None = None) -> int:
     return _rebuild_bucket_rollup(
-        "latency_rollup", _latency_insert, "r.reply_latency_s IS NOT NULL", scope)
+        "latency_rollup", _latency_insert, _LATENCY_ROWS, _fill_all_latency, scope)
 
 
 def rebuild_response_size_rollup(scope: Scope | None = None) -> int:
     return _rebuild_bucket_rollup(
-        "response_size_rollup", _response_size_insert, "r.text_chars > 0", scope)
+        "response_size_rollup", _response_size_insert, _SIZE_ROWS,
+        _fill_all_response_sizes, scope)
