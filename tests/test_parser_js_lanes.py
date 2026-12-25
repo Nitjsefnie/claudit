@@ -75,7 +75,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
       const fixtures = {json.dumps(fixtures)};
       const out = {{}};
       for (const [name, text] of Object.entries(fixtures)) {{
-        const tx = window.parseTranscript(text);
+        const tx = window.parseTranscript(text, {{ fileKey: 'sessions/p/s/' + name }});
         const {{ events, meta }} = tx;
         out[name] = {{
           dashboard: name === 'rollout_model_switch.jsonl'
@@ -94,6 +94,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
               output: m.usage.output_tokens || 0,
               web_search_requests: m.web_search_requests ?? null,
               is_replay: m.isReplay ?? null,
+              uuid: m.uuid || null,
               cache_write: m.cache_write,
               // One record through the real cost path — no formula
               // duplicated in this test.
@@ -221,7 +222,7 @@ class TestNodeDrivenLaneParsers:
                            ("create", "cache_creation_tokens"), ("read", "cache_read_tokens"),
                            ("output", "output_tokens"), ("thinking_tokens", "thinking_tokens"),
                            ("cache_write", "cache_write_tokens"),
-                           ("web_search_requests", "web_search_requests"), ("is_replay", "is_replay")):
+                           ("web_search_requests", "web_search_requests"), ("is_replay", "is_replay"), ("uuid", "uuid")):
                 assert got[js] == want.get(py), f"{label}: {js}"
             # Match the backend's term order and per-record rounding.
             assert got["cost"] == want["cost_usd"], f"{label}: cost"

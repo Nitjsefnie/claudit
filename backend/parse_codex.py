@@ -54,19 +54,15 @@ RECORD_TYPES = frozenset({
 })
 
 
-def _codex_record_uuid(st: _CodexState, cumulative: dict,
-                       line_num: int) -> str:
-    """Request identity shared by every file replaying the same thread history.
+def _codex_record_uuid(st: _CodexState, request: object, line_num: int) -> str:
+    """A request's identity, one in every file that repeats it: the thread that
+    made it, and its cumulative total or, for a compaction, its response id.
 
-    Use thread id and cumulative-counter position: replay reproduces both.
-    A file_key/line identity cannot dedup resumed or forked rollouts.
-    Ingest resolves this uuid to one is_canonical row.
-
-    Without session_meta, a fragment has no shared thread identity and
-    falls back to its per-file key; it cannot dedup across files."""
+    A session's threads share the session id, and their counters can meet. A
+    fragment without session_meta knows no thread: its key is its own."""
     if not st.session_id:
         return f"{st.file_key}:{line_num}"
-    return f"{st.session_id}:{cumulative['total_tokens']}"
+    return f"{st.owner or st.session_id}:{request}"
 
 
 def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
@@ -94,7 +90,7 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
         _codex_settle_inherited_searches(st)
     if repeated and not searches:
         return
-    uuid = _codex_record_uuid(st, cumulative, line_num)
+    uuid = _codex_record_uuid(st, cumulative["total_tokens"], line_num)
     if repeated:
         _codex_bill_searches(st, line_num, ts, uuid, delta)
     else:
@@ -346,7 +342,7 @@ def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
     if usage:
         response_id = rec.get("response_id")
         _codex_book_aside(st, rec_line, rec_ts,
-                          f"{st.session_id}:{response_id}" if st.session_id and response_id
+                          _codex_record_uuid(st, response_id, rec_line) if response_id
                           else f"{st.file_key}:{rec_line}",
                           {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
 

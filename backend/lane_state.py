@@ -45,7 +45,9 @@ class _ParseState:
 class _CodexState(_ParseState):
     prev_usage: dict | None = None
     searches: list[tuple[int, str]] = field(default_factory=list)  # pending: line, id
-    lineage: list[datetime | None] = field(default_factory=list)  # a fork's threads yet to start
+    owner: str | None = None  # the thread whose requests the lines hold
+    # A fork's threads yet to start, youngest first: when created, id.
+    lineage: list[tuple[datetime | None, str | None]] = field(default_factory=list)
     fork_line: int = 0  # a fork's first own line, past every line until it comes, else 0
     undated: bool = False  # no task_started carries started_at
     web_run_calls: set[str] = field(default_factory=set)

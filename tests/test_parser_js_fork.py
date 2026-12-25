@@ -1,6 +1,5 @@
-"""Browser fork parsing marks replayed prefixes and reads the first session_meta.
-Loading parent and fork in either order must agree on the parent's model
-and choose the parent's original records as dedup winners."""
+"""A parent and its fork loaded in the browser, in either order, keep the parent's
+original records and model; the first session_meta says whether a file is a fork."""
 from __future__ import annotations
 
 import json
@@ -11,7 +10,7 @@ import pytest
 
 from tests.node_run import BOUNDED_PRICING, run_node
 from tests.test_canonical_model_attribution import _searching_parent_rollout, _switching_parent_rollout
-from tests.test_parse_codex import FORK_SEARCH_VARIANTS, FORK_THREAD
+from tests.test_parse_codex import FORK_SEARCH_VARIANTS, THREAD
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD_DEDUP_JS = ROOT / "src" / "record-dedup.js"
@@ -38,9 +37,8 @@ def test_the_browser_fork_scan_advances_past_a_needle_mention():
                '"message":"roles: [\\"session_meta\\"]"}}\n')
     fixture = DIFFERENT_MODEL_FORK.read_text(encoding="utf-8")
     text = mention + fixture
-    # Lockstep with backend _nonempty_str: a whitespace-only forked_from_id
-    # is a non-empty string, so the fork flag fires on both sides.
-    ws = fixture.replace('"forked_from_id":"00000000-0000-4000-8000-000000000003"', '"forked_from_id":" "')
+    # As in the backend, a whitespace-only forked_from_id is a non-empty string.
+    ws = fixture.replace('"forked_from_id":"00000000-0000-4000-8000-000000000001"', '"forked_from_id":" "')
     script = _FORK_NODE_HEAD + f"""
       const verdict = (text) => window.parseTranscript(text).meta
         .filter(m => m.type === 'assistant_usage').map(m => [m.line, m.isReplay === true]);
@@ -82,8 +80,8 @@ def test_the_browser_parent_and_fork_agree_on_the_parents_model():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 @FORK_SEARCH_VARIANTS
 def test_the_browser_counts_each_search_of_a_parent_and_its_fork_once(fork, expected):
-    parent = {"100500": None, "110920": None, "110920:exec-p1": 1}
-    alone, together = (sorted([f"{FORK_THREAD}:{key}", n] for key, n in counts.items()) for counts in (expected, expected | parent))
+    parent = {"1:100500": None, "1:110920": None, "1:110920:exec-p1": 1}
+    alone, together = (sorted([THREAD + key, n] for key, n in counts.items()) for counts in (expected, expected | parent))
     assert _surviving_usage(_searching_parent_rollout(), fork, "[m.uuid, m.web_search_requests]") == [together, together, alone]
 
 
@@ -112,14 +110,14 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
     The fork's own calls and the empty-id calls are never deduped, and
     computeSessionStats counts each surviving call once."""
     parent = _tool_rollout(
-        {"session_id": "00000000-0000-4000-8000-000000000001", "id": "00000000-0000-4000-8000-000000000003"},
+        {"session_id": "00000000-0000-4000-8000-000000000001", "id": "00000000-0000-4000-8000-000000000001"},
         [("ctx", "gpt-5.6-sol"), ("call", "c1", "alpha(1);"), ("out", "c1", "ok"),
          ("call", None, "gamma(3);"), ("out", None, "ok")])
     # The fork replays c1, then the boundary turn_context, then its own c2 and an empty-id call.
     fork_text = _tool_rollout(
         {"session_id": "00000000-0000-4000-8000-000000000002", "id": "00000000-0000-4000-8000-000000000005",
-         "forked_from_id": "00000000-0000-4000-8000-000000000003",
-         "parent_thread_id": "00000000-0000-4000-8000-000000000003"},
+         "forked_from_id": "00000000-0000-4000-8000-000000000001",
+         "parent_thread_id": "00000000-0000-4000-8000-000000000001"},
         [("text", "Replaying the parent's history."), ("call", "c1", "alpha(1)-REPLAY;"),
          ("out", "c1", "replayed-ok"), ("ctx", "gpt-5.6-terra"),
          ("text", "Picking up where the parent thread left off."), ("call", "c2", "beta(2);"), ("out", "c2", "own-ok"),

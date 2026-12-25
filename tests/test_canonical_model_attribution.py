@@ -24,15 +24,15 @@ import pytest
 from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
-from tests.test_parse_codex import OWN_SEARCHES, SECOND_FORK, fork_search_rollout
+from tests.test_parse_codex import OWN_SEARCHES, SECOND_FORK, THREAD, USER_FORK, fork_search_rollout
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
 FORK_FIXTURE = FIX / "rollout_fork_model_switch.jsonl"
 DIFFERENT_MODEL_FORK_FIXTURE = FIX / "rollout_fork_different_model.jsonl"
 
-# The parent's session id — a fork REUSES it, which is what puts the two
-# files' records in the same dedup partition (parse_codex._codex_record_uuid).
-S = "00000000-0000-4000-8000-000000000001"
+# The parent's thread, which names the requests a fork repeats
+# (parse_codex._codex_record_uuid), and so its session.
+S = f"{THREAD}1"
 REPLAY_UUIDS = (f"{S}:100500", f"{S}:110920")
 
 
@@ -70,7 +70,7 @@ def _parent_rollout() -> bytes:
     leading token_count events reproduce."""
     lines = [
         {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": S, "id": "00000000-0000-4000-8000-000000000003",
+         "payload": {"session_id": S, "id": S,
                      "cwd": "/workspace/toy-project",
                      "originator": "codex-tui", "cli_version": "1.0.0"}},
         {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
@@ -90,9 +90,9 @@ def _searching_parent_rollout() -> bytes:
 
 
 def _advancing_parent_rollout() -> bytes:
-    """That parent when its next request, not a repeated snapshot, takes the search."""
+    """That parent when its next request takes the search, at the total of the second fork's own."""
     lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
-    request = _token_count("2026-06-14T11:00:06.000Z", (211000, 206000, 1500, 700), (101200, 98396, 380, 180))
+    request = _token_count("2026-06-14T11:00:06.000Z", (211800, 206000, 1740, 700), (102000, 98396, 620, 180))
     return _parent_rollout() + lines[5] + json.dumps(request, separators=(",", ":")).encode() + b"\n"
 
 
@@ -104,7 +104,7 @@ def _switching_parent_rollout() -> bytes:
     at parse time, and only the parent's copy knows sol."""
     lines = [
         {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": S, "id": "00000000-0000-4000-8000-000000000003",
+         "payload": {"session_id": S, "id": S,
                      "cwd": "/workspace/toy-project",
                      "originator": "codex-tui", "cli_version": "1.0.0"}},
         {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
@@ -185,23 +185,23 @@ def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(fresh_db, monke
     assert own == [("gpt-5.6-terra", True, False)]
 
 
-_P1, _OWN = {"110920": None, "110920:exec-p1": 1}, OWN_SEARCHES | {"215540": None}
-_ADVANCED, _SECOND = {"110920": None, "212500": 1}, OWN_SEARCHES | {"213540": None}
+_P1, _OWN = {"1:110920": None, "1:110920:exec-p1": 1}, OWN_SEARCHES | {"5:215540": None}
+_ADVANCED, _SECOND = {"1:110920": None, "1:213540": 1}, OWN_SEARCHES | {"7:213540": None}
 
 
 @pytest.mark.parametrize("parent,forks,expected", [
     (_searching_parent_rollout(), [fork_search_rollout()], _P1 | _OWN),
-    (None, [fork_search_rollout()], {"110920": 1} | _OWN),
-    (_searching_parent_rollout(), [fork_search_rollout((9, 11))], _P1 | {"215540": 2}),
-    (_searching_parent_rollout(), [fork_search_rollout((3, 4, 9, 11))], _P1 | {"215540": 2}),
-    (_searching_parent_rollout(), [SECOND_FORK], _P1 | _SECOND),
-    (None, [SECOND_FORK], {"110920": 1} | _SECOND),
+    (None, [fork_search_rollout()], {"1:110920": 1} | _OWN),
+    (_searching_parent_rollout(), [fork_search_rollout((9, 11))], _P1 | {"5:215540": 2}),
+    (_searching_parent_rollout(), [fork_search_rollout((3, 4, 9, 11))], _P1 | {"5:215540": 2}),
+    (_searching_parent_rollout(), [USER_FORK], _P1 | _SECOND),
+    (None, [SECOND_FORK], {"1:110920": 1} | _SECOND),
     (_searching_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _P1 | _OWN | _SECOND),
     (_advancing_parent_rollout(), [SECOND_FORK], _ADVANCED | _SECOND),
     (_advancing_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _ADVANCED | _OWN | _SECOND),
-    (None, [fork_search_rollout(), SECOND_FORK], {"110920": 1} | _OWN | _SECOND),
+    (None, [fork_search_rollout(), SECOND_FORK], {"1:110920": 1} | _OWN | _SECOND),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
-        "middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
+        "own-session-middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
         "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing"])
 def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
@@ -214,7 +214,7 @@ def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monke
     with db.viz_conn() as c:
         rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests "
                          "FROM records r WHERE r.is_canonical").fetchall()
-    assert sorted(rows) == sorted((f"{S}:{key}", searches) for key, searches in ({"100500": None} | expected).items())
+    assert sorted(rows) == sorted((THREAD + key, searches) for key, searches in ({"1:100500": None} | expected).items())
 
 
 def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypatch, tmp_path):
