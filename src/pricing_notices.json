@@ -58,7 +58,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5), gemini-2-5-pro-preview (google/gemini-2.5-pro-preview)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, google/gemini-2.5-pro-preview, openai/gpt-5.2-chat, openai/gpt-5.6-cyber, openai/gpt-6.2-cyber",
-    "alternating price: glm-5-3 via BaseTen: the listed rates equal the entry from 2026-12-23T14:54:04Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: deepseek-v4-1-flash-1017 via BaseTen: the listed rates equal the entry from 2026-12-23T13:54:34Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -845,6 +845,7 @@
       "Ionstream",
       "Krea",
       "Morph",
+      "Nebius",
       "Novita",
       "OpenInference",
       "Pareto Inference",
@@ -925,6 +926,7 @@
       "GMICloud",
       "Inworld",
       "Ionstream",
+      "Nebius",
       "NextBit",
       "Novita",
       "Phala",
@@ -1025,12 +1027,14 @@
       "Krea",
       "Makora",
       "Morph",
+      "Nebius",
       "Nex AGI",
       "Novita",
       "OpenInference",
       "Phala",
       "PrimeIntellect",
       "River",
+      "Tenstorrent",
       "Venice"
     ],
     "glm-5-3-flash": [
@@ -1041,6 +1045,7 @@
       "GMICloud",
       "Inworld",
       "Morph",
+      "Nebius",
       "NextBit",
       "Novita",
       "OpenInference",
@@ -1057,6 +1062,7 @@
     "glm-5-4": [
       "Baidu",
       "Inworld",
+      "Nebius",
       "Ornn"
     ],
     "gpt-4-1-nano": [
@@ -1080,6 +1086,7 @@
     "gpt-oss-120b": [
       "Fireworks",
       "Mancer 2",
+      "Nebius",
       "Together",
       "Venice"
     ],
@@ -1101,6 +1108,9 @@
       "InferenceNet",
       "Inworld",
       "Relace"
+    ],
+    "inkling-2-small": [
+      "Nebius"
     ],
     "kimi-k2-5": [
       "Novita"
@@ -1133,6 +1143,7 @@
       "Io Net",
       "Makora",
       "Morph",
+      "Nebius",
       "Phala",
       "Relace"
     ],
@@ -1142,6 +1153,7 @@
       "Inworld",
       "Ionstream",
       "Makora",
+      "Nebius",
       "Pareto Inference",
       "Phala"
     ],
@@ -1211,7 +1223,8 @@
       "ModelRun"
     ],
     "muse-spark-open": [
-      "Inworld"
+      "Inworld",
+      "Nebius"
     ],
     "nemotron-3-5-lightning": [
       "ModelRun",
@@ -1219,6 +1232,7 @@
     ],
     "nemotron-3-5-super-vl": [
       "Io Net",
+      "Nebius",
       "PrimeIntellect",
       "Venice"
     ],
@@ -1228,6 +1242,9 @@
     ],
     "qwen3-235b-a22b-2507": [
       "Venice"
+    ],
+    "qwen3-30b-a3b-instruct-2507": [
+      "Nebius"
     ],
     "qwen3-5-122b-a10b": [
       "Novita",
@@ -1260,6 +1277,7 @@
       "Inworld",
       "Ionstream",
       "Mancer 2",
+      "Nebius",
       "Novita",
       "Pearl Research",
       "Venice"
