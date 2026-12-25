@@ -88,7 +88,7 @@
     "deepseek-v4-1-flash-1214 via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/fp8' over service tiers 'inference-net/fast'",
     "deepseek-v4-1-flash-1214 via Modal: rule-resolved (service tier): took the standard endpoint 'modal' over service tiers 'modal/fast'",
     "deepseek-v4-1-flash-1214 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
-    "deepseek-v4-1-flash-1214 via Relace: rule-resolved (data region): took the global endpoint 'relace' over 'relace/prime'",
+    "deepseek-v4-1-flash-1214 via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp8' over service tiers 'relace/prime'",
     "deepseek-v4-1-flash-1214 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1214 via Together: rule-resolved (data region): took the global endpoint 'together' over 'together/spot'",
     "deepseek-v4-1-flash-1214 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
@@ -1151,7 +1151,6 @@
       "Ionstream",
       "Makora",
       "Nebius",
-      "Ornn",
       "Pareto Inference",
       "Phala"
     ],
