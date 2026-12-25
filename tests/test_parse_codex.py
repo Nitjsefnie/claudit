@@ -39,7 +39,8 @@ def _billed_input(rec):
     ("rollout_web_search.jsonl", [1, None]),
     ("rollout_web_search_end.jsonl", [2, 1, None]),
     ("rollout_model_switch.jsonl", [None, None, None, None, None]),
-], ids=["search-call-once-per-reply", "standalone-search-end", "no-search-calls"])
+    ("rollout_web_search_recorded_fork.jsonl", [None, 1, 1, 1, None]),
+], ids=["search-call-once-per-reply", "standalone-search-end", "no-search-calls", "replayed-turn-contexts"])
 def test_codex_search_count_per_reply(name, expected):
     out = _parse(name)
     assert [record["web_search_requests"] for record in out["records"]] == expected
@@ -91,7 +92,9 @@ def test_a_forks_own_search_books_apart_from_the_replayed_request():
     assert [(r["line_num"], r["uuid"], r["web_search_requests"], r["is_replay"], r["ctx_input"], r["text_chars"])
             for r in out["records"]] == [
         (4, f"{FORK_THREAD}:100500", None, True, 100_000, 5), (5, f"{FORK_THREAD}:110920", 1, True, 9_800, 5),
-        (8, f"{FORK_THREAD}:110920:exec-f1", 1, False, 0, 0), (10, f"{FORK_THREAD}:110920:exec-f2", 1, False, 0, 0), (13, f"{FORK_THREAD}:215540", None, False, 104_000, 0)]
+        (9, f"{FORK_THREAD}:110920:exec-f1", 1, False, 0, 0),
+        (11, f"{FORK_THREAD}:110920:exec-f2", 1, False, 0, 0),
+        (13, f"{FORK_THREAD}:215540", None, False, 104_000, 0)]
     fee = out["records"][2]
     assert fee["output_tokens"] == 0 and fee["cost_usd"] == round(pricing.compute_cost(
         fee["model"], fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=fee["ts"],
@@ -101,11 +104,13 @@ def test_a_forks_own_search_books_apart_from_the_replayed_request():
 
 _EXEC_F1 = b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"'
 _COMPACTION_THEN_F1 = b'"token_usage_record","payload":{"response_id":"2","usage":{"input_tokens":5}}}\n{"type":"compacted"}\n{"type":' + _EXEC_F1
+_NEW_TURN = b'}}\n{"type":"event_msg","payload":{"type":"task_started"}}\n{"type":'
+_F0_A_TURN_THEN_F1 = _EXEC_F1.replace(b"f1", b"f0") + _NEW_TURN + _EXEC_F1
 
 
 def fork_search_rollout(dropped: tuple[int, ...] = (), first_search: bytes = _EXEC_F1) -> bytes:
     lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
-    lines[7] = lines[7].replace(_EXEC_F1, first_search)
+    lines[8] = lines[8].replace(_EXEC_F1, first_search)
     return b"".join(line for at, line in enumerate(lines) if at not in dropped)
 
 
@@ -114,15 +119,17 @@ OWN_SEARCHES = {"110920:exec-f1": 1, "110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout(), {"100500": None, "110920": 1} | OWN_SEARCHES | {"215540": None}),
     (fork_search_rollout((), b'"response_item","payload":{"type":"web_search_call"'),
-     {"100500": None, "110920": 1, "110920:00000000-0000-4000-8000-000000000005:8": 1, "110920:exec-f2": 1, "215540": None}),
+     {"100500": None, "110920": 1, "110920:00000000-0000-4000-8000-000000000005:9": 1, "110920:exec-f2": 1, "215540": None}),
     (fork_search_rollout((3, 4)), OWN_SEARCHES | {"215540": None}),
-    (fork_search_rollout((3, 4, 7, 9)), {"215540": None}),
-    (fork_search_rollout((8, 10)), {"100500": None, "110920": 1, "215540": 2}),
-    (fork_search_rollout((3, 4, 8, 10)), {"215540": 2}),
-    (fork_search_rollout((8, 10), _COMPACTION_THEN_F1), {"100500": None, "110920": 1, "2": None, "215540": 2}),
-    (SECOND_FORK, {"100500": None, "110920": None, "110920:exec-p1": 1} | OWN_SEARCHES | {"213540": None}),
+    (fork_search_rollout((3, 4, 8, 10)), {"215540": None}),
+    (fork_search_rollout((9, 11)), {"100500": None, "110920": 1, "215540": 2}),
+    (fork_search_rollout((3, 4, 9, 11)), {"215540": 2}),
+    (fork_search_rollout((9, 11), _COMPACTION_THEN_F1), {"100500": None, "110920": 1, "2": None, "215540": 2}),
+    (fork_search_rollout((), _F0_A_TURN_THEN_F1),
+     {"100500": None, "110920": 1, "110920:exec-f0": 1} | OWN_SEARCHES | {"215540": None}),
+    (SECOND_FORK, {"100500": None, "110920": 1} | OWN_SEARCHES | {"213540": None}),
 ], ids=["repeated-snapshot", "search-without-an-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
-        "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "fork-of-the-fork"])
+        "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork"])
 
 
 @FORK_SEARCH_VARIANTS

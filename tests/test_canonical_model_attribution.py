@@ -88,7 +88,14 @@ def _parent_rollout() -> bytes:
 def _searching_parent_rollout() -> bytes:
     """The web-search fork's parent: a search and a repeated snapshot after request 2."""
     lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
-    return _parent_rollout() + lines[5] + lines[8]
+    return _parent_rollout() + lines[5] + lines[9]
+
+
+def _advancing_parent_rollout() -> bytes:
+    """That parent when its next request, not a repeated snapshot, takes the search."""
+    lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
+    request = _token_count("2026-06-14T11:00:06.000Z", (211000, 206000, 1500, 700), (101200, 98396, 380, 180))
+    return _parent_rollout() + lines[5] + json.dumps(request, separators=(",", ":")).encode() + b"\n"
 
 
 def _switching_parent_rollout() -> bytes:
@@ -174,56 +181,41 @@ def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(fresh_db, monke
             f"the fork's copy of {uuid} must adopt the parent's model")
         assert parent_canon is True, f"the original of {uuid} must win"
         assert fork_canon is False, f"the replay of {uuid} must lose"
-
-
-def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch, tmp_path):
-    """The replay demotion is scoped to the replayed prefix: the fork's
-    own request stays canonical, under the model the fork itself ran."""
-    _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _parent_rollout())
-
-    assert ingest.run_ingest(trigger="manual")["error"] is None
-
-    with db.viz_conn() as c:
-        rows = c.execute(
-            """
-            SELECT dm.value, r.is_replay, r.is_canonical, f.is_main
-              FROM records r JOIN files f ON f.file_id = r.file_id
-              JOIN dim_model dm ON dm.id = r.model_id
-             WHERE r.is_replay IS FALSE
-               AND f.file_key LIKE '%subagents/forkthread%'
-            """,
-        ).fetchall()
-    assert len(rows) == 1, rows
-    model, is_replay, canon, is_main = rows[0]
-    assert model == "gpt-5.6-terra"
-    assert is_replay is False
-    assert canon is True
-    assert is_main is False
+    with db.viz_conn() as c:  # the fork's own request stays canonical, under the model it ran
+        own = c.execute("SELECT dm.value, r.is_canonical, f.is_main FROM records r JOIN files f ON f.file_id = r.file_id "
+                        "JOIN dim_model dm ON dm.id = r.model_id WHERE r.is_replay IS FALSE").fetchall()
+    assert own == [("gpt-5.6-terra", True, False)]
 
 
 _P1, _OWN = {"110920": None, "110920:exec-p1": 1}, OWN_SEARCHES | {"215540": None}
+_ADVANCED, _SECOND = {"110920": None, "212500": 1}, OWN_SEARCHES | {"213540": None}
 
 
-@pytest.mark.parametrize("with_parent,forks,expected", [
-    (True, [fork_search_rollout()], _P1 | _OWN),
-    (False, [fork_search_rollout()], {"110920": 1} | _OWN),
-    (True, [fork_search_rollout((8, 10))], _P1 | {"215540": 2}),
-    (True, [fork_search_rollout((3, 4, 8, 10))], _P1 | {"215540": 2}),
-    (True, [SECOND_FORK], _P1 | OWN_SEARCHES | {"213540": None}),
-    (False, [SECOND_FORK], _P1 | OWN_SEARCHES | {"213540": None}),
-    (True, [SECOND_FORK, fork_search_rollout()], _P1 | _OWN | {"213540": None}),
+@pytest.mark.parametrize("parent,forks,expected", [
+    (_searching_parent_rollout(), [fork_search_rollout()], _P1 | _OWN),
+    (None, [fork_search_rollout()], {"110920": 1} | _OWN),
+    (_searching_parent_rollout(), [fork_search_rollout((9, 11))], _P1 | {"215540": 2}),
+    (_searching_parent_rollout(), [fork_search_rollout((3, 4, 9, 11))], _P1 | {"215540": 2}),
+    (_searching_parent_rollout(), [SECOND_FORK], _P1 | _SECOND),
+    (None, [SECOND_FORK], {"110920": 1} | _SECOND),
+    (_searching_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _P1 | _OWN | _SECOND),
+    (_advancing_parent_rollout(), [SECOND_FORK], _ADVANCED | _SECOND),
+    (_advancing_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _ADVANCED | _OWN | _SECOND),
+    (None, [fork_search_rollout(), SECOND_FORK], {"110920": 1} | _OWN | _SECOND),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
-        "middle-fork-missing", "fork-of-the-fork-alone", "both-forks"])
-def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, with_parent, forks, expected):
+        "middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
+        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing"])
+def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
     fork.write_bytes(forks[0])
-    root = _mirror(monkeypatch, tmp_path, fork, _searching_parent_rollout() if with_parent else None)
+    root = _mirror(monkeypatch, tmp_path, fork, parent)
     for middle in forks[1:]:
         (root / "mini/sessions/toyproj/sessA/subagents/middle").mkdir()
         (root / "mini/sessions/toyproj/sessA/subagents/middle/wire.jsonl").write_bytes(middle)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as c:
-        rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests FROM records r WHERE r.is_canonical").fetchall()
+        rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests "
+                         "FROM records r WHERE r.is_canonical").fetchall()
     assert sorted(rows) == sorted((f"{S}:{key}", searches) for key, searches in ({"100500": None} | expected).items())
 
 

@@ -344,8 +344,11 @@ function laneCodexSettleInheritedSearches(st, meta) {
 
 // Bill searches no request followed (backend _codex_bill_searches).
 function laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, usage) {
+  const joins = st.openTurn && st.lastRecord && st.forkLine
+    && !(st.lastRecord.line < st.forkLine && lineNum > st.forkLine);
+  const cut = joins ? st.openTurn.event.line : 0;
   for (const { line, id } of st.searches) {
-    if (id) {
+    if (id && line > cut) {
       laneCodexBook(st, meta, line, tsIso, `${uuid}:${id}`, usage, 1);
       st.lastRecord.ctxTurn = null; // no context either
     } else if (st.lastRecord) {
