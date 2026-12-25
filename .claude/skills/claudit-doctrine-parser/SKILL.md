@@ -59,17 +59,15 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   counts as a request and leaves the derived `cache_write_tokens` of the request
   before it 0. A search without an id joins the record booked before it in the
   file instead, repriced, or books that request's uuid when there is none; a
-  fork's own takes its thread's id plus the search's line as its id. A search in
-  a fork's replayed prefix is the parent's, whose file counts it: one still
-  pending at the first `token_count` of the fork's own history joins the last
-  replayed request, which loses to the parent's original, and is left out when
-  the prefix replays no request. At a repeated
-  snapshot inside that prefix, a search from before the open turn began may be
-  one the middle fork was cut with, so it joins the record before it, as one
-  without an id does. A known limit: a middle fork's search that a fork of it
-  joins to a replayed request (one without an id, or one billed in a later turn)
-  is counted only if the middle fork is stored or that request's original is
-  not.
+  fork's own takes its thread's id, empty when it has none, plus the search's
+  line as its id. A search in a fork's replayed prefix belongs to the thread
+  that made it, whose file counts it: where the history passes to the next
+  thread, or the fork's own begins, the searches still pending join the last
+  replayed request, which loses to its original, and are left out when no
+  request was replayed yet. A known limit: a middle fork's search that a fork of
+  it joins to a replayed request (one without an id, or one still pending where
+  the next thread begins) is counted only if the middle fork is stored or that
+  request's original is not.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
