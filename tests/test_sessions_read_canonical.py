@@ -16,13 +16,14 @@ Guards, one per failure mode (source-level guards are repo precedent
    (shared-uuid-1 sits in sess-C.jsonl, agent-aaaa.jsonl AND
    sess-D.jsonl; the lexicographically-first file_key -- the sidecar
    agent-aaaa.jsonl -- is the winner, per the ingest-time rule): the
-   uuid counts exactly once, attributed to the winner's session, and
-   the detail endpoint drops the loser rows.
+   uuid counts exactly once, attributed to the winner's session.
 3. Sessions with several main files: each per-session read resolves
-   one main file; detail totals equal the list's.
+   one main file; detail totals equal the list's, for every session.
+4. Paging returns every session exactly once.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -73,30 +74,6 @@ def test_list_counts_the_shared_uuid_once(app_with_data):
         assert items[sid]["request_count"] == req, sid
         assert items[sid]["input_tokens"] == inp, sid
         assert items[sid]["output_tokens"] == out, sid
-
-
-def test_detail_drops_the_non_canonical_loser_rows(app_with_data):
-    """sess-D's main file carries a shared-uuid loser and its own canonical row.
-    Session detail must filter the loser before aggregation so only the canonical
-    row contributes to request and token totals."""
-    body = app_with_data.get("/api/sessions/sess-D").json()
-    assert body["request_count"] == 1
-    assert body["input_tokens"] == 50
-    assert body["output_tokens"] == 25
-    assert body["models"] == {"claude-opus-4-7": 1}
-    assert body["r2_key"].endswith("sess-D.jsonl")
-
-
-def test_detail_keeps_fully_canonical_sessions_unchanged(app_with_data):
-    """A session whose main file is all-canonical keeps its exact
-    pre-filter numbers: the canonical condition must not disturb the
-    normal aggregation path. (That a main file with NO canonical
-    records still keeps its detail row is pinned separately by
-    test_detail_totals_equal_the_list_item.)"""
-    body = app_with_data.get("/api/sessions/sess-A").json()
-    assert body["request_count"] == 1
-    assert body["input_tokens"] == 100
-    assert body["output_tokens"] == 200
 
 
 # (key, session, canonical or None: no record, age in days, last context input,
@@ -195,6 +172,27 @@ def test_detail_totals_equal_the_list_item(app_with_fresh_data):
     zero = get("/api/sessions/s0")
     assert zero.status_code == 200 and zero.json()["models"] == {} and zero.json()["project_id"] == "projP"
     assert not any(zero.json()[k] for k in items["s1"] if k.endswith(("_count", "_tokens", "_usd")))
+
+
+def test_paging_returns_every_session_once(app_with_fresh_data):
+    """Pages of one session, across equal start times and missing ones, repeat the whole list.
+    The cursor goes into the URL as it came."""
+    _seed_mains(datetime.now(timezone.utc))
+    with db.viz_conn() as c:
+        c.execute("UPDATE records SET ts = NULL WHERE file_id IN (SELECT file_id FROM files WHERE session_id IN ('s1', 's3', 'w6'))")
+        c.commit()
+    get = app_with_fresh_data.get
+    items = get("/api/sessions?limit=500").json()["items"]
+    assert [i["session_id"] for i in items if i["first_event_at"] is None] == ["s1", "s3", "w6"]
+    assert len({i["first_event_at"] for i in items}) < len(items) - 2, "no two sessions share a start time"
+    paged, cursor = [], ""
+    while cursor is not None and len(paged) <= len(items):
+        page = get(f"/api/sessions?limit=1&cursor={cursor}").json()
+        paged, cursor = paged + page["items"], page["next_cursor"]
+    assert paged == items
+    for text in ("2026-06-14T12:00:00", "never s1", "2026-06-14T12:00:00 s\0"):
+        for bad in (text, base64.urlsafe_b64encode(text.encode()).decode()):
+            assert get("/api/sessions", params={"cursor": bad}).status_code == 400, bad
 
 
 def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):

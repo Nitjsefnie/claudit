@@ -1,6 +1,7 @@
 """/api/sessions* endpoints: paginated list, detail, transcript, sidecar."""
 from __future__ import annotations
 
+import base64
 import lzma
 from datetime import datetime
 from typing import Any
@@ -160,6 +161,20 @@ def _per_session_sql(scope: str) -> str:
     """
 
 
+def _encode_cursor(item: dict) -> str:
+    """The list position of `item`, in characters a query string carries unescaped."""
+    position = f"{item['first_event_at'] or ''} {item['session_id']}"
+    return base64.urlsafe_b64encode(position.encode()).decode()
+
+
+def _decode_cursor(cursor: str) -> tuple[datetime | None, str]:
+    """(first_event_at, session_id) of the last row served; ValueError if malformed."""
+    stamp, _, session_id = base64.urlsafe_b64decode(cursor).decode().partition(" ")
+    if not session_id or "\x00" in session_id:
+        raise ValueError("no usable session id")
+    return datetime.fromisoformat(stamp) if stamp else None, session_id
+
+
 @router.get("/sessions")
 def list_sessions(
     project: str | None = Query(None),
@@ -168,9 +183,11 @@ def list_sessions(
 ) -> dict:
     """Paginated sessions with records-table aggregates.
 
-    Cursor is descending first_event_at ISO timestamp; use next_cursor
-    for the next page. models comes from a sub-aggregation. limit_hits is
-    0 because rate-limit hits are not tracked per session."""
+    The order is first_event_at descending, sessions without one last, then
+    session_id. next_cursor is an opaque token for the last row's place in
+    it, usable in a URL as it is: pass it as cursor for the next page. models
+    comes from a sub-aggregation. limit_hits is 0 because rate-limit hits are
+    not tracked per session."""
     proj_filter = ""
     args: list[Any] = []
     if project:
@@ -180,13 +197,16 @@ def list_sessions(
     cursor_clause = ""
     if cursor:
         try:
-            cursor_dt = datetime.fromisoformat(cursor.replace("Z", "+00:00"))
+            after_ts, after_id = _decode_cursor(cursor)
         except ValueError:
             raise HTTPException(400, f"bad cursor: {cursor!r}") from None
-        cursor_clause = "WHERE first_event_at < %s"
-        cursor_arg: list[Any] = [cursor_dt]
-    else:
-        cursor_arg = []
+        if after_ts is None:
+            cursor_clause = "WHERE first_event_at IS NULL AND session_id > %s"
+            args.append(after_id)
+        else:
+            cursor_clause = ("WHERE first_event_at < %s OR first_event_at IS NULL"
+                             " OR (first_event_at = %s AND session_id > %s)")
+            args += [after_ts, after_ts, after_id]
 
     sql = f"""
     WITH {_per_session_sql(proj_filter)}
@@ -197,15 +217,10 @@ def list_sessions(
     """
 
     with db.viz_conn() as c:
-        rows = c.execute(db.sql_text(sql), args + cursor_arg + [limit + 1]).fetchall()
+        rows = c.execute(db.sql_text(sql), args + [limit + 1]).fetchall()
 
     items = [_aggregate_session_row(r) for r in rows[:limit]]
-    next_cursor = None
-    if len(rows) > limit:
-        # The cursor is the first_event_at of the NEXT page's first row,
-        # which is the last item in `items` (we paged DESC).
-        last_first = items[-1]["first_event_at"]
-        next_cursor = last_first
+    next_cursor = _encode_cursor(items[-1]) if len(rows) > limit else None
     return {"items": items, "next_cursor": next_cursor}
 
 
