@@ -183,7 +183,7 @@ struct sh_word {
     unsigned char literal;    /* nothing in it expands at run time */
     unsigned char unquoted;   /* an expansion outside quotes: it splits */
     unsigned char quoted;     /* it held a quote or a backslash */
-    unsigned char tilde;      /* it starts with `~` or `NAME=~` */
+    unsigned char tilde;      /* HOME stands in it: `~`, `NAME=~` or `NAME=…:~` */
     unsigned char doubled;    /* `(` right before a `(`, `)` right after a `)` */
     unsigned char glued;      /* `)` right before a word */
     unsigned char arm_end;    /* `;` right before a `;` or `&` */

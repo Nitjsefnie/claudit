@@ -155,6 +155,8 @@ def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
     ("if ! x; then touch a; fi; ! cd s", ["/w/a"]),
     ("if { ! cd s; }; then touch a; fi", []), ("if x; then ! cd s; touch a; fi", ["/w/s/a"]),
     ('S=/a; eval "$c" | tee $S/o; touch $S/k', ["/a/o", "/a/k"]), ('S=/a; eval "$c" & touch $S/k', ["/a/k"]),
+    ("D=a:~/x; touch $D", []), ("export D=a:~/x E=b; touch $D; touch $E", ["/w/b"]), ("D=a:b'c':~; touch \"$D\"", []),
+    ('D="a:~/x"; touch $D', ["/w/a:~/x"]), ("D=a:'~'/x; E=a\\:~b; F=a=~:b; touch $D $E $F", ["/w/a:~/x", "/w/a:~b", "/w/a=~:b"]),
     ("S=/a; { eval x; S=/b; } | y; touch $S/k", []), ("S=/a; shopt -s lastpipe; x | eval y; touch $S/k", []),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):

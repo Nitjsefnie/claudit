@@ -177,17 +177,27 @@ sh_word *sh_new_word(sh_ctx *cx, sh_str text, int literal)
     return word;
 }
 
-/* `~`, or `NAME=~`, at the start. */
-static int leading_tilde(sh_str raw)
+/* The word starts with `~`, or is an assignment whose value does or has an unquoted `:~`. */
+static int home_tilde(sh_str raw)
 {
-    Py_ssize_t i = 0;
+    Py_ssize_t i = 0, end;
     if (raw.p[0] == '~')
         return 1;
     if (sh_digit(raw.p[0]))
         return 0;
     while (i < raw.n && sh_name_char(raw.p[i]))
         i++;
-    return i > 0 && i + 1 < raw.n && raw.p[i] == '=' && raw.p[i + 1] == '~';
+    if (i == 0 || i + 1 >= raw.n || raw.p[i] != '=')
+        return 0;
+    if (raw.p[i + 1] == '~')
+        return 1;
+    while (i + 1 < raw.n) {
+        if (raw.p[i] == ':' && raw.p[i + 1] == '~')
+            return 1;
+        end = sh_any(raw.p[i], "'\"\\") ? past_quoted(raw, i) : -1;
+        i = end < 0 ? i + 1 : end;
+    }
+    return 0;
 }
 
 /* Decode the word's double-quoted text into out; how much that gave. */
@@ -249,7 +259,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
     Py_ssize_t i = 0, n = 0;
     int protected_dollar = 0;
     if (seen & HAS_TILDE)
-        word->tilde = (unsigned char)leading_tilde(raw);
+        word->tilde = (unsigned char)home_tilde(raw);
     if (!(seen & HAS_QUOTE)) {
         word->literal = !(seen & (HAS_DOLLAR | HAS_GLOB)) && !sh_starts(raw, "~");
         word->unquoted = (seen & HAS_DOLLAR) != 0;
