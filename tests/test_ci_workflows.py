@@ -81,10 +81,7 @@ def test_codeql_action_pins_share_one_sha() -> None:
     # workflow must not silence this file into a vacuous pass
     assert {"init", "analyze"} <= steps, f"missing pins: {sorted(steps)}"
     shas = {sha for _, sha in uses}
-    assert len(shas) == 1, (
-        "codeql-action pins disagree — init and analyze must run the same version or every CodeQL run fails at SARIF processing: "
-        f"{sorted(shas)}"
-    )
+    assert len(shas) == 1, f"codeql-action pins disagree — init and analyze must run the same version or every CodeQL run fails at SARIF processing: {sorted(shas)}"
     assert all(sha for _, sha in uses), "a codeql-action pin carries no SHA"
 
 
@@ -116,8 +113,7 @@ def test_dependabot_groups_action_updates_into_one_pr() -> None:
     assert groups, ("the github-actions entry must group its updates — ungrouped, Dependabot files one half-bump PR per codeql-action pin")
     versions = [group for group in groups.values() if isinstance(group, dict)
                 and group.get("applies-to", "version-updates") == "version-updates" and "*" in (group.get("patterns") or [])]
-    assert versions, ('the entry needs a version-updates group, the default kind, with a catch-all "*" pattern: '
-                      "a security-updates-only or narrowed group never bundles the weekly bump")
+    assert versions, 'the entry needs a version-updates group, the default kind, with a catch-all "*" pattern: a security-updates-only or narrowed group never bundles the weekly bump'
 
 
 def test_every_group_has_a_security_updates_twin() -> None:
@@ -210,44 +206,74 @@ def test_postgres_action_uses_the_gcr_mirror_primary() -> None:
     assert reference.startswith(POSTGRES_PRIMARY)
 
 
-def _dependabot_dockerfiles() -> list[Path]:
-    """The files each docker entry directory hands Dependabot's fetcher: its own, Dockerfile-named, no subdirectory.
-    https://github.com/dependabot/dependabot-core/blob/2e6fcea6c3fe1a335690b2ce8194c30f6e3cdff3/docker/lib/dependabot/docker/file_fetcher.rb#L12-L62"""
+def _dependabot_docker_files() -> list[Path]:
+    """The files each docker entry directory hands Dependabot's fetchers, no subdirectory: its own Dockerfile-named and undotted YAML files.
+    https://github.com/dependabot/dependabot-core/blob/b6ba589ca30383994116ac28643e89a5012f81f6/docker/lib/dependabot/shared/shared_file_fetcher.rb#L18-L120"""
     doc = yaml.safe_load(DEPENDABOT.read_text(encoding="utf-8")) or {}
-    found: list[Path] = []
+    found: set[Path] = set()
     for entry in (e for e in doc["updates"] if e["package-ecosystem"] == "docker"):
         for pattern in entry.get("directories") or [entry.get("directory")]:
             dirs = [d for d in REPO_ROOT.glob(pattern.strip("/")) if d.is_dir()] if pattern.strip("/") else [REPO_ROOT]
-            files = [f for d in dirs for f in d.iterdir() if f.is_file() and re.search("(?i)dockerfile|containerfile", f.name)]
-            assert files, f"Dependabot finds no Dockerfile in {pattern}"
-            found += files
+            files = [f for d in dirs for f in d.iterdir() if f.is_file()]
+            dockerfiles = [f for f in files if re.search("(?i)dockerfile|containerfile", f.name)]
+            assert dockerfiles, f"Dependabot finds no Dockerfile in {pattern}"
+            found.update(dockerfiles, (f for f in files if _YAML_NAME.search(f.name)))
     return sorted(found)
 
 
-def _public_ecr_froms(dockerfiles: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
-    """(FROMs read, those on public ECR or unjudgeable: a `$` or `\\` in it, or no reference at all, reported as `$`)."""
-    froms = [(path, next((word for word in words[1:] if not word.startswith("--")), "$"))
-             for path in dockerfiles for words in map(str.split, path.read_text(encoding="utf-8").splitlines())
-             if words and words[0].upper() == "FROM"]
-    return len(froms), [(path, ref) for path, ref in froms if "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws"]
+_YAML_NAME = re.compile(r"(?i)^[^.].*\.ya?ml$")
 
 
-def test_no_dependabot_owned_from_names_public_ecr() -> None:
+def _yaml_images(node: object) -> list[str]:
+    """Every `image:` at any depth: a string, or a Helm mapping's registry and repository."""
+    if not isinstance(node, dict):
+        return [ref for item in node for ref in _yaml_images(item)] if isinstance(node, list) else []
+    image = node.get("image")
+    if isinstance(image, dict):
+        image = "/".join(str(image[key]) for key in ("registry", "repository") if image.get(key)) if image.get("repository") else None
+    return ([image] if image and isinstance(image, str) else []) + _yaml_images(list(node.values()))
+
+
+def _image_refs(path: Path) -> list[str]:
+    """A Dockerfile's FROM references (`$` for none), or the images of a YAML file Dependabot reads: Helm values, or a Kubernetes first resource."""
+    text = path.read_text(encoding="utf-8")
+    if _YAML_NAME.search(path.name):
+        docs = [doc for doc in yaml.safe_load_all(text) if doc is not None]
+        helm = re.search(r"(?i)values[-\w.]*\.ya?ml$", path.name)
+        return _yaml_images(docs) if helm or docs and isinstance(docs[0], dict) and {"apiVersion", "kind"} <= set(docs[0]) else []
+    return [next((word for word in words[1:] if not word.startswith("--")), "$")
+            for words in map(str.split, text.splitlines()) if words and words[0].upper() == "FROM"]
+
+
+def _public_ecr_refs(files: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
+    """(references read, those on public ECR or unjudgeable: a `$` or `\\` in it)."""
+    refs = [(path, ref) for path in files for ref in _image_refs(path)]
+    return len(refs), [(path, ref) for path, ref in refs if "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws"]
+
+
+def test_no_dependabot_owned_image_names_public_ecr() -> None:
     """Public ECR answers Dependabot's anonymous manifest HEAD with an unretried 429."""
-    read, refused = _public_ecr_froms(_dependabot_dockerfiles())
+    read, refused = _public_ecr_refs(_dependabot_docker_files())
     assert read and not refused, refused
 
 
-@pytest.mark.parametrize("text,read,refused", [
-    ("FROM public.ecr.aws/docker/library/python:3\n", 1, ["public.ecr.aws/docker/library/python:3"]),
-    ("from --platform=linux/amd64 Public.ECR.aws:443/a/b AS base\n", 1, ["Public.ECR.aws:443/a/b"]),
-    ("FROM mirror.gcr.io/library/python:3 AS a\nFROM public.ecr.aws/b/c\n", 2, ["public.ecr.aws/b/c"]),
-    ("ARG BASE\nFROM ${BASE}\nFROM \\\n  mirror.gcr.io/d/e\nFROM\n", 3, ["${BASE}", "\\", "$"]),
-    ("FROM public.ecr.aws.example/f\nFROM mirror.gcr.io/public.ecr.aws/g\n", 2, []),
+_POD = "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - image: "
+
+
+@pytest.mark.parametrize("name,text,read,refused", [
+    ("Dockerfile", "FROM public.ecr.aws/docker/library/python:3\n", 1, ["public.ecr.aws/docker/library/python:3"]),
+    ("Dockerfile", "from --platform=linux/amd64 Public.ECR.aws:443/a/b AS base\n", 1, ["Public.ECR.aws:443/a/b"]),
+    ("Dockerfile", "FROM mirror.gcr.io/library/python:3 AS a\nFROM public.ecr.aws/b/c\n", 2, ["public.ecr.aws/b/c"]),
+    ("Dockerfile", "ARG BASE\nFROM ${BASE}\nFROM \\\n  mirror.gcr.io/d/e\nFROM\n", 3, ["${BASE}", "\\", "$"]),
+    ("Dockerfile", "FROM public.ecr.aws.example/f\nFROM mirror.gcr.io/public.ecr.aws/g\n", 2, []),
+    ("pod.yaml", f"{_POD}public.ecr.aws/h:1\n  - image: mirror.gcr.io/i:1\n", 2, ["public.ecr.aws/h:1"]),
+    ("pods.YML", f"\ufeff---\n{_POD}mirror.gcr.io/j:1\n---\nimage: public.ecr.aws/k:1\n", 2, ["public.ecr.aws/k:1"]),
+    ("values-prod.yaml", "a:\n  image: {registry: public.ecr.aws, repository: l/m, tag: 1}\nimage: {repository: n, tag: 1}\n", 2, ["public.ecr.aws/l/m"]),
+    ("compose.yaml", "services:\n  db:\n    image: public.ecr.aws/o:1\n", 0, []),
 ])
-def test_public_ecr_guard_reports_each_from_it_refuses(tmp_path: Path, text: str, read: int, refused: list[str]) -> None:
-    (tmp_path / "Dockerfile").write_text(text, encoding="utf-8")
-    assert _public_ecr_froms([tmp_path / "Dockerfile"]) == (read, [(tmp_path / "Dockerfile", ref) for ref in refused])
+def test_public_ecr_guard_reports_each_image_it_refuses(tmp_path: Path, name: str, text: str, read: int, refused: list[str]) -> None:
+    (tmp_path / name).write_text(text, encoding="utf-8")
+    assert _public_ecr_refs([tmp_path / name]) == (read, [(tmp_path / name, ref) for ref in refused])
 
 
 def test_codeql_matrix_analyses_the_workflows() -> None:
@@ -261,10 +287,7 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
     languages = [entry.get("language") for entry in entries]
     assert "actions" in languages, f"the CodeQL matrix no longer analyses the workflow files: {languages}"
     assert {"python", "javascript-typescript"} <= set(languages), f"the CodeQL matrix lost a shipped language: {languages}"
-    assert all(entry.get("build-mode") == "none" for entry in entries), (
-        "a matrix entry carries a build mode CodeQL would try to run; "
-        f"{entries}"
-    )
+    assert all(entry.get("build-mode") == "none" for entry in entries), f"a matrix entry carries a build mode CodeQL would try to run; {entries}"
 
     # the oracle must be live: a rename or a dropped step must not
     # silence the plumbing assertions into a vacuous pass
@@ -283,16 +306,9 @@ def test_codeql_matrix_analyses_the_workflows() -> None:
 def test_workflow_pip_installs_never_pin_inline() -> None:
     """Install CI tools from manifests so Dependabot can discover their pins.
     An unversioned --upgrade pip is exempt because it carries no version operator."""
-    offenders = []
-    for path in _workflow_files():
-        for run in _run_blocks(path):
-            for segment in _pip_install_segments(run):
-                if _REQ_OPERATOR.search(segment):
-                    offenders.append(f"{path.name}: {segment.strip()}")
-    assert not offenders, (
-        "a workflow pins a package inline in a run: block, where Dependabot's pip ecosystem can never see it — move it into a "
-        "requirements manifest at the repo root: " + repr(offenders)
-    )
+    offenders = [f"{path.name}: {segment.strip()}" for path in _workflow_files() for run in _run_blocks(path)
+                 for segment in _pip_install_segments(run) if _REQ_OPERATOR.search(segment)]
+    assert not offenders, f"a workflow pins a package inline in a run: block, where Dependabot's pip ecosystem can never see it — move it into a requirements manifest at the repo root: {offenders!r}"
 
 
 def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
@@ -302,13 +318,9 @@ def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
     requirements = [line for line in logical if line and not line.startswith("#")]
     assert requirements, f"{ZIZMOR_MANIFEST.name} names no requirement"
     unpinned = [entry for entry in requirements if not re.match(r"^[A-Za-z0-9_.\[\]-]+==\S+", entry) or "--hash=sha256:" not in entry]
-    assert not unpinned, (
-        "a requirement in the zizmor manifest lacks a == pin with a hash, so --require-hashes would reject the install — every line needs "
-        "the name==version and at least one --hash=sha256: " + repr(unpinned)
-    )
+    assert not unpinned, f"a requirement in the zizmor manifest lacks a == pin with a hash, so --require-hashes would reject the install — every line needs the name==version and at least one --hash=sha256: {unpinned!r}"
     installs = [segment for run in _run_blocks(WORKFLOWS_DIR / "actionlint.yml") for segment in _pip_install_segments(run) if "requirements-zizmor.txt" in segment]
-    assert installs and all("--require-hashes" in segment and re.search(r"(^|\s)-r\s", segment) for segment in installs), (
-        "the zizmor manifest install does not use --require-hashes -r: " + repr(installs))
+    assert installs and all("--require-hashes" in segment and re.search(r"(^|\s)-r\s", segment) for segment in installs), f"the zizmor manifest install does not use --require-hashes -r: {installs!r}"
 
 
 @POSIX
@@ -327,24 +339,16 @@ def test_actionlint_pin_parses_self_repository_uses() -> None:
     version = _workflow_jobs("actionlint.yml")["actionlint"]["env"]["CLAUDIT_ACTIONLINT_VERSION"]
     queue = re.fullmatch(r"1\.7\.12-queue\.(\d+)", version)
     assert queue and int(queue.group(1)) >= 2, (
-        "the actionlint pin does not parse the `$/` self-repository uses: refs (fork build 1.7.12-queue.2 was the first that did, upstream "
-        "rhysd/actionlint#732) — the migrated refs break the gate on a "
-        f"stock or older build: {version}"
-    )
+        f"the actionlint pin does not parse the `$/` self-repository uses: refs (fork build 1.7.12-queue.2 was the first that did, upstream rhysd/actionlint#732) — the migrated refs break the gate on a stock or older build: {version}")
 
 
 def test_self_repository_uses_use_the_dollar_slash_form() -> None:
     """Self-repository uses references take $/ with no suppression.
     The pinned actionlint supports that form and zizmor accepts it directly. Scope the check to .github/workflows, the surface the audit scans."""
-    offenders: list[str] = []
-    for path in _workflow_files():
-        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-            if re.match(r"^\s*uses:\s+\./", line):
-                offenders.append(f"{path.name}:{lineno}: workspace-relative")
+    offenders = [f"{path.name}:{lineno}: workspace-relative" for path in _workflow_files()
+                 for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1) if re.match(r"^\s*uses:\s+\./", line)]
     assert not offenders, (
-        "a workspace-relative local uses: reference remains — migrate it to GitHub's $/ self-repository form (the pinned actionlint parses "
-        "it since 1.7.12-queue.2, see #605): " + repr(offenders)
-    )
+        f"a workspace-relative local uses: reference remains — migrate it to GitHub's $/ self-repository form (the pinned actionlint parses it since 1.7.12-queue.2, see #605): {offenders!r}")
 
 
 def _workflow_jobs(name: str) -> dict:
@@ -368,11 +372,8 @@ class TestRefreshPricingShards:
         download = next(step for step in stage["steps"] if step.get("name") == "Download the fetched data")
         upload = next(step for step in stage["steps"] if step.get("name") == "Upload the tested data")
         assert {line for line in staging.splitlines() if line.startswith("cp ")} == {
-            f'cp "{download["with"]["path"]}/{filename}" '
-            f'"{upload["with"]["path"]}/{filename}"'
-            for filename in ["pricing.json", "constants.py", "pricing_notices.json",
-                             "commit-msg.txt", "base.txt"]
-        }
+            f'cp "{download["with"]["path"]}/{filename}" "{upload["with"]["path"]}/{filename}"'
+            for filename in ["pricing.json", "constants.py", "pricing_notices.json", "commit-msg.txt", "base.txt"]}
 
     def test_suite_runs_four_shards_only_when_data_moved(self) -> None:
         refresh_jobs = _workflow_jobs("refresh-pricing.yml")
@@ -477,8 +478,7 @@ class TestRefreshPricingShards:
         assert [step["name"] for step in steps] == ["Write a copy of scripts/ci/retry.sh", "Download the tested data", "Push the tested tree to master"]
         run = steps[2]["run"]
         assert 'if [ -z "${CLAUDIT_MASTER_PUSH_DEPLOY_KEY:-}" ]; then' in run
-        assert ('fetched="$("$RUNNER_TEMP/retry.sh" git ls-remote "$remote" '
-                'refs/heads/master | cut -f1)"' in run)
+        assert 'fetched="$("$RUNNER_TEMP/retry.sh" git ls-remote "$remote" refs/heads/master | cut -f1)"' in run
         assert 'if [ "$fetched" != "$base" ]; then' in run
         assert 'push origin HEAD:master' in run
 
