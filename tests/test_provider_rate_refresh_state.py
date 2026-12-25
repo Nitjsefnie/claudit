@@ -1,17 +1,12 @@
 """The hourly refresh's commit body carries only what the run changed.
 
-The standing blocks — the vanished-host set (rows kept) and the sampled
-host classifications — are dropped from the commit message and kept in
-the run's own stdout report. A committing run records both as the
-``vanished`` and ``sampled`` keys of the state file beside the pricing
-document (src/pricing_notices.json, which carries the notice
-baseline), so a vanished set that changes or a classification that
-changes shows as a diff of that file instead of re-printing in every
-commit body.
+The vanished-host set and the sampled host classifications stay in the
+run's stdout report. A committing run records both in the state file beside
+the pricing document (src/pricing_notices.json, which carries the notice
+baseline), so a change shows as a diff of that file.
 
-The vanish case drives the shared Run harness; the sampled case drives
-the log harness in tests/test_provider_rate_log_refresh, whose
-disagreement payload samples its host at detection time.
+The sampled case drives the log harness in
+tests/test_provider_rate_log_refresh, whose payload samples its host.
 """
 from __future__ import annotations
 
@@ -34,11 +29,8 @@ def _standing_lines(report: str) -> list[str]:
 
 
 def _state_only_headers(report: str) -> list[str]:
-    """Model headers whose section carries nothing BUT standing lines: after
-    the drop the whole section is empty, so the commit body must not carry
-    the header either."""
-    lines = report.splitlines()
-    headers = []
+    """Model headers over nothing BUT standing lines, which the commit body must not carry."""
+    lines, headers = report.splitlines(), []
     for index, line in enumerate(lines):
         if index == 0 or line.startswith(" ") or not line.endswith(")"):
             continue
@@ -68,21 +60,16 @@ def test_the_commit_body_drops_the_standing_blocks_the_report_keeps(tmp_path, ca
     assert any("Cloudflare" in line for line in standing), out
 
     _, _, body = message.partition("\n\n")
-    for line in standing:
+    assert (empty_headers := _state_only_headers(out)), f"the fixture must produce state-only sections: {out}"
+    for line in standing + empty_headers:
         assert line not in body
-    empty_headers = _state_only_headers(out)
-    assert empty_headers, f"the fixture must produce state-only sections: {out}"
-    for header in empty_headers:
-        assert header not in body
     assert f"{GLM} ({run.doc()['openrouter']['models'][GLM]['id']})" in body
     assert re.search(r"changed\s+OpenInference", body), body
 
 
 def test_a_committing_run_records_the_standing_state(tmp_path, capsys):
-    _run_state = tmp_path / "pricing_notices.json"
     _vanished_run(tmp_path, capsys)
-
-    state = json.loads(_run_state.read_text(encoding="utf-8"))
+    state = json.loads((tmp_path / "pricing_notices.json").read_text(encoding="utf-8"))
     assert list(state) == _STATE_KEYS
     assert "Cloudflare" in state["vanished"][GLM]
     assert all(isinstance(hosts, list) for hosts in state["vanished"].values())
@@ -106,8 +93,7 @@ def test_the_sampled_block_leaves_the_commit_body_and_is_recorded(tmp_path, caps
     assert re.search(rf"changed\s+{re.escape(HOST)}", message), message
 
     state = json.loads(pricing_path.with_name("pricing_notices.json").read_text(encoding="utf-8"))
-    # The recorded classification is the SAME display literal the run's
-    # stdout report printed — the writer and the renderer cannot drift.
+    # The recorded classification is the display literal stdout printed.
     assert state["sampled"][MODEL][HOST] in out
     assert state["sampled"] == {MODEL: {HOST: "no matching log state"}}
     assert state["vanished"] == {}
@@ -122,15 +108,12 @@ def test_the_commit_message_names_the_counts_and_carries_the_report(tmp_path, ca
     message = run.commit_msg.read_text(encoding="utf-8")
     subject, _, body = message.partition("\n\n")
     assert subject == "chore(data): Refresh OpenRouter provider rates: 1 changed, 1 new"
-    # The body is the run's report minus the standing vanished/sampled
-    # blocks, which the stdout report keeps: the body is a
-    # section of that report, never a superset of it.
+    # The body is the run's report minus the standing blocks.
     assert "OpenRouter provider rates, detected" in body
     assert re.search(r"changed\s+OpenInference", body)
     assert re.search(r"new\s+Newcomer", body)
-    for line in out.splitlines():
-        if line.startswith(_STANDING_PREFIXES):
-            assert line not in body
+    for line in _standing_lines(out):
+        assert line not in body
     assert "Co-Authored-By" not in message
 
 
@@ -211,6 +194,47 @@ def test_an_unread_models_carried_entries_follow_a_vendor_rename(tmp_path, capsy
     state = json.loads(path.read_text(encoding="utf-8"))
     assert (state["sampled"].get("v41-renamed"), state["sampled"]["glm-renamed"].get("Novita"), {V41, GLM} & set(state["sampled"]), state["vanished"]) == (
         _V41_SAMPLED, "log series count mismatch", set(), {"v41-renamed": ["Novita"]})
+
+
+_OLD_V41 = f"deepseek/{V41}"
+
+
+def _prefix_v41(doc):
+    for table in (doc["openrouter"]["models"], doc["providers"]):
+        table[_OLD_V41] = table.pop(V41)
+
+
+def _rename_notices(v41, stealth, tagged, logged):
+    return [f"{_UNSERVED}rows kept, not refreshed: {stealth} (stealth/space-bunny-alpha)",
+            *[f"listed-pricing log unavailable for {v41}: no log; its hosts were sampled"] * logged, f"{_TAG.partition(': ')[0]}: {tagged}"]
+
+
+@pytest.mark.parametrize("unread", ["none", "models", "host"])
+def test_a_renamed_models_notices_follow_it_and_are_not_announced_again(tmp_path, capsys, unread):
+    """The second run rekeys two models, reading both, neither, or all but one host; the third reads them under their new keys."""
+    run, recorded, announced = Run(tmp_path), [], []
+    stealth_id, v41_id = run.empty("stealth/space-bunny-alpha"), run.doc()["openrouter"]["models"][V41]["id"]
+    alibaba = run.endpoint(V41, "Alibaba")
+    alibaba["tag"] = run.endpoint("deepseek-v4-flash-0731", "Sail Research")["tag"] = "odd/zz"
+
+    def fetch_log(slug):
+        if slug == v41_id and unread != "models":  # an unread model's log notice is not carried
+            raise OSError("no log")
+        return {"data": {"series": []}}
+    run.edit(_prefix_v41)
+    for hour in range(3):
+        _move_openinference(run)
+        if hour == 1:
+            run.edit(lambda doc: doc["openrouter"]["vendor"]["prefixes"].extend(["deepseek", "stealth"]))
+        alibaba["context_length"] = 0 if (hour, unread) == (1, "host") else 131072
+        rc, out, _ = run(capsys, now=NOW.replace(hour=hour), vendor=refresh.refresh_vendor_rates.vendor_pass, fetch_log=fetch_log,
+                         fetch=_failing(run, {stealth_id, v41_id} if (hour, unread) == (1, "models") else (), OSError("connection refused")))
+        assert rc == (hour == 1 and unread != "none")
+        recorded.append(json.loads((tmp_path / "pricing_notices.json").read_text(encoding="utf-8"))["notices"])
+        announced.append(["notices:" in text for text in (out, run.commit_msg.read_text(encoding="utf-8"))])
+    before = _rename_notices(_OLD_V41, "stealth/space-bunny-alpha", f"deepseek-v4-flash-0731 via Sail Research, {_OLD_V41} via Alibaba", unread != "models")
+    assert recorded == [before, *[_rename_notices(V41, "space-bunny-alpha", _TAG.partition(": ")[2], unread != "models")] * 2]
+    assert announced == [[True] * 2, *[[False] * 2] * 2]
 
 
 @pytest.mark.parametrize("recorded", [{"sampled": {V41: ["Alibaba"]}, "vanished": {V41: {"Novita": "x"}}},
