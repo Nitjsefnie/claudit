@@ -415,5 +415,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   sets itself (`export A=1 B=$A`), a relative `cd` once `read` may have given
   CDPATH a value, `! cd s || exit 1`, and a compound redirected to several words
   (`{ touch a; } > {b,c}`). A `$( … )` behind the closed `${ … }` of
-  `"${x:-"$(date)"}"$(touch b)` books `b`, where it booked nothing. Reparses
+  `"${x:-"$(date)"}"$(touch b)` books `b`, where it booked nothing. After
+  `source` or `.` of any file but a virtualenv's `activate` a name assigned
+  before it is unknown: `f=/w/k; . ./env.sh; touch $f` booked `/w/k`. Reparses
   `claude`, `codex`, `kimi-code` and `legacy`.

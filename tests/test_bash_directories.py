@@ -119,8 +119,11 @@ def test_only_transcript_reads_at_a_known_path_are_booked(command, expected):
     ("source bin/activate; touch k", ["/w/k"]), (". .venv/bin/activate 2>/dev/null; touch k", ["/w/k"]),
     ('. "$V/bin/activate"; touch k', ["/w/k"]), ("source $V/bin/activate; touch k", ["/w/k"]),
     ("builtin source v/bin/activate; touch k", ["/w/k"]), ("command . v/bin/activate; touch k", ["/w/k"]),
+    ("f=/w/k; . ./env.sh; touch $f", []), ("f=k; . ./env.sh; cd /w; touch $f", []), ("f=k; . v/bin/activate; touch $f", ["/w/k"]),
+    ("f=/w/k; source ./env.sh; { touch $f; }; f=/w/j; touch $f", ["/w/j"]), ("f=/w/k; { . ./env.sh; }; touch $f", []),
+    ("g() { :; }; f=/w/k; . ./env.sh; touch $f; f=/w/j; touch $f", ["/w/j"]), ("f=k; { . v/bin/activate; }; touch $f", ["/w/k"]),
 ])
-def test_only_a_sourced_activate_keeps_the_cwd_known(command, writes):
+def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     assert scan(command, "/w")[2] == writes
 
 
