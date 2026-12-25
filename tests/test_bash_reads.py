@@ -353,6 +353,18 @@ def test_quoted_substitutions_run_where_they_stand(command, expected):
     assert scan(command, "/w")[2] == expected
 
 
+@pytest.mark.parametrize("command,expected", [
+    ('echo "$(echo "see #12")" && \\\n  touch k', ["/w/k"]), ('v="$(echo "see #1" && \\\n  touch a)"; touch k', ["/w/a", "/w/k"]),
+    ('v="$(grep "it\'s" f; \\\n  touch a)"; touch k', ["/w/a", "/w/k"]), ('v="$(x # "it\'s"\n touch a)" && \\\n touch k', ["/w/a", "/w/k"]),
+    ('v="$(echo "$((1+2)) #" \'"\' "#" \\\n > a)"#b && \\\n touch k', ["/w/a", "/w/k"]),
+    ('v="$(case x in x) echo "a b";; esac)" && \\\n touch k', ["/w/k"]), ('v="$(cat <<\'E\'\nit\'s\\\nE\n)" && \\\n touch k', ["/w/k"]),
+    ('v="$(cat <<\\E\nit\'s\nE\n)" && \\\n touch k', ["/w/k"]), ("bash -c 'v=\"$(echo \"see #1\")\" && \\\n touch k'", ["/w/k"]),
+    ('v="' + "$( (" * 20 + "x" + ") )" * 20 + '" && \\\n touch k', ["/w/k"]),
+])
+def test_a_continued_command_books_what_its_one_line_form_does(command, expected):
+    assert scan(command, "/w")[2] == scan(command.replace(" \\\n", " "), "/w")[2] == expected
+
+
 @pytest.mark.parametrize("command,cwd,expected", [
     pytest.param("cat 'C:/Users/Sample/f.py'", 'D:\\other', ('whole', ['C:\\Users\\Sample\\f.py'], []), id="whole-path-0"),
     pytest.param("cat 'C:\\Users\\Sample\\f.py'", 'D:\\other', ('whole', ['C:\\Users\\Sample\\f.py'], []), id="whole-path-1"),

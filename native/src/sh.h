@@ -205,7 +205,18 @@ static inline sh_words sh_tail(sh_words w, Py_ssize_t from)
     return sh_slice(w, from, w.n);
 }
 
-Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, Py_UCS4 *quote, Py_UCS4 *out); /* *quote: 0, or the one open */
+/* Nesting beyond it is refused, so that no command recurses without end. */
+#define SH_MAX_DEPTH 32
+
+/* What stands open from line to line: each quote and, in `"`, each `(` from a `$(` on, the innermost last. */
+typedef struct {
+    Py_UCS4 opened[SH_MAX_DEPTH];
+    int depth;
+    int flat;  /* `"` holds no `$( … )` with quotes of its own: for a text that leaves something open otherwise */
+} sh_quotes;
+#define SH_NEVER_CLOSED '\n'  /* a quote no line closes: nothing behind it is read as syntax */
+
+Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, sh_quotes *quotes, Py_UCS4 *out);
 sh_str sh_joined(sh_ctx *cx, sh_str text);
 sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces);
 sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from);
@@ -435,9 +446,6 @@ void sh_function_names(sh_ctx *cx, sh_words tokens, sh_table *names);
 Py_ssize_t sh_function_end(sh_ctx *cx, sh_segments segments, Py_ssize_t i, Py_ssize_t k);
 
 /* ---- the path scan --------------------------------------------------------- */
-
-/* Nesting beyond it is refused, so that no command recurses without end. */
-#define SH_MAX_DEPTH 32
 
 /* What the scans of one command share. */
 typedef struct {

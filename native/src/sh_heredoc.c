@@ -197,10 +197,12 @@ static sh_str take_body(sh_str text, Py_ssize_t *next, const opener *opened, Py_
 {
     sh_str body = {out != NULL ? out : text.p + (*next < 0 ? 0 : *next), 0};
     Py_ssize_t start = 0;
-    Py_UCS4 unquoted = '\n';  /* no line closes this quote, so that nothing else in the body is read as syntax */
+    sh_quotes text_only;
+    text_only.opened[0] = SH_NEVER_CLOSED;
+    text_only.depth = 1;
     while (*next >= 0) {
         sh_str line = {body.p + start, 0}, probe;
-        line.n = out != NULL ? sh_join_line(text, next, &unquoted, out + start) : take_line(text, next).n;
+        line.n = out != NULL ? sh_join_line(text, next, &text_only, out + start) : take_line(text, next).n;
         probe = line;
         while (opened->dash && probe.n > 0 && probe.p[0] == '\t')
             probe = sh_from(probe, 1);
@@ -222,20 +224,17 @@ static void copy(Py_UCS4 *out, Py_ssize_t *n, sh_str s)
 }
 
 /* An opener leaves `<&-` in the rest, so that its stage still reads nothing from the pipe. */
-sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
+static sh_command split_heredocs(sh_ctx *cx, sh_str text, sh_quotes *quotes)
 {
     static const Py_UCS4 marker[] = {'<', '&', '-'}, space[] = {' '};
     const sh_str close = {marker, 3}, blank = {space, 1};
     sh_command command;
     Py_ssize_t next = 0, n = 0, opened_lines = 0;
-    Py_UCS4 *joined, *rest, quote = 0;  /* joined: each joined line, where the text has it */
+    Py_UCS4 *joined, *rest;  /* joined: each joined line, where the text has it */
     int continued;
     memset(&command, 0, sizeof(command));
     command.text = text;
-    if (sh_find(text, 0, "<<") < 0) {
-        command.rest = sh_joined(cx, text);
-        return command;
-    }
+    quotes->depth = 0;
     continued = sh_find(text, 0, "\\\n") >= 0;
     joined = sh_alloc(cx, text.n, sizeof(Py_UCS4));
     rest = sh_alloc(cx, text.n, sizeof(Py_UCS4));
@@ -248,7 +247,7 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
             rest[n++] = '\n';
         if (continued) {
             line.p = joined + next;
-            line.n = sh_join_line(text, &next, &quote, joined + next);
+            line.n = sh_join_line(text, &next, quotes, joined + next);
         }
         else
             line = take_line(text, &next);
@@ -286,6 +285,26 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
     }
     command.rest.p = rest;
     command.rest.n = n;
+    return command;
+}
+
+/* The text split, a second time where quotes read as nested leave something open. */
+sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
+{
+    sh_command command;
+    sh_quotes quotes;
+    if (sh_find(text, 0, "<<") < 0) {
+        memset(&command, 0, sizeof(command));
+        command.text = text;
+        command.rest = sh_joined(cx, text);
+        return command;
+    }
+    quotes.flat = 0;
+    command = split_heredocs(cx, text, &quotes);
+    if (quotes.depth > 0) {
+        quotes.flat = 1;
+        command = split_heredocs(cx, text, &quotes);
+    }
     return command;
 }
 
