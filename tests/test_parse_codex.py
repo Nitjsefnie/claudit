@@ -115,6 +115,10 @@ def fork_search_rollout(dropped: tuple[int, ...] = (), first_search: bytes = _EX
 
 SECOND_FORK = (FIX / "rollout_web_search_recorded_fork.jsonl").read_bytes()
 USER_FORK = SECOND_FORK.replace(b'0001","id"', b'0007","id"', 1)  # a session of its own
+_FORK, _SECOND = fork_search_rollout().splitlines(keepends=True), SECOND_FORK.splitlines(keepends=True)
+# The fork whose first request advances the counter, to 213540, and that one's fork.
+ADVANCING_FORK = b"".join([*_FORK[:9], _SECOND[24]])
+ADVANCING_SECOND_FORK = b"".join([*_SECOND[:16], _SECOND[24], *_SECOND[19:24], _FORK[12]])
 OWN_SEARCHES = {"5:110920:exec-f1": 1, "5:110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout(), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"5:215540": None}),
@@ -131,10 +135,14 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
      {"1:100500": None, "1:110920": 1, "5:110920:exec-f0": 1} | OWN_SEARCHES | {"5:215540": None}),
     (SECOND_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
     (USER_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
-    (b"".join(SECOND_FORK.splitlines(keepends=True)[:20]), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES),
+    (b"".join(_SECOND[:20]), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES),
+    (ADVANCING_SECOND_FORK, {"1:100500": None, "1:110920": 1, "5:213540": 1, "7:215540": None}),
+    (SECOND_FORK.replace(_EXEC_F1, _F0_A_TURN_THEN_F1),
+     {"1:100500": None, "1:110920": 1, "5:110920:exec-f0": 1} | OWN_SEARCHES | {"7:213540": None}),
+    (b"".join(_SECOND[:12] + _SECOND[20:]), {"1:100500": None, "1:110920": 1, "7:213540": None}),
 ], ids=["repeated-snapshot", "search-without-an-id", "nor-a-thread-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
         "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
-        "own-session", "own-turn-not-begun"])
+        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "middle-fork-without-a-turn"])
 
 
 @FORK_SEARCH_VARIANTS
@@ -190,15 +198,8 @@ def test_a_forks_inherited_total_never_becomes_a_billed_record():
     assert _billed_input(first) == FORK_FIRST_REQUEST["input_tokens"]
     assert first["output_tokens"] == FORK_FIRST_REQUEST["output_tokens"]
     assert _billed_input(first) < FORK_INHERITED_TOTAL / 100
-
-
-def test_every_forked_record_is_a_plausible_single_request():
-    """A leaked cumulative snapshot shows up as one record far larger than
-    the model's context window, which no single request can be."""
-    out = _parse("rollout_fork_prefix.jsonl")
-    assert out["records"]
-    for rec in out["records"]:
-        assert 0 < _billed_input(rec) < 1_000_000
+    # Nor is any later record larger than a context window.
+    assert all(0 < _billed_input(rec) < 1_000_000 for rec in out["records"])
 
 
 # --------------------------------------------------------------------------
@@ -232,11 +233,7 @@ def test_cached_tokens_are_subtracted_from_fresh_not_added_to_it():
     out = _parse("rollout_fork_prefix.jsonl")
     first = out["records"][0]
     assert first["cache_read_tokens"] == FORK_FIRST_REQUEST["cached_input_tokens"]
-    assert first["fresh_tokens"] == (
-        FORK_FIRST_REQUEST["input_tokens"]
-        - FORK_FIRST_REQUEST["cached_input_tokens"]
-    )
-    assert first["fresh_tokens"] == 2000
+    assert first["fresh_tokens"] == 2000 == FORK_FIRST_REQUEST["input_tokens"] - FORK_FIRST_REQUEST["cached_input_tokens"]
 
 
 def test_the_three_input_buckets_partition_the_prompt():

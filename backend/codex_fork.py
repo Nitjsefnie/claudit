@@ -77,18 +77,20 @@ def note_thread(st: _CodexState, payload: dict) -> None:
         st.fork_line = sys.maxsize
 
 
-def note_task(st: _CodexState, line_num: int, started_at: object) -> None:
-    """Hand a fork's history on to each thread created by the time a turn started."""
+def note_task(st: _CodexState, line_num: int, started_at: object) -> bool:
+    """Hand a fork's history on to each thread created by the time a turn started, if any."""
     started = _to_dt(started_at)
+    waiting = len(st.lineage)
     while st.lineage and started is not None:
         created, thread_id = st.lineage[-1]
         # started_at has no fraction of a second.
         if created is None or created.replace(microsecond=0) > started:
-            return
+            break
         st.owner = thread_id
         st.lineage.pop()
         if not st.lineage:
             st.fork_line = line_num
+    return len(st.lineage) < waiting
 
 
 def begin_own_history(st: _CodexState, line_num: int) -> None:

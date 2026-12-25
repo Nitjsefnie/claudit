@@ -86,8 +86,6 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     st.prev_usage = cumulative
     repeated = max(delta.values()) <= 0  # Trap 2: a duplicate or non-advancing snapshot.
     searches = st.searches
-    if searches and 0 < st.fork_line < line_num:
-        _codex_settle_inherited_searches(st)
     if repeated and not searches:
         return
     uuid = _codex_record_uuid(st, cumulative["total_tokens"], line_num)
@@ -101,17 +99,13 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
 
 
 def _codex_settle_inherited_searches(st: _CodexState) -> None:
-    """Take a fork's pending searches down to its own.
+    """Leave the searches pending where a fork's next thread begins to the thread before.
 
-    The parent's file counts the others: the fork's last replayed request,
-    which loses to the original, takes them, and without one no record does."""
-    inherited = sum(line < st.fork_line for line, _ in st.searches)
-    if not inherited:
-        return
-    replayed = [rec for rec in st.records if rec["line_num"] < st.fork_line]
-    if replayed:
-        _codex_fold_searches(replayed[-1], inherited)
-    del st.searches[:inherited]
+    Its file counts them: the last replayed request, which loses to the
+    original, takes them, and without one no record does."""
+    if st.searches and st.records:
+        _codex_fold_searches(st.records[-1], len(st.searches))
+    st.searches.clear()
 
 
 def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
@@ -119,13 +113,9 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
     """Bill the searches pending at a snapshot that no request produced.
 
     Each books its own record; one without an id joins the record before it. A
-    replay repeats either uuid, so its copies lose. In a marked replay, one from
-    before the open turn joins too: the parent may count it."""
-    cut = 0
-    if st.current_turn is not None and st.records and line_num < st.fork_line:
-        cut = st.current_turn["begin_line"]
+    replay repeats either uuid, so its copies lose."""
     for line, search_id in st.searches:
-        if search_id and line > cut:
+        if search_id:
             _codex_book_aside(st, line, ts, f"{uuid}:{search_id}", usage, 1)
             if st.current_turn is not None:
                 st.current_turn["status_lines"].pop()  # no context either
@@ -283,8 +273,8 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_rate_limit(st, line_num, ts, payload)
         _codex_token_count(st, line_num, ts, payload)
     elif ptype == "task_started":
-        if st.lineage:
-            note_task(st, line_num, payload.get("started_at"))
+        if st.lineage and note_task(st, line_num, payload.get("started_at")):
+            _codex_settle_inherited_searches(st)
         _turn_boundary(st, line_num, ts)
     elif ptype in ("task_complete", "turn_aborted"):
         _end_turn(st, line_num, ts)
@@ -315,6 +305,7 @@ def _codex_declared_model(st: _CodexState, line_num: int, model: object) -> None
         st.model = str(model)
         if st.undated and st.lineage:
             begin_own_history(st, line_num)
+            _codex_settle_inherited_searches(st)
 
 
 def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict) -> None:

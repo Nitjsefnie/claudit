@@ -25,7 +25,8 @@ import pytest
 from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
-from tests.test_parse_codex import OWN_SEARCHES, SECOND_FORK, THREAD, USER_FORK, fork_search_rollout
+from tests.test_parse_codex import (
+    ADVANCING_FORK, ADVANCING_SECOND_FORK, OWN_SEARCHES, SECOND_FORK, THREAD, USER_FORK, fork_search_rollout)
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
 FORK_FIXTURE = FIX / "rollout_fork_model_switch.jsonl"
@@ -188,6 +189,7 @@ def test_a_replayed_copy_takes_the_model_the_parent_had_in_force(fresh_db, monke
 
 _P1, _OWN = {"1:110920": None, "1:110920:exec-p1": 1}, OWN_SEARCHES | {"5:215540": None}
 _ADVANCED, _SECOND = {"1:110920": None, "1:213540": 1}, OWN_SEARCHES | {"7:213540": None}
+_ALL_ADVANCED = _ADVANCED | {"5:213540": 1, "7:215540": None}
 
 
 @pytest.mark.parametrize("parent,forks,expected", [
@@ -201,9 +203,12 @@ _ADVANCED, _SECOND = {"1:110920": None, "1:213540": 1}, OWN_SEARCHES | {"7:21354
     (_advancing_parent_rollout(), [SECOND_FORK], _ADVANCED | _SECOND),
     (_advancing_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _ADVANCED | _OWN | _SECOND),
     (None, [fork_search_rollout(), SECOND_FORK], {"1:110920": 1} | _OWN | _SECOND),
+    (_advancing_parent_rollout(), [ADVANCING_SECOND_FORK], _ALL_ADVANCED),
+    (_advancing_parent_rollout(), [ADVANCING_SECOND_FORK, ADVANCING_FORK], _ALL_ADVANCED),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
         "own-session-middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
-        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing"])
+        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing",
+        "all-advancing-middle-fork-missing", "all-advancing"])
 def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
     fork.write_bytes(forks[0])
