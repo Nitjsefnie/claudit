@@ -406,6 +406,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   search's id. It joined the request before it, so a fork that replayed its middle
   fork's search counted it nowhere once the first rollout was stored and the middle
   one was not. A search without an id still joins the record before it, except a
-  fork's own, whose id is its thread's plus the search's line. The request such a
+  fork's own, whose id is its thread's plus the search's line; so does, in a fork,
+  one from before the open turn, which its parent may count. The request such a
   record follows now has a derived `cache_write_tokens` of 0 in an original too.
   Reparses `codex`.

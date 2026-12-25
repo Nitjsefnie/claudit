@@ -134,9 +134,14 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
     """Bill the searches pending at a snapshot that no request produced.
 
     Each books its own record; one without an id joins the record before it. A
-    replay repeats either uuid, so its copies lose."""
+    replay repeats either uuid, so its copies lose. A fork's from before the
+    open turn joins too: its parent may count it."""
+    cut = 0
+    if (st.current_turn is not None and st.records and st.fork_line
+            and not st.records[-1]["line_num"] < st.fork_line < line_num):
+        cut = st.current_turn["begin_line"]
     for line, search_id in st.searches:
-        if search_id:
+        if search_id and line > cut:
             _codex_book_aside(st, line, ts, f"{uuid}:{search_id}", usage, 1)
             if st.current_turn is not None:
                 st.current_turn["status_lines"].pop()  # no context either
@@ -148,7 +153,7 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
 
 def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
     if not search_id and 0 < st.fork_line < line_num:
-        search_id = f"{st.thread_id}:{line_num}"  # the record before may be the parent's
+        search_id = f"{st.thread_id}:{line_num}"
     st.searches.append((line_num, str(search_id or "")))
 
 
