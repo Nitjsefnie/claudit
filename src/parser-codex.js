@@ -273,13 +273,13 @@ const laneCodexString = v => (typeof v === 'string' ? v : '');
 
 // Read a session_meta (backend codex_fork.note_thread).
 function laneCodexNoteThread(st, payload) {
+  const id = laneCodexString(payload.id);
   if (!st.threadSeen) {
     st.threadSeen = true;
-    st.threadId = laneCodexString(payload.id);
+    st.threadId = id;
   } else if (!st.lineage.length) {
     return;
   }
-  const id = laneCodexString(payload.id);
   const parent = laneCodexString(payload.forked_from_id);
   st.owner = parent || id;
   if (parent) {
