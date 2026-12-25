@@ -72,11 +72,12 @@ being able to catch a wrong parser, which is what these rules are for.
    carried by it alone, with no `turn_context` re-declaring before the
    next request (`rollout_settings_switch.jsonl` exists to catch a parser
    that reads only `turn_context`).
-6. **The two spellings must stay unmixed.** Four fixtures carry
+6. **The two spellings must stay unmixed.** Five fixtures carry
    `item_completed`: `rollout_item_completed.jsonl`,
    `rollout_patch_call_id.jsonl` (a `FileChange`),
    `rollout_generation_old_ordering.jsonl` (a `Reasoning` and an
-   `AgentMessage`) and `rollout_prompts.jsonl` (a `UserMessage`). None of them
+   `AgentMessage`), `rollout_prompts.jsonl` (a `UserMessage`) and
+   `rollout_reverted_limit.jsonl` (an `AgentMessage`). None of them
    carries `patch_apply_end`, and only `rollout_prompts.jsonl` carries
    `event_msg/agent_message`. It also holds both prompt spellings
    (`user_message` and `UserMessage`), never both in one turn, and
@@ -114,9 +115,11 @@ being able to catch a wrong parser, which is what these rules are for.
   tokens against a 272,000 threshold; the largest measured real request
   was 243,093, so nothing crosses it. The multiplier is asserted on the
   rate function.
-- **A rate-limit hit.** `rate_limit_reached_type` and
-  `spend_control_reached` ride every `token_count` payload and are null
-  on every one of them, as they were on every payload measured.
+- **A rate-limit hit the parser books.** It books one from
+  `rate_limit_reached_type` or `spend_control_reached`, and both are null
+  wherever a fixture has them, as they were on every payload measured. The
+  request the usage limit refuses in `rollout_reverted_limit.jsonl` is no
+  exception: only its turn's `task_complete` names the error.
 - **An item type that carries no measurement.**
   `CommandExecution`, `SubAgentActivity`,
   `ContextCompaction`, `Extension`, `ImageView` and `CollabAgentToolCall`
