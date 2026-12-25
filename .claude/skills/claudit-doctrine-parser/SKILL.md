@@ -287,32 +287,31 @@ and `]]` or in a `(( … ))` command is part of that test, `<` and `>` included,
 so `[[ a > b ]]` and `(( a > b ))` book and count nothing. A command after `&&`
 sees the cwd and names the one before it left. A `cd` behind `!` leaves the cwd
 unknown to the rest of its list and to the body behind its condition, and, as
-the list's first command, moves it where
-the list ends: `! cd s && touch a; touch b` books only `s/b`. A later `||`
-in that list leaves the cwd unknown there too, since
-`! cd s && x || exit 1; touch a` reaches `touch` only when the `cd` failed. From
-a list's first `||` on, the cwd is the list's opening one if nothing before
-moved it, else unknown, names
-assigned after the list's first command are unknown, and a later `cd` or
-assignment leaves the cwd or that name unknown to the list's end. Where the
-list ends (`;`, a newline), the cwd is the one its first command left unless a
-later command moved it, and names later commands assigned are unknown. A command
-holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs
-(inside double quotes too), a shell with an inline flag, a `{` group or a
-function header is walked (`sh_walk.c`); `grep 'for x' f | head` and
-`awk '{ print }' f` are not. In a walked command a compound or group is one
-command of the list it stands in, so `x && { cd s; touch m; }; touch n` books
-only `s/m`. The lists inside it are its own: a condition, an arm, a body and
-each pass of an unrolled loop start one, and the next `then`, `do`, `elif`,
-`else` or `case` pattern or the closer ends it. A compound's closing redirects
-open at its opening cwd, so `{ cd s; } > o` books `o`, and expand before its
-body runs, so a closer that expands a word leaves the names its body assigned
-unknown, to it and after it. Pipelines and background jobs run in subshells: a
-list ended by `&` leaves the cwd where the list opened and every name it
-assigned unknown, and each command of a pipeline, a compound or group included,
-runs at the pipeline's opening cwd, its names unknown after it, so
-`cd s & touch m` and `true | { cd s; }; touch m` book `m`; if the command
-mentions `lastpipe`, a `cd` in a pipeline's last command leaves the cwd unknown.
+the list's first command, moves it where the list ends:
+`! cd s && touch a; touch b` books only `s/b`. A later `||` in that list leaves
+the cwd unknown there too, since `! cd s && x || exit 1; touch a` reaches
+`touch` only when the `cd` failed. From a list's first `||` on, the cwd is the
+list's opening one if nothing before moved it, else unknown, names assigned
+after the list's first command are unknown, and a later `cd` or assignment
+leaves the cwd or that name unknown to the list's end. Where the list ends (`;`,
+a newline), the cwd is the one its first command left unless a later command
+moved it, and names later commands assigned are unknown. A command holding,
+outside quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs (inside
+double quotes too), a shell with an inline flag, a `{` group or a function
+header is walked (`sh_walk.c`); `grep 'for x' f | head` and `awk '{ print }' f`
+are not. In a walked command a compound or group is one command of the list it
+stands in, so `x && { cd s; touch m; }; touch n` books only `s/m`. The lists
+inside it are its own: a condition, an arm, a body and each pass of an unrolled
+loop start one, and the next `then`, `do`, `elif`, `else` or `case` pattern or
+the closer ends it. A compound's closing redirects open at its opening cwd, so
+`{ cd s; } > o` books `o`, and expand before its body runs, so a closer that
+expands a word leaves the names its body assigned unknown, to it and after it.
+Pipelines and background jobs run in subshells: a list ended by `&` leaves the
+cwd where the list opened and every name it assigned unknown, and each command
+of a pipeline, a compound or group included, runs at the pipeline's opening cwd,
+its names unknown after it, so `cd s & touch m` and `true | { cd s; }; touch m`
+book `m`; if the command mentions `lastpipe`, a `cd` in a pipeline's last
+command leaves the cwd unknown.
 
 A function definition (`f() BODY`, `function f BODY`, BODY a `{ … }` or `( … )`
 with its redirects, on the same line or the next) books nothing and changes
@@ -351,40 +350,40 @@ and names. `$VAR` expands only when the same command assigns it
 that command's words nor later ones: `f=a; f=b touch $f` books `a`; one before
 `export` and its kind leaves the name unknown. `export` and its kind, behind
 leading redirects too, expand all their words, a `$( … )` included, before they
-set a name, so `A=2; export A=1 B=$A` leaves `B` at 2; of plain assignments only
-a last value that is a `$( … )` sees the names before it set. A name that
-`NAME+=…`, a `for` header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`,
-`printf -v`, `let`, `(( … ))` or `unset` sets or unsets, behind leading
-redirects too, is unknown, as is every name from a nameref (`declare -n`) on,
-and any surviving `$` means a runtime path, which yields nothing. An unquoted
-`~` that leads a word or a value, or follows a `:` in a value (`D=a:~/x`), is
-HOME, unknown like `$HOME`, and so is the directory after a bare `cd`, `cd ~`
-or `cd -`: relative targets after it yield nothing, absolute ones still book.
-Every arm of a `case` books, matched or not (`sh_cases.c` drops the patterns
-and marks where the arms start). An arm starts at the cwd the `case` opened at,
-except that one after `;&`, or anywhere after an arm that ended in `;;&`, has
-none once an earlier arm moved, and a name an earlier arm assigned is unknown
-in it. A pattern is words and `|`: at a `case` with anything else in one (an
-extglob group, a `$( … )`) or with no `esac`, the scan of a command or
-`bash -c` string ends before the outermost `case` still open, keeps what came
-before and books nothing after, a `python3` script included. Nested scans and
-unrolled loop passes share one walk budget of as many tokens as the command has
-characters, plus 65536 (`WALK_FLOOR` in `sh_scan.c`): a substitution, subshell
-or `bash -c` scan past it books nothing, and a loop past it does not unroll.
-Three more budgets each count characters over the whole command or Codex
-program: 4,000,000 that expanding names makes, as many that brace expansion
-reads and 16,000,000 in the booked paths. Past the first two a word to expand
-is unknown, past the third no path books. A backslash-newline is dropped before
-anything else is read, for line churn too, unless it stands in single quotes, a
-comment or the body of a heredoc with a quoted tag, so a continued command
-books and counts what its one-line form does. The body of one with an unquoted
-tag is joined before its closing tag is looked for. Heredoc bodies are stripped
-before the scan; a here-string (`<<<`) has none and is only its own command's
-stdin. A command with a redirect the scan cannot read, or a file redirect whose
-word brace-expands to several (`> {a,b}`), books nothing, and a `cd` with one
-leaves the cwd unknown. A compound or group whose closer has such a file
-redirect does not run: it books no write, a name its body assigned is unknown
-after it, and so is the cwd if the body moved it.
+set a name, so `A=2; export A=1 B=$A` leaves `B` at 2; a plain assignment's
+value sees the names set before it, a `$( … )` only as the command's last value.
+A name that `NAME+=…`, a `for` header's `((…))` or `$((…))`, `read`, `mapfile`,
+`getopts`, `printf -v`, `let`, `(( … ))` or `unset` sets or unsets, behind
+leading redirects too, is unknown, as is every name from a nameref
+(`declare -n`) on, and any surviving `$` means a runtime path, which yields
+nothing. An unquoted `~` that leads a word or a value, or follows a `:` in a
+value (`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after
+a bare `cd`, `cd ~` or `cd -`: relative targets after it yield nothing, absolute
+ones still book. Every arm of a `case` books, matched or not (`sh_cases.c` drops
+the patterns and marks where the arms start). An arm starts at the cwd the
+`case` opened at, except that one after `;&`, or anywhere after an arm that
+ended in `;;&`, has none once an earlier arm moved, and a name an earlier arm
+assigned is unknown in it. A pattern is words and `|`: at a `case` with anything
+else in one (an extglob group, a `$( … )`) or with no `esac`, the scan of a
+command or `bash -c` string ends before the outermost `case` still open, keeps
+what came before and books nothing after, a `python3` script included. Nested
+scans and unrolled loop passes share one walk budget of as many tokens as the
+command has characters, plus 65536 (`WALK_FLOOR` in `sh_scan.c`): a
+substitution, subshell or `bash -c` scan past it books nothing, and a loop past
+it does not unroll. Three more budgets each count characters over the whole
+command or Codex program: 4,000,000 that expanding names makes, as many that
+brace expansion reads and 16,000,000 in the booked paths. Past the first two a
+word to expand is unknown, past the third no path books. A backslash-newline is
+dropped before anything else is read, for line churn too, unless it stands in
+single quotes, a comment or the body of a heredoc with a quoted tag, so a
+continued command books and counts what its one-line form does. The body of one
+with an unquoted tag is joined before its closing tag is looked for. Heredoc
+bodies are stripped before the scan; a here-string (`<<<`) has none and is only
+its own command's stdin. A command with a redirect the scan cannot read, or a
+file redirect whose word brace-expands to several (`> {a,b}`), books nothing,
+and a `cd` with one leaves the cwd unknown. A compound or group whose closer has
+such a file redirect does not run: it books no write, a name its body assigned
+is unknown after it, and so is the cwd if the body moved it.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
