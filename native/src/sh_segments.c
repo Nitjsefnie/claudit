@@ -430,6 +430,7 @@ static sh_mark mark(const sh_scan *scan)
     now.base = scan->base;
     now.names = scan->assigned.n;
     now.moves = scan->moves;
+    now.evals = scan->evals;
     return now;
 }
 
@@ -476,6 +477,7 @@ int sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
         else {
             scan->base = list->element.base;
             scan->moves = list->element.moves;
+            scan->evals = list->element.evals;
         }
         if (op == SH_PIPE) {
             list->command = scan->assigned.n;
@@ -496,6 +498,7 @@ int sh_list_step(sh_ctx *cx, sh_scan *scan, sh_list *list, int op)
     if (op == SH_BACKGROUND) {
         scan->base = list->opened.base;
         scan->moves = list->opened.moves;
+        scan->evals = list->opened.evals;
         sh_list_forget(cx, scan, list->opened.names);
         sh_list_open(scan, list);
     }

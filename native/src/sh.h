@@ -477,10 +477,10 @@ void sh_forget(sh_ctx *cx, sh_scan *scan, sh_str name);
 void sh_forget_arithmetic(sh_ctx *cx, sh_scan *scan, sh_words words);
 void sh_open_outputs(sh_ctx *cx, sh_scan *scan, sh_words writes);
 
-/* What a list restores: the cwd, how many names were assigned, how often the cwd moved. */
+/* What a list restores: the cwd, how many names were assigned, how often the cwd moved and an `eval` ran. */
 typedef struct {
     sh_path *base;
-    Py_ssize_t names, moves;
+    Py_ssize_t names, moves, evals;
 } sh_mark;
 
 /* One and-or list: where it opened, what its first element left, and the current element. */
