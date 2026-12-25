@@ -263,6 +263,7 @@ static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *pro
             word->literal = 0;
             break;
         case '}':
+            word->closed += open[1] == 0;
             open[1] -= open[1] > 0;
             break;
         case '(':
@@ -336,7 +337,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
             }
         i = end;
     }
-    word->braced = open[0] + open[1] > 0;
+    word->opened = open[0] + open[1];
     word->expansion.p = out;
     word->expansion.n = n;
     word->text = word->expansion;

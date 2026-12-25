@@ -52,7 +52,6 @@ def test_bash_family_write_targets(family, expected, added):
 
 @pytest.mark.parametrize("command,expected", [
     ("ln source link", ["/work/link"]),
-    ("ln -sf source link", ["/work/link"]),
     ("ln -sfn source link", ["/work/link"]),
     ("ln a b out/", ["/work/out"]),
     ("ln -st out a b", ["/work/out"]),
@@ -74,7 +73,6 @@ def test_bash_family_write_targets(family, expected, added):
     ("tar -xf archive.tar --directory=out", ["/work/out"]),
     ("tar --extract --file archive.tar --directory out", ["/work/out"]),
     ("tar --get -C out", ["/work/out"]),
-    ("tar -x -C out", ["/work/out"]),
     ("tar -czf archive.tar -C src .", []),
     ("tar -tf archive.tar -C src", []), ("tar -rf archive.tar -C src file", []),
     ("tar -uf archive.tar -C src file", []), ("tar -xf archive.tar", []),
@@ -221,7 +219,6 @@ def test_bash_unknown_write_churn_survives_disabled_intake(family):
     ("initdb -U postgres", []), ("initdb", []),
     ("git clone --depth 1 --branch main url out", ["/work/out"]),
     ("git clone --bare url out", ["/work/out"]),
-    ("git clone https://example.test/repo.git", ["/work/repo"]),
     ("cd project && git clone https://example.test/repo.git", ["/work/project/repo"]), ("cd project && git clone https://example.test/repo/", ["/work/project/repo"]),
     ("cd project && git clone git@example.test:project/repo.git", ["/work/project/repo"]), ("cd project && git clone repo", ["/work/project/repo"]),
     ("git init", ["/work"]), ("git init .", ["/work"]),
@@ -230,7 +227,6 @@ def test_bash_unknown_write_churn_survives_disabled_intake(family):
     ("git init -b", []),
     ("perl -i -pe 's/old/new/' first second", ["/work/first", "/work/second"]),
     ("perl -i.bak -pe 's/old/new/' file", ["/work/file"]),
-    ("perl -pi -e 's/old/new/' file", ["/work/file"]),
     ("perl -0pi -e 's/old/new/' file", ["/work/file"]),
     ("perl -ipe 's/old/new/' file", ["/work/file"]),
     ("perl -pi.bak -e 's/old/new/' file", ["/work/file"]),

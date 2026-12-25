@@ -13,7 +13,7 @@ typedef struct {
     sh_str text;
     int blank;  /* a space splits it outside quotes */
     int globs;  /* a run would expand it further */
-    Py_ssize_t evals;  /* the scan's when it was given */
+    Py_ssize_t evals;  /* the scan's when it was given, or -1 for an unknown one */
 } value;
 
 static sh_slot *name_slot(sh_ctx *cx, sh_scan *scan, sh_str name)
@@ -39,6 +39,16 @@ static void forget_all(sh_ctx *cx, sh_scan *scan, sh_strs names)
     Py_ssize_t i;
     for (i = 0; i < names.n; i++)
         sh_forget(cx, scan, names.v[i]);
+}
+
+/* Forget the names the command sets; one but `unset` may give CDPATH a value. */
+static void forget_set(sh_ctx *cx, sh_scan *scan, sh_str command, sh_words operands)
+{
+    sh_strs names = sh_reassigned_names(cx, command, operands);
+    Py_ssize_t i;
+    forget_all(cx, scan, names);
+    for (i = 0; i < names.n; i++)
+        scan->cdpath |= sh_is(names.v[i], "CDPATH") && !sh_is(command, "unset");
 }
 
 /* `$(( … ))` assigns names; only a text that holds one is looked through. */
@@ -486,9 +496,10 @@ static int sets_cdpath(sh_str text)
 /* The words behind the leading assignments, recorded if no command follows; 0 when `export` and its kind take them. */
 static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *rest)
 {
-    Py_ssize_t i, name, end, declared = -1;  /* where the first `export` or its kind stands */
+    Py_ssize_t i, name, end, set = 0, declared = -1;  /* where the first `export` or its kind stands */
     int refers = 0, hidden = 0;  /* hidden: no telling whether a command word follows */
     sh_words command;
+    value *values;
     for (end = 0; end < words.n; end++) {
         sh_str text = words.v[end]->text;
         Py_ssize_t equals, slash;
@@ -510,11 +521,14 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
         scan->cdpath |= sets_cdpath(text);
     }
     *rest = sh_tail(words, end);
-    if (end > 0 && declared < 0 && rest->n > 0) {
+    if (end == 0)
+        return 1;
+    if (declared < 0 && rest->n > 0) {
         hidden = !sh_command_first(cx, *rest, &command);
         if (!hidden && !command.v[0]->op)
             return 1;  /* one command's environment: its own words do not see it */
     }
+    values = sh_alloc(cx, end, sizeof(value));
     for (i = 0; i < end; i++) {
         const sh_word *word = words.v[i];
         if ((name = sh_assigned(word->text)) > 0) {
@@ -531,8 +545,13 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
             sh_swap(cx, &cx->scope);
             if (known && given.blank < 0)
                 given = literal_value(cx, given.text);
-            assign(cx, scan, sh_cut(word->text, 0, name), known ? &given : NULL);
+            given.evals = known ? 0 : -1;
+            values[i] = given;
         }
+        /* `export` and its kind set no name before every word is expanded. */
+        for (; set <= i && (declared < 0 || i + 1 == end); set++)
+            if ((name = sh_assigned(words.v[set]->text)) > 0)
+                assign(cx, scan, sh_cut(words.v[set]->text, 0, name), values[set].evals < 0 ? NULL : &values[set]);
     }
     if (declared < 0 || rest->n == 0)
         return 1;
@@ -659,7 +678,7 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
 {
     Py_ssize_t i, k, close;
     sh_segment found;
-    int glued = 0, braced = 0;
+    int glued = 0, open = 0;  /* open: the `${` the words so far leave open */
     found.op = SH_FIRST;
     outer->v = NULL;
     outer->n = outer->cap = 0;
@@ -667,7 +686,7 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
         sh_word *word = words.v[i];
         if (!glued)
             SH_PUSH(cx, *outer, word);
-        braced = word->braced || (glued && braced);
+        open = word->opened + (glued && open > word->closed ? open - word->closed : 0);
         glued = 0;
         for (k = 0; k < word->captures.n; k++) {
             found.words = word->captures.v[k];
@@ -678,7 +697,7 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
             if ((close = sh_matching_paren(words, i + 1)) < 0)
                 return 0;
             found.words = sh_slice(words, i + 2, close);
-            if (!braced)
+            if (open == 0)
                 SH_PUSH(cx, *inner, found);
             glued = words.v[close]->glued;
             i = close;
@@ -687,15 +706,21 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
     return 1;
 }
 
-/* A `cd` behind leading redirects books nothing, but it moves. */
+/* A command behind leading redirects books nothing, but it may move or set names; one out of sight does both. */
 static void run_redirected(sh_ctx *cx, sh_scan *scan, sh_words words)
 {
     sh_redirects redirects;
     sh_words command;
-    if (!sh_command_first(cx, words, &command))
+    sh_str name;
+    if (!sh_command_first(cx, words, &command)) {
+        change_directory(cx, scan, sh_slice(words, 0, 0));
+        scan->evals++;
         return;
+    }
+    name = sh_basename(command.v[0]->text);
     sh_split_redirects(cx, sh_tail(command, 1), &redirects);
-    run_cd(cx, scan, sh_basename(command.v[0]->text), redirects.operands, 1);
+    forget_set(cx, scan, name, redirects.operands);
+    run_cd(cx, scan, name, redirects.operands, 1);
 }
 
 static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
@@ -735,7 +760,7 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
         return;
     name = sh_basename(segment.v[0]->text);
     operands = sh_tail(segment, 1);
-    forget_all(cx, scan, sh_reassigned_names(cx, name, operands));
+    forget_set(cx, scan, name, operands);
     if (!sh_split_redirects(cx, operands, &redirects))
         run_cd(cx, scan, name, operands, 1);  /* refused, it still runs */
     else {

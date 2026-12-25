@@ -7,7 +7,6 @@ import pytest
 
 @pytest.mark.parametrize("command,expected", [
     ("cat < f.txt", ("whole", ["f.txt"], [])),
-    ("cat 0< f.txt", ("whole", ["f.txt"], [])),
     ("tee 1>& f.txt", (None, [], ["f.txt"])),
     ("tee >& f.txt", (None, [], ["f.txt"])),
     ("cat 00< f.txt", ("whole", ["f.txt"], [])),

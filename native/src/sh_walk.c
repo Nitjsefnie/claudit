@@ -266,7 +266,7 @@ typedef struct {
     int moved;         /* a part of it left the cwd elsewhere */
     int failed;        /* a negated `cd` stands in this part */
     sh_path *opened;
-    Py_ssize_t names;  /* assigned before it */
+    Py_ssize_t names, writes;  /* assigned and booked before it */
     sh_list outer;
 } frame;
 
@@ -379,6 +379,7 @@ static void open_compound(sh_ctx *cx, walk *w, int keyword, int certain)
     opened.moved = opened.failed = 0;
     opened.opened = w->scan->base;
     opened.names = w->scan->assigned.n;
+    opened.writes = w->scan->shared->targets->writes.n;
     opened.outer = w->list;
     SH_PUSH(cx, *w->open, opened);
     sh_list_open(w->scan, &w->list);
@@ -406,10 +407,19 @@ static void branch(sh_ctx *cx, walk *w, int keyword)
 static void close_compound(sh_ctx *cx, walk *w, sh_words words)
 {
     frame top = w->open->v[--w->open->n];
+    sh_path_list *writes = &w->scan->shared->targets->writes;
     sh_path *after;
     Py_ssize_t i;
     w->list = top.outer;
     w->list.negated |= top.failed;
+    for (i = 1; i < words.n && (words.v[i]->braces == NULL || sh_is(words.v[i - 1]->text, "<<<")); i++)
+        ;
+    if (i < words.n) {
+        /* Bash refuses a redirect to several files and runs none of the compound. */
+        top.certain = 0;
+        while (writes->n > top.writes)
+            writes->v[--writes->n]->booked &= (unsigned char)~SH_WRITE;
+    }
     for (i = 1; i < words.n && words.v[i]->literal; i++)
         ;
     if (!top.certain || i < words.n)
