@@ -43,6 +43,7 @@ class _ParseState:
 
 @dataclass
 class _CodexState(_ParseState):
+    lines: list[bytes] = field(default_factory=list)
     prev_usage: dict | None = None
     searches: list[tuple[int, str]] = field(default_factory=list)  # pending: line, id
     owner: str | None = None  # the thread whose requests the lines hold
@@ -57,6 +58,7 @@ class _CodexState(_ParseState):
     session_id: str | None = None
     thread_id: str | None = None
     thread_seen: bool = False
+    based: bool = False  # it goes on from another rollout, which it does not repeat
     usage_record: tuple[int, datetime | None, dict] | None = None
 
 
