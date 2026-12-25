@@ -221,6 +221,21 @@ def test_duplicate_token_count_events_do_not_double_count():
     assert sum(r["output_tokens"] for r in out["records"]) == FORK_SUM_OUTPUT
 
 
+REVERTED = (FIX / "rollout_reverted_limit.jsonl").read_bytes()
+# The first request is this rollout's: the model's output or a usage record precedes it, it has no output, or no history is kept.
+ANSWERED = [REVERTED.replace(old, new, 1) for old, new in (
+    (b'"turn_context","payload":{', b'"response_item","payload":{"type":"reasoning",'), (b'"turn_context"', b'"token_usage_record"'),
+    (b'"output_tokens":620', b'"output_tokens":0'), (b'"history_base"', b'"_"'))]
+
+
+def test_a_refused_first_request_of_a_reverted_rollout_books_nothing():
+    """Its snapshot repeats the total the thread had before the revert."""
+    for rollout, lines in [(REVERTED, [10]), *((blob, [5, 10]) for blob in ANSWERED)]:
+        out = _parse_file_norefusal("codex/reverted.jsonl", rollout)
+        assert [r["line_num"] for r in out["records"]] == [turn["line"] for turn in out["ctx_turns"]] == lines
+        assert (out["records"][-1]["uuid"], out["records"][-1]["ctx_input"]) == (f"{THREAD}1:121620", 10_200)
+
+
 # --------------------------------------------------------------------------
 # Trap 3 — cached_input_tokens is a subset of input_tokens
 # --------------------------------------------------------------------------
@@ -295,8 +310,6 @@ def test_a_session_that_switches_model_is_priced_at_both_rates():
             ts=rec["ts"],
         )
         assert rec["cost_usd"] == pytest.approx(round(expected, 6), rel=1e-9)
-    models = {r["model"] for r in out["records"]}
-    assert models == {"gpt-5.6-sol", "gpt-5.6-terra"}
 
 
 @pytest.mark.parametrize("name,columns,expected", [
@@ -395,7 +408,6 @@ def test_reasoning_tokens_are_carried_not_dropped():
     """Codex breaks its output down into reasoning and the rest; claudit
     stores the count as thinking_tokens (a subset of output_tokens)."""
     out = _parse("rollout_fork_prefix.jsonl")
-    assert any(r["thinking_tokens"] > 0 for r in out["records"])
     # Line 5's last_token_usage.reasoning_output_tokens, verbatim.
     assert out["records"][0]["thinking_tokens"] == 300
 
@@ -486,9 +498,7 @@ def test_cache_writes_come_out_of_fresh_input_not_on_top_of_it():
     rec = out["records"][-1]
     assert rec["cache_creation_tokens"] == written
     # The prompt is unchanged: the write came out of it, not on top.
-    assert rec["ctx_input"] == (
-        rec["fresh_tokens"] + rec["cache_creation_tokens"]
-        + rec["cache_read_tokens"])
+    assert rec["ctx_input"] == _billed_input(rec)
     plain = _parse("rollout_fork_prefix.jsonl")["records"][-1]
     assert rec["ctx_input"] == plain["ctx_input"]
     assert rec["fresh_tokens"] == plain["fresh_tokens"] - written

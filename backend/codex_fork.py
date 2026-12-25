@@ -68,6 +68,7 @@ def note_thread(st: _CodexState, payload: dict) -> None:
     if not st.thread_seen:
         st.thread_seen = True
         st.thread_id = thread_id
+        st.based = payload.get("history_base") is not None
     elif not st.lineage:
         return
     parent = _nonempty_str(payload.get("forked_from_id"))
@@ -98,6 +99,34 @@ def begin_own_history(st: _CodexState, line_num: int) -> None:
     st.owner = st.thread_id
     st.lineage.clear()
     st.fork_line = line_num
+
+
+# The response_items Codex sends besides messages; any other is the model's.
+_SENT = frozenset({"agent_message", "function_call_output", "custom_tool_call_output",
+                   "tool_search_output", "additional_tools", "configuration_update"})
+
+
+def _answers(raw: bytes) -> bool:
+    """Is a line written for a request the model answered?"""
+    try:
+        obj = loads(raw)
+    except JSONDecodeError:
+        return False
+    if not isinstance(obj, dict):
+        return False
+    if obj.get("type") != "response_item":
+        return obj.get("type") == "token_usage_record"
+    item = as_dict(obj.get("payload"))
+    kind = str(item.get("type") or "")
+    return item.get("role") == "assistant" if kind == "message" else kind not in _SENT
+
+
+def repeats_base(st: _CodexState, line_num: int, last: dict) -> bool:
+    """Is the first snapshot's last request one of the rollout this one goes on from?
+
+    Codex writes such a snapshot when a request is refused, as by the usage
+    limit. The output it counts is then nowhere in this file."""
+    return bool(last.get("output_tokens")) and not any(map(_answers, st.lines[:line_num - 1]))
 
 
 def mark_replay(parsed: dict, fork_line: int) -> None:

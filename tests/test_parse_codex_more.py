@@ -100,11 +100,7 @@ def test_exec_calls_are_named_by_the_api_they_invoke():
         "exec_command", "exec_command", "exec_command",
         "apply_patch", "exec_command", "apply_patch", "exec_command",
     ]
-
-
-def test_a_completed_tool_call_is_settled_as_not_errored():
-    out = _parse("rollout_patch_linked.jsonl")
-    assert all(t["is_error"] is False for t in out["tool_uses"])
+    assert all(t["is_error"] is False for t in out["tool_uses"])  # each completed
 
 
 def test_patch_churn_lands_on_the_call_that_applied_it():
@@ -144,8 +140,9 @@ def test_diff_churn_counts_changed_lines_not_headers(diff, expected):
 def test_a_filechange_item_is_counted_as_churn():
     """Recognise event_msg/item_completed FileChange as well as patch_apply_end.
     Ignoring the alternate discriminator leaves tool rows present but loses churn."""
-    out = _parse("rollout_item_completed.jsonl")
-    patches = [t for t in out["tool_uses"] if t["tool_name"] == "apply_patch"]
+    patches = _parse("rollout_item_completed.jsonl")["tool_uses"]
+    # An item.id naming no booked call ("exec-<uuid>") leaves its churn to the turn's call.
+    assert [t["tool_name"] for t in patches] == ["apply_patch"] * 3
     assert [(t["lines_added"], t["lines_deleted"]) for t in patches] == [
         (3, 3),   # update +1/-1, add of 2 lines, delete of 2 lines
         (0, 0),   # status=failed changed nothing
@@ -174,17 +171,6 @@ def test_a_forks_replayed_patch_row_carries_its_parents_patch_id():
             for t in _parse(name)["tool_uses"]]
     assert [(t["tool_use_id"], t["is_replay"], t["patch_ids"]) for t in rows] == [
         ("call-p", None, ["exec-p"]), (None, True, ["exec-p"])]
-
-
-def test_filechange_churn_lands_on_the_apply_patch_call_of_the_same_turn():
-    """An item.id naming no booked call ("exec-<uuid>") leaves the
-    attribution to the turn, as patch_apply_end's does."""
-    out = _parse("rollout_item_completed.jsonl")
-    assert len(out["tool_uses"]) == 3
-    linked = out["tool_uses"][0]
-    assert linked["tool_name"] == "apply_patch"
-    assert linked["is_error"] is False
-    assert (linked["lines_added"], linked["lines_deleted"]) == (3, 3)
 
 
 def test_an_agentmessage_item_is_counted_as_assistant_text():

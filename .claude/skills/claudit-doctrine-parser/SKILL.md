@@ -47,6 +47,16 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   each `task_started` hands over to every thread created by its `started_at`. A
   `session_meta` without an `id` falls back to the session id, and a file
   without a `session_id` to `<file_key>:<line>`, which no other file shares.
+- Codex baseline: a rollout's first `token_count` books the request its
+  `last_token_usage` holds, since the total may go on from another rollout. One
+  that only repeats that rollout's last request books nothing. Codex writes it
+  when a request is refused, as by the usage limit, in the rollout a revert or a
+  fork starts, whose first `session_meta` names a `history_base` it does not
+  repeat (`codex_fork.repeats_base`). It is told by the output it counts: no
+  line before it is a `token_usage_record` or a `response_item` of the model's.
+  A known limit: one that counts no output, or that follows output of an
+  interrupted request, books that last request again; after a revert it does so
+  under the same uuid, so only the turn counts twice.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`

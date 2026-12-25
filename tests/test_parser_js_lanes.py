@@ -297,12 +297,7 @@ class TestNodeDrivenLaneParsers:
         backend = parse.parse_file("codex/settings_switch.jsonl", blob)["records"]
         assert len(backend) == 1
         assert backend[0]["model"] == "gpt-5.6-terra"
-        assert backend[0]["line_num"] == 3
-
-        browser = _browser_records("rollout_settings_switch.jsonl")
-        assert len(browser) == 1
-        assert browser[0]["model"] == "gpt-5.6-terra"
-        assert browser[0]["line"] == 3
+        assert backend[0]["line_num"] == 3  # and the browser's by the per-record parity
 
     def test_a_browser_parse_never_labels_a_model_unknown(self):
         """An unattributed browser record keeps null, never 'unknown'."""

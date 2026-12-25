@@ -100,6 +100,7 @@ function parseLaneCodex(blob, opts) {
     searches: [], // { line, id } of each search since the last usage row
     threadSeen: false,
     threadId: '',
+    based: false, // names a history_base
     owner: '', // the thread whose requests the lines hold
     lineage: [], // { created, id } of a fork's threads yet to start, youngest first
     forkLine: 0, // a fork's first own line, Infinity until it comes
@@ -130,7 +131,7 @@ function parseLaneCodex(blob, opts) {
       const ptype = payload.type || '';
       if (ptype === 'token_count') {
         laneCodexRateLimit(st, meta, lineNum, tsIso, payload);
-        laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload);
+        laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines);
       } else if (ptype === 'task_started') {
         laneCodexNoteTask(st, lineNum, payload.started_at);
         // Never blank: the turn views skip a blank prompt.
@@ -277,6 +278,7 @@ function laneCodexNoteThread(st, payload) {
   if (!st.threadSeen) {
     st.threadSeen = true;
     st.threadId = id;
+    st.based = payload.history_base != null;
   } else if (!st.lineage.length) {
     return;
   }
@@ -310,9 +312,26 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   }
 }
 
+// Backend codex_fork._SENT, _answers and repeats_base.
+const LANE_CODEX_SENT = new Set(['agent_message', 'function_call_output', 'custom_tool_call_output',
+  'tool_search_output', 'additional_tools', 'configuration_update']);
+
+function laneCodexAnswers(line) {
+  let obj;
+  try { obj = JSON.parse(line); } catch { return false; }
+  if (!laneIsPlainObject(obj)) return false;
+  if (obj.type !== 'response_item') return obj.type === 'token_usage_record';
+  const item = laneIsPlainObject(obj.payload) ? obj.payload : {};
+  return item.type === 'message' ? item.role === 'assistant' : !LANE_CODEX_SENT.has(item.type);
+}
+
+function laneCodexRepeatsBase(lines, lineNum, last) {
+  return !!last.output_tokens && !lines.slice(0, lineNum - 1).some(laneCodexAnswers);
+}
+
 // Book ONE billing record per real request (backend _codex_token_count,
 // traps 1-4).
-function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
+function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) {
   const info = laneIsPlainObject(payload.info) ? payload.info : {};
   const total = laneIsPlainObject(info.total_token_usage) ? info.total_token_usage : {};
   if (Object.keys(total).length === 0) return;
@@ -321,7 +340,8 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   if (st.prevUsage === null) {
     // Trap 1: the inherited baseline is the first snapshot minus the
     // request that produced it, so the parent's millions never enter.
-    const last = laneIsPlainObject(info.last_token_usage) ? info.last_token_usage : {};
+    let last = laneIsPlainObject(info.last_token_usage) ? info.last_token_usage : {};
+    if (st.based && laneCodexRepeatsBase(lines, lineNum, last)) last = {};
     st.prevUsage = {};
     for (const k of LANE_CODEX_USAGE_KEYS) {
       st.prevUsage[k] = cumulative[k] - laneInt(last[k]);
@@ -351,7 +371,7 @@ function laneCodexSearch(st, line, searchId) {
   st.searches.push({ line, id: String(searchId || own) });
 }
 
-// Leave an earlier thread's searches to its file (backend _codex_settle_inherited_searches).
+// Backend _codex_settle_inherited_searches.
 function laneCodexSettleInheritedSearches(st) {
   if (st.searches.length && st.lastRecord) laneCodexFoldSearches(st.lastRecord, st.searches.length);
   st.searches = [];
