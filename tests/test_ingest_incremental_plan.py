@@ -135,7 +135,7 @@ def test_scoped_phases_read_only_what_the_run_can_have_changed(fresh_db, monkeyp
 
 
 def test_the_full_rollups_read_each_price_once(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Too low a join estimate, or the default page cost, would have the planner probe an index per record."""
+    """Each price read in one scan and groups hashed; separately, join estimates that hold."""
     _use_setting(monkeypatch, "random_page_cost", "4")
     _seed_corpus()
     plans: dict[str, list[dict[str, Any]]] = {}
