@@ -372,8 +372,8 @@
     1850
   ],
   "backend/parse_common.py": [
-    6953,
-    13876
+    6933,
+    14092
   ],
   "backend/parse_kimi.py": [
     5318,
@@ -824,16 +824,16 @@
     14208
   ],
   "src/parser-kimi.js": [
-    2138,
-    10478
+    2038,
+    10406
   ],
   "src/parser-lanes.js": [
-    1949,
-    5539
+    1906,
+    5896
   ],
   "src/parser.js": [
-    4123,
-    15044
+    4036,
+    15053
   ],
   "src/per-turn-stats.js": [
     320,
@@ -1268,8 +1268,8 @@
     19199
   ],
   "tests/test_parse_kimi_more.py": [
-    1045,
-    4687
+    1041,
+    4683
   ],
   "tests/test_parse_lanes.py": [
     3819,
