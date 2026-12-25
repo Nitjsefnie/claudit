@@ -29,6 +29,7 @@ static sh_str unquoted(sh_ctx *cx, sh_str s)
 static int opener_at(sh_ctx *cx, sh_str line, Py_ssize_t i, opener *found)
 {
     Py_ssize_t from, end;
+    int escaped;
     if (!sh_starts(sh_from(line, i), "<<") || (i > 0 && line.p[i - 1] == '<'))
         return 0;
     found->start = i;
@@ -37,9 +38,11 @@ static int opener_at(sh_ctx *cx, sh_str line, Py_ssize_t i, opener *found)
     i += found->dash;
     while (i < line.n && Py_UNICODE_ISSPACE(line.p[i]))
         i++;
-    if (i == line.n || sh_digit(line.p[i]))
+    escaped = i < line.n && line.p[i] == '\\';
+    i += escaped;
+    if (i == line.n || sh_digit(line.p[i]) || (escaped && !sh_name_char(line.p[i])))
         return 0;
-    found->literal = 0;
+    found->literal = escaped;
     for (from = i; i < line.n; i = end) {
         int quoted = sh_any(line.p[i], "'\"");
         for (end = i + quoted; end < line.n && sh_name_char(line.p[end]); end++)
@@ -52,7 +55,8 @@ static int opener_at(sh_ctx *cx, sh_str line, Py_ssize_t i, opener *found)
         found->literal |= quoted;
         end += quoted;
     }
-    if (i == from)
+    /* `<<\s*` stands in a pattern. */
+    if (i == from || (escaped && i < line.n && !Py_UNICODE_ISSPACE(line.p[i]) && !sh_any(line.p[i], "|;&<>()")))
         return 0;
     found->tag = sh_cut(line, from, i);
     if (found->literal)
@@ -173,6 +177,17 @@ static int writes_a_file(sh_str context)
     return 0;
 }
 
+/* Blank each `>` between `[[` and `]]`: it compares. */
+static void blank_comparisons(Py_UCS4 *line, Py_ssize_t n)
+{
+    const sh_str s = {line, n};
+    Py_ssize_t i = 0, end;
+    while ((i = sh_find(s, i, "[[ ")) >= 0 && (end = sh_find(s, i, " ]]")) >= 0)
+        for (; i < end; i++)
+            if (line[i] == '>')
+                line[i] = ' ';
+}
+
 static unsigned char context_kind(sh_str context)
 {
     if (applies_a_patch(context))
@@ -274,6 +289,7 @@ static sh_command split_heredocs(sh_ctx *cx, sh_str text, sh_quotes *quotes)
         } while (next_opener(cx, line, from, &found));
         copy(rest, &n, sh_from(line, from));
         copy(context, &written, sh_from(line, from));
+        blank_comparisons(context, written);
         opened_lines++;
         {
             sh_str whole = {context, written};
@@ -356,7 +372,7 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
                 first = 0;
                 continue;
             }
-            first = sh_in(word->text, SH_STAGE_OPERATORS " & |&");
+            first = sh_in(word->text, SH_STAGE_OPERATORS " & |& ( {");
             i++;
             continue;
         }
@@ -373,7 +389,7 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
         }
         else if (first && sh_is(word->text, "done") && runs.n > 0)
             runs.n--;
-        first = sh_in(word->text, "do then else elif { !") || (first && sh_is(word->text, "time"));
+        first = sh_in(word->text, "do then else elif !") || (first && sh_in(word->text, "if while until time"));
         i = sh_past_lead(tokens, i);
     }
     if (found.n == command->heredocs.n)
