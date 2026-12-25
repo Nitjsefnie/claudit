@@ -68,27 +68,16 @@ import pytest
     ('d="$(mktemp -d /tmp/p\\.XX)"', []),
     ("d=\"$(mktemp '/tmp/p.XX\" z)", []),
     ("d=\"$(mktemp -d \\\"/tmp/p.XX\\\")\"", []),
-    # a declaration builtin runs the same substitution and
-    # its assignment arguments carry into the capture's inner scan.
-    ("export d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("local d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("readonly d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("declare d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("typeset d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
+    # a declaration builtin, its option flags as transparent as the bare
+    # builtin is, runs the substitution before it sets its other names.
+    *[(f"{words}=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]) for words in (
+        "export d", "local d", "readonly d", "declare d", "typeset d", "local -r d", "declare -x d", "local -rx d",
+        "readonly -a arr", "declare -A map", "local -n ref", "declare -- d")],
     ("export d=$(mktemp -d /tmp/p.XX) extra", ["/tmp/p.XX"]),
     ("res=$((x > y))", []),  # arithmetic expansion, not a group write
-    ("export T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    # a builtin's option flags are as transparent to the
-    # capture scan as the bare builtin is.
-    ("local -r d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("declare -x d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("local -rx d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("readonly -a arr=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("declare -A map=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("local -n ref=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("declare -- d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
+    ("T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("local -r d=\"$(mktemp '/tmp/p(1).XX')\"", ["/tmp/p(1).XX"]),
-    ("declare -r T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
+    ("declare -r T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", []),
 ])
 def test_what_makes_a_directory_or_a_temporary_file_writes_it(command, expected):
     assert scan(command, "/work")[2] == expected
@@ -165,6 +154,9 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ("f=k; < l read f; touch x$f", []), ("f=k; > o unset f; touch x$f", []), ("! cd s || exit 1; touch a /abs/a", ["/abs/a"]),
     ("unset A; export A=1 B=$A; touch $B", []), ("A=2; export A=1 B=$A; touch $B; touch $A", ["/w/2", "/w/1"]),
     ("touch k; { touch a k; } > {b,c}; touch j", ["/w/k", "/w/j"]), ("{ touch a; } 2>&1 <<< {b,c}", ["/w/a"]),
+    ("export T=/t d=$(touch $T/k); touch $T/j", ["/t/j"]), ("T=/a; T=/t export d=$(touch $T/k)", ["/a/k"]),
+    ("f=a; > o export f=b g=$f; touch $f $g", ["/w/b", "/w/a"]), ("f() { :; }; g=a; > o export g=b; touch $g", ["/w/o", "/w/b"]),
+    ("> o export CDPATH=t; cd s; touch k", []),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes

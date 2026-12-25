@@ -521,8 +521,15 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
         scan->cdpath |= sets_cdpath(text);
     }
     *rest = sh_tail(words, end);
-    if (end == 0)
+    if (end == 0) {
+        sh_redirects redirects;
+        if (words.n > 0 && sh_redirecting(words.v[0]) && sh_command_first(cx, words, &command)
+            && sh_declares(command.v[0]->text)) {
+            sh_split_redirects(cx, command, &redirects);
+            take_assignments(cx, scan, redirects.operands, &command);
+        }
         return 1;
+    }
     if (declared < 0 && rest->n > 0) {
         hidden = !sh_command_first(cx, *rest, &command);
         if (!hidden && !command.v[0]->op)
@@ -633,12 +640,16 @@ static void run_captured(sh_ctx *cx, sh_scan *scan, sh_words prefix, sh_words to
     sh_pool mark = cx->scope;
     sh_scan nested;
     sh_words rest;
+    Py_ssize_t i;
     if (scan->depth >= SH_MAX_DEPTH)
         return;
     prefix = expand_braces(cx, prefix);
     enter(&nested, scan);
     nested.captured = 1;
-    take_assignments(cx, &nested, prefix, &rest);
+    for (i = 0; i < prefix.n && !sh_declares(prefix.v[i]->text); i++)
+        ;
+    if (i == prefix.n)  /* `export` and its kind set no name before every word is expanded */
+        take_assignments(cx, &nested, prefix, &rest);
     run_tokens(cx, &nested, tokens);
     sh_release(&cx->scope, mark);
     take_assignments(cx, scan, prefix, &rest);
