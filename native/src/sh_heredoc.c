@@ -353,8 +353,8 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
         }
         else if (first && sh_is(word->text, "done") && runs.n > 0)
             runs.n--;
-        first = sh_in(word->text, "do then else elif { !");
-        i++;
+        first = sh_in(word->text, "do then else elif { !") || (first && sh_is(word->text, "time"));
+        i = sh_past_lead(tokens, i);
     }
     if (found.n == command->heredocs.n)
         for (i = 0; i < found.n; i++)
