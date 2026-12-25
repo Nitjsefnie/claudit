@@ -345,7 +345,9 @@ def test_uv_run_wraps_the_command_behind_its_options(command, expected):
     (f'v="$(ssh host "cd s && {_stdin_script("a")}")"', []),
     (f"echo '$({_stdin_script('a')})'", []),
     (f'echo "\\$({_stdin_script("a")})"', []),
-    ('echo "${x:-$(touch a)}"', []),
+    ('echo "${x:-$(touch a)}"', []), (': ${x:-"$(touch a)"}; echo "${x:-${y}$(touch b)}"', []), ('echo "${y}$(touch a)"', ["/w/a"]),
+    (': ${x:-${y}$(touch a) $(touch b)} ${x:-${y}"$(touch c)"}; touch k', ["/w/k"]), (': ${x:-"${y}"}"$(touch a)" \\${"$(touch b)"', ["/w/a", "/w/b"]),
+    ('echo "${x:-"$(touch a)$(touch b)"}$(touch c)"; echo "${x:-"b"}$(touch d)"', ["/w/c", "/w/d"]),
 ])
 def test_quoted_substitutions_run_where_they_stand(command, expected):
     assert scan(command, "/w")[2] == expected
