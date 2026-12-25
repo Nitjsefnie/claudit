@@ -348,7 +348,8 @@ def test_uv_run_wraps_the_command_behind_its_options(command, expected):
     ('echo "${x:-$(touch a)}"', []), (': ${x:-"$(touch a)"}; echo "${x:-${y}$(touch b)}"', []), ('echo "${y}$(touch a)"', ["/w/a"]),
     (': ${x:-${y}$(touch a) $(touch b)} ${x:-${y}"$(touch c)"}; touch k', ["/w/k"]), (': ${x:-"${y}"}"$(touch a)" \\${"$(touch b)"', ["/w/a", "/w/b"]),
     ('echo "${x:-"$(touch a)$(touch b)"}$(touch c)"; echo "${x:-"b"}$(touch d)"', ["/w/c", "/w/d"]),
-    ('echo "${x:-"$(date)"}"$(touch b)', ["/w/b"]), ('echo "${x:-"$(date)${y}$(touch a)"}"$(touch b)', ["/w/b"]),
+    ('x=1; echo "${x:-"$(date)"$(touch e)}"', []), ('echo "${x:-"$(date)"$(touch e)}$(touch b)"$(touch c)', ["/w/b", "/w/c"]),
+    ('echo "${x:-"${y:-"$(date)"$(touch e)}$(touch f)"}"', []), ('echo "${x:-"$(date)"}"$(touch b)', ["/w/b"]), ('echo "${x:-"$(date)${y}$(touch a)"}"$(touch b)', ["/w/b"]),
 ])
 def test_quoted_substitutions_run_where_they_stand(command, expected):
     assert scan(command, "/w")[2] == expected

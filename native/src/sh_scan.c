@@ -689,7 +689,7 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
 {
     Py_ssize_t i, k, close;
     sh_segment found;
-    int glued = 0, open = 0;  /* open: the `${` the words so far leave open */
+    int glued = 0, open = 0, before;  /* the `${` the words up to this one leave open, and those before it */
     found.op = SH_FIRST;
     outer->v = NULL;
     outer->n = outer->cap = 0;
@@ -697,9 +697,10 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
         sh_word *word = words.v[i];
         if (!glued)
             SH_PUSH(cx, *outer, word);
-        open = word->opened + (glued && open > word->closed ? open - word->closed : 0);
+        before = glued ? open : 0;
+        open = word->opened + (before > word->closed ? before - word->closed : 0);
         glued = 0;
-        for (k = 0; k < word->captures.n; k++) {
+        for (k = before > word->closed ? word->captures.n : before > 0 ? word->inside : 0; k < word->captures.n; k++) {
             found.words = word->captures.v[k];
             SH_PUSH(cx, *inner, found);
         }
