@@ -37,6 +37,8 @@ class Scope:
     latency_null: bool = False
     reason: str = "incremental"
     rollups_full: bool | None = None
+    # An earlier run left the rollups unfinished; `reason` can be overwritten by a promotion.
+    repairs_unfinished: bool = False
 
     def promote_full(self, reason: str) -> None:
         self.full = True
@@ -101,6 +103,9 @@ class Contribution:
     tool_sessions: set[tuple[str, str]] = field(default_factory=set)
     latency_null: bool = False
 
+
+# The stored fingerprint from the start of a run until its rollups are rebuilt.
+_UNFINISHED = "incomplete"
 
 _CURRENT_SCOPE: ContextVar[Scope | None] = ContextVar(
     "claudit_ingest_scope", default=None)
@@ -176,9 +181,10 @@ def begin_scope() -> Scope:
         conn.execute(
             "INSERT INTO ingest_derived_state "
             "(singleton, fingerprint, complete, last_full_at) "
-            "VALUES (TRUE, 'incomplete', FALSE, NULL) "
+            "VALUES (TRUE, %s, FALSE, NULL) "
             "ON CONFLICT (singleton) DO UPDATE "
-            "SET complete = FALSE",
+            "SET fingerprint = EXCLUDED.fingerprint, complete = FALSE",
+            (_UNFINISHED,),
         )
         conn.commit()
 
@@ -187,6 +193,7 @@ def begin_scope() -> Scope:
         fingerprint=fingerprint,
         dirty_limit=min(2000, stored_files * 0.20),
         reason=reason,
+        repairs_unfinished=state is not None and not state[1] and state[0] == _UNFINISHED,
     )
     previous = _CURRENT_TOKEN.get()
     if previous is not None:
@@ -195,8 +202,10 @@ def begin_scope() -> Scope:
     return scope
 
 
-def mark_complete() -> None:
-    """Complete only a run whose rollups used its final scope."""
+def mark_rebuilt(*, complete: bool) -> None:
+    """Store the fingerprint of a run whose rollups used its final scope.
+
+    Without `complete` the next run is still full, but has no repair to announce."""
     scope = current_scope()
     if (scope is None or scope.rollups_full is None
             or (scope.full and not scope.rollups_full)):
@@ -204,10 +213,10 @@ def mark_complete() -> None:
     with db.viz_conn() as conn:
         conn.execute(
             "UPDATE ingest_derived_state "
-            "SET fingerprint = %s, complete = TRUE, "
+            "SET fingerprint = %s, complete = %s, "
             "last_full_at = CASE WHEN %s THEN now() ELSE last_full_at END "
             "WHERE singleton",
-            (scope.fingerprint, scope.rollups_full),
+            (scope.fingerprint, complete, complete and scope.rollups_full),
         )
         conn.commit()
 
