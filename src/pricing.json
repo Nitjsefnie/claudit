@@ -1289,7 +1289,7 @@
       }
     }
   },
-  "provider_rates_fetched": "2026-12-25T11:54:19Z",
+  "provider_rates_fetched": "2026-12-25T12:53:39Z",
   "providers": {
     "claude-3-5-haiku-": {
       "Anthropic": [
@@ -4876,7 +4876,7 @@
         [4797,0.051,0.195,0.002,{"context_length":1048576}],
         [2700,0.049,0.188,0.002,{"context_length":1048576}],
         [4205,0.048,0.182,0.002,{"context_length":1048576}],
-        [2995,0.05,0.3,0.002,{"context_length":1048576}],
+        [[2995,66300],0.05,0.3,0.002,{"context_length":1048576}],
         [43500,0.053,0.318,0.002,{"context_length":1048576}]
       ],
       "Nex AGI": [
@@ -6720,7 +6720,8 @@
     "deepseek-v4-flash-0731": {
       "Alibaba": [
         [null,0.352,1.056,0.0352,{"schedule":[{"end":1400,"rates":{"fresh":0.352,"output":1.056,"read":0.0352},"start":0},{"end":0,"rates":{"fresh":0.176,"output":0.528,"read":0.0176},"start":1400}]}],
-        [1792386966,0.352,1.056,0.0352,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.352,"output":1.056,"read":0.0352},"start":0},{"end":0,"rates":{"fresh":0.176,"output":0.528,"read":0.0176},"start":1400}]}]
+        [1792386966,0.352,1.056,0.0352,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":0.352,"output":1.056,"read":0.0352},"start":0},{"end":0,"rates":{"fresh":0.176,"output":0.528,"read":0.0176},"start":1400}]}],
+        [5816253,0.352,1.056,0.0352,{"context_length":1000000,"schedule":[{"days":["saturday","sunday"],"rates":{"fresh":0.176,"output":0.528,"read":0.0176}},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":100,"rates":{"fresh":0.176,"output":0.528,"read":0.0176},"start":0},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":400,"rates":{"fresh":0.352,"output":1.056,"read":0.0352},"start":100},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":600,"rates":{"fresh":0.176,"output":0.528,"read":0.0176},"start":400},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":1000,"rates":{"fresh":0.352,"output":1.056,"read":0.0352},"start":600},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":0,"rates":{"fresh":0.176,"output":0.528,"read":0.0176},"start":1000}]}]
       ],
       "AtlasCloud": [
         [null,0.14,0.28,0.028],
@@ -10817,7 +10818,8 @@
         [null,1.122,3.366,0.1122,{"schedule":[{"end":1400,"rates":{"fresh":1.122,"output":3.366,"read":0.1122},"start":0},{"end":0,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":1400}]}],
         [1792386966,1.122,3.366,0.1122,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":1.122,"output":3.366,"read":0.1122},"start":0},{"end":0,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":1400}]}],
         [5240260,1.122,3.366,0.1122,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":1.452,"output":4.356,"read":0.1452},"start":0},{"end":0,"rates":{"fresh":0.726,"output":2.178,"read":0.0726},"start":1400}]}],
-        [356608,1.122,3.366,0.1122,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":1.122,"output":3.366,"read":0.1122},"start":0},{"end":0,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":1400}]}]
+        [356608,1.122,3.366,0.1122,{"context_length":1000000,"schedule":[{"end":1400,"rates":{"fresh":1.122,"output":3.366,"read":0.1122},"start":0},{"end":0,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":1400}]}],
+        [219385,1.122,3.366,0.1122,{"context_length":1000000,"schedule":[{"days":["saturday","sunday"],"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808}},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":100,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":0},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":400,"rates":{"fresh":1.1616,"output":3.4848,"read":0.11616},"start":100},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":600,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":400},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":1000,"rates":{"fresh":1.1616,"output":3.4848,"read":0.11616},"start":600},{"days":["monday","tuesday","wednesday","thursday","friday"],"end":0,"rates":{"fresh":0.5808,"output":1.7424,"read":0.05808},"start":1000}]}]
       ],
       "AtlasCloud": [
         [null,1.32,3.96,0.132],
@@ -14192,7 +14194,8 @@
         [36019,0.7,2.2,0.105,{"context_length":262144}],
         [7187,0.7,2.2,0.105,{"context_length":1048576}],
         [100891,0.7,2.2,0.105,{"context_length":262144}],
-        [3533,0.7,2.2,0.105,{"context_length":1048576}]
+        [3533,0.7,2.2,0.105,{"context_length":1048576}],
+        [3560,0.7,2.2,0.105,{"context_length":262144}]
       ],
       "Featherless": [
         [1795551206,1.4,4.4,0.26],
@@ -17555,7 +17558,7 @@
         [1787783414,0.15,0.5,0.03],
         [[4603552,4693464,54000,54001,53999,93599,295206,179999],0.15,0.5,0.03,{"context_length":1048576}],
         [[4671864,54002,180002,7198,10803,10794,7202,97203,21601,32393,32405,32398,21604,21600,32401,104398,64802,108000,43200,43195,43205,43200,43194,64804],0.195,0.65,0.039,{"context_length":1048576}],
-        [[107999,54002,75601,7198,14400,7198,7202,82802,21604,32398,21600,43200,21602,21599,21599,147601,172802,43205,43193,43199,43203,43198],0.1155,0.385,0.0231,{"context_length":1048576}]
+        [[107999,54002,75601,7198,14400,7198,7202,82802,21604,32398,21600,43200,21602,21599,21599,147601,172802,43205,43193,43199,43203,43198,64798],0.1155,0.385,0.0231,{"context_length":1048576}]
       ],
       "Cloudflare": [
         [1790111153,0.3,1.0,0.03]
@@ -24485,7 +24488,9 @@
         [2398,0.955,6.002,0.115,{"context_length":1048576}],
         [2400,1.013,6.367,0.122,{"context_length":1048576}],
         [2398,0.983,6.194,0.118,{"context_length":1048576}],
-        [3001,1.057,6.53,0.125,{"context_length":1048576}]
+        [3001,1.057,6.53,0.125,{"context_length":1048576}],
+        [3004,1.121,6.925,0.132,{"context_length":1048576}],
+        [2398,1.174,7.358,0.141,{"context_length":1048576}]
       ],
       "Nebius": [
         [1793818152,2.0,10.0,0.2],
@@ -27005,7 +27010,8 @@
     },
     "qwen3-5-plus-20260420": {
       "Alibaba": [
-        [1795431237,0.3,1.8,0.3,{"context_length":1000000,"create_1h":0.375,"create_5m":0.375}]
+        [1795431237,0.3,1.8,0.3,{"context_length":1000000,"create_1h":0.375,"create_5m":0.375}],
+        [2771982,0.3,1.8,0.03,{"context_length":1000000,"create_1h":0.375,"create_5m":0.375}]
       ]
     },
     "qwen3-6-27b": {
@@ -27942,12 +27948,14 @@
     },
     "qwen3-6-flash": {
       "Alibaba": [
-        [1795431237,0.1875,1.125,0.1875,{"context_length":1000000,"create_1h":0.234375,"create_5m":0.234375}]
+        [1795431237,0.1875,1.125,0.1875,{"context_length":1000000,"create_1h":0.234375,"create_5m":0.234375}],
+        [2771982,0.1875,1.125,0.01875,25,{"context_length":1000000,"create_1h":0.234375,"create_5m":0.234375}]
       ]
     },
     "qwen3-6-plus": {
       "Alibaba": [
-        [1795431237,0.325,1.95,0.325,{"context_length":1000000,"create_1h":0.40625,"create_5m":0.40625}]
+        [1795431237,0.325,1.95,0.325,{"context_length":1000000,"create_1h":0.40625,"create_5m":0.40625}],
+        [2771982,0.325,1.95,0.0325,{"context_length":1000000,"create_1h":0.40625,"create_5m":0.40625}]
       ]
     },
     "qwen3-7-flash": {
