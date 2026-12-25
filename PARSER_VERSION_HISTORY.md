@@ -435,4 +435,7 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   declarations of its own, so most repeated requests and tool calls were not
   marked as replayed and the fork's copy could win over its parent's. A fork with
   no `started_at` in it keeps that boundary, and one whose own turn never starts is
-  replayed whole. Reparses `codex`.
+  replayed whole. A request's uuid opens with the id of the thread that made it,
+  not with the session id: a session's forks and subagents share that, so two
+  requests at one cumulative total were one record, and a fork the user starts has
+  another, so a request it repeats was counted twice. Reparses `codex`.

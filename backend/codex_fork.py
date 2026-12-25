@@ -1,10 +1,10 @@
-"""What a forked Codex rollout repeats, and the model it opens on.
+"""What a forked Codex rollout repeats and from whom, and the model it opens on.
 
 A fork's file repeats its ancestors' history, which ranks below an original of
 the same uuid (SV-CANONICAL-FLAG). Its session_meta lines, youngest thread
 first, say when each thread was created; a task_started keeps its started_at in
-a copy. So the fork's own history begins at the first task_started since its
-own creation. src/parser-codex.js mirrors this module (SV-PARSER-SPEC).
+a copy. So a thread's part begins at the first task_started since its creation,
+the fork's own history with the last part. src/parser-codex.js mirrors this module (SV-PARSER-SPEC).
 """
 from __future__ import annotations
 
@@ -58,15 +58,21 @@ def head_scan(blob: bytes) -> str | None:
 
 
 def note_thread(st: _CodexState, payload: dict) -> None:
-    """Read a session_meta: the file's own thread first, then a fork's ancestors."""
+    """Read a session_meta: the file's own thread first, then a fork's ancestors.
+
+    A fork's history opens with the oldest thread known, whose own session_meta
+    the file may lack.
+    """
     thread_id = _nonempty_str(payload.get("id"))
     if not st.thread_seen:
         st.thread_seen = True
         st.thread_id = thread_id
     elif not st.lineage:
         return
-    if _nonempty_str(payload.get("forked_from_id")):
-        st.lineage.append(_to_dt(payload.get("timestamp")))
+    parent = _nonempty_str(payload.get("forked_from_id"))
+    st.owner = parent or thread_id
+    if parent:
+        st.lineage.append((_to_dt(payload.get("timestamp")), thread_id))
         st.fork_line = sys.maxsize
 
 
@@ -74,10 +80,11 @@ def note_task(st: _CodexState, line_num: int, started_at: object) -> None:
     """Hand a fork's history on to each thread created by the time a turn started."""
     started = _to_dt(started_at)
     while st.lineage and started is not None:
-        created = st.lineage[-1]
+        created, thread_id = st.lineage[-1]
         # started_at has no fraction of a second.
         if created is None or created.replace(microsecond=0) > started:
             return
+        st.owner = thread_id
         st.lineage.pop()
         if not st.lineage:
             st.fork_line = line_num
@@ -85,6 +92,7 @@ def note_task(st: _CodexState, line_num: int, started_at: object) -> None:
 
 def begin_own_history(st: _CodexState, line_num: int) -> None:
     """Start the fork's own history here, whatever was created when."""
+    st.owner = st.thread_id
     st.lineage.clear()
     st.fork_line = line_num
 

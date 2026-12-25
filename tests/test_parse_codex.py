@@ -48,7 +48,7 @@ def test_codex_search_count_per_reply(name, expected):
 def test_codex_compaction_request_is_booked_from_its_token_usage_record():
     recs = _parse("rollout_compaction_usage.jsonl")["records"]
     assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"]) for r in recs] == [
-        ("s-1:301000", 300_000, 1_000), ("s-1:resp-2", 310_000, 4_000)]
+        ("t-1:301000", 300_000, 1_000), ("t-1:resp-2", 310_000, 4_000)]
     for rec in recs:
         metered = _billed_input(rec) > pricing.long_context_threshold("gpt-5.6-luna")
         assert rec["long_context"] is metered and rec["generation_s"] is None
@@ -58,15 +58,15 @@ def test_codex_compaction_request_is_booked_from_its_token_usage_record():
     assert parse.sniff_format(b'{"type":"token_usage_record","payload":{}}\n') == "codex"
     gap = _parse("rollout_compaction_gap.jsonl")["records"]
     assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"], r["web_search_requests"], r["text_chars"]) for r in gap] == [
-        ("s-2:1100", 1000, 100, None, 0), ("s-2:resp-2", 2000, 50, None, 0), ("s-2:4160", 3000, 60, 1, 5)]
+        ("t-2:1100", 1000, 100, None, 0), ("t-2:resp-2", 2000, 50, None, 0), ("t-2:4160", 3000, 60, 1, 5)]
     lat = _parse("rollout_compaction_latency.jsonl")["records"]
-    assert [(r["uuid"], r["reply_latency_s"]) for r in lat] == [("s-3:resp-c", None), ("s-3:1100", pytest.approx(31.9))]
+    assert [(r["uuid"], r["reply_latency_s"]) for r in lat] == [("t-3:resp-c", None), ("t-3:1100", pytest.approx(31.9))]
 
 
 def test_a_search_on_a_non_advancing_snapshot_books_a_record_unless_it_has_no_id():
     blob = (FIX / "rollout_web_search_fold.jsonl").read_bytes()
     (rec,) = _parse_file_norefusal("codex/fold.jsonl", blob)["records"]
-    assert (rec["uuid"], rec["line_num"], rec["fresh_tokens"], rec["web_search_requests"]) == ("s-1:101000", 5, 100_000, 2)
+    assert (rec["uuid"], rec["line_num"], rec["fresh_tokens"], rec["web_search_requests"]) == ("t-1:101000", 5, 100_000, 2)
     assert rec["cost_usd"] == pytest.approx(round(pricing.compute_cost(
         "gpt-5.6-luna", fresh=100_000, output=1_000, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=rec["ts"],
         adjustments=pricing.CostAdjustments(long_context=rec["long_context"], web_search_requests=2)), 6), rel=1e-9)
@@ -74,26 +74,26 @@ def test_a_search_on_a_non_advancing_snapshot_books_a_record_unless_it_has_no_id
     lines[5] = lines[5].replace(b'"web_search_call",', b'"web_search_call","id":"ws_2",')
     out = _parse_file_norefusal("codex/named.jsonl", b"".join(lines))
     assert [(r["uuid"], r["line_num"], r["web_search_requests"], r["reply_latency_s"], r["ctx_input"]) for r in out["records"]] == [
-        ("s-1:101000", 5, 1, pytest.approx(2.9), 100_000), ("s-1:101000:ws_2", 6, 1, None, 0)]
+        ("t-1:101000", 5, 1, pytest.approx(2.9), 100_000), ("t-1:101000:ws_2", 6, 1, None, 0)]
     assert sum(r["cost_usd"] for r in out["records"]) == pytest.approx(rec["cost_usd"])
     assert [turn["line"] for turn in out["ctx_turns"]] == [5]
     # No request booked before them: the snapshot books the one without an id itself.
     alone = b"".join([*lines[:4], b"\n", *lines[5:]]).replace(b'"last_token_usage":{"input', b'"_":{"input')
     assert [(r["uuid"], r["line_num"], r["fresh_tokens"], r["web_search_requests"]) for r in _parse_file_norefusal("codex/a.jsonl", alone)["records"]] == [
-        ("s-1:101000", 7, 0, 1), ("s-1:101000:ws_2", 6, 0, 1)]
+        ("t-1:101000", 7, 0, 1), ("t-1:101000:ws_2", 6, 0, 1)]
 
 
-FORK_THREAD = "00000000-0000-4000-8000-000000000001"
+THREAD = "00000000-0000-4000-8000-00000000000"  # and a digit: the root 1, its fork 5, that one's fork 7
 
 
 def test_a_forks_own_search_books_apart_from_the_replayed_request():
     out = _parse("rollout_web_search_fork.jsonl")
     assert [(r["line_num"], r["uuid"], r["web_search_requests"], r["is_replay"], r["ctx_input"], r["text_chars"])
             for r in out["records"]] == [
-        (4, f"{FORK_THREAD}:100500", None, True, 100_000, 5), (5, f"{FORK_THREAD}:110920", 1, True, 9_800, 5),
-        (9, f"{FORK_THREAD}:110920:exec-f1", 1, False, 0, 0),
-        (11, f"{FORK_THREAD}:110920:exec-f2", 1, False, 0, 0),
-        (13, f"{FORK_THREAD}:215540", None, False, 104_000, 0)]
+        (4, f"{THREAD}1:100500", None, True, 100_000, 5), (5, f"{THREAD}1:110920", 1, True, 9_800, 5),
+        (9, f"{THREAD}5:110920:exec-f1", 1, False, 0, 0),
+        (11, f"{THREAD}5:110920:exec-f2", 1, False, 0, 0),
+        (13, f"{THREAD}5:215540", None, False, 104_000, 0)]
     fee = out["records"][2]
     assert fee["output_tokens"] == 0 and fee["cost_usd"] == round(pricing.compute_cost(
         fee["model"], fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=fee["ts"],
@@ -114,29 +114,33 @@ def fork_search_rollout(dropped: tuple[int, ...] = (), first_search: bytes = _EX
 
 
 SECOND_FORK = (FIX / "rollout_web_search_recorded_fork.jsonl").read_bytes()
-OWN_SEARCHES = {"110920:exec-f1": 1, "110920:exec-f2": 1}
+USER_FORK = SECOND_FORK.replace(b'0001","id"', b'0007","id"', 1)  # a session of its own
+OWN_SEARCHES = {"5:110920:exec-f1": 1, "5:110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
-    (fork_search_rollout(), {"100500": None, "110920": 1} | OWN_SEARCHES | {"215540": None}),
+    (fork_search_rollout(), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"5:215540": None}),
     (fork_search_rollout((), b'"response_item","payload":{"type":"web_search_call"'),
-     {"100500": None, "110920": 1, "110920:00000000-0000-4000-8000-000000000005:9": 1, "110920:exec-f2": 1, "215540": None}),
-    (fork_search_rollout((3, 4)), OWN_SEARCHES | {"215540": None}),
-    (fork_search_rollout((3, 4, 8, 10)), {"215540": None}),
-    (fork_search_rollout((9, 11)), {"100500": None, "110920": 1, "215540": 2}),
-    (fork_search_rollout((3, 4, 9, 11)), {"215540": 2}),
-    (fork_search_rollout((9, 11), _COMPACTION_THEN_F1), {"100500": None, "110920": 1, "2": None, "215540": 2}),
+     {"1:100500": None, "1:110920": 1, f"5:110920:{THREAD}5:9": 1, "5:110920:exec-f2": 1, "5:215540": None}),
+    (fork_search_rollout((3, 4)), OWN_SEARCHES | {"5:215540": None}),
+    (fork_search_rollout((3, 4, 8, 10)), {"5:215540": None}),
+    (fork_search_rollout((9, 11)), {"1:100500": None, "1:110920": 1, "5:215540": 2}),
+    (fork_search_rollout((3, 4, 9, 11)), {"5:215540": 2}),
+    (fork_search_rollout((9, 11), _COMPACTION_THEN_F1), {"1:100500": None, "1:110920": 1, "5:2": None, "5:215540": 2}),
     (fork_search_rollout((), _F0_A_TURN_THEN_F1),
-     {"100500": None, "110920": 1, "110920:exec-f0": 1} | OWN_SEARCHES | {"215540": None}),
-    (SECOND_FORK, {"100500": None, "110920": 1} | OWN_SEARCHES | {"213540": None}),
-    (b"".join(SECOND_FORK.splitlines(keepends=True)[:20]), {"100500": None, "110920": 1} | OWN_SEARCHES),
+     {"1:100500": None, "1:110920": 1, "5:110920:exec-f0": 1} | OWN_SEARCHES | {"5:215540": None}),
+    (SECOND_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
+    (USER_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
+    (b"".join(SECOND_FORK.splitlines(keepends=True)[:20]), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES),
 ], ids=["repeated-snapshot", "search-without-an-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
         "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
-        "own-turn-not-begun"])
+        "own-session", "own-turn-not-begun"])
 
 
 @FORK_SEARCH_VARIANTS
 def test_a_forks_records_count_its_own_searches_apart_from_the_parents(fork, expected):
     records = _parse_file_norefusal("codex/f.jsonl", fork)["records"]
-    assert [(r["uuid"], r["web_search_requests"]) for r in records] == [(f"{FORK_THREAD}:{k}", n) for k, n in expected.items()]
+    assert [(r["uuid"], r["web_search_requests"]) for r in records] == [(THREAD + k, n) for k, n in expected.items()]
+    own = json.loads(fork.splitlines()[0])["payload"]["id"]
+    assert all(r["is_replay"] is not r["uuid"].startswith(own) for r in records)
     assert all((r["ctx_input"] == 0) is (r["uuid"].count(":") > 1) for r in records)
 
 
@@ -310,8 +314,8 @@ def test_a_session_that_switches_model_is_priced_at_both_rates():
     ("rollout_fork_model_switch.jsonl", ("line_num", "model", "uuid"), [
         (4, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001:100500"),
         (5, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001:110920"),
-        (10, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001:215540"),
-        (13, "gpt-5.6-terra", "00000000-0000-4000-8000-000000000001:316040"),
+        (10, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000005:215540"),
+        (13, "gpt-5.6-terra", "00000000-0000-4000-8000-000000000005:316040"),
     ]),
 ], ids=["sole-late-declaration", "first-declaration-in-file-order",
         "multi-model-fork"])
@@ -521,9 +525,10 @@ TOOL_USE_KEYS = {
 
 def test_a_recorded_fork_replays_all_that_comes_before_its_own_turn():
     out = _parse("rollout_web_search_recorded_fork.jsonl")
-    assert [(r["line_num"], r["model"], r["is_replay"]) for r in out["records"]] == [
-        (9, "gpt-5.6-sol", True), (10, "gpt-5.6-sol", True), (16, "gpt-5.6-terra", True),
-        (18, "gpt-5.6-terra", True), (25, "gpt-5.6-terra", False)]
+    assert [(r["line_num"], r["uuid"], r["model"], r["is_replay"]) for r in out["records"]] == [
+        (9, f"{THREAD}1:100500", "gpt-5.6-sol", True), (10, f"{THREAD}1:110920", "gpt-5.6-sol", True),
+        (16, f"{THREAD}5:110920:exec-f1", "gpt-5.6-terra", True), (18, f"{THREAD}5:110920:exec-f2", "gpt-5.6-terra", True),
+        (25, f"{THREAD}7:213540", "gpt-5.6-terra", False)]
     assert [(t["line_num"], t["is_replay"]) for t in out["tool_uses"]] == [(6, True), (23, False)]
 
 

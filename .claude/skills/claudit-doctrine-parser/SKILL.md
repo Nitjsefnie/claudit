@@ -37,6 +37,16 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   (`backend/codex_fork.py`). A fork in which nothing carries `started_at` begins
   its own history at its first model declaration. In any rollout, records before
   the first declaration take its model.
+- Codex request identity: a request's uuid is `<owner>:<cumulative
+  total_tokens>`, a compaction's `<owner>:<response_id>`. The owner is the
+  thread that made the request, so the uuid is one in every file that repeats
+  it; a session id would not do, since a session's threads share it while a
+  fork the user starts gets another. In a file that is not a fork the owner is
+  the first `session_meta`'s `id`. A fork opens with its oldest thread known (the
+  last `session_meta`'s `forked_from_id`, or its `id` when it names none), and
+  each `task_started` hands over to every thread created by its `started_at`. A
+  `session_meta` without an `id` falls back to the session id, and a file
+  without a `session_id` to `<file_key>:<line>`, which no other file shares.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`

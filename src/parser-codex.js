@@ -100,7 +100,8 @@ function parseLaneCodex(blob, opts) {
     searches: [], // { line, id } of each search since the last usage row
     threadSeen: false,
     threadId: '',
-    lineage: [], // creation times of a fork's threads yet to start, youngest first
+    owner: '', // the thread whose requests the lines hold
+    lineage: [], // { created, id } of a fork's threads yet to start, youngest first
     forkLine: 0, // a fork's first own line, Infinity until it comes
     undated: !text.includes('"started_at"'),
     webRunCalls: new Set(), // call_ids of booked web.run function calls
@@ -278,9 +279,12 @@ function laneCodexNoteThread(st, payload) {
   } else if (!st.lineage.length) {
     return;
   }
-  if (laneCodexString(payload.forked_from_id)) {
+  const id = laneCodexString(payload.id);
+  const parent = laneCodexString(payload.forked_from_id);
+  st.owner = parent || id;
+  if (parent) {
     // Whole seconds, as started_at has; a thread without a time never starts.
-    st.lineage.push(laneToIso(payload.timestamp).slice(0, 19) || '~');
+    st.lineage.push({ created: laneToIso(payload.timestamp).slice(0, 19) || '~', id });
     st.forkLine = Infinity;
   }
 }
@@ -288,8 +292,8 @@ function laneCodexNoteThread(st, payload) {
 // Start each thread created by the time a turn did (backend codex_fork.note_task).
 function laneCodexNoteTask(st, lineNum, startedAt) {
   const started = laneToIso(startedAt).slice(0, 19);
-  while (st.lineage.length && st.lineage.at(-1) <= started) {
-    st.lineage.pop();
+  while (st.lineage.length && st.lineage.at(-1).created <= started) {
+    st.owner = st.lineage.pop().id;
     if (!st.lineage.length) st.forkLine = lineNum;
   }
 }
@@ -298,6 +302,7 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   if (!model) return;
   st.model = String(model);
   if (st.undated && st.lineage.length) { // backend codex_fork.begin_own_history
+    st.owner = st.threadId;
     st.lineage = [];
     st.forkLine = lineNum;
   }
@@ -326,13 +331,18 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload) {
   const repeated = LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0);
   if (st.searches.length && st.forkLine && lineNum > st.forkLine) laneCodexSettleInheritedSearches(st, meta);
   if (repeated && !st.searches.length) return;
-  const uuid = st.sessionId ? `${st.sessionId}:${cumulative.total_tokens}` : `${fileKey}:${lineNum}`;
+  const uuid = laneCodexUuid(st, fileKey, cumulative.total_tokens, lineNum);
   if (repeated) {
     laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, delta);
   } else {
     laneCodexBook(st, meta, lineNum, tsIso, uuid, delta, st.searches.length || null);
   }
   st.searches = [];
+}
+
+// A request's identity (backend _codex_record_uuid).
+function laneCodexUuid(st, fileKey, request, lineNum) {
+  return st.sessionId ? `${st.owner || st.sessionId}:${request}` : `${fileKey}:${lineNum}`;
 }
 
 function laneCodexSearch(st, line, searchId) {
@@ -375,7 +385,7 @@ function laneCodexCompaction(st, meta, fileKey) {
   for (const k of LANE_CODEX_USAGE_KEYS) usage[k] = laneInt(raw[k]);
   const responseId = payload.response_id;
   laneCodexBook(st, meta, lineNum, tsIso,
-    st.sessionId && responseId ? `${st.sessionId}:${responseId}` : `${fileKey}:${lineNum}`,
+    responseId ? laneCodexUuid(st, fileKey, responseId, lineNum) : `${fileKey}:${lineNum}`,
     usage, null);
 }
 
