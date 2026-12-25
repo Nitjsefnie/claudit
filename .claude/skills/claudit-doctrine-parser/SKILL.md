@@ -247,14 +247,15 @@ a nested scan's paths join the command's as that scan resolved them, so
 does. It is unknown after `popd`, any other `pushd`, a `cd` with several
 operands or behind leading redirects (`> o cd s`), a relative one once CDPATH
 has a value (an empty one is none) or `read` and its kind may have given it one,
-`eval`, a command word that assignments or a redirect the scan cannot read hide
-behind leading redirects (`> o A=1 cd s`), and `source` or `.` of any file but
-a virtualenv's `activate` (known by its path alone: `bin/activate`, or one
-ending in `/bin/activate`), since what these two run is not followed: until a
-`cd` to an absolute path, only absolute paths book. `eval`, such a file
-and such a hidden command word make every earlier name unknown. Behind a
-wrapper, in a `( … )`, a substitution or a `bash -c` string each of them, `cd`
-included, leaves the cwd and names outside as they were. A `cd` in a body that
+`eval`, an assignment behind leading redirects, whether a command word follows
+(`> o A=1 cd s`) or not (`> o B=2`), a command word behind a redirect the scan
+cannot read, and `source` or `.` of any file but a virtualenv's `activate`
+(known by its path alone: `bin/activate`, or one ending in `/bin/activate`),
+since what `eval` and `source` run is not followed: until a `cd` to an absolute
+path, only absolute paths book. `eval`, such a file, assignment or command word
+makes every name unknown until it is assigned again. Behind a wrapper,
+in a `( … )`, a substitution or a `bash -c` string each of them, `cd` included,
+leaves the cwd and names outside as they were. A `cd` in a body that
 may not run (an `if` branch, a `case` arm, a `while`/`until` body, a `for` body
 that does not unroll) leaves the cwd unknown after it, and so does one that
 leaves a condition or arm of a compound away from where the compound began,
@@ -327,7 +328,8 @@ and names. `$VAR` expands only when the same command assigns it
 (`S=/tmp/s && cat > $S/f`). An assignment before a command word changes neither
 that command's words nor later ones: `f=a; f=b touch $f` books `a`; one before
 `export` and its kind leaves the name unknown. `export` expands all its words
-before it sets a name, so `A=2; export A=1 B=$A` leaves `B` at 2. A name that
+before it sets a name, so `A=2; export A=1 B=$A` leaves `B` at 2; only a last
+value that is a `$( … )` sees the names before it set. A name that
 `NAME+=…`, a `for` header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`,
 `printf -v`, `let`, `(( … ))` or `unset` sets or unsets, behind leading
 redirects too, is unknown, as is every name from a nameref (`declare -n`) on,
