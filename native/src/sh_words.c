@@ -200,11 +200,11 @@ static int home_tilde(sh_str raw)
     return 0;
 }
 
-/* Decode the word's double-quoted text into out; how much that gave. */
-static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *protected_dollar, Py_UCS4 *out)
+/* Decode the word's double-quoted text into out; how much that gave. A `$( … )` in a `${ … }` may not run. */
+static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *protected_dollar, int *open,
+                                Py_UCS4 *out)
 {
     Py_ssize_t j, end, n = 0, parens = 0;
-    int braced = 0;  /* in a `${ … }`, whose default may not run */
     for (j = 0; j < text.n; j++) {
         Py_UCS4 d = text.p[j];
         switch (d) {
@@ -221,10 +221,10 @@ static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *pro
             break;
         case '$':
             word->literal = 0;
-            braced |= j + 1 < text.n && text.p[j + 1] == '{';
+            open[1] += j + 1 < text.n && text.p[j + 1] == '{';
             if (!substitutes(text, j) || (end = past_substitution(text, j)) < 0)
                 break;
-            if (!braced)
+            if (open[0] + open[1] == 0)
                 SH_PUSH(cx, word->captures, sh_tokens(cx, sh_cut(text, j + 2, end - 1), 1));
             while (j < end - 1)
                 out[n++] = text.p[j++];
@@ -234,7 +234,7 @@ static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *pro
             word->literal = 0;
             break;
         case '}':
-            braced = 0;
+            open[1] -= open[1] > 0;
             break;
         case '(':
             parens++;
@@ -257,7 +257,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
     sh_word *word = sh_new_word(cx, raw, 1);
     Py_UCS4 *out;
     Py_ssize_t i = 0, n = 0;
-    int protected_dollar = 0;
+    int protected_dollar = 0, open[2] = {0, 0};  /* the `${` still open, by where: outside quotes, inside */
     if (seen & HAS_TILDE)
         word->tilde = (unsigned char)home_tilde(raw);
     if (!(seen & HAS_QUOTE)) {
@@ -271,6 +271,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
         Py_UCS4 c = raw.p[i];
         Py_ssize_t end, j;
         if (c != '\'' && c != '"' && c != '\\') {
+            Py_ssize_t start = i;
             int run;
             j = i;
             run = traits(raw, &i, 1);
@@ -278,8 +279,13 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
                 word->literal = 0;
             if (run & HAS_DOLLAR)
                 word->unquoted = 1;
-            for (; j < i; j++)
+            for (; j < i; j++) {
+                if (raw.p[j] == '{')
+                    open[0] += j > start && raw.p[j - 1] == '$';
+                else if (raw.p[j] == '}')
+                    open[0] -= open[0] > 0;
                 out[n++] = raw.p[j];
+            }
             continue;
         }
         end = past_quoted(raw, i);
@@ -293,7 +299,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
             out[n++] = raw.p[i + 1] == '$' ? 0 : raw.p[i + 1];
         }
         else if (c == '"')
-            n += decode_double(cx, sh_cut(raw, i + 1, end - 1), word, &protected_dollar, out + n);
+            n += decode_double(cx, sh_cut(raw, i + 1, end - 1), word, &protected_dollar, open, out + n);
         else
             for (j = i + 1; j < end - 1; j++) {
                 protected_dollar |= raw.p[j] == '$';
@@ -301,6 +307,7 @@ static sh_word *decode(sh_ctx *cx, sh_str raw, int seen)
             }
         i = end;
     }
+    word->braced = open[0] + open[1] > 0;
     word->expansion.p = out;
     word->expansion.n = n;
     word->text = word->expansion;
@@ -544,8 +551,30 @@ sh_words sh_expand_braces(sh_ctx *cx, sh_words words, Py_ssize_t from)
 
 /* ---- tokenizer ------------------------------------------------------------ */
 
-/* No `}` stands at or after *no_brace, so an unclosed `${` is looked for once. */
-static Py_ssize_t word_end(sh_str s, Py_ssize_t i, Py_ssize_t *no_brace)
+/* What the search for a `}` found out: an unclosed `${` is looked for once. */
+typedef struct {
+    Py_ssize_t none;  /* no `}` stands at or after it */
+    int unclosed;     /* a `${` with others in it had too few: each ends at the first `}` */
+} brace_search;
+
+/* Past the `${ … }` at i, those in it included; past its `$` when it is unclosed. */
+static Py_ssize_t past_braces(sh_str s, Py_ssize_t i, brace_search *search)
+{
+    Py_ssize_t end, depth = 0;
+    if (i >= search->none)
+        return i + 1;
+    for (end = i; !search->unclosed && end < s.n; end++) {
+        if (s.p[end] == '}' && --depth == 0)
+            return end + 1;
+        depth += s.p[end] == '$' && end + 1 < s.n && s.p[end + 1] == '{';
+    }
+    search->unclosed = 1;
+    if ((end = sh_chr(s, i, '}')) < 0)
+        search->none = end = i;
+    return end + 1;
+}
+
+static Py_ssize_t word_end(sh_str s, Py_ssize_t i, brace_search *search)
 {
     while (i < s.n) {
         Py_UCS4 c = s.p[i];
@@ -558,14 +587,7 @@ static Py_ssize_t word_end(sh_str s, Py_ssize_t i, Py_ssize_t *no_brace)
             i = end;
             break;
         case '$':
-            if (i + 1 < s.n && s.p[i + 1] == '{' && i < *no_brace) {
-                end = sh_chr(s, i, '}');
-                if (end < 0)
-                    *no_brace = i;
-                else
-                    i = end;
-            }
-            i++;
+            i = i + 1 < s.n && s.p[i + 1] == '{' ? past_braces(s, i, search) : i + 1;
             break;
         case '`':
             end = past_backtick(s, i);
@@ -608,11 +630,11 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
     static const Py_UCS4 semicolon[] = {';'};
     const sh_words none = {NULL, 0, 0};
     sh_words tokens = {NULL, 0, 0};
-    Py_ssize_t i = 0, no_brace;
+    Py_ssize_t i = 0;
+    brace_search search = {text.n, 0};
     int tests = 0;
     if (sh_chr(text, 0, 0) >= 0)
         return none;
-    no_brace = text.n;
     while (i < text.n) {
         Py_UCS4 c = text.p[i];
         Py_ssize_t end;
@@ -655,7 +677,7 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
         else {
             Py_ssize_t from = 0;
             int seen, braces;
-            end = word_end(text, i, &no_brace);
+            end = word_end(text, i, &search);
             if (end == i)
                 return none;
             raw = sh_cut(text, i, end);

@@ -177,13 +177,14 @@ struct sh_word {
     struct {
         sh_words *v;
         Py_ssize_t n, cap;
-    } captures;               /* the commands of each `$( … )` in its double quotes */
+    } captures;               /* the commands of each `$( … )` in its double quotes, outside `${ … }` */
     Py_ssize_t heredoc;       /* one past the body this stdin marker stands for, or 0 */
     unsigned char op;         /* a shell operator, never quoted text */
     unsigned char literal;    /* nothing in it expands at run time */
     unsigned char unquoted;   /* an expansion outside quotes: it splits */
     unsigned char quoted;     /* it held a quote or a backslash */
     unsigned char tilde;      /* HOME stands in it: `~`, `NAME=~` or `NAME=…:~` */
+    unsigned char braced;     /* a `${` is open at its end: only a run tells whether the `$( … )` behind it runs */
     unsigned char doubled;    /* `(` right before a `(`, `)` right after a `)` */
     unsigned char glued;      /* `)` right before a word */
     unsigned char arm_end;    /* `;` right before a `;` or `&` */
