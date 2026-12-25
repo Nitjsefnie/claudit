@@ -39,7 +39,7 @@ def _billed_input(rec):
     ("rollout_web_search.jsonl", [1, None]),
     ("rollout_web_search_end.jsonl", [2, 1, None]),
     ("rollout_model_switch.jsonl", [None, None, None, None, None]),
-    ("rollout_web_search_recorded_fork.jsonl", [None, 1, 1, 1, None]),
+    ("rollout_web_search_recorded_fork.jsonl", [None, None, 1, 1, 1, None]),
 ], ids=["search-call-once-per-reply", "standalone-search-end", "no-search-calls", "replayed-turn-contexts"])
 def test_codex_search_count_per_reply(name, expected):
     out = _parse(name)

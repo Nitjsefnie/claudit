@@ -43,13 +43,16 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   a fork's replayed prefix is the parent's, whose file counts it: one still
   pending at the first `token_count` after the fork's first own model
   declaration joins the last replayed request, which loses to the parent's
-  original, and is left out when the prefix replays no request. In a fork, a
-  search from before the open turn began may be one its parent was cut with, so
-  at a repeated snapshot it joins the record before it, as one without an id
-  does, unless the declaration stands between that record and it. Known limit: a
-  middle fork's search that a fork of it can only join to a replayed request
-  (one without an id, or one billed in a later turn) is counted only if the
-  middle fork is stored or that request's original is not.
+  original, and is left out when the prefix replays no request. At a repeated
+  snapshot inside that prefix, a search from before the open turn began may be
+  one the middle fork was cut with, so it joins the record before it, as one
+  without an id does. Two known limits. A middle fork's search that a fork of it
+  joins to a replayed request (one without an id, or one billed in a later turn)
+  is counted only if the middle fork is stored or that request's original is
+  not. And a fork whose replay holds its parent's own declarations has almost no
+  prefix, so its copies are not marked as replayed: a search that its parent
+  billed at an advancing `token_count` and that the fork reaches at a repeated
+  one is counted twice.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is

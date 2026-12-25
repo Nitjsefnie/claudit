@@ -202,9 +202,10 @@ _ADVANCED, _SECOND = {"110920": None, "212500": 1}, OWN_SEARCHES | {"213540": No
     (_advancing_parent_rollout(), [SECOND_FORK], _ADVANCED | _SECOND),
     (_advancing_parent_rollout(), [SECOND_FORK, fork_search_rollout()], _ADVANCED | _OWN | _SECOND),
     (None, [fork_search_rollout(), SECOND_FORK], {"110920": 1} | _OWN | _SECOND),
+    (_searching_parent_rollout(), [(FIX / "rollout_web_search_recorded_fork.jsonl").read_bytes()], _P1 | _SECOND),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
         "middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
-        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing"])
+        "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing", "recorded-layout"])
 def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
     fork.write_bytes(forks[0])
