@@ -363,7 +363,7 @@ def _kept(recorded: dict, key: str, kind: type, unread: list[str]) -> dict:
             and all(isinstance(v, str) for v in (entry.values() if isinstance(entry, dict) else entry))}
 
 
-def _naming(raws: list[str], names: list[str], tails: tuple[str, ...] = (" via ", " (")) -> list[str]:
+def _naming(raws: list[str], names: list[str], tails: tuple[str, ...] = (" via ", " (", ": ")) -> list[str]:
     return [raw for raw in raws if any(f" {name}{tail}" in f" {raw}" for name in names for tail in tails)]
 
 
