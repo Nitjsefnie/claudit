@@ -79,14 +79,23 @@ static Py_ssize_t past_quoted(sh_str s, Py_ssize_t i)
 
 /* ---- continued lines ------------------------------------------------------- */
 
+static void open_quote(sh_quotes *quotes, Py_UCS4 c)
+{
+    if (quotes->depth < SH_MAX_DEPTH)
+        quotes->opened[quotes->depth++] = c;
+    else
+        quotes->opened[SH_MAX_DEPTH - 1] = SH_NEVER_CLOSED;
+}
+
 /* Copy the line at *next, joined at each backslash-newline bash drops; *next moves on, to -1 at the last. */
-Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, Py_UCS4 *quote, Py_UCS4 *out)
+Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, sh_quotes *quotes, Py_UCS4 *out)
 {
     Py_ssize_t i, n = 0;
-    int between = *quote == 0, comment = 0;  /* between words, where a `#` starts a comment */
+    int between = quotes->depth == 0 || quotes->opened[quotes->depth - 1] == '(';  /* where a `#` starts a comment */
+    int comment = 0;
     for (i = *next; i < text.n && text.p[i] != '\n'; i++) {
-        Py_UCS4 c = text.p[i];
-        if (c == '\\' && !comment && *quote != '\'' && i + 1 < text.n) {
+        Py_UCS4 c = text.p[i], in = quotes->depth > 0 ? quotes->opened[quotes->depth - 1] : 0;
+        if (c == '\\' && !comment && in != '\'' && i + 1 < text.n) {
             if (text.p[++i] == '\n')
                 continue;
             out[n++] = c;
@@ -97,16 +106,27 @@ Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, Py_UCS4 *quote, Py_UCS4 *
         out[n++] = c;
         if (comment)
             continue;
-        if (*quote != 0)
-            *quote = c == *quote ? 0 : *quote;
+        if (c == '$' && in == '"' && !quotes->flat && substitutes(text, i)) {
+            out[n++] = text.p[++i];
+            open_quote(quotes, '(');
+            between = 1;
+        }
+        else if (in != 0 && in != '(') {
+            quotes->depth -= c == in;
+            between = 0;
+        }
         else if (c == '\'' || c == '"') {
-            *quote = c;
+            open_quote(quotes, c);
             between = 0;
         }
         else if (c == '#' && between)
             comment = 1;
-        else
+        else {
+            if (in == '(' && c == '(')
+                open_quote(quotes, c);
+            quotes->depth -= in == '(' && c == ')';
             between = Py_UNICODE_ISSPACE(c) || sh_any(c, "|;&<>()");
+        }
     }
     *next = i < text.n ? i + 1 : -1;
     return n;
@@ -115,15 +135,23 @@ Py_ssize_t sh_join_line(sh_str text, Py_ssize_t *next, Py_UCS4 *quote, Py_UCS4 *
 /* The text without each backslash-newline bash drops. */
 sh_str sh_joined(sh_ctx *cx, sh_str text)
 {
-    Py_ssize_t next = 0, n = 0;
-    Py_UCS4 quote = 0, *out;
+    Py_ssize_t next, n;
+    Py_UCS4 *out;
+    sh_quotes quotes;
     if (sh_find(text, 0, "\\\n") < 0)
         return text;
     out = sh_alloc(cx, text.n, sizeof(Py_UCS4));
-    while (next >= 0) {
-        if (next > 0)
-            out[n++] = '\n';
-        n += sh_join_line(text, &next, &quote, out + n);
+    quotes.flat = 0;
+    for (;;) {
+        quotes.depth = 0;
+        for (next = n = 0; next >= 0;) {
+            if (next > 0)
+                out[n++] = '\n';
+            n += sh_join_line(text, &next, &quotes, out + n);
+        }
+        if (quotes.depth == 0 || quotes.flat)
+            break;
+        quotes.flat = 1;
     }
     text.p = out;
     text.n = n;
