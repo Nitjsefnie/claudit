@@ -236,8 +236,8 @@ function parseLaneCodex(blob, opts) {
   // Without it a parent and its fork loaded together keep BOTH copies of
   // every replayed record and the Inspector double-counts replayed
   // history. The winner's model adoption itself stays DB-side: a lone
-  // fork file has no parent to read, so its parse keeps the
-  // fallback.
+  // fork file has no parent to read, so its records keep the
+  // models they were parsed with.
   const seenUuids = (opts && opts.seenUuids) || null;
   if (seenUuids && window.recordDedup) {
     const stamps = new Map();

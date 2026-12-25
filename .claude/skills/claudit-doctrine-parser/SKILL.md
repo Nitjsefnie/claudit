@@ -135,9 +135,9 @@ implementations, and add a pinning fixture, all in one commit.
 
 The replayed-model adoption is INGEST-level, not parser semantics, and
 is deliberately not a parser change on either side: a parse sees one
-file, and the parent's model in force lives in a different one. A
-browser parse of a lone fork file keeps the fallback (the file's first
-declaration) — that is the record the Inspector shows for a session whose
+file, and the parent's model in force lives in a different one. In a
+browser parse of a lone fork file each replayed record keeps the model it was
+parsed with — that is the record the Inspector shows for a session whose
 parent never loads with it. What the browser does mirror is the cross-file
 record dedup: `parseLaneCodex` feeds the lane's derived record identities
 through `recordDedup.decide` + `retract` when a shared `seenUuids` map is
