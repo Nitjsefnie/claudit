@@ -150,9 +150,10 @@ from opaque script names or arbitrary object methods. Read-only calls,
 null sinks and rejected/unlaunched/failed writes get no fallback churn.
 Keep the existing heredoc-write-before-later-error rule.
 
-A heredoc inside `for x in W1 W2 …; do … done`, behind `time` or not,
-whose words are all literal has its churn multiplied by the product of
-its enclosing literal loops (`native/src/sh_heredoc.c`). An unknowable
+A heredoc inside `for x in W1 W2 …; do … done` whose words are all
+literal, the loop itself behind `{`, `(` or a reserved word (`if`,
+`while`, `time`) or not, has its churn multiplied by the product of its
+enclosing literal loops (`native/src/sh_heredoc.c`). An unknowable
 count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare
 `for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects
 — counts one. Only heredoc bodies repeat; `echo`/`printf` and
@@ -219,9 +220,9 @@ per pass of an unrolled loop; a script that calls `os.chdir`, or any function
 of that name, books only the paths written in it as absolute, so
 `open('$D/m','w')` in one books nothing even after `D=/tmp/d`. A script in
 which Bash expands nothing (a `-c` word in single quotes or with every `$`
-escaped, a heredoc whose tag is quoted, in part too: `<<P'Y'`) keeps its `$`,
-so `$f` there is part of the file's name. Any other books a path only if its
-text spells each `$NAME` of the path live: a heredoc books neither `'\$f'` nor
+escaped, a heredoc whose tag is quoted: `<<\PY`, or in part, `<<P'Y'`) keeps its
+`$`, so `$f` there is part of the file's name. Any other books a path only if
+its text spells each `$NAME` of the path live: a heredoc books neither `'\$f'` nor
 `'\x24f'`, and a `-c` word with both live and escaped or single-quoted `$` no
 path that holds a `$`. The text of another command's argument
 (`ssh host python3 -c …`, `ssh host "python3 - <<'PY' …"`) and another
