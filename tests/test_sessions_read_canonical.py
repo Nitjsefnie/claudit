@@ -82,8 +82,8 @@ def test_list_counts_the_shared_uuid_once(app_with_data):
 _MAINS = [
     ("claude/aa/p/s1.jsonl", "s1", None, 0, 111, "probe-zeta"),
     ("claude/zz/x/p/s1.jsonl", "s1", True, 60, 222, "probe-zeta"), ("claude/p/s1/subagents/agent-s1.jsonl", "s1", None, 60, 55, "probe-zeta"),
-    ("claude/sessions/p/t2/rollouts/r1/wire.jsonl", "t2", True, 0, 333, "probe-zeta"),
-    ("claude/sessions/p/t2/wire.jsonl", "t2", True, 0, 444, "probe-zeta"),
+    ("claude/sessions/p/t2/wire.jsonl", "t2", False, 0, 333, "probe-zeta"),
+    ("claude/sessions/p/t2/rollouts/r1/wire.jsonl", "t2", True, 0, 444, "probe-zeta"),
     ("claude/m3/p/s3.jsonl", "s3", True, 0, 888, "probe-zeta"),
     ("claude/m2/p/s3.jsonl", "s3", True, 0, 555, "probe-zeta"),
     ("claude/m1/p/s3.jsonl", "s3", True, 0, 666, "probe-alpha"),
@@ -102,7 +102,7 @@ _MAINS = [
     ("mirror/q/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),
     ("claude/sessions/p/t2/subagents/a/wire.jsonl", "t2", None, 0, 45, "probe-zeta"),
     ("claude/sessions/p/t2/rollouts/r1/subagents/a/wire.jsonl", "t2", None, 0, 45, "probe-zeta"),
-    ("mirror/sessions/q/t2/rollouts/r1/wire.jsonl", "t2", None, 0, 333, "probe-zeta"),
+    ("mirror/sessions/q/t2/wire.jsonl", "t2", None, 0, 333, "probe-zeta"),
 ]
 # Most canonical records, fewest '/' (u5: not length), lowest key.
 _WINNERS = {"s1": _MAINS[1], "t2": _MAINS[4], "s3": _MAINS[7], "s0": _MAINS[8], "e2": _MAINS[11], "u5": _MAINS[19], "w6": _MAINS[20]}
@@ -168,7 +168,7 @@ def test_detail_totals_equal_the_list_item(app_with_fresh_data):
         body = get(f"/api/sessions/{sid}").json()
         assert {k: body[k] for k in item} == item, sid
         assert body["burn"]["model"] == min(item["models"].items(), key=lambda kv: (-kv[1], kv[0]), default=("",))[0], sid
-    assert (items["s1"]["cache_create_unsplit_tokens"], items["t2"]["cache_create_unsplit_tokens"]) == (700, 1400)
+    assert (items["s1"]["cache_create_unsplit_tokens"], items["s3"]["cache_create_unsplit_tokens"]) == (700, 2100)
     assert get("/api/sessions/s1").json()["burn"]["tps"] == 10 + 100 + 200 + 700
     # A main file without canonical records keeps a zeroed detail, no 404.
     zero = get("/api/sessions/s0")
@@ -209,3 +209,5 @@ def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
     agg = get("/api/context-growth/agg?range=30d&project=projP").json()
     assert agg["per_session_final"] == {"n": 8, "mean": 324, "p50": 222, "p90": 710, "p99": 770, "max": 777}
     assert agg["per_turn"] == {"n": 13, "mean": 1063, "p50": 156, "p90": 765, "p99": 8984, "max": 9999}
+    traces = get("/api/context-growth/traces?range=30d&project=projP").json()["traces"]
+    assert sorted(t["turns"][0] for t in traces) == [0, 30, 41, 44, 45, 70, 90, 222, 333, 444, 666, 777, 9999]

@@ -20,21 +20,18 @@ router = APIRouter()
 
 
 def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list:
-    """Per-file traces for main and subagent files with usage.
+    """Traces of the counted_files files and rollouts with usage.
 
     Each file is its own conversation, even without a main session file.
     This panel owns the trace query; the dashboard's ctx_at_end fold reads
     ctx_end_rows instead."""
-    proj_filter = "AND f.project_id = %s" if project else ""
-    args: list[Any] = [since]
-    if project:
-        args.append(project)
+    counted = counted_files(c, since, project)
     return c.execute(
         f"""
         WITH scoped_files AS (
           SELECT f.file_id, f.file_key, f.session_id, f.is_main, f.ctx_input
           FROM files f
-          WHERE f.r2_last_modified >= %s {proj_filter}
+          WHERE (({counted.where}) OR f.file_id = ANY(%s::int[]))
             AND cardinality(f.ctx_input) > 0
         ),
         -- Scoped to the files actually returned. Unrestricted, this
@@ -60,7 +57,7 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
         FROM scoped_files sf
         LEFT JOIN file_models fm ON fm.file_id = sf.file_id
         """,
-        args,
+        [*counted.args, counted.rollouts],
     ).fetchall()
 
 

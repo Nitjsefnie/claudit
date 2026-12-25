@@ -74,12 +74,15 @@ class CountedFiles(NamedTuple):
 
 def _other_rollouts(files: list, first: set[int]) -> list:
     """A file of each in-range rollout of a reverted Codex thread but the
-    `first` one's. They share no turn: thread/revert references the history
-    it keeps and copies none."""
+    `first` one's. They share no prompt or reply: thread/revert references
+    the history it keeps and copies none."""
     mains = [row for row in files if not row[2]]
     whole = {(sid, rollout) for sid, fid, _copy, _in, rollout in mains if fid in first}
-    return list({(sid, rollout): fid for sid, fid, _copy, inside, rollout in sorted(mains, reverse=True)
-                 if inside and (sid, rollout) not in whole}.values())
+    others: dict[tuple, int] = {}
+    for sid, fid, _copy, inside, rollout in sorted(mains):
+        if inside and (sid, rollout) not in whole:
+            others.setdefault((sid, rollout), fid)
+    return list(others.values())
 
 
 def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:

@@ -332,7 +332,7 @@ def test_persist_refuses_non_derivable_ctx_turns(fresh_db, field):
 _LEGACY_TIMELINE_RESPONSES = [
     (
         '{"traces":[{"model":"synthetic-wire-model","turns":[100,250,80]},{"model":"","turns":[901,800]},{"mo'
-        'del":"","turns":[303,707]},{"model":"","turns":[909,4000]}]}'
+        'del":"","turns":[303,707]}]}'
     ),
     (
         '{"range":"30d","project":null,"per_turn":{"n":7,"mean":448,"p50":303,"p90":840,"p99":894,"max":901},'
