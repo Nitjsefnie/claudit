@@ -169,7 +169,7 @@
     "glm-5-3-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "glm-5-3-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/nvfp4'; dropped 'wafer/us'",
     "glm-5-4 via Amazon Bedrock: rule-resolved (data region): the global data region leaves 'amazon-bedrock/global'; dropped 'amazon-bedrock/us'",
-    "glm-5-4 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp8'; dropped 'inference-net/fp8/us'",
+    "glm-5-4 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/fp4/us'",
     "glm-5-4 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/nvfp4' over service tiers 'morph/fast'",
     "glm-5-4 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/fp8'; dropped 'wafer/us'",
     "gpt-5-1 via OpenAI: rule-resolved (service tier): took the standard endpoint 'openai' over service tiers 'openai/fast', 'openai/flex'",
@@ -278,6 +278,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Ionstream; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -483,6 +484,7 @@
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "Ionstream": "no matching log state",
       "Pareto Inference": "endpoint schedule",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -856,6 +858,7 @@
       "Confidential AI",
       "Inworld",
       "Io Net",
+      "Ornn",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
