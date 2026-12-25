@@ -53,7 +53,7 @@ def test_the_browser_books_a_reverted_rollouts_first_request_only_if_answered():
       const turns = (text) => window.parseTranscript(text).meta.filter(m => m.ctxTurn).map(m => m.line);
       console.log(JSON.stringify({json.dumps([blob.decode() for blob in (REVERTED, *ANSWERED)])}.map(turns)));
     """
-    assert _node_output(script) == [[10], *[[5, 10]] * 4]
+    assert _node_output(script) == [[12], *[[7, 12]] * len(ANSWERED)]
 
 
 def _surviving_usage(parent: bytes, fork: bytes, row: str) -> list:
