@@ -35,7 +35,8 @@ static Py_ssize_t past_digits(sh_str s, Py_ssize_t i)
     return i;
 }
 
-/* As past_string(), for a number or a name. */
+/* As past_string(), for a number or a name. The Python this replaced took no integer of over 4,300 digits, nor
+   the array that held one. */
 static Py_ssize_t past_scalar(sh_str s, Py_ssize_t i)
 {
     static const char *const names[] = {"null", "true", "false", "NaN", "Infinity", "-Infinity", NULL};
@@ -58,7 +59,8 @@ static Py_ssize_t past_scalar(sh_str s, Py_ssize_t i)
     return end;
 }
 
-/* As past_string(), for an array, with the brackets left open there; *strings when it holds strings alone. */
+/* As past_string(), for an array, with the brackets left open there; *strings when it holds strings alone.
+   Nothing recurses: the Python this replaced raised at an array nested too deep for its stack. */
 static Py_ssize_t past_array(sh_ctx *cx, sh_str s, Py_ssize_t i, offsets *open, int *strings)
 {
     enum { OPENED, NEXT, KEY, COLON, DONE } state = COLON;
