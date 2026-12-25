@@ -32,19 +32,23 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   each `response_item/web_search_call` once, plus each standalone `web.run`
   `web_search_end` (an `exec-` call id, or a booked `web.run` call's); any
   other `web_search_end` counts nothing. Codex searches join the request the next
-  `token_count` books. Those pending at one that does not advance the counter
-  join the record booked before it in the file, repriced, so their fee is
-  canonical once with that request's uuid; only with no record booked yet do
-  they book their own. A search in a fork's replayed prefix is the parent's,
-  whose file counts it: one still pending at the first `token_count` after the
-  fork's first own model declaration joins the last replayed request, which
-  loses to the parent's original, and is left out when the prefix replays no
-  request. The searches the fork makes after that declaration never join a
-  replayed request: at a `token_count` that does not advance the counter, with
-  no record of the fork's own before it, they book a record with zero tokens, no
-  reply and no context, whose uuid is that request's plus the first search's id
-  (the thread's, if it has none), and which leaves that request's derived
-  `cache_write_tokens` 0.
+  `token_count` books. Each search pending at one that does not advance the
+  counter books a record of its own, at the search's line, in every rollout:
+  zero tokens, no reply and no context, its uuid that request's plus the
+  search's id, so a replayed copy loses to the original search by search. It
+  counts as a request and leaves the derived `cache_write_tokens` of the request
+  before it 0. A search without an id joins the record booked before it in the
+  file instead, repriced, or books that request's uuid when there is none; a
+  fork's own takes its thread's id plus the search's line as its id. A search in
+  a fork's replayed prefix is the parent's, whose file counts it: one still
+  pending at the first `token_count` after the fork's first own model
+  declaration joins the last replayed request, which loses to the parent's
+  original, and is left out when the prefix replays no request. A fork of a
+  fork has two known limits. The middle fork's own search without an id joins a
+  replayed request there, so it is counted only if the middle fork is stored or
+  that request's original is not. A search pending where the middle fork was cut
+  can count twice if the middle fork reached a repeated `token_count` and the
+  original is not stored or billed the search at an advancing one.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is

@@ -26,7 +26,7 @@ import pytest
 from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
-from tests.test_parse_codex import fork_search_rollout
+from tests.test_parse_codex import OWN_SEARCHES, SECOND_FORK, fork_search_rollout
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
 FORK_FIXTURE = FIX / "rollout_fork_model_switch.jsonl"
@@ -201,19 +201,30 @@ def test_the_forks_own_records_stay_canonical_and_its_own(fresh_db, monkeypatch,
     assert is_main is False
 
 
-@pytest.mark.parametrize("dropped,with_parent,own", [
-    ((), True, [("110920:exec-f1", 2), ("215540", None)]), ((), False, [("110920:exec-f1", 2), ("215540", None)]),
-    ((8, 10), True, [("215540", 2)]), ((3, 4, 8, 10), True, [("215540", 2)]),
-], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed"])
-def test_each_search_of_a_parent_and_its_fork_is_canonical_once(fresh_db, monkeypatch, tmp_path, dropped, with_parent, own):
+_P1, _OWN = {"110920": None, "110920:exec-p1": 1}, OWN_SEARCHES | {"215540": None}
+
+
+@pytest.mark.parametrize("with_parent,forks,expected", [
+    (True, [fork_search_rollout()], _P1 | _OWN),
+    (False, [fork_search_rollout()], {"110920": 1} | _OWN),
+    (True, [fork_search_rollout((8, 10))], _P1 | {"215540": 2}),
+    (True, [fork_search_rollout((3, 4, 8, 10))], _P1 | {"215540": 2}),
+    (True, [SECOND_FORK], _P1 | OWN_SEARCHES | {"213540": None}),
+    (False, [SECOND_FORK], _P1 | OWN_SEARCHES | {"213540": None}),
+    (True, [SECOND_FORK, fork_search_rollout()], _P1 | _OWN | {"213540": None}),
+], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
+        "middle-fork-missing", "fork-of-the-fork-alone", "both-forks"])
+def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, with_parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
-    fork.write_bytes(fork_search_rollout(dropped))
-    _mirror(monkeypatch, tmp_path, fork, _searching_parent_rollout() if with_parent else None)
+    fork.write_bytes(forks[0])
+    root = _mirror(monkeypatch, tmp_path, fork, _searching_parent_rollout() if with_parent else None)
+    for middle in forks[1:]:
+        (root / "mini/sessions/toyproj/sessA/subagents/middle").mkdir()
+        (root / "mini/sessions/toyproj/sessA/subagents/middle/wire.jsonl").write_bytes(middle)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as c:
-        rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests FROM records r "
-                         "WHERE r.is_canonical ORDER BY 1").fetchall()
-    assert rows == [(f"{S}:{key}", searches) for key, searches in [("100500", None), ("110920", 1), *own]]
+        rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests FROM records r WHERE r.is_canonical").fetchall()
+    assert sorted(rows) == sorted((f"{S}:{key}", searches) for key, searches in ({"100500": None} | expected).items())
 
 
 def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypatch, tmp_path):
