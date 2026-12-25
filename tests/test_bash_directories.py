@@ -157,6 +157,7 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ("export T=/t d=$(touch $T/k); touch $T/j", ["/t/j"]), ("T=/a; T=/t export d=$(touch $T/k)", ["/a/k"]),
     ("f=a; > o export f=b g=$f; touch $f $g", ["/w/b", "/w/a"]), ("f() { :; }; g=a; > o export g=b; touch $g", ["/w/o", "/w/b"]),
     ("> o export CDPATH=t; cd s; touch k", []),
+    ("! cd s && x || exit 1; touch a /abs/a", ["/abs/a"]), ("! cd s && x && touch b; touch a", ["/w/s/a"]),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes

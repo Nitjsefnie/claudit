@@ -287,9 +287,9 @@ and `]]` is part of that test, `<` and `>` included, so `[[ a > b ]]` books and
 counts nothing. A command after `&&` sees the cwd and names the one before it
 left. A `cd` behind `!` leaves the cwd unknown to the rest of its list and to
 the body behind its condition, and, as the list's first command, moves it where
-the list ends: `! cd s && touch a; touch b` books only `s/b`. A `||` right
-behind it leaves the cwd unknown there too, since `! cd s || exit 1; touch a`
-reaches `touch` only when the `cd` failed. From a list's first `||` on, the cwd
+the list ends: `! cd s && touch a; touch b` books only `s/b`. A later `||`
+in that list leaves the cwd unknown there too, since
+`! cd s && x || exit 1; touch a` reaches `touch` only when the `cd` failed. From a list's first `||` on, the cwd
 is the list's opening one if nothing before moved it, else unknown, names
 assigned after the list's first command are unknown, and a later `cd` or
 assignment leaves the cwd or that name unknown to the list's end. Where the

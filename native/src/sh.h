@@ -500,6 +500,7 @@ typedef struct {
     Py_ssize_t command;     /* names assigned before the current command */
     int piped, tail;        /* tail: behind the first `||` */
     int negated;            /* a `!` stands before the element, or in the group that is the element */
+    int failed;             /* a negated `cd` stands in the list */
 } sh_list;
 
 void sh_list_open(sh_scan *scan, sh_list *list);
