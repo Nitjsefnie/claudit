@@ -364,11 +364,15 @@ static void lose_track(walk *w)
     cut(w->scan);
 }
 
+/* A call here leaves each open compound, whose closer may still refuse it, without its opening cwd. */
 static void scan_words(sh_ctx *cx, walk *w, sh_words words)
 {
+    int before = w->scan->cut;
+    Py_ssize_t i;
     sh_scan_segment(cx, w->scan, words);
-    if (w->scan->cut)
-        w->open->n = 0;
+    if (w->scan->cut && !before)
+        for (i = 0; i < w->open->n; i++)
+            w->open->v[i].opened = NULL;
 }
 
 static void open_compound(sh_ctx *cx, walk *w, int keyword, int certain)
