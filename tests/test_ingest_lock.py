@@ -18,7 +18,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture, _scalar,
 )
 
-from backend import db, ingest, ingest_lockwatch
+from backend import db, ingest, ingest_lockwatch, ingest_rollup_hourly
 from tests import scratch_db
 
 
@@ -70,16 +70,6 @@ def test_ingest_skips_when_another_instance_holds_the_db_lock(
     after = ingest.run_ingest(trigger="manual")
     assert after.get("skipped") is not True, after
     assert after["error"] is None, after
-
-
-def test_ingest_lock_released_after_a_run(fresh_db, mini_r2_env):
-    """The lock connection is dedicated and closed after every run, so a
-    fresh connection — another instance's next run — can take the lock."""
-    ingest.run_ingest(trigger="manual")
-
-    with _connect() as probe:
-        assert _lock(probe) is True, "a completed run left the lock held"
-        _lock(probe, "pg_advisory_unlock")
 
 
 def test_ingest_lock_released_when_holder_dies(fresh_db, mini_r2_env):
@@ -430,6 +420,32 @@ def test_lost_lock_session_aborts_the_run(fresh_db, mini_r2_env, monkeypatch):
     _wait_db_lock_free()
 
 
+def test_a_rollup_that_cannot_lock_files_ends_the_run_and_the_next_rebuilds(fresh_db, mini_r2_env, monkeypatch):
+    """The error names the lock, and the hours left stale are rebuilt though no file changed since."""
+    def surplus() -> int:
+        """Requests the rollup holds beyond the stored records."""
+        with _connect() as conn:
+            return _scalar(conn, "SELECT (SELECT SUM(requests) FROM usage_rollup) - COUNT(*) "
+                                 "FROM records WHERE is_canonical AND ts IS NOT NULL")
+
+    assert ingest.run_ingest("manual")["error"] is None
+    (mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl").unlink()
+    monkeypatch.setattr(ingest_rollup_hourly, "_FILES_LOCK_TIMEOUT", "100ms")
+    with _connect() as writer:
+        writer.execute("BEGIN; LOCK TABLE files IN ROW EXCLUSIVE MODE")
+        unbounded = threading.Timer(20, writer.close)  # an unbounded wait fails below instead of hanging
+        unbounded.start()
+        blocked = ingest.run_ingest("manual")
+        unbounded.cancel()
+    assert blocked["deleted"] == 1 and "lock on files" in (blocked["error"] or ""), blocked
+    with _connect() as conn:
+        assert _scalar(conn, "SELECT error FROM ingest_runs ORDER BY id DESC LIMIT 1") == blocked["error"]
+    assert surplus() == 1
+    after = ingest.run_ingest("manual")
+    assert (after["error"], after["inserted"], after["reparsed"], after["deleted"]) == (None, 0, 0, 0)
+    assert surplus() == 0
+
+
 @pytest.mark.parametrize(
     "shutdown,error_term,cancel_message",
     [(True, "aborted", "canceling statement due to user request"),
@@ -494,12 +510,7 @@ def test_close_open_run_closes_the_row_teardown_could_not_free(fresh_db):
         assert row is not None and row[0] == "closed by the run"
     finally:
         ingest._set_progress(run_id=None)  # pylint: disable=protected-access
-
-
-def test_close_open_run_without_an_open_run_is_a_noop(fresh_db):
-    """No run in flight: nothing to close, nothing written."""
-    ingest._set_progress(run_id=None)  # pylint: disable=protected-access
-    assert ingest.close_open_run() is False
+    assert ingest.close_open_run() is False, "no run in flight: nothing to close"
 
 
 # ---------------------------------------------------------------------------

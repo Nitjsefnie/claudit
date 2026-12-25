@@ -9,11 +9,14 @@ import psycopg
 
 from backend import db
 from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH
+from backend.ingest_abort import IngestAborted
 from backend.ingest_rollup_ranges import merged_ranges, pair_rows_sql
 from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
 _SOURCE_TABLES = {"r": "records", "tu": "tool_uses", "ae": "api_errors"}
+# How long a rebuild waits for the writers of `files`; the next run retries.
+_FILES_LOCK_TIMEOUT = "30s"
 
 
 def _phase_scope(scope: Scope | None) -> Scope | None:
@@ -80,7 +83,12 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
             conn.execute("SET LOCAL jit = off")
         if prepare is not None:
             # Each statement has its own snapshot: a run that lost its lock could meet another's new file.
-            conn.execute("LOCK TABLE files IN SHARE MODE")
+            conn.execute("SELECT set_config('lock_timeout', %s, true)", (_FILES_LOCK_TIMEOUT,))
+            try:
+                conn.execute("LOCK TABLE files IN SHARE MODE")
+            except psycopg.errors.LockNotAvailable as exc:
+                raise IngestAborted(
+                    f"waited {_FILES_LOCK_TIMEOUT} for the SHARE lock on files") from exc
             prepare(conn)
         _delete_scope(conn, table, scoped, values)
         cur = conn.execute(
