@@ -200,6 +200,7 @@ static sh_str take_body(sh_str text, Py_ssize_t *next, const opener *opened, Py_
     sh_quotes text_only;
     text_only.opened[0] = SH_NEVER_CLOSED;
     text_only.depth = 1;
+    text_only.flat = 0;
     while (*next >= 0) {
         sh_str line = {body.p + start, 0}, probe;
         line.n = out != NULL ? sh_join_line(text, next, &text_only, out + start) : take_line(text, next).n;
