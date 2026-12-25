@@ -29,13 +29,8 @@ _REQ_OPERATOR = re.compile(r"[A-Za-z0-9_.\[\]-]+\s*(==|~=|!=|<=|>=|<(?=[0-9A-Za-
 def _run_blocks(path: Path) -> list[str]:
     """Every step's `run:` string in one workflow, YAML-decoded."""
     doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    blocks: list[str] = []
-    for job in (doc.get("jobs") or {}).values():
-        for step in (job or {}).get("steps") or []:
-            run = (step or {}).get("run")
-            if isinstance(run, str):
-                blocks.append(run)
-    return blocks
+    runs = [(step or {}).get("run") for job in (doc.get("jobs") or {}).values() for step in (job or {}).get("steps") or []]
+    return [run for run in runs if isinstance(run, str)]
 
 
 def _pip_install_segments(run: str) -> list[str]:
@@ -65,12 +60,9 @@ def _codeql_action_uses() -> list[tuple[str, str]]:
     uses: list[tuple[str, str]] = []
     for job in (doc.get("jobs") or {}).values():
         for step in (job or {}).get("steps") or []:
-            ref = (step or {}).get("uses") or ""
-            action, _, sha = ref.partition("@")
-            if action.rstrip("/") == "github/codeql-action/init":
-                uses.append(("init", sha))
-            elif action.rstrip("/") == "github/codeql-action/analyze":
-                uses.append(("analyze", sha))
+            action, _, sha = ((step or {}).get("uses") or "").partition("@")
+            if action.rstrip("/") in ("github/codeql-action/init", "github/codeql-action/analyze"):
+                uses.append((action.rstrip("/").rsplit("/", 1)[1], sha))
     return uses
 
 
@@ -157,11 +149,8 @@ def _workflow_files() -> list[Path]:
 def _job_container_images(job: dict) -> list[tuple[str, str]]:
     """(label, image) for mapping or string job containers; both shapes run images."""
     container = job.get("container")
-    if isinstance(container, str) and container:
-        return [("container", container)]
-    if isinstance(container, dict) and container.get("image"):
-        return [("container", container["image"])]
-    return []
+    image = container.get("image") if isinstance(container, dict) else container if isinstance(container, str) else None
+    return [("container", image)] if image else []
 
 
 def _service_images() -> list[tuple[str, str]]:
@@ -174,14 +163,9 @@ def _service_images() -> list[tuple[str, str]]:
             job = job or {}
             where = f"{path.name}:jobs.{job_name}"
             found.extend((f"{where}.{label}", image) for label, image in _job_container_images(job))
-            for svc_name, svc in (job.get("services") or {}).items():
-                image = (svc or {}).get("image")
-                if image:
-                    found.append((f"{where}.services.{svc_name}", image))
-            for index, step in enumerate(job.get("steps") or []):
-                uses = (step or {}).get("uses") or ""
-                if isinstance(uses, str) and uses.startswith(_DOCKER_REF):
-                    found.append((f"{where}.steps[{index}]", uses[len(_DOCKER_REF):]))
+            found.extend((f"{where}.services.{name}", svc["image"]) for name, svc in (job.get("services") or {}).items() if (svc or {}).get("image"))
+            uses = [(step or {}).get("uses") or "" for step in job.get("steps") or []]
+            found.extend((f"{where}.steps[{i}]", ref[len(_DOCKER_REF):]) for i, ref in enumerate(uses) if isinstance(ref, str) and ref.startswith(_DOCKER_REF))
     return found
 
 
@@ -192,11 +176,8 @@ def test_every_postgres_job_uses_the_cached_action() -> None:
     """A service/container bypass would pull before the cache can restore."""
     postgres = [(where, image) for where, image in _service_images() if "postgres" in image]
     assert not postgres, postgres
-    callers = []
-    for path in _workflow_files():
-        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        for job in (doc.get("jobs") or {}).values():
-            callers.extend(path.name for step in job.get("steps", []) if step.get("uses") == "$/.github/actions/postgres")
+    docs = [(path.name, yaml.safe_load(path.read_text(encoding="utf-8")) or {}) for path in _workflow_files()]
+    callers = [name for name, doc in docs for job in (doc.get("jobs") or {}).values() for step in job.get("steps", []) if step.get("uses") == "$/.github/actions/postgres"]
     assert sorted(callers) == sorted(["tests.yml", "tests.yml", "test-data.yml", "test-data-explore.yml", "smoke.yml", "refresh-pricing.yml"]), callers
 
 
@@ -216,39 +197,57 @@ def _dependabot_docker_files() -> list[Path]:
             dirs = [d for d in REPO_ROOT.glob(pattern.strip("/")) if d.is_dir()] if pattern.strip("/") else [REPO_ROOT]
             files = [f for d in dirs for f in d.iterdir() if f.is_file()]
             dockerfiles = [f for f in files if re.search("(?i)dockerfile|containerfile", f.name)]
-            assert dockerfiles, f"Dependabot finds no Dockerfile in {pattern}"
-            found.update(dockerfiles, (f for f in files if _YAML_NAME.search(f.name)))
+            yamls = [f for f in files if _YAML_NAME.search(f.name)]
+            assert dockerfiles or any(_fetched_docs(f) is not None for f in yamls), f"Dependabot finds no Dockerfile, manifest or values in {pattern}"
+            found.update(dockerfiles, yamls)
     return sorted(found)
 
 
 _YAML_NAME = re.compile(r"(?i)^[^.].*\.ya?ml$")
+# A public ECR image with the tag or digest without which Dependabot looks nothing up; unanchored at the end, as its IMAGE_SPEC is.
+_PUBLIC_ECR = re.compile(r"(?am)^(?i:public\.ecr\.aws)(?::\d+)?(?:/[a-z\d]+(?:(?:[._]|__|-+)[a-z\d]+)*)+(?::\w|@sha256:[0-9a-f]{64})")
+
+
+class _AnyTagLoader(yaml.SafeLoader):
+    """Like Dependabot's loader, reads past a tag it does not know, such as Compose's `!reset`."""
+
+
+_AnyTagLoader.add_multi_constructor("", lambda loader, _, node: getattr(loader, "construct_" + node.id)(node))
+
+
+def _fetched_docs(path: Path) -> list[object] | None:
+    """The documents of a YAML file Dependabot fetches (Helm values by name, or a Kubernetes first resource), else None."""
+    docs = [doc for doc in yaml.load_all(path.read_text(encoding="utf-8"), Loader=_AnyTagLoader) if doc is not None]
+    helm = re.search(r"(?i)values[-\w.]*\.ya?ml$", path.name)
+    return docs if helm or docs and isinstance(docs[0], dict) and {"apiVersion", "kind"} <= set(docs[0]) else None
 
 
 def _yaml_images(node: object) -> list[str]:
-    """Every `image:` at any depth: a string, or a Helm mapping's registry and repository."""
+    """Every `image:` at any depth: a string, or what Dependabot's `parse_helm` makes of a mapping."""
     if not isinstance(node, dict):
         return [ref for item in node for ref in _yaml_images(item)] if isinstance(node, list) else []
     image = node.get("image")
     if isinstance(image, dict):
-        image = "/".join(str(image[key]) for key in ("registry", "repository") if image.get(key)) if image.get("repository") else None
+        repo, tag = image.get("repository"), image.get("tag", image.get("version"))
+        skipped = not isinstance(repo, str) or tag is None or tag is False or "{{" in str(tag)
+        image = None if skipped else "/".join(str(part) for part in (image.get("registry"), repo) if part) + f":{tag}"
     return ([image] if image and isinstance(image, str) else []) + _yaml_images(list(node.values()))
 
 
 def _image_refs(path: Path) -> list[str]:
-    """A Dockerfile's FROM references (`$` for none), or the images of a YAML file Dependabot reads: Helm values, or a Kubernetes first resource."""
-    text = path.read_text(encoding="utf-8")
+    """A Dockerfile's FROM references (`$` for none), or the images of a YAML file Dependabot fetches."""
     if _YAML_NAME.search(path.name):
-        docs = [doc for doc in yaml.safe_load_all(text) if doc is not None]
-        helm = re.search(r"(?i)values[-\w.]*\.ya?ml$", path.name)
-        return _yaml_images(docs) if helm or docs and isinstance(docs[0], dict) and {"apiVersion", "kind"} <= set(docs[0]) else []
+        return _yaml_images(_fetched_docs(path) or [])
     return [next((word for word in words[1:] if not word.startswith("--")), "$")
-            for words in map(str.split, text.splitlines()) if words and words[0].upper() == "FROM"]
+            for words in map(str.split, path.read_text(encoding="utf-8").splitlines()) if words and words[0].upper() == "FROM"]
 
 
 def _public_ecr_refs(files: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
-    """(references read, those on public ECR or unjudgeable: a `$` or `\\` in it)."""
+    """(references read, those refused: in YAML a public ECR lookup; in a Dockerfile public ECR, or unjudgeable for a `$` or `\\` in it)."""
     refs = [(path, ref) for path in files for ref in _image_refs(path)]
-    return len(refs), [(path, ref) for path, ref in refs if "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws"]
+    return len(refs), [(path, ref) for path, ref in refs if (
+        _PUBLIC_ECR.search(ref) if _YAML_NAME.search(path.name)
+        else "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws")]
 
 
 def test_no_dependabot_owned_image_names_public_ecr() -> None:
@@ -268,12 +267,31 @@ _POD = "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - image: "
     ("Dockerfile", "FROM public.ecr.aws.example/f\nFROM mirror.gcr.io/public.ecr.aws/g\n", 2, []),
     ("pod.yaml", f"{_POD}public.ecr.aws/h:1\n  - image: mirror.gcr.io/i:1\n", 2, ["public.ecr.aws/h:1"]),
     ("pods.YML", f"\ufeff---\n{_POD}mirror.gcr.io/j:1\n---\nimage: public.ecr.aws/k:1\n", 2, ["public.ecr.aws/k:1"]),
-    ("values-prod.yaml", "a:\n  image: {registry: public.ecr.aws, repository: l/m, tag: 1}\nimage: {repository: n, tag: 1}\n", 2, ["public.ecr.aws/l/m"]),
-    ("compose.yaml", "services:\n  db:\n    image: public.ecr.aws/o:1\n", 0, []),
+    ("values-prod.yaml", "a:\n  image: {registry: public.ecr.aws, repository: l/m, tag: 1}\nimage: {repository: n, tag: 1}\n", 2, ["public.ecr.aws/l/m:1"]),
+    ("compose.yaml", "services:\n  db:\n    image: public.ecr.aws/o:1\n    ports: !reset []\n", 0, []),
+    ("tag.yaml", f"{_POD}!override public.ecr.aws/p:1\n  a: !reset []\n  b: !x {{c: 1}}\n", 1, ["public.ecr.aws/p:1"]),
+    ("skip.yaml", f"{_POD}public.ecr.aws/q\n  - image: public.ecr.aws/q:${{X}}\n  - image: ${{R}}/a:1\n  - image: public.ecr.aws/${{X}}:1\n", 4, []),
+    ("near.yaml", f"{_POD}Public.ECR.aws:443/a/b:1.${{X}}\n  - image: public.ecr.aws/r@sha256:{'0' * 64}\n", 2, ["Public.ECR.aws:443/a/b:1.${X}", f"public.ecr.aws/r@sha256:{'0' * 64}"]),
+    ("values.yaml", "".join(f"- image: {{repository: public.ecr.aws/s, {tag}}}\n" for tag in (
+        "tag: ''", "tag: '{{ .V }}'", "tag: '1{{ .V }}'", "tag: null, version: 1", "tag: false", "digest: d", "tag: 0", "version: 2")), 3, ["public.ecr.aws/s:0", "public.ecr.aws/s:2"]),
 ])
 def test_public_ecr_guard_reports_each_image_it_refuses(tmp_path: Path, name: str, text: str, read: int, refused: list[str]) -> None:
     (tmp_path / name).write_text(text, encoding="utf-8")
     assert _public_ecr_refs([tmp_path / name]) == (read, [(tmp_path / name, ref) for ref in refused])
+
+
+def test_a_dependabot_docker_directory_needs_a_file_it_fetches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(globals(), "REPO_ROOT", tmp_path)
+    monkeypatch.setitem(globals(), "DEPENDABOT", tmp_path / "bot.yml")
+    (tmp_path / "bot.yml").write_text("updates: [{package-ecosystem: docker, directory: /d}]", encoding="utf-8")
+    (tmp_path / "d").mkdir()
+    (tmp_path / "d" / "compose.yaml").write_text("services: !reset {}\n", encoding="utf-8")
+    with pytest.raises(AssertionError, match="Dependabot finds no"):
+        _dependabot_docker_files()
+    for name, text in (("pod.yaml", f"{_POD}i\n"), ("values.yaml", "")):
+        (tmp_path / "d" / name).write_text(text, encoding="utf-8")
+        assert tmp_path / "d" / name in _dependabot_docker_files()
+        (tmp_path / "d" / name).unlink()
 
 
 def test_codeql_matrix_analyses_the_workflows() -> None:
@@ -324,8 +342,7 @@ def test_zizmor_manifest_is_hash_pinned_and_require_hashes_installed() -> None:
 
 
 @POSIX
-@pytest.mark.parametrize("status,calls", [
-    (0, "--no-progress ."), (1, "--no-progress . 15 --no-progress . 30 --no-progress ."), (13, "--no-progress .")])
+@pytest.mark.parametrize("status,calls", [(0, "--no-progress ."), (1, "--no-progress . 15 --no-progress . 30 --no-progress ."), (13, "--no-progress .")])
 def test_zizmor_step_retries_only_an_audit_error(status: int, calls: str) -> None:
     step = next(step for step in _workflow_jobs("actionlint.yml")["actionlint"]["steps"] if step.get("name") == "zizmor")
     stubs = f'zizmor() {{ echo "$*" >&2; return {status}; }}\nsleep() {{ echo "$1" >&2; }}\n'
@@ -364,8 +381,7 @@ class TestRefreshPricingShards:
         assert refresh_jobs["verdict"]["if"] == "${{ always() }}"
 
     def test_stage_waits_for_the_suite(self) -> None:
-        refresh_jobs = _workflow_jobs("refresh-pricing.yml")
-        stage = refresh_jobs["stage"]
+        stage = _workflow_jobs("refresh-pricing.yml")["stage"]
         assert set(stage["needs"]) == {"refresh", "suite"}
         assert stage["if"] == "needs.refresh.outputs.moved == 'true'"
         staging = next(step["run"] for step in stage["steps"] if step.get("name") == "Stage the tested data")
@@ -376,8 +392,7 @@ class TestRefreshPricingShards:
             for filename in ["pricing.json", "constants.py", "pricing_notices.json", "commit-msg.txt", "base.txt"]}
 
     def test_suite_runs_four_shards_only_when_data_moved(self) -> None:
-        refresh_jobs = _workflow_jobs("refresh-pricing.yml")
-        suite = refresh_jobs["suite"]
+        suite = _workflow_jobs("refresh-pricing.yml")["suite"]
         assert suite["needs"] == "refresh"
         assert suite["if"] == "needs.refresh.outputs.moved == 'true'"
         assert suite["strategy"] == {"fail-fast": False, "matrix": {"shard": [1, 2, 3, 4]}}
@@ -390,10 +405,7 @@ class TestRefreshPricingShards:
         refresh_jobs = _workflow_jobs("refresh-pricing.yml")
         explorer = yaml.safe_load((WORKFLOWS_DIR / "test-data-explore.yml").read_text(encoding="utf-8"))["jobs"]
         versions = []
-        for jobs, required in [
-            (refresh_jobs, ["refresh", "suite"]),
-            (explorer, ["perturbed-suite-explore"]),
-        ]:
+        for jobs, required in [(refresh_jobs, ["refresh", "suite"]), (explorer, ["perturbed-suite-explore"])]:
             setups = {name: [step for step in job["steps"] if "python-version" in step.get("with", {})] for name, job in jobs.items()}
             assert all(setups[name] for name in required)
             versions.extend(step["with"]["python-version"] for steps in setups.values() for step in steps)
@@ -403,24 +415,17 @@ class TestRefreshPricingShards:
         assert all(i < fetch for i, step in enumerate(steps) if "python-version" in step.get("with", {}))
 
     def test_suite_overlays_all_fetched_data(self) -> None:
-        refresh_jobs = _workflow_jobs("refresh-pricing.yml")
-        steps = refresh_jobs["suite"]["steps"]
+        steps = _workflow_jobs("refresh-pricing.yml")["suite"]["steps"]
         download = next(step for step in steps if step.get("name") == "Download the fetched data")
         overlay = next(step["run"] for step in steps if step.get("name") == "Overlay the fetched data")
         assert {line for line in overlay.splitlines() if line.startswith("cp ")} == {
             f'cp "{download["with"]["path"]}/{filename}" {target}'
-            for filename, target in [
-                ("pricing.json", "src/pricing.json"),
-                ("constants.py", "backend/constants.py"),
-                ("pricing_notices.json", "src/pricing_notices.json"),
-            ]
-        }
+            for filename, target in [("pricing.json", "src/pricing.json"), ("constants.py", "backend/constants.py"),
+                                     ("pricing_notices.json", "src/pricing_notices.json")]}
 
     def test_postgres_lives_in_suite_only(self) -> None:
         refresh_jobs = _workflow_jobs("refresh-pricing.yml")
-        for workflow, suite in [
-                ("refresh-pricing.yml", "python -m pytest $(python3 scripts/ci/pytest_shards.py"),
-                ("test-data-explore.yml", "scripts/ci/perturbed_leg_bench.py")]:
+        for workflow, suite in [("refresh-pricing.yml", "python -m pytest $(python3 scripts/ci/pytest_shards.py"), ("test-data-explore.yml", "scripts/ci/perturbed_leg_bench.py")]:
             jobs = yaml.safe_load((WORKFLOWS_DIR / workflow).read_text(encoding="utf-8"))["jobs"]
             consumers = 0
             for job in jobs.values():
@@ -444,8 +449,7 @@ class TestRefreshPricingShards:
         staging = named("refresh", "Stage the fetched data")["run"]
         outputs = {line.rsplit('"', 2)[1].replace("$RUNNER_TEMP", "${{ runner.temp }}")
                    for line in staging.splitlines() if line.startswith(("cp ", "git rev-parse HEAD > "))}
-        assert outputs == {f'{raw["with"]["path"]}/{filename}' for filename in
-                           ["pricing.json", "constants.py", "pricing_notices.json", "commit-msg.txt", "base.txt"]}
+        assert outputs == {f'{raw["with"]["path"]}/{filename}' for filename in ["pricing.json", "constants.py", "pricing_notices.json", "commit-msg.txt", "base.txt"]}
         for job in ["suite", "stage"]:
             download = named(job, "Download the fetched data")
             assert "uses" in download and "run" not in download
@@ -473,8 +477,7 @@ class TestRefreshPricingShards:
             assert f'echo "moved={value}" >> "$GITHUB_OUTPUT"' in moved
 
     def test_push_steps_and_script_are_preserved(self) -> None:
-        refresh_jobs = _workflow_jobs("refresh-pricing.yml")
-        steps = refresh_jobs["push"]["steps"]
+        steps = _workflow_jobs("refresh-pricing.yml")["push"]["steps"]
         assert [step["name"] for step in steps] == ["Write a copy of scripts/ci/retry.sh", "Download the tested data", "Push the tested tree to master"]
         run = steps[2]["run"]
         assert 'if [ -z "${CLAUDIT_MASTER_PUSH_DEPLOY_KEY:-}" ]; then' in run
@@ -489,8 +492,7 @@ SEED_BASE = 1_700_000_000
 class TestPerturbedSuiteExploreShards:
     def test_seeds_job_exposes_one_wall_clock_draw_to_all_cells(self) -> None:
         jobs = _workflow_jobs("test-data-explore.yml")
-        job = jobs["perturbed-suite-explore"]
-        seeds = jobs["seeds"]
+        job, seeds = jobs["perturbed-suite-explore"], jobs["seeds"]
         assert job["needs"] == "seeds"
         assert seeds["runs-on"] == "ubuntu-latest"
         assert seeds["outputs"] == {"seed-base": "${{ steps.draw.outputs.seed_base }}"}
@@ -532,10 +534,8 @@ class TestPerturbedSuiteExploreShards:
                 code, execed, argv, _ = self._cell(tmp_path, index, shard)
                 assert (code, execed) == (0, True)
                 # The draw plus the seed-index: one seed per index, the same for each shard.
-                assert argv == [
-                    "scripts/ci/perturbed_leg_bench.py", "--seed", str(SEED_BASE + index),
-                    "--shard", str(shard), "--of", str(len(matrix["shard"])),
-                    "--summary", str(tmp_path / "summary.md")]
+                assert argv == ["scripts/ci/perturbed_leg_bench.py", "--seed", str(SEED_BASE + index), "--shard", str(shard),
+                                "--of", str(len(matrix["shard"])), "--summary", str(tmp_path / "summary.md")]
 
     @POSIX
     def test_cell_reports_seed_and_shard_and_fails_nonzero(self, tmp_path: Path) -> None:
