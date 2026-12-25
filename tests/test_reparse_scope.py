@@ -43,14 +43,17 @@ TREE = {
     "backend/rate_fingerprint.py": "from backend import parse\ndef pair_fingerprint(): return [parse]\n",
     "backend/ingest_persist.py": "from backend import constants, parse, rate_fingerprint\ndef _persist(): return "
                                  "constants.PRICING_VERSION, parse.cost, rate_fingerprint.pair_fingerprint()\n",
-    "backend/schema.sql": "-- why\nCREATE TABLE t (a int);\n",
-    "native/src/sh_codex.c": "1\n", "native/src/sh_walk.c": "1\n",
+    "backend/schema.sql": "-- why\nCREATE TABLE t (a int);\n", "native/src/sh_codex.c": "1\n", "native/src/sh_walk.c": "1\n",
+    "backend/ingest_rollup_state.py": "def _roles(): return 1\ndef resolve_teammate_agent_types(): return _roles()\n",
+    "backend/ingest_model_adoption.py": "from backend.ingest_rate_state import RateRow, reprice_adopted\n"
+                                        "_ADOPT = 1\ndef adopt_original_models(): return _ADOPT, RateRow, reprice_adopted\n",
+    "backend/ingest_rate_state.py": "from backend import parse\nclass RateRow: held = parse\n"
+                                    "def _price(): return 1\ndef reprice_adopted(): return parse, _price()\n",
 }
 
 
 def _edited(path, old, new, tree=None):
-    tree = tree or TREE
-    assert old in tree[path]
+    assert old in (tree := tree or TREE)[path]
     return tree | {path: tree[path].replace(old, new)}
 
 
@@ -58,11 +61,10 @@ def _edited(path, old, new, tree=None):
     (COMMON, "settle(): return 1", "settle(): return 2", LANES), (COMMON, "LIMIT = 1", "LIMIT = 2", ALL),
     (COMMON, "def spare(): return 1\n", "", ()), ("backend/constants.py", "= 3", "= 4", ALL),
     ("backend/constants.py", '"1"', '"2"', ()), ("backend/parse.py", "return cost()", "return cost(), 1", {"claude"}),
-    ("backend/parse.py", '"""Doc."""', '"""Other."""', ()),
+    ("backend/parse.py", '"""Doc."""', '"""Other."""', ()), ("backend/r2.py", "return 1", "return 2", ALL),
     ("backend/parse.py", "import cost", "import settle as cost", ALL),
     ("backend/parse.py", "sniff_format()", "sniff_format(1)", ALL), ("backend/parse_codex.py", "# why", "# other", ()),
-    ("backend/parse_codex.py", "RECORDS = {1}", "RECORDS = {2}", ALL),
-    ("backend/bash_churn.py", "return 1", "return 2", {"codex"}),
+    ("backend/parse_codex.py", "RECORDS = {1}", "RECORDS = {2}", ALL), ("backend/bash_churn.py", "return 1", "return 2", {"codex"}),
     ("backend/parse_kimi.py", "_wire(): return 1", "_wire(): return 2", {"legacy"}),
     ("backend/parse_kimi.py", "import KINDS", "import KINDS, OTHER", ()),
     ("backend/tables.py", "[1]", "[2]", {"legacy"}), ("backend/lazy.py", "ONE = 1", "ONE = 2", {"claude", "legacy"}),
@@ -71,9 +73,11 @@ def _edited(path, old, new, tree=None):
     ("backend/ingest_persist.py", "return constants", "return 1, constants", ALL),
     ("backend/ingest_fetch.py", "return apply", "return 1, apply", ALL),
     ("backend/agent_sidecar.py", "return 1", "return 2", ALL), ("backend/ingest_walk.py", "return 1", "return 2", ALL),
-    ("backend/r2.py", "return 1", "return 2", ALL), ("backend/schema.sql", "a int", "a bigint", ALL),
+    ("backend/schema.sql", "a int", "a bigint", ALL),
     ("backend/schema.sql", "-- why", "-- other", ()), ("native/src/sh_codex.c", "1", "2", {"codex"}),
-    ("native/src/sh_walk.c", "1", "2", ALL),
+    ("native/src/sh_walk.c", "1", "2", ALL), ("backend/ingest_rollup_state.py", "return 1", "return 2", {"claude"}),
+    ("backend/ingest_model_adoption.py", "_ADOPT = 1", "_ADOPT = 2", {"codex"}),
+    ("backend/ingest_rate_state.py", "return 1", "return 2", ()),
 ])
 def test_a_change_reaches_the_formats_that_run_through_it(path, old, new, formats):
     head = _edited(path, old, new)
@@ -82,9 +86,7 @@ def test_a_change_reaches_the_formats_that_run_through_it(path, old, new, format
 
 
 def _at(version, floors=None, tree=None, entries=()):
-    text = f'PARSER_VERSION = "{version}"\n'
-    if floors:
-        text += f"REPARSE_FLOORS = {dict(zip(scope.FORMAT_ROOTS, floors))}\n"
+    text = f'PARSER_VERSION = "{version}"\n' + (f"REPARSE_FLOORS = {dict(zip(scope.FORMAT_ROOTS, floors))}\n" if floors else "")
     history = "".join(re.sub(r"^(\d+)", r"- **\1**", each) + "\n" for each in entries or [f"{version} (#{version})"])
     return (tree or TREE) | {VERSION: text, scope.HISTORY_PATH: history}
 
@@ -98,8 +100,7 @@ def _bumped(*entries):
     return _at(8, (8, 5, 5, 5), CLAUDE_CHANGE, entries)
 
 
-UNNAMED = [f"{scope.HISTORY_PATH}: the last entry, and the only one for 8, must be"]
-MOVED = [f"{scope.HISTORY_PATH}: PARSER_VERSION stays 7"]
+UNNAMED, MOVED = ([f"{scope.HISTORY_PATH}: {each}"] for each in ("the last entry, and the only one for 8, must be", "PARSER_VERSION stays 7"))
 
 
 @pytest.mark.parametrize("base, head, pr, refused", [
@@ -112,8 +113,7 @@ MOVED = [f"{scope.HISTORY_PATH}: PARSER_VERSION stays 7"]
     (_at(8, (8, 5, 5, 5)), _at(9, (8, 8, 9, 9), LANE_CHANGE), None, ["codex: floor 8 is not above"]),
     (SEVEN, _at(8, (7, 5, 5, 5)), None, ["no floor is at the new PARSER_VERSION 8"]),
     (SEVEN, _at(8, (9, 8, 4, 5)), None, ["claude: floor 9 is above PARSER_VERSION 8", "kimi-code: floor goes down: 5 -> 4"]),
-    (SEVEN, _at(7, (7, 5, 5, 5), LANE_CHANGE), None, []),
-    (SEVEN, _at(7, (7, 7, 5, 5)), None, ["codex: floor 5 -> 7, but PARSER_VERSION stays 7"]),
+    (SEVEN, _at(7, (7, 5, 5, 5), LANE_CHANGE), None, []), (SEVEN, _at(7, (7, 7, 5, 5)), None, ["codex: floor 5 -> 7, but PARSER_VERSION stays 7"]),
     (SEVEN, _at(6, (6, 5, 5, 5)), None, ["PARSER_VERSION goes down: 7 -> 6"]),
     # A root the base lacks is an added definition.
     (_at(7, None, _edited("backend/parse.py", "_parse_claude", "_claude")), _at(8, (7, 8, 8, 8)), None,
@@ -136,8 +136,7 @@ def test_a_bump_moves_every_reached_floor(base, head, pr, refused):
 
 @pytest.mark.parametrize("edit, error", [
     (("backend/parse.py", "_parse_claude", "_claude"), "backend.parse._parse_claude"),
-    (("backend/parse.py", "backend.parse_common", "backend.gone"), "backend.gone"),
-    ((COMMON, "def cost", "def def"), COMMON),
+    (("backend/parse.py", "backend.parse_common", "backend.gone"), "backend.gone"), ((COMMON, "def cost", "def def"), COMMON),
     ((COMMON, "from backend.constants import LIMIT", "from backend.constants import *"), "backend.parse_common"),
     ((COMMON, "return LIMIT", "import importlib; importlib.import_module(LIMIT)"), "backend.parse_common.cost"),
 ])
@@ -157,9 +156,8 @@ def test_the_guard_reads_both_revisions_with_git(tmp_path, monkeypatch, capsys):
         for path, text in files.items():
             (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
             (tmp_path / path).write_text(text, encoding="utf-8")
-        git("add", ".")
-        git("commit", "-qm", tag)
-        git("tag", tag)
+        for args in (("add", "."), ("commit", "-qm", tag), ("tag", tag)):
+            git(*args)
 
     git("init", "-q")
     commit("base", _at(7))
@@ -177,22 +175,24 @@ def test_the_guard_reads_both_revisions_with_git(tmp_path, monkeypatch, capsys):
         commit(f"pr{number}", _at(8, (7, 8, 8, 8), LANE_CHANGE, ("7 (#7)", f"8 (#{number})")))
         assert scope.main(["--base-rev", "base", "--head-rev", f"pr{number}", "--pr", number]) == 0
     assert scope.main(["--base-rev", "base", "--head-rev", "pr1", "--pr", "2"]) == 1
-    merge = git("merge", "pr1", check=False)
-    assert merge.returncode and f"Merge conflict in {scope.HISTORY_PATH}" in merge.stdout
+    assert (merge := git("merge", "pr1", check=False)).returncode and f"Merge conflict in {scope.HISTORY_PATH}" in merge.stdout
 
 
 def test_the_real_graph_resolves_and_keeps_the_parsers_apart():
     root = scope.ROOT
     tree = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
             for path in (root / "backend").glob("*.py")}
-    helper = ("backend/tool_errors.py", "def _pg_text(")
-    edited = _edited(*helper, f"{helper[1]}_extra=0, *", tree)
+    edited = _edited("backend/tool_errors.py", "def _pg_text(", "def _pg_text(_extra=0, *", tree)
+    edited = _edited("backend/ingest_rollup_state.py", "def _teammate_roles_sql(", "def _teammate_roles_sql(_x=0, *, ", edited)
+    edited = _edited("backend/ingest_model_adoption.py", '_FULL_ADOPT = f"""', '_FULL_ADOPT = f"""x', edited)
     shapes = {fmt: fmt.upper().replace("-", "_") for fmt in ALL}
     for shape in shapes.values():
         opening = f"\n{shape}: Shape = {{"
         edited = _edited("backend/line_decoders.py", opening, f"{opening}'extra': False, ", edited)
-    assert scope.reach(tree, edited) == {
-        fmt: {"backend.tool_errors._pg_text", f"backend.line_decoders.{shape}"} for fmt, shape in shapes.items()}
+    expected = {fmt: {"backend.tool_errors._pg_text", f"backend.line_decoders.{shape}"} for fmt, shape in shapes.items()}
+    expected["claude"].add("backend.ingest_rollup_state._teammate_roles_sql")
+    expected["codex"].add("backend.ingest_model_adoption._FULL_ADOPT")
+    assert scope.reach(tree, edited) == expected
     graph = scope._Tree(tree)  # pylint: disable=protected-access
     for fmt, roots in scope.FORMAT_ROOTS.items():
         others = set().union(*(scope.FORMAT_ROOTS[other] for other in ALL - {fmt})) - roots

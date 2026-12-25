@@ -545,20 +545,23 @@ version of the last change that could alter that format's stored rows. Ingest
 reparses a stored file, refetching it from R2, when its `parser_version` is
 below the floor of its recorded `files.transcript_format`, or when no known
 format is recorded; a file at or above its floor keeps the version it was
-parsed at. The bump rule: raise `PARSER_VERSION`, and set to the new version the
-floor of every format whose stored rows the change can alter. That is every
-format that runs through the changed code, and all four for a change to
-dispatch, format detection or persist, or for any schema change that drops,
-rebuilds or empties a table a reparse refills (`records`, `records_price`,
-`tool_uses`, `api_errors`), whichever parser shipped with it. A floor left
-behind leaves stale rows with no error, so CI's reparse floor guard
+parsed at. The bump rule: raise `PARSER_VERSION`, and set to the new version
+the floor of every format whose stored rows the change can alter. That is every
+format that runs through the changed code, at parse or in one of the two ingest
+passes that overwrite parsed values: the teammate roles
+(`resolve_teammate_agent_types`, `claude`) and the adopted models
+(`adopt_original_models`, `codex`). It is all four for a change to dispatch,
+format detection or persist, or for any schema change that drops, rebuilds or
+empties a table a reparse refills (`records`, `records_price`, `tool_uses`,
+`api_errors`), whichever parser shipped with it. A floor left behind leaves
+stale rows with no error, so CI's reparse floor guard
 (`scripts/ci/reparse_scope.py`) refuses the bump, naming the format and the
 change that reaches it. A bump also ends PARSER_VERSION_HISTORY.md with
 `- **<version>** (#<pull request>) — what changed`, the only one for that
 version, which the guard requires: two pull requests taking one number then add
 different lines at the same place, so the second meets a merge conflict that no
-earlier green run gets past. After a rebase that re-bumps the version, the entry
-and the floors the branch moved go to the new version too.
+earlier green run gets past. After a rebase that re-bumps the version, the
+entry and the floors the branch moved go to the new version too.
 `constants.PRICING_VERSION` invalidates stored prices: bumping it
 reprices stale records in place from their stored tokens via
 `pricing.compute_cost`, batched, no R2 fetch (SV-REPRICE). A
