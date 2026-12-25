@@ -50,9 +50,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   joins to a replayed request (one without an id, or one billed in a later turn)
   is counted only if the middle fork is stored or that request's original is
   not. And a fork whose replay holds its parent's own declarations has almost no
-  prefix, so its copies are not marked as replayed: a search that its parent
-  billed at an advancing `token_count` and that the fork reaches at a repeated
-  one is counted twice.
+  prefix, so its copies are not marked as replayed: a search that the fork
+  reaches at a repeated `token_count` is counted twice if it has no id or its
+  parent billed it at an advancing one.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
