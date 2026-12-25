@@ -375,7 +375,7 @@ int sh_cd_operands(sh_str name, sh_words words, sh_words *operands)
             && ((words.n == 1 && words.v[0]->text.n > 0 && !sh_any(words.v[0]->text.p[0], "-+"))
                 || (words.n == 2 && sh_is(words.v[0]->text, "--")))))
         *operands = words;
-    return sh_is(name, "eval") ? SH_EVALUATES : SH_MOVES;
+    return sh_in(name, "eval source .") ? SH_EVALUATES : SH_MOVES;
 }
 
 /* The name an operand gives, behind the `-a` of an array option. */

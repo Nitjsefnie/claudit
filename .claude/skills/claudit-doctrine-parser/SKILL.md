@@ -250,29 +250,29 @@ has a value (an empty one is none) or `read` and its kind may have given it one,
 behind leading redirects (`> o A=1 cd s`), and `source` or `.` of any file but
 a virtualenv's `activate` (known by its path alone: `bin/activate`, or one
 ending in `/bin/activate`), since what these two run is not followed: until a
-`cd` to an absolute path, only absolute paths book. `eval` and such a hidden
-command word make every earlier name unknown. Behind a wrapper, in a `( … )`, a
-substitution or a `bash -c` string each of them, `cd` included, leaves the cwd
-and names outside as they were. A `cd` in a body that may not run (an `if`
-branch, a `case` arm, a `while`/`until` body, a `for` body that does not
-unroll) leaves the cwd unknown after it, and so does one that leaves a
-condition or arm of a compound away from where the compound began, even when a
-later condition, arm or body `cd`s back there, and a variable assigned in such
-a body is unknown after it; only a literal `for` loop that unrolls (see
-SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The scan follows
-a command list by list (`sh_segments.c`); an operator between `[[` and `]]` is
-part of that test, `<` and `>` included, so `[[ a > b ]]` books and counts
-nothing. A command after `&&` sees the cwd and names the one before it left. A
-`cd` behind `!` leaves the cwd unknown to the rest of its list and to the body
-behind its condition, and, as the list's first command, moves it where the list
-ends: `! cd s && touch a; touch b` books only `s/b`. A `||` right behind it
-leaves the cwd unknown there too, since `! cd s || exit 1; touch a` reaches
-`touch` only when the `cd` failed. From a list's first `||` on, the cwd is the
-list's opening one if nothing before moved it, else unknown, names assigned
-after the list's first command are unknown, and a later `cd` or assignment
-leaves the cwd or that name unknown to the list's end. Where the list ends
-(`;`, a newline), the cwd is the one its first command left unless a later
-command moved it, and names later commands assigned are unknown. A command
+`cd` to an absolute path, only absolute paths book. `eval`, such a file
+and such a hidden command word make every earlier name unknown. Behind a
+wrapper, in a `( … )`, a substitution or a `bash -c` string each of them, `cd`
+included, leaves the cwd and names outside as they were. A `cd` in a body that
+may not run (an `if` branch, a `case` arm, a `while`/`until` body, a `for` body
+that does not unroll) leaves the cwd unknown after it, and so does one that
+leaves a condition or arm of a compound away from where the compound began,
+even when a later condition, arm or body `cd`s back there, and a variable
+assigned in such a body is unknown after it; only a literal `for` loop that
+unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The
+scan follows a command list by list (`sh_segments.c`); an operator between `[[`
+and `]]` is part of that test, `<` and `>` included, so `[[ a > b ]]` books and
+counts nothing. A command after `&&` sees the cwd and names the one before it
+left. A `cd` behind `!` leaves the cwd unknown to the rest of its list and to
+the body behind its condition, and, as the list's first command, moves it where
+the list ends: `! cd s && touch a; touch b` books only `s/b`. A `||` right
+behind it leaves the cwd unknown there too, since `! cd s || exit 1; touch a`
+reaches `touch` only when the `cd` failed. From a list's first `||` on, the cwd
+is the list's opening one if nothing before moved it, else unknown, names
+assigned after the list's first command are unknown, and a later `cd` or
+assignment leaves the cwd or that name unknown to the list's end. Where the
+list ends (`;`, a newline), the cwd is the one its first command left unless a
+later command moved it, and names later commands assigned are unknown. A command
 holding, outside quotes, a compound keyword, `!`, a wrapper, a `$(` bash runs
 (inside double quotes too), a shell with an inline flag, a `{` group or a
 function header is walked (`sh_walk.c`); `grep 'for x' f | head` and

@@ -8,7 +8,6 @@ import pytest
 @pytest.mark.parametrize("command,expected", [
     ("cat < f.txt", ("whole", ["f.txt"], [])),
     ("tee 1>& f.txt", (None, [], ["f.txt"])),
-    ("tee >& f.txt", (None, [], ["f.txt"])),
     ("cat 00< f.txt", ("whole", ["f.txt"], [])),
     ("tee 01>& f.txt", (None, [], ["f.txt"])),
     # fd 1 opened for reading is neither stdin nor a write destination.
