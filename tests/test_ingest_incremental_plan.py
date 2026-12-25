@@ -20,8 +20,7 @@ _FILE_ROWS = 20
 # Each phase and the source rows one of its statements may read per dirty session
 # of 100 rows. The last hour of an even session holds the first rows of its pair.
 _SCOPED_PHASES = (
-    ("recompute_canonical", 200),
-    ("resolve_teammate_agent_types", 120),
+    ("recompute_canonical", 200), ("resolve_teammate_agent_types", 120),
     *((f"rebuild_{name}rollup", 220) for name in ("", "ctx_cost_", "agent_")),  # and its prices
     *((f"rebuild_{name}_rollup", 120) for name in ("tool", "tool_error", "dispatch", "dispatch_brief", "api_error")),
     ("rebuild_response_size_rollup", 200),  # whole buckets
@@ -38,10 +37,9 @@ def _seed_corpus() -> None:
             "forked": dims_seed.dim_id(conn, "dim_model", "forked"),
             "agent": dims_seed.dim_id(conn, "dim_tool_name", "Agent"),
             "worker": dims_seed.dim_id(conn, "dim_agent_type", "worker"),
-            "rows": _FILE_ROWS, "sessions": _SESSIONS,
+            "rows": _FILE_ROWS, "sessions": _SESSIONS, "step": f"{2 * 240 * 24 // _SESSIONS} hours",
             "failed": dims_seed.dim_id(conn, "dim_error_kind", "failed"),
             "lost": dims_seed.dim_id(conn, "dim_api_error_kind", "connection_lost"),
-            "step": f"{2 * 240 * 24 // _SESSIONS} hours",
         }
         for statement in (
             "INSERT INTO projects SELECT p, p, now(), now() FROM (SELECT 'big' AS p"
@@ -84,19 +82,16 @@ def _seed_corpus() -> None:
                SELECT file_id, line_num, ts, %(lost)s, FALSE FROM records""",
         ):
             conn.execute(statement, dims)
-        for table in ("files", "sessions", *_SOURCES):
-            conn.execute(f"ANALYZE {table}")
+        conn.execute(f"ANALYZE files, sessions, {', '.join(_SOURCES)}")
         conn.commit()
 
 
 def _source_reads(plan: list[dict[str, Any]]) -> list[tuple[str, str, int]]:
     """(relation, scan, rows read) of each scan, rows it discarded included."""
-    return [
-        (node["Relation Name"], f"{node['Node Type']} {node.get('Index Name', '')}".rstrip(),
-         round(node["Actual Loops"] * (node["Actual Rows"] + node.get("Rows Removed by Filter", 0)
-                                       + node.get("Rows Removed by Index Recheck", 0))))
-        for node in plan
-        if node.get("Relation Name") in _SOURCES and "Scan" in node["Node Type"]]
+    return [(node["Relation Name"], f"{node['Node Type']} {node.get('Index Name', '')}".rstrip(),
+             round(node["Actual Loops"] * (node["Actual Rows"] + node.get("Rows Removed by Filter", 0)
+                                           + node.get("Rows Removed by Index Recheck", 0))))
+            for node in plan if node.get("Relation Name") in _SOURCES and "Scan" in node["Node Type"]]
 
 
 def _phase_failures(plans: list[dict[str, Any]], phase: str, per_session: int, sessions: int) -> list[str]:
@@ -116,8 +111,7 @@ def _phase_failures(plans: list[dict[str, Any]], phase: str, per_session: int, s
     return failures
 
 
-def test_scoped_phases_read_only_what_the_run_can_have_changed(
-        fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_scoped_phases_read_only_what_the_run_can_have_changed(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
     """No scan of a whole source table, sequential or through an index, and no join that multiplies rows."""
     _use_setting(monkeypatch, "TimeZone", "UTC")
     _seed_corpus()
@@ -132,8 +126,7 @@ def test_scoped_phases_read_only_what_the_run_can_have_changed(
     for sessions, phases in (((100, 200), _SCOPED_PHASES), (range(1, _SESSIONS, 11), _SCOPED_PHASES[2:])):
         scope = ingest_scope.Scope(False, "plan-test", 2000)
         with db.viz_conn() as conn:
-            ingest_scope.capture_and_add(scope, conn, {
-                f"{session}/{k}" for session in sessions for k in range(5)})
+            ingest_scope.capture_and_add(scope, conn, {f"{session}/{k}" for session in sessions for k in range(5)})
         for phase, per_session in phases:
             plans.clear()
             assert getattr(ingest, phase)(scope), f"{phase} wrote nothing"
@@ -141,29 +134,35 @@ def test_scoped_phases_read_only_what_the_run_can_have_changed(
     assert not failures, "\n".join(failures)
 
 
-def test_the_full_usage_rollup_joins_every_record_by_estimate(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
-    """An estimate far under the rows a join returns makes the planner probe an index for each."""
+def test_the_full_rollups_read_each_price_once(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Too low a join estimate, or the default page cost, would have the planner probe an index per record."""
+    _use_setting(monkeypatch, "random_page_cost", "4")
     _seed_corpus()
-    joins: list[tuple[str, int, float]] = []
+    plans: dict[str, list[dict[str, Any]]] = {}
 
     def capture(conn: Any, statement: str, params: Any) -> None:
-        if "INTO usage_rollup" in statement:
-            plan = plan_capture.explain(conn, statement, params)["Plan"]
-            joins.extend((node["Node Type"], node["Plan Rows"], node["Actual Rows"] * node["Actual Loops"])
-                         for node in plan_capture.walk(plan) if "Join Type" in node)
+        if table := re.search(r"INTO (usage|ctx_cost|agent)_rollup", statement):
+            conn.execute("SET LOCAL work_mem = '1MB'")  # prices outgrow the memory, as a large corpus's do
+            plans[table[1]] = list(plan_capture.walk(plan_capture.explain(conn, statement, params)["Plan"]))
 
     plan_capture.watch_statements(monkeypatch, capture)
-    assert ingest.rebuild_rollup()
-    assert len(joins) == 4 and all(planned * 2 >= rows for _, planned, rows in joins), joins
+    assert ingest.rebuild_rollup() and ingest.rebuild_ctx_cost_rollup() and ingest.rebuild_agent_rollup()
+    for table, nodes in plans.items():
+        assert [n["Actual Loops"] for n in nodes if n.get("Relation Name") == "records_price"] == [1], table
+        assert {n["Strategy"] for n in nodes if n["Node Type"] == "Aggregate"} == {"Hashed"}, table
+    joins = [(n["Node Type"], n["Plan Rows"], n["Actual Rows"] * n["Actual Loops"])
+             for n in plans["usage"] if "Join Type" in n]
+    assert len(plans) == 3 and len(joins) == 4 and all(planned * 2 >= rows for _, planned, rows in joins), joins
 
 
-def test_only_a_scoped_rollup_turns_jit_off(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
-    seen: list[str] = []
+def test_scoped_and_full_rollups_set_the_planner_each_their_own_way(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[tuple[str, ...]] = []
     _use_setting(monkeypatch, "jit", "on")
 
     def capture(conn: Any, statement: str, _params: Any) -> None:
         if re.search(r"INTO \w+_rollup", statement):
-            seen.append(conn.execute("SHOW jit").fetchone()[0])
+            seen.append(conn.execute("SELECT current_setting('jit'), current_setting('enable_nestloop'),"
+                                     " current_setting('enable_sort')").fetchone())
 
     plan_capture.watch_statements(monkeypatch, capture)
     for full, jit in ((False, "off"), (True, "on")):
@@ -172,4 +171,5 @@ def test_only_a_scoped_rollup_turns_jit_off(fresh_db, monkeypatch: pytest.Monkey
         for phase, _ in _SCOPED_PHASES[2:-1]:
             seen.clear()
             getattr(ingest, phase)(scope)
-            assert set(seen) == {jit}, (phase, full)
+            planner = "off" if full and phase in [name for name, _ in _SCOPED_PHASES[2:5]] else "on"
+            assert set(seen) == {(jit, planner, planner)}, (phase, full)
