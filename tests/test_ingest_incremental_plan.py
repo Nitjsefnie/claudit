@@ -155,7 +155,7 @@ def test_the_full_rollups_read_each_price_once(fresh_db, monkeypatch: pytest.Mon
     assert len(plans) == 3 and len(joins) == 4 and all(planned * 2 >= rows for _, planned, rows in joins), joins
 
 
-def test_scoped_and_full_rollups_set_the_planner_each_their_own_way(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_jit_is_off_when_scoped_and_loops_and_sorts_are_off_for_full_price_reads(fresh_db, monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[tuple[str, ...]] = []
     _use_setting(monkeypatch, "jit", "on")
 
