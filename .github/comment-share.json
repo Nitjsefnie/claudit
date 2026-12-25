@@ -180,8 +180,8 @@
     1648
   ],
   "backend/codex_fork.py": [
-    2360,
-    4017
+    1128,
+    2976
   ],
   "backend/codex_tool_rows.py": [
     2753,
@@ -364,8 +364,8 @@
     17144
   ],
   "backend/parse_codex.py": [
-    4566,
-    13770
+    4478,
+    14993
   ],
   "backend/parse_collection.py": [
     452,
@@ -464,8 +464,8 @@
     5383
   ],
   "backend/schema_replay.sql": [
-    628,
-    738
+    604,
+    714
   ],
   "backend/schema_request_fee.sql": [
     863,
@@ -820,8 +820,8 @@
     1326
   ],
   "src/parser-codex.js": [
-    4563,
-    14208
+    4236,
+    15501
   ],
   "src/parser-kimi.js": [
     2038,
@@ -860,8 +860,8 @@
     8820
   ],
   "src/record-dedup.js": [
-    4001,
-    6518
+    3988,
+    6505
   ],
   "src/response-sizes-panel.jsx": [
     1908,
@@ -1000,8 +1000,8 @@
     4092
   ],
   "tests/test_canonical_model_attribution.py": [
-    4219,
-    19422
+    4075,
+    19105
   ],
   "tests/test_ci_classify_comment_only.py": [
     3059,
@@ -1252,8 +1252,8 @@
     22835
   ],
   "tests/test_parse_codex.py": [
-    6025,
-    18800
+    5771,
+    22585
   ],
   "tests/test_parse_codex_more.py": [
     2332,
