@@ -261,18 +261,47 @@ static void read_inputs(sh_ctx *cx, sh_scan *scan, sh_words inputs)
 
 /* ---- inline Python scripts --------------------------------------------------- */
 
+/* Add to found each `$NAME` and `${NAME}` that Bash expands in the script. */
+static void add_references(sh_ctx *cx, sh_str script, sh_table *found)
+{
+    Py_ssize_t i, end;
+    for (i = 0; (i = sh_chr(script, i, '$')) >= 0; i = end) {
+        end = i + 1;
+        if (reference(script, i, &end).n > 0 && (i == 0 || script.p[i - 1] != '\\'))
+            sh_insert(cx, found, NULL, sh_cut(script, i, end));
+    }
+}
+
+/* Each `$` of the path starts one of them. */
+static int refers_to(sh_str path, const sh_table *found)
+{
+    Py_ssize_t i, end;
+    for (i = 0; (i = sh_chr(path, i, '$')) >= 0; i = end)
+        if (reference(path, i, &end).n == 0 || sh_lookup(found, NULL, sh_cut(path, i, end)) == NULL)
+            return 0;
+    return 1;
+}
+
 /* Paths of a script that Bash may have changed: only those its text gives as they are. */
 static sh_words script_paths(sh_ctx *cx, const sh_word *script)
 {
     sh_words paths = {NULL, 0, 0};
-    PyObject *found = PyTuple_GET_ITEM(sh_read_python(cx, script->text), 2);
+    sh_table found = {NULL, 0, 0};
+    PyObject *written = PyTuple_GET_ITEM(sh_read_python(cx, script->text), 2);
     /* Decoding a word dropped the backslash of its escaped `$`; a heredoc keeps it. */
     const char *protected = sh_chr(script->expansion, 0, 0) >= 0 ? "$" : "\\$";
+    int searched = 0;
     Py_ssize_t i;
-    for (i = 0; i < PyTuple_GET_SIZE(found); i++) {
-        sh_str path = sh_text(cx, PyTuple_GET_ITEM(found, i));
-        if (script->literal || sh_find(path, 0, protected) < 0)
-            SH_PUSH(cx, paths, sh_new_word(cx, path, script->literal));
+    for (i = 0; i < PyTuple_GET_SIZE(written); i++) {
+        sh_str path = sh_text(cx, PyTuple_GET_ITEM(written, i));
+        if (!script->literal && sh_chr(path, 0, '$') >= 0) {
+            if (!searched)
+                add_references(cx, script->expansion, &found);
+            searched = 1;
+            if (sh_find(path, 0, protected) >= 0 || !refers_to(path, &found))
+                continue;  /* Python may have made the `$`, from `\x24` */
+        }
+        SH_PUSH(cx, paths, sh_new_word(cx, path, script->literal));
     }
     return paths;
 }

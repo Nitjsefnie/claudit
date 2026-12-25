@@ -7,13 +7,28 @@ typedef struct {
     Py_ssize_t start, end;  /* in its line */
     sh_str tag;
     int dash;      /* `<<-`: tabs before the terminator are dropped */
-    int literal;   /* a quoted tag: nothing in the body expands */
+    int literal;   /* a tag with a quoted part: nothing in the body expands */
 } opener;
 
-static int opener_at(sh_str line, Py_ssize_t i, opener *found)
+/* The tag s without its quotes. */
+static sh_str unquoted(sh_ctx *cx, sh_str s)
 {
-    Py_UCS4 quote;
-    Py_ssize_t from;
+    Py_UCS4 *out = sh_alloc(cx, s.n, sizeof(Py_UCS4)), quote = 0;
+    Py_ssize_t i, n = 0;
+    for (i = 0; i < s.n; i++) {
+        if (quote != 0 ? s.p[i] == quote : sh_any(s.p[i], "'\""))
+            quote = quote != 0 ? 0 : s.p[i];
+        else
+            out[n++] = s.p[i];
+    }
+    s.p = out;
+    s.n = n;
+    return s;
+}
+
+static int opener_at(sh_ctx *cx, sh_str line, Py_ssize_t i, opener *found)
+{
+    Py_ssize_t from, end;
     if (!sh_starts(sh_from(line, i), "<<") || (i > 0 && line.p[i - 1] == '<'))
         return 0;
     found->start = i;
@@ -22,32 +37,34 @@ static int opener_at(sh_str line, Py_ssize_t i, opener *found)
     i += found->dash;
     while (i < line.n && Py_UNICODE_ISSPACE(line.p[i]))
         i++;
-    if (i == line.n)
+    if (i == line.n || sh_digit(line.p[i]))
         return 0;
-    quote = line.p[i];
-    if (quote == '\'' || quote == '"') {
-        Py_ssize_t close = sh_chr(line, i + 1, quote);
-        if (close < 0)
-            return 0;
-        found->tag = sh_cut(line, i + 1, close);
-        found->end = close + 1;
-        found->literal = 1;
-        return 1;
+    found->literal = 0;
+    for (from = i; i < line.n; i = end) {
+        int quoted = sh_any(line.p[i], "'\"");
+        for (end = i + quoted; end < line.n && sh_name_char(line.p[end]); end++)
+            ;
+        /* Only a first quoted part may hold more: `'<<A' > o; echo 'c'` only names an opener. */
+        if (quoted && i == from)
+            end = sh_chr(line, i + 1, line.p[i]);
+        if (quoted ? end < 0 || end == line.n || line.p[end] != line.p[i] : end == i)
+            break;
+        found->literal |= quoted;
+        end += quoted;
     }
-    for (from = i; i < line.n && sh_name_char(line.p[i]); i++)
-        ;
-    if (i == from || sh_digit(quote))
+    if (i == from)
         return 0;
     found->tag = sh_cut(line, from, i);
+    if (found->literal)
+        found->tag = unquoted(cx, found->tag);
     found->end = i;
-    found->literal = 0;
     return 1;
 }
 
-static int next_opener(sh_str line, Py_ssize_t from, opener *found)
+static int next_opener(sh_ctx *cx, sh_str line, Py_ssize_t from, opener *found)
 {
     for (; (from = sh_chr(line, from, '<')) >= 0; from++)
-        if (opener_at(line, from, found))
+        if (opener_at(cx, line, from, found))
             return 1;
     return 0;
 }
@@ -235,7 +252,7 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
         }
         else
             line = take_line(text, &next);
-        if (!next_opener(line, 0, &found)) {
+        if (!next_opener(cx, line, 0, &found)) {
             copy(rest, &n, line);
             continue;
         }
@@ -254,7 +271,7 @@ sh_command sh_split_heredocs(sh_ctx *cx, sh_str text)
             heredoc.repeats = 1;
             heredoc.line = opened_lines;
             SH_PUSH(cx, command.heredocs, heredoc);
-        } while (next_opener(line, from, &found));
+        } while (next_opener(cx, line, from, &found));
         copy(rest, &n, sh_from(line, from));
         copy(context, &written, sh_from(line, from));
         opened_lines++;
