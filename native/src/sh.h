@@ -267,7 +267,7 @@ typedef struct {
     sh_str context;       /* the opener's line, each `<<TAG` and compared `>` a space */
     sh_str body;
     Py_ssize_t line;      /* which line opened it, among those that open any */
-    Py_ssize_t repeats;   /* runs of the literal loops around it */
+    Py_ssize_t repeats;   /* runs of the literal loops around it, less those a scan finds in a skipped default */
     unsigned char kind;   /* what its line does with the body */
     unsigned char literal;
 } sh_heredoc;

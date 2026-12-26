@@ -895,7 +895,7 @@ void sh_scan_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
     sh_release(&cx->pool, mark);
 }
 
-/* Add what a split and tokenized command, run in cwd, reads and writes to targets. */
+/* Add what a command run in cwd reads and writes to targets; a heredoc in a default Bash skips loses repeats. */
 void sh_scan_targets(sh_ctx *cx, const sh_command *command, sh_str cwd, sh_targets *targets)
 {
     sh_words tokens = command->tokens;
