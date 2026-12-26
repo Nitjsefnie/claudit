@@ -1294,7 +1294,7 @@
       }
     }
   },
-  "provider_rates_fetched": "2026-12-26T06:53:23Z",
+  "provider_rates_fetched": "2026-12-26T07:53:34Z",
   "providers": {
     "claude-3-5-haiku-": {
       "Anthropic": [
@@ -24642,7 +24642,8 @@
         [3900,0.82,4.6,0.071,{"context_length":1048576}],
         [2102,0.73,4.33,0.065,{"context_length":1048576}],
         [2400,0.68,4.1,0.062,{"context_length":1048576}],
-        [3297,0.66,4.01,0.059,{"context_length":1048576}]
+        [3297,0.66,4.01,0.059,{"context_length":1048576}],
+        [21301,0.75,4.5,0.067,{"context_length":1048576}]
       ],
       "Parasail": [
         [1793821743,2.0,10.0,0.2],
