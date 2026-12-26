@@ -193,11 +193,11 @@ Keep the existing heredoc-write-before-later-error rule.
 
 A heredoc inside `for x in W1 W2 …; do … done` whose words are all
 literal, the loop itself behind a group's `{`, `(` or a reserved word
-(`if`, `while`, `time`) or not, has its churn multiplied by the product of its
-enclosing literal loops (`native/src/sh_heredoc.c`). An unknowable
-count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare
-`for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects
-— counts one. Only heredoc bodies repeat; `echo`/`printf` and
+(`if`, `while`, `time`, `coproc`) or not, has its churn multiplied by the
+product of its enclosing literal loops (`native/src/sh_heredoc.c`). An
+unknowable count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a
+bare `for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects —
+counts one. Only heredoc bodies repeat; `echo`/`printf` and
 `python -c` in a loop count once. Write targets unroll the same literal
 loop, scanning its body once per word with the loop variable bound to
 it, so `for f in x y; do touch $f; done` writes `x` and `y`
@@ -308,10 +308,10 @@ assigned in such a body is unknown after it; only a literal `for` loop that
 unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The
 scan follows a command list by list (`sh_segments.c`); an operator between `[[`
 and `]]` or in a `(( … ))` command is part of that test, `<` and `>` included,
-so `[[ a > b ]]` and `(( a > b ))` book and count nothing. A command after `&&`
-sees the cwd and names the one before it left. A `cd` behind `!` leaves the cwd
-unknown to the rest of its list and to the body behind its condition, and, as
-the list's first command, moves it where the list ends:
+so `[[ a > b ]]`, `(( a > b ))` and `$((a > b))` book and count nothing. A
+command after `&&` sees the cwd and names the one before it left. A `cd` behind
+`!` leaves the cwd unknown to the rest of its list and to the body behind its
+condition, and, as the list's first command, moves it where the list ends:
 `! cd s && touch a; touch b` books only `s/b`. A later `||` in that list leaves
 the cwd unknown there too, since `! cd s && x || exit 1; touch a` reaches
 `touch` only when the `cd` failed. From a list's first `||` on, the cwd is the

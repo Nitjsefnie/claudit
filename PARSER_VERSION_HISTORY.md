@@ -486,5 +486,10 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   blank in a default books nothing when the default is not needed
   (`x=1; echo "${x:-"a $(touch e)"}"` booked `e`), and `builtin export f=b` or
   `command export f=b` leaves `f` unknown, where it kept its old value. A quoted
-  `$( … )` behind the `}` of a default books with a `{}` after it too. Reparses
+  `$( … )` behind the `}` of a default books with a `{}` after it too. A `>` in a
+  `$((…))` on a heredoc opener's line is no longer taken for the redirect of `cat`. A
+  `do`, `then` or `!` that is an argument starts no command, so a heredoc in a loop
+  behind it (`while echo do for x in a b; do …`) counts once, where it counted once
+  per word. One in a loop behind `coproc`, or in a group behind the first pattern of a
+  `case` in a `$( … )`, counts once per word, where it counted once. Reparses
   `claude`, `codex`, `kimi-code` and `legacy`.

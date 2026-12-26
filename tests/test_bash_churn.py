@@ -116,10 +116,17 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
         ("if x; then ", "; elif x; then :; fi"), ("if x; then :; elif ", "; then :; else :; fi"), ("if x; then :; else ", "; fi"), ("! ", "")]],
     *[(f"{line} <<E\nl1\nl2\nE", (added, 0)) for line, added in [
         ("[[ a > b ]] && cat", 0), ("[[ a > b ]] && cat > f", 2), ("(( a > b )) && cat", 0), ("(( a > b )) && cat > f", 2),
+        ("echo $((a > b)) && cat", 0), ('echo "$((a > b))" $((a>b)) && cat > f', 2), ("x=$((a) | (cat > f))", 2),
         ("if ((a>(b>c))); then cat; fi", 0), ("((x); (cat > f))", 2)]],
     *[(f"{opened} for x in a b; do cat > f <<E\nl1\nl2\nE\nbreak; done", (added, 0)) for opened, added in [
         ("while echo {", 2), ("while echo $(x) {", 2), ("while cat < <(x) {", 2), ("f() {", 4), ("function f {", 4), ("coproc {", 4),
-        ("coproc N {", 4), ("case x in x) {", 4), ("for ((;;)) {", 4), ("if x; then {", 4), ("while echo function f {", 2)]],
+        ("coproc N {", 4), ("case x in x) {", 4), ("for ((;;)) {", 4), ("if x; then {", 4), ("while echo function f {", 2),
+        ("while echo do", 2), ("while echo !", 2), ("while (x) do", 4), ("while [[ a ]] do", 4),
+        ("for ((;;)) do", 4), ("if if x; then y; fi then", 4), ("while for y in z; do x; done do", 4), ("case x in x) !", 4),
+        ("while case x in x) y;; esac do", 4), ("coproc", 4), ("while echo coproc", 2),
+        ("while echo $(case a in a) { x; } esac) {", 2)]],
+    *[(f"x=$(case a in {arm}) {{ for x in a b; do cat > f <<E\nl1\nl2\nE\ndone; }};; esac)", (4, 0)) for arm in [
+        "a", "(a", "b) y;; a|c", "b) case b in b) y;; esac;; a"]],
     ("cat <<\\EOF > o\nl1\nEOF", (1, 0)), ("cat <<\\EOF > o\na \\\nb\nEOF", (2, 0)),
     pytest.param("cat > f <<-'EOF'\n\ta\n\tb\n\tEOF\n", (2, 0), id='test_dash_suppressed_heredoc_terminator_is_recognised'),
     pytest.param("cat > a <<'A'\n1\n2\nA\n"
