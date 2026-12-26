@@ -27,16 +27,13 @@ import pytest
     ("git clone https://github.com/x/y", ["/work/y"]), ("git clone https://github.com/x/y.git", ["/work/y"]),
     ("git clone git@github.com:x/y.git", ["/work/y"]), ("git clone https://github.com/x/y/", ["/work/y"]),
     ("git clone -b main https://github.com/x/y /tmp/clone-x", ["/tmp/clone-x"]),
-    ("git clone --origin upstream https://github.com/x/y /tmp/clone-x",
-     ["/tmp/clone-x"]),
+    ("git clone --origin upstream https://github.com/x/y /tmp/clone-x", ["/tmp/clone-x"]),
     ("git clone --depth 1 https://github.com/x/y", ["/work/y"]),
     ("git clone https://github.com/x/y.git /tmp/clone-x", ["/tmp/clone-x"]),
     ("git clone '$U'", ["/work/$U"]), ("git clone \"$U\"", []),
     ("git clone -c http.sslVerify=false https://github.com/x/y", ["/work/y"]),
-    ("git clone -c http.sslVerify=false https://github.com/x/y /tmp/clone-x",
-     ["/tmp/clone-x"]),
-    ("git clone --config http.sslVerify https://github.com/x/y /tmp/clone-x",
-     []),
+    ("git clone -c http.sslVerify=false https://github.com/x/y /tmp/clone-x", ["/tmp/clone-x"]),
+    ("git clone --config http.sslVerify https://github.com/x/y /tmp/clone-x", []),
     ("git clone --unknown-flag value https://github.com/x/y /tmp/clone-x", []),
     ("git clone", []), ("git clone https://github.com/x/y /tmp/one /tmp/two", ["/tmp/one"]),
     ("git clone https://github.com/x/*.git", []),
@@ -159,6 +156,11 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ('x=; echo "${x-"a $(touch e)"}"', []), ('x=1; echo "${x:+"a $(touch e)"}"', ["/w/e"]), ('x=1; echo "${x}" "a $(touch e)"', ["/w/e"]),
     ("f=a; builtin export f=b; touch $f", []), ("f=a; T=1 command export f=b; touch $f", []), ("f=a; builtin export f; touch $f", ["/w/a"]),
     ("f=a; builtin export g=b > o; touch $f", ["/w/o", "/w/a"]),
+    ("T=/a; T=/t A=(1 2) d=$(touch $T/k) e=1", ["/t/k"]), ("T=/a; T=/t A=(1 2) echo $(touch $T/k)", ["/a/k"]), ("A=(/x) d=$(touch \"$A/k\") e=1", []),
+    ('x=1; echo "${x:-"a; $(touch e)"}$(touch b)"; touch c', ["/w/b", "/w/c"]), ('x=; echo "${x:-"a; $(touch e)"}"', ["/w/e"]),
+    ('x=1 d="${x:-"a $(touch e)"}"', []), ('x=1 echo "${x:-"a $(touch e)"}"', ["/w/e"]), ('x=1; x= d="${x:-"a $(touch e)"}"', ["/w/e"]),
+    ("touch j; { touch a; for ((;;)) do break; done; } > {b,c}", ["/w/j"]), ("{ touch a; for ((;;)) do break; done; } > /abs/o", ["/w/a", "/abs/o"]),
+    ("f=a; builtin declare -n r=f; r=b; touch $f", []), ("f=a; > o command local -n r=f; touch $f", []), ("f=a; builtin declare r=f; touch $f", ["/w/a"]),
     ('echo "${x:-"$(date)"}$(touch b) {}"', ["/w/b"]), ('echo "${x:-"$(date)"{}$(touch b)"', ["/w/b"]), ('echo "${x:-"$(date)" $(touch b) {}"', []),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
@@ -176,9 +178,7 @@ def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     # still-refusing arms too — a capture behind them books no intake,
     # a plain assignment behind them invents no target, and a flag
     # followed by a non-assignment still refuses the segment.
-    ("local -r f=$(cat a.py)", (None, [], [])),
-    ("local -r x=plain.txt", (None, [], [])),
-    ("export -f myfunc", (None, [], [])),
+    ("local -r f=$(cat a.py)", (None, [], [])), ("local -r x=plain.txt", (None, [], [])), ("export -f myfunc", (None, [], [])),
     ("declare -r x=1 cat f.py", (None, [], [])),
 ])
 def test_declaration_builtin_args_are_not_commands(command, expected):

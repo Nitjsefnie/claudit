@@ -436,7 +436,7 @@ sh_strs sh_arithmetic_names(sh_ctx *cx, sh_words words);
 sh_str sh_behind_builtin(sh_str name, sh_words words, Py_ssize_t *at);
 enum { SH_MOVES = 1, SH_EVALUATES };  /* what sh_cd_operands answers; the second may set any name too */
 int sh_cd_operands(sh_str name, sh_words words, sh_words *operands);
-sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words);
+sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words, int *aliased);
 
 sh_words sh_mark_cases(sh_ctx *cx, sh_words tokens);
 
@@ -477,6 +477,8 @@ struct sh_scan {
     Py_ssize_t moves;      /* calls like `cd` */
     Py_ssize_t repeats;    /* passes of the unrolled loops around it */
     int cut;               /* every name holds an unknown value */
+    Py_ssize_t lost;       /* where structure the walk did not open began: one past the writes before it, or 0 */
+    Py_ssize_t skipped;    /* how many `${` are open, in a default Bash does not run */
     int depth, kind, reads;
     int captured;          /* its output is: it reads nothing into the context */
 };

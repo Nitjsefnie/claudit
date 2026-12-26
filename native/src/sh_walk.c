@@ -362,6 +362,8 @@ static void take_step(sh_ctx *cx, walk *w, int op)
 /* Structure this walk did not open: no earlier frame places a closer. */
 static void lose_track(walk *w)
 {
+    if (w->scan->lost == 0)
+        w->scan->lost = 1 + (w->open->n > 0 ? w->open->v[0].writes : w->scan->shared->targets->writes.n);
     w->open->n = 0;
     cut(w->scan);
 }
@@ -409,23 +411,30 @@ static void branch(sh_ctx *cx, walk *w, int keyword)
     sh_list_open(w->scan, &w->list);
 }
 
+/* Whether a closer redirects to several files: Bash refuses that and makes none of the compound's writes. */
+static int refused(walk *w, sh_words words, Py_ssize_t before)
+{
+    sh_path_list *writes = &w->scan->shared->targets->writes;
+    Py_ssize_t i;
+    for (i = 1; i < words.n && (words.v[i]->braces == NULL || sh_is(words.v[i - 1]->text, "<<<")); i++)
+        ;
+    if (i >= words.n)
+        return 0;
+    while (writes->n > before)
+        writes->v[--writes->n]->booked &= (unsigned char)~SH_WRITE;
+    return 1;
+}
+
 /* The closer's redirects open, and expand, as the compound opened. */
 static void close_compound(sh_ctx *cx, walk *w, sh_words words)
 {
     frame top = w->open->v[--w->open->n];
-    sh_path_list *writes = &w->scan->shared->targets->writes;
     sh_path *after;
     Py_ssize_t i;
     w->list = top.outer;
     w->list.negated |= top.failed;
-    for (i = 1; i < words.n && (words.v[i]->braces == NULL || sh_is(words.v[i - 1]->text, "<<<")); i++)
-        ;
-    if (i < words.n) {
-        /* Bash refuses a redirect to several files and runs none of the compound. */
+    if (refused(w, words, top.writes))
         top.certain = 0;
-        while (writes->n > top.writes)
-            writes->v[--writes->n]->booked &= (unsigned char)~SH_WRITE;
-    }
     for (i = 1; i < words.n && words.v[i]->literal; i++)
         ;
     if (!top.certain || i < words.n)
@@ -550,8 +559,10 @@ static Py_ssize_t take_segment(sh_ctx *cx, walk *w, Py_ssize_t i)
         unsigned long owned = owners(keyword), bit = SH_BIT(keyword);
         if (owned && !(w->open->n > 0 && (owned & SH_BIT(w->open->v[w->open->n - 1].keyword)))) {
             lose_track(w);
-            if ((SH_CLOSERS & bit) && k == 0)
+            if ((SH_CLOSERS & bit) && k == 0) {
+                refused(w, words, w->scan->lost - 1);  /* which compound it closes is not known */
                 break;
+            }
         }
         else if ((SH_CLOSERS & bit) && k == 0) {
             close_compound(cx, w, words);

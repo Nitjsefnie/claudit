@@ -44,7 +44,7 @@ static void forget_all(sh_ctx *cx, sh_scan *scan, sh_strs names)
 /* Forget the names the command sets; one but `unset` may give CDPATH a value. */
 static void forget_set(sh_ctx *cx, sh_scan *scan, sh_str command, sh_words operands)
 {
-    sh_strs names = sh_reassigned_names(cx, command, operands);
+    sh_strs names = sh_reassigned_names(cx, command, operands, &scan->aliased);
     Py_ssize_t i;
     forget_all(cx, scan, names);
     for (i = 0; i < names.n; i++)
@@ -712,13 +712,48 @@ static int skips_default(const sh_scan *scan, sh_str text)
     return held != NULL && i < text.n && sh_any(text.p[i], "-=?") && (!colon || held->text.n > 0);
 }
 
+/* A command's leading assignments, made in a scan of their own as far as a word that sees them asks. */
+typedef struct {
+    sh_scan scan;
+    Py_ssize_t taken, leading;  /* the words made, and those seen to stand before any command word */
+} assignments;
+
+/* The scan whose names the word at `at` sees: in a leading assignment, those set before it too. */
+static sh_scan *names_at(sh_ctx *cx, sh_scan *scan, assignments *made, sh_words words, Py_ssize_t at)
+{
+    sh_words rest;
+    Py_ssize_t name, close;
+    if (made->scan.shared == NULL) {
+        enter(&made->scan, scan);
+        made->scan.depth = scan->depth;
+    }
+    while (made->leading <= at && (name = sh_assigned(words.v[made->leading]->text)) > 0) {
+        Py_ssize_t array = made->leading++;
+        if (made->leading < words.n && sh_operator(words.v[made->leading], "(")) {
+            take_assignments(cx, &made->scan, sh_slice(words, made->taken, array), &rest);
+            sh_forget(cx, &made->scan, sh_cut(words.v[array]->text, 0, name));
+            close = sh_matching_paren(words, made->leading);
+            made->taken = made->leading = close < 0 ? words.n : close + 1;
+        }
+    }
+    if (made->leading <= at)
+        return scan;
+    if (made->taken < at) {
+        take_assignments(cx, &made->scan, sh_slice(words, made->taken, at), &rest);
+        made->taken = at;
+    }
+    return &made->scan;
+}
+
 /* The words with each unquoted `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
-static int take_substitutions(sh_ctx *cx, const sh_scan *scan, sh_words words, sh_words *outer, substitutions *inner)
+static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *outer, substitutions *inner)
 {
     Py_ssize_t i, k, close;
     substitution found;
-    int glued = 0, open = 0, before;  /* the `${` the words up to this one leave open, and those before it */
-    int skipped = 0;                  /* what is open does not run */
+    assignments made;
+    Py_ssize_t open = scan->skipped, before;  /* the `${` the words up to this one leave open, and those before it */
+    int glued = 0, skipped = open > 0;  /* what is open does not run */
+    memset(&made, 0, sizeof(made));
     outer->v = NULL;
     outer->n = outer->cap = 0;
     for (i = 0; i < words.n; i++) {
@@ -728,7 +763,8 @@ static int take_substitutions(sh_ctx *cx, const sh_scan *scan, sh_words words, s
         found.at = outer->n - 1;
         before = glued || skipped ? open : 0;
         open = word->opened + (before > word->closed ? before - word->closed : 0);
-        skipped = open > 0 && (skipped || (word->opened == 1 && open == 1 && skips_default(scan, word->expansion)));
+        skipped = open > 0 && (skipped || (word->opened == 1 && open == 1
+                                           && skips_default(names_at(cx, scan, &made, *outer, found.at), word->expansion)));
         glued = 0;
         for (k = 0; k < word->captures.n; k++)
             if (word->captures.v[k].closed >= before) {
@@ -746,30 +782,26 @@ static int take_substitutions(sh_ctx *cx, const sh_scan *scan, sh_words words, s
             i = close;
         }
     }
+    scan->skipped = skipped ? open : 0;
     return 1;
 }
 
-/* Run what take_substitutions found; one in a leading assignment sees the names set before it. */
-static void run_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, const substitutions *inner)
+/* Run each `$( … )` of the words that Bash runs, and leave its `$`; 0 at an unclosed one. */
+static int run_substitutions(sh_ctx *cx, sh_scan *scan, sh_words *words)
 {
     const sh_words none = {NULL, 0, 0};
     sh_pool mark = cx->scope;
-    sh_scan assigning;
-    sh_words rest;
-    Py_ssize_t i, taken = 0, leading = 0;  /* assignments made, and those seen to stand before any command word */
-    enter(&assigning, scan);
-    assigning.depth = scan->depth;
-    for (i = 0; i < inner->n; i++) {
-        substitution found = inner->v[i];
-        while (leading <= found.at && sh_assigned(words.v[leading]->text))
-            leading++;
-        if (leading > found.at) {
-            take_assignments(cx, &assigning, sh_slice(words, taken, found.at), &rest);
-            taken = found.at;
-        }
-        run_captured(cx, leading > found.at ? &assigning : scan, none, found.tokens);
-    }
+    sh_words outer;
+    substitutions inner = {NULL, 0, 0};
+    assignments made;
+    Py_ssize_t i;
+    int closed = take_substitutions(cx, scan, *words, &outer, &inner);
+    memset(&made, 0, sizeof(made));
+    for (i = 0; closed && i < inner.n; i++)
+        run_captured(cx, names_at(cx, scan, &made, outer, inner.v[i].at), none, inner.v[i].tokens);
     sh_release(&cx->scope, mark);
+    *words = outer;
+    return closed;
 }
 
 /* A command behind leading redirects books nothing, but it may move or set names; one out of sight does both. */
@@ -796,6 +828,10 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
     Py_ssize_t at;
     sh_str name;
     int walks = scan->shared->walks;
+    if (scan->skipped > 0) {
+        run_substitutions(cx, scan, &words);  /* the rest is text of a default Bash does not run */
+        return;
+    }
     sh_forget_arithmetic(cx, scan, words);
     if (words.n > 0 && sh_operator(words.v[0], "(")) {
         run_subshell(cx, scan, words);
@@ -806,14 +842,8 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
         take_assignments(cx, scan, sh_slice(words, at, at + 1), &segment);  /* the name holds runtime output */
         return;
     }
-    if (walks) {
-        substitutions captured = {NULL, 0, 0};
-        if (!take_substitutions(cx, scan, words, &segment, &captured))
-            return;
-        words = segment;
-        if (captured.n > 0)
-            run_substitutions(cx, scan, words, &captured);
-    }
+    if (walks && !run_substitutions(cx, scan, &words))
+        return;
     if (!take_assignments(cx, scan, expand_braces(cx, words), &segment))
         return;
     if (walks && segment.n > 0) {
