@@ -668,7 +668,7 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
     sh_words tokens = {NULL, 0, 0};
     Py_ssize_t i = 0;
     brace_search search = {text.n, 0};
-    int tests = 0;
+    int tests = 0, defaults = 0;
     if (sh_chr(text, 0, 0) >= 0)
         return none;
     while (i < text.n) {
@@ -724,6 +724,7 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
             word = decode(cx, raw, seen);
             word->op = sh_in(raw, "{ }");
             tests |= sh_is(raw, "[[");
+            defaults |= word->opened > 0;
             if (braces) {
                 sh_str *kept = sh_alloc(cx, 1, sizeof(sh_str));
                 *kept = raw;
@@ -733,6 +734,8 @@ sh_words sh_tokens(sh_ctx *cx, sh_str text, int keep_braces)
         SH_PUSH(cx, tokens, word);
         i = end;
     }
+    if (defaults)
+        sh_join_defaults(tokens);
     if (tests)
         sh_plain_tests(tokens);
     return tokens;

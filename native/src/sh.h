@@ -192,6 +192,7 @@ struct sh_word {
     unsigned char doubled;    /* `(` right before a `(`, `)` right after a `)` */
     unsigned char glued;      /* `)` right before a word */
     unsigned char arm_end;    /* `;` right before a `;` or `&` */
+    unsigned char joined;     /* it goes on the word before it, in a `${ … }` whose quotes close early */
     unsigned char unsure;     /* a brace expansion's word that a run would complete */
 };
 
@@ -419,6 +420,7 @@ int sh_keyword(sh_words words, Py_ssize_t k);
 Py_ssize_t sh_past_lead(sh_words words, Py_ssize_t k);
 int sh_declares(sh_str text);
 int sh_operator(const sh_word *word, const char *list);
+void sh_join_defaults(sh_words tokens);
 void sh_plain_tests(sh_words tokens);
 sh_segments sh_split_segments(sh_ctx *cx, sh_words tokens);
 Py_ssize_t sh_matching_paren(sh_words words, Py_ssize_t open);
@@ -478,7 +480,6 @@ struct sh_scan {
     Py_ssize_t repeats;    /* passes of the unrolled loops around it */
     int cut;               /* every name holds an unknown value */
     Py_ssize_t lost;       /* where structure the walk did not open began: one past the writes before it, or 0 */
-    Py_ssize_t skipped;    /* how many `${` are open, in a default Bash does not run */
     int depth, kind, reads;
     int captured;          /* its output is: it reads nothing into the context */
 };

@@ -146,6 +146,8 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ('echo "${x:-"$(date)"}$(touch b) {}"', ["/w/b"]), ('echo "${x:-"$(date)"{}$(touch b)"', ["/w/b"]), ('echo "${x:-"$(date)" $(touch b) {}"', []),
     ("T=/a; A=(1) T=/t; touch $T/k", []), ('A=(x y); touch "$A/k"', []), ('declare -a A=(x y); touch "$A/k"', []), ("T=/a; A=(1); touch $T/k", ["/a/k"]), ("T=/a; A=(1 # one\nT=2\n); touch $T/k", ["/a/k"]),
     ("A=(); T=/a; touch $T/k", ["/a/k"]), ("T=/a; A=(1) B=(2) T=/t; touch $T/k", []), ("T=/a; A=(1) T=/t d=$(touch $T/k); touch $T/j", ["/t/k"]),
+    ('x=1; echo "${x:-"a; touch e"}"', []), ('echo "${x:-"a; touch e"}"; touch k', ["/w/k"]), ('cd s && echo "${x:-"a & b"}"; touch k', ["/w/s/k"]), ('d=/a; d="${x:-"b; c"}"; touch $d/k', []),
+    ('touch "${x:-"a && b"}"; touch j', ["/w/j"]), ('echo "${x:-"a > f; $(touch e; touch f) | ${y}"}$(touch b)" > o; touch k', ["/w/e", "/w/f", "/w/b", "/w/o", "/w/k"]),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes

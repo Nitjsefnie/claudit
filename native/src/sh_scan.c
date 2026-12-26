@@ -761,20 +761,21 @@ static void skip_heredocs(const sh_scan *scan, sh_words tokens)
     }
 }
 
-/* The words with each unquoted `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
+/* The words, each `${ … }` one of them and each unquoted `$( … )` cut to its `$`, which a word glued to the close
+   joins; 0 at an unclosed one. */
 static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *outer, substitutions *inner)
 {
     Py_ssize_t i, k, close;
     substitution found;
     assignments made;
-    Py_ssize_t open = scan->skipped, before;  /* the `${` the words up to this one leave open, and those before it */
-    int glued = 0, skipped = open > 0, behind;  /* what is open does not run, now and before this word */
+    Py_ssize_t open = 0, before;  /* the `${` the words up to this one leave open, and those before it */
+    int glued = 0, skipped = 0, behind;  /* what is open does not run, now and before this word */
     memset(&made, 0, sizeof(made));
     outer->v = NULL;
     outer->n = outer->cap = 0;
     for (i = 0; i < words.n; i++) {
         sh_word *word = words.v[i];
-        if (!glued)
+        if (!glued && !word->joined)
             SH_PUSH(cx, *outer, word);
         found.at = outer->n - 1;
         before = glued || skipped ? open : 0;
@@ -803,7 +804,6 @@ static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_word
             i = close;
         }
     }
-    scan->skipped = skipped ? open : 0;
     return 1;
 }
 
@@ -849,10 +849,6 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
     Py_ssize_t at;
     sh_str name;
     int walks = scan->shared->walks;
-    if (scan->skipped > 0) {
-        run_substitutions(cx, scan, &words);  /* the rest is text of a default Bash does not run */
-        return;
-    }
     sh_forget_arithmetic(cx, scan, words);
     if (words.n > 0 && sh_operator(words.v[0], "(")) {
         run_subshell(cx, scan, words);
@@ -903,6 +899,7 @@ void sh_scan_targets(sh_ctx *cx, const sh_command *command, sh_str cwd, sh_targe
     sh_words tokens = command->tokens;
     sh_shared shared;
     sh_scan scan;
+    Py_ssize_t i;
     /* Braces are kept only where they alone made the text unreadable, and then it books writes only. */
     if (tokens.n == 0 && sh_chr(command->rest, 0, '{') >= 0)
         tokens = sh_tokens(cx, command->rest, 1);
@@ -916,7 +913,9 @@ void sh_scan_targets(sh_ctx *cx, const sh_command *command, sh_str cwd, sh_targe
         memset(shared.scripts, 0, (size_t)command->heredocs.n * sizeof(sh_words *));
         pair_heredocs(command, tokens);
     }
-    if (sh_needs_walk(command->rest) && sh_confirms_walk(tokens)) {
+    for (i = 0; i < tokens.n && !tokens.v[i]->joined; i++)
+        ;
+    if (i < tokens.n || (sh_needs_walk(command->rest) && sh_confirms_walk(tokens))) {
         shared.walks = 1;
         shared.arithmetic = sh_find(command->rest, 0, "$((") >= 0;
         shared.walk_budget = command->rest.n + WALK_FLOOR;
