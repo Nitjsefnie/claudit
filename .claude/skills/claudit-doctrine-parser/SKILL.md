@@ -44,7 +44,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   fork the user starts gets another. In a file that is not a fork the owner is
   the first `session_meta`'s `id`. A fork opens with its oldest thread known (the
   last `session_meta`'s `forked_from_id`, or its `id` when it names none), and
-  each `task_started` hands over to every thread created by its `started_at`. A
+  each `task_started` hands over to every thread created by its `started_at`. If a
+  middle fork's own file carries no `started_at` anywhere, its requests and
+  searches have another uuid there than in a fork of it, so they count twice. A
   `session_meta` without an `id` falls back to the session id, and a file
   without a `session_id` to `<file_key>:<line>`, which no other file shares.
 - Codex baseline: a rollout's first `token_count` books the request its
@@ -60,10 +62,10 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   a `response_item` of the model's, or if that usage counts output and the turn
   completes without an error on the next line, as after an answer of nothing but
   an item type that version did not know. Known limits: in such a rollout an
-  interrupted request that left output in the same turn books the other
-  rollout's last one again, and an answer whose turn was cut before its
-  `token_count` is not booked; in any, a response that ends incomplete without
-  an id is not, since only the total holds its tokens.
+  interrupted request, or an incomplete response without an id, that left output
+  in the turn books the other rollout's last request again, and an answer whose
+  turn was cut before its `token_count` is not booked; in any, a response that
+  ends incomplete without an id is not, since only the total holds its tokens.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
@@ -78,13 +80,15 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   file instead, repriced, or books that request's uuid when there is none; a
   fork's own takes its thread's id, empty when it has none, plus the search's
   line as its id. A search in a fork's replayed prefix belongs to the thread
-  that made it, whose file counts it: where the history passes to the next
+  that made it, whose file counts it, and so does the fork if that file is a
+  middle fork's without a `started_at`: where the history passes to the next
   thread, may pass to it (a `task_started` without `started_at`), or the fork's
   own begins, the searches still pending join the last replayed request, which
-  loses to its original, and are left out when no request was replayed yet. A known limit: a middle fork's search that a fork of
-  it joins to a replayed request (one without an id, or one still pending where
-  the next thread begins or may begin) is counted only if the middle fork is stored or that
-  request's original is not.
+  loses to its original, and are left out when no request was replayed yet. A
+  known limit: a middle fork's search that a fork of it joins to a replayed
+  request (one without an id, or one still pending where the next thread begins
+  or may begin) is counted only if the middle fork is stored or that request's
+  original is not.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
