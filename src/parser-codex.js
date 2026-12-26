@@ -315,7 +315,7 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   }
 }
 
-// Backend codex_fork._SENT, _record, _turn_answered and first_usage.
+// Backend codex_fork._SENT, _record, _turn_answered and first_usage less _base_total.
 const LANE_CODEX_SENT = new Set(['agent_message', 'function_call_output', 'custom_tool_call_output',
   'tool_search_output', 'additional_tools', 'configuration_update']);
 

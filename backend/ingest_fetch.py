@@ -9,12 +9,13 @@ import os
 import threading
 import time
 import lzma
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import partial
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from backend import agent_sidecar, blob_cache, db, ingest_vacuum, parse, r2
+from backend import agent_sidecar, blob_cache, db, ingest_vacuum, key_layout, parse, r2
 from backend.flags import CollectionPolicy
 from backend.ingest_reprice import IngestAborted
 from backend.ingest_resolve import (  # noqa: F401  (re-export)
@@ -79,6 +80,16 @@ def fetch_with_retry(key: str, etag: str | None = None,
     raise AssertionError("unreachable")  # pragma: no cover
 
 
+def _stored_rollouts(key: str, fetch: Callable, thread_id: str) -> Iterator[bytes]:
+    """Fetch what is stored for another thread of key's project."""
+    bucket, object_key = r2.split_key(key)
+    for candidate in key_layout.lane_thread_keys(object_key, thread_id):
+        try:
+            yield fetch(f"{bucket}/{candidate}")
+        except (VanishedObject, *CORRUPT_PAYLOAD_ERRORS):
+            continue
+
+
 def fetch_and_parse(key: str, sidecar_key: str | None,
                     fetch: Callable,
                     parse_file: Callable | None = None,
@@ -113,25 +124,27 @@ def fetch_and_parse(key: str, sidecar_key: str | None,
         fetch_started = time.perf_counter()
     data = (fetch(key, etag, size)
             if etag is not None and blob_cache.enabled() else fetch(key))
-    parse_started = (time.perf_counter()
-                     if fetch_started is not None else None)
+    parse_started = None
+    if stages is not None and fetch_started is not None:
+        parse_started = time.perf_counter()
+        # The GET span carries the .xz inflate get_object ran
+        # in-call (stamped on this thread); pop it first and book the GET
+        # as span minus inflate, so child_fetch and child_decompress are
+        # disjoint slices. A base rollout's fetch falls to the parse.
+        stages["child_decompress"] = r2.pop_decompress_seconds()
+        stages["child_fetch"] = ((parse_started - fetch_started)
+                                 - stages["child_decompress"])
     parse_file = parse.parse_file if parse_file is None else parse_file
+    if data.find(b'"history_base"', 0, data.find(b"\n")) >= 0:
+        # A Codex rollout may need the one it goes on from.
+        parse_file = partial(parse_file, read_rollout=partial(_stored_rollouts, key, fetch))
     if collection is None:
         parsed = parse_file(key, data)
     else:
         parsed = parse_file(key, data, collection=collection)
         parsed['collection_flags'] = collection.stamp()
-    if (stages is not None and parse_started is not None
-            and fetch_started is not None):
-        now = time.perf_counter()
-        stages["child_parse"] = now - parse_started
-        # The GET span carries the .xz inflate get_object ran
-        # in-call (stamped on this thread); pop it first and book the GET
-        # as span minus inflate, so child_fetch and child_decompress are
-        # disjoint slices.
-        stages["child_decompress"] = r2.pop_decompress_seconds()
-        stages["child_fetch"] = ((parse_started - fetch_started)
-                                 - stages["child_decompress"])
+    if stages is not None and parse_started is not None:
+        stages["child_parse"] = time.perf_counter() - parse_started
     if sidecar_key is None or parsed["agent_type_in_band"]:
         return parsed
     sidecar_started = (time.perf_counter()

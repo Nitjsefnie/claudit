@@ -11,6 +11,7 @@ from collections import Counter
 from backend.line_decoders import JSONDecodeError, claude_loads
 
 from backend import parse_collection, parse_lanes, parse_tool_rows
+from backend.codex_fork import RolloutReader
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.parse_tool_rows import (  # pylint: disable=unused-import
     _content_metrics, _tool_use_row, _tool_churn, _tool_access,
@@ -478,17 +479,19 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
     } | context_fields(blob, files)
 
 
-def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
+def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON,
+               read_rollout: RolloutReader | None = None) -> dict:
     """Parse supported JSONL formats into the shared per-file result shape.
 
     sniff_format chooses _parse_claude or the Codex/Kimi lane parser;
     parse_lanes.to_claudit projects lane rows. Return records, ctx_turns,
     turn_count, prompt_count, models, rate_limit_hits, api_errors, tool_uses,
     transcript_format, agent_type and agent_type_in_band (for agent_sidecar).
-    Claude requests max-merge by requestId."""
+    Claude requests max-merge by requestId. read_rollout: codex_fork."""
     fmt = sniff_format(blob)
+    codex = {"read_rollout": read_rollout} if read_rollout and fmt == "codex" else {}
     parsed = (_parse_claude(file_key, blob, collection) if fmt == "claude" else
-              to_claudit(LANE_PARSERS[fmt](file_key, blob, collection=collection),
+              to_claudit(LANE_PARSERS[fmt](file_key, blob, collection=collection, **codex),
                          fmt, collection=collection))
     if "cache_write_tokens" not in collection.disabled:
         resolve_cache_writes(parsed["records"])

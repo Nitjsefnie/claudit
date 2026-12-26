@@ -5,12 +5,13 @@ the same uuid (SV-CANONICAL-FLAG). Its session_meta lines, youngest thread
 first, say when each thread was created; a task_started keeps its started_at in
 a copy. So a thread's part begins at the first task_started since its creation,
 the fork's own history with the last part. src/parser-codex.js mirrors this
-module (SV-PARSER-SPEC).
+module but for _base_total, which reads another file (SV-PARSER-SPEC).
 """
 from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING
 
 from claudit_json import JSONDecodeError, loads
@@ -20,6 +21,9 @@ from backend.parse_common import _nonempty_str, _to_dt
 
 if TYPE_CHECKING:
     from backend.lane_state import _CodexState
+
+# Gives what is stored for a thread; a parse fetches nothing itself.
+RolloutReader = Callable[[str], Iterable[bytes]]
 
 
 def head_scan(blob: bytes) -> str | None:
@@ -69,8 +73,8 @@ def note_thread(st: _CodexState, payload: dict) -> None:
     if not st.thread_seen:
         st.thread_seen = True
         st.thread_id = thread_id
-        st.based = payload.get("history_base") is not None
-        if st.based:
+        st.base = payload.get("history_base")
+        if st.base is not None:
             version = re.match(r"(\d+)\.(\d+)", str(payload.get("cli_version")))
             st.records_usage = version is not None and (int(version[1]), int(version[2])) >= (0, 153)
     elif not st.lineage:
@@ -114,13 +118,17 @@ _SENT = frozenset({"agent_message", "function_call_output", "custom_tool_call_ou
                    "tool_search_output", "additional_tools", "configuration_update"})
 
 
+def _line(raw: bytes) -> dict:
+    try:
+        return as_dict(loads(raw))
+    except JSONDecodeError:
+        return {}
+
+
 def _record(raw: bytes) -> tuple[object, dict]:
     """A line's type and payload."""
-    try:
-        obj = loads(raw)
-    except JSONDecodeError:
-        return None, {}
-    return (obj.get("type"), as_dict(obj.get("payload"))) if isinstance(obj, dict) else (None, {})
+    obj = _line(raw)
+    return obj.get("type"), as_dict(obj.get("payload"))
 
 
 def _turn_answered(st: _CodexState, line_num: int, last: dict) -> bool:
@@ -141,16 +149,51 @@ def _turn_answered(st: _CodexState, line_num: int, last: dict) -> bool:
                 and not payload.get("error") and last.get("output_tokens"))
 
 
-def first_usage(st: _CodexState, line_num: int, last: dict) -> dict:
+def _base_total(st: _CodexState) -> dict | None:
+    """The last total of the history this rollout goes on from, None if not stored."""
+    position, seen = st.base, {st.thread_id}
+    while position is not None:
+        base = as_dict(position)
+        thread_id, end = _nonempty_str(base.get("thread_id")), base.get("end_byte_offset")
+        if (st.read_rollout is None or thread_id is None or thread_id in seen
+                or not isinstance(end, int)):
+            return None
+        seen.add(thread_id)
+        for blob in st.read_rollout(thread_id):
+            lines = blob[:end].splitlines()
+            ordinal = _line(lines[-1]).get("ordinal") if lines else None
+            if isinstance(ordinal, int) and ordinal + 1 == base.get("end_ordinal_exclusive"):
+                break
+        else:
+            return None
+        for raw in reversed(lines):
+            if b'"token_count"' in raw:
+                rtype, payload = _record(raw)
+                total = as_dict(as_dict(payload.get("info")).get("total_token_usage"))
+                if total and rtype == "event_msg" and payload.get("type") == "token_count":
+                    return total
+        position = _record(lines[0])[1].get("history_base")
+    return {}
+
+
+def first_usage(st: _CodexState, line_num: int, total: dict, last: dict) -> dict:
     """What the first snapshot books where its last usage may not be its request's.
 
     That counts nothing after an incomplete response, and after a refused request
     it is still that of the rollout this one goes on from."""
     if st.usage_record is not None:
         return as_dict(st.usage_record[2].get("usage"))
-    if not st.based:
+    if st.base is None:
         return last
-    return last if not st.records_usage and _turn_answered(st, line_num, last) else {}
+    base = _base_total(st)
+    if base is None:
+        return last if not st.records_usage and _turn_answered(st, line_num, last) else {}
+    before, latest = ({key: int(usage.get(key) or 0) for key in total} for usage in (base, last))
+    if total == before or not total["input_tokens"]:
+        return {}  # refused, or it exceeded the context window: Codex then sets the total alone
+    if total == latest or any(total[key] < before[key] for key in total):
+        return total  # the counter started again from zero
+    return {key: total[key] - before[key] for key in total}
 
 
 def mark_replay(parsed: dict, fork_line: int) -> None:

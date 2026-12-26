@@ -28,6 +28,8 @@ _LANE_AGENT_META = ("meta.json", "meta.json.xz")
 # A Claude subagent's sidecar, beside it: agent-<id>.meta.json[.xz].
 _AGENT_META_SUFFIXES = (".meta.json.xz", ".meta.json")
 _SUBAGENT_DIR = "subagents"
+# A transcript names the thread: nothing in it may leave the project's directory.
+_THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,64}\Z")
 # Suffixes a Claude-layout transcript may carry, .xz first so a
 # .jsonl.xz object is not mistaken for a bare .jsonl one.
 _JSONL_SUFFIXES = (".jsonl.xz", ".jsonl")
@@ -111,6 +113,16 @@ def lane_project_id(project_id: str, marker_path: str | None) -> str:
     if not marker_path:
         return project_id
     return canonical_project_id(project_slug(marker_path))
+
+
+def lane_thread_keys(key: str, thread_id: str) -> list[str]:
+    """Where another thread of a lane wire's project may be stored: as a session,
+    or as a subagent of the wire's session."""
+    parts = key.split("/")
+    if classify(key) is None or parts[0] != LANE_ROOT or not _THREAD_ID.match(thread_id):
+        return []
+    homes = [*parts[:2], thread_id], [*parts[:3], _SUBAGENT_DIR, thread_id]
+    return ["/".join([*home, wire]) for home in homes for wire in _LANE_WIRE]
 
 
 def in_lane_tree(key: str) -> bool:
