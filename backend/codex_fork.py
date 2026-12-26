@@ -5,13 +5,15 @@ the same uuid (SV-CANONICAL-FLAG). Its session_meta lines, youngest thread
 first, say when each thread was created; a task_started keeps its started_at in
 a copy. So a thread's part begins at the first task_started since its creation,
 the fork's own history with the last part. src/parser-codex.js mirrors this
-module but for _base_total, which reads another file (SV-PARSER-SPEC).
+module but for _base_total and _repeated_lines, which read another file
+(SV-PARSER-SPEC).
 """
 from __future__ import annotations
 
 import re
 import sys
 from collections.abc import Callable, Iterable
+from itertools import takewhile
 from typing import TYPE_CHECKING
 
 from claudit_json import JSONDecodeError, loads
@@ -105,12 +107,17 @@ def note_task(st: _CodexState, line_num: int, started_at: object) -> bool:
     return started is None or len(st.lineage) < waiting
 
 
-def begin_own_history(st: _CodexState, line_num: int) -> None:
-    """Start the fork's own history here, whatever was created when.
+def begin_own_history(st: _CodexState, line_num: int) -> bool:
+    """Start an undated fork's own history here if a stored thread before it does not hold the line.
 
     The owner stays: a fork of this one cannot tell whose the requests are."""
+    if st.repeated_to is None:
+        st.repeated_to = _repeated_lines(st)
+    if line_num <= st.repeated_to:
+        return False
     st.lineage.clear()
     st.fork_line = line_num
+    return True
 
 
 # The response_items Codex sends besides messages; any other is the model's.
@@ -129,6 +136,23 @@ def _record(raw: bytes) -> tuple[object, dict]:
     """A line's type and payload."""
     obj = _line(raw)
     return obj.get("type"), as_dict(obj.get("payload"))
+
+
+def _content(raw: bytes) -> tuple[object, dict]:
+    """What a copied line keeps: it gets a new timestamp, and a field without a value can appear."""
+    rtype, payload = _record(raw)
+    return rtype, {key: value for key, value in payload.items() if value is not None}
+
+
+def _repeated_lines(st: _CodexState) -> int:
+    """The last line an undated fork repeats of the nearest thread before it that is stored.
+
+    Codex copied that thread's rollout behind the fork's own session_meta. 0 without one."""
+    for at, thread_id in enumerate([*(thread for _, thread in st.lineage[1:]), st.owner], 1):
+        for blob in st.read_rollout(thread_id) if st.read_rollout and thread_id else ():
+            pairs = zip(st.lines[at:], blob.splitlines())
+            return at + sum(1 for _ in takewhile(lambda pair: _content(pair[0]) == _content(pair[1]), pairs))
+    return 0
 
 
 def _turn_answered(st: _CodexState, line_num: int, last: dict) -> bool:

@@ -52,6 +52,7 @@ class _CodexState(_ParseState):
     lineage: list[tuple[datetime | None, str | None]] = field(default_factory=list)
     fork_line: int = 0  # a fork's first own line, past every line until it comes, else 0
     undated: bool = False  # no line carries started_at
+    repeated_to: int | None = None  # None until read
     web_run_calls: set[str] = field(default_factory=set)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None

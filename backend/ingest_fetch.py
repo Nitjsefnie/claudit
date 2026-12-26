@@ -135,8 +135,9 @@ def fetch_and_parse(key: str, sidecar_key: str | None,
         stages["child_fetch"] = ((parse_started - fetch_started)
                                  - stages["child_decompress"])
     parse_file = parse.parse_file if parse_file is None else parse_file
-    if data.find(b'"history_base"', 0, data.find(b"\n")) >= 0:
-        # A Codex rollout may need the one it goes on from.
+    head = data[:data.find(b"\n")]
+    if b'"history_base"' in head or b'"forked_from_id"' in head:
+        # A Codex rollout may need the one it goes on from or repeats.
         parse_file = partial(parse_file, read_rollout=partial(_stored_rollouts, key, fetch))
     if collection is None:
         parsed = parse_file(key, data)
