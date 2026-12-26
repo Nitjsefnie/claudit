@@ -302,7 +302,7 @@ static unsigned long owners(int keyword)
     }
 }
 
-/* The segments, a reserved word right behind a closer, `( … )` or `[[ … ]]` starting one, as after `;`. */
+/* The segments, a reserved word right behind a closer, `( … )`, `[[ … ]]` or `for NAME` starting one, as after `;`. */
 static sh_segments parted(sh_ctx *cx, sh_segments segments)
 {
     sh_segments out = {NULL, 0, 0};
@@ -332,6 +332,8 @@ static sh_segments parted(sh_ctx *cx, sh_segments segments)
             }
             else if (SH_CLOSERS & SH_BIT(keyword))
                 end = k;
+            else if ((SH_LOOPS & SH_BIT(keyword)) && sh_bare(words, k + 2, "do"))
+                end = k + 1;
             if (end < 0 || sh_reserved(words, end + 1) == SH_NO_KEYWORD)
                 break;
             k = end + 1;

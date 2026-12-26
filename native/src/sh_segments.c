@@ -206,7 +206,7 @@ Py_ssize_t sh_capture(sh_words words, sh_words *inner)
         if ((name = sh_assigned(word->text)) == 0)
             return -1;
         if (i + 1 == words.n && word->captures.n == 1) {
-            *inner = word->captures.v[0];
+            *inner = word->captures.v[0].tokens;
             return i;
         }
         if (i + 1 == words.n || word->captures.n > 0)
@@ -401,6 +401,7 @@ sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words)
 {
     sh_strs names = {NULL, 0, 0};
     Py_ssize_t i;
+    int declares;
     if (!sh_in(name, NAME_SETTERS " let printf builtin command"))
         return names;
     name = sh_behind_builtin(name, words, &i);
@@ -416,10 +417,12 @@ sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words)
         }
         return names;
     }
-    if (!sh_in(name, NAME_SETTERS))
+    declares = !sh_in(name, NAME_SETTERS);
+    if (declares && !sh_declares(name))  /* one behind `builtin` or `command`: take_assignments reads any other */
         return names;
     for (i = 0; i < words.n; i++)
-        operand_name(cx, words.v[i]->text, &names);
+        if (!declares || sh_assigned(words.v[i]->text))
+            operand_name(cx, words.v[i]->text, &names);
     if (sh_is(name, "read"))
         SH_PUSH(cx, names, sh_ascii(cx, "REPLY"));
     if (sh_in(name, "mapfile readarray"))
