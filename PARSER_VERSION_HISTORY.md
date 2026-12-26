@@ -525,3 +525,29 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   counts once, where it counted once per word. One in a default that Bash does not run
   counts nothing, where it counted once. Reparses `claude`, `codex`, `kimi-code` and
   `legacy`.
+- **139** (#1772) — a Codex `token_count` in which `total_tokens` advances alone books
+  nothing: Codex sets that counter to the window's size when a request exceeds the
+  context window, and a rollout can open with an estimate of the context after a
+  compaction. Each stored a record without tokens. A request at which the cumulative
+  counter starts again from zero is booked whole in two more cases, where it booked
+  nothing or only what exceeded the total before it: its last usage leaves out a counter
+  that is zero, or that usage counts nothing because the response ended incomplete, and
+  either a counter fell or the total is that of the request's `token_usage_record`. In a
+  fork of a fork in which nothing carries `started_at`, a web search of an earlier
+  thread that has no id, or is still pending where the fork's own turns begin, counts
+  once: the ingest compares the fork with the nearest earlier thread that is stored, and
+  the fork's own history begins at the first model declaration behind the lines the two
+  share. It began at the first one in the file, so the fork counted the search again. A
+  Bash write is left out in three more forms. An array's own name is unknown
+  (`A=(x y); touch "$A/k"` booked `/k`), and so is a name assigned behind an array value
+  (`T=/a; A=(1) T=/t; touch $T/k` booked `/a/k`). A `${ … }` whose quotes close early is
+  one word up to the `}` that ends it. A blank in it ended a word
+  (`d=/a; d="${x:-"b c"}"; touch $d/k` booked `/a/k`), and an operator in it a command
+  (`x=1; echo "${x:-"a; touch e"}"` booked `e}`) or a list
+  (`cd s && echo "${x:-"a & b"}"; touch k` booked `k`, and now `s/k`). A heredoc in a
+  literal loop whose body is a `{ … }` counts once per word, where it counted once. A
+  literal loop whose last command, behind no condition, is an `exit` counts its heredocs
+  once, and so do the loops around it in the same shell that are sure to reach it. A
+  `break N` ends the N innermost loops in the same way, `break 1` a single one. Each of
+  these loops counted its heredocs once per word. Reparses `claude`, `codex`,
+  `kimi-code` and `legacy`.
