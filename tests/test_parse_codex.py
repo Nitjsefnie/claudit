@@ -115,9 +115,17 @@ USER_FORK = SECOND_FORK.replace(b'0001","id"', b'0007","id"', 1)  # a session of
 _FORK, _SECOND = fork_search_rollout().splitlines(keepends=True), SECOND_FORK.splitlines(keepends=True)
 # The fork whose first request advances the counter, to 213540, and that one's fork.
 ADVANCING_FORK = b"".join([*_FORK[:9], _SECOND[24]])
+PENDING_SECOND_FORK = b"".join(_SECOND[:16] + _SECOND[20:])  # the middle fork's search waits for its next request
 ADVANCING_SECOND_FORK = b"".join([*_SECOND[:16], _SECOND[24], *_SECOND[19:24], _FORK[12]])
-UNDATED = b',"started_at":1796119207'  # the middle fork's turn, as Codex up to 0.118 wrote it
+
+
+def undated(rollout: bytes) -> bytes:
+    """With the first thread's and its fork's turns as Codex up to 0.118 wrote them."""
+    return rollout.replace(b',"started_at":1781434801', b"").replace(b',"started_at":1796119207', b"")
+
+
 OWN_SEARCHES = {"5:110920:exec-f1": 1, "5:110920:exec-f2": 1}
+UNDATED_SEARCHES = {"1:110920:exec-f1": 1, "1:110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout(), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"5:215540": None}),
     (fork_search_rollout((), b'"response_item","payload":{"type":"web_search_call"'),
@@ -137,11 +145,14 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (ADVANCING_SECOND_FORK, {"1:100500": None, "1:110920": 1, "5:213540": 1, "7:215540": None}),
     (SECOND_FORK.replace(_EXEC_F1, _F0_A_TURN_THEN_F1.replace(b'"task_started"', b'"task_started","started_at":1796119208')),
      {"1:100500": None, "1:110920": 1, "5:110920:exec-f0": 1} | OWN_SEARCHES | {"7:213540": None}),
-    (ADVANCING_SECOND_FORK.replace(UNDATED, b""), {"1:100500": None, "1:110920": 1, "1:213540": 1, "7:215540": None}),
+    (undated(ADVANCING_FORK), {"1:100500": None, "1:110920": 1, "1:213540": 1}),
+    (undated(ADVANCING_SECOND_FORK), {"1:100500": None, "1:110920": 1, "1:213540": 1, "7:215540": None}),
+    (undated(fork_search_rollout()), {"1:100500": None, "1:110920": 1} | UNDATED_SEARCHES | {"1:215540": None}),
+    (undated(SECOND_FORK), {"1:100500": None, "1:110920": 1} | UNDATED_SEARCHES | {"7:213540": None}),
     (b"".join(_SECOND[:12] + _SECOND[20:]), {"1:100500": None, "1:110920": 1, "7:213540": None}),
 ], ids=["repeated-snapshot", "search-without-an-id", "nor-a-thread-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
         "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
-        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "undated-middle-fork", "middle-fork-without-a-turn"])
+        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "undated-advancing", "fork-of-undated-advancing", "undated", "fork-of-undated", "middle-fork-without-a-turn"])
 
 
 @FORK_SEARCH_VARIANTS
@@ -149,7 +160,7 @@ def test_a_forks_records_count_its_own_searches_apart_from_the_parents(fork, exp
     records = _parse_file_norefusal("codex/f.jsonl", fork)["records"]
     assert [(r["uuid"], r["web_search_requests"]) for r in records] == [(THREAD + k, n) for k, n in expected.items()]
     own = json.loads(fork.splitlines()[0])["payload"].get("id")
-    assert own is None or all(r["is_replay"] is not r["uuid"].startswith(own) for r in records)
+    assert own is None or b"started_at" not in fork or all(r["is_replay"] is not r["uuid"].startswith(own) for r in records)
     assert all((r["ctx_input"] == 0) is (r["uuid"].count(":") > 1) for r in records)
 
 
@@ -340,8 +351,8 @@ def test_a_session_that_switches_model_is_priced_at_both_rates():
     ("rollout_fork_model_switch.jsonl", ("line_num", "model", "uuid"), [
         (4, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001:100500"),
         (5, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001:110920"),
-        (10, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000005:215540"),
-        (13, "gpt-5.6-terra", "00000000-0000-4000-8000-000000000005:316040"),
+        (10, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000001:215540"),
+        (13, "gpt-5.6-terra", "00000000-0000-4000-8000-000000000001:316040"),
     ]),
 ], ids=["sole-late-declaration", "first-declaration-in-file-order", "multi-model-fork"])
 def test_first_declaration_backfills_the_prefix(name, columns, expected):

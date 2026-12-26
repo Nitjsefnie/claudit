@@ -309,7 +309,6 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   if (!model) return;
   st.model = String(model);
   if (st.undated && st.lineage.length) { // backend codex_fork.begin_own_history
-    st.owner = st.threadId;
     st.lineage = [];
     st.forkLine = lineNum;
     laneCodexSettleInheritedSearches(st);

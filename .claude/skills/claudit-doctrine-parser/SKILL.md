@@ -40,15 +40,17 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
 - Codex request identity: a request's uuid is `<owner>:<cumulative
   total_tokens>`, a compaction's `<owner>:<response_id>`. The owner is the
   thread that made the request, so the uuid is one in every file that repeats
-  it; a session id would not do, since a session's threads share it while a
-  fork the user starts gets another. In a file that is not a fork the owner is
-  the first `session_meta`'s `id`. A fork opens with its oldest thread known (the
+  it; a session id would not do, since a session's threads share it while a fork
+  the user starts gets another. In a file that is not a fork the owner is the
+  first `session_meta`'s `id`. A fork opens with its oldest thread known (the
   last `session_meta`'s `forked_from_id`, or its `id` when it names none), and
-  each `task_started` hands over to every thread created by its `started_at`. If a
-  middle fork's own file carries no `started_at` anywhere, its requests and
-  searches have another uuid there than in a fork of it, so they count twice. A
-  `session_meta` without an `id` falls back to the session id, and a file
-  without a `session_id` to `<file_key>:<line>`, which no other file shares.
+  each `task_started` hands over to every thread created by its `started_at`. A
+  thread whose turns carry no `started_at` takes nothing over, since a fork of
+  it could not tell where its requests begin: in its own file and in every fork
+  of it they keep the owner before it, so one is taken for that owner's request
+  at the same total. A `session_meta` without an `id` falls back to the session
+  id, and a file without a `session_id` to `<file_key>:<line>`, which no other
+  file shares.
 - Codex baseline: a rollout's first `token_count` books the request its
   `last_token_usage` holds, since the total may go on from another rollout. If
   that usage counts nothing, as after a first response that ended incomplete, it
@@ -86,12 +88,14 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   that made it, whose file counts it: where the history passes to the next
   thread, may pass to it (a `task_started` without `started_at`), or the fork's
   own begins, the searches still pending join the last replayed request, which
-  loses to its original, and are left out when no request was replayed yet. If
-  the thread that made it is a middle fork whose own file has no `started_at`,
-  the fork counts the search as well. A known limit: a middle fork's search that
-  a fork of it joins to a replayed request (one without an id, or one still
-  pending where the next thread begins or may begin) is counted only if the
-  middle fork is stored or that request's original is not.
+  loses to its original, and are left out when no request was replayed yet. Known
+  limits: a middle fork's search that a fork of it joins to a replayed request
+  (one without an id, or one still pending where the next thread begins or may
+  begin) is counted only if the middle fork is stored or that request's original
+  is not; and where nothing in a fork carries `started_at` and the history it
+  repeats declares a model, the fork counts an earlier thread's search again if
+  that is still pending where the fork's own turns begin, or has no id and books
+  a record of its own.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
