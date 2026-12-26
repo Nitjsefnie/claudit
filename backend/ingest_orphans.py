@@ -34,7 +34,6 @@ def _delete_orphans(seen_keys: set[str]) -> int:
                         "SELECT file_key FROM files").fetchall()
                 }
             capture_and_add(scope, c, doomed)
-            scope.check_latency_null()
         if seen_keys:
             cur.execute(
                 "DELETE FROM files WHERE file_key != ALL(%s) "

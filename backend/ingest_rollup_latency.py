@@ -20,7 +20,7 @@ log = logging.getLogger("claudit.ingest")
 
 _LATENCY_ROWS = "r.reply_latency_s IS NOT NULL"
 _SIZE_ROWS = "r.text_chars > 0"
-_LATENCY_WHERE = f"{_LATENCY_ROWS} AND r.is_canonical"
+_LATENCY_WHERE = f"{_LATENCY_ROWS} AND r.is_canonical AND r.ts IS NOT NULL"
 # The live response_sizes pass's population: canonical text-bearing rows.
 _SIZE_WHERE = f"{_SIZE_ROWS} AND r.is_canonical AND r.ts IS NOT NULL"
 _SIZE_COLUMNS = "(bucket_s, bucket, proj_id, model_id, n, p50, p90)"

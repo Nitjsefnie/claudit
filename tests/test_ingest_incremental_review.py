@@ -113,7 +113,7 @@ def _apply_shape(scope: ingest_scope.Scope, shape: str) -> set[str]:
             conn.execute("UPDATE records SET ts = '2026-01-04T16:00Z' WHERE file_id = %s", (a_fid,))
             conn.execute("DELETE FROM tool_uses WHERE file_id = %s", (a_fid,))
         elif shape == "null_ts":
-            conn.execute("UPDATE records SET ts = NULL, reply_latency_s = NULL WHERE file_id = %s", (a_fid,))
+            conn.execute("UPDATE records SET ts = NULL WHERE file_id = %s", (a_fid,))
         else:
             conn.execute("INSERT INTO suppressed_models VALUES ('suppressed')")
             suppressed_id = dims_seed.dim_id(conn, "dim_model", "suppressed")

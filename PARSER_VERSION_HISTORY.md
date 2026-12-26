@@ -464,3 +464,9 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   no group, so a heredoc in a loop behind it (`while echo { for x in a b; do …`)
   counts once, where it counted once per word. Reparses `claude`, `codex`,
   `kimi-code` and `legacy`.
+- **137** (#1762) — a usage line of a Codex or Kimi rollout that carries no usable
+  time has no reply latency, as a Claude reply without one has none. It took the time
+  from the prompt to the first output before it, and the latency rollup's full rebuild
+  stopped at a latency without a time. It still ends its turn's window, so a later
+  request of that turn has none either. Reparses `claude`, `codex`, `kimi-code` and
+  `legacy`.

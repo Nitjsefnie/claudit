@@ -273,7 +273,6 @@ def fetch_parse_persist(todo: list[tuple], parser_version: str,
     if scope is not None and not scope.full and persisted_keys:
         with db.viz_conn() as conn:
             capture_and_add(scope, conn, persisted_keys)
-        scope.check_latency_null()
     return inserted, reparsed, vanished
 
 

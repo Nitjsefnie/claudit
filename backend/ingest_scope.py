@@ -34,7 +34,6 @@ class Scope:
     # (project_id, session_id) whose tool_uses rows the run wrote, deleted, moved or reflagged.
     tool_sessions: set[tuple[str, str]] = field(default_factory=set)
     flipped_files: set[int] = field(default_factory=set)
-    latency_null: bool = False
     reason: str = "incremental"
     rollups_full: bool | None = None
     # An earlier run left the rollups unfinished; `reason` can be overwritten by a promotion.
@@ -81,15 +80,10 @@ class Scope:
             self.affected_tool_use_ids.update(contribution.tool_use_ids)
             self.affected_patch_ids.update(contribution.patch_ids)
             self.tool_sessions.update(contribution.tool_sessions)
-            self.latency_null = self.latency_null or contribution.latency_null
 
     def check_dirty_threshold(self, file_keys: set[str]) -> None:
         if not self.full and len(file_keys) > self.dirty_limit:
             self.promote_full("dirty-file threshold")
-
-    def check_latency_null(self) -> None:
-        if not self.full and self.latency_null:
-            self.promote_full("latency row with NULL timestamp")
 
 
 @dataclass
@@ -101,7 +95,6 @@ class Contribution:
     tool_use_ids: set[str] = field(default_factory=set)
     patch_ids: set[str] = field(default_factory=set)
     tool_sessions: set[tuple[str, str]] = field(default_factory=set)
-    latency_null: bool = False
 
 
 # The stored fingerprint from the start of a run until its rollups are rebuilt.
@@ -226,11 +219,10 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
     contributions = {file_key: Contribution() for file_key in file_keys}
     if not file_keys:
         return contributions
-    for file_key, project_id, hour, record_uuid, latency, ts in conn.execute(
+    for file_key, project_id, hour, record_uuid in conn.execute(
         f"""
         SELECT f.file_key, f.project_id, date_trunc('hour', r.ts),
-               {_UUID_TEXT} AS uuid,
-               r.reply_latency_s, r.ts
+               {_UUID_TEXT} AS uuid
           FROM records r JOIN files f ON f.file_id = r.file_id
          WHERE f.file_key = ANY(%s)
         """, (list(file_keys),),
@@ -239,8 +231,6 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
         scope.add_contribution_hour(contribution, project_id, hour)
         if record_uuid is not None:
             contribution.uuids.add(record_uuid)
-        if latency is not None and ts is None:
-            contribution.latency_null = True
     for file_key, project_id, session_id, hour, tool_use_id, patch_ids in conn.execute(
         """
         SELECT f.file_key, f.project_id, f.session_id, date_trunc('hour', tu.ts),

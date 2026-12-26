@@ -418,8 +418,8 @@ once: `response_size_rollup` is one statement over `GROUPING SETS`, two per
 width with the model before the project so that one sort serves both, and
 `latency_rollup` copies its rows into a temporary table that its inserts read,
 because a single grouped statement would rank a copy of every row per set in
-one sort. Tied outlier latencies order by `file_key, line_num`. A
-latency-bearing row with NULL `ts` forces a full rebuild. Outlier dots store
+one sort. A record with a NULL `ts` is in neither, whatever latency it holds.
+Tied outlier latencies order by `file_key, line_num`. Outlier dots store
 five parallel arrays: `out_ts TIMESTAMPTZ[]`,
 `out_latency_s DOUBLE PRECISION[]`, `out_file_id INTEGER[]`,
 `out_line_num INTEGER[]`, and `out_high BOOLEAN[]` (`kind = 'high'`).

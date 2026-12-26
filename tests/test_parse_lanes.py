@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -527,6 +528,21 @@ def test_legacy_kimi_latency_ends_at_the_first_assistant_event_or_the_record(eve
             + _legacy_line(900, "StatusUpdate", _LEGACY_STATUS))
     out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
     assert [r["reply_latency_s"] for r in out["records"]] == [1.5 if event else 900.0]
+
+
+@pytest.mark.parametrize("prompted,usage", [
+    pytest.param(_codex_turn_rollout(_codex_line(11, "turn_context", '"model":"gpt-5"'), _codex_line(12, *_CODEX_MESSAGE)),
+                 (_codex_tokens(20, 100), _codex_tokens(30, 300)), id="codex"),
+    pytest.param(_KC_META + _kc_line(1000, '"type":"turn.prompt","input":[]') + _kc_line(3500, _KC_ASSISTANT_EVENTS["assistant message"]),
+                 (_kc_line(4000, _KC_USAGE), _kc_line(5000, _KC_USAGE)), id="kimi-code"),
+    pytest.param(b'{"type": "metadata", "protocol_version": "1.10"}\n' + _legacy_line(0, "TurnBegin", '"user_input": "hi"')
+                 + _legacy_line(1.5, *_LEGACY_ASSISTANT_EVENTS["ContentPart text"]),
+                 (_legacy_line(3, "StatusUpdate", _LEGACY_STATUS), _legacy_line(4, "StatusUpdate", _LEGACY_STATUS)), id="legacy"),
+])
+def test_a_usage_line_without_a_time_has_no_latency_and_ends_the_window(prompted, usage):
+    blob = prompted + re.sub(rb'"time(stamp)?":', b'"when":', usage[0]) + usage[1]
+    records = parse.parse_file("sessions/p/s/wire.jsonl", blob)["records"]
+    assert [(r["ts"] is None, r["reply_latency_s"]) for r in records] == [(True, None), (False, None)]
 
 
 def test_legacy_steer_times_its_reply_like_a_turn_begin():
