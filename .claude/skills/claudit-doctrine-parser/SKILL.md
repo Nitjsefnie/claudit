@@ -52,39 +52,44 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   id, and a file without a `session_id` to `<file_key>:<line>`, which no other
   file shares.
 - Codex baseline: a `token_count` books its total less the one before it, and
-  nothing if no counter advanced. In rollouts of a source build the counter can
-  start again from zero with a turn: a total that differs from the one before
-  it, equals its own `last_token_usage` and counts input is that request's alone
-  and books whole. Any other total below the one before it is taken for no
-  request, as when one exceeds the context window and Codex sets the total
-  alone, to the window's size. A rollout's first `token_count` books the request
-  its `last_token_usage` holds, since the total may go on from another rollout.
-  If that usage counts nothing, as after a first response that ended incomplete,
-  it books the usage of the last `token_usage_record` before it that no
-  compaction took, or nothing without one. In the rollout a revert or a fork
-  starts, whose first `session_meta` names a `history_base` it does not repeat,
-  `last_token_usage` can be that of the other rollout's last request: Codex
-  repeats it when a request is refused, as by the usage limit, or interrupted.
-  There the first `token_count` books that record's usage whenever there is one
-  (`codex_fork.first_usage`). Without one it books its total less the last total
-  of the other rollout's history, which the ingest reads (below): nothing if the
-  two are equal or its own counts no input, as in that case, and its whole
-  total, since the counter started again, if that equals `last_token_usage` or
-  is the lower one in any counter. Where that history is not at hand, as in the
-  browser, it books nothing if the `cli_version` is 0.153 or later, which writes
-  a record for each answered request. An older version or a source build
-  (`0.0.0`) books `last_token_usage` if the turn holds a `response_item` of the
-  model's, or if that usage counts output and the turn completes without an
-  error on the next line, as after an answer of nothing but an item type that
-  version did not know. Known limits: without that history, an interrupted
-  request, or an incomplete response without an id, that left output in the turn
-  books the other rollout's last request again, and an answer whose turn was cut
-  before its `token_count` is not booked; without it, or in a rollout that names
-  none, a first response that ends incomplete without an id is not booked, since
-  only the total holds its tokens; of one after the counter started again, with
-  or without an id, only what exceeds the total before it books; a request after
-  the counter started again, at a total its thread had already reached before,
-  has that request's uuid and counts as it.
+  nothing if no counter but `total_tokens` advanced: when a request exceeds the
+  context window, Codex sets that one alone, to the window's size. In rollouts
+  of a source build the counter can start again from zero with a turn. A total
+  that differs from the one before it and counts input is then that request's
+  alone and books whole: if it equals its own `last_token_usage`, a counter left
+  out being zero, or if that usage counts nothing, as after a response that
+  ended incomplete, and the total is the lower one in any counter or equals the
+  usage of the last `token_usage_record` that no compaction took. Any other
+  total below the one before it is taken for no request. A rollout's first
+  `token_count` books the request its `last_token_usage` holds, since the total
+  may go on from another rollout: nothing if that holds `total_tokens` alone, an
+  estimate of the context after a compaction. If that usage counts nothing, as
+  after a first response that ended incomplete, it books the usage of the last
+  `token_usage_record` before it that no compaction took, or nothing without
+  one. In the rollout a revert or a fork starts, whose first `session_meta`
+  names a `history_base` it does not repeat, `last_token_usage` can be that of
+  the other rollout's last request: Codex repeats it when a request is refused,
+  as by the usage limit, or interrupted. There the first `token_count` books
+  that record's usage whenever there is one (`codex_fork.first_usage`). Without
+  one it books its total less the last total of the other rollout's history,
+  which the ingest reads (below): nothing if the two are equal or its own counts
+  no input, as in that case, and its whole total, since the counter started
+  again, if that equals `last_token_usage` or is the lower one in any counter.
+  Where that history is not at hand, as in the browser, it books nothing if the
+  `cli_version` is 0.153 or later, which writes a record for each answered
+  request. An older version or a source build (`0.0.0`) books `last_token_usage`
+  if the turn holds a `response_item` of the model's, or if that usage counts
+  output and the turn completes without an error on the next line, as after an
+  answer of nothing but an item type that version did not know. Known limits:
+  without that history, an interrupted request, or an incomplete response
+  without an id, that left output in the turn books the other rollout's last
+  request again, and an answer whose turn was cut before its `token_count` is
+  not booked; without it, or in a rollout that names none, a first response that
+  ends incomplete without an id is not booked, since only the total holds its
+  tokens; of one without an id at which the counter started again, at a total
+  not below the one before it in any counter, only what exceeds that one books;
+  a request after the counter started again, at a total its thread had already
+  reached before, has that request's uuid and counts as it.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
