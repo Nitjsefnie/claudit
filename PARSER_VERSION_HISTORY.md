@@ -493,3 +493,35 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   per word. One in a loop behind `coproc`, or in a group behind the first pattern of a
   `case` in a `$( … )`, counts once per word, where it counted once. Reparses
   `claude`, `codex`, `kimi-code` and `legacy`.
+- **138** (#1768) — a Codex request at which the cumulative counter starts again from
+  zero, as it can with a turn in rollouts of a source build, is booked whole. Its
+  total was differenced from the one before it, so it booked nothing, or only the
+  counters that still exceeded the old ones. The turn's reply latency is that
+  request's, where the request after it had it, and the derived cache write of that
+  next request follows from it. The first `token_count` of a rollout whose last usage
+  counts nothing books the usage of the `token_usage_record` before it, in a new
+  thread and in the history a fork repeats. It booked nothing when a thread's first
+  response ended incomplete on Codex 0.163 or later. A fork in which nothing carries
+  `started_at` keeps its requests and web searches under the thread its history opens
+  with. They took the fork's own id in its own file and the first thread's in a fork
+  of it, so each counted twice. The first `token_count` of a rollout that names a
+  `history_base`, without a usage record, books its total less the last total of the
+  rollout it goes on from, which the ingest reads if it is stored, or its whole total
+  if the counter started again. It booked that rollout's last request again when its
+  own was refused after an interrupted one had left output, or in place of an
+  incomplete response without an id, and left out such a response that had no output.
+  A Bash write is left out, or booked where Bash made it, in five more forms. A
+  `$( … )` behind an array value sees the assignments before it
+  (`T=/a; T=/t A=(1 2) d=$(touch $T/k) e=1` booked `/a/k`). One in a default that Bash
+  does not run books nothing behind a `;` in the default
+  (`x=1; echo "${x:-"a; $(touch e)"}"` booked `e`), nor where an assignment of the
+  same command gives the value (`x=1 d="${x:-"a $(touch e)"}"`). A group around a
+  compound the scan does not follow (`for ((;;)) do`) books nothing when its closer is
+  redirected to several words. `builtin declare -n` or `command declare -n` leaves
+  every name unknown. A heredoc in a literal loop counts once per word where the loop
+  stands in a `case` arm, is the body of a function without braces, stands behind a
+  named `coproc`, or holds a `for ((…)) do` or `while ( … ) do` before the heredoc; it
+  counted once. One in a loop whose last command is a `break` behind no condition
+  counts once, where it counted once per word. One in a default that Bash does not run
+  counts nothing, where it counted once. Reparses `claude`, `codex`, `kimi-code` and
+  `legacy`.
