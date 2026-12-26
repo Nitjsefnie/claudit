@@ -832,6 +832,7 @@
       "AnyScale",
       "AtlasCloud",
       "Chutes",
+      "Confidential AI",
       "Decart",
       "DeepSeek",
       "DekaLLM",
@@ -1037,7 +1038,6 @@
       "Phala",
       "PrimeIntellect",
       "River",
-      "Tenstorrent",
       "Venice"
     ],
     "glm-5-3-flash": [
