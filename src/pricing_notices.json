@@ -478,7 +478,7 @@
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
-      "Pareto Inference": "endpoint schedule",
+      "Pareto Inference": "log series schedule",
       "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-flash-0731": {
