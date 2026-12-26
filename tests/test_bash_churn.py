@@ -113,12 +113,13 @@ def test_loop_carried_path_bindings_do_not_multiply_churn():
     pytest.param("cat > f <<EOF\none\ntwo\nEOF\n", (2, 0), id='test_unquoted_heredoc_tag_is_recognised'), ("cat > f <<E\na \\\nb\nE", (1, 0)), ("cat > f <<'E'\na \\\nb\nE", (2, 0)), ("cat > f <<E\na \\\\\nb\nE", (2, 0)), ("cat > f <<E\na\nE\\\n\ntouch k", (1, 0)),
     *[(f"{opened}for x in a b; do cat > f <<E\nl1\nl2\nE\ndone{closed}", (4, 0)) for opened, closed in [
         ("", ""), ("{ ", "; }"), ("( ", " )"), ("if ", "; then :; fi"), ("while ", "; do break; done"), ("until ", "; do :; done"),
-        ("if x; then ", "; elif x; then :; fi"), ("if x; then :; elif ", "; then :; else :; fi"), ("if x; then :; else ", "; fi"), ("! ", "")]],
+        ("if x; then ", "; elif x; then :; fi"), ("if x; then :; elif ", "; then :; else :; fi"), ("if x; then :; else ", "; fi"), ("! ", ""),
+        ("case a in a) ", ";; esac"), ("case a in b) y;; (a) ", ";; esac"), ("g() ", "; g"), ("function g ", "; g"), ("coproc N ", "")]],
     *[(f"{line} <<E\nl1\nl2\nE", (added, 0)) for line, added in [
         ("[[ a > b ]] && cat", 0), ("[[ a > b ]] && cat > f", 2), ("(( a > b )) && cat", 0), ("(( a > b )) && cat > f", 2),
         ("echo $((a > b)) && cat", 0), ('echo "$((a > b))" $((a>b)) && cat > f', 2), ("x=$((a) | (cat > f))", 2),
         ("if ((a>(b>c))); then cat; fi", 0), ("((x); (cat > f))", 2)]],
-    *[(f"{opened} for x in a b; do cat > f <<E\nl1\nl2\nE\nbreak; done", (added, 0)) for opened, added in [
+    *[(f"{opened} for x in a b; do cat > f <<E\nl1\nl2\nE\ndone", (added, 0)) for opened, added in [
         ("while echo {", 2), ("while echo $(x) {", 2), ("while cat < <(x) {", 2), ("f() {", 4), ("function f {", 4), ("coproc {", 4),
         ("coproc N {", 4), ("case x in x) {", 4), ("for ((;;)) {", 4), ("if x; then {", 4), ("while echo function f {", 2),
         ("while echo do", 2), ("while echo !", 2), ("while (x) do", 4), ("while [[ a ]] do", 4),

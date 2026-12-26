@@ -745,6 +745,20 @@ static sh_scan *names_at(sh_ctx *cx, sh_scan *scan, assignments *made, sh_words 
     return &made->scan;
 }
 
+/* The heredocs of a `$( … )` that does not run, or not in this pass of an unrolled loop. */
+static void skip_heredocs(const sh_scan *scan, sh_words tokens)
+{
+    Py_ssize_t i, k;
+    for (i = 0; i < tokens.n; i++) {
+        for (k = 0; k < tokens.v[i]->captures.n; k++)
+            skip_heredocs(scan, tokens.v[i]->captures.v[k].tokens);
+        if (tokens.v[i]->heredoc > 0) {
+            Py_ssize_t *repeats = &scan->shared->command->heredocs.v[tokens.v[i]->heredoc - 1].repeats;
+            *repeats = scan->repeats > 1 && *repeats > 0 ? *repeats - 1 : 0;
+        }
+    }
+}
+
 /* The words with each unquoted `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
 static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words *outer, substitutions *inner)
 {
@@ -752,7 +766,7 @@ static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_word
     substitution found;
     assignments made;
     Py_ssize_t open = scan->skipped, before;  /* the `${` the words up to this one leave open, and those before it */
-    int glued = 0, skipped = open > 0;  /* what is open does not run */
+    int glued = 0, skipped = open > 0, behind;  /* what is open does not run, now and before this word */
     memset(&made, 0, sizeof(made));
     outer->v = NULL;
     outer->n = outer->cap = 0;
@@ -762,6 +776,7 @@ static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_word
             SH_PUSH(cx, *outer, word);
         found.at = outer->n - 1;
         before = glued || skipped ? open : 0;
+        behind = skipped;
         open = word->opened + (before > word->closed ? before - word->closed : 0);
         skipped = open > 0 && (skipped || (word->opened == 1 && open == 1
                                            && skips_default(names_at(cx, scan, &made, *outer, found.at), word->expansion)));
@@ -771,6 +786,8 @@ static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_word
                 found.tokens = word->captures.v[k].tokens;
                 SH_PUSH(cx, *inner, found);
             }
+            else if (behind)
+                skip_heredocs(scan, word->captures.v[k].tokens);
         if (!word->op && word->expansion.n > 0 && word->expansion.p[word->expansion.n - 1] == '$'
             && i + 1 < words.n && sh_operator(words.v[i + 1], "(") && !words.v[i + 1]->doubled) {
             if ((close = sh_matching_paren(words, i + 1)) < 0)
@@ -778,6 +795,8 @@ static int take_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, sh_word
             found.tokens = sh_slice(words, i + 2, close);
             if (open == 0)
                 SH_PUSH(cx, *inner, found);
+            else if (skipped)
+                skip_heredocs(scan, found.tokens);
             glued = words.v[close]->glued;
             i = close;
         }

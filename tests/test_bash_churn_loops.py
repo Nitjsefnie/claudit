@@ -1,4 +1,5 @@
 """Heredoc churn inside shell loops: a literal word list multiplies a body's lines, any other loop counts it once."""
+from claudit_shell import scan
 import pytest
 
 from backend.bash_churn import bash_churn
@@ -11,22 +12,14 @@ def _loop(header: str, body: str = BODY) -> str:
 
 
 @pytest.mark.parametrize('header, expected', [
-    pytest.param('for f in a b', (6, 0), id='two-words'),
-    pytest.param('for f in a b c d', (12, 0), id='four-words'),
-    pytest.param('for f in "a b" \'c d\'', (6, 0), id='quoted-spaces'),
-    pytest.param('time for f in a b', (6, 0), id='timed'),
-    pytest.param('time -p for f in a b', (6, 0), id='timed-posix'),
-    pytest.param('x | time -- for f in a b', (6, 0), id='timed-options-end'),
-    pytest.param('echo time for f in a b', (3, 0), id='time-as-an-argument'),
-    pytest.param('for f in "rollout-*.jsonl" x', (6, 0), id='quoted-glob'),
-    pytest.param('for f in', (0, 0), id='empty-list'),
-    pytest.param('for f in $LIST', (3, 0), id='variable'),
-    pytest.param('for f in "$@"', (3, 0), id='positional'),
-    pytest.param('for f in *.py', (3, 0), id='glob'),
-    pytest.param('for f in a $(ls)', (3, 0), id='substitution'),
-    pytest.param('for f', (3, 0), id='implicit-args'),
-    pytest.param('while read f', (3, 0), id='while'),
-    pytest.param('until false', (3, 0), id='until'),
+    pytest.param('for f in a b', (6, 0), id='two-words'), pytest.param('for f in a b c d', (12, 0), id='four-words'),
+    pytest.param('for f in "a b" \'c d\'', (6, 0), id='quoted-spaces'), pytest.param('time for f in a b', (6, 0), id='timed'),
+    pytest.param('time -p for f in a b', (6, 0), id='timed-posix'), pytest.param('x | time -- for f in a b', (6, 0), id='timed-options-end'),
+    pytest.param('echo time for f in a b', (3, 0), id='time-as-an-argument'), pytest.param('for f in "rollout-*.jsonl" x', (6, 0), id='quoted-glob'),
+    pytest.param('for f in', (0, 0), id='empty-list'), pytest.param('for f in $LIST', (3, 0), id='variable'),
+    pytest.param('for f in "$@"', (3, 0), id='positional'), pytest.param('for f in *.py', (3, 0), id='glob'),
+    pytest.param('for f in a $(ls)', (3, 0), id='substitution'), pytest.param('for f', (3, 0), id='implicit-args'),
+    pytest.param('while read f', (3, 0), id='while'), pytest.param('until false', (3, 0), id='until'),
 ])
 def test_loop_iteration_count(header, expected):
     assert bash_churn(_loop(header)) == expected
@@ -43,6 +36,21 @@ def test_only_the_heredoc_inside_the_loop_repeats():
            "for f in a b c; do\ncat > $f <<EOF\nin1\nin2\nEOF\ndone\n"
            "cat > after <<EOF\na1\nEOF")
     assert bash_churn(cmd) == (1 + 3 * 2 + 1, 0)
+
+
+@pytest.mark.parametrize("body,added", [
+    ("for ((;;)) do cat > g <<E\nl1\nl2\nE\nbreak; done; cat > f <<E\nl1\nl2\nE", 8), ("while (y) do x; done; cat > f <<E\nl1\nl2\nE", 4),
+    ("cat > f <<E\nl1\nl2\nE\nbreak", 2), ("cat > f <<E\nl1\nl2\nE\ny && break", 4), ("cat > f <<E\nl1\nl2\nE\ny ||\nbreak", 4),
+    ("cat > f <<E\nl1\nl2\nE\nif y; then break; fi", 4), ("cat > f <<E\nl1\nl2\nE\ny || continue; break", 4), ("echo y > done; cat > f <<E\nl1\nl2\nE", 4),
+])
+def test_a_loop_writes_a_heredoc_in_each_pass_it_runs(body, added):
+    assert bash_churn(f"for x in a b; do {body}\ndone") == (added, 0)
+
+
+@pytest.mark.parametrize("command,added", [("x=1; HERE", 0), ("x=; HERE", 2), ("HERE", 2), ("for x in a '' ''; do HERE; done", 4)])
+def test_a_default_bash_does_not_run_writes_nothing(command, added):
+    command = command.replace("HERE", 'echo "${x:-"a $(cat > e <<E\nl1\nl2\nE\n)"}"')
+    assert (bash_churn(command), scan(command, "/w")[2]) == ((added, 0), ["/w/e"] if added else [])
 
 
 def test_a_do_that_is_an_argument_opens_no_loop():

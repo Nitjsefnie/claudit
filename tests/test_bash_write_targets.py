@@ -20,24 +20,15 @@ UNSIZED_WRITES = [
 
 
 @pytest.mark.parametrize("family,expected,added", [
-    pytest.param("ln", ["/work/node_modules"], 0, id="ln"),
-    pytest.param("touch", ["/work/first.txt", "/work/second.txt"], 0, id="touch"),
-    pytest.param("rsync", ["/work/mirror"], 1, id="rsync"),
-    pytest.param("tar_extract", ["/work/extracted"], 1, id="tar_extract"),
-    pytest.param("unzip", ["/work/extracted"], 1, id="unzip"),
-    pytest.param("curl_output", ["/work/downloaded"], 1, id="curl_output"),
-    pytest.param("wget", ["/work/file.txt"], 1, id="wget"),
-    pytest.param("curl_file_url", ["/work/data.txt"], None, id="curl_file_url"),
-    pytest.param("python_venv", ["/work/.venv"], 1, id="python_venv"),
-    pytest.param("git_worktree", ["/work/checkout"], 1, id="git_worktree"),
-    pytest.param("git_checkout", ["/work/first.txt", "/work/second.txt"], 1, id="git_checkout"),
-    pytest.param("git_restore", ["/work/first.txt"], 1, id="git_restore"),
-    pytest.param("compiler", ["/work/program"], 1, id="compiler"),
-    pytest.param("pdftotext", ["/work/out.txt"], 1, id="pdftotext"),
-    pytest.param("initdb", ["/work/pgdata"], 1, id="initdb"),
-    pytest.param("git_clone", ["/work/checkout"], 1, id="git_clone"),
-    pytest.param("git_init", ["/work/checkout"], 1, id="git_init"),
-    pytest.param("perl_inplace", ["/work/first.txt", "/work/second.txt"], 1, id="perl_inplace"),
+    pytest.param("ln", ["/work/node_modules"], 0, id="ln"), pytest.param("touch", ["/work/first.txt", "/work/second.txt"], 0, id="touch"),
+    pytest.param("rsync", ["/work/mirror"], 1, id="rsync"), pytest.param("tar_extract", ["/work/extracted"], 1, id="tar_extract"),
+    pytest.param("unzip", ["/work/extracted"], 1, id="unzip"), pytest.param("curl_output", ["/work/downloaded"], 1, id="curl_output"),
+    pytest.param("wget", ["/work/file.txt"], 1, id="wget"), pytest.param("curl_file_url", ["/work/data.txt"], None, id="curl_file_url"),
+    pytest.param("python_venv", ["/work/.venv"], 1, id="python_venv"), pytest.param("git_worktree", ["/work/checkout"], 1, id="git_worktree"),
+    pytest.param("git_checkout", ["/work/first.txt", "/work/second.txt"], 1, id="git_checkout"), pytest.param("git_restore", ["/work/first.txt"], 1, id="git_restore"),
+    pytest.param("compiler", ["/work/program"], 1, id="compiler"), pytest.param("pdftotext", ["/work/out.txt"], 1, id="pdftotext"),
+    pytest.param("initdb", ["/work/pgdata"], 1, id="initdb"), pytest.param("git_clone", ["/work/checkout"], 1, id="git_clone"),
+    pytest.param("git_init", ["/work/checkout"], 1, id="git_init"), pytest.param("perl_inplace", ["/work/first.txt", "/work/second.txt"], 1, id="perl_inplace"),
     pytest.param("rustfmt", ["/work/first.rs", "/work/second.rs"], 1, id="rustfmt"),
 ])
 def test_bash_family_write_targets(family, expected, added):
