@@ -468,5 +468,14 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   time has no reply latency, as a Claude reply without one has none. It took the time
   from the prompt to the first output before it, and the latency rollup's full rebuild
   stopped at a latency without a time. It still ends its turn's window, so a later
-  request of that turn has none either. Reparses `claude`, `codex`, `kimi-code` and
-  `legacy`.
+  request of that turn has none either. The first `token_count` of a Codex rollout
+  that names a `history_base` books the usage of the `token_usage_record` before it,
+  and nothing without one if its Codex, 0.153 or later, writes them. It booked the
+  other rollout's last request again when that one counted no output, when a request
+  was refused after an interrupted one had left output, and in place of a response
+  that ended incomplete. In a rollout of an older version only output in the same turn
+  counts as an answer, and so does a turn that completes at once without an error,
+  whose answer that version did not store. A web search pending at a `task_started`
+  without `started_at` in the history a fork repeats joins the last request before it:
+  the next thread's first request could take it, which counted it twice. Reparses
+  `claude`, `codex`, `kimi-code` and `legacy`.

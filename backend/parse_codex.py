@@ -20,7 +20,7 @@ from backend.line_decoders import JSONDecodeError, codex_loads
 
 from backend import pricing
 from backend.codex_fork import (
-    begin_own_history, head_scan, mark_replay, note_task, note_thread, repeats_base)
+    begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread)
 from backend.parse_common import (_append_usage_record,
                                   _end_turn, _finish_parse,
                                   _mark_assistant_event, _nonempty_str,
@@ -79,8 +79,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
         # snapshot minus the request that produced it, so the first delta is
         # that request alone and the parent's millions never enter a sum.
         last = as_dict(info.get("last_token_usage"))
-        if st.based and repeats_base(st, line_num, last):
-            last = {}
+        if st.based:
+            last = first_usage(st, line_num, last)
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
                          {k: cumulative[k] - int(last.get(k) or 0)
                           for k in _CODEX_USAGE_KEYS})
@@ -332,6 +332,7 @@ def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
     if st.usage_record is None or st.usage_record[0] != line_num - 1:
         return
     rec_line, rec_ts, rec = st.usage_record
+    st.usage_record = None
     usage = as_dict(rec.get("usage"))
     if usage:
         response_id = rec.get("response_id")

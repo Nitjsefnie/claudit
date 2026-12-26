@@ -10,7 +10,7 @@ import pytest
 
 from tests.node_run import BOUNDED_PRICING, run_node
 from tests.test_canonical_model_attribution import _searching_parent_rollout, _switching_parent_rollout
-from tests.test_parse_codex import ANSWERED, FORK_SEARCH_VARIANTS, REVERTED, THREAD
+from tests.test_parse_codex import FIRST_REQUEST_VARIANTS, FORK_SEARCH_VARIANTS, THREAD, reverted_rollout
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD_DEDUP_JS = ROOT / "src" / "record-dedup.js"
@@ -49,12 +49,14 @@ def test_the_browser_fork_scan_advances_past_a_needle_mention():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_the_browser_books_a_reverted_rollouts_first_request_only_if_answered():
+@FIRST_REQUEST_VARIANTS
+def test_the_browser_books_a_reverted_rollouts_first_request_only_if_answered(version, edits, booked):
     script = _FORK_NODE_HEAD + f"""
-      const turns = (text) => window.parseTranscript(text).meta.filter(m => m.ctxTurn).map(m => m.line);
-      console.log(JSON.stringify({json.dumps([blob.decode() for blob in (REVERTED, *ANSWERED)])}.map(turns)));
+      const {{ meta }} = window.parseTranscript({json.dumps(reverted_rollout(version, edits).decode())});
+      console.log(JSON.stringify(meta.filter(m => m.ctxTurn).map(({{ line, usage }}) => [
+        line, usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens, usage.output_tokens])));
     """
-    assert _node_output(script) == [[12], *[[7, 12]] * len(ANSWERED)]
+    assert _node_output(script) == [list(row) for row in booked]
 
 
 def _surviving_usage(parent: bytes, fork: bytes, row: str) -> list:

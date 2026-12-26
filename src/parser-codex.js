@@ -101,6 +101,7 @@ function parseLaneCodex(blob, opts) {
     threadSeen: false,
     threadId: '',
     based: false, // names a history_base
+    recordsUsage: false, // its Codex writes a token_usage_record per answered request
     owner: '', // the thread whose requests the lines hold
     lineage: [], // { created, id } of a fork's threads yet to start, youngest first
     forkLine: 0, // a fork's first own line, Infinity until it comes
@@ -279,6 +280,8 @@ function laneCodexNoteThread(st, payload) {
     st.threadSeen = true;
     st.threadId = id;
     st.based = payload.history_base != null;
+    const [, major, minor] = /^(\d+)\.(\d+)/.exec(payload.cli_version) || [];
+    st.recordsUsage = major > 0 || minor >= 153;
   } else if (!st.lineage.length) {
     return;
   }
@@ -299,6 +302,7 @@ function laneCodexNoteTask(st, lineNum, startedAt) {
     if (!st.lineage.length) st.forkLine = lineNum;
     laneCodexSettleInheritedSearches(st);
   }
+  if (!started && st.lineage.length) laneCodexSettleInheritedSearches(st);
 }
 
 function laneCodexDeclaredModel(st, lineNum, model) {
@@ -312,21 +316,34 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   }
 }
 
-// Backend codex_fork._SENT, _answers and repeats_base.
+// Backend codex_fork._SENT, _record, _turn_answered and first_usage.
 const LANE_CODEX_SENT = new Set(['agent_message', 'function_call_output', 'custom_tool_call_output',
   'tool_search_output', 'additional_tools', 'configuration_update']);
 
-function laneCodexAnswers(line) {
-  let obj;
-  try { obj = JSON.parse(line); } catch { return false; }
-  if (!laneIsPlainObject(obj)) return false;
-  if (obj.type !== 'response_item') return obj.type === 'token_usage_record';
-  const item = laneIsPlainObject(obj.payload) ? obj.payload : {};
-  return item.type === 'message' ? item.role === 'assistant' : !LANE_CODEX_SENT.has(item.type);
+function laneCodexRecord(line) {
+  let obj = null;
+  try { obj = JSON.parse(line); } catch { /* no record */ }
+  if (!laneIsPlainObject(obj)) return [null, {}];
+  return [obj.type, laneIsPlainObject(obj.payload) ? obj.payload : {}];
 }
 
-function laneCodexRepeatsBase(lines, lineNum, last) {
-  return !!last.output_tokens && !lines.slice(0, lineNum - 1).some(laneCodexAnswers);
+function laneCodexTurnAnswered(lines, lineNum, last) {
+  for (let at = lineNum - 2; at >= 0; at--) {
+    const [rtype, payload] = laneCodexRecord(lines[at]);
+    if (rtype === 'response_item' && (payload.type === 'message'
+      ? payload.role === 'assistant' : !LANE_CODEX_SENT.has(payload.type))) return true;
+    if (rtype === 'event_msg' && payload.type === 'task_started') break;
+  }
+  const [rtype, payload] = laneCodexRecord(lines[lineNum]);
+  return rtype === 'event_msg' && payload.type === 'task_complete' && !payload.error && !!last.output_tokens;
+}
+
+function laneCodexFirstUsage(st, lines, lineNum, last) {
+  if (st.usageRecord) {
+    const { usage } = st.usageRecord.payload;
+    return laneIsPlainObject(usage) ? usage : {};
+  }
+  return !st.recordsUsage && laneCodexTurnAnswered(lines, lineNum, last) ? last : {};
 }
 
 // Book ONE billing record per real request (backend _codex_token_count,
@@ -341,7 +358,7 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) 
     // Trap 1: the inherited baseline is the first snapshot minus the
     // request that produced it, so the parent's millions never enter.
     let last = laneIsPlainObject(info.last_token_usage) ? info.last_token_usage : {};
-    if (st.based && laneCodexRepeatsBase(lines, lineNum, last)) last = {};
+    if (st.based) last = laneCodexFirstUsage(st, lines, lineNum, last);
     st.prevUsage = {};
     for (const k of LANE_CODEX_USAGE_KEYS) {
       st.prevUsage[k] = cumulative[k] - laneInt(last[k]);
@@ -398,6 +415,7 @@ function laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, usage) {
 // A compaction's own request (backend _codex_compaction).
 function laneCodexCompaction(st, meta, fileKey) {
   const { lineNum, tsIso, payload } = st.usageRecord;
+  st.usageRecord = null;
   const raw = laneIsPlainObject(payload.usage) ? payload.usage : {};
   if (Object.keys(raw).length === 0) return;
   const usage = {};

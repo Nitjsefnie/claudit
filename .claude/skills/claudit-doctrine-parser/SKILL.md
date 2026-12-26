@@ -48,15 +48,22 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `session_meta` without an `id` falls back to the session id, and a file
   without a `session_id` to `<file_key>:<line>`, which no other file shares.
 - Codex baseline: a rollout's first `token_count` books the request its
-  `last_token_usage` holds, since the total may go on from another rollout. One
-  that only repeats that rollout's last request books nothing. Codex writes it
-  when a request is refused, as by the usage limit, in the rollout a revert or a
-  fork starts, whose first `session_meta` names a `history_base` it does not
-  repeat (`codex_fork.repeats_base`). It is told by the output it counts: no
-  line before it is a `token_usage_record` or a `response_item` of the model's.
-  A known limit: one that counts no output, or that follows output of an
-  interrupted request, books that last request again; after a revert it does so
-  under the same uuid, so only the turn counts twice.
+  `last_token_usage` holds, since the total may go on from another rollout. In
+  the rollout a revert or a fork starts, whose first `session_meta` names a
+  `history_base` it does not repeat, that request can be the other rollout's
+  last one: Codex repeats it when a request is refused, as by the usage limit,
+  or interrupted. There the first `token_count` books the usage of the last
+  `token_usage_record` before it that no compaction took
+  (`codex_fork.first_usage`). Without one it books nothing if the `cli_version`
+  is 0.153 or later, which writes one for each answered request. An older
+  version or a source build (`0.0.0`) books `last_token_usage` if the turn holds
+  a `response_item` of the model's, or if that usage counts output and the turn
+  completes without an error on the next line, as after an answer of nothing but
+  an item type that version did not know. Known limits: in such a rollout an
+  interrupted request that left output in the same turn books the other
+  rollout's last one again, and an answer whose turn was cut before its
+  `token_count` is not booked; in any, a response that ends incomplete without
+  an id is not, since only the total holds its tokens.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
@@ -72,11 +79,11 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   fork's own takes its thread's id, empty when it has none, plus the search's
   line as its id. A search in a fork's replayed prefix belongs to the thread
   that made it, whose file counts it: where the history passes to the next
-  thread, or the fork's own begins, the searches still pending join the last
-  replayed request, which loses to its original, and are left out when no
-  request was replayed yet. A known limit: a middle fork's search that a fork of
+  thread, may pass to it (a `task_started` without `started_at`), or the fork's
+  own begins, the searches still pending join the last replayed request, which
+  loses to its original, and are left out when no request was replayed yet. A known limit: a middle fork's search that a fork of
   it joins to a replayed request (one without an id, or one still pending where
-  the next thread begins) is counted only if the middle fork is stored or that
+  the next thread begins or may begin) is counted only if the middle fork is stored or that
   request's original is not.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads

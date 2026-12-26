@@ -9,6 +9,7 @@ module (SV-PARSER-SPEC).
 """
 from __future__ import annotations
 
+import re
 import sys
 from typing import TYPE_CHECKING
 
@@ -69,6 +70,9 @@ def note_thread(st: _CodexState, payload: dict) -> None:
         st.thread_seen = True
         st.thread_id = thread_id
         st.based = payload.get("history_base") is not None
+        if st.based:
+            version = re.match(r"(\d+)\.(\d+)", str(payload.get("cli_version")))
+            st.records_usage = version is not None and (int(version[1]), int(version[2])) >= (0, 153)
     elif not st.lineage:
         return
     parent = _nonempty_str(payload.get("forked_from_id"))
@@ -79,7 +83,10 @@ def note_thread(st: _CodexState, payload: dict) -> None:
 
 
 def note_task(st: _CodexState, line_num: int, started_at: object) -> bool:
-    """Hand a fork's history on to each thread created by the time a turn started, if any."""
+    """Hand a fork's history on to each thread created by the time a turn started.
+
+    Returns whether a search pending here may be an earlier thread's: a thread
+    began, or one may have, since the turn does not say when it started."""
     started = _to_dt(started_at)
     waiting = len(st.lineage)
     while st.lineage and started is not None:
@@ -91,7 +98,7 @@ def note_task(st: _CodexState, line_num: int, started_at: object) -> bool:
         st.lineage.pop()
         if not st.lineage:
             st.fork_line = line_num
-    return len(st.lineage) < waiting
+    return started is None or len(st.lineage) < waiting
 
 
 def begin_own_history(st: _CodexState, line_num: int) -> None:
@@ -106,27 +113,41 @@ _SENT = frozenset({"agent_message", "function_call_output", "custom_tool_call_ou
                    "tool_search_output", "additional_tools", "configuration_update"})
 
 
-def _answers(raw: bytes) -> bool:
-    """Is a line written for a request the model answered?"""
+def _record(raw: bytes) -> tuple[object, dict]:
+    """A line's type and payload."""
     try:
         obj = loads(raw)
     except JSONDecodeError:
-        return False
-    if not isinstance(obj, dict):
-        return False
-    if obj.get("type") != "response_item":
-        return obj.get("type") == "token_usage_record"
-    item = as_dict(obj.get("payload"))
-    kind = str(item.get("type") or "")
-    return item.get("role") == "assistant" if kind == "message" else kind not in _SENT
+        return None, {}
+    return (obj.get("type"), as_dict(obj.get("payload"))) if isinstance(obj, dict) else (None, {})
 
 
-def repeats_base(st: _CodexState, line_num: int, last: dict) -> bool:
-    """Is the first snapshot's last request one of the rollout this one goes on from?
+def _turn_answered(st: _CodexState, line_num: int, last: dict) -> bool:
+    """Did the model answer in the turn of a snapshot that no usage record explains?
 
-    Codex writes such a snapshot when a request is refused, as by the usage
-    limit. The output it counts is then nowhere in this file."""
-    return bool(last.get("output_tokens")) and not any(map(_answers, st.lines[:line_num - 1]))
+    An answer of nothing but an item its Codex did not know stores no output.
+    The turn then completes at once, where a refusal ends it with an error."""
+    for raw in reversed(st.lines[:line_num - 1]):
+        rtype, payload = _record(raw)
+        kind = str(payload.get("type") or "")
+        if rtype == "response_item" and (
+                payload.get("role") == "assistant" if kind == "message" else kind not in _SENT):
+            return True
+        if rtype == "event_msg" and kind == "task_started":
+            break
+    rtype, payload = _record(b"".join(st.lines[line_num:line_num + 1]))
+    return bool(rtype == "event_msg" and payload.get("type") == "task_complete"
+                and not payload.get("error") and last.get("output_tokens"))
+
+
+def first_usage(st: _CodexState, line_num: int, last: dict) -> dict:
+    """What the first snapshot of a rollout that goes on from another one books.
+
+    With no request answered since, as when the usage limit refuses it, the
+    snapshot repeats the last one of the other rollout: nothing."""
+    if st.usage_record is not None:
+        return as_dict(st.usage_record[2].get("usage"))
+    return last if not st.records_usage and _turn_answered(st, line_num, last) else {}
 
 
 def mark_replay(parsed: dict, fork_line: int) -> None:
