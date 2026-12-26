@@ -204,6 +204,7 @@ def _dependabot_docker_files() -> list[Path]:
 
 
 _YAML_NAME = re.compile(r"(?i)^[^.].*\.ya?ml$")
+_POD = "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - image: "
 # A public ECR image with the tag or digest without which Dependabot looks nothing up; unanchored at the end, as its IMAGE_SPEC is.
 _PUBLIC_ECR = re.compile(r"(?am)^(?i:public\.ecr\.aws)(?::\d+)?(?:/[a-z\d]+(?:(?:[._]|__|-+)[a-z\d]+)*)+(?::\w|@sha256:[0-9a-f]{64})")
 
@@ -230,7 +231,7 @@ def _yaml_images(node: object) -> list[str]:
     if isinstance(image, dict):
         repo, tag = image.get("repository"), image.get("tag", image.get("version"))
         skipped = not isinstance(repo, str) or tag is None or tag is False or "{{" in str(tag)
-        image = None if skipped else "/".join(str(part) for part in (image.get("registry"), repo) if part) + f":{tag}"
+        image = None if skipped else "/".join(str(part) for part in (image.get("registry"), repo) if part is not None and part is not False) + f":{tag}"
     return ([image] if image and isinstance(image, str) else []) + _yaml_images(list(node.values()))
 
 
@@ -256,9 +257,6 @@ def test_no_dependabot_owned_image_names_public_ecr() -> None:
     assert read and not refused, refused
 
 
-_POD = "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - image: "
-
-
 @pytest.mark.parametrize("name,text,read,refused", [
     ("Dockerfile", "FROM public.ecr.aws/docker/library/python:3\n", 1, ["public.ecr.aws/docker/library/python:3"]),
     ("Dockerfile", "from --platform=linux/amd64 Public.ECR.aws:443/a/b AS base\n", 1, ["Public.ECR.aws:443/a/b"]),
@@ -272,8 +270,10 @@ _POD = "apiVersion: v1\nkind: Pod\nspec:\n  containers:\n  - image: "
     ("tag.yaml", f"{_POD}!override public.ecr.aws/p:1\n  a: !reset []\n  b: !x {{c: 1}}\n", 1, ["public.ecr.aws/p:1"]),
     ("skip.yaml", f"{_POD}public.ecr.aws/q\n  - image: public.ecr.aws/q:${{X}}\n  - image: ${{R}}/a:1\n  - image: public.ecr.aws/${{X}}:1\n", 4, []),
     ("near.yaml", f"{_POD}Public.ECR.aws:443/a/b:1.${{X}}\n  - image: public.ecr.aws/r@sha256:{'0' * 64}\n", 2, ["Public.ECR.aws:443/a/b:1.${X}", f"public.ecr.aws/r@sha256:{'0' * 64}"]),
-    ("values.yaml", "".join(f"- image: {{repository: public.ecr.aws/s, {tag}}}\n" for tag in (
-        "tag: ''", "tag: '{{ .V }}'", "tag: '1{{ .V }}'", "tag: null, version: 1", "tag: false", "digest: d", "tag: 0", "version: 2")), 3, ["public.ecr.aws/s:0", "public.ecr.aws/s:2"]),
+    ("values.yaml", "".join(f"- image: {{repository: public.ecr.aws/s, {fields}}}\n" for fields in (
+        "tag: ''", "tag: '{{ .V }}'", "tag: '1{{ .V }}'", "tag: null, version: 1", "tag: false", "digest: d", "tag: 0", "version: 2",
+        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6")),
+     7, ["public.ecr.aws/s:0", "public.ecr.aws/s:2", "public.ecr.aws/s:4", "public.ecr.aws/s:5"]),
 ])
 def test_public_ecr_guard_reports_each_image_it_refuses(tmp_path: Path, name: str, text: str, read: int, refused: list[str]) -> None:
     (tmp_path / name).write_text(text, encoding="utf-8")
