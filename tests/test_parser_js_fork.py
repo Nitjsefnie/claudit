@@ -50,7 +50,7 @@ def test_the_browser_fork_scan_advances_past_a_needle_mention():
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 @FIRST_REQUEST_VARIANTS
-def test_the_browser_books_a_reverted_rollouts_first_request_only_if_answered(version, edits, booked):
+def test_the_browser_books_a_first_snapshot_only_as_a_request_of_its_own_rollout(version, edits, booked):
     script = _FORK_NODE_HEAD + f"""
       const {{ meta }} = window.parseTranscript({json.dumps(reverted_rollout(version, edits).decode())});
       console.log(JSON.stringify(meta.filter(m => m.ctxTurn).map(({{ line, usage }}) => [

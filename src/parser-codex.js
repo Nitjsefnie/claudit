@@ -343,6 +343,7 @@ function laneCodexFirstUsage(st, lines, lineNum, last) {
     const { usage } = st.usageRecord.payload;
     return laneIsPlainObject(usage) ? usage : {};
   }
+  if (!st.based) return last;
   return !st.recordsUsage && laneCodexTurnAnswered(lines, lineNum, last) ? last : {};
 }
 
@@ -358,7 +359,9 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) 
     // Trap 1: the inherited baseline is the first snapshot minus the
     // request that produced it, so the parent's millions never enter.
     let last = laneIsPlainObject(info.last_token_usage) ? info.last_token_usage : {};
-    if (st.based) last = laneCodexFirstUsage(st, lines, lineNum, last);
+    if (st.based || LANE_CODEX_USAGE_KEYS.every(k => !laneInt(last[k]))) {
+      last = laneCodexFirstUsage(st, lines, lineNum, last);
+    }
     st.prevUsage = {};
     for (const k of LANE_CODEX_USAGE_KEYS) {
       st.prevUsage[k] = cumulative[k] - laneInt(last[k]);

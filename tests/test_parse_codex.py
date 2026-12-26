@@ -220,6 +220,8 @@ REVERTED = (FIX / "rollout_reverted_limit.jsonl").read_bytes()
 _USER, _CONTEXT, _SETTINGS = (b'"response_item","payload":{"type":"message","role":"user"', b'"turn_context","payload":{', b'"event_msg","payload":{"type":"thread_settings_applied"')
 _REASONING, _NO_OUTPUT, _NO_ERROR = b'"response_item","payload":{"type":"reasoning"', (b'"output_tokens":620', b'"output_tokens":0'), (b'"error":{', b'"_":{')
 _RECORD = b'"token_usage_record","payload":{"response_id":"r","usage":{"input_tokens":7000,"output_tokens":70,"total_tokens":7070},'
+_NEW_THREAD, _NO_LAST = (b'"history_base"', b'"_"'), (b'"last_token_usage":{', b'"last_token_usage":{"output_tokens":0},"_":{')
+_FORKED_LATER = [(b'"history_base"', b'"forked_from_id":"x","_"'), (b'"timestamp":"2026-06-14T12:00:00', b'"timestamp":"2026-06-14T12:30:00')]
 _LAST, _RECORDED, _NEXT = (7, 9_800, 620), (7, 7_000, 70), (12, 10_200, 500)
 # version 1.0.0 writes a token_usage_record for each answered request, 0.152.1 none, and 0.0.0, a source build, may
 FIRST_REQUEST_VARIANTS = pytest.mark.parametrize("version,edits,booked", [
@@ -227,14 +229,20 @@ FIRST_REQUEST_VARIANTS = pytest.mark.parametrize("version,edits,booked", [
     (b"1.0.0", [(_CONTEXT, _REASONING + b",")], [_NEXT]),
     (b"1.0.0", [(_CONTEXT, _RECORD)], [_RECORDED, _NEXT]),
     (b"1.0.0", [(_CONTEXT, _RECORD), (_USER, b'"compacted","payload":{"_":""')], [(4, 7_000, 70), _NEXT]),
-    (b"1.0.0", [(b'"history_base"', b'"_"')], [_LAST, _NEXT]),
+    (b"1.0.0", [_NEW_THREAD], [_LAST, _NEXT]),
+    (b"1.0.0", [_NEW_THREAD, (_CONTEXT, _RECORD)], [_LAST, _NEXT]),
+    (b"1.0.0", [_NEW_THREAD, _NO_LAST], [_NEXT]),
+    (b"1.0.0", [_NEW_THREAD, _NO_LAST, (_CONTEXT, _RECORD)], [_RECORDED, _NEXT]),
+    (b"1.0.0", [*_FORKED_LATER, _NO_LAST, (_CONTEXT, _RECORD)], [_RECORDED, _NEXT]),
+    (b"1.0.0", [_NEW_THREAD, _NO_LAST, (_CONTEXT, _RECORD), (_USER, b'"compacted","payload":{"_":""')], [(4, 7_000, 70), _NEXT]),
     (b"0.0.0", [(_CONTEXT, _REASONING + b",")], [_LAST, _NEXT]),
     (b"0.152.1", [(b'"user"', b'"assistant"')], [_LAST, _NEXT]),
     (b"0.152.1", [(_SETTINGS, _REASONING)], [_NEXT]),
     (b"0.152.1", [_NO_OUTPUT], [_NEXT]),
     (b"0.152.1", [_NO_ERROR], [_LAST, _NEXT]),
     (b"0.152.1", [_NO_ERROR, _NO_OUTPUT], [_NEXT]),
-], ids=["refused", "interrupted", "answered", "compacted", "keeps-no-history", "source-build", "answered-before-0.153",
+], ids=["refused", "interrupted", "answered", "compacted", "new-thread", "new-thread-answered", "new-thread-inherits", "new-thread-incomplete",
+        "replayed-incomplete", "new-thread-compacted", "source-build", "answered-before-0.153",
         "refused-after-an-interrupted-turn", "base-request-without-output", "answer-not-stored", "base-ends-in-a-compaction"])
 
 
@@ -247,7 +255,7 @@ def reverted_rollout(version: bytes, edits: list[tuple[bytes, bytes]]) -> bytes:
 
 
 @FIRST_REQUEST_VARIANTS
-def test_a_reverted_rollouts_first_snapshot_books_only_an_answered_request(version, edits, booked):
+def test_a_first_snapshot_books_only_a_request_of_its_own_rollout(version, edits, booked):
     """Otherwise it repeats the total the thread had before the revert."""
     out = _parse_file_norefusal("codex/reverted.jsonl", reverted_rollout(version, edits))
     assert [(r["line_num"], r["ctx_input"], r["output_tokens"]) for r in out["records"]] == booked

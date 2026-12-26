@@ -141,12 +141,14 @@ def _turn_answered(st: _CodexState, line_num: int, last: dict) -> bool:
 
 
 def first_usage(st: _CodexState, line_num: int, last: dict) -> dict:
-    """What the first snapshot of a rollout that goes on from another one books.
+    """What the first snapshot books where its last usage may not be its request's.
 
-    With no request answered since, as when the usage limit refuses it, the
-    snapshot repeats the last one of the other rollout: nothing."""
+    That counts nothing after an incomplete response, and after a refused request
+    it is still that of the rollout this one goes on from."""
     if st.usage_record is not None:
         return as_dict(st.usage_record[2].get("usage"))
+    if not st.based:
+        return last
     return last if not st.records_usage and _turn_answered(st, line_num, last) else {}
 
 
