@@ -1062,7 +1062,8 @@
     "glm-5-4": [
       "Baidu",
       "Inworld",
-      "Nebius"
+      "Nebius",
+      "Ornn"
     ],
     "gpt-4-1-nano": [
       "OpenAI"
@@ -1106,6 +1107,7 @@
     "inkling-2-mini": [
       "InferenceNet",
       "Inworld",
+      "Io Net",
       "Relace"
     ],
     "inkling-2-small": [
