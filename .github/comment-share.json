@@ -364,16 +364,16 @@
     17144
   ],
   "backend/parse_codex.py": [
-    4478,
-    14993
+    4420,
+    14800
   ],
   "backend/parse_collection.py": [
     452,
     1850
   ],
   "backend/parse_common.py": [
-    6933,
-    14092
+    6923,
+    14078
   ],
   "backend/parse_kimi.py": [
     5318,
@@ -1252,8 +1252,8 @@
     22835
   ],
   "tests/test_parse_codex.py": [
-    5771,
-    22585
+    4875,
+    24316
   ],
   "tests/test_parse_codex_more.py": [
     2332,
@@ -1270,10 +1270,6 @@
   "tests/test_parse_kimi_more.py": [
     1041,
     4683
-  ],
-  "tests/test_parse_lanes.py": [
-    3819,
-    23711
   ],
   "tests/test_parse_more.py": [
     3365,
