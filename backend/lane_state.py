@@ -59,6 +59,7 @@ class _CodexState(_ParseState):
     thread_id: str | None = None
     thread_seen: bool = False
     based: bool = False  # it goes on from another rollout, which it does not repeat
+    records_usage: bool = False  # in token_usage_records
     usage_record: tuple[int, datetime | None, dict] | None = None
 
 

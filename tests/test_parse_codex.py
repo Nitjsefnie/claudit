@@ -117,6 +117,7 @@ _FORK, _SECOND = fork_search_rollout().splitlines(keepends=True), SECOND_FORK.sp
 # The fork whose first request advances the counter, to 213540, and that one's fork.
 ADVANCING_FORK = b"".join([*_FORK[:9], _SECOND[24]])
 ADVANCING_SECOND_FORK = b"".join([*_SECOND[:16], _SECOND[24], *_SECOND[19:24], _FORK[12]])
+UNDATED = b',"started_at":1796119207'  # the middle fork's turn, as Codex up to 0.118 wrote it
 OWN_SEARCHES = {"5:110920:exec-f1": 1, "5:110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (fork_search_rollout(), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"5:215540": None}),
@@ -135,12 +136,13 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (USER_FORK, {"1:100500": None, "1:110920": 1} | OWN_SEARCHES | {"7:213540": None}),
     (b"".join(_SECOND[:20]), {"1:100500": None, "1:110920": 1} | OWN_SEARCHES),
     (ADVANCING_SECOND_FORK, {"1:100500": None, "1:110920": 1, "5:213540": 1, "7:215540": None}),
-    (SECOND_FORK.replace(_EXEC_F1, _F0_A_TURN_THEN_F1),
+    (SECOND_FORK.replace(_EXEC_F1, _F0_A_TURN_THEN_F1.replace(b'"task_started"', b'"task_started","started_at":1796119208')),
      {"1:100500": None, "1:110920": 1, "5:110920:exec-f0": 1} | OWN_SEARCHES | {"7:213540": None}),
+    (ADVANCING_SECOND_FORK.replace(UNDATED, b""), {"1:100500": None, "1:110920": 1, "1:213540": 1, "7:215540": None}),
     (b"".join(_SECOND[:12] + _SECOND[20:]), {"1:100500": None, "1:110920": 1, "7:213540": None}),
 ], ids=["repeated-snapshot", "search-without-an-id", "nor-a-thread-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
         "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
-        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "middle-fork-without-a-turn"])
+        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "undated-middle-fork", "middle-fork-without-a-turn"])
 
 
 @FORK_SEARCH_VARIANTS
@@ -216,18 +218,42 @@ def test_duplicate_token_count_events_do_not_double_count():
 
 
 REVERTED = (FIX / "rollout_reverted_limit.jsonl").read_bytes()
-# The first request is this rollout's: the model's output or a usage record precedes it, it has no output, or no history is kept.
-ANSWERED = [REVERTED.replace(old, new, 1) for old, new in (
-    (b'"turn_context","payload":{', b'"response_item","payload":{"type":"reasoning",'), (b'"turn_context"', b'"token_usage_record"'),
-    (b'"output_tokens":620', b'"output_tokens":0'), (b'"history_base"', b'"_"'), (b'"user"', b'"assistant"'))]
+_USER, _CONTEXT, _SETTINGS = (b'"response_item","payload":{"type":"message","role":"user"', b'"turn_context","payload":{', b'"event_msg","payload":{"type":"thread_settings_applied"')
+_REASONING, _NO_OUTPUT, _NO_ERROR = b'"response_item","payload":{"type":"reasoning"', (b'"output_tokens":620', b'"output_tokens":0'), (b'"error":{', b'"_":{')
+_RECORD = b'"token_usage_record","payload":{"response_id":"r","usage":{"input_tokens":7000,"output_tokens":70,"total_tokens":7070},'
+_LAST, _RECORDED, _NEXT = (7, 9_800, 620), (7, 7_000, 70), (12, 10_200, 500)
+# version 1.0.0 writes a token_usage_record for each answered request, 0.152.1 none, and 0.0.0, a source build, may
+FIRST_REQUEST_VARIANTS = pytest.mark.parametrize("version,edits,booked", [
+    (b"1.0.0", [], [_NEXT]),
+    (b"1.0.0", [(_CONTEXT, _REASONING + b",")], [_NEXT]),
+    (b"1.0.0", [(_CONTEXT, _RECORD)], [_RECORDED, _NEXT]),
+    (b"1.0.0", [(_CONTEXT, _RECORD), (_USER, b'"compacted","payload":{"_":""')], [(4, 7_000, 70), _NEXT]),
+    (b"1.0.0", [(b'"history_base"', b'"_"')], [_LAST, _NEXT]),
+    (b"0.0.0", [(_CONTEXT, _REASONING + b",")], [_LAST, _NEXT]),
+    (b"0.152.1", [(b'"user"', b'"assistant"')], [_LAST, _NEXT]),
+    (b"0.152.1", [(_SETTINGS, _REASONING)], [_NEXT]),
+    (b"0.152.1", [_NO_OUTPUT], [_NEXT]),
+    (b"0.152.1", [_NO_ERROR], [_LAST, _NEXT]),
+    (b"0.152.1", [_NO_ERROR, _NO_OUTPUT], [_NEXT]),
+], ids=["refused", "interrupted", "answered", "compacted", "keeps-no-history", "source-build", "answered-before-0.153",
+        "refused-after-an-interrupted-turn", "base-request-without-output", "answer-not-stored", "base-ends-in-a-compaction"])
 
 
-def test_a_refused_first_request_of_a_reverted_rollout_books_nothing():
-    """Its snapshot repeats the total the thread had before the revert."""
-    for rollout, lines in [(REVERTED, [12]), *((blob, [7, 12]) for blob in ANSWERED)]:
-        out = _parse_file_norefusal("codex/reverted.jsonl", rollout)
-        assert [r["line_num"] for r in out["records"]] == [turn["line"] for turn in out["ctx_turns"]] == lines
-        assert (out["records"][-1]["uuid"], out["records"][-1]["ctx_input"]) == (f"{THREAD}1:121620", 10_200)
+def reverted_rollout(version: bytes, edits: list[tuple[bytes, bytes]]) -> bytes:
+    rollout = REVERTED
+    for old, new in [(b'"cli_version":"1.0.0"', b'"cli_version":"%s"' % version), *edits]:
+        assert old in rollout
+        rollout = rollout.replace(old, new, 1)
+    return rollout
+
+
+@FIRST_REQUEST_VARIANTS
+def test_a_reverted_rollouts_first_snapshot_books_only_an_answered_request(version, edits, booked):
+    """Otherwise it repeats the total the thread had before the revert."""
+    out = _parse_file_norefusal("codex/reverted.jsonl", reverted_rollout(version, edits))
+    assert [(r["line_num"], r["ctx_input"], r["output_tokens"]) for r in out["records"]] == booked
+    assert [turn["line"] for turn in out["ctx_turns"]] == [line for line, *_ in booked]
+    assert out["records"][-1]["uuid"] == f"{THREAD}1:121620"
 
 
 # Trap 3 — cached_input_tokens is a subset of input_tokens
