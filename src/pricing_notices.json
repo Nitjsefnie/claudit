@@ -1036,7 +1036,6 @@
       "Phala",
       "PrimeIntellect",
       "River",
-      "Tenstorrent",
       "Venice"
     ],
     "glm-5-3-flash": [
@@ -1064,8 +1063,7 @@
     "glm-5-4": [
       "Baidu",
       "Inworld",
-      "Nebius",
-      "Ornn"
+      "Nebius"
     ],
     "gpt-4-1-nano": [
       "OpenAI"
