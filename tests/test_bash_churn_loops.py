@@ -47,6 +47,19 @@ def test_a_loop_writes_a_heredoc_in_each_pass_it_runs(body, added):
     assert bash_churn(f"for x in a b; do {body}\ndone") == (added, 0)
 
 
+@pytest.mark.parametrize("command,added", [
+    ("for x in a b; { HERE}", 4), ("for x in a b; { { y; }; HERE}; HERE", 6), ("for ((;;)) { HERE}; { HERE}", 4), ("for x in a b; { HEREbreak; }", 2),
+    ("for x in a b; do HEREexit; done; HERE", 4), ("for x in a b; do HEREexit $?; done", 2), ("for x in a b; do HEREbreak 1; done", 2), ("for x in a b; do HEREecho exit; done", 4),
+    ("for x in a b; do HEREy || exit; done", 4), ("for x in a b; do HEREif y; then exit; fi; done", 4), ("for x in a b; do HERE(exit); done", 4), ("for x in a b; do HEREy || continue; exit; done", 4),
+    ("for y in 1 2; do HEREfor x in a b; do HEREbreak 2; done; done", 4), ("for y in 1 2; do for x in a b; do HEREbreak 1; done; done", 4), ("for z in 1 2; do for y in 1 2; do for x in a b; do HEREbreak 2; done; z; done; done", 4),
+    ("for z in 1 2; do for y in 1 2; do { for x in a b; do HEREexit; done; }; done; done", 2), ("for y in 1 2; do for x in; do exit; done; HEREdone", 4), ("for y in 1 2; do for x in a b; do HEREexit; done | z; done", 4),
+    ("for y in 1 2; do (for x in a b; do HEREexit; done); done", 4), ("for y in 1 2; do z && for x in a b; do HEREexit; done; done", 4), ("for y in 1 2; do if z; then w; for x in a b; do HEREexit; done; fi; done", 4),
+    ("for y in 1 2; do case $y in 1) z; for x in a b; do HEREexit; done;; esac; done", 4), ("for y in 1 2; do for x in a b; do HEREexit; done; z || continue; done", 4), ("for y in 1 2; do { y || continue; }; HEREbreak; done", 4), ("for y in 1 2; do HEREwhile z; do exit; done; done", 4),
+])
+def test_an_exit_or_a_break_ends_the_loops_around_it(command, added):
+    assert bash_churn(command.replace("HERE", "cat > f <<E\nl1\nl2\nE\n")) == (added, 0)
+
+
 @pytest.mark.parametrize("command,added", [("x=1; HERE", 0), ("x=; HERE", 2), ("HERE", 2), ("for x in a '' ''; do HERE; done", 4)])
 def test_a_default_bash_does_not_run_writes_nothing(command, added):
     command = command.replace("HERE", 'echo "${x:-"a $(cat > e <<E\nl1\nl2\nE\n)"}"')

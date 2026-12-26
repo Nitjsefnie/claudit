@@ -367,45 +367,112 @@ Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
     return literal ? j - i - 3 : -1;
 }
 
-/* The last command of the body that the `done` at i ends is a `break` behind no condition. */
-static int ends_in_break(sh_words tokens, Py_ssize_t i)
+/* The command at i starts a list right in the body or list it stands in: it runs whenever that does. */
+static int starts_list(sh_words tokens, Py_ssize_t i)
 {
-    while (i > 0 && sh_operator(tokens.v[i - 1], ";"))
-        i--;
-    if (i < 2 || !sh_bare(tokens, i - 1, "break") || !sh_operator(tokens.v[i - 2], ";"))
-        return 0;
-    for (i -= 2; i > 0 && sh_operator(tokens.v[i], ";"); i--)
+    if (i > 0 && !sh_operator(tokens.v[i - 1], ";"))
+        return sh_bare(tokens, i - 1, "do") || sh_bare(tokens, i - 1, "{");
+    for (i--; i >= 0 && sh_operator(tokens.v[i], ";"); i--)
         ;
-    return !sh_operator(tokens.v[i], "&& || | |&");
+    return i < 0 || !sh_operator(tokens.v[i], "&& || | |&");
+}
+
+/* How many loops the last command of the body that ends at i leaves: an `exit` all, a `break N` its one digit. */
+static Py_ssize_t loops_left(sh_words tokens, Py_ssize_t i)
+{
+    sh_str count = {NULL, 0};
+    for (i--; i > 0 && sh_operator(tokens.v[i], ";"); i--)
+        ;
+    if (i > 0 && !tokens.v[i]->op && (sh_bare(tokens, i - 1, "exit") || sh_bare(tokens, i - 1, "break")))
+        count = tokens.v[i--]->text;
+    if (!starts_list(tokens, i))
+        return 0;
+    if (sh_bare(tokens, i, "exit"))
+        return PY_SSIZE_T_MAX;
+    if (!sh_bare(tokens, i, "break"))
+        return 0;
+    if (count.n == 0)
+        return 1;
+    return count.n == 1 && sh_digit(count.p[0]) ? (Py_ssize_t)(count.p[0] - '0') : 0;
+}
+
+/* The compound that ends at i is a stage of a pipeline or a background job, so it runs in a shell of its own. */
+static int in_own_shell(sh_words tokens, Py_ssize_t i)
+{
+    for (i++; i < tokens.n && sh_redirecting(tokens.v[i]); i += 2)
+        ;
+    return i < tokens.n && sh_operator(tokens.v[i], "| |& &");
+}
+
+enum { LOOP, GROUP };  /* a loop's body, or a `{ … }` of no loop */
+
+typedef struct {
+    Py_ssize_t outer, times;
+    int kind;
+    int continues;     /* it may start a pass before it reaches its end */
+    int sure;          /* it runs whenever the body around it does, in the same shell */
+    Py_ssize_t depth;  /* what stands open around it: `(`, `case` and `if` */
+    Py_ssize_t left;   /* how many loops a command in it is sure to end, from this one on */
+} entered;
+
+/* The loop or group whose body ends at i; what it is sure to end runs once. */
+static void leave(sh_words tokens, Py_ssize_t i, entered *loops, Py_ssize_t loop)
+{
+    entered *closed = &loops[loop];
+    Py_ssize_t left = closed->kind == GROUP ? 0 : loops_left(tokens, i);
+    if (left < closed->left)
+        left = closed->left;
+    if (closed->kind != GROUP && left > 0) {
+        if (closed->continues || closed->times == 0)
+            return;
+        closed->times = 1;
+        left--;
+    }
+    if (left > loops[closed->outer].left && closed->sure && !in_own_shell(tokens, i))
+        loops[closed->outer].left = left;
 }
 
 /* The product of the literal loops around each marker, 0 in a default Bash skips; an uncertain count stays one. */
 void sh_count_repeats(sh_ctx *cx, sh_command *command)
 {
-    enum { GROUP, EXPANSION, CASE };
-    struct loop {
-        Py_ssize_t outer, times;
-        int continues;  /* it may start a pass before it reaches its end */
-    } entered = {0, 1, 0};
+    enum { SUBSHELL, EXPANSION, CASE, IF };
+    enum { NO_HEADER = -2 };  /* pending: the word count of the `for` before, or -1 when only a run would tell */
+    entered next = {0, 1, GROUP, 0, 0, 0, 0};
     struct {
-        struct loop *v;  /* an outer one before those in it, the first around the whole command */
+        entered *v;  /* an outer one before those in it, the first around the whole command */
         Py_ssize_t n, cap;
     } loops = {NULL, 0, 0};
-    /* found: each marker's loop; opened: each open `(`, and a `case` in one; body: where a named body may start */
+    /* found: each marker's loop; opened: each open `(`, `case` and `if`; body: where a named body may start */
     struct {
         Py_ssize_t *v;
         Py_ssize_t n, cap;
     } found = {NULL, 0, 0}, opened = {NULL, 0, 0};
     sh_words tokens = command->tokens;
-    Py_ssize_t i = 0, pending = -1, body = -1, loop = 0;
+    Py_ssize_t i = 0, pending = NO_HEADER, header = 0, body = -1, loop = 0;
     int first = 1;  /* a command or a reserved word may start here */
     int defaults = 0;
     if (command->heredocs.n == 0)
         return;
-    SH_PUSH(cx, loops, entered);
+    SH_PUSH(cx, loops, next);
     while (i < tokens.n) {
         const sh_word *word = tokens.v[i];
         first |= i == body;
+        if (first && (sh_bare(tokens, i, "do") || sh_operator(word, "{"))) {
+            next.outer = loop;
+            next.kind = word->op && pending == NO_HEADER ? GROUP : LOOP;
+            next.times = pending < 0 ? 1 : pending;
+            next.depth = opened.n;
+            /* The body of a `while` or `until`, which has no header here, may not run. */
+            next.sure = (word->op || pending != NO_HEADER) && opened.n == loops.v[loop].depth
+                        && starts_list(tokens, next.kind == GROUP ? i : header);
+            loop = loops.n;
+            SH_PUSH(cx, loops, next);
+            pending = NO_HEADER;
+        }
+        else if (first && sh_operator(word, "}")) {
+            leave(tokens, i, loops.v, loop);
+            loop = loops.v[loop].outer;
+        }
         if (word->op) {
             int behind = 0;
             if (sh_heredoc_marker(tokens, i)) {
@@ -416,7 +483,7 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
             }
             if (sh_is(word->text, "(")) {
                 sh_str before = i > 0 ? tokens.v[i - 1]->expansion : word->text;
-                SH_PUSH(cx, opened, before.n > 0 && sh_any(before.p[before.n - 1], "$<>") ? EXPANSION : GROUP);
+                SH_PUSH(cx, opened, before.n > 0 && sh_any(before.p[before.n - 1], "$<>") ? EXPANSION : SUBSHELL);
             }
             else if (sh_is(word->text, ")")) {
                 Py_ssize_t closed = opened.n > 0 ? opened.v[opened.n - 1] : CASE;
@@ -434,31 +501,28 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
             continue;
         }
         if (sh_is(word->text, "for")) {
+            header = i;
             pending = sh_for_count(tokens, i, &i);
             continue;
         }
         if (sh_in(word->text, "while until select"))
-            pending = -1;
-        else if (sh_is(word->text, "do")) {
-            entered.outer = loop;
-            entered.times = pending < 0 ? 1 : pending;
-            loop = loops.n;
-            SH_PUSH(cx, loops, entered);
-            pending = -1;
-        }
+            pending = NO_HEADER;
         else if (sh_is(word->text, "done")) {
-            if (loops.v[loop].times > 1 && !loops.v[loop].continues && ends_in_break(tokens, i))
-                loops.v[loop].times = 1;
+            leave(tokens, i, loops.v, loop);
             loop = loops.v[loop].outer;
         }
-        else if (sh_is(word->text, "continue"))
-            loops.v[loop].continues = 1;
+        else if (sh_is(word->text, "continue")) {
+            Py_ssize_t around = loop;
+            while (around > 0 && loops.v[around].kind == GROUP)
+                around = loops.v[around].outer;
+            loops.v[around].continues = 1;
+        }
         else if (sh_in(word->text, "function coproc"))
             body = i + 2;
-        else if (opened.n > 0 && sh_is(word->text, "case"))
-            SH_PUSH(cx, opened, CASE);
-        else if (opened.n > 0 && opened.v[opened.n - 1] == CASE && sh_is(word->text, "esac"))
-            opened.n--;
+        else if (sh_in(word->text, "case if"))
+            SH_PUSH(cx, opened, sh_is(word->text, "if") ? IF : CASE);
+        else if (opened.n > 0 && sh_in(word->text, "esac fi"))
+            opened.n -= opened.v[opened.n - 1] == (sh_is(word->text, "fi") ? IF : CASE);
         first = sh_in(word->text, "do then else elif ! if while until time coproc ]] fi done esac");
         i = sh_past_lead(tokens, i);
     }
