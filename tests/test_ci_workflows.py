@@ -211,8 +211,8 @@ _PUBLIC_ECR = re.compile(r"(?am)^(?i:public\.ecr\.aws)(?::\d+)?(?:/[a-z\d]+(?:(?
 
 class _AnyTagLoader(yaml.SafeLoader):
     def construct_object(self, node: yaml.Node, deep: bool = False) -> object:
-        if node.tag not in self.yaml_constructors:  # Dependabot resolves unknown tags implicitly, so !x '' is null but '' is a string.
-            node.tag = self.resolve(type(node), node.value, (True, False))
+        if node.tag not in self.yaml_constructors:  # Psych resolves unknown tags implicitly (!x '' is null); !str, = and << are text.
+            node.tag = self.DEFAULT_SCALAR_TAG if isinstance(node, yaml.ScalarNode) and (node.tag == "!str" or node.value in ("=", "<<")) else self.resolve(type(node), node.value, (True, False))
         return super().construct_object(node, deep)
 
 
@@ -230,7 +230,7 @@ def _yaml_images(node: object) -> list[str]:
     image = node.get("image")
     if isinstance(image, dict):
         repo, tag = image.get("repository"), image.get("tag", image.get("version"))
-        skipped = not isinstance(repo, str) or tag is None or tag is False or "{{" in str(tag)
+        skipped = not isinstance(repo, str) or tag is None or tag is False or not re.match(r"(?a)\w", str(tag)) or "{{" in str(tag)
         image = None if skipped else "/".join(str(part) for part in (image.get("registry"), repo) if part is not None and part is not False) + f":{tag}"
     return ([image] if image and isinstance(image, str) else []) + _yaml_images(list(node.values()))
 
@@ -267,13 +267,13 @@ def test_no_dependabot_owned_image_names_public_ecr() -> None:
     ("pods.YML", f"\ufeff---\n{_POD}mirror.gcr.io/j:1\n---\nimage: public.ecr.aws/k:1\n", 2, ["public.ecr.aws/k:1"]),
     ("values-prod.yaml", "a:\n  image: {registry: public.ecr.aws, repository: l/m, tag: 1}\nimage: {repository: n, tag: 1}\n", 2, ["public.ecr.aws/l/m:1"]),
     ("compose.yaml", "services:\n  db:\n    image: public.ecr.aws/o:1\n    ports: !reset []\n", 0, []),
-    ("tag.yaml", f"{_POD}!override public.ecr.aws/p:1\n  a: !reset []\n  b: !x {{c: 1}}\n", 1, ["public.ecr.aws/p:1"]),
-    ("skip.yaml", f"{_POD}public.ecr.aws/q\n  - image: public.ecr.aws/q:${{X}}\n  - image: ${{R}}/a:1\n  - image: public.ecr.aws/${{X}}:1\n", 4, []),
+    ("tag.yaml", f"{_POD}!override public.ecr.aws/p:1\n  a: !reset []\n  b: !x {{c: 1}}\n  d: [=, <<, !str []]\n  e: {{f: =, g: <<, h: !str {{}}}}\n", 1, ["public.ecr.aws/p:1"]),
+    ("skip.yaml", f"{_POD}public.ecr.aws/q\n  - image: public.ecr.aws/q:${{X}}\n  - image: ${{R}}/a:1\n  - image: public.ecr.aws/${{X}}:1\n  - image: {{repository: 'public.ecr.aws/a:1', tag: ''}}\n  - image: {{registry: public.ecr.aws, repository: 'public.ecr.aws:443/a', tag: ''}}\n", 4, []),
     ("near.yaml", f"{_POD}Public.ECR.aws:443/a/b:1.${{X}}\n  - image: public.ecr.aws/r@sha256:{'0' * 64}\n", 2, ["Public.ECR.aws:443/a/b:1.${X}", f"public.ecr.aws/r@sha256:{'0' * 64}"]),
     ("values.yaml", "".join(f"- image: {{repository: public.ecr.aws/s, {fields}}}\n" for fields in (
         "tag: ''", "tag: '{{ .V }}'", "tag: '1{{ .V }}'", "tag: null, version: 1", "tag: false", "digest: d", "tag: 0", "version: 2",
-        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6", "registry: !x '', tag: 7")),
-     8, [f"public.ecr.aws/s:{tag}" for tag in (0, 2, 4, 5, 7)]),
+        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6", "registry: !x '', tag: 7", "registry: !x null, tag: 8", "registry: !x false, tag: 9", "tag: !str null")),
+     10, [f"public.ecr.aws/s:{tag}" for tag in (0, 2, 4, 5, 7, 8, 9, "null")]),
 ])
 def test_public_ecr_guard_reports_each_image_it_refuses(tmp_path: Path, name: str, text: str, read: int, refused: list[str]) -> None:
     (tmp_path / name).write_text(text, encoding="utf-8")
