@@ -37,7 +37,7 @@ plausible.
 | `rollout_web_search.jsonl` | 5 | one `response_item` `web_search_call` with an `id`, `status`, and `action: {type: "search", query: ...}`, followed by two cumulative `token_count` replies; the count is 1 on the first reply and NULL on the second, proving it resets |
 | `rollout_web_search_end.jsonl` | 14 | standalone `web.run` searches, which write only a `web_search_end` event: two with code-mode `exec-` ids (one `exec` program calling `tools.web__run`) and one whose id is a booked `web` / `run` function call's; the same replies carry a hosted-shaped `ws_synth_1` end and an end whose id is an `exec_command` call's, which add nothing. Counts per reply: 2, 1, NULL |
 | `rollout_web_search_fold.jsonl` | 8 | a `web_search_call` before one `token_count` request, then a second search, also without an `id`, before a `token_count` that repeats the same cumulative snapshot: the second search joins the request at line 5, which books under `t-1:101000` with 2 searches, and the repeated snapshot books no record of its own |
-| `rollout_web_search_fork.jsonl` | 13 | a fork of the parent built by `tests/test_canonical_model_attribution.py`: its replayed prefix holds the parent's two requests and a search after them (`exec-p1`), then its own turn: after the first `turn_context` two searches of its own (`exec-f1`, `exec-f2`), each before a `token_count` that repeats the replayed total, and one request. The replayed request at line 5 keeps `exec-p1`; each own search books a zero-token record at its line, under `<the fork's id>:110920:exec-f1` and `<the fork's id>:110920:exec-f2` |
+| `rollout_web_search_fork.jsonl` | 13 | a fork of the parent built by `tests/test_canonical_model_attribution.py`: laid out as `rollout_web_search_recorded_fork.jsonl` repeats it, with the `timestamp` it was created at and the `started_at` of both turns: its replayed prefix holds the parent's two requests and a search after them (`exec-p1`), then its own turn: after the first `turn_context` two searches of its own (`exec-f1`, `exec-f2`), each before a `token_count` that repeats the replayed total, and one request. The replayed request at line 5 keeps `exec-p1`; each own search books a zero-token record at its line, under `<the fork's id>:110920:exec-f1` and `<the fork's id>:110920:exec-f2` |
 | `rollout_web_search_recorded_fork.jsonl` | 25 | a fork of `rollout_web_search_fork.jsonl`, laid out as recorded files are: the `session_meta` of each thread at the head, youngest first, with the `timestamp` it was created at; then the first parent's turn, cut by a `turn_aborted`, and the middle fork's, each with its `started_at` and its own model declarations (one a `thread_settings_applied`), all under rewritten line timestamps; then the fork's own turn from line 21. The middle fork is created 0.25 s into the second its turn starts in. Everything before line 21 is replayed: `exec-p1` is pending at the middle fork's `task_started`, so it joins the request at line 10, and `exec-f1` and `exec-f2`, each before a repeated snapshot, book records of their own (lines 16, 18), so they are counted whether or not the middle fork is stored. A tool call sits on each side of the boundary (lines 6, 23) |
 | `rollout_compaction_usage.jsonl` | 8 | one `token_count` request, then two `token_usage_record` lines: the first repeats that request, the second sits right before a `compacted` record and is the compaction's own request, which no `token_count` reports. Two records: the second books 310,000 input and 4,000 output under `t-1:resp-2` |
 | `rollout_compaction_gap.jsonl` | 14 | a `token_usage_record` booked by the `compacted` right after it, with a `web_search_call` and a 5-character `agent_message` before it, then a `token_usage_record` with a `world_state` between it and the next `compacted`, which books nothing. The closing `token_count` carries the pending search and differences from the counter's own baseline: records `t-2:1100`, `t-2:resp-2`, `t-2:4160` with searches NULL, NULL, 1 and reply text 0, 0, 5 characters: the compaction takes none of the turn's text |
@@ -92,11 +92,14 @@ being able to catch a wrong parser, which is what these rules are for.
 8. **A fork's own history begins where its data says it does.**
    `rollout_web_search_recorded_fork.jsonl` needs the `timestamp` of each
    `session_meta` payload and the `started_at` of each `task_started`: they put
-   the boundary at line 21, long after the first model declaration. The other
-   forks but `rollout_sole_model_prefix.jsonl` hold no `started_at`, so their
-   boundary is their first model declaration. The replayed prefix of
-   `rollout_fork_model_switch.jsonl` must keep no declaration in front of it, and
-   its cumulative totals must stay exactly the two the parent built by
+   the boundary at line 21, long after the first model declaration.
+   `rollout_web_search_fork.jsonl` has the same ones as its middle fork, whose own
+   file it is, so a request has one uuid in both. The other forks but
+   `rollout_sole_model_prefix.jsonl` hold no `started_at`, so their boundary is
+   their first model declaration and their requests keep their parent's id. The
+   replayed prefix of `rollout_fork_model_switch.jsonl` must keep no declaration
+   in front of it, and its cumulative totals must stay exactly the two the parent
+   built by
    `tests/test_canonical_model_attribution.py` reproduces: a declaration moved
    ahead of the replay would retire the fixture from testing the records that
    take the file's first declared model.

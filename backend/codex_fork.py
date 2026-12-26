@@ -102,8 +102,9 @@ def note_task(st: _CodexState, line_num: int, started_at: object) -> bool:
 
 
 def begin_own_history(st: _CodexState, line_num: int) -> None:
-    """Start the fork's own history here, whatever was created when."""
-    st.owner = st.thread_id
+    """Start the fork's own history here, whatever was created when.
+
+    The owner stays: a fork of this one cannot tell whose the requests are."""
     st.lineage.clear()
     st.fork_line = line_num
 
