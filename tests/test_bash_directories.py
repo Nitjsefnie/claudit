@@ -38,8 +38,7 @@ import pytest
     ("git clone --config http.sslVerify https://github.com/x/y /tmp/clone-x",
      []),
     ("git clone --unknown-flag value https://github.com/x/y /tmp/clone-x", []),
-    ("git clone", []),
-    ("git clone https://github.com/x/y /tmp/one /tmp/two", ["/tmp/one"]),
+    ("git clone", []), ("git clone https://github.com/x/y /tmp/one /tmp/two", ["/tmp/one"]),
     ("git clone https://github.com/x/*.git", []),
     ("mktemp -d /tmp/probe.XXXXXX", ["/tmp/probe.XXXXXX"]),
     ("mktemp /tmp/f.XXXXXX", ["/tmp/f.XXXXXX"]), ("mktemp -d", []),
@@ -50,23 +49,17 @@ import pytest
     ("mkdir -p /tmp/w && cd /tmp/w && git clone https://github.com/x/y", ["/tmp/w", "/tmp/w/y"]),
     ("d=$(mktemp -d /tmp/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ('d="$(mktemp -d /tmp/probe.XXXXXX)"', ["/tmp/probe.XXXXXX"]),
-    ("d=$(mkdir /tmp/rc)", ["/tmp/rc"]),
-    ("d=$(mkdir -p /tmp/a /tmp/b)", ["/tmp/a", "/tmp/b"]),
+    ("d=$(mkdir /tmp/rc)", ["/tmp/rc"]), ("d=$(mkdir -p /tmp/a /tmp/b)", ["/tmp/a", "/tmp/b"]),
     ("d=$(cd /tmp && mktemp -d probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
-    ("d=$(mktemp -d /tmp/p.XX", []),
-    ("d=$(mktemp -d /tmp/p.XX)/f", ["/tmp/p.XX"]),
-    ("e=y d=$(mktemp -d /tmp/p.XX) cmd", ["/tmp/p.XX"]),
+    ("d=$(mktemp -d /tmp/p.XX", []), ("d=$(mktemp -d /tmp/p.XX)/f", ["/tmp/p.XX"]), ("e=y d=$(mktemp -d /tmp/p.XX) cmd", ["/tmp/p.XX"]),
     ("d=`mktemp -d /tmp/probe.XXXXXX`", []),
     ("d=$(mktemp -d \"$(dirname f)/p.XX\")", []),
     # a literal paren inside the quoted template is quote
     # provenance, not substitution nesting.
     ("d=\"$(mktemp '/tmp/p(1).XXXXXX')\"", ["/tmp/p(1).XXXXXX"]),
     ("d=\"$( (mktemp -d /tmp/probe.XXXXXX) )\"", ["/tmp/probe.XXXXXX"]),
-    ("d=\"$(mktemp -d x)y)\"", []),
-    ("d=\"$(mktemp -d `x`)\"", []),
-    ('d="$(mktemp -d /tmp/p\\.XX)"', []),
-    ("d=\"$(mktemp '/tmp/p.XX\" z)", []),
+    ("d=\"$(mktemp -d x)y)\"", []), ("d=\"$(mktemp -d `x`)\"", []), ('d="$(mktemp -d /tmp/p\\.XX)"', []), ("d=\"$(mktemp '/tmp/p.XX\" z)", []),
     ("d=\"$(mktemp -d \\\"/tmp/p.XX\\\")\"", []),
     # a declaration builtin, its option flags as transparent as the bare
     # builtin is, runs the substitution before it sets its other names.
@@ -75,7 +68,6 @@ import pytest
         "readonly -a arr", "declare -A map", "local -n ref", "declare -- d")],
     ("export d=$(mktemp -d /tmp/p.XX) extra", ["/tmp/p.XX"]),
     ("res=$((x > y))", []),  # arithmetic expansion, not a group write
-    ("T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", ["/tmp/probe.XXXXXX"]),
     ("local -r d=\"$(mktemp '/tmp/p(1).XX')\"", ["/tmp/p(1).XX"]),
     ("declare -r T=/tmp d=$(mktemp -d $T/probe.XXXXXX)", []),
 ])
