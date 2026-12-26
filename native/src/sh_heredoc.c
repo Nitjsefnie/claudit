@@ -358,7 +358,7 @@ Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
 {
     Py_ssize_t j = i + 2;
     int literal = 1;
-    *end = j;
+    *end = i + 1 < tokens.n && tokens.v[i + 1]->op ? i + 1 : j;  /* `for ((` */
     if (j >= tokens.n || tokens.v[j]->op || !sh_is(tokens.v[j]->text, "in"))
         return -1;
     for (j++; j < tokens.n && !tokens.v[j]->op; j++)
@@ -367,24 +367,49 @@ Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
     return literal ? j - i - 3 : -1;
 }
 
-/* The product of the literal loops around each marker; an uncertain count stays one. */
+/* The last command of the body that the `done` at i ends is a `break` behind no condition. */
+static int ends_in_break(sh_words tokens, Py_ssize_t i)
+{
+    while (i > 0 && sh_operator(tokens.v[i - 1], ";"))
+        i--;
+    if (i < 2 || !sh_bare(tokens, i - 1, "break") || !sh_operator(tokens.v[i - 2], ";"))
+        return 0;
+    for (i -= 2; i > 0 && sh_operator(tokens.v[i], ";"); i--)
+        ;
+    return !sh_operator(tokens.v[i], "&& || | |&");
+}
+
+/* The product of the literal loops around each marker, 0 in a default Bash skips; an uncertain count stays one. */
 void sh_count_repeats(sh_ctx *cx, sh_command *command)
 {
     enum { GROUP, EXPANSION, CASE };
-    /* runs: products, outermost first; opened: each open `(`, and a `case` in one; body: last place for a body's `{` */
+    struct loop {
+        Py_ssize_t outer, times;
+        int continues;  /* it may start a pass before it reaches its end */
+    } entered = {0, 1, 0};
+    struct {
+        struct loop *v;  /* an outer one before those in it, the first around the whole command */
+        Py_ssize_t n, cap;
+    } loops = {NULL, 0, 0};
+    /* found: each marker's loop; opened: each open `(`, and a `case` in one; body: where a named body may start */
     struct {
         Py_ssize_t *v;
         Py_ssize_t n, cap;
-    } runs = {NULL, 0, 0}, found = {NULL, 0, 0}, opened = {NULL, 0, 0};
+    } found = {NULL, 0, 0}, opened = {NULL, 0, 0};
     sh_words tokens = command->tokens;
-    Py_ssize_t i = 0, pending = -1, body = -1;
-    int first = 1;  /* a command may start here */
+    Py_ssize_t i = 0, pending = -1, body = -1, loop = 0;
+    int first = 1;  /* a command or a reserved word may start here */
+    int defaults = 0;
+    if (command->heredocs.n == 0)
+        return;
+    SH_PUSH(cx, loops, entered);
     while (i < tokens.n) {
         const sh_word *word = tokens.v[i];
-        Py_ssize_t around = runs.n > 0 ? runs.v[runs.n - 1] : 1;
+        first |= i == body;
         if (word->op) {
+            int behind = 0;
             if (sh_heredoc_marker(tokens, i)) {
-                SH_PUSH(cx, found, around);
+                SH_PUSH(cx, found, loop);
                 i += 2;
                 first = 0;
                 continue;
@@ -396,44 +421,61 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
             else if (sh_is(word->text, ")")) {
                 Py_ssize_t closed = opened.n > 0 ? opened.v[opened.n - 1] : CASE;
                 opened.n -= closed != CASE;  /* a pattern's closes nothing */
-                if (closed != EXPANSION)
-                    body = i + 1;
+                behind = closed != EXPANSION;
             }
-            first = sh_in(word->text, SH_STAGE_OPERATORS " & |& (")
-                    || (sh_is(word->text, "{") && (first || i <= body));
+            first = behind || sh_in(word->text, SH_STAGE_OPERATORS " & |& (") || (first && sh_in(word->text, "{ }"));
             i++;
             continue;
         }
-        /* An argument: `do` and its kind are reserved words only behind an operator or a compound's end. */
-        if (!first && !tokens.v[i - 1]->op && !sh_in(tokens.v[i - 1]->text, "]] fi done esac")) {
+        defaults |= word->opened > 0;
+        if (!first) {
+            first = sh_is(word->text, "]]");
             i++;
             continue;
         }
-        if (first && sh_is(word->text, "for")) {
+        if (sh_is(word->text, "for")) {
             pending = sh_for_count(tokens, i, &i);
             continue;
         }
-        if (first && sh_in(word->text, "while until select"))
+        if (sh_in(word->text, "while until select"))
             pending = -1;
-        else if (first && sh_is(word->text, "do")) {
-            Py_ssize_t times = pending < 0 ? 1 : pending;
-            SH_PUSH(cx, runs, times > 0 && around > MANY / times ? MANY : around * times);
+        else if (sh_is(word->text, "do")) {
+            entered.outer = loop;
+            entered.times = pending < 0 ? 1 : pending;
+            loop = loops.n;
+            SH_PUSH(cx, loops, entered);
             pending = -1;
         }
-        else if (first && sh_is(word->text, "done") && runs.n > 0)
-            runs.n--;
-        if (first && sh_in(word->text, "function coproc"))
+        else if (sh_is(word->text, "done")) {
+            if (loops.v[loop].times > 1 && !loops.v[loop].continues && ends_in_break(tokens, i))
+                loops.v[loop].times = 1;
+            loop = loops.v[loop].outer;
+        }
+        else if (sh_is(word->text, "continue"))
+            loops.v[loop].continues = 1;
+        else if (sh_in(word->text, "function coproc"))
             body = i + 2;
-        if (opened.n > 0 && sh_is(word->text, "case"))
+        else if (opened.n > 0 && sh_is(word->text, "case"))
             SH_PUSH(cx, opened, CASE);
         else if (opened.n > 0 && opened.v[opened.n - 1] == CASE && sh_is(word->text, "esac"))
             opened.n--;
-        first = sh_in(word->text, "do then else elif !") || (first && sh_in(word->text, "if while until time coproc"));
+        first = sh_in(word->text, "do then else elif ! if while until time coproc ]] fi done esac");
         i = sh_past_lead(tokens, i);
     }
-    if (found.n == command->heredocs.n)
-        for (i = 0; i < found.n; i++)
-            command->heredocs.v[i].repeats = found.v[i];
+    if (found.n != command->heredocs.n)
+        return;
+    for (i = 1; i < loops.n; i++) {
+        Py_ssize_t around = loops.v[loops.v[i].outer].times, times = loops.v[i].times;
+        loops.v[i].times = times > 0 && around > MANY / times ? MANY : around * times;
+    }
+    for (i = 0; i < found.n; i++)
+        command->heredocs.v[i].repeats = loops.v[found.v[i]].times;
+    if (defaults) {
+        /* The scan follows the names, and takes the heredocs of a default they rule out to run no time. */
+        sh_targets unread;
+        memset(&unread, 0, sizeof(unread));
+        sh_scan_targets(cx, command, sh_cut(command->rest, 0, 0), &unread);
+    }
 }
 
 /* The command split and tokenized, as its churn and its scan take it. */

@@ -191,22 +191,24 @@ from opaque script names or arbitrary object methods. Read-only calls,
 null sinks and rejected/unlaunched/failed writes get no fallback churn.
 Keep the existing heredoc-write-before-later-error rule.
 
-A heredoc inside `for x in W1 W2 …; do … done` whose words are all
-literal, the loop itself behind a group's `{`, `(` or a reserved word
-(`if`, `while`, `time`, `coproc`) or not, has its churn multiplied by the
-product of its enclosing literal loops (`native/src/sh_heredoc.c`). An
-unknowable count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a
-bare `for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects —
-counts one. Only heredoc bodies repeat; `echo`/`printf` and
-`python -c` in a loop count once. Write targets unroll the same literal
-loop, scanning its body once per word with the loop variable bound to
-it, so `for f in x y; do touch $f; done` writes `x` and `y`
-(`sh_walk.c`). It unrolls only within 16 iterations, a one-word loop
-counting as 2, multiplied across every enclosing unrolled loop, subshell
-and substitution included, and within the walk budget
-(SV-CONTEXT-INTAKE); any other loop, a brace or tilde word, or a body
-with `break`, `continue`, `exit` or `return` leaves the variable
-unknown, and a path built from it yields nothing.
+A heredoc inside `for x in W1 W2 …; do … done` whose words are all literal,
+wherever the loop itself stands (in a group, a condition, a `case` arm, or as
+the body of a function or a `coproc`), has its churn multiplied by the product
+of its enclosing literal loops (`native/src/sh_heredoc.c`). A loop whose last
+command is a `break` behind no condition runs once, unless it holds a
+`continue`; any other `break`, and an `exit`, changes no count. An unknowable
+count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare
+`for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects —
+counts one. A heredoc in the `$( … )` of a default that the scan finds Bash
+does not run (SV-CONTEXT-INTAKE) counts nothing. Only heredoc bodies repeat;
+`echo`/`printf` and `python -c` in a loop count once. Write targets unroll the
+same literal loop, scanning its body once per word with the loop variable bound
+to it, so `for f in x y; do touch $f; done` writes `x` and `y` (`sh_walk.c`).
+It unrolls only within 16 iterations, a one-word loop counting as 2, multiplied
+across every enclosing unrolled loop, subshell and substitution included, and
+within the walk budget (SV-CONTEXT-INTAKE); any other loop, a brace or tilde
+word, or a body with `break`, `continue`, `exit` or `return` leaves the
+variable unknown, and a path built from it yields nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
