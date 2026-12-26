@@ -351,45 +351,24 @@ _CODEX_ASSISTANT_ITEMS = {
 }
 
 
-@pytest.mark.parametrize("item", sorted(_CODEX_ASSISTANT_ITEMS))
-def test_codex_latency_ends_at_the_first_assistant_item(item):
-    """task_started at +10 s, the first assistant item at +16 s, a second
-    one at +18 s, and the cumulative counter only moves at +4934 s: the
-    reply began after 6 s, not 4924 s."""
-    rtype, body = _CODEX_ASSISTANT_ITEMS[item]
-    out = _parse_codex_wire(_codex_turn_rollout(
-        _codex_line(16, rtype, body),
-        _codex_line(18, "event_msg", '"type":"agent_message","message":"x"'),
-        _codex_tokens(4934, 100)))
-    assert [r["reply_latency_s"] for r in out["records"]] == [6.0]
+_CODEX_MESSAGE = _CODEX_ASSISTANT_ITEMS["event_msg agent_message"]
 
 
-def test_codex_latency_without_an_assistant_item_still_ends_at_the_record():
-    out = _parse_codex_wire(_codex_turn_rollout(_codex_tokens(25, 100)))
-    assert [r["reply_latency_s"] for r in out["records"]] == [15.0]
-
-
-def test_codex_first_assistant_item_does_not_leak_into_the_next_turn():
-    """Turn 1's assistant item, and a stray one between the turns, must
-    not time turn 2, which has no assistant item before its record."""
-    out = _parse_codex_wire(_codex_turn_rollout(
-        _codex_line(12, "event_msg", '"type":"agent_message","message":"a"'),
-        _codex_tokens(20, 100),
-        _codex_line(21, "event_msg", '"type":"task_complete"'),
-        _codex_line(30, "event_msg", '"type":"agent_message","message":"b"'),
-        _codex_line(100, "event_msg", '"type":"task_started"'),
-        _codex_tokens(110, 300)))
-    assert [r["reply_latency_s"] for r in out["records"]] == [2.0, 10.0]
-
-
-def test_codex_assistant_item_after_the_record_does_not_retime_it():
-    """One latency per turn: an item after the first record is not a
-    second measurement for a later record in the same turn."""
-    out = _parse_codex_wire(_codex_turn_rollout(
-        _codex_tokens(40, 100),
-        _codex_line(41, "event_msg", '"type":"agent_message","message":"a"'),
-        _codex_tokens(50, 300)))
-    assert [r["reply_latency_s"] for r in out["records"]] == [30.0, None]
+@pytest.mark.parametrize("middle,expected", [
+    *(pytest.param((_codex_line(16, *_CODEX_ASSISTANT_ITEMS[item]), _codex_line(18, *_CODEX_MESSAGE), _codex_tokens(4934, 100)),
+                   [6.0], id=item) for item in sorted(_CODEX_ASSISTANT_ITEMS)),
+    pytest.param((_codex_tokens(25, 100),), [15.0], id="no item"),
+    # Neither turn 1's item nor a stray one between the turns times turn 2, which has none before its record.
+    pytest.param((_codex_line(12, *_CODEX_MESSAGE), _codex_tokens(20, 100), _codex_line(21, "event_msg", '"type":"task_complete"'),
+                  _codex_line(30, *_CODEX_MESSAGE), _codex_line(100, "event_msg", '"type":"task_started"'), _codex_tokens(110, 300)),
+                 [2.0, 10.0], id="items of another turn"),
+    pytest.param((_codex_tokens(40, 100), _codex_line(41, *_CODEX_MESSAGE), _codex_tokens(50, 300)),
+                 [30.0, None], id="item after the record"),
+])
+def test_codex_latency_ends_at_the_first_assistant_item_or_the_record(middle, expected):
+    """One latency per turn, from its task_started (the first is at +10 s)."""
+    out = _parse_codex_wire(_codex_turn_rollout(*middle))
+    assert [r["reply_latency_s"] for r in out["records"]] == expected
 
 
 def _kc_line(ms: int, body: str) -> bytes:
@@ -497,70 +476,29 @@ def _kc_prompted_turn() -> bytes:
                               '"args":{}'))
 
 
-def test_kimi_code_steer_mid_step_anchors_at_its_delivery():
-    """A steer arriving while a step is in flight (blocked on a question
-    the user answers ~11.5 min later) enters context only after that step
-    ends. The in-flight step's billing record is not the steer's reply;
-    the steer's latency runs from its delivery to the next step's first
-    output, 8 s."""
-    blob = (_kc_prompted_turn()
-            + _kc_input(10_000, "turn.steer", "also this")
-            + _kc_event(700_000, '"type":"tool.result","toolCallId":"c1",'
-                                 '"result":{"output":"ok"}')
-            + _kc_step_end(700_000, "t1")
-            + _kc_user(700_001, "also this")
-            + _kc_step(700_010, "t1")
-            + _kc_step_output(708_001, "t1")
-            + _kc_step_end(709_000, "t1"))
-    out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [2.0, None, 8.0]
-
-
-def test_kimi_code_steer_ignores_other_user_messages_until_delivered():
-    """A user message that is not the steer's own (a Skill tool injecting
-    instructions mid-step) is not its delivery, so it must not arm the
-    anchor for the in-flight step's record to consume."""
-    blob = (_kc_prompted_turn()
-            + _kc_input(10_000, "turn.steer", "also this")
-            + _kc_user(20_000, "Skill tool loaded instructions")
-            + _kc_step_end(20_001, "t1")
-            + _kc_user(20_002, "also this")
-            + _kc_step(20_003, "t1")
-            + _kc_step_output(26_002, "t1")
-            + _kc_step_end(27_000, "t1"))
-    out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [2.0, None, 6.0]
-
-
-def test_kimi_code_queued_steers_are_delivered_in_order():
-    """Two steers queued behind one step are delivered first-in first-out;
-    the window runs from the LAST delivery, when the next request can
-    start, to the next step's first output."""
-    blob = (_kc_prompted_turn()
-            + _kc_input(10_000, "turn.steer", "first")
-            + _kc_input(11_000, "turn.steer", "second")
-            + _kc_step_end(30_000, "t1")
-            + _kc_user(30_001, "first")
-            + _kc_user(30_002, "second")
-            + _kc_step(30_003, "t1")
-            + _kc_step_output(33_002, "t1")
-            + _kc_step_end(34_000, "t1"))
-    out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [2.0, None, 3.0]
-
-
-def test_kimi_code_idle_steer_is_delivered_at_once():
-    """A steer arriving between turns enters context immediately and opens
-    the next turn: its latency runs from that delivery."""
-    blob = (_kc_prompted_turn()
-            + _kc_step_end(6000, "t1")
-            + _kc_input(50_000, "turn.steer", "next")
-            + _kc_user(50_000, "next")
-            + _kc_step(50_007, "t2")
-            + _kc_step_output(53_000, "t2")
-            + _kc_step_end(54_000, "t2"))
-    out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
-    assert [r["reply_latency_s"] for r in out["records"]] == [2.0, None, 3.0]
+@pytest.mark.parametrize("steered,latency", [
+    # A steer sent while a step is in flight (blocked on a question the user answers ~11.5 min later)
+    # enters context after that step ends, so that step's billing record is not its reply.
+    pytest.param(_kc_input(10_000, "turn.steer", "also this")
+                 + _kc_event(700_000, '"type":"tool.result","toolCallId":"c1","result":{"output":"ok"}')
+                 + _kc_step_end(700_000, "t1") + _kc_user(700_001, "also this") + _kc_step(700_010, "t1")
+                 + _kc_step_output(708_001, "t1") + _kc_step_end(709_000, "t1"), 8.0, id="mid-step"),
+    # A user message that is not the steer's own (a Skill tool injecting instructions mid-step) is not
+    # its delivery, and arms no anchor for the in-flight step's record to consume.
+    pytest.param(_kc_input(10_000, "turn.steer", "also this") + _kc_user(20_000, "Skill tool loaded instructions")
+                 + _kc_step_end(20_001, "t1") + _kc_user(20_002, "also this") + _kc_step(20_003, "t1")
+                 + _kc_step_output(26_002, "t1") + _kc_step_end(27_000, "t1"), 6.0, id="other user message"),
+    # Steers queued behind one step are delivered first-in first-out; the next request starts after the last.
+    pytest.param(_kc_input(10_000, "turn.steer", "first") + _kc_input(11_000, "turn.steer", "second")
+                 + _kc_step_end(30_000, "t1") + _kc_user(30_001, "first") + _kc_user(30_002, "second")
+                 + _kc_step(30_003, "t1") + _kc_step_output(33_002, "t1") + _kc_step_end(34_000, "t1"), 3.0, id="queued"),
+    # A steer between turns enters context at once and opens the next turn.
+    pytest.param(_kc_step_end(6000, "t1") + _kc_input(50_000, "turn.steer", "next") + _kc_user(50_000, "next")
+                 + _kc_step(50_007, "t2") + _kc_step_output(53_000, "t2") + _kc_step_end(54_000, "t2"), 3.0, id="idle"),
+])
+def test_kimi_code_steer_latency_runs_from_its_delivery_to_the_next_output(steered, latency):
+    out = parse.parse_file("sessions/p/s/wire.jsonl", _kc_prompted_turn() + steered)
+    assert [r["reply_latency_s"] for r in out["records"]] == [2.0, None, latency]
 
 
 def _legacy_line(sec: float, msg_type: str, payload: str) -> bytes:
