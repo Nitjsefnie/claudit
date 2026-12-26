@@ -186,7 +186,7 @@ static Py_ssize_t past_arithmetic(sh_str s, Py_ssize_t i)
     return depth < 0 && i < s.n && s.p[i] == ')' ? i + 1 : -1;
 }
 
-/* Blank each `>` between `[[` and `]]` or in a `(( … ))`: it compares. */
+/* Blank each `>` between `[[` and `]]` or in a `(( … ))` or `$(( … ))`: it compares. */
 static void blank_comparisons(Py_UCS4 *line, Py_ssize_t n)
 {
     const sh_str s = {line, n};
@@ -196,7 +196,7 @@ static void blank_comparisons(Py_UCS4 *line, Py_ssize_t n)
             if (line[i] == '>')
                 line[i] = ' ';
     for (i = 0; (i = sh_find(s, i, "((")) >= 0; i++) {
-        end = command_start(s, i) ? past_arithmetic(s, i) : -1;
+        end = command_start(s, i) || line[i - 1] == '$' ? past_arithmetic(s, i) : -1;
         for (; i < end; i++)
             if (line[i] == '>')
                 line[i] = ' ';
@@ -370,11 +370,12 @@ Py_ssize_t sh_for_count(sh_words tokens, Py_ssize_t i, Py_ssize_t *end)
 /* The product of the literal loops around each marker; an uncertain count stays one. */
 void sh_count_repeats(sh_ctx *cx, sh_command *command)
 {
-    /* runs: products, outermost first; expansions: is each open `(` an expansion's; body: last place for a body's `{` */
+    enum { GROUP, EXPANSION, CASE };
+    /* runs: products, outermost first; opened: each open `(`, and a `case` in one; body: last place for a body's `{` */
     struct {
         Py_ssize_t *v;
         Py_ssize_t n, cap;
-    } runs = {NULL, 0, 0}, found = {NULL, 0, 0}, expansions = {NULL, 0, 0};
+    } runs = {NULL, 0, 0}, found = {NULL, 0, 0}, opened = {NULL, 0, 0};
     sh_words tokens = command->tokens;
     Py_ssize_t i = 0, pending = -1, body = -1;
     int first = 1;  /* a command may start here */
@@ -390,12 +391,21 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
             }
             if (sh_is(word->text, "(")) {
                 sh_str before = i > 0 ? tokens.v[i - 1]->expansion : word->text;
-                SH_PUSH(cx, expansions, before.n > 0 && sh_any(before.p[before.n - 1], "$<>"));
+                SH_PUSH(cx, opened, before.n > 0 && sh_any(before.p[before.n - 1], "$<>") ? EXPANSION : GROUP);
             }
-            else if (sh_is(word->text, ")") && (expansions.n == 0 || !expansions.v[--expansions.n]))
-                body = i + 1;
+            else if (sh_is(word->text, ")")) {
+                Py_ssize_t closed = opened.n > 0 ? opened.v[opened.n - 1] : CASE;
+                opened.n -= closed != CASE;  /* a pattern's closes nothing */
+                if (closed != EXPANSION)
+                    body = i + 1;
+            }
             first = sh_in(word->text, SH_STAGE_OPERATORS " & |& (")
                     || (sh_is(word->text, "{") && (first || i <= body));
+            i++;
+            continue;
+        }
+        /* An argument: `do` and its kind are reserved words only behind an operator or a compound's end. */
+        if (!first && !tokens.v[i - 1]->op && !sh_in(tokens.v[i - 1]->text, "]] fi done esac")) {
             i++;
             continue;
         }
@@ -414,7 +424,11 @@ void sh_count_repeats(sh_ctx *cx, sh_command *command)
             runs.n--;
         if (first && sh_in(word->text, "function coproc"))
             body = i + 2;
-        first = sh_in(word->text, "do then else elif !") || (first && sh_in(word->text, "if while until time"));
+        if (opened.n > 0 && sh_is(word->text, "case"))
+            SH_PUSH(cx, opened, CASE);
+        else if (opened.n > 0 && opened.v[opened.n - 1] == CASE && sh_is(word->text, "esac"))
+            opened.n--;
+        first = sh_in(word->text, "do then else elif !") || (first && sh_in(word->text, "if while until time coproc"));
         i = sh_past_lead(tokens, i);
     }
     if (found.n == command->heredocs.n)
