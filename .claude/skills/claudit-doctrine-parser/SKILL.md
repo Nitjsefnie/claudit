@@ -60,16 +60,22 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `last_token_usage` can be that of the other rollout's last request: Codex
   repeats it when a request is refused, as by the usage limit, or interrupted.
   There the first `token_count` books that record's usage whenever there is one
-  (`codex_fork.first_usage`). Without one it books nothing if the `cli_version`
-  is 0.153 or later, which writes one for each answered request. An older
-  version or a source build (`0.0.0`) books `last_token_usage` if the turn holds
-  a `response_item` of the model's, or if that usage counts output and the turn
-  completes without an error on the next line, as after an answer of nothing but
-  an item type that version did not know. Known limits: in such a rollout an
-  interrupted request, or an incomplete response without an id, that left output
-  in the turn books the other rollout's last request again, and an answer whose
-  turn was cut before its `token_count` is not booked; in any, a first response
-  that ends incomplete without an id is not, since only the total holds its
+  (`codex_fork.first_usage`). Without one it books its total less the last total
+  of the other rollout's history, which the ingest reads (below): nothing if the
+  two are equal or its own counts no input, as after a request that exceeded the
+  context window, and its whole total, since the counter started again, if that
+  equals `last_token_usage` or is the lower one in any counter. Where that
+  history is not at hand, as in the browser, it books nothing if the
+  `cli_version` is 0.153 or later, which writes a record for each answered
+  request. An older version or a source build (`0.0.0`) books `last_token_usage`
+  if the turn holds a `response_item` of the model's, or if that usage counts
+  output and the turn completes without an error on the next line, as after an
+  answer of nothing but an item type that version did not know. Known limits:
+  without that history, an interrupted request, or an incomplete response
+  without an id, that left output in the turn books the other rollout's last
+  request again, and an answer whose turn was cut before its `token_count` is
+  not booked; without it, or in a rollout that names none, a first response that
+  ends incomplete without an id is not booked, since only the total holds its
   tokens.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
@@ -177,6 +183,20 @@ through `recordDedup.decideTool` and drops the copies the standing winner
 outranks with `recordDedup.dropMaskedTools`, tool_call and tool_result
 events together — the same winner the DB's `tool_uses.is_canonical` rows
 hold.
+
+The history a `history_base` points at is INGEST-level in the same way: it lies
+in another rollout, so a browser parse goes without it. `fetch_and_parse` hands
+the backend parser a reader of what is stored for a thread of the same project
+(`key_layout.lane_thread_keys`), and the parser calls it only for a first
+`token_count` without a `token_usage_record`, so no other file costs a fetch.
+The history is the first `end_byte_offset` bytes of the rollout of `thread_id`,
+whose last line has the `ordinal` before `end_ordinal_exclusive`. One without a
+total goes on from its own `history_base`, or from zero when it names none. It
+is not at hand when that rollout is the file itself, is not stored as a session
+of the project or a subagent of the file's session, cannot be decompressed, or
+does not hold that line there. Any other failed fetch fails the file, so the
+next run retries it. A rollout stored after the one that goes on from it is not
+read until that one is parsed again.
 
 ## Bash line churn is an estimate from command text (SV-BASH-CHURN)
 

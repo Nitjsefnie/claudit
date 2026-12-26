@@ -29,7 +29,7 @@ CLAUDE: Shape = {
 }
 CODEX: Shape = {"payload": {
     "base_instructions": False, "encrypted_content": False, "replacement_history": False,
-    "thread_id": False, "thread_token_usage": False, "turn_token_usage": False,
+    "thread_token_usage": False, "turn_token_usage": False,
     "item": {"aggregated_output": False, "formatted_output": False, "parsed_cmd": False},
     "rate_limits": {"credits": False}, "state": {"agents_md": False, "host_skills": False},
 }}

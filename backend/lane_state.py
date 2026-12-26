@@ -9,6 +9,7 @@ from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.parse_collection import ParseCollection, parse_collection
 
 if TYPE_CHECKING:
+    from backend.codex_fork import RolloutReader
     from backend.lane_generation import LaneGeneration
 
 
@@ -58,7 +59,8 @@ class _CodexState(_ParseState):
     session_id: str | None = None
     thread_id: str | None = None
     thread_seen: bool = False
-    based: bool = False  # it goes on from another rollout, which it does not repeat
+    base: object = None  # where in another rollout, which it does not repeat, it goes on
+    read_rollout: RolloutReader | None = None
     records_usage: bool = False  # its Codex writes token_usage_records
     usage_record: tuple[int, datetime | None, dict] | None = None
 

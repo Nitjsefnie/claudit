@@ -20,7 +20,7 @@ from backend.line_decoders import JSONDecodeError, codex_loads
 
 from backend import pricing
 from backend.codex_fork import (
-    begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread)
+    RolloutReader, begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread)
 from backend.parse_common import (_append_usage_record,
                                   _end_turn, _finish_parse,
                                   _mark_assistant_event, _nonempty_str,
@@ -79,8 +79,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
         # snapshot minus the request that produced it, so the first delta is
         # that request alone and the parent's millions never enter a sum.
         last = as_dict(info.get("last_token_usage"))
-        if st.based or not any(last.values()):
-            last = first_usage(st, line_num, last)
+        if st.base is not None or not any(last.values()):
+            last = first_usage(st, line_num, cumulative, last)
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
                          {k: cumulative[k] - int(last.get(k) or 0)
                           for k in _CODEX_USAGE_KEYS})
@@ -402,11 +402,12 @@ def _codex_dispatch(st: _CodexState, rtype: str, line_num: int,
     # a row each would count it twice.
 
 
-def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
+def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON,
+          read_rollout: RolloutReader | None = None) -> dict:
     """Parse one Codex rollout JSONL. Same return shape as _parse_legacy."""
     from backend.lane_state import _CodexState  # pylint: disable=import-outside-toplevel
     lines = blob.splitlines()
-    st = _CodexState(file_key, collection=collection, lines=lines)
+    st = _CodexState(file_key, collection=collection, lines=lines, read_rollout=read_rollout)
     st.model = head_scan(blob)
     st.undated = b'"started_at"' not in blob
 
