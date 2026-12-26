@@ -41,7 +41,7 @@ def test_only_the_heredoc_inside_the_loop_repeats():
 @pytest.mark.parametrize("body,added", [
     ("for ((;;)) do cat > g <<E\nl1\nl2\nE\nbreak; done; cat > f <<E\nl1\nl2\nE", 8), ("while (y) do x; done; cat > f <<E\nl1\nl2\nE", 4),
     ("cat > f <<E\nl1\nl2\nE\nbreak", 2), ("cat > f <<E\nl1\nl2\nE\ny && break", 4), ("cat > f <<E\nl1\nl2\nE\ny ||\nbreak", 4),
-    ("cat > f <<E\nl1\nl2\nE\nif y; then break; fi", 4), ("cat > f <<E\nl1\nl2\nE\ny || continue; break", 4), ("echo y > done; cat > f <<E\nl1\nl2\nE", 4),
+    ("cat > f <<E\nl1\nl2\nE\nif y; then break; fi", 4), ("cat > f <<E\nl1\nl2\nE\ny || continue; break", 4), ("cat > f <<E\nl1\nl2\nE\necho break", 4), ("echo y > done; cat > f <<E\nl1\nl2\nE", 4),
 ])
 def test_a_loop_writes_a_heredoc_in_each_pass_it_runs(body, added):
     assert bash_churn(f"for x in a b; do {body}\ndone") == (added, 0)

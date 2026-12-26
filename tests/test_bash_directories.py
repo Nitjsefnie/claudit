@@ -156,7 +156,7 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ('x=; echo "${x-"a $(touch e)"}"', []), ('x=1; echo "${x:+"a $(touch e)"}"', ["/w/e"]), ('x=1; echo "${x}" "a $(touch e)"', ["/w/e"]),
     ("f=a; builtin export f=b; touch $f", []), ("f=a; T=1 command export f=b; touch $f", []), ("f=a; builtin export f; touch $f", ["/w/a"]),
     ("f=a; builtin export g=b > o; touch $f", ["/w/o", "/w/a"]),
-    ("T=/a; T=/t A=(1 2) d=$(touch $T/k) e=1", ["/t/k"]), ("T=/a; T=/t A=(1 2) echo $(touch $T/k)", ["/a/k"]), ("A=(/x) d=$(touch \"$A/k\") e=1", []),
+    ("T=/a; T=/t A=(1 2) d=$(touch $T/k) e=1", ["/t/k"]), ("T=/a; T=/t A=(1 2) echo $(touch $T/k)", ["/a/k"]), ("A=/a; A=(/x) d=$(touch \"$A/k\") e=1", []),
     ('x=1; echo "${x:-"a; $(touch e)"}$(touch b)"; touch c', ["/w/b", "/w/c"]), ('x=; echo "${x:-"a; $(touch e)"}"', ["/w/e"]),
     ('x=1 d="${x:-"a $(touch e)"}"', []), ('x=1 echo "${x:-"a $(touch e)"}"', ["/w/e"]), ('x=1; x= d="${x:-"a $(touch e)"}"', ["/w/e"]),
     ("touch j; { touch a; for ((;;)) do break; done; } > {b,c}", ["/w/j"]), ("{ touch a; for ((;;)) do break; done; } > /abs/o", ["/w/a", "/abs/o"]),
