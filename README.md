@@ -127,9 +127,10 @@ and API Errors — originate here.
   Bash file write with unknown addition size receives one added line per call
   when no additions were already counted. Known empty writes and whole-line deletions,
   read-only calls and null sinks stay at zero additions; unknown overwrite
-  deletions remain zero. A heredoc inside a `for` loop over a literal
-  word list counts once per iteration, or once if every iteration ends in
-  `break`; any loop whose count needs the command to run counts once. Commands are never executed to obtain counts.
+  deletions remain zero. A heredoc inside a `for` loop over a literal word
+  list counts once per iteration, or once if every iteration ends in
+  `break`; any loop whose count needs the command to run counts once.
+  Commands are never executed to obtain counts.
 - **Cross-file uuid dedup** resolved at ingest into
   `records.is_canonical`, so sub-agent JSONLs roll into their parent
   session without double-counting; read endpoints filter that flag.

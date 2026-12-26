@@ -289,9 +289,8 @@ which Bash does not run the default: then nothing books up to the `}` that ends
 it, behind a `;` in it included. A leading assignment gives the value for those
 behind it (`x=1 d="${x:-…}"`), not for the command's words
 (`x=1 echo "${x:-…}"`). An unquoted backtick span is one runtime word and is not
-scanned. Such
-a nested scan's paths join the command's as that scan resolved them, so
-`touch '$f'` inside one books a file named `$f`.
+scanned. Such a nested scan's paths join the command's as that scan resolved
+them, so `touch '$f'` inside one books a file named `$f`.
 `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
 `pushd -- DIR`) move the cwd as `cd` does. It is unknown after `popd`, any other
 `pushd`, a `cd` with several operands or behind leading redirects (`> o cd s`),
@@ -382,42 +381,41 @@ words, a `$( … )` included, before they set a name, so `A=2; export A=1 B=$A`
 leaves `B` at 2; a plain assignment's value, a `$( … )` in it included, sees the
 names set before it. Behind an array value (`A=(…) T=/t`) an assignment sets its
 name only for a `$( … )` in a later one of the same command. A name that
-`NAME+=…`, a `for` header's `((…))` or
-`$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))`, `unset`,
-or an `export NAME=…` or its kind behind `builtin` or `command` sets or unsets,
-behind leading redirects too, is unknown, as is every name from a nameref
-(`declare -n`, behind `builtin` or `command` too) on, and any surviving `$`
-means a runtime path, which yields
-nothing. An unquoted `~` that leads a word or a value, or follows a `:` in a
-value (`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after
-a bare `cd`, `cd ~` or `cd -`: relative targets after it yield nothing, absolute
-ones still book. Every arm of a `case` books, matched or not (`sh_cases.c` drops
-the patterns and marks where the arms start). An arm starts at the cwd the
-`case` opened at, except that one after `;&`, or anywhere after an arm that
-ended in `;;&`, has none once an earlier arm moved, and a name an earlier arm
-assigned is unknown in it. A pattern is words and `|`: at a `case` with anything
-else in one (an extglob group, a `$( … )`) or with no `esac`, the scan of a
-command or `bash -c` string ends before the outermost `case` still open, keeps
-what came before and books nothing after, a `python3` script included. Nested
-scans and unrolled loop passes share one walk budget of as many tokens as the
-command has characters, plus 65536 (`WALK_FLOOR` in `sh_scan.c`): a
-substitution, subshell or `bash -c` scan past it books nothing, and a loop past
-it does not unroll. Three more budgets each count characters over the whole
-command or Codex program: 4,000,000 that expanding names makes, as many that
-brace expansion reads and 16,000,000 in the booked paths. Past the first two a
-word to expand is unknown, past the third no path books. A backslash-newline is
-dropped before anything else is read, for line churn too, unless it stands in
-single quotes, a comment or the body of a heredoc with a quoted tag, so a
-continued command books and counts what its one-line form does. The body of one
-with an unquoted tag is joined before its closing tag is looked for. Heredoc
-bodies are stripped before the scan; a here-string (`<<<`) has none and is only
-its own command's stdin. A command with a redirect the scan cannot read, or a
-file redirect whose word brace-expands to several (`> {a,b}`), books nothing,
-and a `cd` with one leaves the cwd unknown. A compound or group whose closer has
-such a file redirect does not run: it books no write, a name its body assigned
-is unknown after it, and so is the cwd if the body moved it. Where the closer
-belongs to no compound the walk opened, no write books from the outermost
-compound open when the walk first met such structure.
+`NAME+=…`, a `for` header's `((…))` or `$((…))`, `read`, `mapfile`, `getopts`,
+`printf -v`, `let`, `(( … ))`, `unset`, or an `export NAME=…` or its kind behind
+`builtin` or `command` sets or unsets, behind leading redirects too, is unknown,
+as is every name from a nameref (`declare -n`, behind `builtin` or `command`
+too) on, and any surviving `$` means a runtime path, which yields nothing. An
+unquoted `~` that leads a word or a value, or follows a `:` in a value
+(`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after a bare
+`cd`, `cd ~` or `cd -`: relative targets after it yield nothing, absolute ones
+still book. Every arm of a `case` books, matched or not (`sh_cases.c` drops the
+patterns and marks where the arms start). An arm starts at the cwd the `case`
+opened at, except that one after `;&`, or anywhere after an arm that ended in
+`;;&`, has none once an earlier arm moved, and a name an earlier arm assigned is
+unknown in it. A pattern is words and `|`: at a `case` with anything else in one
+(an extglob group, a `$( … )`) or with no `esac`, the scan of a command or
+`bash -c` string ends before the outermost `case` still open, keeps what came
+before and books nothing after, a `python3` script included. Nested scans and
+unrolled loop passes share one walk budget of as many tokens as the command has
+characters, plus 65536 (`WALK_FLOOR` in `sh_scan.c`): a substitution, subshell
+or `bash -c` scan past it books nothing, and a loop past it does not unroll.
+Three more budgets each count characters over the whole command or Codex
+program: 4,000,000 that expanding names makes, as many that brace expansion
+reads and 16,000,000 in the booked paths. Past the first two a word to expand is
+unknown, past the third no path books. A backslash-newline is dropped before
+anything else is read, for line churn too, unless it stands in single quotes, a
+comment or the body of a heredoc with a quoted tag, so a continued command books
+and counts what its one-line form does. The body of one with an unquoted tag is
+joined before its closing tag is looked for. Heredoc bodies are stripped before
+the scan; a here-string (`<<<`) has none and is only its own command's stdin. A
+command with a redirect the scan cannot read, or a file redirect whose word
+brace-expands to several (`> {a,b}`), books nothing, and a `cd` with one leaves
+the cwd unknown. A compound or group whose closer has such a file redirect does
+not run: it books no write, a name its body assigned is unknown after it, and so
+is the cwd if the body moved it. Where the closer belongs to no compound the
+walk opened, no write books from the outermost compound open when the walk first
+met such structure.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
