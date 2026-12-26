@@ -281,26 +281,28 @@ double quotes runs as an unquoted one does, in any argument
 (`ssh host "$( … )"`), and its quotes are its own; one in single quotes, behind
 `\$` or in a `${ … }`, however quoted (`${x:-"$(touch a)"}`), is not scanned,
 nor is a quoted one that holds a backslash or a backtick outside its own
-quotes. An unquoted backtick span is one runtime word and is not scanned. Such
-a nested scan's paths join the command's as that scan resolved them, so
-`touch '$f'` inside one books a file named `$f`. `builtin cd`, `command cd`
-(also `-p`, `--`) and `pushd DIR` (or `pushd -- DIR`) move the cwd as `cd`
-does. It is unknown after `popd`, any other `pushd`, a `cd` with several
-operands or behind leading redirects (`> o cd s`), a relative one once CDPATH
-has a value (an empty one is none) or `read` and its kind may have given it one,
-`eval`, an assignment behind leading redirects, whether a command word follows
-(`> o A=1 cd s`) or not (`> o B=2`), a command word behind a redirect the scan
-cannot read, and `source` or `.` of any file but a virtualenv's `activate`
-(known by its path alone: `bin/activate`, or one ending in `/bin/activate`),
-since what `eval` and `source` run is not followed: until a `cd` to an absolute
-path, only absolute paths book. `eval`, such a file, assignment or command word
-makes every name unknown until it is assigned again. Behind a wrapper,
-in a `( … )`, a substitution or a `bash -c` string each of them, `cd` included,
-leaves the cwd and names outside as they were. A `cd` in a body that
-may not run (an `if` branch, a `case` arm, a `while`/`until` body, a `for` body
-that does not unroll) leaves the cwd unknown after it, and so does one that
-leaves a condition or arm of a compound away from where the compound began,
-even when a later condition, arm or body `cd`s back there, and a variable
+quotes. But one behind a blank in a default whose quotes close early
+(`"${x:-"a $(touch e)"}"`) is scanned, unless the command gave `x` a value with
+which Bash does not run the default. An unquoted backtick span is one runtime
+word and is not scanned. Such a nested scan's paths join the command's as that
+scan resolved them, so `touch '$f'` inside one books a file named `$f`.
+`builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
+`pushd -- DIR`) move the cwd as `cd` does. It is unknown after `popd`, any other
+`pushd`, a `cd` with several operands or behind leading redirects (`> o cd s`),
+a relative one once CDPATH has a value (an empty one is none) or `read` and its
+kind may have given it one, `eval`, an assignment behind leading redirects,
+whether a command word follows (`> o A=1 cd s`) or not (`> o B=2`), a command
+word behind a redirect the scan cannot read, and `source` or `.` of any file but
+a virtualenv's `activate` (known by its path alone: `bin/activate`, or one
+ending in `/bin/activate`), since what `eval` and `source` run is not followed:
+until a `cd` to an absolute path, only absolute paths book. `eval`, such a file,
+assignment or command word makes every name unknown until it is assigned again.
+Behind a wrapper, in a `( … )`, a substitution or a `bash -c` string each of
+them, `cd` included, leaves the cwd and names outside as they were. A `cd` in a
+body that may not run (an `if` branch, a `case` arm, a `while`/`until` body, a
+`for` body that does not unroll) leaves the cwd unknown after it, and so does
+one that leaves a condition or arm of a compound away from where the compound
+began, even when a later condition, arm or body `cd`s back there, and a variable
 assigned in such a body is unknown after it; only a literal `for` loop that
 unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The
 scan follows a command list by list (`sh_segments.c`); an operator between `[[`
@@ -359,23 +361,23 @@ The walk opens a compound only from a command's leading reserved words. A
 function header with any other body or with none the walk can close, after
 which the walk looks for no more bodies, a `{`, `for`, `select` or `case` past
 those words and outside a `( … )` (as after `coproc`), a loop whose body is a
-`{ … }` in place of `do`, a `for ((…))`, `for NAME` or `select NAME` whose `do`
-follows without a `;` or newline, and a `then`, `do`, `elif`, `else`, `fi`,
-`done` or `}` that belongs to no compound the walk opened each leave the cwd
-and every name unknown to the walk's end, a later `cd`, assignment or list end
-included, and every compound opened before them without its opening cwd: from
-there any command, a closer included, books only a literal absolute path and
-the commands of a `( … )`, `$( … )` or `bash -c`, which track their own `cd`
-and names. `$VAR` expands only when the same command assigns it
-(`S=/tmp/s && cat > $S/f`). An assignment before a command word changes neither
-that command's words nor later ones: `f=a; f=b touch $f` books `a`; one before
-`export` and its kind leaves the name unknown. `export` and its kind, behind
-leading redirects too, expand all their words, a `$( … )` included, before they
-set a name, so `A=2; export A=1 B=$A` leaves `B` at 2; a plain assignment's
-value sees the names set before it, a `$( … )` only as the command's last value.
-A name that `NAME+=…`, a `for` header's `((…))` or `$((…))`, `read`, `mapfile`,
-`getopts`, `printf -v`, `let`, `(( … ))` or `unset` sets or unsets, behind
-leading redirects too, is unknown, as is every name from a nameref
+`{ … }` in place of `do`, a `for ((…))` whose `do` follows without a `;` or
+newline, and a `then`, `do`, `elif`, `else`, `fi`, `done` or `}` that belongs to
+no compound the walk opened each leave the cwd and every name unknown to the
+walk's end, a later `cd`, assignment or list end included, and every compound
+opened before them without its opening cwd: from there any command, a closer
+included, books only a literal absolute path and the commands of a `( … )`,
+`$( … )` or `bash -c`, which track their own `cd` and names. `$VAR` expands only
+when the same command assigns it (`S=/tmp/s && cat > $S/f`). An assignment
+before a command word changes neither that command's words nor later ones:
+`f=a; f=b touch $f` books `a`; one before `export` and its kind leaves the name
+unknown. `export` and its kind, behind leading redirects too, expand all their
+words, a `$( … )` included, before they set a name, so `A=2; export A=1 B=$A`
+leaves `B` at 2; a plain assignment's value, a `$( … )` in it included, sees the
+names set before it. A name that `NAME+=…`, a `for` header's `((…))` or
+`$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))`, `unset`,
+or an `export NAME=…` or its kind behind `builtin` or `command` sets or unsets,
+behind leading redirects too, is unknown, as is every name from a nameref
 (`declare -n`) on, and any surviving `$` means a runtime path, which yields
 nothing. An unquoted `~` that leads a word or a value, or follows a `:` in a
 value (`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after

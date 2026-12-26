@@ -253,8 +253,10 @@ static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *pro
             open[1] += j + 1 < text.n && text.p[j + 1] == '{';
             if (!substitutes(text, j) || (end = past_substitution(text, j)) < 0)
                 break;
-            if (open[0] + open[1] == 0)
-                SH_PUSH(cx, word->captures, sh_tokens(cx, sh_cut(text, j + 2, end - 1), 1));
+            if (open[0] + open[1] == 0) {
+                struct sh_captured captured = {sh_tokens(cx, sh_cut(text, j + 2, end - 1), 1), word->closed};
+                SH_PUSH(cx, word->captures, captured);
+            }
             while (j < end - 1)
                 out[n++] = text.p[j++];
             d = text.p[j];
@@ -263,10 +265,7 @@ static Py_ssize_t decode_double(sh_ctx *cx, sh_str text, sh_word *word, int *pro
             word->literal = 0;
             break;
         case '}':
-            if (open[1] == 0) {
-                word->closed++;
-                word->inside = word->captures.n;
-            }
+            word->closed += open[1] == 0;
             open[1] -= open[1] > 0;
             break;
         case '(':

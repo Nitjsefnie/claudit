@@ -125,7 +125,7 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ("> o cd s > p; touch k", ["/w/p"]), ("> o ls s; > o sudo cd s; > o; touch k", ["/w/k"]),
     ("echo > {a,b}; touch k", ["/w/k"]), ("(touch a) > {b,c}", []), ("tee a 2>> x{1..3}; echo >& {a,b}", []),
     ("cat <<< {a,b} > o; touch a <<< x{b,c} d", ["/w/o", "/w/a", "/w/d"]),
-    ("for x do cd s; touch a; done; touch k", []), ("select x do cd s; touch a; done; touch k", []),
+    ("for x do cd s; touch a; done; touch k", ["/w/s/a"]), ("select x do cd s; touch a; done; touch k", ["/w/s/a"]),
     ("for x; do cd s; touch a; done; touch /abs/k", ["/w/s/a", "/abs/k"]),
     ("unset A; A=1 touch $A", []), ("A=2; A=1 touch $A", ["/w/2"]), ("A=1 touch b; touch $A", ["/w/b"]),
     ("A=2; A=1 touch b > $A.o; A=1 > o; touch $A", ["/w/2.o", "/w/b", "/w/1"]), ("A=2; A=1 < <(x) y; touch $A", []),
@@ -152,6 +152,14 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ("! cd s && x || exit 1; touch a /abs/a", ["/abs/a"]), ("! cd s && x && touch b; touch a", ["/w/s/a"]),
     ("f() { :; }; touch k; { touch a k; f; } > {b,c}", ["/w/k"]), ("f() { :; }; { touch a; f; } > /abs/o", ["/w/a", "/abs/o"]),
     ("f() { :; }; for x in 1 2; do touch $x; f; done > {b,c}", []), ("f() { :; }; { touch a; f; } > o", ["/w/a"]),
+    ("T=/a; T=/t d=$(touch $T/k) e=1", ["/t/k"]), ("T=/a; T=/t d=\"$(touch $T/k)\" true", ["/t/k"]), ("T=/a; d=$(touch $T/k) T=/t", ["/a/k"]),
+    ("T=/a; T=/t echo $(touch $T/k)", ["/a/k"]), ("T=/a; T=/t export d=$(touch $T/k) e=1", ["/a/k"]),
+    ("{ touch a; for x do :; done; } > {b,c}", []), ("{ touch a; for x do :; done > {b,c}; }", ["/w/a"]),
+    ('x=1; echo "${x:-"a $(touch e)"}$(touch b)" $(touch c)', ["/w/b", "/w/c"]), ('echo "${x:-"a $(touch e)"}"', ["/w/e"]), ('x=; echo "${x:-"a $(touch e)"}"', ["/w/e"]),
+    ('x=; echo "${x-"a $(touch e)"}"', []), ('x=1; echo "${x:+"a $(touch e)"}"', ["/w/e"]), ('x=1; echo "${x}" "a $(touch e)"', ["/w/e"]),
+    ("f=a; builtin export f=b; touch $f", []), ("f=a; T=1 command export f=b; touch $f", []), ("f=a; builtin export f; touch $f", ["/w/a"]),
+    ("f=a; builtin export g=b > o; touch $f", ["/w/o", "/w/a"]),
+    ('echo "${x:-"$(date)"}$(touch b) {}"', ["/w/b"]), ('echo "${x:-"$(date)"{}$(touch b)"', ["/w/b"]), ('echo "${x:-"$(date)" $(touch b) {}"', []),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes

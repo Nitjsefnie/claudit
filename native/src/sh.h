@@ -176,11 +176,13 @@ struct sh_word {
     sh_str expansion;         /* text, each protected `$` as NUL */
     const sh_str *braces;     /* the raw text whose braces expand, or NULL */
     struct {
-        sh_words *v;
+        struct sh_captured {
+            sh_words tokens;
+            int closed;       /* the word's, where it stands */
+        } *v;
         Py_ssize_t n, cap;
     } captures;               /* the commands of each `$( … )` in its double quotes, outside `${ … }` */
     int opened, closed;       /* how many `${` its end leaves open, and `}` close one open before it */
-    Py_ssize_t inside;        /* how many captures stand before the last of those `}` */
     Py_ssize_t heredoc;       /* one past the body this stdin marker stands for, or 0 */
     unsigned char op;         /* a shell operator, never quoted text */
     unsigned char literal;    /* nothing in it expands at run time */

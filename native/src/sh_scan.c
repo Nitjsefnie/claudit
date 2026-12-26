@@ -344,7 +344,7 @@ static Py_ssize_t number_markers(sh_words tokens, Py_ssize_t n, int give)
     for (i = 0; i < tokens.n; i++) {
         sh_word *word = tokens.v[i];
         for (k = 0; k < word->captures.n; k++)
-            n = number_markers(word->captures.v[k], n, give);
+            n = number_markers(word->captures.v[k].tokens, n, give);
         if (!sh_heredoc_marker(tokens, i))
             continue;
         n++;
@@ -684,31 +684,62 @@ static void run_subshell(sh_ctx *cx, sh_scan *scan, sh_words words)
         read_inputs(cx, scan, after.inputs);
 }
 
+/* The commands of a `$( … )`, and the index of the word that holds it. */
+typedef struct {
+    sh_words tokens;
+    Py_ssize_t at;
+} substitution;
+
+typedef struct {
+    substitution *v;
+    Py_ssize_t n, cap;
+} substitutions;
+
+/* The text ends in the default of a `${NAME:-` or its like that bash does not run, as the name has a value. */
+static int skips_default(const sh_scan *scan, sh_str text)
+{
+    const value *held;
+    Py_ssize_t start, i;
+    int colon;
+    for (start = text.n - 1; start > 0 && !(text.p[start] == '{' && text.p[start - 1] == '$'); start--)
+        if (text.p[start] == '}')
+            return 0;
+    for (i = ++start; i < text.n && sh_name_char(text.p[i]); i++)
+        ;
+    held = value_of(scan, sh_cut(text, start, i));
+    colon = i < text.n && text.p[i] == ':';
+    i += colon;
+    return held != NULL && i < text.n && sh_any(text.p[i], "-=?") && (!colon || held->text.n > 0);
+}
+
 /* The words with each unquoted `$( … )` cut to its `$`, which a word glued to the close joins; 0 at an unclosed one. */
-static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_segments *inner)
+static int take_substitutions(sh_ctx *cx, const sh_scan *scan, sh_words words, sh_words *outer, substitutions *inner)
 {
     Py_ssize_t i, k, close;
-    sh_segment found;
+    substitution found;
     int glued = 0, open = 0, before;  /* the `${` the words up to this one leave open, and those before it */
-    found.op = SH_FIRST;
+    int skipped = 0;                  /* what is open does not run */
     outer->v = NULL;
     outer->n = outer->cap = 0;
     for (i = 0; i < words.n; i++) {
         sh_word *word = words.v[i];
         if (!glued)
             SH_PUSH(cx, *outer, word);
-        before = glued ? open : 0;
+        found.at = outer->n - 1;
+        before = glued || skipped ? open : 0;
         open = word->opened + (before > word->closed ? before - word->closed : 0);
+        skipped = open > 0 && (skipped || (word->opened == 1 && open == 1 && skips_default(scan, word->expansion)));
         glued = 0;
-        for (k = before > word->closed ? word->captures.n : before > 0 ? word->inside : 0; k < word->captures.n; k++) {
-            found.words = word->captures.v[k];
-            SH_PUSH(cx, *inner, found);
-        }
+        for (k = 0; k < word->captures.n; k++)
+            if (word->captures.v[k].closed >= before) {
+                found.tokens = word->captures.v[k].tokens;
+                SH_PUSH(cx, *inner, found);
+            }
         if (!word->op && word->expansion.n > 0 && word->expansion.p[word->expansion.n - 1] == '$'
             && i + 1 < words.n && sh_operator(words.v[i + 1], "(") && !words.v[i + 1]->doubled) {
             if ((close = sh_matching_paren(words, i + 1)) < 0)
                 return 0;
-            found.words = sh_slice(words, i + 2, close);
+            found.tokens = sh_slice(words, i + 2, close);
             if (open == 0)
                 SH_PUSH(cx, *inner, found);
             glued = words.v[close]->glued;
@@ -716,6 +747,29 @@ static int take_substitutions(sh_ctx *cx, sh_words words, sh_words *outer, sh_se
         }
     }
     return 1;
+}
+
+/* Run what take_substitutions found; one in a leading assignment sees the names set before it. */
+static void run_substitutions(sh_ctx *cx, sh_scan *scan, sh_words words, const substitutions *inner)
+{
+    const sh_words none = {NULL, 0, 0};
+    sh_pool mark = cx->scope;
+    sh_scan assigning;
+    sh_words rest;
+    Py_ssize_t i, taken = 0, leading = 0;  /* assignments made, and those seen to stand before any command word */
+    enter(&assigning, scan);
+    assigning.depth = scan->depth;
+    for (i = 0; i < inner->n; i++) {
+        substitution found = inner->v[i];
+        while (leading <= found.at && sh_assigned(words.v[leading]->text))
+            leading++;
+        if (leading > found.at) {
+            take_assignments(cx, &assigning, sh_slice(words, taken, found.at), &rest);
+            taken = found.at;
+        }
+        run_captured(cx, leading > found.at ? &assigning : scan, none, found.tokens);
+    }
+    sh_release(&cx->scope, mark);
 }
 
 /* A command behind leading redirects books nothing, but it may move or set names; one out of sight does both. */
@@ -737,7 +791,6 @@ static void run_redirected(sh_ctx *cx, sh_scan *scan, sh_words words)
 
 static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
 {
-    const sh_words none = {NULL, 0, 0};
     sh_words inner, segment, operands;
     sh_redirects redirects;
     Py_ssize_t at;
@@ -754,12 +807,12 @@ static void run_segment(sh_ctx *cx, sh_scan *scan, sh_words words)
         return;
     }
     if (walks) {
-        sh_segments captured = {NULL, 0, 0};
-        if (!take_substitutions(cx, words, &segment, &captured))
+        substitutions captured = {NULL, 0, 0};
+        if (!take_substitutions(cx, scan, words, &segment, &captured))
             return;
         words = segment;
-        for (at = 0; at < captured.n; at++)
-            run_captured(cx, scan, none, captured.v[at].words);
+        if (captured.n > 0)
+            run_substitutions(cx, scan, words, &captured);
     }
     if (!take_assignments(cx, scan, expand_braces(cx, words), &segment))
         return;
