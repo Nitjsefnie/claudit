@@ -144,6 +144,8 @@ def test_only_a_sourced_activate_keeps_the_cwd_and_names_known(command, writes):
     ("touch j; { touch a; for ((;;)) do break; done; } > {b,c}", ["/w/j"]), ("{ touch a; for ((;;)) do break; done; } > /abs/o", ["/w/a", "/abs/o"]),
     ("f=a; builtin declare -n r=f; r=b; touch $f", []), ("f=a; > o command local -n r=f; touch $f", []), ("f=a; builtin declare r=f; touch $f", ["/w/a"]),
     ('echo "${x:-"$(date)"}$(touch b) {}"', ["/w/b"]), ('echo "${x:-"$(date)"{}$(touch b)"', ["/w/b"]), ('echo "${x:-"$(date)" $(touch b) {}"', []),
+    ("T=/a; A=(1) T=/t; touch $T/k", []), ('A=(x y); touch "$A/k"', []), ('declare -a A=(x y); touch "$A/k"', []), ("T=/a; A=(1); touch $T/k", ["/a/k"]), ("T=/a; A=(1 # one\nT=2\n); touch $T/k", ["/a/k"]),
+    ("A=(); T=/a; touch $T/k", ["/a/k"]), ("T=/a; A=(1) B=(2) T=/t; touch $T/k", []), ("T=/a; A=(1) T=/t d=$(touch $T/k); touch $T/j", ["/t/k"]),
 ])
 def test_a_write_the_shell_may_make_elsewhere_is_left_out(command, writes):
     assert scan(command, "/w")[2] == writes

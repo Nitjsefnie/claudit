@@ -498,6 +498,7 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
 {
     Py_ssize_t i, name, end, set = 0, declared = -1;  /* where the first `export` or its kind stands */
     int refers = 0, hidden = 0;  /* hidden: no telling whether a command word follows */
+    int array;  /* the last is `NAME=( … )` */
     sh_words command;
     value *values;
     for (end = 0; end < words.n; end++) {
@@ -530,6 +531,7 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
         }
         return 1;
     }
+    array = rest->n > 0 && sh_operator(rest->v[0], "(");
     if (declared < 0 && rest->n > 0) {
         hidden = !sh_command_first(cx, *rest, &command);
         if (!hidden && !command.v[0]->op)
@@ -547,7 +549,7 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
             right.unquoted = 0;  /* a value is not split */
             sh_swap(cx, &cx->scope);
             /* One before an `export` lasts only if that names it. */
-            known = !hidden && i > declared && word->text.p[name] == '='
+            known = !hidden && i > declared && word->text.p[name] == '=' && !(array && i + 1 == end)
                     && expand(cx, scan, &right, &given.text, &given.blank);
             sh_swap(cx, &cx->scope);
             if (known && given.blank < 0)
@@ -560,12 +562,12 @@ static int take_assignments(sh_ctx *cx, sh_scan *scan, sh_words words, sh_words 
             if ((name = sh_assigned(words.v[set]->text)) > 0)
                 assign(cx, scan, sh_cut(words.v[set]->text, 0, name), values[set].evals < 0 ? NULL : &values[set]);
     }
-    if (declared < 0 || rest->n == 0)
+    if (rest->n == 0 || (declared < 0 && !array))
         return 1;
-    for (i = 0; i < rest->n; i++)
+    for (i = array ? sh_matching_paren(*rest, 0) + 1 : 0; i < rest->n; i++)
         if ((name = sh_assigned(rest->v[i]->text)) > 0)
             sh_forget(cx, scan, sh_cut(rest->v[i]->text, 0, name));
-    return 0;
+    return declared < 0;
 }
 
 /* The words with the braces of all but the leading assignments expanded. */
