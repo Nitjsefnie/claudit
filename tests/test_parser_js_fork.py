@@ -10,7 +10,8 @@ import pytest
 
 from tests.node_run import BOUNDED_PRICING, run_node
 from tests.test_canonical_model_attribution import _searching_parent_rollout, _switching_parent_rollout
-from tests.test_parse_codex import FIRST_REQUEST_VARIANTS, FORK_SEARCH_VARIANTS, THREAD, reverted_rollout
+from tests.test_parse_codex import (
+    FIRST_REQUEST_VARIANTS, FORK_SEARCH_VARIANTS, RESTART_VARIANTS, THREAD, restarted_rollout, reverted_rollout)
 
 ROOT = Path(__file__).resolve().parents[1]
 RECORD_DEDUP_JS = ROOT / "src" / "record-dedup.js"
@@ -57,6 +58,17 @@ def test_the_browser_books_a_first_snapshot_only_as_a_request_of_its_own_rollout
         line, usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens, usage.output_tokens])));
     """
     assert _node_output(script) == [list(row) for row in booked]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+@RESTART_VARIANTS
+def test_the_browser_books_a_request_at_which_the_counter_starts_again_whole(snapshots, booked):
+    script = _FORK_NODE_HEAD + f"""
+      const {{ meta }} = window.parseTranscript({json.dumps(restarted_rollout(snapshots).decode())});
+      console.log(JSON.stringify(meta.map(({{ uuid, usage }}) => [uuid.slice(2), [
+        usage.input_tokens + usage.cache_read_input_tokens, usage.cache_read_input_tokens, usage.output_tokens]])));
+    """
+    assert _node_output(script) == [[total, list(usage)] for total, usage in booked.items()]
 
 
 def _surviving_usage(parent: bytes, fork: bytes, row: str) -> list:

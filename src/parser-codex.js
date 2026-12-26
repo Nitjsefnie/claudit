@@ -365,6 +365,11 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) 
     for (const k of LANE_CODEX_USAGE_KEYS) {
       st.prevUsage[k] = cumulative[k] - laneInt(last[k]);
     }
+  } else if (cumulative.input_tokens && laneIsPlainObject(info.last_token_usage)
+    && LANE_CODEX_USAGE_KEYS.every(k => cumulative[k] === laneInt(info.last_token_usage[k]))
+    && LANE_CODEX_USAGE_KEYS.some(k => cumulative[k] !== st.prevUsage[k])) {
+    // The counter started again at this request.
+    for (const k of LANE_CODEX_USAGE_KEYS) st.prevUsage[k] = 0;
   }
   const delta = {};
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];

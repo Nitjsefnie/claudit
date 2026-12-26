@@ -5,8 +5,9 @@ FileChange/AgentMessage carry churn/text, while CommandExecution duplicates
 response_item tool calls and must not count twice.
 
 Difference cumulative token snapshots. Recover the first baseline as
-total - last so fork-inherited usage is excluded; skip non-advancing
-duplicates. Cached input and cache writes are subsets of input, not addends.
+total - last so fork-inherited usage is excluded; difference from zero where
+the counter starts again; skip non-advancing duplicates. Cached input and cache
+writes are subsets of input, not addends.
 Token events carry no model: use turn_context/thread_settings_applied and
 attribute what precedes the first declaration to its model. Cross-file request
 identity must survive replay; ingest handles canonical dedup (SV-PARSER-SPEC)."""
@@ -84,6 +85,9 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
                          {k: cumulative[k] - int(last.get(k) or 0)
                           for k in _CODEX_USAGE_KEYS})
+    elif (total == info.get("last_token_usage") and cumulative["input_tokens"]
+          and cumulative != st.prev_usage):
+        st.prev_usage = _CODEX_ZERO_USAGE  # The counter started again at this request.
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
