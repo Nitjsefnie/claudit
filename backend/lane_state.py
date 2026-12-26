@@ -50,7 +50,7 @@ class _CodexState(_ParseState):
     # A fork's threads yet to start, youngest first: when created, id.
     lineage: list[tuple[datetime | None, str | None]] = field(default_factory=list)
     fork_line: int = 0  # a fork's first own line, past every line until it comes, else 0
-    undated: bool = False  # nothing in the file carries started_at
+    undated: bool = False  # no line carries started_at
     web_run_calls: set[str] = field(default_factory=set)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None
@@ -59,7 +59,7 @@ class _CodexState(_ParseState):
     thread_id: str | None = None
     thread_seen: bool = False
     based: bool = False  # it goes on from another rollout, which it does not repeat
-    records_usage: bool = False  # in token_usage_records
+    records_usage: bool = False  # its Codex writes token_usage_records
     usage_record: tuple[int, datetime | None, dict] | None = None
 
 

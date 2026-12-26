@@ -473,9 +473,9 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   and nothing without one if its Codex, 0.153 or later, writes them. It booked the
   other rollout's last request again when that one counted no output, when a request
   was refused after an interrupted one had left output, and in place of a response
-  that ended incomplete. In a rollout of an older version only output in the same turn
-  counts as an answer, and so does a turn that completes at once without an error,
-  whose answer that version did not store. A web search pending at a `task_started`
-  without `started_at` in the history a fork repeats joins the last request before it:
-  the next thread's first request could take it, which counted it twice. Reparses
-  `claude`, `codex`, `kimi-code` and `legacy`.
+  that ended incomplete. In a rollout of an older version a request counts as answered
+  if its turn holds output, or completes at once without an error, since that version
+  did not store such an answer. A web search pending at a `task_started` without
+  `started_at` in the history a fork repeats joins the last request before it: the next
+  thread's first request could take it, which counted it twice. Reparses `claude`,
+  `codex`, `kimi-code` and `legacy`.
