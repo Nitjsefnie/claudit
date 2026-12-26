@@ -10,9 +10,7 @@ from backend.ctx_input import usage_ctx_input
 from backend.parse_projection_usage import _usage_tokens
 from backend.rereads import resolve_rereads
 
-from tests.test_parse import (
-    _read,
-)
+from tests.test_parse import _read
 
 
 @pytest.mark.parametrize(("iterations", "expected"), [
@@ -94,9 +92,7 @@ def test_dispatch_agent_type_takes_its_canonical_name(tmp_path):
         "message": {"role": "assistant", "model": "m",
                     "content": [{"type": "tool_use", "id": "t1",
                                  "name": "Task",
-                                 "input": {"subagent_type":
-                                           "superpowers:code-reviewer",
-                                           "prompt": "review"}}],
+                                 "input": {"subagent_type": "superpowers:code-reviewer", "prompt": "review"}}],
                     "usage": {"input_tokens": 1, "output_tokens": 1}},
     }
     blob = "\n".join([
@@ -126,8 +122,7 @@ def test_the_file_agent_type_folds_in_band_names(tmp_path):
                     "timestamp": "2026-05-07T10:00:01Z",
                     "message": {"role": "assistant", "model": "m",
                                 "content": [{"type": "text", "text": "ok"}],
-                                "usage": {"input_tokens": 1,
-                                          "output_tokens": 1}}}),
+                                "usage": {"input_tokens": 1, "output_tokens": 1}}}),
     ]) + "\n"
     path = tmp_path / "fold.jsonl"
     path.write_text(blob)
@@ -166,10 +161,7 @@ def test_result_chars_counts_every_settled_call():
 
 
 @pytest.mark.parametrize("accesses,expected", [
-    pytest.param([
-        ("whole", ["/a"], [], True),
-        ("whole", ["/a"], [], False),
-    ], [None, False], id="errored-read"),
+    pytest.param([("whole", ["/a"], [], True), ("whole", ["/a"], [], False)], [None, False], id="errored-read"),
     pytest.param([
         ("whole", ["/a"], [], False),
         ("whole", ["/a", "/b"], [], False),
@@ -259,8 +251,7 @@ def test_bash_write_estimate_fixtures(fixture, expected, paths, is_error):
 
 
 @pytest.mark.parametrize("fixture,result", [
-    *[pytest.param("bash_estimate_" + family + ".jsonl", result,
-                   id=family + "-" + result_id)
+    *[pytest.param("bash_estimate_" + family + ".jsonl", result, id=family + "-" + result_id)
       for family in ("redirect", "echo", "python", "sed")
       for result, result_id in (
           ("Exit code 1", "exit-error"),
@@ -268,8 +259,7 @@ def test_bash_write_estimate_fixtures(fixture, expected, paths, is_error):
           ("User rejected tool use", "user-rejected"))],
     pytest.param("bash_printf.jsonl", "Exit code 1", id="printf-exit-error"),
     pytest.param("bash_exit_marker.jsonl", "Exit code 1", id="exit-marker-exit-error"),
-    pytest.param("bash_exit_marker.jsonl", "PreToolUse hook denied this call",
-                 id="exit-marker-hook-denied"),
+    pytest.param("bash_exit_marker.jsonl", "PreToolUse hook denied this call", id="exit-marker-hook-denied"),
 ])
 def test_bash_write_estimates_remain_zero_on_error(fixture, result):
     data = _read(fixture).replace(b'"content":"ok"', ('"content":"' + result + '","is_error":true').encode())
@@ -360,8 +350,7 @@ def test_tool_use_id_kept_on_tool_uses():
         {"turn_flags": [], "turn_tool_results": 0},
     ], id="window-events"),
     pytest.param("prompt_snapshot.jsonl", "k/sess-ps/sess-ps.jsonl", [
-        {"turn_flags": ["resume", "user_prompt"],
-         "turn_tool_results": 0, "cli_version": "2.1.272"},
+        {"turn_flags": ["resume", "user_prompt"], "turn_tool_results": 0, "cli_version": "2.1.272"},
         {"turn_flags": ["tools_change"], "turn_tool_results": 1},
     ], id="snapshot-backfill"),
 ])
@@ -373,16 +362,12 @@ def test_turn_flags_attach_window_events_to_next_request(fixture, file_key, expe
 
 
 @pytest.mark.parametrize("fixture,file_key,expected", [
-    pytest.param("turn_flags_user_prompt_pasted_content.jsonl", "k/s/s.jsonl",
-                 [["user_prompt"]], id="pasted-content"),
-    pytest.param("turn_flags_user_prompt_image_only.jsonl", "k/s/s.jsonl",
-                 [["user_prompt"]], id="image-only"),
-    pytest.param("turn_flags_user_prompt_excludes_is_meta_text.jsonl", "k/s/s.jsonl",
-                 [[]], id="excludes-meta-text"),
+    pytest.param("turn_flags_user_prompt_pasted_content.jsonl", "k/s/s.jsonl", [["user_prompt"]], id="pasted-content"),
+    pytest.param("turn_flags_user_prompt_image_only.jsonl", "k/s/s.jsonl", [["user_prompt"]], id="image-only"),
+    pytest.param("turn_flags_user_prompt_excludes_is_meta_text.jsonl", "k/s/s.jsonl", [[]], id="excludes-meta-text"),
     pytest.param("prompt_is_meta_injected.jsonl", "k/s/s.jsonl",
                  [["user_prompt"], ["stop_hook_block"], []], id="meta-injections"),
-    pytest.param("prompt_is_meta_typed_command.jsonl", "k/s/s.jsonl",
-                 [["user_prompt"]], id="meta-typed-command"),
+    pytest.param("prompt_is_meta_typed_command.jsonl", "k/s/s.jsonl", [["user_prompt"]], id="meta-typed-command"),
     pytest.param("prompt_is_meta_scheduled_wake.jsonl", "k/s/s.jsonl",
                  [["user_prompt"], []], id="meta-command-then-wake"),
     pytest.param("prompt_rerender.jsonl", "k/sess-pr/sess-pr.jsonl", [
@@ -437,9 +422,7 @@ def test_search_requests_fold_into_parse_cost_without_a_fee_column(monkeypatch):
     search_rate = 0.0137
     pair = ("acme/acme-9", "SearchHost")
     token_rates = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 10.0}
-    monkeypatch.setitem(pricing.PROVIDER_RATES, pair, {
-        **token_rates, "web_search": search_rate,
-    })
+    monkeypatch.setitem(pricing.PROVIDER_RATES, pair, {**token_rates, "web_search": search_rate})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
     out = parse.parse_file("k/s/request_fee.jsonl", _read("request_fee.jsonl"))
     search_rec, bare = out["records"]
@@ -450,8 +433,7 @@ def test_search_requests_fold_into_parse_cost_without_a_fee_column(monkeypatch):
     assert search_rec["cost_usd"] == round(pricing.compute_cost(
         search_rec["model"], ts=search_rec["ts"], **tokens,
         adjustments=pricing.CostAdjustments(web_search_requests=3),
-        res=pricing.resolve(search_rec["model"],
-                            search_rec["ts"], "SearchHost")), 6)
+        res=pricing.resolve(search_rec["model"], search_rec["ts"], "SearchHost")), 6)
     assert bare["cost_usd"] == pytest.approx(round(
         pricing.compute_cost(bare["model"], ts=bare["ts"],
                              fresh=500, eph5=0, eph1h=0, unsplit_create=0,

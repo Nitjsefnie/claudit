@@ -66,8 +66,7 @@ CASES = [
     ("openai/gpt-6-sol", None),
 ]
 
-_KEYMAP = {"fresh": "fresh", "c5": "create_5m", "c1h": "create_1h",
-           "read": "read", "out": "output"}
+_KEYMAP = {"fresh": "fresh", "c5": "create_5m", "c1h": "create_1h", "read": "read", "out": "output"}
 
 
 def _node_cost(output_tokens: int) -> float:
@@ -101,11 +100,9 @@ def _node_usage_records(text: str) -> list[dict]:
 def _claude_line(uuid, model, text, output_tokens, tool=None, request_id="req-1"):
     content = []
     if tool is not None:
-        content.append({"type": "tool_use", "id": "tu-1", "name": tool,
-                        "input": {}})
+        content.append({"type": "tool_use", "id": "tu-1", "name": tool, "input": {}})
     content.append({"type": "text", "text": text})
-    message = {"role": "assistant", "content": content,
-               "usage": {"input_tokens": 100, "output_tokens": output_tokens}}
+    message = {"role": "assistant", "content": content, "usage": {"input_tokens": 100, "output_tokens": output_tokens}}
     if model is not None:
         message["model"] = model
     return json.dumps({"type": "assistant", "timestamp": "2026-05-07T10:00:00Z",
@@ -153,10 +150,7 @@ def _node_dedup_survivor(*files):
                                    output: m.usage.output_tokens || 0 }})),
       }}));
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -199,10 +193,7 @@ def _node_json(body: str, live: bool = False):
       require({str(PARSER_JS)!r});
       {body}
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -242,8 +233,7 @@ PROMPT_GATE_FIXTURES = {
 }
 
 _NAIVE_TS_LINES = [
-    {"type": "user", "timestamp": "2026-09-10T00:29:00", "uuid": "u",
-     "message": {"role": "user", "content": "hi"}},
+    {"type": "user", "timestamp": "2026-09-10T00:29:00", "uuid": "u", "message": {"role": "user", "content": "hi"}},
     {"type": "assistant", "timestamp": "2026-09-10 00:30:00", "uuid": "a",
      "requestId": "req-376",
      "message": {"id": "msg_376", "role": "assistant",
@@ -260,11 +250,9 @@ _NAIVE_TS_LINES = [
 # the naive text's LOCAL reading (22:30Z the day before, in Europe/
 # Berlin) differently from its UTC reading (00:30Z), so a cost equality
 # below cannot pass by accident.
-_CHEAP_JS_376 = {"fresh": 0.5, "c5": 0.625, "c1h": 1.0, "read": 0.05,
-                 "out": 2.5}
+_CHEAP_JS_376 = {"fresh": 0.5, "c5": 0.625, "c1h": 1.0, "read": 0.05, "out": 2.5}
 
-_OPUS_JS_376 = {"fresh": 9.0, "c5": 11.25, "c1h": 18.0, "read": 0.9,
-                "out": 45.0}
+_OPUS_JS_376 = {"fresh": 9.0, "c5": 11.25, "c1h": 18.0, "read": 0.9, "out": 45.0}
 
 
 class TestNodeDrivenBrowserMirror:
@@ -286,9 +274,7 @@ class TestNodeDrivenBrowserMirror:
             label = f"{model} @ {ts} via {provider}"
             assert got["kind"] == want.kind, f"{label}: kind"
             for js_key, py_key in _KEYMAP.items():
-                assert got["rates"][js_key] == pytest.approx(want.rates[py_key]), (
-                    f"{label}: {py_key}"
-                )
+                assert got["rates"][js_key] == pytest.approx(want.rates[py_key]), f"{label}: {py_key}"
 
     def test_parser_js_exposes_the_same_rate_epochs(self):
         js_epochs = [datetime.fromtimestamp(ms / 1000, tz=UTC) for ms in _node_json(
@@ -322,9 +308,7 @@ class TestNodeDrivenBrowserMirror:
         tokens = 1_000_001
         assert _node_cost(tokens) == round(tokens * 0.5 / 1_000_000, 6)
 
-    @pytest.mark.parametrize(
-        "name", ["message_id_merge.jsonl", "streaming_merge.jsonl"]
-    )
+    @pytest.mark.parametrize("name", ["message_id_merge.jsonl", "streaming_merge.jsonl"])
     def test_parser_js_merges_on_the_backend_key(self, name):
         """A line with no requestId merges on message.id in both parsers, so
         the Inspector shows the one record the database stores."""
@@ -344,8 +328,7 @@ class TestNodeDrivenBrowserMirror:
         one -- the winner is decided by attribution, not by arrival order, and
         the superseded copy's events never survive."""
         unknown = _claude_line("u-1", None, "copy with no model", 200, tool="Read")
-        known = _claude_line("u-1", "claude-sonnet-4-5", "attributed copy", 300,
-                             tool="Write")
+        known = _claude_line("u-1", "claude-sonnet-4-5", "attributed copy", 300, tool="Write")
         assert _node_dedup_survivor(unknown, known) == _WINNER_VIEW
         assert _node_dedup_survivor(known, unknown) == _WINNER_VIEW
 
@@ -355,10 +338,8 @@ class TestNodeDrivenBrowserMirror:
         requestIds, so the two usage lines stay separate entries the
         retraction can drop one by one), and computeSessionStats must count
         one tool call, not two."""
-        text = (_claude_line("u-1", None, "loser copy", 200, tool="Read",
-                             request_id="req-1")
-                + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300,
-                               tool="Write", request_id="req-2"))
+        text = (_claude_line("u-1", None, "loser copy", 200, tool="Read", request_id="req-1")
+                + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300, tool="Write", request_id="req-2"))
         got = _node_dedup_survivor(text)
         assert got == {"toolCalls": 1, "toolNames": ["Write"],
                        "texts": ["winner copy"],
@@ -391,8 +372,7 @@ class TestNodeDrivenBrowserMirror:
         member pinned. This case rides the lane-fallback member; <synthetic>
         rides the vocabulary tests below."""
         lane_unknown = _claude_line("u-1", "unknown", "lane fallback copy", 200)
-        known = _claude_line("u-1", "claude-sonnet-4-5", "attributed copy", 300,
-                             tool="Write")
+        known = _claude_line("u-1", "claude-sonnet-4-5", "attributed copy", 300, tool="Write")
         assert _node_dedup_survivor(lane_unknown, known) == _WINNER_VIEW
 
     def test_dedup_vocabulary_treats_synthetic_as_unattributed(self):
@@ -401,8 +381,7 @@ class TestNodeDrivenBrowserMirror:
         in both orders -- exactly like the unknown fallbacks -- and its events
         leave with it."""
         synthetic = _claude_line("u-1", "<synthetic>", "synthetic copy", 200)
-        known = _claude_line("u-1", "claude-sonnet-4-5", "attributed copy", 300,
-                             tool="Write")
+        known = _claude_line("u-1", "claude-sonnet-4-5", "attributed copy", 300, tool="Write")
         assert _node_dedup_survivor(synthetic, known) == _WINNER_VIEW
         assert _node_dedup_survivor(known, synthetic) == _WINNER_VIEW
 
@@ -415,8 +394,7 @@ class TestNodeDrivenBrowserMirror:
         its events alone."""
         synthetic = _claude_line("u-1", "<synthetic>", "synthetic copy", 200)
         unknown = _claude_line("u-1", None, "copy with no model", 300)
-        first = {"toolCalls": 0, "toolNames": [], "texts": ["synthetic copy"],
-                 "usage": []}
+        first = {"toolCalls": 0, "toolNames": [], "texts": ["synthetic copy"], "usage": []}
         second = {"toolCalls": 0, "toolNames": [], "texts": ["copy with no model"],
                   "usage": [{"model": None, "output": 300}]}
         assert _node_dedup_survivor(synthetic, unknown) == first
@@ -442,8 +420,7 @@ class TestNodeDrivenBrowserProviderParsing:
           }}));
         """, live=True)
         assert got["providers"] == [r["provider"] for r in stored]
-        assert got["cost"] == pytest.approx(sum(r["cost_usd"] for r in stored),
-                                            abs=1e-9)
+        assert got["cost"] == pytest.approx(sum(r["cost_usd"] for r in stored), abs=1e-9)
 
     def test_parser_js_merges_provider_across_streaming_chunks(self):
         """One requestId, several assistant lines: the record's provider is
@@ -462,8 +439,7 @@ class TestNodeDrivenBrowserProviderParsing:
                           fresh: m.usage.input_tokens || 0,
                           output: m.usage.output_tokens || 0 }}))));
         """)
-        want = [(r["provider"], r["fresh_tokens"], r["output_tokens"])
-                for r in stored]
+        want = [(r["provider"], r["fresh_tokens"], r["output_tokens"]) for r in stored]
         assert [(g["provider"], g["fresh"], g["output"]) for g in got] == want
         # The fixture carries both orders — provider arriving on the SECOND
         # chunk (req-1) and a provider-less chunk after it (req-2) — so neither
@@ -496,8 +472,7 @@ class TestNodeDrivenBrowserProviderParsing:
         for prompt_lines, injection_lines in PROMPT_GATE_FIXTURES.values():
             assert not set(prompt_lines) & set(injection_lines)
         names = [*PROMPT_GATE_FIXTURES, "interrupt_list_content.jsonl"]
-        texts = {name: (ROOT / "fixtures" / "parser" / name).read_text(
-            encoding="utf-8") for name in names}
+        texts = {name: (ROOT / "fixtures" / "parser" / name).read_text(encoding="utf-8") for name in names}
         got = _node_json(f"""
           const fixtures = {json.dumps(texts)};
           const out = {{}};
@@ -522,8 +497,7 @@ class TestNodeDrivenBrowserProviderParsing:
             "k/s/interrupt_list_content.jsonl",
             (ROOT / "fixtures" / "parser" / "interrupt_list_content.jsonl").read_bytes(),
         )
-        assert got["interrupt_list_content.jsonl"]["userMsgs"] == (
-            interrupt["prompt_count"])
+        assert got["interrupt_list_content.jsonl"]["userMsgs"] == interrupt["prompt_count"]
         assert got["interrupt_list_content.jsonl"]["lines"] == [1]
 
     def test_parser_js_reads_an_offset_less_timestamp_as_utc(self):
@@ -559,16 +533,12 @@ class TestNodeDrivenBrowserProviderParsing:
           }}));
         """
         env = {**os.environ, "TZ": "Europe/Berlin"}
-        proc = run_node(
-            ["node", "-e", script], capture_output=True, text=True, timeout=60,
-            env=env, check=False,
-        )
+        proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, env=env, check=False)
         assert proc.returncode == 0, proc.stderr
         got = json.loads(proc.stdout)
         assert got["usageTs"] == "2026-09-10 00:30:00Z", (
             "the capture must stamp the naive string UTC, spelling preserved")
-        assert got["firstEventTs"] == "2026-09-10T00:29:00Z", (
-            "every event rides the stamped ts, display included")
+        assert got["firstEventTs"] == "2026-09-10T00:29:00Z", "every event rides the stamped ts, display included"
         assert got["cost"] == got["zCost"], (
             "the naive text must price as its UTC reading, not the viewer's "
             "local one")
