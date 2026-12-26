@@ -87,6 +87,36 @@ static void nest(const sh_word *word, Py_ssize_t *depth)
         --*depth;
 }
 
+/* The `(` at i is that of a `$(`. */
+static int substitutes(sh_words tokens, Py_ssize_t i)
+{
+    sh_str before;
+    if (i == 0 || !sh_operator(tokens.v[i], "("))
+        return 0;
+    before = tokens.v[i - 1]->expansion;
+    return before.n > 0 && before.p[before.n - 1] == '$';
+}
+
+/* Make all of a `${ … }` whose quotes close early one word, its operators text; a `$( … )` in it still runs. */
+void sh_join_defaults(sh_words tokens)
+{
+    Py_ssize_t i, k, open = 0, first = 0;  /* how many `${` are open, and the word that opened them */
+    for (i = 0; i < tokens.n; i++) {
+        Py_ssize_t before = open, closed = tokens.v[i]->closed;
+        if (before == 0)
+            first = i;
+        open = tokens.v[i]->opened + (before > closed ? before - closed : 0);
+        for (k = first + 1; before > 0 && open == 0 && k <= i; k++) {
+            if (!substitutes(tokens, k)) {
+                tokens.v[k]->op = 0;
+                tokens.v[k]->joined = 1;
+            }
+            else if ((k = sh_matching_paren(sh_slice(tokens, 0, i), k)) < 0)
+                break;
+        }
+    }
+}
+
 /* Make each operator of a `[[ … ]]` an ordinary word: its `>` compares, but one in a `$( … )` inside still opens. */
 void sh_plain_tests(sh_words tokens)
 {
@@ -98,12 +128,11 @@ void sh_plain_tests(sh_words tokens)
     while (i < tokens.n) {
         sh_word *word = tokens.v[i];
         if (n > 0 && tests[n - 1].command == 0) {
-            const sh_word *before = tokens.v[i - 1];
             lead = 1;
             if (sh_bare(tokens, i, "]]"))
                 n--;
             else if (sh_operator(word, "(")) {
-                if (before->expansion.n > 0 && before->expansion.p[before->expansion.n - 1] == '$')
+                if (substitutes(tokens, i))
                     tests[n - 1].command = 1;
                 else
                     tests[n - 1].groups++;
