@@ -67,12 +67,7 @@ def test_quota_exhausted_llm_error_is_recorded_as_a_rate_limit_hit(message, cont
 
 
 @pytest.mark.parametrize("blob,expected", [
-    (_KC_CHURN_BLOB, [
-        ("Edit", False, 4, 3),
-        ("Write", False, 2, 0),
-        ("Edit", True, 0, 0),
-        ("Bash", False, 0, 0),
-    ]),
+    (_KC_CHURN_BLOB, [("Edit", False, 4, 3), ("Write", False, 2, 0), ("Edit", True, 0, 0), ("Bash", False, 0, 0)]),
     (_LEGACY_CHURN_BLOB, [
         ("StrReplaceFile", False, 1, 2),
         ("StrReplaceFile", False, 4, 3),
@@ -88,13 +83,9 @@ def test_edit_write_churn_from_call_args(blob, expected):
 def test_no_edit_tools_means_zero_churn_everywhere():
     """The empty/no-churn case: a file with no file-mutating calls parses
     with explicit zeros, not missing keys, so ingest can insert blindly."""
-    out = parse.parse_file(
-        "sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl")
-    )
+    out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
     assert out["tool_uses"] == []
-    out = parse.parse_file(
-        "sessions/projErr/sess-err/wire.jsonl", _read("kimi_tool_error.jsonl")
-    )
+    out = parse.parse_file("sessions/projErr/sess-err/wire.jsonl", _read("kimi_tool_error.jsonl"))
     assert len(out["tool_uses"]) == 1
     tu = out["tool_uses"][0]
     assert tu["lines_added"] == 0
@@ -133,9 +124,7 @@ def test_file_history_lines_are_claude_even_without_a_session_id():
     assert parse.sniff_format(blob) == "claude"
 
 
-@pytest.mark.parametrize("name", [
-    "kimi_single_turn.jsonl", "kimi_tool_error.jsonl", "kimi_tool_success.jsonl",
-])
+@pytest.mark.parametrize("name", ["kimi_single_turn.jsonl", "kimi_tool_error.jsonl", "kimi_tool_success.jsonl"])
 def test_native_fixtures_are_not_mistaken_for_claude(name):
     """Parsing succeeds on the lane formats' own fixtures."""
     out = parse.parse_file("sessions/p/s/wire.jsonl", _read(name))

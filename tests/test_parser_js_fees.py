@@ -24,29 +24,22 @@ RATE_FIELDS = ("fresh", "create_5m", "create_1h", "read", "output")
 SEARCH_RATE = 0.0137
 SEARCH_RATE_2 = 0.045
 CUTOVER = "2026-08-01T00:00:00Z"
-OLD_FEE_NOTE = ("web_search $0.0137/request not modelled: per-request, "
-                "unpriceable from token counts")
+OLD_FEE_NOTE = "web_search $0.0137/request not modelled: per-request, unpriceable from token counts"
 
 
 def _entry(rates: dict, **extra) -> dict:
-    return {"from": None, **{field: rates[field] for field in RATE_FIELDS},
-            **extra}
+    return {"from": None, **{field: rates[field] for field in RATE_FIELDS}, **extra}
 
 
 def _doc(*, note: str | None = None) -> dict:
     first = _entry(RATES_B, web_search=SEARCH_RATE)
-    second = {**_entry(RATES_B, web_search=SEARCH_RATE_2),
-              "from": CUTOVER}
+    second = {**_entry(RATES_B, web_search=SEARCH_RATE_2), "from": CUTOVER}
     if note is not None:
         first = _entry(RATES_B, note=note)
         # The entries must differ beyond `from`: the cutover
         # carries a token move beside the shared note.
-        second = {**_entry(RATES_B, note=note), "from": CUTOVER,
-                  "output": RATES_B["output"] + 1}
-    return seed_doc(
-        models={"acme/acme-9": [_entry(RATES_B)]},
-        providers={"acme/acme-9": {"HostCo": [first, second]}},
-    )
+        second = {**_entry(RATES_B, note=note), "from": CUTOVER, "output": RATES_B["output"] + 1}
+    return seed_doc(models={"acme/acme-9": [_entry(RATES_B)]}, providers={"acme/acme-9": {"HostCo": [first, second]}})
 
 
 @pytest.fixture(name="sandbox")
@@ -74,10 +67,7 @@ def _node(sandbox, script: str) -> dict:
       require({str(sandbox / 'rates.js')!r});
       require({str(sandbox / 'parser.js')!r});
     """
-    proc = run_node(
-        ["node", "-e", bootstrap + script],
-        capture_output=True, text=True, timeout=60, check=False,
-    )
+    proc = run_node(["node", "-e", bootstrap + script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -93,8 +83,7 @@ def test_browser_resolves_search_rate_at_the_records_timestamp(sandbox):
         list: rate(null),
       }));
     """)
-    assert got == {"before": SEARCH_RATE, "after": SEARCH_RATE_2,
-                   "list": SEARCH_RATE_2}
+    assert got == {"before": SEARCH_RATE, "after": SEARCH_RATE_2, "list": SEARCH_RATE_2}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -112,8 +101,7 @@ def test_browser_cost_charges_each_search_and_reports_the_count(sandbox):
       console.log(JSON.stringify({ cost: stats.cost,
                                    searches: stats.webSearchRequests }));
     """)
-    assert got == {"cost": pytest.approx(2.0 + 3 * SEARCH_RATE_2),
-                   "searches": 3}
+    assert got == {"cost": pytest.approx(2.0 + 3 * SEARCH_RATE_2), "searches": 3}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

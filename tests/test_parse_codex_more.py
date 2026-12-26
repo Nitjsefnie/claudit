@@ -181,8 +181,7 @@ def test_an_agentmessage_item_is_counted_as_assistant_text():
 
 
 @pytest.mark.parametrize("change,expected", [
-    ({"type": "update", "unified_diff": "@@ -1 +1,2 @@\n-a\n+b\n+c\n"},
-     (2, 1)),
+    ({"type": "update", "unified_diff": "@@ -1 +1,2 @@\n-a\n+b\n+c\n"}, (2, 1)),
     ({"type": "add", "content": "one\ntwo\nthree\n"}, (3, 0)),
     ({"type": "delete", "content": "one\ntwo\n"}, (0, 2)),
     ({"type": "add", "content": ""}, (0, 0)),
@@ -286,11 +285,9 @@ def test_exec_command_heredoc_churn_is_counted(index, expected):
 
 def _parse_shell_program(program):
     lines = [
-        {"timestamp": "2026-06-14T12:00:01Z", "type": "turn_context",
-         "payload": {"model": "synthetic-codex-model"}},
+        {"timestamp": "2026-06-14T12:00:01Z", "type": "turn_context", "payload": {"model": "synthetic-codex-model"}},
         {"timestamp": "2026-06-14T12:00:02Z", "type": "response_item",
-         "payload": {"type": "custom_tool_call", "name": "exec",
-                     "call_id": "synthetic-shell-call", "input": program}},
+         "payload": {"type": "custom_tool_call", "name": "exec", "call_id": "synthetic-shell-call", "input": program}},
     ]
     blob = b"".join(json.dumps(line).encode() + b"\n" for line in lines)
     return parse.parse_file("codex/synthetic-shell.jsonl", blob)

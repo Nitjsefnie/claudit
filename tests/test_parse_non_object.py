@@ -52,8 +52,7 @@ def _backend_prompt_lines(text: str, parsed: dict[str, Any]) -> list[int]:
         elif record.get("type") in ("turn.prompt", "turn.steer"):
             timestamp = record.get("time")
             milliseconds = True
-        elif (isinstance(record.get("message"), dict)
-              and record["message"].get("type") == "TurnBegin"):
+        elif isinstance(record.get("message"), dict) and record["message"].get("type") == "TurnBegin":
             timestamp = record.get("timestamp")
             milliseconds = False
         else:
@@ -157,10 +156,7 @@ def test_backend_kimi_code_non_object_loop_event_matches_empty_line():
     lines[2] = json.dumps(message_line, separators=(",", ":"))
     event_text = "\n".join(lines)
     actual = parse.parse_file(f"sessions/p/s/{name}", event_text.encode("ascii"))
-    expected = parse.parse_file(
-        f"sessions/p/s/{name}",
-        _without_lines(event_text, [4]),
-    )
+    expected = parse.parse_file(f"sessions/p/s/{name}", _without_lines(event_text, [4]))
 
     assert expected["records"]
     assert expected["tool_uses"]
@@ -347,9 +343,7 @@ def test_backend_codex_nested_shape_guards_match_empty_lines():
     name = "non_object_codex_item_content.jsonl"
     text = (FIX / name).read_text(encoding="ascii")
     actual = _parse_codex_file(f"sessions/p/s/{name}", text.encode("ascii"))
-    expected = _parse_codex_file(
-        f"sessions/p/s/{name}", _without_lines(text, CODEX_JUNK_LINES)
-    )
+    expected = _parse_codex_file(f"sessions/p/s/{name}", _without_lines(text, CODEX_JUNK_LINES))
 
     assert expected["records"]
     assert [row["line_num"] for row in expected["records"]] == [4, 6]
@@ -371,10 +365,7 @@ def test_browser_codex_non_array_item_content_matches_backend():
 
     for variant, variant_text in variants.items():
         parsed = _parse_codex_file(f"sessions/p/s/{name}", variant_text.encode("ascii"))
-        expected = _parse_codex_file(
-            f"sessions/p/s/{name}",
-            _without_lines(variant_text, CODEX_JUNK_LINES),
-        )
+        expected = _parse_codex_file(f"sessions/p/s/{name}", _without_lines(variant_text, CODEX_JUNK_LINES))
         assert parsed == expected, variant
         assert parsed["records"], variant
         assert parsed["prompt_count"] == 0, variant
@@ -389,9 +380,7 @@ def test_codex_non_object_rate_limit_primary_matches_empty_map():
     name = "non_object_codex_item_content.jsonl"
     lines = (FIX / name).read_text(encoding="ascii").splitlines()
     record = json.loads(lines[2])
-    record["payload"]["rate_limits"] = {
-        "rate_limit_reached_type": "fixture_limit", "primary": 123,
-    }
+    record["payload"]["rate_limits"] = {"rate_limit_reached_type": "fixture_limit", "primary": 123}
     lines[2] = json.dumps(record, separators=(",", ":"))
     malformed_primary = "\n".join(lines)
     empty_primary_record = json.loads(lines[2])
@@ -413,10 +402,7 @@ def test_backend_kimi_code_tool_call_guards_match_empty_lines():
     name = "non_object_nested_kimi_code.jsonl"
     text = (FIX / name).read_text(encoding="ascii")
     actual = parse.parse_file(f"sessions/p/s/{name}", text.encode("ascii"))
-    expected = parse.parse_file(
-        f"sessions/p/s/{name}",
-        _without_lines(text, KIMI_CODE_TOOL_CALL_JUNK_LINES),
-    )
+    expected = parse.parse_file(f"sessions/p/s/{name}", _without_lines(text, KIMI_CODE_TOOL_CALL_JUNK_LINES))
 
     assert expected["records"]
     assert expected["tool_uses"]

@@ -36,8 +36,7 @@ LANE_FIXTURES = [
 
 TRICKY_BLOBS = [
     b'{"sessionId":"x","type":"system","message":"hi"}\n',
-    (b'{"type":"llm.error","time":1784213155000,'
-     b'"kind":"quota_exhausted","message":"out of quota"}\n'),
+    (b'{"type":"llm.error","time":1784213155000,' b'"kind":"quota_exhausted","message":"out of quota"}\n'),
     b"",
     b'{"unidentified": true}\n',
     b'{"type":"token_usage_record","payload":{}}\n',
@@ -47,10 +46,7 @@ TRICKY_BLOBS = [
 def _node_json(script: str):
     """What `script` prints, parsed."""
     # STDIN avoids Windows' CreateProcess 32k command-line limit.
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True,
-        encoding="utf-8", timeout=120, check=False,
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -409,8 +405,7 @@ class TestNodeDrivenLaneParsers:
                  "reasoning_output_tokens": 0, "total_tokens": 251_000}
         info = {"total_token_usage": usage, "last_token_usage": usage, "model_context_window": 400000}
         blob = "".join(json.dumps(line) + "\n" for line in [
-            {"timestamp": "2026-07-01T00:00:00.000Z", "type": "turn_context",
-             "payload": {"model": "gpt-5.6-sol"}},
+            {"timestamp": "2026-07-01T00:00:00.000Z", "type": "turn_context", "payload": {"model": "gpt-5.6-sol"}},
             {"timestamp": "2026-07-01T00:00:01.000Z", "type": "event_msg",
              "payload": {"type": "token_count", "info": info}}])
         got = _node_long_context_shape(blob, {"gpt-5-6-sol": [{"threshold": 200000}]})

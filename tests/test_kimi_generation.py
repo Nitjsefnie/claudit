@@ -83,8 +83,6 @@ def test_kimi_code_generation_cycles():
 def test_legacy_kimi_generation_content_and_empty_usage():
     rows = [json.loads(line) for line in (FIX / "kimi_legacy_generation.jsonl").read_bytes().splitlines()]
     rows = [row for row in rows if row.get("message", {}).get("type") not in ("ToolCall", "ToolCallPart")]
-    rows.insert(3, {"timestamp": 1783000004, "message": {
-        "type": "StatusUpdate", "payload": {"token_usage": {}}}})
+    rows.insert(3, {"timestamp": 1783000004, "message": {"type": "StatusUpdate", "payload": {"token_usage": {}}}})
     records = parse.parse_file(KEY, _wire(rows))["records"]
-    assert [(r["generation_s"], r["output_tokens_per_s"])
-            for r in records] == [(2, 4), (2, 4.5)]
+    assert [(r["generation_s"], r["output_tokens_per_s"]) for r in records] == [(2, 4), (2, 4.5)]

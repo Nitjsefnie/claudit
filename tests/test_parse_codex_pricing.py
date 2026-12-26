@@ -50,15 +50,10 @@ def _codex_usage_lines(*, snapshots, model="gpt-5.6-sol", plan: str | None = "pr
 def test_a_codex_record_is_priced_at_the_rate_of_its_own_timestamp(monkeypatch: pytest.MonkeyPatch) -> None:
     """A corpus spanning a synthetic rate boundary uses both windows.
     Controlled rows isolate timestamp selection from the live rate table."""
-    dated_rates = {"fresh": 5.00, "create_5m": 6.25, "create_1h": 6.25,
-                   "read": 0.50, "output": 30.00}
-    list_rates = {"fresh": 4.00, "create_5m": 5.00, "create_1h": 5.00,
-                  "read": 0.40, "output": 20.00}
+    dated_rates = {"fresh": 5.00, "create_5m": 6.25, "create_1h": 6.25, "read": 0.50, "output": 30.00}
+    list_rates = {"fresh": 4.00, "create_5m": 5.00, "create_1h": 5.00, "read": 0.40, "output": 20.00}
     monkeypatch.setitem(pricing.MODEL_RATES, "gpt-5-6-sol", list_rates)
-    monkeypatch.setitem(
-        pricing.DATED_RATES, "gpt-5-6-sol",
-        [(_to_dt("2026-08-21T19:00:00.000Z"), dated_rates)],
-    )
+    monkeypatch.setitem(pricing.DATED_RATES, "gpt-5-6-sol", [(_to_dt("2026-08-21T19:00:00.000Z"), dated_rates)])
     blob = _codex_usage_lines(snapshots=[
         ("2026-08-21T18:00:00.000Z", 1_000_000, 10_000, 100_000, 1_000),
         ("2026-08-21T20:00:00.000Z", 1_100_000, 11_000, 100_000, 1_000),
@@ -109,8 +104,7 @@ def test_a_stored_dotted_id_matches_its_dashed_membership_key(monkeypatch):
     keys in dashed spelling. The normalisation resolve() applies must
     therefore be the same one the membership check applies. Membership
     itself is patched synthetic (SV-TEST-DATA: it is repository data)."""
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS",
-                        frozenset({"gpt-5-6-sol", "gpt-6-1-sol"}))
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({"gpt-5-6-sol", "gpt-6-1-sol"}))
     assert pricing.is_long_context_model("gpt-5.6-sol")
     assert pricing.is_long_context_model("gpt-6.1-sol")
     assert not pricing.is_long_context_model("gpt-6-1-ghost")

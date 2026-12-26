@@ -49,10 +49,8 @@ def test_lane_classifier_honours_the_harness_generic_markers(text, kind):
 def _codex_blob(output_text: str | None) -> bytes:
     lines = [
         {"timestamp": UTC_ISO, "type": "session_meta",
-         "payload": {"session_id":
-                     "00000000-0000-4000-8000-0000000000e1"}},
-        {"timestamp": UTC_ISO, "type": "turn_context",
-         "payload": {"model": "gpt-5.6-sol"}},
+         "payload": {"session_id": "00000000-0000-4000-8000-0000000000e1"}},
+        {"timestamp": UTC_ISO, "type": "turn_context", "payload": {"model": "gpt-5.6-sol"}},
         {"timestamp": UTC_ISO, "type": "response_item",
          "payload": {"type": "custom_tool_call", "call_id": "call_e1",
                      "name": "exec",
@@ -64,15 +62,13 @@ def _codex_blob(output_text: str | None) -> bytes:
             {"timestamp": UTC_ISO, "type": "response_item",
              "payload": {"type": "custom_tool_call_output",
                          "call_id": "call_e1",
-                         "output": [{"type": "input_text",
-                                     "text": output_text}]}},
+                         "output": [{"type": "input_text", "text": output_text}]}},
         )
     return b"".join(json.dumps(line).encode() + b"\n" for line in lines)
 
 
 @pytest.mark.parametrize("output,is_error,kind,error_prefix", [
-    ("Script failed with exit code 2\nstderr tail", True, "tool_error",
-     "Script failed with exit code 2"),
+    ("Script failed with exit code 2\nstderr tail", True, "tool_error", "Script failed with exit code 2"),
     ("Script completed\nWall time 1.0 seconds", False, None, None),
     (None, None, None, None),
 ], ids=["failed-script", "successful-call", "unsettled-call"])
@@ -93,8 +89,7 @@ def test_codex_result_classification(output, is_error, kind, error_prefix):
 
 def _kimi_code_blob(result: dict | None) -> bytes:
     lines = [
-        {"type": "metadata", "protocol_version": "1.4",
-         "created_at": 1783000000000},
+        {"type": "metadata", "protocol_version": "1.4", "created_at": 1783000000000},
         {"type": "context.append_loop_event", "time": 1783000006000,
          "event": {"type": "tool.call", "uuid": "tc-e1", "turnId": "t1",
                    "step": 1, "toolCallId": "call-1", "name": "Bash",
@@ -103,8 +98,7 @@ def _kimi_code_blob(result: dict | None) -> bytes:
     if result is not None:
         lines.append(
             {"type": "context.append_loop_event", "time": 1783000007000,
-             "event": {"type": "tool.result", "toolCallId": "call-1",
-                       "result": result}},
+             "event": {"type": "tool.result", "toolCallId": "call-1", "result": result}},
         )
     return b"".join(json.dumps(line).encode() + b"\n" for line in lines)
 
@@ -114,8 +108,7 @@ def _kimi_code_blob(result: dict | None) -> bytes:
     (False, "done", None),
 ], ids=["errored-result", "successful-result"])
 def test_kimi_code_result_classification(is_error, text, kind):
-    tus = _tool_uses(_kimi_code_blob(
-        {"isError": is_error, "output": [{"type": "text", "text": text}]}))
+    tus = _tool_uses(_kimi_code_blob({"isError": is_error, "output": [{"type": "text", "text": text}]}))
     assert len(tus) == 1
     assert tus[0]["is_error"] is is_error
     if kind is None:
@@ -138,12 +131,9 @@ def _legacy_blob(return_value: object) -> bytes:
     lines = [
         {"timestamp": "2026-06-14T12:00:00Z",
          "message": {"type": "ToolCall",
-                     "payload": {"type": "function", "id": "call_err",
-                                 "function": {"name": "Bash"}}}},
+                     "payload": {"type": "function", "id": "call_err", "function": {"name": "Bash"}}}},
         {"timestamp": "2026-06-14T12:00:01Z",
-         "message": {"type": "ToolResult",
-                     "payload": {"tool_call_id": "call_err",
-                                 "return_value": return_value}}},
+         "message": {"type": "ToolResult", "payload": {"tool_call_id": "call_err", "return_value": return_value}}},
     ]
     return b"".join(json.dumps(line).encode() + b"\n" for line in lines)
 

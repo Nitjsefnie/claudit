@@ -31,13 +31,11 @@ def test_fetch_and_parse_forwards_the_listing_identity_only_when_cached(monkeypa
     def parse_file(key, data):
         return {"agent_type_in_band": True, "data": data}
 
-    ingest_fetch.fetch_and_parse("k", None, fetch, parse_file,
-                                 etag="e1", size=8)
+    ingest_fetch.fetch_and_parse("k", None, fetch, parse_file, etag="e1", size=8)
     assert calls == [("k", ())]
 
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(tmp_path / "cache"))
-    ingest_fetch.fetch_and_parse("k", None, fetch, parse_file,
-                                 etag="e1", size=8)
+    ingest_fetch.fetch_and_parse("k", None, fetch, parse_file, etag="e1", size=8)
     assert calls[-1] == ("k", ("e1", 8))
 
 
@@ -75,9 +73,7 @@ def test_parse_wire_passes_the_listing_identity(timed):
         recorded.append((key, sidecar_key, etag, size))
         return {}
 
-    item = (types.SimpleNamespace(key="claude/p/s/k.jsonl",
-                                  sidecar_key=None, etag="e9", size=7),
-            None, None)
+    item = (types.SimpleNamespace(key="claude/p/s/k.jsonl", sidecar_key=None, etag="e9", size=7), None, None)
     result = ingest_fetch.parse_wire(item, parse_call, timed)
     assert recorded == [("claude/p/s/k.jsonl", None, "e9", 7)]
     assert result == (({}, {}) if timed else {})
@@ -95,12 +91,10 @@ def test_ingest_run_populates_and_prunes_the_blob_cache(fresh_db, mini_r2_env, m
     monkeypatch.setenv("CLAUDIT_R2_BLOB_CACHE", str(cache_dir))
     pruned: list[int] = []
     fetched: list[int] = []
-    monkeypatch.setattr(blob_cache, "prune",
-                        lambda *a, **k: pruned.append(1) or 0)
+    monkeypatch.setattr(blob_cache, "prune", lambda *a, **k: pruned.append(1) or 0)
     monkeypatch.setattr(blob_cache, "note_fetched", fetched.append)
     if raised is not None:
-        monkeypatch.setattr(ingest, "_delete_orphans",
-                            mock.Mock(side_effect=raised))
+        monkeypatch.setattr(ingest, "_delete_orphans", mock.Mock(side_effect=raised))
     result = ingest.run_ingest(trigger="manual")
     assert bool(result["error"]) is failure
     assert pruned == [1]
