@@ -321,8 +321,6 @@ def _rebuild_derived_state() -> int:
     changed = collection_rollups.clear_disabled_rollups(disabled)
     phases = collection_rollups.collected_phases(phases, disabled)
     scope = current_scope()
-    if scope is not None:
-        scope.check_latency_null()
     for phase, rebuild in phases:
         _check_shutdown()
         if phase == "usage_rollup" and scope is not None:
@@ -332,20 +330,15 @@ def _rebuild_derived_state() -> int:
             rows = ingest_vacuum.note_phase(phase, rebuild() or 0)
         if phase == "reprice" and rows and scope is not None:
             scope.promote_full("reprice changed records")
-        if phase == "canonical" and scope is not None:
-            scope.check_latency_null()
         changed += rows if phase in ("suppressed", "reprice", "aliases", "canonical", "teammates") else 0
         current = _RUN_TIMING.get()
         if current is not None:
             current.changed = changed
     if scope is not None:
         scope.check_dirty_threshold(scope.dirty_files)
-        scope.check_latency_null()
-    # Post-ingest VACUUM: outside every transaction, once
-    # the rollup rebuild has finished — before the run closes, so
-    # finished_at still marks the run's work as complete. The run's own
-    # stop guard is consulted inside; a failure is booked as a summary
-    # warning, never as the run's error.
+    # Outside every transaction and before the run closes, so finished_at
+    # still marks the run's work as complete. A failure is booked as a
+    # summary warning, never as the run's error.
     with _timed_step("vacuum"):
         ingest_vacuum.vacuum_after_run(check_shutdown=_check_shutdown)
     return changed
@@ -383,7 +376,6 @@ def _walk_and_persist(parser_version_value: str,
     _check_shutdown()
     if (scope := current_scope()) is not None:
         scope.check_dirty_threshold(scope.dirty_files)
-        scope.check_latency_null()
     return listed, inserted, reparsed, deleted, vanished, newer, lane_moved
 
 

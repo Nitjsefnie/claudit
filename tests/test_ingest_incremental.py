@@ -79,6 +79,13 @@ _MEMBER_RELATIVE = "projT/sess-t/subagents/agent-amigrate-rest-0123456789abcdef.
 _TEAMMATE_SIDECAR = json.dumps({"agentType": "migrate-rest", "name": "migrate-rest", "taskKind": "in_process_teammate",
                                 "teamName": "session-sess-t"}).encode()
 
+# A stamped prompt and reply, then a usage line that carries no time.
+_USAGE_WITHOUT_A_TIME = b"""{"type":"metadata","protocol_version":"1.0","created_at":1782900000000}
+{"type":"turn.prompt","time":1782900000000,"input":[{"type":"text","text":"x"}],"origin":{"kind":"user"}}
+{"type":"context.append_message","time":1782900002000,"message":{"role":"assistant","content":[{"type":"text","text":"hi"}],"toolCalls":[]}}
+{"type":"usage.record","model":"kimi-code/k3","usage":{"inputOther":10,"output":5,"inputCacheRead":0,"inputCacheCreation":0},"usageScope":"turn"}
+"""
+
 
 def _single_turn(record_uuid: str, session: str, request_id: str, user_uuid: str) -> bytes:
     raw = (_PARSER_FIXTURES / "single_turn.jsonl").read_bytes()
@@ -258,25 +265,33 @@ def test_dirty_file_threshold_forces_full(fresh_db, mini_r2_env, monkeypatch, ca
     _run_and_assert_scope(caplog, "full")
 
 
-@pytest.mark.parametrize("stamp,stored", [
-    ("0001-01-01T00:00:00Z", None), ("9999-12-31T23:59:59Z", None), ("2026-05-08T04:00:00+16:00", datetime(2026, 5, 7, 12, tzinfo=UTC))])
-def test_a_reply_time_postgres_cannot_use_passes_every_incremental_run(fresh_db, mini_r2_env, monkeypatch, caplog, stamp, stored):
+def _reply_at(stamp: bytes) -> bytes:
+    return _single_turn("edge", "sess-new", "edge-request", "edge-user").replace(b"2026-05-07T10:00:01Z", stamp)
+
+
+@pytest.mark.parametrize("key,blob,stored", [
+    pytest.param("projA/sess-new/sess-new.jsonl", _reply_at(b"0001-01-01T00:00:00Z"), None, id="year 1"),
+    pytest.param("projA/sess-new/sess-new.jsonl", _reply_at(b"9999-12-31T23:59:59Z"), None, id="year 9999"),
+    pytest.param("projA/sess-new/sess-new.jsonl", _reply_at(b"2026-05-08T04:00:00+16:00"), datetime(2026, 5, 7, 12, tzinfo=UTC), id="offset"),
+    pytest.param("sessions/projK/sess-new/wire.jsonl", _USAGE_WITHOUT_A_TIME, None, id="lane usage line without one"),
+])
+def test_a_reply_time_postgres_cannot_use_passes_every_run(fresh_db, mini_r2_env, monkeypatch, caplog, key, blob, stored):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     _prepare_mixed_change_mirror(mini_r2_env)
     _run_and_assert_scope(caplog, "full")
-    path = mini_r2_env / "projA" / "sess-new" / "sess-new.jsonl"
+    path = mini_r2_env / key
     path.parent.mkdir()
-    blob = _single_turn("edge", "sess-new", "edge-request", "edge-user").replace(b"2026-05-07T10:00:01Z", stamp.encode())
     for body in (blob, blob + b"\n"):
         path.write_bytes(body)
         _run_and_assert_scope(caplog, "incremental")
         with db.viz_conn() as conn:
             assert conn.execute("SELECT r.ts FROM records r JOIN files f USING (file_id) WHERE f.session_id = 'sess-new'").fetchall() == [(stored,)]
+    _force_full_and_compare(caplog, _derived_snapshot())
     path.unlink()
     assert _run_and_assert_scope(caplog, "incremental")["deleted"] == 1
 
 
-def test_dirty_latency_with_null_timestamp_forces_full(fresh_db, mini_r2_env, monkeypatch, caplog):
+def test_a_stored_latency_without_a_time_passes_full_and_incremental_runs(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as conn:
@@ -285,10 +300,10 @@ def test_dirty_latency_with_null_timestamp_forces_full(fresh_db, mini_r2_env, mo
             "INSERT INTO records (file_id, line_num, fallback, model_id, reply_latency_s) VALUES (%s, %s, %s, %s, %s)",
             (fid, 9000, "null-time-latency", mid, 5.0))
         conn.commit()
+    _force_full_and_compare(caplog, _derived_snapshot())
     changed = mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl"
     changed.write_bytes(changed.read_bytes().rstrip(b"\n") + b"\n")
-    caplog.clear()
-    _run_and_assert_scope(caplog, "full")
+    _run_and_assert_scope(caplog, "incremental")
 
 
 def test_abort_after_persist_leaves_incomplete_state_for_full_recovery(

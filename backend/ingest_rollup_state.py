@@ -261,11 +261,10 @@ def resolve_teammate_agent_types(scope: Scope | None = None) -> int:
 
 def _updated_record_rows(
         scope: Scope,
-        rows: list[tuple[str, datetime | None, bool, int]]) -> None:
-    for project_id, hour, latency_null, file_id in rows:
+        rows: list[tuple[str, datetime | None, int]]) -> None:
+    for project_id, hour, file_id in rows:
         scope.add_hour(project_id, hour)
         scope.flipped_files.add(file_id)
-        scope.latency_null = scope.latency_null or latency_null
 
 
 def _updated_tool_hours(
@@ -353,10 +352,8 @@ def recompute_canonical(
                         FROM winners w
                        WHERE r.file_id = w.file_id AND r.line_num = w.line_num
                          AND {_FLIPS}
-                      RETURNING w.project_id, date_trunc('hour', r.ts) AS hour,
-                                (r.reply_latency_s IS NOT NULL AND r.ts IS NULL)
-                                  AS latency_null, r.file_id
-                    ) SELECT project_id, hour, latency_null, file_id FROM changed
+                      RETURNING w.project_id, date_trunc('hour', r.ts) AS hour, r.file_id
+                    ) SELECT project_id, hour, file_id FROM changed
                     """), uuid_split.uuid_probe_params(incremental_scope.affected_uuids),
                 ).fetchall()
                 _updated_record_rows(incremental_scope, rows)
@@ -369,9 +366,7 @@ def recompute_canonical(
                      WHERE r.file_id = f.file_id
                        AND f.file_key = ANY(%s) AND {_UUID_ABSENT}
                        AND r.is_canonical IS DISTINCT FROM TRUE
-                    RETURNING f.project_id, date_trunc('hour', r.ts) AS hour,
-                              (r.reply_latency_s IS NOT NULL AND r.ts IS NULL)
-                                AS latency_null, r.file_id
+                    RETURNING f.project_id, date_trunc('hour', r.ts) AS hour, r.file_id
                     """, (sorted(incremental_scope.dirty_files),),
                 ).fetchall()
                 _updated_record_rows(incremental_scope, rows)
