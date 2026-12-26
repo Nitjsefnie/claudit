@@ -396,8 +396,8 @@ static void operand_name(sh_ctx *cx, sh_str word, sh_strs *names)
 /* The builtins whose operands are names they set or unset. */
 #define NAME_SETTERS "read mapfile readarray getopts unset"
 
-/* The names a builtin that sets variables gives an unknown value. */
-sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words)
+/* The names a builtin that sets variables gives an unknown value; *aliased is set where one becomes a nameref. */
+sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words, int *aliased)
 {
     sh_strs names = {NULL, 0, 0};
     Py_ssize_t i;
@@ -421,7 +421,9 @@ sh_strs sh_reassigned_names(sh_ctx *cx, sh_str name, sh_words words)
     if (declares && !sh_declares(name))  /* one behind `builtin` or `command`: take_assignments reads any other */
         return names;
     for (i = 0; i < words.n; i++)
-        if (!declares || sh_assigned(words.v[i]->text))
+        if (declares && sh_starts(words.v[i]->text, "-"))
+            *aliased |= sh_in(name, "declare typeset local") && sh_chr(words.v[i]->text, 1, 'n') > 0;
+        else if (!declares || sh_assigned(words.v[i]->text))
             operand_name(cx, words.v[i]->text, &names);
     if (sh_is(name, "read"))
         SH_PUSH(cx, names, sh_ascii(cx, "REPLY"));

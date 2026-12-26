@@ -282,9 +282,12 @@ double quotes runs as an unquoted one does, in any argument
 `\$` or in a `${ … }`, however quoted (`${x:-"$(touch a)"}`), is not scanned,
 nor is a quoted one that holds a backslash or a backtick outside its own
 quotes. But one behind a blank in a default whose quotes close early
-(`"${x:-"a $(touch e)"}"`) is scanned, unless it stands in the same list element
-as its `${` and the command gave `x` a value with which Bash does not run the
-default. An unquoted backtick span is one runtime word and is not scanned. Such
+(`"${x:-"a $(touch e)"}"`) is scanned, unless the command gave `x` a value with
+which Bash does not run the default: then nothing books up to the `}` that ends
+it, behind a `;` in it included. A leading assignment gives the value for those
+behind it (`x=1 d="${x:-…}"`), not for the command's words
+(`x=1 echo "${x:-…}"`). An unquoted backtick span is one runtime word and is not
+scanned. Such
 a nested scan's paths join the command's as that scan resolved them, so
 `touch '$f'` inside one books a file named `$f`.
 `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
@@ -375,12 +378,14 @@ before a command word changes neither that command's words nor later ones:
 unknown. `export` and its kind, behind leading redirects too, expand all their
 words, a `$( … )` included, before they set a name, so `A=2; export A=1 B=$A`
 leaves `B` at 2; a plain assignment's value, a `$( … )` in it included, sees the
-names set before it, up to an array value: a `$( … )` behind `A=(…)` sees none
-that its own command sets. A name that `NAME+=…`, a `for` header's `((…))` or
+names set before it. Behind an array value (`A=(…) T=/t`) an assignment sets its
+name only for a `$( … )` in a later one of the same command. A name that
+`NAME+=…`, a `for` header's `((…))` or
 `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))`, `unset`,
 or an `export NAME=…` or its kind behind `builtin` or `command` sets or unsets,
 behind leading redirects too, is unknown, as is every name from a nameref
-(`declare -n`) on, and any surviving `$` means a runtime path, which yields
+(`declare -n`, behind `builtin` or `command` too) on, and any surviving `$`
+means a runtime path, which yields
 nothing. An unquoted `~` that leads a word or a value, or follows a `:` in a
 value (`D=a:~/x`), is HOME, unknown like `$HOME`, and so is the directory after
 a bare `cd`, `cd ~` or `cd -`: relative targets after it yield nothing, absolute
@@ -408,7 +413,9 @@ its own command's stdin. A command with a redirect the scan cannot read, or a
 file redirect whose word brace-expands to several (`> {a,b}`), books nothing,
 and a `cd` with one leaves the cwd unknown. A compound or group whose closer has
 such a file redirect does not run: it books no write, a name its body assigned
-is unknown after it, and so is the cwd if the body moved it.
+is unknown after it, and so is the cwd if the body moved it. Where the closer
+belongs to no compound the walk opened, no write books from the outermost
+compound open when the walk first met such structure.
 
 `is_reread` is a CONSERVATIVE floor. It excludes slices, reads after a
 write to the same path, errored reads, and partial overlap (`cat a b`
