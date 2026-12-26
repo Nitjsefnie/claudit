@@ -210,10 +210,10 @@ _PUBLIC_ECR = re.compile(r"(?am)^(?i:public\.ecr\.aws)(?::\d+)?(?:/[a-z\d]+(?:(?
 
 
 class _AnyTagLoader(yaml.SafeLoader):
-    """Like Dependabot's loader, reads past a tag it does not know, such as Compose's `!reset`."""
-
-
-_AnyTagLoader.add_multi_constructor("", lambda loader, _, node: getattr(loader, "construct_" + node.id)(node))
+    def construct_object(self, node: yaml.Node, deep: bool = False) -> object:
+        if node.tag not in self.yaml_constructors:  # Dependabot resolves unknown tags implicitly, so !x '' is null but '' is a string.
+            node.tag = self.resolve(type(node), node.value, (True, False))
+        return super().construct_object(node, deep)
 
 
 def _fetched_docs(path: Path) -> list[object] | None:
@@ -272,8 +272,8 @@ def test_no_dependabot_owned_image_names_public_ecr() -> None:
     ("near.yaml", f"{_POD}Public.ECR.aws:443/a/b:1.${{X}}\n  - image: public.ecr.aws/r@sha256:{'0' * 64}\n", 2, ["Public.ECR.aws:443/a/b:1.${X}", f"public.ecr.aws/r@sha256:{'0' * 64}"]),
     ("values.yaml", "".join(f"- image: {{repository: public.ecr.aws/s, {fields}}}\n" for fields in (
         "tag: ''", "tag: '{{ .V }}'", "tag: '1{{ .V }}'", "tag: null, version: 1", "tag: false", "digest: d", "tag: 0", "version: 2",
-        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6")),
-     7, ["public.ecr.aws/s:0", "public.ecr.aws/s:2", "public.ecr.aws/s:4", "public.ecr.aws/s:5"]),
+        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6", "registry: !x '', tag: 7")),
+     8, [f"public.ecr.aws/s:{tag}" for tag in (0, 2, 4, 5, 7)]),
 ])
 def test_public_ecr_guard_reports_each_image_it_refuses(tmp_path: Path, name: str, text: str, read: int, refused: list[str]) -> None:
     (tmp_path / name).write_text(text, encoding="utf-8")
