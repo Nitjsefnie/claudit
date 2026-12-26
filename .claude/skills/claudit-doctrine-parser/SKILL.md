@@ -241,24 +241,29 @@ from opaque script names or arbitrary object methods. Read-only calls,
 null sinks and rejected/unlaunched/failed writes get no fallback churn.
 Keep the existing heredoc-write-before-later-error rule.
 
-A heredoc inside `for x in W1 W2 …; do … done` whose words are all literal,
-wherever the loop itself stands (in a group, a condition, a `case` arm, or as
-the body of a function or a `coproc`), has its churn multiplied by the product
-of its enclosing literal loops (`native/src/sh_heredoc.c`). A loop whose last
-command is a `break` behind no condition runs once, unless it holds a
-`continue`; any other `break`, and an `exit`, changes no count. An unknowable
+A heredoc inside `for x in W1 W2 …; do … done`, or the same loop with a `{ … }`
+body, whose words are all literal, wherever the loop itself stands (in a group,
+a condition, a `case` arm, or as the body of a function or a `coproc`), has its
+churn multiplied by the product of its enclosing literal loops
+(`native/src/sh_heredoc.c`). A loop whose last command is a `break` or an `exit`
+behind no condition runs once, unless it holds a `continue`. An `exit` then ends
+the loops around that one too, and `break N`, N one digit, the N innermost, up
+to one that holds a `continue`, to a `while`, `until` or `select`, whose body
+may not run, or to a loop or group that stands behind a condition (`&&`, `||`,
+an `if`, a `case`) or in a shell of its own (a `( … )`, a `$( … )`, a pipeline,
+a background job). Any other `break` or `exit` changes no count. An unknowable
 count — a runtime word (`$x`, `$(…)`, an unquoted glob, `"$@"`), a bare
 `for NAME`, `while`/`until`/`select`, or a command the tokenizer rejects —
-counts one. A heredoc in the `$( … )` of a default that the scan finds Bash
-does not run (SV-CONTEXT-INTAKE) counts nothing. Only heredoc bodies repeat;
+counts one. A heredoc in the `$( … )` of a default that the scan finds Bash does
+not run (SV-CONTEXT-INTAKE) counts nothing. Only heredoc bodies repeat;
 `echo`/`printf` and `python -c` in a loop count once. Write targets unroll the
-same literal loop, scanning its body once per word with the loop variable bound
-to it, so `for f in x y; do touch $f; done` writes `x` and `y` (`sh_walk.c`).
-It unrolls only within 16 iterations, a one-word loop counting as 2, multiplied
-across every enclosing unrolled loop, subshell and substitution included, and
-within the walk budget (SV-CONTEXT-INTAKE); any other loop, a brace or tilde
-word, or a body with `break`, `continue`, `exit` or `return` leaves the
-variable unknown, and a path built from it yields nothing.
+same literal loop, with a `do` body only, scanning its body once per word with
+the loop variable bound to it, so `for f in x y; do touch $f; done` writes `x`
+and `y` (`sh_walk.c`). It unrolls only within 16 iterations, a one-word loop
+counting as 2, multiplied across every enclosing unrolled loop, subshell and
+substitution included, and within the walk budget (SV-CONTEXT-INTAKE); any other
+loop, a brace or tilde word, or a body with `break`, `continue`, `exit` or
+`return` leaves the variable unknown, and a path built from it yields nothing.
 
 ## Context intake is stored per call and summed per file (SV-CONTEXT-INTAKE)
 
