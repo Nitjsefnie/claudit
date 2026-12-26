@@ -49,8 +49,7 @@ def _node_usage_identity(text: str) -> list[dict]:
         .filter(m => m.type === 'assistant_usage')
         .map(m => ({{ line: m.line, uuid: m.uuid, model: m.model }}))));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -61,10 +60,8 @@ def test_dedup_replace_with_shared_request_id_keeps_the_merged_usage():
     the streaming merge folds the winner's usage into the loser-line entry
     -- the retraction re-points that entry to the winner's line (not drop
     the uuid's only usage), and the loser's events still leave."""
-    text = (_claude_line("u-1", None, "loser copy", 200, tool="Read",
-                         request_id="req-1")
-            + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300,
-                           tool="Write", request_id="req-1"))
+    text = (_claude_line("u-1", None, "loser copy", 200, tool="Read", request_id="req-1")
+            + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300, tool="Write", request_id="req-1"))
     assert _node_dedup_survivor(text) == {
         "toolCalls": 1, "toolNames": ["Write"], "texts": ["winner copy"],
         "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
@@ -75,10 +72,8 @@ def test_dedup_replace_with_shared_request_id_winner_first_skips_the_merge():
     """The mirrored order: the attributed copy parses first, so the
     unattributed one is skipped outright (prev === true) before any usage
     merge -- one entry, the winner's own fragment, nothing folded in."""
-    text = (_claude_line("u-1", "claude-sonnet-4-5", "winner copy", 200,
-                         tool="Write", request_id="req-1")
-            + _claude_line("u-1", None, "loser copy", 300, tool="Read",
-                           request_id="req-1"))
+    text = (_claude_line("u-1", "claude-sonnet-4-5", "winner copy", 200, tool="Write", request_id="req-1")
+            + _claude_line("u-1", None, "loser copy", 300, tool="Read", request_id="req-1"))
     assert _node_dedup_survivor(text) == {
         "toolCalls": 1, "toolNames": ["Write"], "texts": ["winner copy"],
         "usage": [{"model": "claude-sonnet-4-5", "output": 200}]}
@@ -88,10 +83,8 @@ def test_dedup_replace_with_shared_request_id_winner_first_skips_the_merge():
 def test_dedup_shared_request_id_repoints_the_merged_entry_to_the_winner():
     """The re-pointed entry carries the winning line, uuid and model."""
     text = (_claude_line("u-1", None, "loser copy", 200, request_id="req-1")
-            + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300,
-                           request_id="req-1"))
-    assert _node_usage_identity(text) == [
-        {"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
+            + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300, request_id="req-1"))
+    assert _node_usage_identity(text) == [{"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -100,10 +93,8 @@ def test_dedup_merge_key_msg_arm_spans_the_parsers_key():
     merge-key fallback); the retraction stamp carries the same key or the
     re-point silently disables -- the spanning control for the msg arm."""
     text = (_claude_msgid_line("u-1", None, "loser copy", 200, "msg-1")
-            + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy",
-                                 300, "msg-1"))
-    assert _node_usage_identity(text) == [
-        {"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
+            + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy", 300, "msg-1"))
+    assert _node_usage_identity(text) == [{"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -112,8 +103,7 @@ def test_dedup_empty_merge_key_never_re_points():
     can have folded a fragment in, so the masked line's entry must drop
     and the winner keeps its own entry -- one usage, not a double count."""
     text = (_claude_msgid_line("u-1", None, "loser copy", 200, None)
-            + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy",
-                                 300, None))
+            + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy", 300, None))
     assert _node_dedup_survivor(text) == {
         "toolCalls": 0, "toolNames": [], "texts": ["winner copy"],
         "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
@@ -125,12 +115,9 @@ def test_dedup_re_point_prefers_the_entry_uuids_winner():
     Claude), so all fragments merge into the one entry: it re-points to
     the entry's own uuid's winner, not the latest contributor."""
     text = (_claude_line("u-1", None, "loser copy", 200, request_id="req-1")
-            + _claude_line("u-1", "claude-sonnet-4-5", "u-1 winner", 300,
-                           request_id="req-1")
-            + _claude_line("d-1", "claude-opus-4-8", "d-1 copy", 400,
-                           request_id="req-1"))
-    assert _node_usage_identity(text) == [
-        {"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
+            + _claude_line("u-1", "claude-sonnet-4-5", "u-1 winner", 300, request_id="req-1")
+            + _claude_line("d-1", "claude-opus-4-8", "d-1 copy", 400, request_id="req-1"))
+    assert _node_usage_identity(text) == [{"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
 
 
 def _claude_tool_line(uuid, request_id, blocks, results):
@@ -188,8 +175,7 @@ def _node_tool_dedup(main, sidecar):
       console.log(JSON.stringify(
         [run([main, sidecar]), run([sidecar, main]), run([sidecar])]));
     """
-    proc = run_node(["node", "-e", script], capture_output=True,
-                    text=True, timeout=60, check=False)
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -207,64 +193,39 @@ def test_tool_use_id_dedup_splices_a_sidecar_s_replayed_tool_blocks():
     tool_uses row in the DB), so it dedups the same way; empty tool_use_id
     (the NULL-identity rows) is never deduped; a lone file keeps its own
     copy."""
-    main = (_claude_tool_line("u-1", "r-1",
-                              [{"type": "tool_use", "id": "tu-1",
-                                "name": "Bash", "input": {}}], None)
-            + _claude_tool_line("u-2", "r-2", None,
-                                [{"type": "tool_result",
-                                  "tool_use_id": "tu-1", "content": "ok"}])
+    main = (_claude_tool_line("u-1", "r-1", [{"type": "tool_use", "id": "tu-1", "name": "Bash", "input": {}}], None)
+            + _claude_tool_line("u-2", "r-2", None, [{"type": "tool_result", "tool_use_id": "tu-1", "content": "ok"}])
             + _claude_tool_line("u-3", "r-3",
                                 [{"type": "tool_use", "id": "ag-1",
                                   "name": "Agent",
                                   "input": {"subagent_type": "Explore"}}], None)
-            + _claude_tool_line("u-4", "r-4", None,
-                                [{"type": "tool_result",
-                                  "tool_use_id": "ag-1", "content": "done"}])
-            + _claude_tool_line("u-5", "r-5",
-                                [{"type": "tool_use", "id": "",
-                                  "name": "Gamma", "input": {}}], None)
-            + _claude_tool_line("u-6", "r-6", None,
-                                [{"type": "tool_result",
-                                  "tool_use_id": "", "content": "ok-g"}]))
-    sidecar = (_claude_tool_line("v-1", "s-1",
-                                 [{"type": "tool_use", "id": "tu-1",
-                                   "name": "Bash", "input": {}}], None)
+            + _claude_tool_line("u-4", "r-4", None, [{"type": "tool_result", "tool_use_id": "ag-1", "content": "done"}])
+            + _claude_tool_line("u-5", "r-5", [{"type": "tool_use", "id": "", "name": "Gamma", "input": {}}], None)
+            + _claude_tool_line("u-6", "r-6", None, [{"type": "tool_result", "tool_use_id": "", "content": "ok-g"}]))
+    sidecar = (_claude_tool_line("v-1", "s-1", [{"type": "tool_use", "id": "tu-1", "name": "Bash", "input": {}}], None)
                + _claude_tool_line("v-2", "s-2", None,
-                                   [{"type": "tool_result",
-                                     "tool_use_id": "tu-1",
-                                     "content": "replayed-ok"}])
+                                   [{"type": "tool_result", "tool_use_id": "tu-1", "content": "replayed-ok"}])
                + _claude_tool_line("v-3", "s-3",
                                    [{"type": "tool_use", "id": "ag-1",
                                      "name": "Agent",
                                      "input": {"subagent_type": "Explore"}}], None)
                + _claude_tool_line("v-4", "s-4", None,
-                                   [{"type": "tool_result",
-                                     "tool_use_id": "ag-1",
-                                     "content": "replayed-done"}])
+                                   [{"type": "tool_result", "tool_use_id": "ag-1", "content": "replayed-done"}])
                + _claude_tool_line("v-5", "s-5",
-                                   [{"type": "tool_use", "id": "tu-2",
-                                     "name": "Write", "input": {}}], None)
+                                   [{"type": "tool_use", "id": "tu-2", "name": "Write", "input": {}}], None)
                + _claude_tool_line("v-6", "s-6", None,
-                                   [{"type": "tool_result",
-                                     "tool_use_id": "tu-2",
-                                     "content": "written"}])
-               + _claude_tool_line("v-7", "s-7",
-                                   [{"type": "tool_use", "id": "",
-                                     "name": "Delta", "input": {}}], None)
-               + _claude_tool_line("v-8", "s-8", None,
-                                   [{"type": "tool_result",
-                                     "tool_use_id": "", "content": "ok-d"}]))
+                                   [{"type": "tool_result", "tool_use_id": "tu-2", "content": "written"}])
+               + _claude_tool_line("v-7", "s-7", [{"type": "tool_use", "id": "", "name": "Delta", "input": {}}], None)
+               + _claude_tool_line("v-8", "s-8", None, [{"type": "tool_result", "tool_use_id": "", "content": "ok-d"}]))
     # Both orders hold ONE copy per id and do not double-count; whose
     # payload survives follows the first-loaded copy (arrival order stands
     # in for file_key), so the results' detail text differs by order.
-    calls = sorted([["", "Delta"], ["", "Gamma"],
-                    ["tu-1", "Bash"], ["tu-2", "Write"]])
+    calls = sorted([["", "Delta"], ["", "Gamma"], ["tu-1", "Bash"], ["tu-2", "Write"]])
     spawns = [["ag-1", "Explore"]]
     together_main = {
         "calls": calls,
         "spawns": spawns,
-        "results": sorted([["", "ok-d"], ["", "ok-g"], ["ag-1", "done"],
-                           ["tu-1", "ok"], ["tu-2", "written"]]),
+        "results": sorted([["", "ok-d"], ["", "ok-g"], ["ag-1", "done"], ["tu-1", "ok"], ["tu-2", "written"]]),
         "statsToolCalls": 5,
     }
     together_sidecar = {
@@ -278,9 +239,7 @@ def test_tool_use_id_dedup_splices_a_sidecar_s_replayed_tool_blocks():
     lone = {
         "calls": sorted([["", "Delta"], ["tu-1", "Bash"], ["tu-2", "Write"]]),
         "spawns": [["ag-1", "Explore"]],
-        "results": sorted([["", "ok-d"], ["ag-1", "replayed-done"],
-                           ["tu-1", "replayed-ok"], ["tu-2", "written"]]),
+        "results": sorted([["", "ok-d"], ["ag-1", "replayed-done"], ["tu-1", "replayed-ok"], ["tu-2", "written"]]),
         "statsToolCalls": 4,
     }
-    assert _node_tool_dedup(main, sidecar) == [
-        together_main, together_sidecar, lone]
+    assert _node_tool_dedup(main, sidecar) == [together_main, together_sidecar, lone]

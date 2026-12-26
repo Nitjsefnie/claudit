@@ -61,17 +61,14 @@ def test_wrapped_targets_collection_off_keeps_all_intake_columns_null():
     ('tools.exec_command({cmd:"cat first.py",workdir:"/workspace/toy-project/one"});'
      'tools.exec_command({workdir:"/workspace/toy-project/two",cmd:"head second.py"});'
      'tools.exec_command({cmd:"cat third.py"});',
-     "slice", ["/workspace/toy-project/one/first.py", "/workspace/toy-project/two/second.py",
-               "third.py"], []),
+     "slice", ["/workspace/toy-project/one/first.py", "/workspace/toy-project/two/second.py", "third.py"], []),
     ('tools.exec_command({cmd:"cat local.py",workdir:42});', "whole", ["local.py"], []),
     ('tools.exec_command({cmd:`cat ${path}`,workdir:"/workspace/toy-project"});', None, [], []),
-    ('tools.monitor({command:["bash","-lc","cat local.py"],workdir:null});',
-     "whole", ["local.py"], []),
+    ('tools.monitor({command:["bash","-lc","cat local.py"],workdir:null});', "whole", ["local.py"], []),
     ('tools.monitor({command:["bash","run.sh"]});', None, [], []),
     ('tools.monitor({command:["bash","-lc",42]});', None, [], []),
     ('tools.monitor({command:["unknown","-c","cat local.py"]});', None, [], []),
-    ('tools.monitor({command:["python3","-c","open(\\\"written.py\\\", \\\"w\\\").write(\\\"x\\\")"]});',
-     None, [], []),
+    ('tools.monitor({command:["python3","-c","open(\\\"written.py\\\", \\\"w\\\").write(\\\"x\\\")"]});', None, [], []),
     ('tools.exec_command({cmd:"cat local.py",other:{"workdir":"/workspace/toy-project/wrong"}});',
      "whole", ["local.py"], []),
     ('tools.apply_patch("*** Begin Patch\\n*** Add File: \\n*** End Patch");', None, [], []),
@@ -88,12 +85,9 @@ def test_wrapped_targets_literal_arguments(program, kind, reads, writes):
     ('tools.exec_command({"cmd":"/usr/bin/true"});', None, [], []),
     ('tools.exec_command({"cmd":"cat real.py","workdir":"/workspace/toy-project"});',
      "whole", ["/workspace/toy-project/real.py"], []),
-    ('await tools.exec_command({"workdir":42,"cmd":"cat real.py","budget":1e3});',
-     "whole", ["real.py"], []),
-    ('tools.exec_command({"cmd":"cat wrong.py","cmd":"cat real.py"});',
-     "whole", ["real.py"], []),
-    ('tools.monitor({"command":["bash","-lc","cat real.py"],"workdir":null});',
-     "whole", ["real.py"], []),
+    ('await tools.exec_command({"workdir":42,"cmd":"cat real.py","budget":1e3});', "whole", ["real.py"], []),
+    ('tools.exec_command({"cmd":"cat wrong.py","cmd":"cat real.py"});', "whole", ["real.py"], []),
+    ('tools.monitor({"command":["bash","-lc","cat real.py"],"workdir":null});', "whole", ["real.py"], []),
     ('tools.exec_command({"cmd":"cat real.py > output.py"});', "whole", ["real.py"], ["output.py"]),
     ('tools.exec_command({"\\u0063md":"cat hidden.py"});', None, [], []),
     ('tools . /* gap */ exec_command({"cmd":"cat real.py"});', "whole", ["real.py"], []),
@@ -172,10 +166,8 @@ def test_unwrapped_function_calls_keep_targets_null(name):
      'cmd:"cat input.py"});', ["input.py"], []),
     ("tools.exec_command({other:'},workdir:\"/workspace/toy-project/wrong\"',"
      'cmd:"cat input.py",yield_time_ms:1_000});', ["input.py"], []),
-    ('tools.exec_command({other:1_000,/* }, workdir:"wrong" */cmd:"cat input.py"});',
-     ["input.py"], []),
-    ('tools.exec_command({other:1_000,// }, workdir:"wrong"\ncmd:"cat input.py"});',
-     ["input.py"], []),
+    ('tools.exec_command({other:1_000,/* }, workdir:"wrong" */cmd:"cat input.py"});', ["input.py"], []),
+    ('tools.exec_command({other:1_000,// }, workdir:"wrong"\ncmd:"cat input.py"});', ["input.py"], []),
     ('tools.apply_patch("*** Begin Patch\\n*** Add File: /workspace/toy-project/new.py\\n+x\\n*** End Patch");'
      'tools.exec_command({cmd:"cat input.py",other:undefined});',
      ["input.py"], ["/workspace/toy-project/new.py"]),
@@ -232,10 +224,8 @@ def test_wrapped_targets_discard_unbounded_objects(ending):
 
 
 @pytest.mark.parametrize("program,kind,reads", [
-    ('tools.exec_command({cmd:"cat input.py",workdir:"/workspace/toy-project/"+suffix});',
-     "whole", ["input.py"]),
-    ('tools.exec_command({cmd:"cat input.py"+suffix,workdir:"/workspace/toy-project"});',
-     None, []),
+    ('tools.exec_command({cmd:"cat input.py",workdir:"/workspace/toy-project/"+suffix});', "whole", ["input.py"]),
+    ('tools.exec_command({cmd:"cat input.py"+suffix,workdir:"/workspace/toy-project"});', None, []),
     ('tools.monitor({command:["bash","-lc","cat input.py"].concat(extra)});', None, []),
     ('tools.exec_command({cmd:"cat input.py" /* literal */,workdir:"/workspace/toy-project" // cwd\n});',
      "whole", ["/workspace/toy-project/input.py"]),
@@ -284,8 +274,7 @@ def test_wrapped_targets_discover_nested_real_calls():
     row = _parse_program(
         'tools.exec_command({other:await tools.monitor({command:["bash","-lc","cat inner.py"]}),'
         'cmd:"cat outer.py"});')
-    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (
-        "whole", ["outer.py", "inner.py"], [])
+    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["outer.py", "inner.py"], [])
 
 
 @pytest.mark.parametrize("prefix", [
@@ -302,8 +291,7 @@ def test_wrapped_targets_preserve_regex_after_control_parentheses(prefix):
 
 
 def test_wrapped_targets_preserve_control_regex_in_sibling_body():
-    row = _parse_program(
-        'tools.exec_command({other:(()=>{if (ready) /}/.test(value);})(),cmd:"cat real.py"});')
+    row = _parse_program('tools.exec_command({other:(()=>{if (ready) /}/.test(value);})(),cmd:"cat real.py"});')
     assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole", ["real.py"], [])
 
 
@@ -319,16 +307,14 @@ def test_wrapped_targets_preserve_control_regex_in_sibling_body():
     ('cmd:"cat wrong.py",[key]:"unknown",cmd:"cat actual.py"', ["actual.py"]),
     ('workdir:"/wrong",...options,cmd:"cat actual.py"', ["actual.py"]),
     ('workdir:"/wrong",[key]:"unknown",cmd:"cat actual.py"', ["actual.py"]),
-    ('...options,cmd:"cat actual.py",workdir:"/workspace/toy-project"',
-     ["/workspace/toy-project/actual.py"]),
+    ('...options,cmd:"cat actual.py",workdir:"/workspace/toy-project"', ["/workspace/toy-project/actual.py"]),
 ], ids=["literal-spread", "dynamic-spread", "leading-spread", "restore-after-spread",
         "literal-computed-key", "dynamic-computed-key", "computed-getter", "leading-computed-key",
         "restore-after-computed-key", "uncertain-cwd-spread", "uncertain-cwd-computed",
         "restore-cwd"])
 def test_wrapped_targets_respect_uncertain_overwrites(fields, reads):
     row = _parse_program('tools.exec_command({' + fields + '});')
-    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (
-        "whole" if reads else None, reads, [])
+    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole" if reads else None, reads, [])
 
 
 @pytest.mark.parametrize("fields,reads", [
@@ -338,8 +324,7 @@ def test_wrapped_targets_respect_uncertain_overwrites(fields, reads):
 ], ids=["spread", "computed-key", "restored"])
 def test_wrapped_monitor_respects_uncertain_overwrites(fields, reads):
     row = _parse_program('tools.monitor({' + fields + '});')
-    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == (
-        "whole" if reads else None, reads, [])
+    assert (row["read_kind"], row["read_targets"], row["write_targets"]) == ("whole" if reads else None, reads, [])
 
 
 @pytest.mark.parametrize("program,writes", [

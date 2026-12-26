@@ -106,9 +106,7 @@ def test_a_lane_transcript_persists_through_ingest(fresh_db, name, tool_use_id, 
         out, parser_version.PARSER_VERSION,
     )
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT agent_type, prompt_count, models FROM files "
-            "WHERE file_key = %s", (key,)).fetchone()
+        row = c.execute("SELECT agent_type, prompt_count, models FROM files WHERE file_key = %s", (key,)).fetchone()
         assert row is not None, "no files row"
         assert row[0] == "general-purpose"
         assert row[1] == prompt_count
@@ -327,21 +325,15 @@ def _codex_turn_rollout(*middle: bytes) -> bytes:
 
 
 _CODEX_ASSISTANT_ITEMS = {
-    "item_completed Reasoning": ("event_msg",
-                                 '"type":"item_completed","item":'
-                                 '{"type":"Reasoning"}'),
+    "item_completed Reasoning": ("event_msg", '"type":"item_completed","item":{"type":"Reasoning"}'),
     "response_item reasoning": ("response_item", '"type":"reasoning"'),
-    "event_msg agent_reasoning": ("event_msg",
-                                  '"type":"agent_reasoning","text":"t"'),
+    "event_msg agent_reasoning": ("event_msg", '"type":"agent_reasoning","text":"t"'),
     "item_completed AgentMessage": ("event_msg",
                                     '"type":"item_completed","item":'
                                     '{"type":"AgentMessage","content":'
                                     '[{"type":"Text","text":"hi"}]}'),
-    "event_msg agent_message": ("event_msg",
-                                '"type":"agent_message","message":"hi"'),
-    "function_call": ("response_item",
-                      '"type":"function_call","name":"f","call_id":"c1",'
-                      '"arguments":"{}"'),
+    "event_msg agent_message": ("event_msg", '"type":"agent_message","message":"hi"'),
+    "function_call": ("response_item", '"type":"function_call","name":"f","call_id":"c1","arguments":"{}"'),
     "web_search_call": ("response_item",
                         '"type":"web_search_call","status":"completed",'
                         '"action":{"type":"search","query":"q"}'),
@@ -403,8 +395,7 @@ def test_kimi_code_latency_ends_at_the_first_assistant_event_or_the_record(event
     assert [r["reply_latency_s"] for r in out["records"]] == [2.5 if event else 899.0]
 
 
-_KC_META = _kc_line(0, '"type":"metadata","protocol_version":"1.4",'
-                       '"created_at":1783000000000')
+_KC_META = _kc_line(0, '"type":"metadata","protocol_version":"1.4","created_at":1783000000000')
 
 
 def _kc_event(ms: int, event: str) -> bytes:
@@ -428,8 +419,7 @@ def test_kimi_code_new_turn_id_keeps_the_seen_assistant_event():
     blob = (_KC_META
             + _kc_line(1000, '"type":"turn.prompt","input":[]')
             + _kc_event(1001, '"type":"step.begin","turnId":"t1"')
-            + _kc_event(3500, '"type":"content.part","turnId":"t1","part":'
-                              '{"type":"text","text":"hi"}')
+            + _kc_event(3500, '"type":"content.part","turnId":"t1","part":{"type":"text","text":"hi"}')
             + _kc_event(4000, '"type":"step.begin","turnId":"t2"')
             + _kc_line(900_000, _KC_USAGE))
     out = parse.parse_file("sessions/p/s/wire.jsonl", blob)
@@ -454,8 +444,7 @@ def _kc_step(begin_ms: int, turn_id: str) -> bytes:
 
 
 def _kc_step_output(ms: int, turn_id: str) -> bytes:
-    return _kc_event(ms, '"type":"content.part","turnId":"%s","part":'
-                         '{"type":"text","text":"x"}' % turn_id)
+    return _kc_event(ms, '"type":"content.part","turnId":"%s","part":{"type":"text","text":"x"}' % turn_id)
 
 
 def _kc_step_end(ms: int, turn_id: str) -> bytes:
@@ -514,8 +503,7 @@ _LEGACY_STATUS = ('"message_id": "m1", "token_usage": {"input_other": 10, '
 _LEGACY_ASSISTANT_EVENTS = {
     "ContentPart think": ("ContentPart", '"type": "think", "think": "hm"'),
     "ContentPart text": ("ContentPart", '"type": "text", "text": "hi"'),
-    "ToolCall": ("ToolCall", '"type": "function", "id": "tc1", "function": '
-                             '{"name": "Shell", "arguments": "{}"}'),
+    "ToolCall": ("ToolCall", '"type": "function", "id": "tc1", "function": {"name": "Shell", "arguments": "{}"}'),
 }
 
 

@@ -10,20 +10,15 @@ FIX = Path(__file__).parents[1] / "fixtures" / "codex"
 
 
 def test_codex_generation_orderings():
-    for ordering, expected in [
-        ("new", [(None, None), (6, 4), (8, 5)]),
-        ("old", [(6, 4), (8, 5), (None, None)]),
-    ]:
+    for ordering, expected in [("new", [(None, None), (6, 4), (8, 5)]), ("old", [(6, 4), (8, 5), (None, None)])]:
         blob = (FIX / f"rollout_generation_{ordering}_ordering.jsonl").read_bytes()
         records = parse.parse_file("codex/synthetic.jsonl", blob)["records"]
         assert [(r["generation_s"], r["output_tokens_per_s"]) for r in records] == expected
 
 
 def test_codex_generation_search_only_duplicate_preserves_window():
-    rows = [json.loads(line) for line in
-            (FIX / "rollout_generation_new_ordering.jsonl").read_bytes().splitlines()]
-    output_index = next(i for i, row in enumerate(rows)
-                        if row["payload"].get("type") == "custom_tool_call_output")
+    rows = [json.loads(line) for line in (FIX / "rollout_generation_new_ordering.jsonl").read_bytes().splitlines()]
+    output_index = next(i for i, row in enumerate(rows) if row["payload"].get("type") == "custom_tool_call_output")
     rows.insert(output_index, {
         "timestamp": "2026-06-14T12:00:06Z", "type": "response_item",
         "payload": {"type": "web_search_call"},
@@ -46,8 +41,7 @@ def _records(rows, collection=flags.ALL_COLLECTIONS_ON):
 
 
 def _codex_generation_rows(response_type, payload, end):
-    rows = [json.loads(line) for line in
-            (FIX / "rollout_generation_old_ordering.jsonl").read_bytes().splitlines()]
+    rows = [json.loads(line) for line in (FIX / "rollout_generation_old_ordering.jsonl").read_bytes().splitlines()]
     return rows[:4] + [{"timestamp": end, "type": response_type, "payload": payload},
                        rows[7] | {"timestamp": "2026-06-14T13:00:02Z"}]
 
@@ -64,8 +58,7 @@ def test_codex_generation_responses_and_limits():
         ("event_msg", {"type": "item_completed", "item": {"type": "Reasoning"}}),
     ]:
         rows = _codex_generation_rows(rtype, payload, "2026-06-14T12:00:05Z")
-        rows.insert(4, {"timestamp": "2026-06-14T12:00:01Z", "type": "response_item",
-                        "payload": {"type": "reasoning"}})
+        rows.insert(4, {"timestamp": "2026-06-14T12:00:01Z", "type": "response_item", "payload": {"type": "reasoning"}})
         record, = _records(rows)
         assert (record["generation_s"], record["output_tokens_per_s"]) == (5, 4.8)
     for end, seconds, speed in [

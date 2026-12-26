@@ -26,8 +26,7 @@ def _parse(name):
 
 def _billed_input(rec):
     """The three input buckets a record splits its prompt into."""
-    return (rec["fresh_tokens"] + rec["cache_creation_tokens"]
-            + rec["cache_read_tokens"])
+    return rec["fresh_tokens"] + rec["cache_creation_tokens"] + rec["cache_read_tokens"]
 
 
 # Format detection
@@ -336,15 +335,13 @@ def test_a_session_that_switches_model_is_priced_at_both_rates():
         (10, "gpt-5.6-sol", "00000000-0000-4000-8000-000000000005:215540"),
         (13, "gpt-5.6-terra", "00000000-0000-4000-8000-000000000005:316040"),
     ]),
-], ids=["sole-late-declaration", "first-declaration-in-file-order",
-        "multi-model-fork"])
+], ids=["sole-late-declaration", "first-declaration-in-file-order", "multi-model-fork"])
 def test_first_declaration_backfills_the_prefix(name, columns, expected):
     blob = (FIX / name).read_bytes()
     assert head_scan(blob) == "gpt-5.6-sol"
     if expected is not None:
         out = _parse(name)
-        assert [tuple(r[column] for column in columns)
-                for r in out["records"]] == expected
+        assert [tuple(r[column] for column in columns) for r in out["records"]] == expected
 
 
 def test_a_file_declaring_no_model_is_refused_not_stored_as_unknown():
@@ -428,8 +425,7 @@ def test_a_kimi_wire_reports_a_truthful_zero_rather_than_an_invented_count():
 def test_cache_write_tokens_are_billed_on_their_own_meter(monkeypatch):
     """No corpus record has a cache write; synthetic rows pin its meter.
     Cache writes bill at 1.25x fresh and use the 1h bucket."""
-    assert all(r["cache_creation_tokens"] == 0
-               for r in _parse("rollout_fork_prefix.jsonl")["records"])
+    assert all(r["cache_creation_tokens"] == 0 for r in _parse("rollout_fork_prefix.jsonl")["records"])
     model, cutover = "acme/cache-write-9", datetime(2030, 1, 1, tzinfo=timezone.utc)
     rates = dict(zip(pricing.RATE_FIELDS, (8, 10, 10, 0.8, 40)))
     old_rates = dict(zip(pricing.RATE_FIELDS, (4, 5, 5, 0.4, 20)))

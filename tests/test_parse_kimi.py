@@ -105,18 +105,12 @@ def test_pre_cutoff_timestamp_labels_k2_6():
     (0, "kimi-k3"),
 ], ids=["before-cutoff", "at-cutoff"])
 def test_k3_cutoff_model_labels(offset, expected):
-    out = parse.parse_file(
-        "sessions/projA/sess-k3/wire.jsonl",
-        _status_update_at(parse_kimi.K3_CUTOFF_EPOCH + offset),
-    )
+    out = parse.parse_file("sessions/projA/sess-k3/wire.jsonl", _status_update_at(parse_kimi.K3_CUTOFF_EPOCH + offset))
     assert out["records"][0]["model"] == expected
 
 
 def test_post_k3_cutoff_cost_uses_k3_rates():
-    out = parse.parse_file(
-        "sessions/projA/sess-k3b/wire.jsonl",
-        _status_update_at(parse_kimi.K3_CUTOFF_EPOCH + 3600),
-    )
+    out = parse.parse_file("sessions/projA/sess-k3b/wire.jsonl", _status_update_at(parse_kimi.K3_CUTOFF_EPOCH + 3600))
     r = out["records"][0]
     assert r["model"] == "kimi-k3"
     expected_cost = pricing.compute_cost(
@@ -329,10 +323,7 @@ def test_turn_begin_drives_turn_boundaries():
 
 def _kc_blob(rows):
     """kimi-code wire from (epoch_seconds, model_or_None) pairs."""
-    head = (
-        b'{"type":"metadata","protocol_version":"1.4","created_at":%d}\n'
-        % int(rows[0][0] * 1000)
-    )
+    head = b'{"type":"metadata","protocol_version":"1.4","created_at":%d}\n' % int(rows[0][0] * 1000)
     body = b""
     for secs, model in rows:
         ms = int(secs * 1000)
@@ -424,18 +415,15 @@ _LEGACY_CHURN_BLOB = b"".join(json.dumps({
     ("2026-06-14T12:00:04Z", "ToolResult", {"tool_call_id": "sr2",
      "return_value": {"is_error": False, "output": "ok"}}),
     ("2026-06-14T12:00:05Z", "ToolCall", {"type": "function", "id": "wf1",
-     "function": {"name": "WriteFile",
-                  "arguments": '{"path": "w.py", "content": "hello\\nworld"}'}}),
+     "function": {"name": "WriteFile", "arguments": '{"path": "w.py", "content": "hello\\nworld"}'}}),
     ("2026-06-14T12:00:06Z", "ToolResult", {"tool_call_id": "wf1",
      "return_value": {"is_error": False, "output": "ok"}}),
     ("2026-06-14T12:00:07Z", "ToolCall", {"type": "function", "id": "wf2",
-     "function": {"name": "WriteFile",
-                  "arguments": '{"path": "w2.py", "content": "nope"}'}}),
+     "function": {"name": "WriteFile", "arguments": '{"path": "w2.py", "content": "nope"}'}}),
     ("2026-06-14T12:00:08Z", "ToolResult", {"tool_call_id": "wf2",
      "return_value": {"is_error": True, "output": "denied"}}),
     ("2026-06-14T12:00:09Z", "StatusUpdate", {"message_id": "m1",
-     "token_usage": {"input_other": 100, "input_cache_creation": 0,
-                     "input_cache_read": 0, "output": 50}}),
+     "token_usage": {"input_other": 100, "input_cache_creation": 0, "input_cache_read": 0, "output": 50}}),
 ])
 
 
