@@ -38,9 +38,8 @@ if TYPE_CHECKING:
     from backend.lane_state import _CodexState
 
 
-# The cumulative counter's fields. All six are differenced so a duplicate
-# snapshot is recognised by ALL of them failing to advance, not just by the
-# four that are billed.
+# The cumulative counter's fields, total_tokens last: Codex can raise that one
+# alone, so a snapshot counts a request only if one of the others advances.
 _CODEX_USAGE_KEYS = (
     "input_tokens", "cached_input_tokens", "cache_write_input_tokens",
     "output_tokens", "reasoning_output_tokens", "total_tokens",
@@ -67,6 +66,27 @@ def _codex_record_uuid(st: _CodexState, request: object, line_num: int) -> str:
     return f"{st.owner or st.session_id}:{request}"
 
 
+def _codex_usage(raw: dict) -> dict:
+    """A usage with every counter; one the rollout leaves out is zero."""
+    return {k: int(raw.get(k) or 0) for k in _CODEX_USAGE_KEYS}
+
+
+def _codex_counter_restarted(st: _CodexState, before: dict, total: dict, last: dict) -> bool:
+    """Did the counter start again from zero at this snapshot's request?
+
+    Its total is then that request's usage. A response that ended incomplete
+    leaves no last usage: only a counter that fell or its usage record tells."""
+    if not total["input_tokens"] or total == before:
+        return False
+    last = _codex_usage(last)
+    if any(last.values()):
+        return last == total
+    if any(total[k] < before[k] for k in _CODEX_USAGE_KEYS):
+        return True
+    return (st.usage_record is not None
+            and _codex_usage(as_dict(st.usage_record[2].get("usage"))) == total)
+
+
 def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                        payload: dict) -> None:
     """Book ONE billing record per real request (traps 1-4)."""
@@ -74,24 +94,25 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     total = as_dict(info.get("total_token_usage"))
     if not total:
         return
-    cumulative = {k: int(total.get(k) or 0) for k in _CODEX_USAGE_KEYS}
+    cumulative = _codex_usage(total)
+    last = as_dict(info.get("last_token_usage"))
     if st.prev_usage is None:
         # Trap 1. This file's inherited baseline is its first cumulative
         # snapshot minus the request that produced it, so the first delta is
         # that request alone and the parent's millions never enter a sum.
-        last = as_dict(info.get("last_token_usage"))
         if st.base is not None or not any(last.values()):
             last = first_usage(st, line_num, cumulative, last)
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
                          {k: cumulative[k] - int(last.get(k) or 0)
                           for k in _CODEX_USAGE_KEYS})
-    elif (total == info.get("last_token_usage") and cumulative["input_tokens"]
-          and cumulative != st.prev_usage):
-        st.prev_usage = _CODEX_ZERO_USAGE  # The counter started again at this request.
+    elif (last.get("input_tokens") or 0) in (0, cumulative["input_tokens"]) and (
+            _codex_counter_restarted(st, st.prev_usage, cumulative, last)):
+        st.prev_usage = _CODEX_ZERO_USAGE
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
-    repeated = max(delta.values()) <= 0  # Trap 2: a duplicate or non-advancing snapshot.
+    # Trap 2: a duplicate or non-advancing snapshot.
+    repeated = delta["input_tokens"] <= 0 and max(list(delta.values())[:-1]) <= 0
     searches = st.searches
     if repeated and not searches:
         return
@@ -343,7 +364,7 @@ def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
         _codex_book_aside(st, rec_line, rec_ts,
                           _codex_record_uuid(st, response_id, rec_line) if response_id
                           else f"{st.file_key}:{rec_line}",
-                          {k: int(usage.get(k) or 0) for k in _CODEX_USAGE_KEYS})
+                          _codex_usage(usage))
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,

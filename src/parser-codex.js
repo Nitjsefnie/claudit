@@ -16,8 +16,7 @@ var lanePairToolEvents = window.lanePairToolEvents;
 
 // `exec` is the only custom tool; the api it calls is the useful name.
 const LANE_CODEX_API_RE = /tools\.([A-Za-z_][A-Za-z_0-9]*)\s*\(/g;
-// The cumulative counter's fields; all six are differenced so a duplicate
-// snapshot is recognised by ALL of them failing to advance.
+// The cumulative counter's fields, total_tokens last (backend _CODEX_USAGE_KEYS).
 const LANE_CODEX_USAGE_KEYS = [
   'input_tokens', 'cached_input_tokens', 'cache_write_input_tokens',
   'output_tokens', 'reasoning_output_tokens', 'total_tokens',
@@ -346,14 +345,27 @@ function laneCodexFirstUsage(st, lines, lineNum, last) {
   return !st.recordsUsage && laneCodexTurnAnswered(lines, lineNum, last) ? last : {};
 }
 
+function laneCodexUsage(raw) {
+  const usage = laneIsPlainObject(raw) ? raw : {};
+  return Object.fromEntries(LANE_CODEX_USAGE_KEYS.map(k => [k, laneInt(usage[k])]));
+}
+
+// Did the counter start again from zero at this request (backend _codex_counter_restarted)?
+function laneCodexCounterRestarted(st, total, last) {
+  const equals = usage => LANE_CODEX_USAGE_KEYS.every(k => usage[k] === total[k]);
+  if (!total.input_tokens || equals(st.prevUsage)) return false;
+  if (LANE_CODEX_USAGE_KEYS.some(k => last[k])) return equals(last);
+  return LANE_CODEX_USAGE_KEYS.some(k => total[k] < st.prevUsage[k])
+    || (st.usageRecord !== null && equals(laneCodexUsage(st.usageRecord.payload.usage)));
+}
+
 // Book ONE billing record per real request (backend _codex_token_count,
 // traps 1-4).
 function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) {
   const info = laneIsPlainObject(payload.info) ? payload.info : {};
   const total = laneIsPlainObject(info.total_token_usage) ? info.total_token_usage : {};
   if (Object.keys(total).length === 0) return;
-  const cumulative = {};
-  for (const k of LANE_CODEX_USAGE_KEYS) cumulative[k] = laneInt(total[k]);
+  const cumulative = laneCodexUsage(total);
   if (st.prevUsage === null) {
     // Trap 1: the inherited baseline is the first snapshot minus the
     // request that produced it, so the parent's millions never enter.
@@ -365,16 +377,13 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) 
     for (const k of LANE_CODEX_USAGE_KEYS) {
       st.prevUsage[k] = cumulative[k] - laneInt(last[k]);
     }
-  } else if (cumulative.input_tokens && laneIsPlainObject(info.last_token_usage)
-    && LANE_CODEX_USAGE_KEYS.every(k => cumulative[k] === laneInt(info.last_token_usage[k]))
-    && LANE_CODEX_USAGE_KEYS.some(k => cumulative[k] !== st.prevUsage[k])) {
-    // The counter started again at this request.
-    for (const k of LANE_CODEX_USAGE_KEYS) st.prevUsage[k] = 0;
+  } else if (laneCodexCounterRestarted(st, cumulative, laneCodexUsage(info.last_token_usage))) {
+    st.prevUsage = laneCodexUsage(null);
   }
   const delta = {};
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];
   st.prevUsage = cumulative;
-  const repeated = LANE_CODEX_USAGE_KEYS.every(k => delta[k] <= 0);
+  const repeated = LANE_CODEX_USAGE_KEYS.slice(0, -1).every(k => delta[k] <= 0);
   if (repeated && !st.searches.length) return;
   const uuid = laneCodexUuid(st, fileKey, cumulative.total_tokens, lineNum);
   if (repeated) {
@@ -425,8 +434,7 @@ function laneCodexCompaction(st, meta, fileKey) {
   st.usageRecord = null;
   const raw = laneIsPlainObject(payload.usage) ? payload.usage : {};
   if (Object.keys(raw).length === 0) return;
-  const usage = {};
-  for (const k of LANE_CODEX_USAGE_KEYS) usage[k] = laneInt(raw[k]);
+  const usage = laneCodexUsage(raw);
   const responseId = payload.response_id;
   laneCodexBook(st, meta, lineNum, tsIso,
     responseId ? laneCodexUuid(st, fileKey, responseId, lineNum) : `${fileKey}:${lineNum}`,

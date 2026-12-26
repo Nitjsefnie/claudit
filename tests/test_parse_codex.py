@@ -105,27 +105,36 @@ _F0_A_TURN_THEN_F1 = _EXEC_F1.replace(b"f1", b"f0") + _NEW_TURN + _EXEC_F1
 
 
 def snapshot(total: tuple[int, ...], last: tuple[int, ...]) -> bytes:
-    """A token_count line; a usage is its input, cached input and output, then its total if that is not their sum."""
+    """A token_count line; a usage is its input, cached input (None: left out) and output, then its total if that is not their sum."""
     usages = [{"input_tokens": fresh, "cached_input_tokens": cached, "output_tokens": out, "total_tokens": sum(rest) or fresh + out}
               for fresh, cached, out, *rest in (total, last)]
-    info = dict(zip(("total_token_usage", "last_token_usage"), usages))
+    info = dict(zip(("total_token_usage", "last_token_usage"), ({k: n for k, n in usage.items() if n is not None} for usage in usages)))
     return json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": info}}).encode() + b"\n"
 
 
-_A, _B, _CACHED, _HIGHER, _NONE = (9000, 100, 90), (7000, 50, 70), (7000, 4000, 70), (12_000, 80, 80), (0, 0, 0)
+_A, _B, _CACHED, _HIGHER, _NONE = (9000, 100, 90), (7000, 50, 70), (7000, 4000, 70), (12_000, 800, 120), (0, 0, 0)
+_HIGHER_RECORDED = b'{"type":"token_usage_record","payload":{"usage":{"input_tokens":12000,"cached_input_tokens":800,"output_tokens":120,"total_tokens":12120}}}\n'
 RESTART_VARIANTS = pytest.mark.parametrize("snapshots,booked", [
     ([(_A, _A), (_B, _B)], {"9090": _A, "7070": _B}),
     ([(_A, _A), (_CACHED, _CACHED)], {"9090": _A, "7070": _CACHED}),
-    ([(_A, _A), (_HIGHER, _HIGHER)], {"9090": _A, "12080": _HIGHER}),
+    ([(_A, _A), (_HIGHER, _HIGHER)], {"9090": _A, "12120": _HIGHER}),
     ([(_A, _A), (_B, _B), (_B, _B), (_B, _NONE)], {"9090": _A, "7070": _B}),
     ([(_A, _A), (_B, _B), ((8000, 950, 80), (1000, 900, 10))], {"9090": _A, "7070": _B, "8080": (1000, 900, 10)}),
     ([(_A, _A), (_B, (1000, 900, 10))], {"9090": _A}),
     ([(_A, _A), ((0, 0, 0, 8000),) * 2, ((1000, 900, 10, 9010), (1000, 900, 10))], {"9090": _A, "9010": (1000, 900, 10)}),
-], ids=["below", "below-but-for-the-cached", "above", "repeated", "went-on", "not-its-own-usage", "window-full"])
+    ([(_A, _A), ((0, 0, 0, 200_000), (0, 0, 0, 190_910)), ((1000, 900, 10, 201_010), (1000, 900, 10))], {"9090": _A, "201010": (1000, 900, 10)}),
+    ([(_NONE, (0, 0, 0, 5000)), (_A, _A)], {"9090": _A}),
+    ([(_A, _A), (_B, _NONE), ((8000, 950, 80), (1000, 900, 10))], {"9090": _A, "7070": _B, "8080": (1000, 900, 10)}),
+    ([(_A, _A), _HIGHER_RECORDED, (_HIGHER, _NONE)], {"9090": _A, "12120": _HIGHER}),
+    ([(_A, _A), ((10_000, 1000, 100), _NONE)], {"9090": _A, "10100": (1000, 900, 10)}),
+    ([(_A, _A), ((7000, 0, 70), (7000, None, 70))], {"9090": _A, "7070": (7000, 0, 70)}),
+], ids=["below", "below-but-for-the-cached", "above", "repeated", "went-on", "not-its-own-usage", "window-full", "window-above-the-total",
+        "context-estimate-first", "incomplete", "incomplete-above", "incomplete-without-a-restart", "zero-field-left-out"])
 
 
 def restarted_rollout(snapshots) -> bytes:
-    return b'{"type":"session_meta","payload":{"session_id":"t","id":"t"}}\n' + b"".join(snapshot(*pair) for pair in snapshots)
+    return b'{"type":"session_meta","payload":{"session_id":"t","id":"t"}}\n' + b"".join(
+        step if isinstance(step, bytes) else snapshot(*step) for step in snapshots)
 
 
 @RESTART_VARIANTS
