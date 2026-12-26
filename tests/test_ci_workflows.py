@@ -230,8 +230,8 @@ def _yaml_images(node: object) -> list[str]:
     image = node.get("image")
     if isinstance(image, dict):
         repo, tag = image.get("repository"), image.get("tag", image.get("version"))
-        skipped = not isinstance(repo, str) or tag is None or tag is False or not re.match(r"(?a)\w", str(tag)) or "{{" in str(tag)
-        image = None if skipped else "/".join(str(part) for part in (image.get("registry"), repo) if part is not None and part is not False) + f":{tag}"
+        skipped = not isinstance(repo, str) or tag is None or tag is False or not re.search(r"(?am)^\w", str(tag)) or "{{" in str(tag)
+        image = None if skipped else "/".join(str(part) for part in (image.get("registry"), repo) if part is not None and part is not False) + ":" + re.sub(r"(?ams)\A.*?^(?=\w)", "", str(tag))
     return ([image] if image and isinstance(image, str) else []) + _yaml_images(list(node.values()))
 
 
@@ -272,8 +272,8 @@ def test_no_dependabot_owned_image_names_public_ecr() -> None:
     ("near.yaml", f"{_POD}Public.ECR.aws:443/a/b:1.${{X}}\n  - image: public.ecr.aws/r@sha256:{'0' * 64}\n", 2, ["Public.ECR.aws:443/a/b:1.${X}", f"public.ecr.aws/r@sha256:{'0' * 64}"]),
     ("values.yaml", "".join(f"- image: {{repository: public.ecr.aws/s, {fields}}}\n" for fields in (
         "tag: ''", "tag: '{{ .V }}'", "tag: '1{{ .V }}'", "tag: null, version: 1", "tag: false", "digest: d", "tag: 0", "version: 2",
-        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6", "registry: !x '', tag: 7", "registry: !x null, tag: 8", "registry: !x false, tag: 9", "tag: !str null")),
-     10, [f"public.ecr.aws/s:{tag}" for tag in (0, 2, 4, 5, 7, 8, 9, "null")]),
+        "registry: '', tag: 3", "registry: null, tag: 4", "registry: false, tag: 5", "registry: 0, tag: 6", "registry: !x '', tag: 7", "registry: !x null, tag: 8", "registry: !x false, tag: 9", "tag: !str null", 'tag: "-\\nfoo"')),
+     11, [f"public.ecr.aws/s:{tag}" for tag in (0, 2, 4, 5, 7, 8, 9, "null", "foo")]),
 ])
 def test_public_ecr_guard_reports_each_image_it_refuses(tmp_path: Path, name: str, text: str, read: int, refused: list[str]) -> None:
     (tmp_path / name).write_text(text, encoding="utf-8")
