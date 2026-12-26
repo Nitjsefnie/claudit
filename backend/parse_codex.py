@@ -79,7 +79,7 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
         # snapshot minus the request that produced it, so the first delta is
         # that request alone and the parent's millions never enter a sum.
         last = as_dict(info.get("last_token_usage"))
-        if st.based:
+        if st.based or not any(last.values()):
             last = first_usage(st, line_num, last)
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
                          {k: cumulative[k] - int(last.get(k) or 0)

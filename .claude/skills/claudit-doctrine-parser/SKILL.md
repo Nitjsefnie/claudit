@@ -50,12 +50,14 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `session_meta` without an `id` falls back to the session id, and a file
   without a `session_id` to `<file_key>:<line>`, which no other file shares.
 - Codex baseline: a rollout's first `token_count` books the request its
-  `last_token_usage` holds, since the total may go on from another rollout. In
-  the rollout a revert or a fork starts, whose first `session_meta` names a
-  `history_base` it does not repeat, that request can be the other rollout's
-  last one: Codex repeats it when a request is refused, as by the usage limit,
-  or interrupted. There the first `token_count` books the usage of the last
-  `token_usage_record` before it that no compaction took
+  `last_token_usage` holds, since the total may go on from another rollout. If
+  that usage counts nothing, as after a first response that ended incomplete, it
+  books the usage of the last `token_usage_record` before it that no compaction
+  took, or nothing without one. In the rollout a revert or a fork starts, whose
+  first `session_meta` names a `history_base` it does not repeat,
+  `last_token_usage` can be that of the other rollout's last request: Codex
+  repeats it when a request is refused, as by the usage limit, or interrupted.
+  There the first `token_count` books that record's usage whenever there is one
   (`codex_fork.first_usage`). Without one it books nothing if the `cli_version`
   is 0.153 or later, which writes one for each answered request. An older
   version or a source build (`0.0.0`) books `last_token_usage` if the turn holds
@@ -64,8 +66,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   an item type that version did not know. Known limits: in such a rollout an
   interrupted request, or an incomplete response without an id, that left output
   in the turn books the other rollout's last request again, and an answer whose
-  turn was cut before its `token_count` is not booked; in any, a response that
-  ends incomplete without an id is not, since only the total holds its tokens.
+  turn was cut before its `token_count` is not booked; in any, a first response
+  that ends incomplete without an id is not, since only the total holds its
+  tokens.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
