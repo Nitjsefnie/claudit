@@ -41,30 +41,10 @@ REPLAY_UUIDS = (f"{S}:100500", f"{S}:110920")
 
 def _token_count(ts, cumulative, last):
     """One token_count event. (input, cached, output, reasoning) order."""
-    return {
-        "timestamp": ts, "type": "event_msg",
-        "payload": {
-            "type": "token_count",
-            "info": {
-                "total_token_usage": {
-                    "input_tokens": cumulative[0],
-                    "cached_input_tokens": cumulative[1],
-                    "cache_write_input_tokens": 0,
-                    "output_tokens": cumulative[2],
-                    "reasoning_output_tokens": cumulative[3],
-                    "total_tokens": cumulative[0] + cumulative[2],
-                },
-                "last_token_usage": {
-                    "input_tokens": last[0],
-                    "cached_input_tokens": last[1],
-                    "cache_write_input_tokens": 0,
-                    "output_tokens": last[2],
-                    "reasoning_output_tokens": last[3],
-                    "total_tokens": last[0] + last[2],
-                },
-            },
-        },
-    }
+    total, latest = ({"input_tokens": fresh, "cached_input_tokens": cached, "cache_write_input_tokens": 0, "output_tokens": out,
+                      "reasoning_output_tokens": reasoning, "total_tokens": fresh + out} for fresh, cached, out, reasoning in (cumulative, last))
+    return {"timestamp": ts, "type": "event_msg",
+            "payload": {"type": "token_count", "info": {"total_token_usage": total, "last_token_usage": latest}}}
 
 
 def _parent_rollout() -> bytes:
@@ -73,15 +53,10 @@ def _parent_rollout() -> bytes:
     leading token_count events reproduce."""
     lines = [
         {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": S, "id": S,
-                     "cwd": "/workspace/toy-project",
-                     "originator": "codex-tui", "cli_version": "1.0.0"}},
-        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-sol"}},
-        _token_count("2026-06-14T11:00:03.000Z",
-                     (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
-        _token_count("2026-06-14T11:00:04.000Z",
-                     (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
+         "payload": {"session_id": S, "id": S, "cwd": "/workspace/toy-project", "originator": "codex-tui", "cli_version": "1.0.0"}},
+        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context", "payload": {"model": "gpt-5.6-sol"}},
+        _token_count("2026-06-14T11:00:03.000Z", (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
+        _token_count("2026-06-14T11:00:04.000Z", (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
     ]
     return ("".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in lines)).encode()
 
@@ -107,17 +82,11 @@ def _switching_parent_rollout() -> bytes:
     at parse time, and only the parent's copy knows sol."""
     lines = [
         {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
-         "payload": {"session_id": S, "id": S,
-                     "cwd": "/workspace/toy-project",
-                     "originator": "codex-tui", "cli_version": "1.0.0"}},
-        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-sol"}},
-        _token_count("2026-06-14T11:00:03.000Z",
-                     (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
-        {"timestamp": "2026-06-14T11:00:04.000Z", "type": "turn_context",
-         "payload": {"model": "gpt-5.6-terra"}},
-        _token_count("2026-06-14T11:00:05.000Z",
-                     (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
+         "payload": {"session_id": S, "id": S, "cwd": "/workspace/toy-project", "originator": "codex-tui", "cli_version": "1.0.0"}},
+        {"timestamp": "2026-06-14T11:00:02.000Z", "type": "turn_context", "payload": {"model": "gpt-5.6-sol"}},
+        _token_count("2026-06-14T11:00:03.000Z", (100000, 98000, 500, 300), (100000, 98000, 500, 300)),
+        {"timestamp": "2026-06-14T11:00:04.000Z", "type": "turn_context", "payload": {"model": "gpt-5.6-terra"}},
+        _token_count("2026-06-14T11:00:05.000Z", (109800, 107604, 1120, 520), (9800, 9604, 620, 220)),
     ]
     return ("".join(json.dumps(lne, separators=(",", ":")) + "\n" for lne in lines)).encode()
 
@@ -306,10 +275,8 @@ def test_the_replay_rank_applies_to_tool_uses_too(fresh_db):
             tid = dims_seed.dim_id(c, "dim_tool_name", "exec")
             mid = dims_seed.dim_id(c, "dim_model", "gpt-5.6-sol")
             c.execute(
-                "INSERT INTO tool_uses (file_id, line_num, idx, ts, "
-                "tool_name_id, model_id, tool_use_id, is_replay) "
-                "VALUES (%s, 1, 0, now(), %s, %s, "
-                "'call-replay-1', %s)", (fid, tid, mid, replay))
+                "INSERT INTO tool_uses (file_id, line_num, idx, ts, tool_name_id, model_id, tool_use_id, is_replay) "
+                "VALUES (%s, 1, 0, now(), %s, %s, 'call-replay-1', %s)", (fid, tid, mid, replay))
         c.commit()
 
     ingest.recompute_canonical()
@@ -337,10 +304,8 @@ def test_a_replayed_tool_call_adopts_the_originals_model(fresh_db):
             tid = dims_seed.dim_id(c, "dim_tool_name", "exec")
             mid = dims_seed.dim_id(c, "dim_model", model)
             c.execute(
-                "INSERT INTO tool_uses (file_id, line_num, idx, ts, "
-                "tool_name_id, model_id, tool_use_id, is_replay) "
-                "VALUES (%s, 1, 0, now(), %s, %s, "
-                "'call-replay-1', %s)", (fid, tid, mid, replay))
+                "INSERT INTO tool_uses (file_id, line_num, idx, ts, tool_name_id, model_id, tool_use_id, is_replay) "
+                "VALUES (%s, 1, 0, now(), %s, %s, 'call-replay-1', %s)", (fid, tid, mid, replay))
         c.commit()
 
     ingest.recompute_canonical()
@@ -388,11 +353,8 @@ def test_a_null_original_model_is_never_adopted(fresh_db):
 def _claude_copy(model: str | None, output_tokens: int) -> str:
     """One Claude assistant line: model omitted entirely when None, which
     the refusal rejects at parse_file."""
-    message = {"role": "assistant",
-               "usage": {"input_tokens": 100,
-                         "cache_creation_input_tokens": 0,
-                         "cache_read_input_tokens": 0,
-                         "output_tokens": output_tokens}}
+    message = {"role": "assistant", "usage": {
+        "input_tokens": 100, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": output_tokens}}
     if model is not None:
         message["model"] = model
     return json.dumps(
