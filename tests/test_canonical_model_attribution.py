@@ -26,7 +26,7 @@ from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
 from tests.test_parse_codex import (
-    ADVANCING_FORK, ADVANCING_SECOND_FORK, OWN_SEARCHES, PENDING_SECOND_FORK, SECOND_FORK, THREAD, UNDATED_SEARCHES, USER_FORK,
+    ADVANCING_FORK, ADVANCING_SECOND_FORK, OWN_SEARCHES, PENDING_SECOND_FORK, RESTART, RESTARTED_FORK, SECOND_FORK, THREAD, UNDATED_SEARCHES, USER_FORK,
     fork_search_rollout, undated)
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
@@ -209,10 +209,11 @@ _ALL_ADVANCED = _ADVANCED | {"5:213540": 1, "7:215540": None}
     (_searching_parent_rollout(), [undated(SECOND_FORK), undated(fork_search_rollout())],
      _P1 | UNDATED_SEARCHES | {"1:215540": None, "7:213540": None}),
     (_searching_parent_rollout(), [undated(PENDING_SECOND_FORK), undated(ADVANCING_FORK)], _P1 | {"1:213540": 1, "7:213540": None}),
+    (_parent_rollout() + RESTART, [RESTARTED_FORK], {"1:110920": None, "1:7070": None, "5:8080": None}),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
         "own-session-middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
         "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing",
-        "all-advancing-middle-fork-missing", "all-advancing", "undated-middle-fork", "undated-middle-forks-pending-search"])
+        "all-advancing-middle-fork-missing", "all-advancing", "undated-middle-fork", "undated-middle-forks-pending-search", "restarted-parent"])
 def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
     fork = tmp_path / "fork.jsonl"
     fork.write_bytes(forks[0])

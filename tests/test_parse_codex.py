@@ -104,6 +104,37 @@ _NEW_TURN = b'}}\n{"type":"event_msg","payload":{"type":"task_started"}}\n{"type
 _F0_A_TURN_THEN_F1 = _EXEC_F1.replace(b"f1", b"f0") + _NEW_TURN + _EXEC_F1
 
 
+def snapshot(total: tuple[int, ...], last: tuple[int, ...]) -> bytes:
+    """A token_count line; a usage is its input, cached input and output, then its total if that is not their sum."""
+    usages = [{"input_tokens": fresh, "cached_input_tokens": cached, "output_tokens": out, "total_tokens": sum(rest) or fresh + out}
+              for fresh, cached, out, *rest in (total, last)]
+    info = dict(zip(("total_token_usage", "last_token_usage"), usages))
+    return json.dumps({"type": "event_msg", "payload": {"type": "token_count", "info": info}}).encode() + b"\n"
+
+
+_A, _B, _CACHED, _HIGHER, _NONE = (9000, 100, 90), (7000, 50, 70), (7000, 4000, 70), (12_000, 80, 80), (0, 0, 0)
+RESTART_VARIANTS = pytest.mark.parametrize("snapshots,booked", [
+    ([(_A, _A), (_B, _B)], {"9090": _A, "7070": _B}),
+    ([(_A, _A), (_CACHED, _CACHED)], {"9090": _A, "7070": _CACHED}),
+    ([(_A, _A), (_HIGHER, _HIGHER)], {"9090": _A, "12080": _HIGHER}),
+    ([(_A, _A), (_B, _B), (_B, _B), (_B, _NONE)], {"9090": _A, "7070": _B}),
+    ([(_A, _A), (_B, _B), ((8000, 950, 80), (1000, 900, 10))], {"9090": _A, "7070": _B, "8080": (1000, 900, 10)}),
+    ([(_A, _A), (_B, (1000, 900, 10))], {"9090": _A}),
+    ([(_A, _A), ((0, 0, 0, 8000),) * 2, ((1000, 900, 10, 9010), (1000, 900, 10))], {"9090": _A, "9010": (1000, 900, 10)}),
+], ids=["below", "below-but-for-the-cached", "above", "repeated", "went-on", "not-its-own-usage", "window-full"])
+
+
+def restarted_rollout(snapshots) -> bytes:
+    return b'{"type":"session_meta","payload":{"session_id":"t","id":"t"}}\n' + b"".join(snapshot(*pair) for pair in snapshots)
+
+
+@RESTART_VARIANTS
+def test_a_request_at_which_the_counter_starts_again_is_booked_whole(snapshots, booked):
+    out = _parse_file_norefusal("codex/r.jsonl", restarted_rollout(snapshots))
+    assert [(r["uuid"], (_billed_input(r), r["cache_read_tokens"], r["output_tokens"])) for r in out["records"]] == [
+        (f"t:{total}", usage) for total, usage in booked.items()]
+
+
 def fork_search_rollout(dropped: tuple[int, ...] = (), first_search: bytes = _EXEC_F1) -> bytes:
     lines = (FIX / "rollout_web_search_fork.jsonl").read_bytes().splitlines(keepends=True)
     lines[8] = lines[8].replace(_EXEC_F1, first_search)
@@ -124,6 +155,9 @@ def undated(rollout: bytes) -> bytes:
     return rollout.replace(b',"started_at":1781434801', b"").replace(b',"started_at":1796119207', b"")
 
 
+# The fork, and its parent's lines, when the parent's counter started again after its two requests.
+RESTART = snapshot((7000, 0, 70), (7000, 0, 70))
+RESTARTED_FORK = b"".join([*_FORK[:5], RESTART, *_FORK[6:8], snapshot((8000, 0, 80), (1000, 0, 10))])
 OWN_SEARCHES = {"5:110920:exec-f1": 1, "5:110920:exec-f2": 1}
 UNDATED_SEARCHES = {"1:110920:exec-f1": 1, "1:110920:exec-f2": 1}
 FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
@@ -150,9 +184,11 @@ FORK_SEARCH_VARIANTS = pytest.mark.parametrize("fork,expected", [
     (undated(fork_search_rollout()), {"1:100500": None, "1:110920": 1} | UNDATED_SEARCHES | {"1:215540": None}),
     (undated(SECOND_FORK), {"1:100500": None, "1:110920": 1} | UNDATED_SEARCHES | {"7:213540": None}),
     (b"".join(_SECOND[:12] + _SECOND[20:]), {"1:100500": None, "1:110920": 1, "7:213540": None}),
+    (RESTARTED_FORK, {"1:100500": None, "1:110920": None, "1:7070": None, "5:8080": None}),
 ], ids=["repeated-snapshot", "search-without-an-id", "nor-a-thread-id", "repeated-snapshot-no-request-replayed", "no-own-search-no-request-replayed",
         "advancing-snapshot", "advancing-snapshot-no-request-replayed", "compaction-before-it", "own-earlier-turn", "fork-of-the-fork",
-        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "undated-advancing", "fork-of-undated-advancing", "undated", "fork-of-undated", "middle-fork-without-a-turn"])
+        "own-session", "own-turn-not-begun", "advancing-middle-fork", "middle-forks-earlier-turn", "undated-advancing", "fork-of-undated-advancing", "undated", "fork-of-undated", "middle-fork-without-a-turn",
+        "restarted"])
 
 
 @FORK_SEARCH_VARIANTS
