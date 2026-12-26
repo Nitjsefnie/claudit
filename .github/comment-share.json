@@ -959,10 +959,6 @@
     1211,
     6910
   ],
-  "tests/test_bash_churn_loops.py": [
-    386,
-    2564
-  ],
   "tests/test_bash_groups.py": [
     668,
     3207
