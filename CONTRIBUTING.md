@@ -599,8 +599,9 @@ backend/          — FastAPI application
   codex_fork.py   — the Codex rollout's first declared model, where a
                     fork's own history begins after the history it
                     repeats, marked for the canonical rank (issue #687),
-                    and what a first snapshot books, from the history its
-                    rollout goes on from if stored
+                    and what a first snapshot books, each from the stored
+                    rollout it repeats or goes on from where its own
+                    lines do not tell
   parse_codex.py  — Codex rollouts: cumulative-token differencing,
                     cross-file request identity, long-context meter,
                     apply_patch churn

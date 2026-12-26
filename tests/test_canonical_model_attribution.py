@@ -26,8 +26,8 @@ from backend import db, ingest, uuid_split
 from backend.ingest_scope import Scope
 from tests import dims_seed, scratch_db
 from tests.test_parse_codex import (
-    ADVANCING_FORK, ADVANCING_SECOND_FORK, OWN_SEARCHES, PENDING_SECOND_FORK, RESTART, RESTARTED_FORK, SECOND_FORK, THREAD, UNDATED_SEARCHES, USER_FORK,
-    fork_search_rollout, undated)
+    ADVANCING_FORK, ADVANCING_SECOND_FORK, OWN_SEARCHES, PENDING_SECOND_FORK, RESTART, RESTARTED_FORK, SECOND_FORK, THREAD, UNDATED_LINEAGE,
+    UNDATED_SEARCHES, UNDATED_WITHOUT_ID, USER_FORK, fork_search_rollout, undated)
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "codex"
 FORK_FIXTURE = FIX / "rollout_fork_model_switch.jsonl"
@@ -179,17 +179,24 @@ _ALL_ADVANCED = _ADVANCED | {"5:213540": 1, "7:215540": None}
      _P1 | UNDATED_SEARCHES | {"1:215540": None, "7:213540": None}),
     (_searching_parent_rollout(), [undated(PENDING_SECOND_FORK), undated(ADVANCING_FORK)], _P1 | {"1:213540": 1, "7:213540": None}),
     (_parent_rollout() + RESTART, [RESTARTED_FORK], {"1:110920": None, "1:7070": None, "5:8080": None}),
+    (UNDATED_LINEAGE[0], UNDATED_LINEAGE[1:], _P1 | {"1:213540": 1, "1:215540": None}),
+    (UNDATED_WITHOUT_ID[0], UNDATED_WITHOUT_ID[1:],
+     _P1 | {f"1:110920:{THREAD}5:15": 1, "1:110920:exec-f2": 1, "1:213540": None, "1:215540": None}),
+    (UNDATED_LINEAGE[0], UNDATED_LINEAGE[1:2], _P1 | {"1:215540": 1}),
 ], ids=["repeated-snapshot", "fork-alone", "advancing-snapshot", "no-request-replayed",
         "own-session-middle-fork-missing", "fork-of-the-fork-alone", "both-forks",
         "advancing-parent-middle-fork-missing", "advancing-parent-both-forks", "parent-missing",
-        "all-advancing-middle-fork-missing", "all-advancing", "undated-middle-fork", "undated-middle-forks-pending-search", "restarted-parent"])
+        "all-advancing-middle-fork-missing", "all-advancing", "undated-middle-fork", "undated-middle-forks-pending-search", "restarted-parent",
+        "all-undated-pending-search", "all-undated-search-without-an-id", "all-undated-middle-fork-missing"])
 def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monkeypatch, tmp_path, parent, forks, expected):
-    fork = tmp_path / "fork.jsonl"
-    fork.write_bytes(forks[0])
-    root = _mirror(monkeypatch, tmp_path, fork, parent)
-    for middle in forks[1:]:
-        (root / "mini/sessions/toyproj/sessA/subagents/middle").mkdir()
-        (root / "mini/sessions/toyproj/sessA/subagents/middle/wire.jsonl").write_bytes(middle)
+    monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", tmp_path.as_uri() + "/")
+    monkeypatch.setenv("CLAUDIT_R2_BUCKET", "mini")
+    for rollout in filter(None, [parent, *forks]):
+        meta = json.loads(rollout.splitlines()[0])["payload"]
+        home = tmp_path / "mini/sessions/toyproj" / meta["session_id"]
+        home = home if meta["id"] == meta["session_id"] else home / "subagents" / meta["id"]
+        home.mkdir(parents=True, exist_ok=True)
+        (home / "wire.jsonl").write_bytes(rollout)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     with db.viz_conn() as c:
         rows = c.execute(f"SELECT {uuid_split.uuid_text_sql('r')}, r.web_search_requests "

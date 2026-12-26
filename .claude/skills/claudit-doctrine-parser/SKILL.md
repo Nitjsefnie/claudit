@@ -35,8 +35,10 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   whose `started_at` is not before the fork's creation, in whole seconds; every
   row before it is marked `is_replay`, and all of them are when none comes
   (`backend/codex_fork.py`). A fork in which nothing carries `started_at` begins
-  its own history at its first model declaration. In any rollout, records before
-  the first declaration take its model.
+  its own history at its first model declaration behind the lines it repeats of a
+  stored thread (below), and at the first in the file where none is at hand, as
+  in the browser. In any rollout, records before the first declaration take its
+  model.
 - Codex request identity: a request's uuid is `<owner>:<cumulative
   total_tokens>`, a compaction's `<owner>:<response_id>`. The owner is the
   thread that made the request, so the uuid is one in every file that repeats
@@ -111,10 +113,11 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   limits: a middle fork's search that a fork of it joins to a replayed request
   (one without an id, or one still pending where the next thread begins or may
   begin) is counted only if the middle fork is stored or that request's original
-  is not; and where nothing in a fork carries `started_at` and the history it
-  repeats declares a model, the fork counts an earlier thread's search again if
-  that is still pending where the fork's own turns begin, or has no id and books
-  a record of its own.
+  is not; and where nothing in a fork carries `started_at`, the fork counts again
+  an earlier thread's search that the nearest thread at hand (below) does not
+  hold, if a model declaration which that one does not hold either comes before
+  the search, and the search is still pending where the fork's own turns begin, or
+  has no id and books a record of its own.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
@@ -197,19 +200,26 @@ outranks with `recordDedup.dropMaskedTools`, tool_call and tool_result
 events together — the same winner the DB's `tool_uses.is_canonical` rows
 hold.
 
-The history a `history_base` points at is INGEST-level in the same way: it lies
-in another rollout, so a browser parse goes without it. `fetch_and_parse` hands
-the backend parser a reader of what is stored for a thread of the same project
+The history a `history_base` points at, and the threads whose lines a fork
+repeats, are INGEST-level in the same way: they lie in other rollouts, so a
+browser parse goes without them. `fetch_and_parse` hands the backend parser a
+reader of what is stored for a thread of the same project
 (`key_layout.lane_thread_keys`), and the parser calls it only for a first
-`token_count` without a `token_usage_record`, so no other file costs a fetch.
-The history is the first `end_byte_offset` bytes of the rollout of `thread_id`,
-whose last line has the `ordinal` before `end_ordinal_exclusive`. One without a
-total goes on from its own `history_base`, or from zero when it names none. It
-is not at hand when that rollout is the file itself, is not stored as a session
-of the project or a subagent of the file's session, cannot be decompressed, or
-does not hold that line there. Any other failed fetch fails the file, so the
-next run retries it. A rollout stored after the one that goes on from it is not
-read until that one is parsed again.
+`token_count` without a `token_usage_record` in a rollout that names a
+`history_base`, and for a fork in which nothing carries `started_at`, so no other
+file costs a fetch. Such a fork holds the rollout of the thread before it, copied
+line by line behind its own `session_meta`. It is compared with that of the
+nearest earlier thread that is stored, up to the first line that differs in more
+than its `timestamp` or a payload field that is null, which a copy can gain.
+The history of a `history_base` is the first `end_byte_offset` bytes of the
+rollout of its `thread_id`, whose last line has the `ordinal` before
+`end_ordinal_exclusive`. One without a total goes on from its own
+`history_base`, or from zero when it names none. It is not at hand when that
+rollout is the file itself, is not stored as a session of the project or a
+subagent of the file's session, cannot be decompressed, or does not hold that
+line there. Any other failed fetch fails the file, so the next run retries it.
+When a rollout is stored only after one that goes on from it or repeats it was
+parsed, it is not read until that one is parsed again.
 
 ## Bash line churn is an estimate from command text (SV-BASH-CHURN)
 

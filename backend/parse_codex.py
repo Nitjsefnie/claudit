@@ -331,8 +331,7 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
 def _codex_declared_model(st: _CodexState, line_num: int, model: object) -> None:
     if model:
         st.model = str(model)
-        if st.undated and st.lineage:
-            begin_own_history(st, line_num)
+        if st.undated and st.lineage and begin_own_history(st, line_num):
             _codex_settle_inherited_searches(st)
 
 

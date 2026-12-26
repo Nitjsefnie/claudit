@@ -2,6 +2,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import json
+import re
+
 import pytest
 
 from backend import parse, pricing
@@ -163,6 +165,22 @@ def undated(rollout: bytes) -> bytes:
     """With the first thread's and its fork's turns as Codex up to 0.118 wrote them."""
     return rollout.replace(b',"started_at":1781434801', b"").replace(b',"started_at":1796119207', b"")
 
+
+def _undated_lineage(*turn: bytes) -> list[bytes]:
+    """The root, its fork's fork and the fork, whose turn up to there is given, as Codex up to 0.118 wrote them.
+
+    A copied line gets a new timestamp, and a field without a value can appear in it."""
+    fork, message = [*_SECOND[1:12], *turn], b'"payload":{"type":"agent_message",'
+    copied = [line.replace(message, message + b'"_":null,') for line in fork]
+    return [re.sub(rb',"started_at":\d+', b"", b"".join(lines)) for lines in (
+        [line.replace(b"2026-12-01T10:02", b"2026-06-14T11:00", 1) for line in [*_SECOND[2:12], _SECOND[16]]],
+        [_SECOND[0], *copied, *_SECOND[20:24], _FORK[12]],
+        [line.replace(b"2026-12-01T10:02", b"2026-12-01T10:01", 1) for line in [*fork, _SECOND[24]]])]
+
+
+UNDATED_LINEAGE = _undated_lineage(*_SECOND[12:16])  # the fork's search waits for its next request
+UNDATED_WITHOUT_ID = _undated_lineage(
+    *_SECOND[12:15], _SECOND[15].replace(_EXEC_F1, b'"response_item","payload":{"type":"web_search_call"'), *_SECOND[16:20])
 
 # The fork, and its parent's lines, when the parent's counter started again after its two requests.
 RESTART = snapshot((7000, 0, 70), (7000, 0, 70))
