@@ -480,11 +480,11 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   the next thread's first request could take it, which counted it twice. A Bash write
   is left out, or booked where Bash made it, where the scan booked another path: a
   `$( … )` in any of several assignments sees those before it
-  (`T=/a; T=/t d=$(touch $T/k) e=1` booked `/a/k`), `for x do` opens a loop, so the
-  relative writes in and after it, which were left out, book, and the group around it
-  books nothing when its closer is redirected to several words, a `$( … )` behind a
+  (`T=/a; T=/t d=$(touch $T/k) e=1` booked `/a/k`). `for x do` opens a loop: the
+  relative writes in and after it book, which were left out, and the group around it
+  books nothing when its closer is redirected to several words. A `$( … )` behind a
   blank in a default books nothing when the default is not needed
-  (`x=1; echo "${x:-"a $(touch e)"}"` booked `e`), and `builtin export f=b` or
+  (`x=1; echo "${x:-"a $(touch e)"}"` booked `e`). `builtin export f=b` or
   `command export f=b` leaves `f` unknown, where it kept its old value. A quoted
   `$( … )` behind the `}` of a default books with a `{}` after it too. A `>` in a
   `$((…))` on a heredoc opener's line is no longer taken for the redirect of `cat`. A

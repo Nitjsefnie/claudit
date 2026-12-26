@@ -84,11 +84,11 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   thread, may pass to it (a `task_started` without `started_at`), or the fork's
   own begins, the searches still pending join the last replayed request, which
   loses to its original, and are left out when no request was replayed yet. If
-  that thread is a middle fork whose own file has no `started_at`, the fork
-  counts the search as well. A known limit: a middle fork's search that a fork
-  of it joins to a replayed request (one without an id, or one still pending
-  where the next thread begins or may begin) is counted only if the middle fork
-  is stored or that request's original is not.
+  the thread that made it is a middle fork whose own file has no `started_at`,
+  the fork counts the search as well. A known limit: a middle fork's search that
+  a fork of it joins to a replayed request (one without an id, or one still
+  pending where the next thread begins or may begin) is counted only if the
+  middle fork is stored or that request's original is not.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
@@ -307,13 +307,13 @@ began, even when a later condition, arm or body `cd`s back there, and a variable
 assigned in such a body is unknown after it; only a literal `for` loop that
 unrolls (see SV-BASH-CHURN) moves the cwd and keeps its names as bash does. The
 scan follows a command list by list (`sh_segments.c`); an operator between `[[`
-and `]]` or in a `(( … ))` command is part of that test, `<` and `>` included,
-so `[[ a > b ]]`, `(( a > b ))` and `$((a > b))` book and count nothing. A
-command after `&&` sees the cwd and names the one before it left. A `cd` behind
-`!` leaves the cwd unknown to the rest of its list and to the body behind its
-condition, and, as the list's first command, moves it where the list ends:
-`! cd s && touch a; touch b` books only `s/b`. A later `||` in that list leaves
-the cwd unknown there too, since `! cd s && x || exit 1; touch a` reaches
+and `]]` or in a `(( … ))` command or a `$((…))` is part of that test, `<` and
+`>` included, so `[[ a > b ]]`, `(( a > b ))` and `$((a > b))` book and count
+nothing. A command after `&&` sees the cwd and names the one before it left. A
+`cd` behind `!` leaves the cwd unknown to the rest of its list and to the body
+behind its condition, and, as the list's first command, moves it where the list
+ends: `! cd s && touch a; touch b` books only `s/b`. A later `||` in that list
+leaves the cwd unknown there too, since `! cd s && x || exit 1; touch a` reaches
 `touch` only when the `cd` failed. From a list's first `||` on, the cwd is the
 list's opening one if nothing before moved it, else unknown, names assigned
 after the list's first command are unknown, and a later `cd` or assignment
