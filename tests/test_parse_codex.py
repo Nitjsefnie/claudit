@@ -30,9 +30,7 @@ def _billed_input(rec):
             + rec["cache_read_tokens"])
 
 
-# --------------------------------------------------------------------------
 # Format detection
-# --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("name,expected", [
@@ -163,9 +161,7 @@ def test_a_rollout_without_a_session_meta_header_is_still_detected():
     assert out["records"]
 
 
-# --------------------------------------------------------------------------
 # Trap 1 — a fork inherits its parent's cumulative counter
-# --------------------------------------------------------------------------
 # fixtures/codex/rollout_fork_prefix.jsonl is a forked thread: its
 # session_meta carries forked_from_id and agent_path. Its first token_count
 # (line 5) reports
@@ -202,9 +198,7 @@ def test_a_forks_inherited_total_never_becomes_a_billed_record():
     assert all(0 < _billed_input(rec) < 1_000_000 for rec in out["records"])
 
 
-# --------------------------------------------------------------------------
 # Trap 2 — duplicate token_count events
-# --------------------------------------------------------------------------
 # The fork fixture holds 20 token_count events. Line 35 (the one a
 # compaction emits, with last_token_usage zeroed) and line 44 both repeat
 # the previous cumulative snapshot: no request happened between them.
@@ -236,9 +230,7 @@ def test_a_refused_first_request_of_a_reverted_rollout_books_nothing():
         assert (out["records"][-1]["uuid"], out["records"][-1]["ctx_input"]) == (f"{THREAD}1:121620", 10_200)
 
 
-# --------------------------------------------------------------------------
 # Trap 3 — cached_input_tokens is a subset of input_tokens
-# --------------------------------------------------------------------------
 
 
 def test_cached_tokens_are_subtracted_from_fresh_not_added_to_it():
@@ -262,9 +254,7 @@ def test_the_three_input_buckets_partition_the_prompt():
     assert sum(r["cache_read_tokens"] for r in out["records"]) == FORK_SUM_CACHED
 
 
-# --------------------------------------------------------------------------
 # Trap 4 — model attribution comes from the preceding turn_context
-# --------------------------------------------------------------------------
 # fixtures/codex/rollout_model_switch.jsonl is a window across a model
 # switch: thread_settings_applied names gpt-5.6-sol through line 28 and
 # gpt-5.6-terra from line 29, with token_count records on both sides. The
@@ -303,12 +293,8 @@ def test_a_session_that_switches_model_is_priced_at_both_rates():
     out = _parse("rollout_model_switch.jsonl")
     for rec in out["records"]:
         expected = pricing.compute_cost(
-            rec["model"],
-            fresh=rec["fresh_tokens"], output=rec["output_tokens"],
-            eph5=0, eph1h=0, unsplit_create=rec["cache_creation_tokens"],
-            read=rec["cache_read_tokens"],
-            ts=rec["ts"],
-        )
+            rec["model"], fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
+            unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"], ts=rec["ts"])
         assert rec["cost_usd"] == pytest.approx(round(expected, 6), rel=1e-9)
 
 
@@ -376,10 +362,8 @@ def test_the_parser_never_labels_a_model_unknown():
     for name in ("rollout_model_switch.jsonl", "rollout_fork_model_switch.jsonl",
                  "rollout_sole_model_prefix.jsonl", "rollout_patch_linked.jsonl"):
         out = _parse(name)
-        for r in out["records"]:
-            assert r["model"] != "unknown" and r["model"], name
-        for tu in out["tool_uses"]:
-            assert tu["model"] != "unknown" and tu["model"], name
+        for row in out["records"] + out["tool_uses"]:
+            assert row["model"] != "unknown" and row["model"], name
 
 
 def test_a_sol_6_1_rollout_keeps_its_recorded_model_and_prices_it():
@@ -392,16 +376,11 @@ def test_a_sol_6_1_rollout_keeps_its_recorded_model_and_prices_it():
         assert resolution.kind == "exact" and not resolution.estimated
         assert resolution.key == "gpt-6-1-sol"
         assert rec["cost_usd"] == pytest.approx(round(pricing.compute_cost(
-            rec["model"],
-            fresh=rec["fresh_tokens"], output=rec["output_tokens"],
-            eph5=0, eph1h=0, unsplit_create=rec["cache_creation_tokens"],
-            read=rec["cache_read_tokens"], ts=rec["ts"],
-        ), 6), rel=1e-9)
+            rec["model"], fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
+            unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"], ts=rec["ts"]), 6), rel=1e-9)
 
 
-# --------------------------------------------------------------------------
 # Token types — count what the format carries, invent nothing
-# --------------------------------------------------------------------------
 
 
 def test_reasoning_tokens_are_carried_not_dropped():
@@ -415,10 +394,7 @@ def test_reasoning_tokens_are_carried_not_dropped():
 def test_a_kimi_wire_reports_a_truthful_zero_rather_than_an_invented_count():
     """The Kimi formats carry no reasoning breakdown. The column exists for
     them, and 0 is the true value — not a placeholder."""
-    out = parse.parse_file(
-        "sessions/projA/sess-A/wire.jsonl",
-        (KIMI_FIX / "kimi_code.jsonl").read_bytes(),
-    )
+    out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", (KIMI_FIX / "kimi_code.jsonl").read_bytes())
     assert out["records"]
     assert all(r["thinking_tokens"] == 0 for r in out["records"])
 
@@ -435,9 +411,7 @@ def test_cache_write_tokens_are_billed_on_their_own_meter(monkeypatch):
     monkeypatch.setitem(pricing.DATED_RATES, model, [(cutover, old_rates)])
     assert rates["create_1h"] == pytest.approx(rates["fresh"] * 1.25)
     assert rates["create_1h"] > rates["fresh"] > rates["read"]
-    write_only = pricing.compute_cost(
-        model, fresh=0, output=0,
-        eph5=0, eph1h=0, unsplit_create=1_000_000, read=0)
+    write_only = pricing.compute_cost(model, fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=1_000_000, read=0)
     assert write_only == pytest.approx(rates["create_1h"], rel=1e-9)
     old = pricing.rate_for(model, cutover - timedelta(seconds=1))
     assert old["create_1h"] == pytest.approx(old["fresh"] * 1.25)
@@ -504,9 +478,7 @@ def test_cache_writes_come_out_of_fresh_input_not_on_top_of_it():
     assert rec["fresh_tokens"] == plain["fresh_tokens"] - written
 
 
-# --------------------------------------------------------------------------
 # Return-shape contract — unchanged from the Kimi formats
-# --------------------------------------------------------------------------
 
 
 RECORD_KEYS = {
