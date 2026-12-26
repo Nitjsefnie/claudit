@@ -322,7 +322,7 @@
     "tag 'google-vertex/global/priority' names neither a known region nor a quantization: gemini-3-1-flash-lite via Google, gemini-3-1-pro-preview via Google, gemini-3-5-flash via Google, gemini-3-5-flash-lite via Google, gemini-3-6-flash via Google, gemini-3-7-flash via Google, gemini-3-8-flash via Google, gemini-3-flash-preview via Google, gemini-4-argon via Google, gemini-4-carbon via Google, gemini-4-hydrogen via Google, gemini-4-neon via Google, gemini-helium via Google",
     "tag 'hyperbolic/zdr/bf16' names neither a known region nor a quantization: glm-5-3-flash via Hyperbolic",
     "tag 'inferact-vllm/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Inferact vLLM",
-    "tag 'inferact-vllm/openrouter' names neither a known region nor a quantization: gemma-4-31b-it via Inferact vLLM, glm-5-4 via Inferact vLLM, inkling-2-mini via Inferact vLLM",
+    "tag 'inferact-vllm/openrouter' names neither a known region nor a quantization: gemma-4-31b-it via Inferact vLLM, glm-5-4 via Inferact vLLM, inkling-2-mini via Inferact vLLM, kimi-k3-1-pro via Inferact vLLM",
     "tag 'inference-net/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via InferenceNet, kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'inference-net/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via InferenceNet, kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'mistral/contributor' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Mistral, glm-5-3 via Mistral, glm-5-3-flash via Mistral",
@@ -346,7 +346,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for kimi-k3-1-pro via Ornn; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -728,6 +729,7 @@
     "kimi-k3-1-pro": {
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "Ornn": "listing lags log",
       "PrimaLabs": "2 endpoints selected",
       "Sail Research": "2 endpoints at one current price"
     },
@@ -850,7 +852,6 @@
     "deepseek-v4-1-flash-1214": [
       "Inworld",
       "Io Net",
-      "Ornn",
       "Tinfoil"
     ],
     "deepseek-v4-flash": [
@@ -1144,7 +1145,6 @@
     ],
     "kimi-k3-1-pro": [
       "Decart",
-      "Inferact vLLM",
       "Inworld",
       "Ionstream",
       "Makora",
