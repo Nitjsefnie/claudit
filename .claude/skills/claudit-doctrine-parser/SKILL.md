@@ -80,15 +80,15 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   file instead, repriced, or books that request's uuid when there is none; a
   fork's own takes its thread's id, empty when it has none, plus the search's
   line as its id. A search in a fork's replayed prefix belongs to the thread
-  that made it, whose file counts it, and so does the fork if that file is a
-  middle fork's without a `started_at`: where the history passes to the next
+  that made it, whose file counts it: where the history passes to the next
   thread, may pass to it (a `task_started` without `started_at`), or the fork's
   own begins, the searches still pending join the last replayed request, which
-  loses to its original, and are left out when no request was replayed yet. A
-  known limit: a middle fork's search that a fork of it joins to a replayed
-  request (one without an id, or one still pending where the next thread begins
-  or may begin) is counted only if the middle fork is stored or that request's
-  original is not.
+  loses to its original, and are left out when no request was replayed yet. If
+  that thread is a middle fork whose own file has no `started_at`, the fork
+  counts the search as well. A known limit: a middle fork's search that a fork
+  of it joins to a replayed request (one without an id, or one still pending
+  where the next thread begins or may begin) is counted only if the middle fork
+  is stored or that request's original is not.
   Both Kimi wires store NULL because they carry no count.
 - Timestamps: one conversion a side (`parse_common._to_dt`, `laneToIso`) reads
   every format's. A string is ISO 8601, UTC when it has no offset; a number is
@@ -282,10 +282,11 @@ double quotes runs as an unquoted one does, in any argument
 `\$` or in a `${ … }`, however quoted (`${x:-"$(touch a)"}`), is not scanned,
 nor is a quoted one that holds a backslash or a backtick outside its own
 quotes. But one behind a blank in a default whose quotes close early
-(`"${x:-"a $(touch e)"}"`) is scanned, unless the command gave `x` a value with
-which Bash does not run the default. An unquoted backtick span is one runtime
-word and is not scanned. Such a nested scan's paths join the command's as that
-scan resolved them, so `touch '$f'` inside one books a file named `$f`.
+(`"${x:-"a $(touch e)"}"`) is scanned, unless it stands in the same list element
+as its `${` and the command gave `x` a value with which Bash does not run the
+default. An unquoted backtick span is one runtime word and is not scanned. Such
+a nested scan's paths join the command's as that scan resolved them, so
+`touch '$f'` inside one books a file named `$f`.
 `builtin cd`, `command cd` (also `-p`, `--`) and `pushd DIR` (or
 `pushd -- DIR`) move the cwd as `cd` does. It is unknown after `popd`, any other
 `pushd`, a `cd` with several operands or behind leading redirects (`> o cd s`),
@@ -374,7 +375,8 @@ before a command word changes neither that command's words nor later ones:
 unknown. `export` and its kind, behind leading redirects too, expand all their
 words, a `$( … )` included, before they set a name, so `A=2; export A=1 B=$A`
 leaves `B` at 2; a plain assignment's value, a `$( … )` in it included, sees the
-names set before it. A name that `NAME+=…`, a `for` header's `((…))` or
+names set before it, up to an array value: a `$( … )` behind `A=(…)` sees none
+that its own command sets. A name that `NAME+=…`, a `for` header's `((…))` or
 `$((…))`, `read`, `mapfile`, `getopts`, `printf -v`, `let`, `(( … ))`, `unset`,
 or an `export NAME=…` or its kind behind `builtin` or `command` sets or unsets,
 behind leading redirects too, is unknown, as is every name from a nameref

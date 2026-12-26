@@ -474,15 +474,17 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   other rollout's last request again when that one counted no output, when a request
   was refused after an interrupted one had left output, and in place of a response
   that ended incomplete. In a rollout of an older version a request counts as answered
-  if its turn holds output, or completes at once without an error, since that version
-  did not store such an answer. A web search pending at a `task_started` without
-  `started_at` in the history a fork repeats joins the last request before it: the next
-  thread's first request could take it, which counted it twice. A Bash write is left
-  out, or booked where Bash made it, where the scan booked another path: a `$( … )` in
-  any of several assignments sees those before it (`T=/a; T=/t d=$(touch $T/k) e=1`
-  booked `/a/k`), `for x do` opens a loop, so the group around it books nothing when
-  its closer is redirected to several words, a `$( … )` behind a blank in a default
-  books nothing when the default is not needed (`x=1; echo "${x:-"a $(touch e)"}"`
-  booked `e`), and `builtin export f=b` or `command export f=b` leaves `f` unknown,
-  where it kept its old value. A quoted `$( … )` behind the `}` of a default books with
-  a `{}` after it too. Reparses `claude`, `codex`, `kimi-code` and `legacy`.
+  if its turn holds output, or completes at once without an error, as after an answer
+  of an item type that version did not store. A web search pending at a `task_started`
+  without `started_at` in the history a fork repeats joins the last request before it:
+  the next thread's first request could take it, which counted it twice. A Bash write
+  is left out, or booked where Bash made it, where the scan booked another path: a
+  `$( … )` in any of several assignments sees those before it
+  (`T=/a; T=/t d=$(touch $T/k) e=1` booked `/a/k`), `for x do` opens a loop, so the
+  relative writes in and after it, which were left out, book, and the group around it
+  books nothing when its closer is redirected to several words, a `$( … )` behind a
+  blank in a default books nothing when the default is not needed
+  (`x=1; echo "${x:-"a $(touch e)"}"` booked `e`), and `builtin export f=b` or
+  `command export f=b` leaves `f` unknown, where it kept its old value. A quoted
+  `$( … )` behind the `}` of a default books with a `{}` after it too. Reparses
+  `claude`, `codex`, `kimi-code` and `legacy`.
