@@ -476,7 +476,7 @@
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints at one current price",
       "DeepSeek": "endpoint schedule",
-      "Doubleword": "3 endpoints at one current price",
+      "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "log series schedule",
       "Sail Research": "2 endpoints at one current price"
