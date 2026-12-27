@@ -604,7 +604,7 @@ reports its version at `/health`.
 
 ## License
 
-MIT (see [`LICENSE`](LICENSE), © 2026 Nitjsefnie).
+Licensed under [MITNC-1.1](LICENSE) (MIT + No Capture). It gives the MIT permissions to everyone except the AI labs its section 2 excludes, and is source-available, not OSI open source. Versions published under MIT stay under [MIT](LICENSES/MIT.txt).
 Third-party notices are in [`NOTICE`](NOTICE).
 
 Original visual design and dot-scaling formulas adapted from

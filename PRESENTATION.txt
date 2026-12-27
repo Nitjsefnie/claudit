@@ -46,7 +46,7 @@ FastAPI + Postgres + React with **no build step** — in-browser Babel, no npm, 
 
 :robot: Built with Claude Code, which is a pleasing kind of recursive.
 
-:link: MIT · https://github.com/Nitjsefnie/claudit
+:link: MITNC-1.1 · https://github.com/Nitjsefnie/claudit
 
 :raised_hands: Issues and PRs welcome — especially if your numbers disagree with mine.
 
