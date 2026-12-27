@@ -93,7 +93,7 @@
     "deepseek-v4-1-flash-1214 via Morph: rule-resolved (service tier): took the standard endpoint 'morph/fp8' over service tiers 'morph/fast'",
     "deepseek-v4-1-flash-1214 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
     "deepseek-v4-1-flash-1214 via Together: rule-resolved (data region): took the global endpoint 'together' over 'together/spot'",
-    "deepseek-v4-1-flash-1214 via Wafer: rule-resolved (data region): the global data region leaves 'wafer/mxfp4'; dropped 'wafer/us'",
+    "deepseek-v4-1-flash-1214 via Wafer: rule-resolved (service tier): took the standard endpoint 'wafer/mxfp4' over service tiers 'wafer/fast'",
     "deepseek-v4-flash via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
     "deepseek-v4-flash-0731 via Alibaba: rule-resolved (data region): the global data region leaves 'alibaba'; dropped 'alibaba/us-east-1'",
     "deepseek-v4-flash-0731 via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -346,8 +346,7 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-1-flash-1214 via Tenstorrent; the host was sampled"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Wafer, deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -480,8 +479,7 @@
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "log series schedule",
-      "Sail Research": "2 endpoints at one current price",
-      "Tenstorrent": "listing lags log"
+      "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-flash-0731": {
       "Alibaba": "endpoint schedule",
