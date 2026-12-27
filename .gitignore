@@ -32,6 +32,8 @@
 !/CONTRIBUTING.md
 !/Dockerfile
 !/LICENSE
+!/LICENSES/
+!/LICENSES/MIT.txt
 !/NOTICE
 # The root-level PARSER_VERSION bump history (issue #986), pointed at
 # by SV-PARSER-VERSION (the claudit-doctrine-parser skill).
