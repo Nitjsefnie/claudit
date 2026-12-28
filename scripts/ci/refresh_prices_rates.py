@@ -14,8 +14,8 @@ TOKEN_PRICED = ("prompt", "completion", "input_cache_read",
                 "input_cache_write", "input_cache_write_1h")
 PRICED = (*TOKEN_PRICED, "web_search")
 MODALITY_PRICED = frozenset({"image", "audio", "input_audio_cache"})
-_OVERRIDE_KEYS = frozenset({"utc_days", "utc_start", "utc_end", *TOKEN_PRICED})
 _UTC_KEYS = frozenset({"utc_days", "utc_start", "utc_end"})
+_OVERRIDE_KEYS = frozenset({*_UTC_KEYS, *TOKEN_PRICED, *MODALITY_PRICED})
 
 MIN_PROMPT_TOKENS = "min_prompt_tokens"
 

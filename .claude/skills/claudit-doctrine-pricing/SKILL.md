@@ -455,8 +455,9 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
 - **Unmodelled pricing refuses the host:** an override kind the script
   does not model, or any other pricing key at a nonzero price, naming the
   key. The non-text input modality prices `image`, `audio` and
-  `input_audio_cache` are ignored for text pricing at top level and in a
-  long-context band: they enter no row, meter, price comparison or refusal.
+  `input_audio_cache` are ignored for text pricing at top level, in a
+  long-context band and in a weekly window: they enter no row, meter, price
+  comparison or refusal.
   `internal_reasoning` passes only at the endpoint's `completion` price
   (equal by decimal value), since reasoning tokens bill at the output rate
   (SV-SUBSET-TOKENS); any other value refuses. `web_search`
