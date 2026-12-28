@@ -104,8 +104,7 @@ def test_two_seeds_sum_and_start_pristine(tmp_path):
     # five appended entries per row, not ten -- seed 43 did not
     # perturb seed 42's tree.
     doc = json.loads(pricing_path.read_text(encoding="utf-8"))
-    entries = doc["models"]["acme/acme-9"]
-    assert len(entries) == 6  # 1 real + 5 appended
+    assert len(doc["models"]["acme/acme-9"]) == 6  # 1 real + 5 appended
     assert len(doc["models"]["claude-opus-4-7"]) == 6, "every row perturbs"
     constants_text = constants_path.read_text(encoding="utf-8")
     assert 'PRICING_VERSION = "6"' in constants_text  # 5 + one bump
@@ -142,18 +141,19 @@ time.sleep = lambda seconds: note("late " + ("child" if threading.current_thread
 runpy.run_path(setting("REAL_SITE"))
 """
 LATE_SUITE = """
-import subprocess, sys, threading, pytest
+import subprocess, sys, threading, weakref, pytest
 from anyio.from_thread import start_blocking_portal
 def in_a_thread(what):
     thread = threading.Thread(target=note, args=(what,))
     thread.start()
     thread.join()
+    return weakref.ref(thread)  # dead once this frame drops the last reference, late or not
 @pytest.fixture
 def around(monkeypatch):
     monkeypatch.setattr("time.sleep", None)
-    in_a_thread("setup")
+    assert in_a_thread("setup")() is None
     yield
-    in_a_thread("teardown")
+    assert in_a_thread("teardown")() is None
 @pytest.mark.parametrize("index", range(4))
 def test_starts(index, around):
     subprocess.run([sys.executable, "-c", f"note('child {index}')"], check=True)

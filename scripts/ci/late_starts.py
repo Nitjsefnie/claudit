@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shlex
 import threading
-from time import sleep  # tests replace time.sleep
+from time import sleep  # tests patch time.sleep
 
 import pytest
 
@@ -30,13 +30,14 @@ def pytest_collection_finish(session):
 
 
 def _start_late(thread, start=threading.Thread.start):
-    if thread.name.endswith("(run_blocking_portal)"):  # anyio: its starter's wait has no bound
+    if thread.name.endswith("(run_blocking_portal)"):  # anyio: its starter waits unbounded
         start(thread)
         return
     run = thread.run
 
     def late_run():
         sleep(THREAD_DELAY_S)
+        del thread.run  # a ref cycle
         run()
 
     thread.run = late_run
