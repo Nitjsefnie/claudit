@@ -231,6 +231,9 @@ jobs:
     needs: classify
     if: needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.data_only != 'true' && needs.classify.outputs.thresholds_only != 'true' && needs.classify.outputs.setup_only != 'true'
     uses: $/.github/workflows/audit.yml
+    permissions:
+      contents: read
+      issues: write
 
   actionlint:
     needs: classify
