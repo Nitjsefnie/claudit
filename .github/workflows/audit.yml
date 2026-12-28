@@ -15,12 +15,15 @@ jobs:
   pip-audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Audit dependencies
-        uses: Nitjsefnie-Actions/dependency-audit@afd328c7470f02cf263f735066b78982739f24dd # v1.1.2
+        uses: Nitjsefnie-Actions/dependency-audit@3c64837521fb13511d5e3c0cb92f9f30c1aa0b6d # v1.2.0
         with:
           manifests: 'backend/requirements.txt requirements*.txt'
           pip-audit-requirements: 'requirements-pip-audit.txt'
