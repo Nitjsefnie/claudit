@@ -75,7 +75,7 @@ sys.path.insert(0, str(REPO_ROOT))
 # pylint: disable=wrong-import-position
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from refresh_prices import (MIN_PROMPT_TOKENS as _MIN_PROMPT,  # noqa: E402
-                            TOKEN_PRICED, RefreshError, Untracked,
+                            _OVERRIDE_KEYS, _UTC_KEYS, RefreshError, Untracked,
                             entry_schedule, metered_bands, rates_of,
                             unmodelled_price_key)
 from refresh_report import UNSERVED_NOTICE, vendor_report  # noqa: E402
@@ -171,13 +171,12 @@ def _split_overrides(price: dict, where: str) -> tuple[list, list]:
     bands, weekly = [], []
     for override in overrides:
         if _MIN_PROMPT in override:
-            if set(override) & {"utc_days", "utc_start", "utc_end"}:
+            if set(override) & _UTC_KEYS:
                 raise Untracked(f"{where}: a band and utc fields on one "
                                 "override is not modelled")
             bands.append(override)
             continue
-        unknown = set(override) - {
-            "utc_days", "utc_start", "utc_end", *TOKEN_PRICED}
+        unknown = set(override) - _OVERRIDE_KEYS
         if unknown:
             raise Untracked(f"{where}: override kind not modelled: {sorted(unknown)}")
         weekly.append(override)

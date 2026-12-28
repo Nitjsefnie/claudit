@@ -45,15 +45,14 @@ def test_a_host_s_overrides_are_its_entry_schedule(tmp_path, capsys):
 def test_a_changed_schedule_appends_one_entry_and_keeps_the_default(tmp_path, capsys, hours):
     run = Run(tmp_path)
     stored = run.doc()["providers"][V41]["DeepSeek"][-1]
-    _deepseek(run)["pricing"]["overrides"][0]["prompt"] = _per_token(stored["schedule"][0]["rates"]["fresh"] * 2)
+    _deepseek(run)["pricing"]["overrides"][0].update({  # the ignored non-text prices beside the moved one
+        "prompt": _per_token(stored["schedule"][0]["rates"]["fresh"] * 2), "image": "0.0004", "audio": "0.0003", "input_audio_cache": "0.0001"})
     for hour in hours:
         at = NOW if hour is None else NOW + timedelta(hours=hour)
         if hour is not None:
             _as_listed_at(run, at)
-        rc, out, _ = run(capsys, now=at)
-        assert rc == 0
-        if hour is None:
-            assert "DeepSeek: schedule of" in out
+        rc, out, err = run(capsys, now=at)
+        assert rc == 0 and (hour is not None or "DeepSeek: schedule of" in out), err
     history = run.doc()["providers"][V41]["DeepSeek"]
     assert [e["from"] for e in history] == [None, STAMP]
     entry = history[-1]
@@ -94,6 +93,7 @@ def _move_glm(run: Run) -> None:
 @pytest.mark.parametrize("damage, named", [
     pytest.param(lambda p: p["overrides"][0].update({"utc_days": ["funday"]}), "funday", id="unknown-day"),
     pytest.param(lambda p: p["overrides"][1].update({"utc_start": 2400}), "2400", id="hour-24"),
+    pytest.param(lambda p: p["overrides"][0].update({"request": "0.001"}), "override kind not modelled: ['request']", id="window-fee"),
     pytest.param(lambda p: p.update({"overrides": {"utc_days": ["monday"]}}), "not a list of windows", id="not-a-list"),
     pytest.param(lambda p: p.update({"request": "0.001"}), "request", id="per-request-fee"),
     pytest.param(lambda p: p.update({"internal_reasoning": "0.5"}), "internal_reasoning", id="reasoning-price-differs"),

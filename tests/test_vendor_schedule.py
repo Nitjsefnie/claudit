@@ -27,7 +27,7 @@ def test_scheduled_vendor_history_prices_each_window_losslessly(
         tmp_path, capsys, monkeypatch):
     listing = _price(2, 8, overrides=[{
         "utc_days": ["monday"], "utc_start": 100, "utc_end": 200,
-        "prompt": "0.000001", "completion": "0.000004"}])
+        "prompt": "0.000001", "completion": "0.000004", "image": "0.00004", "audio": "0.00003", "input_audio_cache": "0.00001"}])
     run = MainRun(tmp_path, _doc(), _catalog(GLM_ID), {GLM_ID: _payload(
         _endpoint("z-ai", listing), _endpoint("z-ai/fast", _price(9, 9)))})
     for _ in range(2):  # auto-add, then provider pickup
