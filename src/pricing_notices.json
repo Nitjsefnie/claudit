@@ -163,7 +163,6 @@
     "glm-5-3-flash via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3-flash via Mistral: rule-resolved (stored price continuity): kept the endpoint 'mistral/fp8' at the row's price; assumes the tracked endpoint did not reprice this hour",
     "glm-5-3-flash via Parasail: rule-resolved (service tier): took the standard endpoint 'parasail/fp8' over service tiers 'parasail/fast'",
-    "glm-5-3-flash via Particle AI: stale pin tag 'particle-ai/nvfp4' is not listed; listed tags: 'particle-ai/nvfp4/fast', 'particle-ai/nvfp4/us'; selecting as unpinned; rule-resolved past a stale pin; glm-5-3-flash via Particle AI: rule-resolved (data region): the global data region leaves 'particle-ai/nvfp4/fast'; dropped 'particle-ai/nvfp4/us'",
     "glm-5-3-flash via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/us'",
     "glm-5-3-flash via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
     "glm-5-3-flash via Wafer: rule-resolved (data region): the global data region leaves 'wafer/nvfp4'; dropped 'wafer/us'",
