@@ -397,6 +397,10 @@ change once passed locally and turned `types` red on the push. If you
 keep a separate venv, point pyright at it: `pyright --pythonpath
 /path/to/venv/bin/python`.
 
+CI runs `pyright` directly, not through `Nitjsefnie-Actions/type-ratchet`:
+any error fails the `types` job, so there is no error count for a ratchet
+to lower.
+
 The rest need GitHub and run on their own:
 
 | Workflow | What it does |
