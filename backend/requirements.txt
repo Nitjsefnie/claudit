@@ -6,18 +6,18 @@
 # and pinning it separately is how the two end up in conflict. Its version
 # is whatever pip resolves above fastapi's own starlette floor, so it
 # moves with time; nothing here records a snapshot of it.
-fastapi==0.168.4
+fastapi==0.168.5
 uvicorn[standard]==0.58.0
-psycopg[pool,binary]==3.3.10
-boto3==1.45.6
-apscheduler==3.11.3
+psycopg[pool,binary]==3.3.11
+boto3==1.45.8
+apscheduler==3.11.4
 # Not imported anywhere; FastAPI needs it to parse the login form
 # (backend/login.py uses Form()). Removing it breaks POST /login at
 # runtime, not at import.
 python-multipart==0.0.37
 pytest==9.2.0
 pytest-asyncio==1.5.0
-httpx2==2.18.1
+httpx2==2.18.2
 # Transitive floors (issue #938): urllib3 arrives under botocore and
 # anyio under starlette/httpx, so audit.yml's pip-audit and Dependabot
 # see neither unless THIS file names them — which is how both shipped
