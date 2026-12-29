@@ -30,6 +30,14 @@ updates:
     commit-message:
       prefix: "build"
       include: "scope"
+    groups:
+      pip:
+        patterns:
+          - "*"
+      pip-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
 
   # The CI toolchain: eslint (the JS lint gate), eslint-plugin-react, globals
   # and playwright. One grouped PR per run, for the same reason the actions
@@ -113,6 +121,14 @@ updates:
     commit-message:
       prefix: "ci"
       include: "scope"
+    groups:
+      docker:
+        patterns:
+          - "*"
+      docker-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
     ignore:
       - dependency-name: library/postgres
         update-types:

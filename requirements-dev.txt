@@ -15,9 +15,9 @@ autoflake==2.4.0 \
     --hash=sha256:85df69176550d5e070bdf4a12a1bcdad062998ed458b20a605630e74b758c7ce \
     --hash=sha256:ef7c496d9bce9d2cef049f24e482d1d3090c37fbd44e5e85dfb00db3c78ee16c
     # via direct pin
-autopep8==2.3.2 \
-    --hash=sha256:89440a4f969197b69a995e4ce0661b031f455a9f776d2c5ba3dbd83466931758 \
-    --hash=sha256:ce8ad498672c845a0c3de2629c15b635ec2b05ef8177a6e7c91c74f3e9b51128
+autopep8==2.4.0 \
+    --hash=sha256:20c0468256613ef38cee0e6555bc562380bff1251eb215d02d63c82ed7516daa \
+    --hash=sha256:d0ee920c349939c0e8b4df38ac78dd61443d918cf6156d4da0815f9e0e702210
     # via direct pin
 contourpy==1.4.0 \
     --hash=sha256:018227e134b73090b06f911e773a526c77c9af426be29065500ce096a5accd4c \
