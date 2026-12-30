@@ -17,6 +17,7 @@ RECORD_INT4 = (
     "eph1h_tokens",
     "thinking_tokens",
     "text_chars",
+    "ctx_input",
 )
 TOOL_INT4 = ("lines_added", "lines_deleted", "result_chars")
 

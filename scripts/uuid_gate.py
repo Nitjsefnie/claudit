@@ -54,7 +54,7 @@ FIXTURES_ROOT = REPO_ROOT / "fixtures"
 RECORD_MEASURES = (
     "fresh_tokens", "cache_creation_tokens", "cache_read_tokens",
     "cache_write_tokens", "output_tokens", "eph5_tokens", "eph1h_tokens",
-    "thinking_tokens", "text_chars",
+    "thinking_tokens", "text_chars", "ctx_input",
 )
 TOOL_MEASURES = ("lines_added", "lines_deleted", "result_chars")
 INT4_MAX = (1 << 31) - 1
