@@ -381,22 +381,6 @@ def test_cost_by_agent_is_hidden_when_the_range_is_free():
     assert "total > 0 && (" not in src[max(0, tokens - 120):tokens]
 
 
-def test_the_agent_panel_modules_are_loaded_by_the_page():
-    """A script tag someone drops fails no layout check -- the guard
-    counts the panels that render, never the ones that should -- so the
-    two modules are load-pinned like every other panel module."""
-    index = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
-    assert '/src/agent-list-caps.js' in index, (
-        "agent-list-caps.js is not loaded by the page, so "
-        "window.agentListCaps is undefined at render and the panel "
-        "throws")
-    assert '/src/context-impact-panel.jsx' in index, "the Context Impact by File panel is not loaded"
-    assert '/src/api-errors-panel.jsx' in index, "the API Errors panel is not loaded"
-    assert '/src/cost-by-agent-panel.jsx' in index, (
-        "cost-by-agent-panel.jsx is not loaded by the page, so the "
-        "Cost by Agent Type panel silently disappears from the Overview")
-
-
 def test_the_workflow_runs_the_sweep():
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["panel-layout"]
     assert {"id": "interactions", "script": "scripts/ci/panel_interactions.mjs", "name": "interactions"} in job["strategy"]["matrix"]["sweep"], ("panel-layout.yml no longer runs the interaction sweep")

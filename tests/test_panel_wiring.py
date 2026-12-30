@@ -423,9 +423,6 @@ def test_vbar_fmt_is_value_only():
     """
     charts = _strip_line_comments(CHARTS.read_text(encoding="utf-8"))
     start = charts.index("function VBar(")
-    # The Burn Rate panel lives in src/burn-rate-panel.jsx, so the region
-    # has no end marker here; the export tail follows VBar wherever the
-    # panel after it lives.
     end = charts.index("window.TimeSeriesPanel = TimeSeriesPanel;", start)
     assert re.search(r"\(\{pct\}%\)", charts[start:end]), (
         "VBar no longer renders its own ({pct}%) share line -- percent-"
@@ -586,7 +583,6 @@ def test_error_banner_does_not_double_with_the_status_line():
 # ─────────────────────────────────────────────────────────────────────
 
 COMPARISON = ROOT / "src" / "context-growth-comparison.jsx"
-LAYOUT_JS = ROOT / "src" / "panel-layout.js"
 
 
 def test_the_comparison_svg_is_sized_by_its_legend_not_by_a_prop():
@@ -638,20 +634,10 @@ def test_the_legend_packing_lives_in_a_plain_js_module():
     assert "window.panelLayout.packLegend(" in src, (
         "the comparison panel lays its legend out by hand instead of "
         "calling the shared, testable packer")
-    assert LAYOUT_JS.exists(), "src/panel-layout.js is missing"
-    index = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
-    assert '/src/panel-layout.js' in index, (
-        "panel-layout.js is not loaded by the page, so window.panelLayout "
-        "is undefined at render and the panel throws")
-    assert '/src/context-growth-comparison.jsx' in index, "the comparison module is not loaded by the page"
 
 
-def test_the_burn_rate_module_is_loaded_by_the_page():
-    """The Session Burn Rate panel lives in src/burn-rate-panel.jsx
-    ; a script tag someone drops fails no layout check — the
-    guard counts the panels that render, never the ones that should — so
-    the load is pinned like the comparison module's."""
+def test_the_page_loads_every_module():
+    """A dropped script tag fails no layout check: that guard counts only the panels that render."""
     index = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
-    assert '/src/burn-rate-panel.jsx' in index, (
-        "burn-rate-panel.jsx is not loaded by the page, so the Session "
-        "Burn Rate panel silently disappears from the Overview")
+    assert [path for path in (ROOT / "src").rglob("*.js*") if path.suffix != ".json"
+            and f'src="/{path.relative_to(ROOT).as_posix()}"' not in index] == []
