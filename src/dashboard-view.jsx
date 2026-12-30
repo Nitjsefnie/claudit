@@ -301,7 +301,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
       {window.featureOn('burn_rate') && <div className="dash-burn">
         <window.BurnRatePanel
           events={events}
-          sessions={sessions}
+          sessions={sessions} totalSessions={totalSessions}
           limitHits={limitHits} hideRateLimits={hideRateLimits}
           range={range}
           windowBoundaries={windowBoundaries} />

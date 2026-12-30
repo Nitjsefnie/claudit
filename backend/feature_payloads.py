@@ -13,7 +13,7 @@ HOURLY_CONSUMERS = TOKEN_CONSUMERS + ("cache_ttl", "thinking_output", "line_chur
 # A long-context hourly row's stored cache factors; absent: its input factor.
 HOURLY_CACHE_FACTORS = ("long_context_create_5m_mult", "long_context_create_1h_mult", "long_context_read_mult")
 SUMMARY_FIELDS = (
-    "total_sessions", "main_w_usage", "main_empty", "subagent_files",
+    "main_w_usage", "main_empty", "subagent_files",
     "subagent_only_sessions", "total_prompts", "total_turns",
 )
 EXCLUSIVE_FIELDS = {
@@ -41,8 +41,10 @@ def _hourly_fields(config: Config) -> set[str]:
         fields.update(("cache_5m_tokens", "cache_1h_tokens"))
     if any(on[key] for key in ("usage_timeseries", "model_comparison", "summary")):
         fields.add("cost_usd")
+    if on["summary"] or on["burn_rate"]:
+        fields.add("requests")
     if on["summary"]:
-        fields.update(("requests", "session_count"))
+        fields.add("session_count")
     if on["thinking_output"]:
         fields.add("thinking_tokens")
     if on["line_churn"]:
@@ -59,6 +61,8 @@ def project_dashboard(payload: dict, config: Config) -> dict:
         if not config.features[feature]:
             for key in keys:
                 out.pop(key, None)
+    if not (config.features["summary"] or config.features["burn_rate"]):
+        out.pop("total_sessions", None)
     out["hide_rate_limits"] = not config.features["rate_limits"]
     if not (config.features["sessions"] or config.features["burn_rate"]):
         out.pop("sessions", None)

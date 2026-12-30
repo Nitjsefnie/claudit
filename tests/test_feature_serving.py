@@ -147,7 +147,7 @@ def test_disabled_endpoint_returns_404_before_work(path, feature, policy, monkey
     ("project_comparison", ("cost_by_project", "tokens_by_project")),
     ("response_sizes", ("response_sizes",)),
     ("rate_limits", ("rate_limit_hits",)),
-    ("summary", ("total_sessions", "main_w_usage", "main_empty", "subagent_files",
+    ("summary", ("main_w_usage", "main_empty", "subagent_files",
                  "subagent_only_sessions", "total_prompts", "total_turns")),
     ("thinking_output", ("thinking_tokens",)),
     ("line_churn", ("lines_added", "lines_deleted")),
@@ -186,6 +186,14 @@ def test_sessions_and_burn_union(policy):
     assert build()["sessions"] == on["sessions"]
     policy("sessions", "burn_rate")
     assert "sessions" not in build()
+
+
+def test_the_session_total_serves_the_summary_and_the_burn_rate(policy):
+    for off in ("summary", "burn_rate"):
+        policy(off)
+        assert build()["total_sessions"] == 1
+    policy("summary", "burn_rate")
+    assert "total_sessions" not in build()
 
 
 def test_all_hourly_consumers_off_preserves_standalone_data(policy):
@@ -392,7 +400,7 @@ def test_bootstrap_escapes_effective_object(policy):
     ("token_breakdown", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "provider", "long_context", "long_context_input_mult",
                          "long_context_output_mult", "long_context_create_5m_mult", "long_context_create_1h_mult", "long_context_read_mult")),
     ("summary", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cost_usd", "requests", "session_count")),
-    ("burn_rate", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cache_read_tokens")),
+    ("burn_rate", ("input_tokens", "output_tokens", "cache_unsplit_tokens", "cache_read_tokens", "requests")),
     ("cache_ttl", ("cache_5m_tokens", "cache_1h_tokens")),
     ("thinking_output", ("thinking_tokens",)),
     ("line_churn", ("lines_added", "lines_deleted")),

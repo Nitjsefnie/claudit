@@ -9,7 +9,7 @@ const fmtDate_B = window.fmtDate;
 const timeTicksUTC_B = window.timeTicksUTC;
 const Tooltip_B = window.Tooltip;
 const useChartA11y_B = window.useChartA11y;
-function BurnRatePanel({ events, sessions, limitHits: rawLimitHits, range: propRange, windowBoundaries, hideRateLimits = false }) {
+function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHits, range: propRange, windowBoundaries, hideRateLimits = false }) {
   // every rate-limit surface below reads THIS binding, so an
   // empty list suppresses them all; when false the raw prop passes through.
   hideRateLimits = hideRateLimits || !window.featureOn('rate_limits');
@@ -156,8 +156,12 @@ function BurnRatePanel({ events, sessions, limitHits: rawLimitHits, range: propR
 
   // Elide the subtitle to fit the panel, using the measured legend
   // advance because both are 10px monospace.
+  // The payload carries only the range's costliest sessions.
+  const count = totalSessions > sessions.length
+    ? `${sessions.length.toLocaleString()} costliest of ${totalSessions.toLocaleString()}`
+    : sessions.length.toLocaleString();
   const burnSub = `${fmtDate_B(range.start, {day:true})} – ${fmtDate_B(range.end, {day:true})}, ${new Date(range.end).getUTCFullYear()} UTC  |  `
-    + `${sessions.length.toLocaleString()} sessions, ${events.reduce((s,e)=>s+(e.requests==null?1:e.requests),0).toLocaleString()} requests`;
+    + `${count} sessions, ${events.reduce((s,e)=>s+(e.requests==null?1:e.requests),0).toLocaleString()} requests`;
 
   // Densify each EMA line: linearly interpolate between session midpoints
   // so hit-testing works along the whole curve, not just at session points.
@@ -319,7 +323,7 @@ function BurnRatePanel({ events, sessions, limitHits: rawLimitHits, range: propR
 
   const a11y = useChartA11y_B(
     'Session Burn Rate',
-    `scatter, ${sessionData.length} sessions`,
+    `scatter, ${count} sessions`,
     `Each dot is one session, its area scaled by context at session end; `
     + `open dashed dots have unknown context. `
     + (hideRateLimits ? '' : `${limitHits.length} rate-limit ${limitHits.length === 1 ? 'line' : 'lines'} marked.`));
