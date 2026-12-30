@@ -484,7 +484,8 @@
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
       "Pareto Inference": "log series schedule",
-      "Relace": "2 endpoints at one current price"
+      "Relace": "2 endpoints at one current price",
+      "Sail Research": "2 endpoints at one current price"
     },
     "deepseek-v4-flash-0731": {
       "Alibaba": "endpoint schedule",
