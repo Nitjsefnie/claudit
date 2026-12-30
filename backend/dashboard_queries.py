@@ -67,7 +67,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
         ).fetchall()
 
     total_sessions_row = None
-    if flags.CONFIG.features["summary"]:
+    if flags.CONFIG.features["summary"] or flags.CONFIG.features["burn_rate"]:
         total_sessions_row = ph.execute(
             "total_sessions", c, f"""
             SELECT COUNT(DISTINCT u.session_id) AS n
