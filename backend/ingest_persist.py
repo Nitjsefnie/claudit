@@ -271,8 +271,9 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             window = (rec["fresh_tokens"] + rec["cache_creation_tokens"]
                       + rec["cache_read_tokens"])
             rec.update(ingest_rate_state.stored_meter(
-                rec["model"], window, rec.get("long_context")))
-            if rec.get("ctx_input") == window:
+                rec["model"], window if rec["ctx_input"] is None else rec["ctx_input"],
+                rec["long_context"]))
+            if rec["ctx_input"] == window:
                 rec["ctx_input"] = None
             for column in _RECORD_INT4:
                 rec[column] = _int4(rec[column], f"records.{column}")

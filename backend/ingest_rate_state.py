@@ -15,7 +15,7 @@ SELECT_RATE_STATE = """
            dp.value, rp.cost_usd, pv.value, df.value, rp.request_fee_usd,
            rp.long_context_input_mult, rp.long_context_output_mult,
            r.web_search_requests, rp.long_context_create_5m_mult,
-           rp.long_context_create_1h_mult, rp.long_context_read_mult
+           rp.long_context_create_1h_mult, rp.long_context_read_mult, r.ctx_input
       FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
       JOIN dim_model dm ON dm.id = r.model_id
       LEFT JOIN dim_provider dp ON dp.id = r.provider_id
@@ -70,6 +70,7 @@ class RateRow(NamedTuple):
     long_context_create_5m_mult: float | None = None
     long_context_create_1h_mult: float | None = None
     long_context_read_mult: float | None = None
+    ctx_input: int | None = None
 
 
 # The meter factors a record stores beside its cost, in SQL_REPRICE order.
@@ -109,8 +110,8 @@ def record_updates(row: RateRow) -> dict:
     """Derive cost and meter provenance from the row's own stored inputs."""
     unsplit_create = max(
         0, row.cache_creation_tokens - row.eph5_tokens - row.eph1h_tokens)
-    window = (row.fresh_tokens + row.cache_creation_tokens
-              + row.cache_read_tokens)
+    window = (row.fresh_tokens + row.cache_creation_tokens + row.cache_read_tokens
+              if row.ctx_input is None else row.ctx_input)
     if pricing.is_long_context_model(row.model):
         long_context = window > pricing.long_context_threshold(row.model)
     elif row.long_context:

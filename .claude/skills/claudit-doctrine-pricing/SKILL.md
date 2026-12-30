@@ -135,9 +135,10 @@ global); a member's bands replace `pricing.LONG_CONTEXT_THRESHOLD`. Both
 loaders fold the list to `key -> [{threshold, input_mult?, output_mult?,
 create_5m_mult?, create_1h_mult?, read_mult?}, ...]` in ascending
 threshold order, and membership is exactly the map's keys. A member's
-record is long-context when its billed input (fresh + cache_creation +
-cache_read) exceeds the member's lowest threshold, and the whole record is
-priced at the factors of the highest band whose threshold it exceeds, at
+record is long-context when its context (fresh + cache_creation +
+cache_read, of its largest call: `ctx_input`) exceeds the member's lowest
+threshold, and the whole record is priced at the factors of the highest band
+whose threshold it exceeds, at
 every pricing site SV-COST-SPLIT names: fresh input at the input factor,
 5m cache writes at the 5m write factor, 1h and unsplit cache writes at the
 1h write factor, cache reads at the read factor, output at the output

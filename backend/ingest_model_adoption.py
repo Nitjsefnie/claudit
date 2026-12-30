@@ -107,7 +107,7 @@ def adopt_original_models(
                       RETURNING r.file_id, r.line_num, r.model_id, r.fresh_tokens,
                                 r.cache_creation_tokens, r.cache_read_tokens,
                                 r.output_tokens, r.eph5_tokens, r.eph1h_tokens,
-                                r.ts, r.provider_id, r.web_search_requests
+                                r.ts, r.provider_id, r.web_search_requests, r.ctx_input
                     ), added AS (
                       SELECT a.file_id, array_agg(dm.value) AS added
                         FROM (SELECT DISTINCT file_id, winner_model_id FROM adopt) a

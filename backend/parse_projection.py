@@ -21,8 +21,7 @@ def project_records(file_key: str, events: list[dict]) -> list[dict]:
         model = ev["model"]
         provider = ev.get("provider")
         res = resolve(model, ts, provider)
-        long_context = meter_flag(
-            model, tokens.fresh + tokens.create + tokens.read)
+        long_context = meter_flag(model, tokens.ctx_input)
         cost = compute_cost(
             model,
             fresh=tokens.fresh, output=tokens.output,
@@ -35,7 +34,7 @@ def project_records(file_key: str, events: list[dict]) -> list[dict]:
                 pricing.CostAdjustments(
                     long_context=bool(long_context),
                     web_search_requests=tokens.web_search_requests,
-                    meter_window=tokens.fresh + tokens.create + tokens.read,
+                    meter_window=tokens.ctx_input,
                 )
                 if long_context or tokens.web_search_requests
                 else _NO_ADJUSTMENTS

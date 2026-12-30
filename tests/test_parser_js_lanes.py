@@ -18,6 +18,7 @@ CODEX_JS = ROOT / "src" / "parser-codex.js"
 CACHE_WRITE_JS = ROOT / "src" / "parser-cache-write.js"
 LOADER_JS = ROOT / "src" / "pricing-loader.js"
 RATES_JS = ROOT / "src" / "rates.js"
+CTX_INPUT_JS = ROOT / "src" / "ctx-input.js"
 PARSER_JS = ROOT / "src" / "parser.js"
 FIX_PARSER = ROOT / "fixtures" / "parser"
 FIX_CODEX = ROOT / "fixtures" / "codex"
@@ -54,7 +55,7 @@ def _node_json(script: str):
 
 
 _CODEX_LANE = (LANES_JS, CODEX_JS)
-_CODEX_PARSER = (*_CODEX_LANE, LOADER_JS, RATES_JS, PARSER_JS)
+_CODEX_PARSER = (*_CODEX_LANE, LOADER_JS, CTX_INPUT_JS, RATES_JS, PARSER_JS)
 
 
 def _node_setup(*modules: Path, bounded: bool = False, window: str = '{}') -> str:
@@ -192,7 +193,6 @@ def _node_sniff(blobs: list[bytes]) -> list[str]:
 
 
 APP_JSX = ROOT / "src" / "dashboard-shape.js"
-CTX_INPUT_JS = ROOT / "src" / "ctx-input.js"
 TOKEN_BREAKDOWN_JS = ROOT / "src" / "token-breakdown.js"
 
 
@@ -540,7 +540,7 @@ class TestNodeDrivenLaneParsers:
             ts=datetime(2026, 6, 14, 12, 0, 3, tzinfo=UTC),
         )
         script = f"""
-          {_node_setup(*_CODEX_PARSER, CTX_INPUT_JS, window="{ shortModelName: m => m }")}
+          {_node_setup(*_CODEX_PARSER, window="{ shortModelName: m => m }")}
           require('./src/feature-flags.js'); require({str(APP_JSX)!r});
           const tx = window.parseTranscript({json.dumps(_long_context_blob(None).decode())});
           const dash = window.txToDashData(tx);

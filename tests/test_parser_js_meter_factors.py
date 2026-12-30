@@ -7,9 +7,10 @@ import shutil
 import pytest
 
 from backend import parse, pricing
+from backend.ingest_rate_state import record_updates
 from tests.pricing_data_loader_helpers import _node_load
 from tests.refresh_fixture_builders import seed_doc
-from tests.test_long_context_meters import _claude_line
+from tests.test_long_context_meters import _claude_line, _stale_row
 from tests.test_parser_js_lanes import (
     APP_JSX, CODEX_JS, CTX_INPUT_JS, LANES_JS, PARSER_JS, RATES_JS,
     TOKEN_BREAKDOWN_JS, _long_context_blob,
@@ -24,9 +25,42 @@ RATES = {"fresh": 7.0, "create_5m": 8.75, "create_1h": 14.0, "read": 0.7, "outpu
 BAND_FACTORS = ({"input_mult": 6.0, "output_mult": 3.0},
                 {"output_mult": 4.0, "create_5m_mult": 2.5, "create_1h_mult": 4.5, "read_mult": 5.5}, {"input_mult": 8.0})
 IN, OUT = pricing.LONG_CONTEXT_INPUT_MULT, pricing.LONG_CONTEXT_OUTPUT_MULT
+
+
+def _of_two_calls(blob: bytes) -> bytes:
+    """The request with a second, smaller call: only their sum exceeds 300k."""
+    prompt, reply = blob.splitlines()
+    obj = json.loads(reply)
+    usage = obj["message"]["usage"]
+    usage["iterations"] = [dict(usage), {"input_tokens": 1_000, "output_tokens": 100, "cache_read_input_tokens": 149_000}]
+    return b"\n".join([prompt, json.dumps(obj).encode(), b""])
+
+
+CLAUDE_BLOB = _claude_line("gpt-5.6-sol", 5_000, 4_000, 15_000, 280_000, 6_000)
 # Each 300k record as (path, blob, (fresh, 5m write, 1h and unsplit write, read, output)).
 RECORDS = {"codex": ("codex/per_model_meter.jsonl", _long_context_blob(None, 5_000), (5_000, 0, 5_000, 290_000, 2_000)),
-           "claude": ("k/sess-1/sess-1.jsonl", _claude_line("gpt-5.6-sol", 5_000, 4_000, 15_000, 280_000, 6_000), (5_000, 4_000, 11_000, 280_000, 500))}
+           "claude": ("k/sess-1/sess-1.jsonl", CLAUDE_BLOB, (5_000, 4_000, 11_000, 280_000, 500)),
+           "claude-calls": ("k/sess-1/sess-1.jsonl", _of_two_calls(CLAUDE_BLOB), (6_000, 4_000, 11_000, 429_000, 600))}
+
+
+def _install_bands(monkeypatch, thresholds) -> dict:
+    doc = seed_doc(models={MODEL_KEY: [{"from": None, **RATES}]})
+    doc["long_context_meters"] = [{"threshold": threshold, "models": [{MODEL_KEY: band}]} for threshold, band in zip(thresholds, BAND_FACTORS)]
+    for table in pricing.load_tables(doc).items():
+        monkeypatch.setattr(pricing, *table)
+    return doc
+
+
+@pytest.mark.parametrize("record", sorted(RECORDS))
+@pytest.mark.parametrize("lowest", [299_999, 300_000])
+def test_a_reprice_meters_a_record_like_the_parser(monkeypatch, lowest, record):
+    _install_bands(monkeypatch, (lowest, 400_000, 500_000))
+    parsed = parse.parse_file(*RECORDS[record][:2])["records"][0]
+    stored = _stale_row(MODEL_KEY, 0, None)
+    repriced = record_updates(stored._replace(**{
+        k: parsed[k] for k in stored._fields if k.endswith("_tokens") or k == "ctx_input"}))
+    assert repriced["long_context"] is (lowest < 300_000)
+    assert (repriced["long_context"], repriced["cost_usd"]) == (parsed["long_context"], parsed["cost_usd"])
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -38,10 +72,7 @@ RECORDS = {"codex": ("codex/per_model_meter.jsonl", _long_context_blob(None, 5_0
     ((100_000, 200_000, 299_999), (8.0, 8.0, 8.0, 8.0, OUT)),
 ], ids=["at-lowest", "at-second", "at-third", "above-all"])
 def test_meter_bands_match_backend_and_every_browser_site(monkeypatch, tmp_path, thresholds, factors, record):
-    doc = seed_doc(models={MODEL_KEY: [{"from": None, **RATES}]})
-    doc["long_context_meters"] = [{"threshold": threshold, "models": [{MODEL_KEY: band}]} for threshold, band in zip(thresholds, BAND_FACTORS)]
-    for table in pricing.load_tables(doc).items():
-        monkeypatch.setattr(pricing, *table)
+    doc = _install_bands(monkeypatch, thresholds)
     assert _node_load(tmp_path, doc) is None
     path, blob, tokens = RECORDS[record]
     backend = parse.parse_file(path, blob)["records"][0]
