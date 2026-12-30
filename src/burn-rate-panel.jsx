@@ -156,7 +156,6 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
 
   // Elide the subtitle to fit the panel, using the measured legend
   // advance because both are 10px monospace.
-  // The payload carries only the range's costliest sessions.
   const count = totalSessions > sessions.length
     ? `${sessions.length.toLocaleString()} costliest of ${totalSessions.toLocaleString()}`
     : sessions.length.toLocaleString();

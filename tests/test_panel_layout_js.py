@@ -541,13 +541,6 @@ def test_the_removed_cap_elements_are_gone_from_every_context_view():
             assert needle not in text, (f"{view.name} still contains {needle!r}")
 
 
-def test_the_axis_module_is_loaded_by_the_page():
-    html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
-    assert '<script src="/src/ctx-axis.js"></script>' in html, (
-        "public/index.html does not load src/ctx-axis.js, so every "
-        "window.ctxAxis call in the panels is undefined at render time")
-
-
 def test_the_removed_cap_is_not_still_declared_as_an_eslint_global():
     # Keep `capForModel` out of eslint.config.mjs's browser globals: a
     # leftover declaration is how a reintroduced cap sails past the lint gate

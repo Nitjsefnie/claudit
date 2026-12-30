@@ -189,11 +189,9 @@ def test_sessions_and_burn_union(policy):
 
 
 def test_the_session_total_serves_the_summary_and_the_burn_rate(policy):
-    for off in ("summary", "burn_rate"):
-        policy(off)
-        assert build()["total_sessions"] == 1
-    policy("summary", "burn_rate")
-    assert "total_sessions" not in build()
+    for off, served in ((["summary"], True), (["burn_rate"], True), (["summary", "burn_rate"], False)):
+        policy(*off)
+        assert ("total_sessions" in build()) is served
 
 
 def test_all_hourly_consumers_off_preserves_standalone_data(policy):

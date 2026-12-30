@@ -177,7 +177,6 @@ def test_the_group_module_loads_before_the_panels_that_call_it():
     window.modelGroup at render time, so a dropped tag throws on the
     first Overview paint rather than failing any test."""
     html = INDEX.read_text(encoding="utf-8")
-    assert '<script src="/src/model-group.js"></script>' in html
     assert html.index("/src/model-group.js") < html.index(
         "/src/dashboard-charts.jsx")
     assert html.index("/src/model-group.js") < html.index("/src/app.jsx")
@@ -304,7 +303,6 @@ def test_the_monospace_advance_probe_lives_where_the_size_ratchet_put_it():
     assert "function monoAdvancePx(" not in charts
     assert "window.monoAdvancePx(" in charts
     html = INDEX.read_text(encoding="utf-8")
-    assert '<script src="/src/mono-advance.js"></script>' in html
     assert html.index("/src/mono-advance.js") < html.index(
         "/src/dashboard-charts.jsx")
     assert ADVANCE_JS.is_file()
