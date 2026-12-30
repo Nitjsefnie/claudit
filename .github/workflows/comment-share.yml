@@ -22,7 +22,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch)
-        uses: Nitjsefnie-Actions/comment-ratchet@db6b2081620623e0f358784319cfa152052dc92e # v3.0.4
+        uses: Nitjsefnie-Actions/comment-ratchet@7a831ed7f0c5ee288eab8bf59e6c2f1e63fdf3ee # v3.0.5
         with:
           target: '15'
           records: '.github/comment-share.json'
