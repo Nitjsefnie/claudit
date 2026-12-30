@@ -154,6 +154,7 @@
     "glm-5-3 via InferenceNet: rule-resolved (data region): the global data region leaves 'inference-net/fp4'; dropped 'inference-net/us'",
     "glm-5-3 via Mistral: rule-resolved (stored price continuity): kept the endpoint 'mistral/nvfp4' at the row's price; assumes the tracked endpoint did not reprice this hour",
     "glm-5-3 via Parasail: rule-resolved (service tier): took the standard endpoint 'parasail/fp4' over service tiers 'parasail/fast'",
+    "glm-5-3 via Relace: rule-resolved (data region): the global data region leaves 'relace/fp4'; dropped 'relace/fp4/us'",
     "glm-5-3 via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp8'; dropped 'sail-research/us'",
     "glm-5-3 via SambaNova: log rewrite leaves priced history unchanged; stored annotations and grouping kept",
     "glm-5-3 via Together: rule-resolved (data region): the global data region leaves 'together'; dropped 'together/us'",
@@ -541,7 +542,8 @@
     "glm-5-3": {
       "BaseTen": "2 endpoints at one current price",
       "Doubleword": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price"
+      "InferenceNet": "2 endpoints at one current price",
+      "Relace": "2 endpoints at one current price"
     },
     "glm-5-3-flash": {
       "Fireworks": "2 endpoints at one current price",
