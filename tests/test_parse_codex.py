@@ -592,7 +592,7 @@ RECORD_KEYS = {
     "text_chars", "reply_latency_s", "ctx_input", "stop_reason", "effort",
     "generation_s", "output_tokens_per_s",
     "cli_version", "turn_flags", "turn_tool_results", "eph5_tokens",
-    "eph1h_tokens", "web_search_requests", "is_replay",
+    "eph1h_tokens", "web_search_requests", "is_replay", "provider",
 }
 TOOL_USE_KEYS = {
     "file_key", "line_num", "idx", "ts", "tool_name", "model", "tool_use_id",

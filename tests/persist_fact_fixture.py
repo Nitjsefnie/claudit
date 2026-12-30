@@ -39,7 +39,7 @@ def persist_fact_fixture(monkeypatch):
         "fresh_tokens": 101, "cache_creation_tokens": 202,
         "cache_read_tokens": 303, "cache_write_tokens": 404,
         "output_tokens": 505, "eph5_tokens": 616, "eph1h_tokens": 707,
-        "web_search_requests": 8, "text_chars": 909,
+        "web_search_requests": 8, "text_chars": 909, "ctx_input": 303,
         "reply_latency_s": 1.125, "generation_s": 2.25, "output_tokens_per_s": 3.5,
         "stop_reason": "end_turn", "effort": "high", "thinking_tokens": 99,
         "cli_version": "copy-cli", "turn_flags": ["interrupt", "user_prompt"],
@@ -60,7 +60,7 @@ def persist_fact_fixture(monkeypatch):
     records = [
         record,
         {**record, "line_num": 12, "uuid": uid + ":37",
-         "request_id": "req-猫", "long_context": False,
+         "request_id": "req-猫", "long_context": False, "ctx_input": 606,
          "turn_flags": [], "is_replay": False, "cost_usd": 0.00123456,
          "reply_latency_s": 1.2344999999999999},
         {**record, "line_num": 13, "uuid": "fallback-雪\\\t\n",
@@ -103,7 +103,7 @@ def _fact_expectations(records, tools, ids, no_provider_fp, uid):
         stored.update(uuid_col=UUID(uid) if i < 2 else None,
                       seq=37 if i == 1 else None,
                       fallback="fallback-雪\\\t\n" if i == 2 else None,
-                      turn_flags=[2050, 0, None][i], is_canonical=True,
+                      turn_flags=[2050, 0, None][i], is_canonical=True, ctx_input=[303, None, 303][i],
                       reply_latency_s=[Decimal("1.125"), Decimal("1.235"), None][i])
         expected["records"].append(stored)
         expected["records_price"].append({
