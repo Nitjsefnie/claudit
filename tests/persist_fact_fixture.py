@@ -14,11 +14,11 @@ from tests import dims_seed
 def persist_fact_fixture(monkeypatch):
     ts = datetime(2026, 5, 7, 12, 34, 56, 123456, tzinfo=timezone.utc)
     uid = "01234567-89ab-4cde-8fab-0123456789ab"
-    # 606 = the row's billed input; every factor differs, so a stored column reading the wrong one fails.
+    # 303 = the row's largest call; every factor differs, so a stored column reading the wrong one fails.
     monkeypatch.setattr(pricing, "long_context_factors", lambda _model, window: pricing.LongContextFactors._make(
-        [2.25, 3.25, 4.25, 5.25, 1.75] if window == 606 else [0.0] * 5))
+        [2.25, 3.25, 4.25, 5.25, 1.75] if window == 303 else [0.0] * 5))
     monkeypatch.setattr(pricing, "long_context_components",
-                        lambda _model, window: (3.25, None, 5.25) if window == 606 else (0.0,) * 3)
+                        lambda _model, window: (3.25, None, 5.25) if window == 303 else (0.0,) * 3)
     dim_values = {
         "model": "copy-model-雪", "provider": "copy-host-ž",
         "stop_reason": "end_turn", "effort": "high", "cli_version": "copy-cli",

@@ -454,7 +454,7 @@ window.computeSessionStats = function (events, meta) {
     // The model's long-context factors apply to the whole record; lanes
     // set m.long_context at parse time and the inspector must match the DB.
     const [lcIn, lc5m, lc1h, lcRead, lcOut] = m.long_context
-      ? window.longContextFactorsFor(m.model || '', f + cc + cr) : [1.0, 1.0, 1.0, 1.0, 1.0];
+      ? window.longContextFactorsFor(m.model || '', window.usageCtxInput(u)) : [1.0, 1.0, 1.0, 1.0, 1.0];
     // pricing.compute_cost's operation order, term for term — same
     // multiplies, same per-term division — plus the explicit web-search
     // rate times this record's request count, exactly as

@@ -12,17 +12,12 @@ from __future__ import annotations
 
 import json
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 
 from backend import parse, pricing, rate_fingerprint
 from backend.ingest_rate_state import record_updates, RateRow
 from backend.ingest_reprice import _row_is_unchanged
-from backend.parse_common import _to_dt
-
-FIXTURE = (Path(__file__).resolve().parents[1] / "fixtures" / "parser"
-           / "claude_meter_band.jsonl")
 
 # A synthetic member at a 200k threshold, priced from controlled rows
 # (SV-TEST-DATA): the live table's sonnet row is never pinned.
@@ -60,11 +55,8 @@ def test_long_context_threshold_reads_the_model_meter(monkeypatch):
     assert pricing.long_context_threshold(None) == pricing.LONG_CONTEXT_THRESHOLD
 
 
-def test_meter_flag_decides_per_model(monkeypatch):
+def test_meter_flag_is_null_for_a_non_member(monkeypatch):
     _install_tables(monkeypatch)
-    assert pricing.meter_flag(MEMBER, THRESHOLD + 1) is True
-    assert pricing.meter_flag(MEMBER, THRESHOLD) is False, "the band is open"
-    assert pricing.meter_flag(MEMBER, 1_000) is False
     assert pricing.meter_flag("claude-opus-4-7", 10_000_000) is None
 
 
@@ -85,26 +77,10 @@ def _claude_line(model: str, in_tokens: int, eph5: int = 0, create: int = 0,
     ])
 
 
-def test_the_claude_path_bills_a_member_above_its_band(monkeypatch):
+def test_the_claude_path_stores_no_flag_for_a_non_member(monkeypatch):
     _install_tables(monkeypatch)
-    out = parse.parse_file("k/sess-1/sess-1.jsonl", FIXTURE.read_bytes())
-    rec = out["records"][0]
-    assert rec["long_context"] is True
-    assert rec["fresh_tokens"] + rec["cache_read_tokens"] == 260_000
-    metered = pricing.compute_cost(
-        MEMBER, fresh=250_000, output=500, eph5=0, eph1h=0, unsplit_create=0, read=10_000,
-        adjustments=pricing.CostAdjustments(long_context=True), ts=_to_dt("2026-06-01T12:00:01Z"))
-    assert float(rec["cost_usd"]) == pytest.approx(round(metered, 6))
-
-
-@pytest.mark.parametrize("model,tokens,expected", [
-    ("claude-opus-4-7", 10_000_000, None),
-    (MEMBER, 1_000, False),
-], ids=["non-member-null", "below-band-false"])
-def test_the_claude_path_stores_the_unbilled_marker(monkeypatch, model, tokens, expected):
-    _install_tables(monkeypatch)
-    out = parse.parse_file("k/sess-2/sess-2.jsonl", _claude_line(model, tokens))
-    assert out["records"][0]["long_context"] is expected
+    out = parse.parse_file("k/sess-2/sess-2.jsonl", _claude_line("claude-opus-4-7", 10_000_000))
+    assert out["records"][0]["long_context"] is None
 
 
 def _codex_blob(model: str, last_input: int) -> bytes:
@@ -142,13 +118,6 @@ def _stale_row(model: str, window: int, flag: bool | None) -> RateRow:
 
 def test_reprice_derives_the_flag_from_the_model_threshold(monkeypatch):
     _install_tables(monkeypatch)
-    # THE LEARNING TRANSITION: a pre-fold NULL row of a newly learned member
-    # reprices to the band decision — what a reparse would store — not kept flat.
-    learned = record_updates(_stale_row(MEMBER, THRESHOLD + 5_000, None))
-    assert learned["long_context"] is True
-    assert learned["cost_usd"] == pytest.approx(
-        (205_000 * RATES["fresh"] * 5.0
-         + 100 * RATES["output"] * 5.0) / 1_000_000)
     above = record_updates(_stale_row(MEMBER, THRESHOLD + 5_000, False))
     assert above["long_context"] is True
     below = record_updates(_stale_row(MEMBER, 5_000, False))

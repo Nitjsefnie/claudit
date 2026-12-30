@@ -233,8 +233,5 @@ window.rateForModel = function rateForModel(model, ts, provider) {
 window.longContextFlagFor = function longContextFlagFor(model, usage) {
   const key = _normaliseModel(model);
   if (!(window.longContextModels || []).includes(key)) return null;
-  const u = usage || {};
-  const inWindow = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0)
-      + (u.cache_read_input_tokens || 0);
-  return inWindow > window.longContextThresholdFor(model);
+  return window.usageCtxInput(usage) > window.longContextThresholdFor(model);
 };

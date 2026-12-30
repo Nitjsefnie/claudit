@@ -46,7 +46,7 @@ function txToDashData(tx) {
       // Match pricing.compute_cost's per-model factors; lane meta records
       // carry the flag and the inspector must match stored cost.
       const [lcIn, lc5m, lc1h, lcRead, lcOut] = u.long_context
-        ? window.longContextFactorsFor(u.model, inp + cc + cr) : [1.0, 1.0, 1.0, 1.0, 1.0];
+        ? window.longContextFactorsFor(u.model, window.usageCtxInput(us)) : [1.0, 1.0, 1.0, 1.0, 1.0];
       const cost = (inp * r.fresh * lcIn + out * r.out * lcOut + eph5 * r.c5 * lc5m + (eph1h + unsplit) * r.c1h * lc1h + cr * r.read * lcRead) / 1_000_000 + (u.web_search_requests || 0) * (r.search || 0);
       events.push({
         ts: t,

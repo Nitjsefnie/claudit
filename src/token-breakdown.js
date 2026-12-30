@@ -25,7 +25,7 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events) {
       // Hourly rows price at stored factors; one record at its band.
       const [lcIn, lc5m, lc1h, lcRead, lcOut] = !e.long_context ? [1.0, 1.0, 1.0, 1.0, 1.0] : e.lc_factors
         || window.longContextFactorsFor(e.model_id || e.model,
-          (e.input_tokens || 0) + (e.cache_create || 0) + (e.cache_read || 0));
+          e.ctx ?? (e.input_tokens || 0) + (e.cache_create || 0) + (e.cache_read || 0));
       const unsplit = Math.max(0, (e.cache_create || 0) - (e.ephemeral_5m || 0) - (e.ephemeral_1h || 0));
       c.input     += (e.input_tokens   || 0) * r.fresh * lcIn;
       c.output    += (e.output_tokens  || 0) * r.out * lcOut;

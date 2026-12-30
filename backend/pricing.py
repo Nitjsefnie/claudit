@@ -431,7 +431,7 @@ def long_context_components(
 
 
 def meter_flag(model: str | None, window: int) -> bool | None:
-    """Meter decision for billed input: fresh + cache_creation + cache_read.
+    """Meter decision for a request's largest single context.
 
     Members bill above their lowest threshold; non-members keep NULL. Store
     the decision in the parse path so repricing derives only what a
