@@ -360,8 +360,8 @@
     2346
   ],
   "backend/parse.py": [
-    5515,
-    17144
+    5369,
+    17265
   ],
   "backend/parse_codex.py": [
     4420,
@@ -400,8 +400,8 @@
     5241
   ],
   "backend/pricing_load.py": [
-    4981,
-    17372
+    4756,
+    16604
   ],
   "backend/project_aliases.py": [
     4590,
@@ -856,8 +856,8 @@
     17941
   ],
   "src/rates.js": [
-    3702,
-    8820
+    3676,
+    9067
   ],
   "src/record-dedup.js": [
     3988,
