@@ -398,7 +398,7 @@ def _trimmed_from(live: dict) -> dict:
     first, hosts = next(iter(live["providers"].items()))
     keep = {first: [next(iter(hosts))], _GLM_MODEL: ["Novita", _GLM_HOST]}
     models = {"claude-opus-4-7": [dict(DEFAULT_ROW)], "bonsai-2-27b": live["models"]["bonsai-2-27b"]}
-    return {**live, "long_context_meters": [], "models": models,
+    return {**live, "long_context_meters": [], "service_tiers": {}, "models": models,
             "providers": {m: {h: live["providers"][m][h] for h in hs} for m, hs in keep.items()},
             "openrouter": {**live["openrouter"], "models": {m: live["openrouter"]["models"][m] for m in keep if m in live["openrouter"]["models"]}}}
 

@@ -459,6 +459,7 @@ function* _installPricing(read, fetched) {
   for (const bands of Object.values(window.longContextMeters))
     bands.sort((a, b) => a.threshold - b.threshold);
   window.longContextModels = Object.keys(window.longContextMeters);
+  window.serviceTiers = _vendorTables.buildServiceTiers(_PRICING);
 }
 
 if (typeof document === 'undefined') {

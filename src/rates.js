@@ -154,11 +154,24 @@ function _providerModelKey(norm, provider, ts) {
   return null;
 }
 
+// Mirrors pricing._at_tier.
+function _atTier(res, factors) {
+  if (!Object.prototype.hasOwnProperty.call(factors, res.key)) {
+    return res.rates === window.FREE_RATES || res.kind !== 'exact' ? res : { ...res, kind: 'tier' };
+  }
+  return { ...res, rates: Object.fromEntries(Object.entries(res.rates).map(
+    ([name, rate]) => [name, name === 'search' ? rate : rate * factors[res.key]])) };
+}
+
 // Resolve a model id to rates, reporting how confident the match is:
 // 'exact' | 'tier' | 'default'. Anything but 'exact' is an estimate.
-// `provider` is the record's serving host: a (model, provider) row wins,
+// `provider` is the record's serving host (or a Codex request's service tier,
+// a factor on the model's rates): a (model, provider) row wins,
 // otherwise (and always without one) the model alone decides.
 window.resolveModelRate = function resolveModelRate(model, ts, provider) {
+  if (provider && Object.prototype.hasOwnProperty.call(window.serviceTiers, provider)) {
+    return _atTier(window.resolveModelRate(model, ts), window.serviceTiers[provider]);
+  }
   let norm = _normaliseModel(model);
   if (_isFreeModel(model, norm)) {
     return { rates: window.FREE_RATES, kind: 'exact', key: norm };

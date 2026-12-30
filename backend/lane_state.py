@@ -34,6 +34,7 @@ class _ParseState:
     text_chars_since_turn: int = 0
     first_event_ts: datetime | None = None
     agent_role: str | None = None
+    service_tier: str | None = None
 
     def __post_init__(self) -> None:
         self.collect = parse_collection(self.collection)

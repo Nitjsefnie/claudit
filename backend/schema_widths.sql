@@ -28,8 +28,8 @@
 -- touched at all — no DROP means no attnum churn and no row loss on a
 -- re-apply (tests/test_schema_attnums.py pins that invariant).
 --
--- `records` accepts TWO canonical signatures: the resting split form
--- (its reprice columns live on records_price) and the pre-split form
+-- `records` accepts the resting split form, with or without ctx_input
+-- (its reprice columns live on records_price), and the pre-split form
 -- schema_dims.sql creates mid-chain, because schema_records_price.sql
 -- moves those columns AFTER this file and a database stopped between
 -- the two (the carry-over state) must keep its rows so the sidecar copy
@@ -61,7 +61,7 @@
 DO $$
 DECLARE
   got    text;
-  -- records has TWO canonical signatures: the resting split form, and
+  -- records may have the resting split form, with ctx_input or not, or
   -- the pre-split form schema_dims.sql creates mid-chain (this chain's
   -- own records_price split runs AFTER this file). A table matching
   -- neither — old text shape, earlier-widths stamped shape, or an
@@ -81,6 +81,7 @@ BEGIN
   END IF;
   rec_bad := got IS NOT NULL
     AND got IS DISTINCT FROM 'uuid_col:uuid,ts:timestamp with time zone,file_id:integer,line_num:integer,seq:integer,fresh_tokens:integer,cache_creation_tokens:integer,cache_read_tokens:integer,cache_write_tokens:integer,output_tokens:integer,eph5_tokens:integer,eph1h_tokens:integer,text_chars:integer,web_search_requests:integer,thinking_tokens:integer,turn_flags:integer,turn_tool_results:integer,model_id:smallint,provider_id:smallint,stop_reason_id:smallint,effort_id:smallint,cli_version_id:smallint,fallback:text,request_id:text,reply_latency_s:numeric(10,3),generation_s:numeric(10,3),output_tokens_per_s:numeric(20,3),is_canonical:boolean,is_replay:boolean'
+    AND got IS DISTINCT FROM 'uuid_col:uuid,ts:timestamp with time zone,file_id:integer,line_num:integer,seq:integer,fresh_tokens:integer,cache_creation_tokens:integer,cache_read_tokens:integer,cache_write_tokens:integer,output_tokens:integer,eph5_tokens:integer,eph1h_tokens:integer,text_chars:integer,web_search_requests:integer,thinking_tokens:integer,turn_flags:integer,turn_tool_results:integer,model_id:smallint,provider_id:smallint,stop_reason_id:smallint,effort_id:smallint,cli_version_id:smallint,fallback:text,request_id:text,reply_latency_s:numeric(10,3),generation_s:numeric(10,3),output_tokens_per_s:numeric(20,3),is_canonical:boolean,is_replay:boolean,ctx_input:integer'
     AND got IS DISTINCT FROM 'uuid_col:uuid,ts:timestamp with time zone,long_context_input_mult:double precision,long_context_output_mult:double precision,file_id:integer,line_num:integer,seq:integer,fresh_tokens:integer,cache_creation_tokens:integer,cache_read_tokens:integer,cache_write_tokens:integer,output_tokens:integer,eph5_tokens:integer,eph1h_tokens:integer,text_chars:integer,web_search_requests:integer,thinking_tokens:integer,turn_flags:integer,turn_tool_results:integer,model_id:smallint,provider_id:smallint,stop_reason_id:smallint,effort_id:smallint,pricing_version_id:smallint,rate_fingerprint_id:smallint,cli_version_id:smallint,fallback:text,request_id:text,cost_usd:numeric(12,6),reply_latency_s:numeric(10,3),generation_s:numeric(10,3),output_tokens_per_s:numeric(20,3),request_fee_usd:numeric(12,6),is_canonical:boolean,is_replay:boolean,long_context:boolean';
   -- The sidecar goes first: its FK to records(file_id, line_num) would
   -- refuse the drop, and a price row without its record is meaningless

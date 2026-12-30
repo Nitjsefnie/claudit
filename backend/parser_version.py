@@ -1,4 +1,4 @@
 from __future__ import annotations
 
-PARSER_VERSION = "139"
-REPARSE_FLOORS = {"claude": 139, "codex": 139, "kimi-code": 139, "legacy": 139}
+PARSER_VERSION = "140"
+REPARSE_FLOORS = {"claude": 140, "codex": 140, "kimi-code": 140, "legacy": 140}

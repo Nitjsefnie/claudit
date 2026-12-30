@@ -3,12 +3,14 @@ from __future__ import annotations
 import lzma
 from multiprocessing import forkserver
 import os
+import shutil
 import signal
 import types
 import threading
 import time
 from collections import Counter
 from concurrent.futures.process import BrokenProcessPool
+from pathlib import Path
 
 import pytest
 from fastapi import FastAPI
@@ -18,12 +20,14 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture, _scalar, _FLAKY_KEY,
 )
 
-from backend import (api, app as app_mod, db, events, ingest, ingest_fetch, ingest_runs, timing)
+from backend import (api, app as app_mod, constants, db, events, ingest, ingest_fetch, ingest_runs, timing)
+from backend.db import sql_text
 from tests import dims_seed, mini_mirror
 from tests.version_bump import bump
 from tests.test_ingest_forkserver import (noop_parse as _noop_parse, worker_report as _worker_report,)
 from tests.test_ingest_forkserver import requires_forkserver
 
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "parser"
 # How many transcripts the committed mirror holds, read from its tree
 # ( grew it with the lane layout). A count written down here is
 # a count every future fixture addition makes wrong.
@@ -141,30 +145,28 @@ def test_ctx_cost_rollup_totals_equal_the_live_aggregate(fresh_db, mini_r2_env):
     """SV-ROLLUP: the pre-aggregate stands in for a live pass, so the
     per-bucket request counts and cost must match it exactly.
 
-    The live expression is written out longhand rather than reusing the
-    builder's, so a wrong bucket expression cannot agree with itself.
+    A request of several calls counts at its largest one, 118,733 tokens of
+    354,714, in the rollup and in the 24-hour view, which reads the records.
     """
+    session = mini_r2_env / "-p" / "several"
+    session.mkdir(parents=True)
+    shutil.copy(FIXTURES / "iterations_flatten.jsonl", session / "several.jsonl")
     ingest.run_ingest(trigger="manual")
+    live: Counter[int] = Counter()
     with db.viz_conn() as c:
-        live = c.execute(
-            """
-            SELECT CASE
-                     WHEN fresh_tokens + cache_creation_tokens
-                          + cache_read_tokens >= 1000000 THEN 1000000
-                     WHEN fresh_tokens + cache_creation_tokens
-                          + cache_read_tokens <= 0 THEN 0
-                     ELSE ((fresh_tokens + cache_creation_tokens
-                            + cache_read_tokens) / 50000) * 50000
-                   END AS ctx_bucket,
-                   COUNT(*), SUM(rp.cost_usd)
-              FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
-             WHERE r.is_canonical AND r.ts IS NOT NULL
-             GROUP BY 1 ORDER BY 1
-            """
-        ).fetchall()
-        rolled = c.execute('SELECT ctx_bucket, SUM(requests), SUM(cost_usd) FROM ctx_cost_rollup GROUP BY 1 ORDER BY 1').fetchall()
-    assert live, "fixture produced no records - the test proves nothing"
-    assert [(int(b), int(n), round(cost, 6)) for b, n, cost in rolled] == [(int(b), int(n), round(cost, 6)) for b, n, cost in live]
+        for context, cost in c.execute(
+                "SELECT COALESCE(ctx_input, fresh_tokens + cache_creation_tokens + cache_read_tokens),"
+                " cost_usd FROM records JOIN records_price USING (file_id, line_num)"
+                " WHERE is_canonical AND ts IS NOT NULL"):
+            live[constants.ctx_bucket(context)] += cost
+        assert c.execute("SELECT ctx_input FROM records WHERE ctx_input IS NOT NULL").fetchall() == [(118_733,)]
+        rolled = c.execute("SELECT ctx_bucket, SUM(cost_usd) FROM ctx_cost_rollup GROUP BY 1").fetchall()
+        c.execute("UPDATE records SET ts = now() WHERE ts IS NOT NULL")
+        sql, args = api._cost_by_context_sql("1d", None, None)  # pylint: disable=protected-access
+        day = c.execute(sql_text(sql), args).fetchall()
+        c.rollback()
+    assert {bucket: round(cost, 6) for bucket, cost in rolled} == dict(live)
+    assert {bucket: cost for bucket, _, _, cost in day} == dict(live)
 
 
 def test_ctx_cost_rollup_counts_only_canonical_rows(fresh_db, mini_r2_env):

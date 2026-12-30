@@ -295,7 +295,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
         # bills each request at what it cost when it ran. An unstamped
         # record falls back to current list price, which is the only
         # answer available for one.
-        ts=ts,
+        res=pricing.resolve(model, ts, st.service_tier),
     )
     # Split the ordered literal into small constant-key maps: CPython
     # otherwise emits per-field MAP_ADD instructions above 15 fields.
@@ -305,6 +305,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
         "uuid": uuid,
         "ts": ts,
         "model": model,
+        "provider": st.service_tier,
         "fresh_tokens": fresh,
         "cache_creation_tokens": create,
         "cache_read_tokens": read,

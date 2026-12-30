@@ -108,6 +108,7 @@ function parseLaneCodex(blob, opts) {
     webRunCalls: new Set(), // call_ids of booked web.run function calls
     // Model in force: the latest declaration wins.
     model: firstDeclaredModel,
+    serviceTier: null, // null at the standard rate
     sessionId: null,
     lastRlKind: null,
     usageRecord: null,
@@ -148,6 +149,8 @@ function parseLaneCodex(blob, opts) {
         // A settings-only model switch (backend _codex_rare_event).
         const settings = laneIsPlainObject(payload.thread_settings)
           ? payload.thread_settings : {};
+        const tier = laneCodexString(settings.service_tier);
+        st.serviceTier = tier && tier !== 'default' ? tier : null;
         laneCodexDeclaredModel(st, lineNum, settings.model);
       } else if (ptype === 'item_completed') {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
@@ -462,6 +465,7 @@ function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests)
     webSearchRequests,
   );
   record.thinking_tokens = reasoning;
+  record.provider = st.serviceTier;
   record.ctxTurn = st.openTurn ? st.openTurn.seq : null;
   meta.push(record);
   st.lastRecord = record;

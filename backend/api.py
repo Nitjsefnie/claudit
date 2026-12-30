@@ -280,15 +280,9 @@ def _cost_by_context_sql(rng: str, project: str | None,
     since = datetime.now(timezone.utc) - _parse_range(rng)
     if rng == "1d":
         bucket_expr = f"""
-            CASE WHEN r.fresh_tokens + r.cache_creation_tokens
-                      + r.cache_read_tokens >= {CTX_BUCKET_MAX}
-                 THEN {CTX_BUCKET_MAX}
-                 WHEN r.fresh_tokens + r.cache_creation_tokens
-                      + r.cache_read_tokens <= 0 THEN 0
-                 ELSE ((r.fresh_tokens + r.cache_creation_tokens
-                        + r.cache_read_tokens) / {CTX_BUCKET_WIDTH})
-                      * {CTX_BUCKET_WIDTH}
-            END"""
+            LEAST(GREATEST(COALESCE(r.ctx_input, r.fresh_tokens + r.cache_creation_tokens
+                                                 + r.cache_read_tokens), 0)
+                  / {CTX_BUCKET_WIDTH} * {CTX_BUCKET_WIDTH}, {CTX_BUCKET_MAX})"""
         args.append(since)
         tail = ""
         if project:
@@ -369,8 +363,7 @@ def cost_by_context(
     answers "how much of my spend happens above N tokens of context".
     The top bucket is open-ended (see constants.ctx_bucket).
 
-    Context per call is fresh + cache_creation + cache_read, i.e. what
-    the request was billed for reading.
+    Context is fresh + cache_creation + cache_read of the request's largest call.
     """
     sql, args = _cost_by_context_sql(rng, project, model)
     with db.viz_conn() as c:
