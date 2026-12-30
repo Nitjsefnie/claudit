@@ -21,7 +21,7 @@ from backend import (long_context, meter_tables, model_names, pricing,
 from backend.pricing_load import RATE_FIELDS
 
 # The digest's own version: bump when the structure's shape changes.
-_STRUCTURE_VERSION = 8
+_STRUCTURE_VERSION = 9
 
 # Delay parser/persistence imports to avoid cycles.
 _LOGIC_MODULES = (pricing, pricing_load, model_names, meter_tables,
@@ -191,6 +191,7 @@ def _document(model: str, provider: str | None) -> dict:
     doc["vendor"] = _vendor_doc(norm)
     if provider:
         doc["provider"] = _provider_doc(norm, provider)
+        doc["service_tier"] = pricing.SERVICE_TIERS.get(provider)
     doc["model"] = _model_doc(norm)
     doc["tier"] = _tier(norm)
     doc["default"] = _rates(pricing.DEFAULT_RATES)

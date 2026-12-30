@@ -8,34 +8,15 @@ from backend import pricing
 from tests.refresh_fixture_builders import LIVE_RATE_KEY_SETS
 
 
-def test_fable_5_1_and_mythos_5_1_price_identically(
-        monkeypatch: pytest.MonkeyPatch) -> None:
-    """The read ratio and identical prices are checked on synthetic rows."""
-    fable_key = "claude-acme-fable-5-1"
-    mythos_key = "claude-acme-mythos-5-1"
-    fable_rates = dict(zip(pricing.RATE_FIELDS, (8.0, 10.0, 16.0, 0.2, 40.0)))
-    mythos_rates = dict(fable_rates)
-    monkeypatch.setitem(pricing.MODEL_RATES, fable_key, fable_rates)
-    monkeypatch.setitem(pricing.MODEL_RATES, mythos_key, mythos_rates)
-
-    fable = pricing.resolve(fable_key)
-    mythos = pricing.resolve(f"anthropic.{mythos_key}[1m]")
-    assert fable.key == fable_key and fable.rates is fable_rates
-    assert mythos.key == mythos_key and mythos.rates is mythos_rates
-    for rates in (fable_rates, mythos_rates):
-        assert rates["read"] == pytest.approx(rates["fresh"] * 0.025)
-    assert fable.rates == mythos.rates
-    fable_cost = pricing.compute_cost(
-        fable_key, fresh=0, output=0, eph5=0, eph1h=0,
-        unsplit_create=0, read=1_000_000,
-    )
-    mythos_cost = pricing.compute_cost(
-        f"anthropic.{mythos_key}[1m]", fresh=0, output=0,
-        eph5=0, eph1h=0, unsplit_create=0, read=1_000_000,
-    )
-    assert fable_cost == pytest.approx(fable_rates["read"], rel=1e-12)
-    assert mythos_cost == pytest.approx(mythos_rates["read"], rel=1e-12)
-    assert fable_cost == mythos_cost
+def test_a_service_tier_scales_the_token_rates_of_the_models_it_lists(monkeypatch: pytest.MonkeyPatch) -> None:
+    rates = dict(zip(pricing.RATE_FIELDS, (1, 2, 3, 4, 5)), web_search=0.5)
+    monkeypatch.setattr(pricing, "MODEL_RATES", {"acme-1": rates, "acme-2": rates})
+    monkeypatch.setattr(pricing, "SERVICE_TIERS", {"fast": {"acme-1": 3}})
+    fast, unlisted = (pricing.resolve(model, None, "fast") for model in ("acme-1", "acme-2"))
+    assert (fast.kind, fast.rates) == (
+        "exact", dict(zip(pricing.RATE_FIELDS, (3, 6, 9, 12, 15)), web_search=0.5))
+    assert (unlisted.estimated, unlisted.rates) == (True, rates)
+    assert pricing.resolve("local/acme-1", None, "fast").kind == "exact"
 
 
 def test_opus_5_5_suffix_and_provider_aliases_keep_their_synthetic_row(

@@ -1,8 +1,8 @@
-"""Validate grouped long-context meters and fold them to each model's bands.
+"""Validate grouped long-context meters and fold them to each model's bands;
+validate the service tiers' factors.
 
 A key in several threshold groups has one band per group, ascending, with
-that entry's optional factors; pricing and repricing share the folded
-table. Reject a separate membership list."""
+that entry's optional factors."""
 from __future__ import annotations
 
 import math
@@ -134,3 +134,20 @@ def _meter(key: str, threshold: int, factors: dict) -> dict:
                 "expected a positive finite number")
         meter[field] = multiplier
     return meter
+
+
+def service_tiers(doc: dict) -> dict[str, dict[str, float]]:
+    """Each service tier's factor per model key; a tier may list none."""
+    tiers = doc.get("service_tiers", {})
+    if not isinstance(tiers, dict) or not all(isinstance(t, dict) for t in tiers.values()):
+        raise ValueError("pricing.json: service_tiers is not an object of objects")
+    for tier, factors in tiers.items():
+        for key, factor in factors.items():
+            if key not in doc["models"] and key not in doc["openrouter"]["models"]:
+                raise ValueError(
+                    f"service_tiers: {tier}: {key!r} names no models-table or tracked key")
+            if (not isinstance(factor, (int, float)) or isinstance(factor, bool)
+                    or not math.isfinite(factor) or factor <= 0):
+                raise ValueError(
+                    f"service_tiers: {tier}: {key!r} is not a positive finite number")
+    return tiers

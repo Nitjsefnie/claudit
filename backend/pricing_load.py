@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TypedDict
 
-from backend.meter_tables import _long_context_meters
+from backend.meter_tables import _long_context_meters, service_tiers
 from backend.pricing_document import (RATE_FIELDS, check_compact_shape,
                                       check_dual_pin_tags, effective_rates,
                                       expand_pricing_doc)
@@ -74,6 +74,7 @@ class RateTables(TypedDict):
     # The meter's per-model bands: member key -> ascending thresholds,
     # each may override global factors; cache ones default to input's.
     LONG_CONTEXT_METERS: dict[str, list[dict]]
+    SERVICE_TIERS: dict[str, dict[str, float]]
 
 
 # The one timestamp spelling both loaders accept: whole seconds and an
@@ -447,6 +448,7 @@ def load_tables(doc: dict) -> RateTables:
                                         vendor_hosts, provider_rates),
         "LONG_CONTEXT_MODELS": frozenset(long_context_meters),
         "LONG_CONTEXT_METERS": long_context_meters,
+        "SERVICE_TIERS": service_tiers(doc),
     }
 
 

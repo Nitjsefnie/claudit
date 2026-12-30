@@ -52,7 +52,8 @@ _PART_SQL = r"""
       SELECT file_id, line_num, ts::date AS day,
              2 * input < lag(input) OVER (PARTITION BY file_id ORDER BY line_num) AS compacts
         FROM (SELECT file_id, line_num, ts,
-                     fresh_tokens::bigint + cache_creation_tokens + cache_read_tokens AS input
+                     COALESCE(ctx_input, fresh_tokens::bigint + cache_creation_tokens
+                                         + cache_read_tokens) AS input
                 FROM records WHERE {file_filter}is_canonical) AS r
     ), events AS (
       SELECT file_id, line_num, FALSE AS is_read, day, compacts,

@@ -163,7 +163,8 @@ def _codex_fold_searches(rec: dict, count: int) -> None:
     rec["web_search_requests"] = searches = (rec["web_search_requests"] or 0) + count
     rec["cost_usd"] = round(pricing.compute_cost(  # as _append_usage_record does
         rec["model"], fresh=rec["fresh_tokens"], output=rec["output_tokens"], eph5=0, eph1h=0,
-        unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"], ts=rec["ts"],
+        unsplit_create=rec["cache_creation_tokens"], read=rec["cache_read_tokens"],
+        res=pricing.resolve(rec["model"], rec["ts"], rec["provider"]),
         adjustments=pricing.CostAdjustments(long_context=rec["long_context"],
                                             web_search_requests=searches)), 6)
 
@@ -338,7 +339,10 @@ def _codex_declared_model(st: _CodexState, line_num: int, model: object) -> None
 def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict) -> None:
     """The event_msg types that are neither per-turn nor per-reply."""
     if ptype == "thread_settings_applied":
-        _codex_declared_model(st, line_num, as_dict(payload.get("thread_settings")).get("model"))
+        settings = as_dict(payload.get("thread_settings"))
+        tier = _nonempty_str(settings.get("service_tier"))
+        st.service_tier = None if tier == "default" else tier
+        _codex_declared_model(st, line_num, settings.get("model"))
     elif ptype == "web_search_end":
         # A standalone web.run search: its end event is the only record. A
         # hosted web_search_call writes none, so any other id adds nothing.

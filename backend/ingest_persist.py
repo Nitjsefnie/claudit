@@ -49,7 +49,7 @@ def _strip_nul(value: Any) -> Any:
 _RECORD_INT4 = (
     "fresh_tokens", "cache_creation_tokens", "cache_read_tokens",
     "cache_write_tokens", "output_tokens", "eph5_tokens", "eph1h_tokens",
-    "thinking_tokens", "text_chars",
+    "thinking_tokens", "text_chars", "ctx_input",
 )
 _TOOL_INT4 = ("lines_added", "lines_deleted", "result_chars")
 _INT4_MIN = -(1 << 31)
@@ -267,10 +267,13 @@ def _write_facts(cur, parsed, file_id: int) -> None:
         for rec in parsed["records"]:
             rec.update({k: rec.get(k) for k in (
                 "long_context", "provider", "web_search_requests",
-                "is_replay", "generation_s", "output_tokens_per_s")})
-            rec.update(ingest_rate_state.stored_meter(rec["model"], (
-                rec["fresh_tokens"] + rec["cache_creation_tokens"]
-                + rec["cache_read_tokens"]), rec.get("long_context")))
+                "is_replay", "generation_s", "output_tokens_per_s", "ctx_input")})
+            window = (rec["fresh_tokens"] + rec["cache_creation_tokens"]
+                      + rec["cache_read_tokens"])
+            rec.update(ingest_rate_state.stored_meter(
+                rec["model"], window, rec.get("long_context")))
+            if rec.get("ctx_input") == window:
+                rec["ctx_input"] = None
             for column in _RECORD_INT4:
                 rec[column] = _int4(rec[column], f"records.{column}")
             # The parser emits flag names; storage uses an INT4 mask. Disabled
@@ -318,7 +321,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
               turn_flags,
               turn_tool_results,
               provider_id,
-              is_replay) FROM STDIN
+              is_replay,
+              ctx_input) FROM STDIN
             """
         ) as copy:
             copy.set_types([
@@ -349,7 +353,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                 "int4",
                 "int4",
                 "int2",
-                "bool"])
+                "bool",
+                "int4"])
             for rec in parsed["records"]:
                 copy.write_row((
                     rec["file_id"],
@@ -379,7 +384,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                     rec["turn_flags"],
                     rec["turn_tool_results"],
                     rec["provider_id"],
-                    rec["is_replay"]))
+                    rec["is_replay"],
+                    rec["ctx_input"]))
         # The sidecar row per records row: same keys, so one pass of
         # the parsed rows writes both halves of the pair (the FK on
         # records_price(file_id, line_num) enforces it from here on).

@@ -52,6 +52,7 @@ RECORDS_ORDER = (
     "request_id", "reply_latency_s",        # varlena / numeric (4, var)
     "generation_s", "output_tokens_per_s",   # varlena numeric
     "is_canonical", "is_replay",            # boolean (1), trailing
+    "ctx_input",
 )
 TOOL_USES_ORDER = (
     "ts",

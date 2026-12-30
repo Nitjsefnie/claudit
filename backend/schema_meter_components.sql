@@ -24,3 +24,5 @@ BEGIN
        long_context_read_mult);
   END IF;
 END $$;
+-- NULL: the token sum. Last, as schema_widths.sql lists it.
+ALTER TABLE records ADD COLUMN IF NOT EXISTS ctx_input INTEGER;

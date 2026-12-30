@@ -551,3 +551,10 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   `break N` ends the N innermost loops in the same way, `break 1` a single one. Each of
   these loops counted its heredocs once per word. Reparses `claude`, `codex`,
   `kimi-code` and `legacy`.
+- **140** (#1794) — a Codex request made while `thread_settings.service_tier` names
+  another tier than `default` stores that tier as its `provider` and is priced at the
+  tier's factor on the model's rates, where it was priced at standard. An
+  `advisor_message` of a Claude request whose `model` differs from the request's is a
+  record of its own under that model; its tokens were added to the request and priced at
+  the rate of the model that asked. `records.ctx_input` stores the largest single context
+  of a request of several calls. Reparses `claude`, `codex`, `kimi-code` and `legacy`.

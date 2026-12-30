@@ -249,6 +249,15 @@ def test_a_pin_without_a_tag_on_one_side_loads_in_the_browser(tmp_path):
     assert _node_load(tmp_path, doc) is None
 
 
+@pytest.mark.parametrize("tiers", [[], {"fast": 2}, {"fast": {"absent": 2}}, {"fast": {"claude-opus-4-7": 0}}])
+@needs_node
+def test_a_malformed_service_tier_is_refused_by_both_loaders(tmp_path, tiers):
+    doc = seed_doc() | {"service_tiers": tiers}
+    with pytest.raises(ValueError, match="service_tiers"):
+        pricing.load_tables(doc)
+    assert "service_tiers" in (_node_load(tmp_path, doc) or "")
+
+
 # The committed document itself: every refusal above must leave it loading.
 def test_the_committed_document_still_loads():
     assert pricing.load_tables(_doc())["MODEL_RATES"]

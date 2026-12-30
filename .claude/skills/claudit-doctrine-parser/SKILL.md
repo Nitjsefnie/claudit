@@ -13,6 +13,12 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
 
 - Per-file requestId `_merge_usage_max` at ingest (Phase 1, persisted
   into `records`).
+- Advisor calls: an `advisor_message` of `usage.iterations[]` whose `model`
+  differs from the request's is a record of its own under that model
+  (`backend/usage_calls.py`, `src/parser-usage.js`), apart from the request's
+  usage and context. Its uuid is `<uuid of the first line that carries it>:<n>`,
+  its line the first from that one that holds no record. It has no reply, is in
+  no context turn and is no step in the derived `cache_write_tokens`.
 - Cross-file UUID dedup, resolved at ingest into `records.is_canonical`
   (SV-CANONICAL-FLAG): the winner is what
   `DISTINCT ON (uuid) ORDER BY uuid, <replay-last>, <unattributed-last>,
@@ -92,6 +98,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   not below the one before it in any counter, only what exceeds that one books;
   a request after the counter started again, at a total its thread had already
   reached before, has that request's uuid and counts as it.
+- Codex service tier: a request takes the `service_tier` of the last
+  `thread_settings_applied` before it, stored as its `provider`
+  (SV-PROVIDER-RATES); `default` or none stores NULL.
 - Web-search requests: Claude reads
   `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`

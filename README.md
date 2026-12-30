@@ -105,7 +105,7 @@ and API Errors — originate here.
 - **Cost by Context Size** — dollars spent at each 50k-wide
   context bucket, with a cumulative-share line answering "what
   fraction of my spend happens above N tokens of context". Context
-  per call is fresh + cache-create + cache-read; the top bucket is
+  is fresh + cache-create + cache-read of a request's largest call; the top bucket is
   open-ended so the `[1m]` variants are not dropped. Precomputed at
   ingest into `ctx_cost_rollup`, which `usage_rollup` cannot serve —
   its grain sums tokens across an hour and destroys the per-call

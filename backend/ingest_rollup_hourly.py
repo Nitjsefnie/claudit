@@ -321,13 +321,9 @@ def rebuild_ctx_cost_rollup(scope: Scope | None = None) -> int:
           cost_usd
         )
         SELECT date_trunc('hour', r.ts) AS hour, p.proj_id, r.model_id,
-               CASE WHEN r.fresh_tokens + r.cache_creation_tokens
-                             + r.cache_read_tokens >= %(mx)s THEN %(mx)s
-                    WHEN r.fresh_tokens + r.cache_creation_tokens
-                             + r.cache_read_tokens <= 0 THEN 0
-                    ELSE ((r.fresh_tokens + r.cache_creation_tokens
-                           + r.cache_read_tokens) / %(w)s) * %(w)s
-               END AS ctx_bucket,
+               LEAST(GREATEST(COALESCE(r.ctx_input, r.fresh_tokens + r.cache_creation_tokens
+                                                    + r.cache_read_tokens), 0)
+                     / %(w)s * %(w)s, %(mx)s) AS ctx_bucket,
                COUNT(*) AS requests,
                SUM(r.fresh_tokens + r.cache_creation_tokens
                    + r.cache_read_tokens + r.output_tokens) AS total_tokens,

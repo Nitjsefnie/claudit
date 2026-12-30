@@ -167,8 +167,10 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
   eph1h_tokens, thinking_tokens, web_search_requests, text_chars,
   reply_latency_s, generation_s, output_tokens_per_s, stop_reason_id,
   effort_id, cli_version_id, turn_flags, turn_tool_results,
-  is_canonical, is_replay)` PK `(file_id, line_num)` — one row per
-  usage-bearing line after per-file Phase 1 max-merge on `request_id`.
+  is_canonical, is_replay, ctx_input)` PK `(file_id, line_num)` — one row per
+  usage-bearing line after per-file Phase 1 max-merge on `request_id`, and one
+  per advisor call of another model (SV-PARSER-SPEC). `ctx_input` is NULL
+  unless it differs from the sum of the stored input tokens.
   `uuid_col`, `seq` and `fallback` are the line's uuid, split and rebuilt
   by `backend/uuid_split.py`.
 - `records_price(file_id, line_num, cost_usd, request_fee_usd,
@@ -501,7 +503,7 @@ The grain is load-bearing; do not "simplify" it:
   breakdown reconciles with `cost_usd` (SV-DATED-RATES); a row summed
   across both meters, a model's bands, or records stored at different
   factors could not.
-- **`provider`** (`''` when none): one model prices differently per host
+- **`provider`** (`''` when none): one model prices differently per host or tier
   (SV-PROVIDER-RATES).
 - **`first_ts`/`last_ts`.** Burn-rate span `MAX(last_ts) - MIN(first_ts)`
   composes; a stored duration would not.
@@ -537,8 +539,9 @@ metric. Their tokens counterparts always show.
 
 Its bucket edges (`constants.CTX_BUCKET_WIDTH` / `CTX_BUCKET_MAX`) are
 baked into stored rows like `LATENCY_BUCKETS`: changing either needs a
-rollup rebuild, not a `PARSER_VERSION` bump (context size derives from
-stored `fresh + cache_creation + cache_read`).
+rollup rebuild, not a `PARSER_VERSION` bump. The context size of a request is
+that of its largest call: `records.ctx_input`, or the stored
+`fresh + cache_creation + cache_read` where that is NULL.
 
 `records` cascades from `files`, `files` from `projects`. Reparse is
 idempotent: deleting a file's `records` and re-ingesting leaves the

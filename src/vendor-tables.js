@@ -114,13 +114,34 @@
       ? hosts[host] : undefined;
   };
 
+  // Each service tier's factor per model key. Mirrors meter_tables.service_tiers.
+  const buildServiceTiers = (pricing) => {
+    const { service_tiers: tiers = {}, models, openrouter } = pricing;
+    const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+    if (!isObject(tiers) || !Object.values(tiers).every(isObject)) {
+      throw _pricingError('service_tiers is not an object of objects');
+    }
+    for (const [tier, factors] of Object.entries(tiers)) {
+      for (const [key, factor] of Object.entries(factors)) {
+        if (!Object.hasOwn(models, key) && !Object.hasOwn(openrouter.models, key)) {
+          throw _pricingError(`service_tiers: ${tier}: ${key} names no models-table or tracked key`);
+        }
+        if (!Number.isFinite(factor) || factor <= 0) {
+          throw _pricingError(`service_tiers: ${tier}: ${key} is not a positive finite number`);
+        }
+      }
+    }
+    return tiers;
+  };
+
   /* eslint-disable no-undef */
   if (typeof module !== 'undefined' && typeof module.exports !== 'undefined') {
     // node: the loaders' require chain
-    module.exports = { buildVendorTables, keyListRates };
+    module.exports = { buildVendorTables, keyListRates, buildServiceTiers };
     return;
   }
   /* eslint-enable no-undef */
   window.buildVendorTables = buildVendorTables;   // the browser's script tag
   window.keyListRates = keyListRates;
+  window.buildServiceTiers = buildServiceTiers;
 })();

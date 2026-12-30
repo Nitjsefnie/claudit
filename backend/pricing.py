@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 import sys
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, NamedTuple
 
@@ -59,6 +59,7 @@ __all__ = [  # the lazily bound rate tables, their loader and types (SV-RATE-DAT
     "PROVIDER_CONTEXT_LENGTHS", "TRACKED_MODELS",
     "PROVIDER_SCHEDULES",
     "PROVIDER_STARTS", "PRICING_JSON", "RATE_EPOCHS", "RATE_FIELDS",
+    "SERVICE_TIERS",
     "VENDOR_BARE", "VENDOR_PREFIXES", "VENDOR_HOSTS",
     "Windows", "RateTables", "ScheduleWindow", "load_tables",
 ]
@@ -82,6 +83,7 @@ PROVIDER_RATES_FETCHED: datetime
 PROVIDER_SCHEDULES: dict[tuple[str, str], dict[int, list[ScheduleWindow]]]
 PROVIDER_STARTS: dict[tuple[str, str], datetime]
 RATE_EPOCHS: list[datetime]
+SERVICE_TIERS: dict[str, dict[str, float]]
 TRACKED_MODELS: dict[str, dict]
 VENDOR_BARE: dict[str, str]
 VENDOR_HOSTS: dict[str, str]
@@ -324,15 +326,27 @@ def _provider_key(norm: str, provider: str,
     return None
 
 
+def _at_tier(res: Resolution, factors: dict[str, float]) -> Resolution:
+    """The model's rates at a service tier; unlisted, its standard ones as an estimate."""
+    factor = factors.get(res.key or "")
+    if factor is None:
+        return res if res.estimated or res.rates is FREE_RATES else replace(res, kind="tier")
+    return replace(res, rates={
+        **res.rates, **{field: res.rates[field] * factor for field in RATE_FIELDS}})
+
+
 def resolve(model: str | None, ts: datetime | None = None,
             provider: str | None = None) -> Resolution:
     """Resolve a model id to rates, reporting how confident the match is.
 
-    `provider` is the record's serving host. A (model, provider) row wins;
+    `provider` is the record's serving host, or a Codex request's service
+    tier, a factor on the model's rates. A (model, provider) row wins;
     with no row, or no provider, the model alone decides — a bare
     first-party id through its tracked vendor row (SV-RATE-DATA), at that
     row's web-search rate and without a provider-specific schedule.
     """
+    if provider and provider in _PRICING.SERVICE_TIERS:
+        return _at_tier(resolve(model, ts), _PRICING.SERVICE_TIERS[provider])
     norm = _normalise(model)
     if _is_free(model, norm):
         return Resolution(FREE_RATES, "exact", norm)
@@ -354,10 +368,8 @@ def resolve(model: str | None, ts: datetime | None = None,
                 rates = _in_window(_PRICING.PROVIDER_DATED_RATES.get(row), ts,
                                    _PRICING.PROVIDER_RATES[row])
                 return Resolution(rates, "exact", vkey, False)
-    for pattern, rates in _tier_fallbacks():
-        if pattern.search(norm):
-            return Resolution(rates, "tier")
-    return Resolution(_PRICING.DEFAULT_RATES, "default")
+    tier = next((rates for pattern, rates in _tier_fallbacks() if pattern.search(norm)), None)
+    return Resolution(_PRICING.DEFAULT_RATES, "default") if tier is None else Resolution(tier, "tier")
 
 
 def is_long_context_model(model: str) -> bool:

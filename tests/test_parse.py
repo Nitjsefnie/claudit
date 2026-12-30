@@ -259,6 +259,29 @@ def test_iterations_flattened_to_sum():
     assert r["ctx_input"] == 118733  # peak call, rather than the 354714 billing sum
 
 
+def test_an_advisor_of_another_model_gets_a_record_at_its_own_rate():
+    out = parse.parse_file("k/s/s.jsonl", _read("advisor.jsonl"))
+    asked, follow_up, advisor = out["records"]
+    assert [(r["line_num"], r["uuid"], r["model"], r["fresh_tokens"], r["ctx_input"], r["cache_write_tokens"])
+            for r in (asked, advisor)] == [(1, "a1", "claude-haiku-4-5", 4, 70_002, 0),
+                                           (2, "a1:1", "claude-opus-4-8", 90_000, 90_000, 0)]
+    assert advisor["cost_usd"] == round(pricing.compute_cost(
+        "claude-opus-4-8", fresh=90_000, output=9_000, eph5=0, eph1h=0, unsplit_create=0, read=0,
+        ts=advisor["ts"]), 6)
+    assert [turn["line"] for turn in out["ctx_turns"]] == [follow_up["line_num"]]
+
+
+def test_a_codex_request_is_priced_at_the_tier_in_force(monkeypatch):
+    key = pricing.resolve("gpt-5.6-sol").key
+    monkeypatch.setattr(pricing, "SERVICE_TIERS", {"priority": {key: 3}})
+    blob = (FIX.parent / "codex" / "rollout_service_tier.jsonl").read_bytes()
+    records = parse.parse_file("codex/sessions/p/s/w.jsonl", blob)["records"]
+    assert [r["provider"] for r in records] == [None, "priority", "flex", None]
+    assert records[1]["web_search_requests"] == 1
+    search = pricing.resolve("gpt-5.6-sol", records[1]["ts"]).rates.get("web_search", 0)
+    assert records[1]["cost_usd"] == pytest.approx(3 * records[0]["cost_usd"] + search, abs=2e-6)
+
+
 def test_prompt_count_excludes_instrumentation_and_interrupts():
     """prompt_count tracks substantive user text only — bash-IO blobs,
     command stubs, and interrupt markers don't count as prompts."""

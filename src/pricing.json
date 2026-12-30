@@ -31800,5 +31800,27 @@
         [285322,1.0,2.7,0.1,{"context_length":1000000}]
       ]
     }
+  },
+  "service_tiers": {
+    "flex": {},
+    "priority": {
+      "gpt-5-1": 2.0,
+      "gpt-5-2": 2.0,
+      "gpt-5-4": 2.0,
+      "gpt-5-4-mini": 2.0,
+      "gpt-5-5": 2.5,
+      "gpt-5-6-luna": 2.0,
+      "gpt-5-6-sol": 2.0,
+      "gpt-5-6-terra": 2.0,
+      "gpt-6-1-sol": 2.0,
+      "gpt-6-1-terra": 2.0,
+      "gpt-6-2-astra": 2.0,
+      "gpt-6-2-sol": 2.0,
+      "gpt-6-3-astra": 2.0,
+      "gpt-6-astra": 2.0,
+      "gpt-6-luna": 2.0,
+      "gpt-6-sol": 2.0
+    },
+    "ultrafast": {}
   }
 }
