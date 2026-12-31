@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 
 from backend.env_config import getenv
-from backend import api, cache, flags
+from backend import api, cache, db, flags
 from backend.api_flag_gate import endpoint_enabled
 from backend.api_ctx_growth import context_growth_traces
 from backend.api_context_impact import context_impact
@@ -17,9 +17,25 @@ from backend.api_web_metrics import web_metrics_readout
 
 log = logging.getLogger("claudit.ingest")
 
-# Ranges warm_common pre-populates. Mirrors RangePicker's presets in
-# src/app.jsx; anything the UI can request but this omits stays cold.
-WARM_RANGES = ("all", "365d", "90d", "30d", "7d", "1d")
+WARM_RANGES = tuple(cache.opened_ranges)
+WARM_DAYS = 14
+
+
+def _lately_opened() -> list[str]:
+    """The presets a request named in the last WARM_DAYS days.
+
+    A preset without a row counts as opened now: a new deployment warms all."""
+    opened = [rng for rng, named in cache.opened_ranges.items() if named]
+    with db.viz_conn() as c:
+        c.execute("INSERT INTO opened_range AS o (rng) SELECT unnest(%s::text[]) "
+                  "ON CONFLICT (rng) DO UPDATE SET opened_at = now() WHERE o.rng = ANY(%s)",
+                  (list(WARM_RANGES), opened))
+        lately = {rng for (rng,) in c.execute(
+            "SELECT rng FROM opened_range WHERE opened_at > now() - make_interval(days => %s)",
+            (WARM_DAYS,)).fetchall()}
+        c.commit()
+    cache.opened_ranges.update(dict.fromkeys(opened, False))
+    return [rng for rng in WARM_RANGES if rng in lately]
 
 
 def warm_common() -> None:
@@ -36,10 +52,8 @@ def warm_common() -> None:
     if getenv("CLAUDIT_WARM_CACHE", "1").lower() in ("0", "false", "no"):
         return
 
-    # Mirror every RangePicker preset in src/app.jsx so no button lands
-    # on an unwarmed default key. The 1d view uses live five-minute queries
-    # below the hourly-rollup gate. /api/models has no range: warm its one
-    # key per ingest to avoid a GROUP BY on every page open.
+    # /api/models has no range: warm its one key per ingest to avoid a
+    # GROUP BY on every page open.
     if endpoint_enabled("/api/models", flags.CONFIG):
         cache.warm(api.list_models)
     targets = (
@@ -54,8 +68,9 @@ def warm_common() -> None:
         ("/api/context-impact", context_impact),
         ("/api/api-errors", api_errors),
     )
-    for rng in WARM_RANGES:
+    ranges = _lately_opened()
+    for rng in ranges:
         for path, target in targets:
             if endpoint_enabled(path, flags.CONFIG):
                 cache.warm(target, rng=rng)
-    log.info("warm_common: queued %d range(s)", len(WARM_RANGES))
+    log.info("warm_common: queued %d range(s)", len(ranges))

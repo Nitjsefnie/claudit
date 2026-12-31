@@ -8,8 +8,7 @@
 -- ceiling in .github/size-baseline.json, a count that is never raised by
 -- hand, so a table added there fails the gate for good. The gate's own
 -- remedy — relocate the code into a new module — is what this
--- is, and keeping the tables together here means the next split has a
--- precedent and a boundary to follow.
+-- is.
 --
 -- `metric`/`part`/`region`/`phase` are CLOSED vocabularies enforced by
 -- backend/web_metrics.py at the sink (it refuses an unknown term with a 400),
@@ -88,3 +87,9 @@ CREATE TABLE IF NOT EXISTS web_metrics_rollup (
 
 CREATE INDEX IF NOT EXISTS web_metrics_rollup_lookup_idx
   ON web_metrics_rollup (bucket_s, metric, bucket);
+
+-- When a request last named each range preset (backend/ingest_warm.py).
+CREATE TABLE IF NOT EXISTS opened_range (
+  rng       TEXT        PRIMARY KEY,
+  opened_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

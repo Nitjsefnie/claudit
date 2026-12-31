@@ -701,7 +701,7 @@ backend/          — FastAPI application
   ingest_lockwatch.py — liveness guard for the db-wide ingest advisory
                     lock; a lost lock aborts the run
   ingest_warm.py  — response-cache warming after an ingest or restart
-                    (warm_common, WARM_RANGES)
+                    (warm_common, WARM_RANGES), of the ranges opened lately
   r2.py           — S3 client with file:// mirror fallback; get_object
                     consults the deploy's disk blob cache when handed an
                     etag (#684)
