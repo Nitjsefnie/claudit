@@ -92,11 +92,12 @@ def counted_files(c: Any, since: datetime, project: str | None = None) -> Counte
     in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
     scope = [since, *([project] if project else [])]
     files = c.execute(f"""
+        WITH reached AS MATERIALIZED (SELECT DISTINCT f.session_id FROM files f WHERE {in_range})
         SELECT session_id, file_id, copy, inside,
                substring(file_key FROM '^[^/]*/sessions/[^/]*/[^/]*/(rollouts/[^/]*)/') AS rollout FROM (
           SELECT f.session_id, f.file_id, f.file_key, {copy_sql('f')} AS copy, ({in_range}) AS inside,
                  count(*) OVER (PARTITION BY f.session_id, {copy_sql('f')}) AS copies
-          FROM files f WHERE f.session_id IN (SELECT f.session_id FROM files f WHERE {in_range})) m
+          FROM files f WHERE f.session_id IN (SELECT session_id FROM reached)) m
         WHERE copies > 1""", scope * 2).fetchall()
     first: set[int] = set()
     if files:
