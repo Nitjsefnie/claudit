@@ -242,6 +242,7 @@ def test_warming_skips_disabled_targets(policy, monkeypatch):
     calls = []
     monkeypatch.setenv("CLAUDIT_WARM_CACHE", "1")
     monkeypatch.setattr(cache, "warm", lambda fn, **kw: calls.append((fn, kw)))
+    monkeypatch.setattr(ingest_warm, "_lately_opened", lambda: ingest_warm.WARM_RANGES)
     ingest_warm.warm_common()
     on = list(calls)
     assert len(on) == 1 + 10 * len(ingest_warm.WARM_RANGES)

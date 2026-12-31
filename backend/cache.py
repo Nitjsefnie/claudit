@@ -273,10 +273,12 @@ class _TTLCache:
 
 response_cache = _TTLCache(ttl_seconds=3600, max_entries=256)
 
+# RangePicker's presets in src/app.jsx: whether a request named one since the last warm.
+opened_ranges: dict[str, bool] = dict.fromkeys(("all", "365d", "90d", "30d", "7d", "1d"), False)
 
-# Background refreshes for stale entries. Small pool on purpose: a refresh
-# is a full uncached query, and running many at once would starve the
-# connection pool that live requests need.
+
+# Background refreshes for stale entries. A small pool: each is a full uncached
+# query, and many at once would starve the connection pool of live requests.
 _refresh_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="cache-refresh")
 _refreshing: set[str] = set()
 _refreshing_guard = threading.Lock()
@@ -304,8 +306,7 @@ def _schedule_refresh(key: str, fn: Callable[..., dict], kwargs: dict[str, Any])
             response_cache.put(key, fn(**kwargs), generation=generation)
             response_cache.count(refresh_run=1)
         except Exception:
-            # A failed refresh leaves the stale entry in place, which is
-            # the whole point — better stale than a 500 or an 8s wait.
+            # The stale entry stays: better stale than a 500 or an 8s wait.
             response_cache.count(refresh_error=1)
             log.exception("background refresh failed for %s", key)
         finally:
@@ -411,6 +412,8 @@ def cache_response(fn: Callable[..., dict]) -> Callable[..., dict]:
 
     @functools.wraps(fn)
     def wrapper(**kwargs: Any) -> dict:
+        if kwargs.get("rng") in opened_ranges:
+            opened_ranges[kwargs["rng"]] = True
         if kwargs.get("fresh"):
             return fn(**kwargs)
         key = _cache_key(fn, kwargs)
