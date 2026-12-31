@@ -34,10 +34,10 @@ _LOGIC_CACHE: list[str] = []
 def hashed_modules() -> tuple:
     """Hash rate loading, price assembly, meters and persistence; defer cyclic imports."""
     # pylint: disable=import-outside-toplevel,cyclic-import
-    from backend import (ingest_persist, ingest_rate_state, ingest_reprice,
+    from backend import (ingest_persist, ingest_rate_state, ingest_reprice, ingest_rows,
                          parse, parse_codex, parse_common, parse_projection)
     return (*_LOGIC_MODULES, parse, parse_common, parse_codex, parse_projection,
-            ingest_reprice, ingest_rate_state, ingest_persist)
+            ingest_reprice, ingest_rate_state, ingest_persist, ingest_rows)
 
 
 def _logic() -> str:

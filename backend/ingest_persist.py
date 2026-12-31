@@ -7,12 +7,10 @@ from datetime import datetime, timezone
 
 from typing import Any
 
-from psycopg.types.numeric import NumericDumper
-
 from backend.file_timelines import ctx_columns
 from backend.instruction_files import CONTEXT_FIELDS
 from backend import (constants, db, dims, ingest_api_errors, ingest_identity,
-                     ingest_rate_state, key_layout, parse, r2, rate_fingerprint,
+                     ingest_rate_state, ingest_rows, key_layout, parse, r2, rate_fingerprint,
                      turn_flag_bits, uuid_split)
 from backend.flags import CollectionPolicy
 from backend.flag_registry import COLLECTION_SPECS
@@ -139,10 +137,32 @@ def _resolve_dims(cur, parsed) -> None:
                    agent_model_ids)
 
 
-class _CopyNumericDumper(NumericDumper):
-    def dump(self, obj):
-        # %.15g matches PG float8->numeric's DBL_DIG decimalization before scale rounding.
-        return ("%.15g" % obj if isinstance(obj, float) else str(obj)).encode()  # pylint: disable=consider-using-f-string
+# Each fact table's written columns and their types, the primary key first.
+_TOOL_COLUMNS = {
+    "file_id": "int4", "line_num": "int4", "idx": "int4", "ts": "timestamptz", "tool_name_id": "int2",
+    "model_id": "int2", "tool_use_id": "text", "is_error": "bool", "error_kind_id": "int2",
+    "error_text": "text", "lines_added": "int4", "lines_deleted": "int4", "agent_type_id": "int2",
+    "agent_model_id": "int2", "dispatch_prompt_chars": "int4", "dispatch_brief_ref": "bool",
+    "dispatch_name": "text", "result_chars": "int4", "read_kind": "bool", "read_targets": "text[]",
+    "write_targets": "text[]", "is_reread": "bool", "is_replay": "bool", "is_noop": "bool",
+    "patch_ids": "text[]",
+}
+_RECORD_COLUMNS = {
+    "file_id": "int4", "line_num": "int4", "uuid_col": "uuid", "seq": "int4", "fallback": "text",
+    "request_id": "text", "ts": "timestamptz", "model_id": "int2", "fresh_tokens": "int4",
+    "cache_creation_tokens": "int4", "cache_read_tokens": "int4", "cache_write_tokens": "int4",
+    "output_tokens": "int4", "eph5_tokens": "int4", "eph1h_tokens": "int4", "web_search_requests": "int4",
+    "text_chars": "int4", "reply_latency_s": "numeric", "generation_s": "numeric",
+    "output_tokens_per_s": "numeric", "stop_reason_id": "int2", "effort_id": "int2", "thinking_tokens": "int4",
+    "cli_version_id": "int2", "turn_flags": "int4", "turn_tool_results": "int4", "provider_id": "int2",
+    "is_replay": "bool", "ctx_input": "int4",
+}
+_PRICE_COLUMNS = {
+    "file_id": "int4", "line_num": "int4", "cost_usd": "numeric", "long_context": "bool",
+    "long_context_input_mult": "float8", "long_context_output_mult": "float8",
+    "long_context_create_5m_mult": "float8", "long_context_create_1h_mult": "float8",
+    "long_context_read_mult": "float8", "pricing_version_id": "int2", "rate_fingerprint_id": "int2",
+}
 
 
 def _write_facts(cur, parsed, file_id: int) -> None:
@@ -169,91 +189,8 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                 raise ValueError(f"read_kind={kind!r} is not two-valued")
             tu["read_kind"] = None if kind is None else kind == "whole"
             tu["file_id"] = file_id
-        with cur.copy(
-            """
-            COPY tool_uses (
-              file_id,
-              line_num,
-              idx,
-              ts,
-              tool_name_id,
-              model_id,
-              tool_use_id,
-              is_error,
-              error_kind_id,
-              error_text,
-              lines_added,
-              lines_deleted,
-              agent_type_id,
-              agent_model_id,
-              dispatch_prompt_chars,
-              dispatch_brief_ref,
-              dispatch_name,
-              result_chars,
-              read_kind,
-              read_targets,
-              write_targets,
-              is_reread,
-              is_replay,
-              is_noop,
-              patch_ids) FROM STDIN
-            """
-        ) as copy:
-            copy.set_types([
-                "int4",
-                "int4",
-                "int4",
-                "timestamptz",
-                "int2",
-                "int2",
-                "text",
-                "bool",
-                "int2",
-                "text",
-                "int4",
-                "int4",
-                "int2",
-                "int2",
-                "int4",
-                "bool",
-                "text",
-                "int4",
-                "bool",
-                "text[]",
-                "text[]",
-                "bool",
-                "bool",
-                "bool",
-                "text[]"])
-            for tu in parsed["tool_uses"]:
-                copy.write_row((
-                    tu["file_id"],
-                    tu["line_num"],
-                    tu["idx"],
-                    tu["ts"],
-                    tu["tool_name_id"],
-                    tu["model_id"],
-                    tu["tool_use_id"],
-                    tu["is_error"],
-                    tu["error_kind_id"],
-                    tu["error_text"],
-                    tu["lines_added"],
-                    tu["lines_deleted"],
-                    tu["agent_type_id"],
-                    tu["agent_model_id"],
-                    tu["dispatch_prompt_chars"],
-                    tu["dispatch_brief_ref"],
-                    tu["dispatch_name"],
-                    tu["result_chars"],
-                    tu["read_kind"],
-                    tu["read_targets"],
-                    tu["write_targets"],
-                    tu["is_reread"],
-                    tu["is_replay"],
-                    tu["is_noop"],
-                    tu["patch_ids"]))
+    ingest_rows.replace_rows(cur, "tool_uses", _TOOL_COLUMNS, parsed.get("tool_uses") or [], file_id)
     if parsed["records"]:
-        cur.adapters.register_dumper(None, _CopyNumericDumper)
         # long_context is the lane or Claude meter-member decision; other
         # records store NULL, read as FALSE. Persist its effective multiplier
         # pair with cost so bucket folds preserve interrupted reprice eras.
@@ -292,137 +229,12 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             rec["seq"] = parts.seq
             rec["fallback"] = parts.fallback
             rec["file_id"] = file_id
-        with cur.copy(
-            """
-            COPY records (
-              file_id,
-              line_num,
-              uuid_col,
-              seq,
-              fallback,
-              request_id,
-              ts,
-              model_id,
-              fresh_tokens,
-              cache_creation_tokens,
-              cache_read_tokens,
-              cache_write_tokens,
-              output_tokens,
-              eph5_tokens,
-              eph1h_tokens,
-              web_search_requests,
-              text_chars,
-              reply_latency_s,
-              generation_s,
-              output_tokens_per_s,
-              stop_reason_id,
-              effort_id,
-              thinking_tokens,
-              cli_version_id,
-              turn_flags,
-              turn_tool_results,
-              provider_id,
-              is_replay,
-              ctx_input) FROM STDIN
-            """
-        ) as copy:
-            copy.set_types([
-                "int4",
-                "int4",
-                "uuid",
-                "int4",
-                "text",
-                "text",
-                "timestamptz",
-                "int2",
-                "int4",
-                "int4",
-                "int4",
-                "int4",
-                "int4",
-                "int4",
-                "int4",
-                "int4",
-                "int4",
-                "numeric",
-                "numeric",
-                "numeric",
-                "int2",
-                "int2",
-                "int4",
-                "int2",
-                "int4",
-                "int4",
-                "int2",
-                "bool",
-                "int4"])
-            for rec in parsed["records"]:
-                copy.write_row((
-                    rec["file_id"],
-                    rec["line_num"],
-                    rec["uuid_col"],
-                    rec["seq"],
-                    rec["fallback"],
-                    rec["request_id"],
-                    rec["ts"],
-                    rec["model_id"],
-                    rec["fresh_tokens"],
-                    rec["cache_creation_tokens"],
-                    rec["cache_read_tokens"],
-                    rec["cache_write_tokens"],
-                    rec["output_tokens"],
-                    rec["eph5_tokens"],
-                    rec["eph1h_tokens"],
-                    rec["web_search_requests"],
-                    rec["text_chars"],
-                    rec["reply_latency_s"],
-                    rec["generation_s"],
-                    rec["output_tokens_per_s"],
-                    rec["stop_reason_id"],
-                    rec["effort_id"],
-                    rec["thinking_tokens"],
-                    rec["cli_version_id"],
-                    rec["turn_flags"],
-                    rec["turn_tool_results"],
-                    rec["provider_id"],
-                    rec["is_replay"],
-                    rec["ctx_input"]))
-        # The sidecar row per records row: same keys, so one pass of
-        # the parsed rows writes both halves of the pair (the FK on
-        # records_price(file_id, line_num) enforces it from here on).
-        with cur.copy(
-            """
-            COPY records_price (
-              file_id,
-              line_num,
-              cost_usd,
-              long_context,
-              long_context_input_mult,
-              long_context_output_mult,
-              long_context_create_5m_mult, long_context_create_1h_mult, long_context_read_mult,
-              pricing_version_id,
-              rate_fingerprint_id) FROM STDIN
-            """
-        ) as copy:
-            copy.set_types([
-                "int4",
-                "int4",
-                "numeric",
-                "bool",
-                "float8",
-                "float8",
-                "float8", "float8", "float8",
-                "int2",
-                "int2"])
-            for rec in parsed["records"]:
-                copy.write_row((
-                    rec["file_id"],
-                    rec["line_num"],
-                    rec["cost_usd"],
-                    rec["long_context"],
-                    *(rec[column] for column in ingest_rate_state.METER_COLUMNS),
-                    rec["pricing_version_id"],
-                    rec["rate_fingerprint_id"]))
+    ingest_rows.replace_rows(cur, "records", _RECORD_COLUMNS, parsed["records"], file_id)
+    # The sidecar row per records row: the FK on records_price(file_id,
+    # line_num) deletes it with a rewritten record. A row whose cost stands
+    # keeps its stamps, for the run's reprice to advance.
+    ingest_rows.replace_rows(cur, "records_price", _PRICE_COLUMNS, parsed["records"], file_id,
+                             unread=("pricing_version_id", "rate_fingerprint_id"))
 
 
 def _persist(obj, proj, parsed, parser_version) -> None:
@@ -479,12 +291,6 @@ def _persist(obj, proj, parsed, parser_version) -> None:
             "collection_flags": (list(stamp)
                                  if stamp is not None else None),
         })
-        # Wipe this file's facts by file_id before re-inserting them:
-        # an upsert on `files` means records/tool_uses need an explicit
-        # DELETE (tool_uses also cascades from files, but a reparse must
-        # not leave stale rows behind either way).
-        cur.execute("DELETE FROM records WHERE file_id = %s", (file_id,))
-        cur.execute("DELETE FROM tool_uses WHERE file_id = %s", (file_id,))
         _resolve_dims(cur, parsed)
         _write_facts(cur, parsed, file_id)
         ingest_api_errors.replace_rows(cur, file_id, parsed.get("api_errors"))

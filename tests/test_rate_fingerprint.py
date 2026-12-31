@@ -338,7 +338,7 @@ def test_parser_and_reprice_derivation_modules_are_hashed():
                      "backend.model_names", "backend.meter_tables",
                      "backend.long_context", "backend.pricing_document",
                      "backend.pricing_rows", "backend.parse",
-                     "backend.parse_projection", "backend.ingest_persist",
+                     "backend.parse_projection", "backend.ingest_persist", "backend.ingest_rows",
                      "backend.parse_common", "backend.parse_codex",
                      "backend.ingest_reprice", "backend.ingest_rate_state"}
 
