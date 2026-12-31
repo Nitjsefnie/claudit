@@ -45,8 +45,8 @@ REPARSE_ROWS_PER_FILE = 150
 # Batching bounds the backlog without paying a heap scan per file.
 VACUUM_BATCH_FILES = 4096
 
-# What one reparsed file rewrites: its fact rows are deleted and
-# re-inserted, and files/projects are upserted (a new row version either way).
+# What one reparsed file can rewrite: its fact rows are deleted and
+# re-inserted where they differ, and files/projects are upserted.
 REPARSE_TABLES = ("records", "tool_uses", "records_price", "api_errors",
                   "files", "projects")
 

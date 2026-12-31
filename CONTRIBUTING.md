@@ -658,8 +658,9 @@ backend/          — FastAPI application
   ingest.py       — R2 walk, reparse decision, two-phase persistence,
                     ingest_done SSE
   ingest_walk.py  — project identity and stored-version helpers
-  ingest_persist.py — `_persist`: one file per transaction, rows
-                    written by COPY
+  ingest_persist.py — `_persist`: one file per transaction
+  ingest_rows.py  — a file's fact rows, written by COPY where they
+                    differ from the stored ones
   ingest_api_errors.py — a file's api_errors rows, and which copy of an
                     error counts (SV-CANONICAL-FLAG)
   ingest_progress.py — /health: progress readout, the cache block
