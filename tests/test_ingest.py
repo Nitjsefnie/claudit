@@ -8,6 +8,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from psycopg import sql as pg_sql
@@ -446,6 +447,26 @@ def test_warm_common_covers_every_warmed_range(fresh_db, mini_r2_env, monkeypatc
     assert cache.response_cache.get(
         _warm_key(api.list_models, None)) is not None, \
         "warm_common left /api/models uncached"
+
+
+def test_answers_warmed_at_startup_do_not_outlive_a_full_rebuild(fresh_db, mini_r2_env, monkeypatch):
+    """The startup warm reads the stored rollups; a full run that changes no
+    record, as after a derived-state change, still replaces them."""
+    ingest.run_ingest(trigger="manual")
+    with db.viz_conn() as c:
+        c.execute("UPDATE usage_rollup SET cost_usd = cost_usd + 1000")
+        c.execute("DELETE FROM ingest_derived_state")
+        c.commit()
+    cache.response_cache.clear()
+    monkeypatch.setenv("CLAUDIT_WARM_CACHE", "1")
+    monkeypatch.setattr(cache, "_refresh_pool", SimpleNamespace(submit=lambda run: run()))
+    key = _warm_key(api.list_projects, "all")
+    answers = []
+    for warm in (ingest.warm_common, lambda: ingest.run_ingest(trigger="startup")):
+        warm()
+        answers.append(cache.response_cache.get_entry(key))
+    assert [stale for _answer, stale in answers] == [False, False]
+    assert answers[0] != answers[1]
 
 
 def _warm_key(fn, rng: str | None) -> str:

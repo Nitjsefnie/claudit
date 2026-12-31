@@ -23,7 +23,7 @@ WARM_RANGES = ("all", "365d", "90d", "30d", "7d", "1d")
 
 
 def warm_common() -> None:
-    """Warm default response-cache views after ingest or restart.
+    """Warm default response-cache views at startup and after each ingest.
 
     Ingest rewrites leave database buffers cold; restart also empties the
     response cache. Warming keeps the first visitor from paying both;

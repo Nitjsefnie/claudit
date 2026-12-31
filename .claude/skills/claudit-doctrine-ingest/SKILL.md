@@ -43,13 +43,13 @@ fingerprint once every derived phase, `_close_run` and the notification
 succeed, and `complete = TRUE` once `warm_common` succeeds too and no object
 failed. The full-rebuild time (`last_full_at`) advances with `complete`, and
 only if the scope was full when the first hour-keyed rollup began. A run that
-finds `complete = FALSE` rebuilds fully. If it also finds the fingerprint
-`incomplete`, an earlier run left the rollups unfinished (it was aborted,
-failed, interrupted or promoted after the first hour-keyed rollup), so once
-rebuilt it marks the response cache stale and broadcasts `ingest_done` even
-when it changed nothing; an object or a warm-up that fails on every run leaves
-the real fingerprint and repeats no refresh. Older binaries may ignore the
-marker.
+finds `complete = FALSE` rebuilds fully. If it finds another fingerprint than
+its own, none, or `incomplete` (an earlier run was aborted, failed,
+interrupted or promoted after the first hour-keyed rollup), the cache may hold
+answers from the old rollups, warmed at startup, so once rebuilt it marks the
+response cache stale and broadcasts `ingest_done` even when it changed
+nothing; an object or a warm-up that fails on every run leaves the real
+fingerprint and repeats no refresh. Older binaries may ignore the marker.
 
 Rollback is one-directional — an older binary runs against a newer
 schema. Typed file timeline columns and latency outlier arrays are not
