@@ -60,6 +60,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, openai/gpt-5.2-chat, openai/gpt-5.6-cyber, openai/gpt-6.2-cyber",
+    "alternating price: deepseek-v4-1-flash via PrimeIntellect: the listed rates equal the entry from 2026-12-30T21:00:35Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "alternating price: deepseek-v4-1-flash-1214 via BaseTen: the listed rates equal the entry from 2026-12-25T00:53:54Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -351,7 +352,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for deepseek-v4-1-flash via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -468,7 +470,8 @@
     "deepseek-v4-1-flash": {
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price"
+      "InferenceNet": "2 endpoints at one current price",
+      "PrimeIntellect": "listing lags log"
     },
     "deepseek-v4-1-flash-1017": {
       "Alibaba": "endpoint schedule",
