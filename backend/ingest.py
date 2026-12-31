@@ -73,8 +73,7 @@ from backend.ingest_rollups import (  # noqa: F401  (re-export)
 from backend.ingest_scope import (  # noqa: F401  (re-export)
     begin_scope, current_scope, finish_scope, mark_rebuilt,
 )
-from backend.project_aliases import rekey_folded_projects
-# The run-row module owns the public-facing error formatter.
+from backend.project_aliases import fold_tracked, rekey_folded_projects
 # These imports preserve the existing `backend.ingest` call surface.
 from backend.ingest_warm import WARM_RANGES, warm_common  # noqa: F401  (re-export)  # pylint: disable=unused-import
 from backend.ingest_progress import _set_progress, progress_snapshot  # noqa: F401  (re-export)  # pylint: disable=unused-import
@@ -247,6 +246,7 @@ def _collect_todo(existing: dict, parser_version_value: str,
             wire_objs, existing, parser_version_value, flags.CONFIG.collection,
             partial(_track_walked_project, project_paths=project_paths,
                     stored_lane=stored_lane))
+        fold_tracked([tracked for _obj, tracked, _stored in todo])
     current = _RUN_TIMING.get()
     if current is not None:
         current.todo = len(todo)
