@@ -263,11 +263,13 @@ def test_rekey_is_a_noop_with_an_empty_alias_table(fresh_db):
 # ---------------------------------------------------------------------------
 
 
-def test_ingest_folds_an_aliased_project_end_to_end(fresh_db, mini_r2_env):
-    """A file persisted under its raw key-layout id plus an alias row:
-    the SAME run's rebuild folds it — every file lands on the target id,
-    the emptied source project row is gone, and usage_rollup (rebuilt
-    after the fold) carries the target id only."""
+def test_ingest_folds_an_aliased_project_end_to_end(fresh_db, mini_r2_env, monkeypatch):
+    """A new file of an aliased project is stored under the target id at
+    once: the fold pass has nothing to move, no source project row is left,
+    and usage_rollup carries the target id only."""
+    folds = []
+    monkeypatch.setattr(ingest, "rekey_folded_projects",
+                        lambda fold=ingest.rekey_folded_projects: folds.append(fold()) or folds[-1])
     _alias("projA%", "projB")
     for pass_number in range(2):
         result = ingest.run_ingest(trigger="manual")
@@ -288,11 +290,12 @@ def test_ingest_folds_an_aliased_project_end_to_end(fresh_db, mini_r2_env):
             ).fetchall())
         assert _owners() == mini_mirror.folded_owners("projA", "projB"), (
             "every file in the mirror lands on the target id")
-        assert src_rows == 0, "the emptied source project row is gone"
+        assert src_rows == 0
+        assert folds == [0, 1][:pass_number + 1], "only the second pass has a label to reset"
         assert tgt_rows == 1, "the target project row exists"
         assert target == "projB"
         assert set(rolled) == set(mini_mirror.project_ids()) - {"projA"}, (
-            "usage_rollup was rebuilt after the fold and carries the target id")
+            "usage_rollup carries the target id")
         assert "projB" in rolled and sum(rolled.values()) > 0
         if pass_number == 0:
             with db.viz_conn() as c:

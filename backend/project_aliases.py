@@ -3,7 +3,8 @@
 Group worktree/scratch project ids by data: a per-deploy project_aliases
 table (pattern → target project id, plus note),
 shipped EMPTY in schema.sql, applied at ingest so every stored row and
-rollup sees the target id. Every alias target is labelled with its own
+rollup sees the target id: to a parsed file before it is stored
+(`fold_tracked`), to every stored id by the fold pass. Every alias target is labelled with its own
 id after every fold pass; other projects keep their existing labels.
 Matching is SQL LIKE, case-sensitive — POSIX
 project slugs are case-sensitive, and the Windows ones are already
@@ -36,6 +37,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection
+from typing import Any
 
 import psycopg
 
@@ -86,6 +88,20 @@ def resolve_chains(c: psycopg.Connection,
             seen.add(target)
             current[start] = target
     return current
+
+
+def fold_tracked(tracked: Collection[dict[str, Any]]) -> None:
+    """Name each walked project by the end of its alias chain, before a file
+    is stored under it.
+
+    Without this every parsed file of an aliased project was stored under the
+    raw id, in a project row the pass below then emptied and dropped."""
+    projects = {proj["project_id"]: proj for proj in tracked}
+    with db.viz_conn() as c:
+        ends = resolve_chains(c, projects)
+    for raw, proj in projects.items():
+        if ends[raw] != raw:
+            proj.update(project_id=ends[raw], display_name=ends[raw], display_name_set=False)
 
 
 def folded_pairs(c: psycopg.Connection) -> dict[str, str]:

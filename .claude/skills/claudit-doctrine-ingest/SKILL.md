@@ -334,7 +334,10 @@ rebuild.
 
 Patterns are case-sensitive SQL `LIKE` (`%`, `_` wildcards, no
 `ESCAPE`), because POSIX slugs are case-sensitive. The first match in
-lexicographic `pattern` order (the PRIMARY KEY) wins. Each pass
+lexicographic `pattern` order (the PRIMARY KEY) wins. A parsed file is
+stored under the end of its id's alias chain (`fold_tracked`, before the
+first persist), so no project row of the raw id is written. The fold pass
+handles the ids already stored: each pass
 resolves every stored id once against the pre-fold id set; aliases do
 not chain within a pass, so a matched target advances one hop per pass.
 Repeated passes converge without duplicating or losing files while the
@@ -345,7 +348,7 @@ target is never moved or deleted. Every alias-target id is labelled
 with its own id on every ingest, regardless of its folded files' paths;
 other projects keep their labels.
 
-The fold runs at ingest before rollups rebuild, so every read path —
+The fold pass runs at ingest before rollups rebuild, so every read path —
 `/api/projects` included — sees only the target. Adding or editing a
 row changes the derived-state fingerprint: full rebuild next ingest,
 with no reparse, R2 fetch or `PARSER_VERSION` bump. With an unchanged
