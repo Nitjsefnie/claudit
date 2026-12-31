@@ -552,6 +552,7 @@ def test_cache_response_is_byte_identical(cost_client):
                  _ws) in (_EP_ROWS[0], _EP_ROWS[2])
         ],
     }
+    ingest.rebuild_rollup()
     resp = cost_client.get("/api/cache?range=all")
     assert resp.status_code == 200
     assert resp.content == _bytes(expected)

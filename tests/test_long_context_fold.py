@@ -86,9 +86,6 @@ def _seed_search_records(records: tuple[_SearchRecord, ...]) -> None:
         c.execute(
             "DELETE FROM records r USING files f "
             "WHERE r.file_id = f.file_id AND f.file_key = %s", (file_key,))
-        host_id = dims_seed.dim_id(c, "dim_provider", _SEARCH_HOST)
-        model_id = dims_seed.dim_id(c, "dim_model", _SEARCH_MODEL)
-        c.execute("UPDATE usage_rollup SET provider_id = %s WHERE model_id = %s", (host_id, model_id))
         for line_num, record in enumerate(records, start=1):
             fid = dims_seed.file_id(c, file_key)
             mid = dims_seed.dim_id(c, "dim_model", _SEARCH_MODEL)
@@ -109,6 +106,7 @@ def _seed_search_records(records: tuple[_SearchRecord, ...]) -> None:
                 (fid, line_num, record.cost, vid),
             )
         c.commit()
+    ingest.rebuild_rollup()
 
 
 def _cache_search_model_row(codex_app) -> tuple[dict, dict]:
@@ -316,6 +314,7 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch
             "  ON pv.id = rp.pricing_version_id "
             "ORDER BY f.file_key, r.line_num").fetchall()
 
+    ingest.rebuild_rollup()
     body = codex_app.get("/api/cache?range=3650d").json()
     model_row = next(row for row in body["per_model"] if row["model"] == model)
     assert model_row["cost_total"] == pytest.approx(208.9)
@@ -328,7 +327,6 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch
         (125.4, 6.0, 5.0, 8.0, 9.0, 7.0), (83.5, 5.0, 5.0, None, None, None)]
     assert rows[0][6:] == (current_fingerprint, constants.PRICING_VERSION)
     assert rows[1][6:] == (old_fingerprint, "0")
-    ingest.rebuild_rollup()
     for span in ("3650d", "24h"):
         if span == "24h":
             with db.viz_conn() as c:
