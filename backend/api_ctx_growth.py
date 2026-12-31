@@ -29,17 +29,26 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
     return c.execute(
         f"""
         WITH scoped_files AS (
-          SELECT f.file_id, f.file_key, f.session_id, f.is_main, f.ctx_input
+          SELECT f.file_id, f.file_key, f.session_id, f.is_main, f.ctx_input, f.models
           FROM files f
           WHERE (({counted.where}) OR f.file_id = ANY(%s::int[]))
             AND cardinality(f.ctx_input) > 0
-        ),
-        -- Scoped to the files actually returned. Unrestricted, this
-        -- ran an ordered-set aggregate over every record in the
-        -- table on every request, ignoring both range and project.
-        file_models AS (
-          SELECT r.file_id,
-                 COALESCE(
+        )
+        -- A file whose stored list names one model needs one record of it, not
+        -- a count of all: nearly every file. LIMIT 1 and the test inside each
+        -- probe keep the planner from hashing or counting all of records.
+        SELECT sf.file_key, sf.session_id, sf.is_main,
+               COALESCE(named.model, file_models.model, '') AS model,
+               sf.ctx_input
+        FROM scoped_files sf
+        LEFT JOIN dim_model one ON cardinality(sf.models) = 1 AND one.value = sf.models[1]
+        LEFT JOIN LATERAL (
+          SELECT one.value AS model FROM records r
+          WHERE r.file_id = sf.file_id AND r.is_canonical AND r.model_id = one.id
+          LIMIT 1
+        ) named ON true
+        LEFT JOIN LATERAL (
+          SELECT COALESCE(
                    MODE() WITHIN GROUP (ORDER BY dm.value) FILTER (
                      WHERE dm.value <> '' AND dm.value <> '<synthetic>'
                    ),
@@ -47,15 +56,8 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
                  ) AS model
           FROM records r
           JOIN dim_model dm ON dm.id = r.model_id
-          WHERE r.is_canonical
-            AND r.file_id IN (SELECT file_id FROM scoped_files)
-          GROUP BY r.file_id
-        )
-        SELECT sf.file_key, sf.session_id, sf.is_main,
-               COALESCE(fm.model, '') AS model,
-               sf.ctx_input
-        FROM scoped_files sf
-        LEFT JOIN file_models fm ON fm.file_id = sf.file_id
+          WHERE one.id IS NULL AND r.file_id = sf.file_id AND r.is_canonical
+        ) file_models ON true
         """,
         [*counted.args, counted.rollouts],
     ).fetchall()

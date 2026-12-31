@@ -2,6 +2,7 @@
 Cache the models endpoint so repeated opens avoid full GROUP BY work, and
 filter it by canonical records (SV-CANONICAL-FLAG)."""
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 import os
 import shutil
@@ -12,8 +13,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import api, cache, db, ingest
+from backend import api, api_ctx_growth, cache, db, ingest
 from tests import dims_seed, scratch_db
+from tests.plan_capture import explain, walk, watch_statements
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -141,3 +143,33 @@ def test_traces_model_fold_ignores_non_canonical_rows(client):
                   if t["model"] == "zzz-dupe-only-model"}
         assert not models, \
             "a model existing only on non-canonical rows won the fold"
+
+
+def test_a_file_of_one_model_is_named_without_counting_its_records(client, monkeypatch):
+    """Only a file of several models has its records counted, and one whose
+    canonical records are gone still has no name."""
+    read = []
+
+    def watch(conn, statement, params):
+        if "scoped_files" in statement:
+            read.append(sum((node["Actual Rows"] + node.get("Rows Removed by Filter", 0)) * node["Actual Loops"]
+                            for node in walk(explain(conn, statement, params)["Plan"])
+                            if node.get("Relation Name") == "records" and "Scan" in node["Node Type"]))
+
+    with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"], autocommit=True)) as conn:
+        [(key, model)] = conn.execute("SELECT file_key, models[1] FROM files WHERE cardinality(ctx_input) > 0 "
+                                      "AND cardinality(models) = 1 ORDER BY file_key LIMIT 1").fetchall()
+        fid = dims_seed.file_id(conn, key)
+        conn.execute("INSERT INTO records (file_id, line_num, fallback, ts, model_id, output_tokens) "
+                     "SELECT %s, 20000 + n, 'many-' || n, now(), %s, 1 FROM generate_series(1, 1000) AS n",
+                     (fid, dims_seed.dim_id(conn, "dim_model", model)))
+        conn.execute("VACUUM (ANALYZE) records, files")
+        watch_statements(monkeypatch, watch)
+        names = []
+        for canonical in (True, False):
+            conn.execute("UPDATE records SET is_canonical = %s WHERE file_id = %s", (canonical, fid))
+            with db.viz_conn() as c:
+                rows = api_ctx_growth.ctx_traces_rows(c, datetime.fromtimestamp(0, timezone.utc))
+            names += [name for file_key, _sid, _main, name, _turns in rows if file_key == key]
+    assert names == [model, ""]
+    assert read[0] < 500
