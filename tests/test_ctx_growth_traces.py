@@ -48,7 +48,7 @@ def test_models_response_is_cached(client):
 
 
 def test_models_excludes_non_canonical_rows(client):
-    """A read over records filters is_canonical (SV-CANONICAL-FLAG), so a model
+    """The counts are of canonical records (SV-CANONICAL-FLAG), so a model
     seen only by a losing duplicate is not offered in the dropdown."""
     with closing(psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"])) as conn, \
             conn.cursor() as cur:
@@ -63,23 +63,19 @@ def test_models_excludes_non_canonical_rows(client):
         cur.execute(
             "INSERT INTO records_price (file_id, line_num, cost_usd) "
             "SELECT file_id, 9001, 0.0 FROM files LIMIT 1")
-        conn.commit()
 
-        names = [m["model"] for m in
-                 client.get("/api/models").json()["models"]]
-        assert "zzz-only-on-dupes" not in names
+        def listed(change: str) -> int | None:
+            cur.execute(db.sql_text(change))
+            conn.commit()
+            ingest.rebuild_rollup()  # an ingest rebuilds it and invalidates the cache
+            cache.response_cache.clear()
+            models = client.get("/api/models").json()["models"]
+            return {m["model"]: m["n"] for m in models}.get("zzz-only-on-dupes")
 
-        cur.execute(
-            "UPDATE records SET is_canonical = TRUE "
-            "WHERE fallback = 'uuid-644-noncanon'"
-        )
-        conn.commit()
-        # Out-of-band row mutation: production invalidates the response
-        # cache at ingest; the test does the same by hand.
-        cache.response_cache.clear()
-        names = [m["model"] for m in
-                 client.get("/api/models").json()["models"]]
-        assert "zzz-only-on-dupes" in names
+        row = "WHERE fallback = 'uuid-644-noncanon'"
+        assert listed("SELECT 1") is None
+        assert listed("UPDATE records SET is_canonical = TRUE " + row) == 1
+        assert listed("UPDATE records SET ts = NULL " + row) == 1, "no hour of the rollup holds it"
 
 
 def test_context_growth_traces_serves_the_panel_rows(client):

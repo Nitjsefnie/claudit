@@ -492,18 +492,18 @@ def cost_by_agent(
 @router.get("/models")
 @cache_response
 def list_models() -> dict:
-    """Distinct real model strings with counts, cached to avoid a GROUP BY
-    on every page open. Filter is_canonical (SV-CANONICAL-FLAG), so a model
-    seen only in a replayed copy never lists. The frontend canonicalizes
-    names via shortModelName."""
+    """Distinct real model strings with counts of canonical records
+    (SV-CANONICAL-FLAG), all in usage_rollup but those without a time.
+    The frontend canonicalizes names via shortModelName."""
     with db.viz_conn() as c:
         rows = c.execute(
             """
-            SELECT dm.value, COUNT(*) AS n
-            FROM records r JOIN dim_model dm ON dm.id = r.model_id
-            WHERE r.is_canonical AND dm.value <> '' AND dm.value <> '<synthetic>'
-            GROUP BY dm.value
-            ORDER BY 2 DESC, dm.value COLLATE "C"
+            SELECT dm.value, SUM(u.requests) AS n
+            FROM (SELECT model_id, requests FROM usage_rollup UNION ALL
+                  SELECT model_id, 1 FROM records WHERE ts IS NULL AND is_canonical) u
+              JOIN dim_model dm ON dm.id = u.model_id
+            WHERE dm.value <> '' AND dm.value <> '<synthetic>'
+            GROUP BY dm.value ORDER BY 2 DESC, dm.value COLLATE "C"
             """
         ).fetchall()
     return {"models": [{"model": m, "n": int(n)} for (m, n) in rows]}
