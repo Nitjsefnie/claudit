@@ -101,7 +101,13 @@ const _ratesOf = (entry, mayHaveSearch = false) => ({
 // Mirrors pricing._INSTANT. The instant is computed here, never by
 // Date.parse, which rolls 24:00 and 02-30 over where Python refuses them.
 const _INSTANT = /^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(?:Z|([+-])([0-9]{2}):([0-9]{2}))$/;
+const _instants = new Map();
 function _instantMs(stamp) {
+  let ms = _instants.get(stamp);
+  if (ms === undefined) _instants.set(stamp, ms = _readInstant(stamp));
+  return ms;
+}
+function _readInstant(stamp) {
   const m = typeof stamp === 'string' ? _INSTANT.exec(stamp) : null;
   if (!m) return NaN;
   const [y, mo, d, h, mi, s] = m.slice(1, 7).map(Number);
@@ -184,37 +190,51 @@ function _scheduledRates(schedule, t) {
   return null;
 }
 
+function _checkFields(entry, at, mayBegin) {
+  const fields = Object.keys(entry).filter((k) => !['from', 'note', 'schedule', 'context_length'].includes(k));
+  if ('context_length' in entry && (!mayBegin
+      || !Number.isSafeInteger(entry.context_length) || entry.context_length <= 0)) {
+    throw _pricingError(`${at}: context_length is not a positive integer on a provider entry`);
+  }
+  const hasSearchRate = fields.includes('web_search');
+  const tokenFields = fields.filter((k) => k !== 'web_search');
+  const required = Object.values(_RATE_FIELDS)
+    .filter((f) => !['create_5m', 'create_1h'].includes(f));
+  if (required.some((f) => !tokenFields.includes(f))
+      || tokenFields.some((f) => !Object.values(_RATE_FIELDS).includes(f))
+      || (hasSearchRate && !mayBegin)) {
+    throw _pricingError(`${at}: fields ${Object.keys(entry).sort()}`);
+  }
+  let schedule = null;
+  if ('schedule' in entry) {
+    if (!mayBegin) throw _pricingError(`${at}: only a provider row carries a schedule`);
+    schedule = _checkSchedule(entry.schedule, at);
+  }
+  const bad = Object.entries(_ratesOf(entry))
+    .filter(([, value]) => !_isRate(value)).map(([js]) => js);
+  if (hasSearchRate && !_isRate(entry.web_search)) bad.push('web_search');
+  if (bad.length) throw _pricingError(`${at}: ${bad} not a finite non-negative number`);
+  if ('note' in entry && typeof entry.note !== 'string') {
+    throw _pricingError(`${at}: 'note' is not a string`);
+  }
+  return schedule;
+}
+
 function _checkHistory(entries, where, mayBegin, fetchedMs, owners) {
   if (!entries.length) throw _pricingError(`${where}: empty history`);
   let previous = null;
   const schedules = {};
+  // A row's entries differ in 'from'.
+  const checked = new Map();
+  const same = new Map();
+  const content = (i) => {
+    if (!same.has(owners[i])) same.set(owners[i], _stable(_withoutFrom(entries[i])));
+    return same.get(owners[i]);
+  };
   entries.forEach((entry, i) => {
     const at = `${where}[${owners[i]}]`;
-    const fields = Object.keys(entry).filter((k) => !['from', 'note', 'schedule', 'context_length'].includes(k));
-    if ('context_length' in entry && (!mayBegin
-        || !Number.isSafeInteger(entry.context_length) || entry.context_length <= 0)) {
-      throw _pricingError(`${at}: context_length is not a positive integer on a provider entry`);
-    }
-    const hasSearchRate = fields.includes('web_search');
-    const tokenFields = fields.filter((k) => k !== 'web_search');
-    const required = Object.values(_RATE_FIELDS)
-      .filter((f) => !['create_5m', 'create_1h'].includes(f));
-    if (required.some((f) => !tokenFields.includes(f))
-        || tokenFields.some((f) => !Object.values(_RATE_FIELDS).includes(f))
-        || (hasSearchRate && !mayBegin)) {
-      throw _pricingError(`${at}: fields ${Object.keys(entry).sort()}`);
-    }
-    if ('schedule' in entry) {
-      if (!mayBegin) throw _pricingError(`${at}: only a provider row carries a schedule`);
-      schedules[i] = _checkSchedule(entry.schedule, at);
-    }
-    const bad = Object.entries(_ratesOf(entry))
-      .filter(([, value]) => !_isRate(value)).map(([js]) => js);
-    if (hasSearchRate && !_isRate(entry.web_search)) bad.push('web_search');
-    if (bad.length) throw _pricingError(`${at}: ${bad} not a finite non-negative number`);
-    if ('note' in entry && typeof entry.note !== 'string') {
-      throw _pricingError(`${at}: 'note' is not a string`);
-    }
+    if (!checked.has(owners[i])) checked.set(owners[i], _checkFields(entry, at, mayBegin));
+    if (checked.get(owners[i])) schedules[i] = checked.get(owners[i]);
     if (!Object.prototype.hasOwnProperty.call(entry, 'from') || entry.from === null) {
       if (i > 0) throw _pricingError(`${at}: only the first entry has no 'from'`);
       return;
@@ -235,8 +255,7 @@ function _checkHistory(entries, where, mayBegin, fetchedMs, owners) {
         + `provider_rates_fetched ${JSON.stringify(new Date(fetchedMs).toISOString())}`);
     }
     previous = start;
-    if (i > 0 && owners[i] !== owners[i - 1] && _stable(_withoutFrom(entry))
-        === _stable(_withoutFrom(entries[i - 1]))) {
+    if (i > 0 && owners[i] !== owners[i - 1] && content(i) === content(i - 1)) {
       throw _pricingError(`${at}: equal to the previous entry except 'from'`);
     }
   });
@@ -247,31 +266,29 @@ function _checkHistory(entries, where, mayBegin, fetchedMs, owners) {
 // price, and each earlier one a window ending where its successor starts.
 // A provider row may begin at a time (start); before it, it does not exist.
 // Mirrors pricing._history.
-function _history(entries, where, mayBegin = false, fetchedMs = NaN) {
-  const flat = mayBegin ? _pricingRows.flattenPricingHistory(entries, where, _instantMs)
-    : { entries, owners: entries.map((_, i) => i) };
+function _history(entries, where, mayBegin = false, fetchedMs = NaN,
+  flat = { entries, owners: entries.map((_, i) => i) }) {
   entries = flat.entries;
   const { schedules } = _checkHistory(entries, where, mayBegin, fetchedMs, flat.owners);
   const rateState = (entry) => _stable([
     _ratesOf(entry), entry.web_search ?? null, entry.note ?? null, entry.schedule || null]);
-  const priced = entries.filter((entry, i) => i === 0
-    || flat.owners[i] === flat.owners[i - 1]
-    || entry.context_length === entries[i - 1].context_length
-    || rateState(entry) !== rateState(entries[i - 1]));
+  const { owners } = flat;
+  const priced = entries.map((_, i) => i).filter((i) => i === 0
+    || owners[i] === owners[i - 1]
+    || entries[i].context_length === entries[i - 1].context_length
+    || rateState(entries[i]) !== rateState(entries[i - 1]));
   const pricedSchedules = {};
-  let index = 0;
-  entries.forEach((entry, i) => {
-    if (entry !== priced[index]) return;
-    if (schedules[i]) pricedSchedules[index] = schedules[i];
-    index++;
-  });
-  entries = priced;
+  priced.forEach((i, index) => { if (schedules[i]) pricedSchedules[index] = schedules[i]; });
+  const rates = new Map();
+  const ratesAt = (i) => {
+    if (!rates.has(owners[i])) rates.set(owners[i], _ratesOf(entries[i], mayBegin));
+    return rates.get(owners[i]);
+  };
   return {
     schedules: pricedSchedules,
-    list: _ratesOf(entries[entries.length - 1], mayBegin),
-    windows: entries.slice(0, -1).map((entry, i) => (
-      { endExclusive: _instantMs(entries[i + 1].from),
-        rates: _ratesOf(entry, mayBegin) })),
+    list: ratesAt(priced.at(-1)),
+    windows: priced.slice(0, -1).map((i, index) => (
+      { endExclusive: _instantMs(entries[priced[index + 1]].from), rates: ratesAt(i) })),
     start: !Object.prototype.hasOwnProperty.call(entries[0], 'from')
       || entries[0].from === null ? null : _instantMs(entries[0].from),
   };
@@ -325,14 +342,14 @@ function* _installPricing(read, fetched) {
         work = 0;
         yield;
       }
-      const flat = _pricingRows.flattenPricingHistory(entries, `${model} via ${host}`, _instantMs).entries;
-      work += flat.length;
-      const newest = flat.at(-1);
+      const flat = _pricingRows.flattenPricingHistory(entries, `${model} via ${host}`, _instantMs);
+      work += flat.entries.length;
+      const newest = flat.entries.at(-1);
       if ('context_length' in newest) {
         (window.providerContextLengths[model] = window.providerContextLengths[model] || {})[host] = newest.context_length;
       }
       const { list, windows, start, schedules } = _history(
-        entries, `${model} via ${host}`, true, _fetchedMs);
+        entries, `${model} via ${host}`, true, _fetchedMs, flat);
       if (Object.keys(schedules).length) {
         (window.providerSchedules[model] = window.providerSchedules[model] || {})[host] = schedules;
       }
@@ -345,6 +362,7 @@ function* _installPricing(read, fetched) {
       }
     }
   }
+  _instants.clear();
   yield;
   window.rateEpochs = [...new Set([
     ...[...Object.values(window.datedRates),
