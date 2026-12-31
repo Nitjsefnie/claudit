@@ -15,7 +15,7 @@ from backend import pricing, rate_fingerprint
 from backend.pricing_document import omit_default_rates, serialize_pricing_doc
 from backend.pricing_load import load_tables
 from backend.pricing_rows import encode_pricing_doc, decode_pricing_doc
-from tests.test_parser_js_pricing_loader import HOST, ROW_KEY, _doc
+from tests.test_parser_js_pricing_loader import DAY, HOST, ROW_KEY, _doc
 from tests.test_pricing_vendor import _install
 from tests.test_provider_rate_refresh import Run, _move_openinference
 from tests.node_run import run_node
@@ -80,7 +80,7 @@ def test_omitting_cache_defaults_without_fresh_returns_an_independent_copy():
     assert rates == expected
 
 
-def _js_tables(tmp_path: Path, doc: dict) -> dict:
+def _js_tables(tmp_path: Path, doc: dict, before: str = "") -> dict:
     where = tmp_path / "node"
     where.mkdir(parents=True)
     (where / "pricing.json").write_text(
@@ -88,7 +88,7 @@ def _js_tables(tmp_path: Path, doc: dict) -> dict:
     for name in ("pricing-loader.js", "vendor-tables.js", "hhmm-spelling.js", "pricing-rows.js"):
         shutil.copy(ROOT / "src" / name, where / name)
     script = f"""
-      global.window = {{}};
+      global.window = {{}};{before}
       require({str(where / 'pricing-loader.js')!r});
       console.log(JSON.stringify(window));
     """
@@ -128,6 +128,33 @@ def test_browser_loader_folds_sparse_rates_and_leading_from(tmp_path):
     schedules = sparse_tables["providerSchedules"][ROW_KEY][HOST]["0"]
     assert schedules[1]["rates"]["c5"] == 2.5
     assert sparse_tables["longContextMeters"] == {"claude-opus-4-8": [{"threshold": 100_000, "input_mult": 3.5}]}
+
+
+# Counts the stamps the loader parses and the objects whose fields it lists.
+_COUNT_READS = """
+      window.stamps = window.listed = 0;
+      const exec = RegExp.prototype.exec, keys = Object.keys;
+      RegExp.prototype.exec = function (text) { window.stamps += this.source.includes('T([0-9]'); return exec.call(this, text); };
+      Object.keys = (value) => { window.listed++; return keys(value); };"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_browser_loader_checks_a_row_once_for_all_its_times(tmp_path):
+    """The page draws nothing before the whole price history is read, so a
+    price that comes back costs its time stamp and not another check."""
+    def tables(flips: int) -> dict:
+        doc = _synthetic_doc()
+        times = [f"2026-01-{day:02d}T{hour:02d}:00:00Z" for day in range(1, 29) for hour in range(24)][:2 * flips]
+        low, high = ({**DAY, "from": times[at::2], "read": read} for at, read in ((0, 0.01), (1, 0.02)))
+        doc["providers"][ROW_KEY][HOST] = [low, high]
+        return _js_tables(tmp_path / str(flips), doc, _COUNT_READS)
+
+    few, many = tables(2), tables(200)
+    assert many["listed"] == few["listed"]
+    assert many["stamps"] - few["stamps"] == 2 * 198
+    windows = many["providerDatedRates"][ROW_KEY][HOST]
+    assert [window["rates"]["read"] for window in windows] == [0.01, 0.02] * 199 + [0.01]
+    assert many["providerRates"][ROW_KEY][HOST]["read"] == 0.02
 
 
 def test_rate_fingerprints_are_equal_for_old_and_sparse_spellings(monkeypatch):
