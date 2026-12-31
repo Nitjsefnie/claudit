@@ -568,7 +568,7 @@ backend/          — FastAPI application
                     pricing.resolve's order (SV-DATED-RATES)
   timing.py       — CLAUDIT_TIMING flag, logger setup, Phases collector
   api_dashboard.py — /api/dashboard (sources/queries/build split)
-  api_cache.py    — /api/cache (prompt-cache totals, TTL-split cost,
+  api_cache.py    — /api/cache (prompt-cache totals from usage_rollup, TTL-split cost,
                     top requests)
   api_sessions.py — /api/sessions*, transcript, sidecar
   api_export.py   — /api/export PNG render subprocess

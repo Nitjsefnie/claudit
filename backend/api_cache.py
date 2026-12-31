@@ -30,33 +30,29 @@ class _CacheQueryResults(NamedTuple):
     pair_bounds: dict[tuple[str, str], list[datetime]]
 
 
-def _cache_canon_source(project: str | None, model: str | None,
-                        since: datetime) -> tuple[str, list]:
-    """Shared FROM/WHERE fragment for the four cache queries.
+def _cache_filter(project: str | None, model: str | None) -> str:
+    """The WHERE fragment over records shared by the cache queries.
 
     Dedup is resolved at ingest into records.is_canonical, so each query
     filters a boolean instead of repeating an expensive DISTINCT ON."""
-    proj_filter = ""
-    model_filter = ""
-    canon_args: list[Any] = [since]
+    where = "(r.ts >= %(since)s OR r.ts IS NULL) AND r.is_canonical"
     if project:
-        # Join files for the project and public file_key; only files carries
-        # file_key, so the join is unambiguous.
-        proj_filter = "AND f.project_id = %s"
-        canon_args.append(project)
+        where += " AND r.file_id IN (SELECT file_id FROM files WHERE project_id = %(project)s)"
     if model:
-        model_filter = "AND dm.value LIKE %s"
-        canon_args.append(f"%{model}%")
-    canon_src = f"""
-        FROM records r
-        JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
-        JOIN files f ON f.file_id = r.file_id
-        JOIN dim_model dm ON dm.id = r.model_id
-        LEFT JOIN dim_provider dp ON dp.id = r.provider_id
-        WHERE (r.ts >= %s OR r.ts IS NULL) AND r.is_canonical
-          {proj_filter} {model_filter}
-    """
-    return canon_src, canon_args
+        where += " AND r.model_id IN (SELECT id FROM dim_model WHERE value LIKE %(model)s)"
+    return where
+
+
+def _top_sql(measure: str, columns: str, where: str) -> str:
+    """The ten largest requests, picked from records alone: with the joins
+    below the LIMIT every record of the range is sorted."""
+    return f"""
+        SELECT r.ts, r.line_num, r.request_id, dm.value, {columns}, rp.cost_usd, f.file_key
+          FROM (SELECT * FROM records r WHERE {where} ORDER BY {measure} DESC LIMIT 10) r
+          JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
+          JOIN files f ON f.file_id = r.file_id
+          JOIN dim_model dm ON dm.id = r.model_id
+         ORDER BY r.{measure} DESC"""
 
 
 def _rate_pair_inputs(c, ph: Phases) -> _RatePairInputs:
@@ -84,105 +80,100 @@ def _rate_pair_inputs(c, ph: Phases) -> _RatePairInputs:
                            pair_bounds)
 
 
-def _cache_queries(c, ph: Phases, canon_src: str, canon_args: list) \
-        -> _CacheQueryResults:
-    pair_inputs = _rate_pair_inputs(c, ph)
-
-    epoch_expr, epoch_params = rate_epoch_sql("r.ts")
-    # The rate-band join lands before WHERE: pair_model is the dim's
-    # TEXT, so it matches the supplied pairs' text exactly.
-    per_model_source = canon_src.replace(
-        "WHERE (r.ts >= %s OR r.ts IS NULL)",
-        "LEFT JOIN rate_boundaries AS rate_bounds "
-        "ON rate_bounds.pair_model = dm.value "
-        "AND rate_bounds.pair_provider = COALESCE(dp.value, '') "
-        "WHERE (r.ts >= %s OR r.ts IS NULL)",
-        1,
+# The hours of a model and provider that hold a rate change or the start of the
+# range come from records, and so do the searches, which the rollup does not count.
+_PER_MODEL_SQL = """
+    WITH rate_bounds AS MATERIALIZED (
+      SELECT dm.id AS model_id, COALESCE(dp.id, 0) AS provider_id, s.model AS pair_model,
+             ('{{' || s.boundary_list || '}}')::timestamptz[] AS boundaries
+        FROM unnest(%(models)s::text[], %(providers)s::text[], %(bounds)s::text[])
+             AS s(model, provider, boundary_list)
+        JOIN dim_model dm ON dm.value = s.model
+        LEFT JOIN dim_provider dp ON dp.value = s.provider
+    ), rolled AS MATERIALIZED (
+      SELECT u.hour, u.model_id, u.provider_id, u.first_ts, {first_epoch} AS rate_epoch,
+             {first_epoch} <> {last_epoch} OR u.first_ts < %(since)s AS split,
+             u.long_context, NULLIF(u.long_context_input_mult, 0) AS long_context_input_mult,
+             NULLIF(u.long_context_output_mult, 0) AS long_context_output_mult,
+             NULLIF(u.long_context_create_5m_mult, 0) AS long_context_create_5m_mult,
+             NULLIF(u.long_context_create_1h_mult, 0) AS long_context_create_1h_mult,
+             NULLIF(u.long_context_read_mult, 0) AS long_context_read_mult,
+             u.requests AS turns, u.fresh_tokens, u.cache_creation_tokens, u.cache_read_tokens,
+             u.output_tokens, u.eph5_tokens, u.eph1h_tokens, 0 AS searches, u.cost_usd
+        FROM usage_rollup u LEFT JOIN rate_bounds USING (model_id, provider_id)
+       WHERE u.last_ts >= %(since)s {rollup_filter}
+    ), split AS MATERIALIZED (
+      SELECT DISTINCT hour, model_id, provider_id FROM rolled WHERE split
+    ), single AS (
+      -- OFFSET 0: the planner takes the few hours for the whole table and would read it.
+      SELECT r.*, TRUE AS billed FROM split s CROSS JOIN LATERAL (
+        SELECT * FROM records r
+         WHERE r.ts >= GREATEST(s.hour, %(since)s) AND r.ts < s.hour + interval '1 hour'
+           AND r.model_id = s.model_id AND COALESCE(r.provider_id, 0) = s.provider_id OFFSET 0) r
+       UNION ALL SELECT r.*, TRUE FROM records r WHERE r.ts IS NULL
+       UNION ALL SELECT r.*, FALSE FROM records r
+        WHERE r.web_search_requests > 0 AND (r.ts >= %(since)s OR r.ts IS NULL)
+    ), part AS (
+      SELECT model_id, provider_id, rate_epoch, long_context, {factors}, turns,
+             fresh_tokens, cache_creation_tokens, cache_read_tokens, output_tokens,
+             eph5_tokens, eph1h_tokens, searches, cost_usd
+        FROM rolled WHERE (hour, model_id, provider_id) NOT IN (SELECT * FROM split)
+       UNION ALL
+      SELECT r.model_id, COALESCE(r.provider_id, 0), {record_epoch},
+             COALESCE(rp.long_context, FALSE), {factors}, b.n,
+             b.n * fresh_tokens, b.n * cache_creation_tokens, b.n * cache_read_tokens,
+             b.n * output_tokens, b.n * eph5_tokens, b.n * eph1h_tokens,
+             CASE WHEN billed THEN 0 ELSE web_search_requests END, b.n * rp.cost_usd
+        FROM single r CROSS JOIN LATERAL (SELECT billed::int AS n) b
+        JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
+        LEFT JOIN rate_bounds ON rate_bounds.model_id = r.model_id
+              AND rate_bounds.provider_id = COALESCE(r.provider_id, 0)
+       WHERE {where}
+    ), summed AS (
+      SELECT model_id, provider_id, rate_epoch, long_context, SUM(turns)::bigint AS turns,
+             SUM(fresh_tokens)::bigint AS fresh, SUM(cache_creation_tokens)::bigint AS cache_create,
+             SUM(cache_read_tokens)::bigint AS cache_read, SUM(output_tokens)::bigint AS output,
+             SUM(eph5_tokens)::bigint AS eph5, SUM(eph1h_tokens)::bigint AS eph1h,
+             SUM(searches)::bigint AS searches, SUM(cost_usd) AS cost_total, {factors}
+        FROM part GROUP BY model_id, provider_id, rate_epoch, long_context, {factors}
     )
-    per_model_rows = ph.execute(
-        "per_model", c, f"""
-        WITH rate_boundaries AS (
-            SELECT supplied.model AS pair_model,
-                   supplied.provider AS pair_provider,
-                   CASE WHEN supplied.boundary_list = ''
-                        THEN '{{}}'::timestamptz[]
-                        ELSE string_to_array(supplied.boundary_list, ',')
-                             ::timestamptz[]
-                   END AS boundaries
-            FROM unnest(%s::text[], %s::text[], %s::text[])
-                 AS supplied(model, provider, boundary_list)
-        )
-        SELECT dm.value AS model,
-               dp.value AS provider,
-               ({epoch_expr})              AS rate_epoch,
-               COALESCE(long_context, FALSE) AS long_context,
-               COUNT(*)                    AS turns,
-               SUM(fresh_tokens)           AS fresh,
-               SUM(cache_creation_tokens)  AS cache_create,
-               SUM(cache_read_tokens)      AS cache_read,
-               SUM(output_tokens)          AS output,
-               SUM(eph5_tokens)            AS eph5,
-               SUM(eph1h_tokens)           AS eph1h,
-               COALESCE(SUM(web_search_requests), 0)
-                                            AS web_search_requests,
-               SUM(cost_usd)               AS cost_total,
-               long_context_input_mult,
-               long_context_output_mult,
-               long_context_create_5m_mult,
-               long_context_create_1h_mult,
-               long_context_read_mult
-        {per_model_source}
-        GROUP BY dm.value, dp.value, rate_epoch,
-                 COALESCE(long_context, FALSE),
-                 long_context_input_mult, long_context_output_mult,
-                 long_context_create_5m_mult, long_context_create_1h_mult,
-                 long_context_read_mult
-        ORDER BY cost_total DESC
-        """,
-        [pair_inputs.models, pair_inputs.providers,
-         pair_inputs.boundary_lists] + epoch_params + canon_args,
-    ).fetchall()
+    SELECT dm.value, NULLIF(dp.value, ''), rate_epoch, long_context, turns, fresh, cache_create,
+           cache_read, output, eph5, eph1h, searches, cost_total, {factors}
+      FROM summed JOIN dim_model dm ON dm.id = summed.model_id
+      LEFT JOIN dim_provider dp ON dp.id = summed.provider_id
+     ORDER BY cost_total DESC, 1, 2
+"""
+_FACTORS = ", ".join(f"long_context_{name}_mult" for name in
+                     ("input", "output", "create_5m", "create_1h", "read"))
 
-    top_output = ph.execute(
-        "top_output", c, f"""
-        SELECT ts, r.line_num, request_id, dm.value,
-               output_tokens, cache_read_tokens,
-               eph1h_tokens, eph5_tokens, fresh_tokens,
-               cost_usd, f.file_key
-        {canon_src}
-        ORDER BY output_tokens DESC
-        LIMIT 10
-        """,
-        canon_args,
-    ).fetchall()
 
-    top_create = ph.execute(
-        "top_create", c, f"""
-        SELECT ts, r.line_num, request_id, dm.value,
-               cache_creation_tokens, eph1h_tokens, eph5_tokens,
-               cache_read_tokens, output_tokens, fresh_tokens,
-               cost_usd, f.file_key
-        {canon_src}
-          AND cache_creation_tokens > 0
-        ORDER BY cache_creation_tokens DESC
-        LIMIT 10
-        """,
-        canon_args,
-    ).fetchall()
+def _per_model_rows(c, ph: Phases, pairs: _RatePairInputs, where: str, args: dict[str, Any]) -> list:
+    rollup_filter = ""
+    if args["project"]:
+        rollup_filter += " AND u.proj_id = (SELECT proj_id FROM projects WHERE project_id = %(project)s)"
+    if args["model"]:
+        rollup_filter += " AND u.model_id IN (SELECT id FROM dim_model WHERE value LIKE %(model)s)"
+    epochs = {name: rate_epoch_sql(column)[0].replace("%s", "%(epochs)s") for name, column in (
+        ("first_epoch", "u.first_ts"), ("last_epoch", "u.last_ts"), ("record_epoch", "r.ts"))}
+    c.execute("SET LOCAL jit = off")  # compiling it takes longer than running it
+    return ph.execute("per_model", c, _PER_MODEL_SQL.format(
+        **epochs, factors=_FACTORS, rollup_filter=rollup_filter, where=where), {
+            **args, "models": pairs.models, "providers": pairs.providers,
+            "bounds": pairs.boundary_lists, "epochs": rate_epoch_sql("")[1][0]}).fetchall()
 
-    top_read = ph.execute(
-        "top_read", c, f"""
-        SELECT ts, r.line_num, request_id, dm.value,
-               cache_read_tokens, eph1h_tokens, eph5_tokens,
-               output_tokens, fresh_tokens,
-               cost_usd, f.file_key
-        {canon_src}
-          AND cache_read_tokens > 0
-        ORDER BY cache_read_tokens DESC
-        LIMIT 10
-        """,
-        canon_args,
-    ).fetchall()
+
+def _cache_queries(c, ph: Phases, where: str, args: dict[str, Any]) -> _CacheQueryResults:
+    pair_inputs = _rate_pair_inputs(c, ph)
+    per_model_rows = _per_model_rows(c, ph, pair_inputs, where, args)
+    top_output = ph.execute("top_output", c, _top_sql(
+        "output_tokens", "output_tokens, cache_read_tokens, eph1h_tokens, eph5_tokens, fresh_tokens",
+        where), args).fetchall()
+    top_create = ph.execute("top_create", c, _top_sql(
+        "cache_creation_tokens", "cache_creation_tokens, eph1h_tokens, eph5_tokens, cache_read_tokens, "
+        "output_tokens, fresh_tokens", f"{where} AND cache_creation_tokens > 0"), args).fetchall()
+    top_read = ph.execute("top_read", c, _top_sql(
+        "cache_read_tokens", "cache_read_tokens, eph1h_tokens, eph5_tokens, output_tokens, fresh_tokens",
+        f"{where} AND cache_read_tokens > 0"), args).fetchall()
 
     return _CacheQueryResults(
         per_model_rows, top_output, top_create, top_read,
@@ -270,11 +261,11 @@ def cache_view(
     """
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
-    canon_src, canon_args = _cache_canon_source(project, model, since)
 
     ph = Phases("cache_view")
     with db.viz_conn() as c:
-        query_results = _cache_queries(c, ph, canon_src, canon_args)
+        query_results = _cache_queries(c, ph, _cache_filter(project, model), {
+            "since": since, "project": project, "model": f"%{model}%" if model else None})
 
     per_model = fold_per_model(
         query_results.per_model_rows, pair_bounds=query_results.pair_bounds)

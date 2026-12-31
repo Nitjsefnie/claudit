@@ -13,7 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import api, api_ctx_growth, cache, db, ingest
+from backend import api, api_cache, api_ctx_growth, cache, db, ingest
 from tests import dims_seed, scratch_db
 from tests.plan_capture import explain, walk, watch_statements
 
@@ -76,6 +76,37 @@ def test_models_excludes_non_canonical_rows(client):
         assert listed("SELECT 1") is None
         assert listed("UPDATE records SET is_canonical = TRUE " + row) == 1
         assert listed("UPDATE records SET ts = NULL " + row) == 1, "no hour of the rollup holds it"
+
+
+def test_cache_page_counts_the_range_to_the_second_without_reading_its_records(client, monkeypatch):
+    """Whole hours come from the rollup, the hour the range starts in from
+    records, and a join below a LIMIT would look up every record."""
+    with db.viz_conn() as conn:
+        mid = dims_seed.dim_id(conn, "dim_model", "zzz-range-start")
+        conn.execute(
+            "INSERT INTO records (file_id, line_num, fallback, ts, model_id, output_tokens, web_search_requests) "
+            "SELECT min(file_id), 9300 + n, 'start-' || n, now() - interval '30 days' + n * interval '5 minutes', "
+            "%s, 7, 2 FROM files, generate_series(-2, 2) AS n GROUP BY n", (mid,))
+        conn.execute("INSERT INTO records_price (file_id, line_num, cost_usd) SELECT file_id, line_num, 1 "
+                     "FROM records WHERE model_id = %s", (mid,))
+        conn.commit()
+    ingest.rebuild_rollup()
+    below = []
+
+    def watch(conn, statement, params):
+        if "LIMIT 10" in statement:
+            below.extend({node.get("Relation Name") for node in walk(limit)} - {None}
+                         for limit in walk(explain(conn, statement, params)["Plan"]) if limit["Node Type"] == "Limit")
+
+    watch_statements(monkeypatch, watch)
+    body = client.get("/api/cache?range=30d&model=zzz-range-start").json()
+    assert [(m["turns"], m["output"], m["cost_total"]) for m in body["per_model"]] == [(2, 14, 2.0)]
+    assert below == [{"records", "dim_model"}] * 3
+    with db.viz_conn() as conn:
+        rows = api_cache._cache_queries(  # pylint: disable=protected-access
+            conn, api_cache.Phases("test"), api_cache._cache_filter(None, "x"),  # pylint: disable=protected-access
+            {"since": datetime.fromtimestamp(0, timezone.utc), "project": None, "model": "zzz-range-start"})
+    assert [(row[4], row[8], row[11]) for row in rows.per_model_rows] == [(5, 35, 10)], "the searches too"
 
 
 def test_context_growth_traces_serves_the_panel_rows(client):
