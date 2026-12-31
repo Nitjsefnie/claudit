@@ -827,7 +827,9 @@ tracks rows whose rate-derived data actually changed. A stored version
 that parses as an int newer than the binary's is skipped, never
 overwritten. It runs in `_rebuild_derived_state` between suppression
 and the canonical pass; a reparse stamps the current version, so fresh
-rows never reprice. If it changes any row (a cost, flag, request fee or
+rows never reprice. An incremental run skips the pass once a pass of the
+same process left every row at the binary's version; a full run always
+reads. If it changes any row (a cost, flag, request fee or
 stored factor moved — a restamp changes none), the run takes a full derived rebuild, since
 repricing can move rollups outside the dirty files. No endpoint, panel
 or rollup reads `pricing_version`. The recomputed state is `cost_usd`

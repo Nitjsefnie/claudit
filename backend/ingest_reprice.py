@@ -27,6 +27,7 @@ import psycopg
 
 from backend import constants, db, dims, ingest_vacuum, rate_fingerprint, timing
 from backend.ingest_abort import IngestAborted
+from backend.ingest_scope import current_scope
 from backend.ingest_rate_state import (
     METER_COLUMNS, RateRow, SELECT_RATE_STATE, rate_update, record_updates,
     stored_pricing_version_is_newer, write_rate_updates,
@@ -38,6 +39,10 @@ log = logging.getLogger("claudit.ingest")
 # Rows per batch/transaction. Read at call time, so a test can shrink
 # it (monkeypatch the module attribute).
 REPRICE_BATCH = 20_000
+
+# The version this process last left on every row. An older binary's rows mean
+# a restart since, and a full run reads all of them again.
+_all_priced_at: str | None = None
 
 # All writes target records_price: repricing rewrites narrow sidecar
 # pages with HOT updates, never records. INNER JOIN excludes records
@@ -173,7 +178,14 @@ def reprice_stale(should_stop: Callable[[], bool | None] | None = None  # pylint
     batches and must account for the measured total — the gap is the
     unattributed residue. Python CPU time rides the same line. A
     skipped loop leaves only the pairs/clean marks.
+
+    An incremental run reads nothing once a pass of this process left every
+    row at the current version: ingest writes new rows at that version.
     """
+    global _all_priced_at
+    scope = current_scope()
+    if scope is not None and not scope.full and _all_priced_at == constants.PRICING_VERSION:
+        return 0
     ph = timing.Phases("reprice", logger=log, account=True) \
         if timing.TIMING_ON else None
     marks: dict[str, float] = {}
@@ -298,6 +310,7 @@ def reprice_stale(should_stop: Callable[[], bool | None] | None = None  # pylint
             last = rows[-1]
             after_key = (last.file_id, last.line_num)
         outcome = "complete"
+        _all_priced_at = None if skipped else constants.PRICING_VERSION
     finally:
         if ph is not None:
             for label, seconds in marks.items():
