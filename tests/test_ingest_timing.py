@@ -1,6 +1,5 @@
 import logging
 import re
-import time
 
 import pytest
 
@@ -41,18 +40,6 @@ def _assert_phase_line(line):
     phase_positions = [line.index(f"{phase}=") for phase in _INGEST_PHASES]
     assert phase_positions == sorted(phase_positions)
     assert all(re.search(rf"(?:^|\s){phase}=\d+ms(?:\s|$)", line) for phase in _INGEST_PHASES)
-    suppressed = re.search(r"\bsuppressed=(\d+)ms", line)
-    assert suppressed and int(suppressed.group(1)) >= 200
-
-
-def _assert_sum_gap(line):
-    total_match = re.search(r"\btotal=([\d.]+)ms", line)
-    sum_match = re.search(r"\bsum=([\d.]+)ms", line)
-    gap_match = re.search(r"\bgap=([\d.]+)ms", line)
-    assert total_match and sum_match and gap_match
-    total, summed, gap = (float(match.group(1)) for match in (total_match, sum_match, gap_match))
-    assert summed <= total
-    assert gap <= max(100, total * 0.1)
 
 
 def test_phases_done_reports_total_sum_and_gap(monkeypatch, caplog):
@@ -95,10 +82,13 @@ def test_phases_done_keeps_api_line_shape_without_accounting(monkeypatch, caplog
 
 def test_ingest_logs_every_phase_and_run_counts(fresh_db, mini_r2_env, monkeypatch, caplog):
     monkeypatch.setattr(timing, "TIMING_ON", True)
+    # The clock moves only inside one phase, so a paused runner adds no gap.
+    clock = [10.0]
+    monkeypatch.setattr(timing.time, "perf_counter", lambda: clock[0])
     original = ingest.purge_suppressed
 
     def slow_suppression():
-        time.sleep(0.21)
+        clock[0] += 0.21
         return original()
 
     monkeypatch.setattr(ingest, "purge_suppressed", slow_suppression)
@@ -110,13 +100,12 @@ def test_ingest_logs_every_phase_and_run_counts(fresh_db, mini_r2_env, monkeypat
     assert len(lines) == 1
     line = lines[0]
     _assert_phase_line(line)
-    assert "sum=" in line and "gap=" in line
+    assert "total=210ms sum=210ms gap=0ms" in line, line
+    assert " suppressed=210ms " in line, line
     assert f"listed={_MIRROR}" in line and f"todo={_MIRROR}" in line
     assert f"inserted={_MIRROR}" in line and "reparsed=0" in line
     assert "deleted=0" in line and "changed=" in line
     assert "outcome=ok" in line
-
-    _assert_sum_gap(line)
     assert result["error"] is None
 
 
