@@ -318,7 +318,7 @@
     "tag 'doubleword/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword",
     "tag 'doubleword/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Doubleword",
     "tag 'fireworks/fast' names neither a known region nor a quantization: glm-5-3 via Fireworks, kimi-k3 via Fireworks",
-    "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
+    "tag 'fireworks/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks, kimi-k3-1-pro via Fireworks",
     "tag 'fireworks/spot' names neither a known region nor a quantization: deepseek-v4-1-flash via Fireworks, deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3-flash via Fireworks, hy4-flash via Fireworks, kimi-k3 via Fireworks, kimi-k3-1-pro via Fireworks, nemotron-3-5-lightning via Fireworks, nemotron-3-ultra-550b-a55b via Fireworks",
     "tag 'fireworks/spot/flex' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, glm-5-3 via Fireworks, glm-5-3-flash via Fireworks",
     "tag 'fireworks/ultrafast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Fireworks, deepseek-v4-1-flash-1214 via Fireworks, kimi-k3-1-pro via Fireworks",
@@ -736,6 +736,7 @@
     },
     "kimi-k3-1-pro": {
       "Doubleword": "2 endpoints at one current price",
+      "Fireworks": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
