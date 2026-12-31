@@ -36,8 +36,8 @@ class Scope:
     flipped_files: set[int] = field(default_factory=set)
     reason: str = "incremental"
     rollups_full: bool | None = None
-    # An earlier run left the rollups unfinished; `reason` can be overwritten by a promotion.
-    repairs_unfinished: bool = False
+    # The stored rollups were unfinished or derived otherwise; `reason` can be overwritten by a promotion.
+    rollups_outdated: bool = False
 
     def promote_full(self, reason: str) -> None:
         self.full = True
@@ -186,7 +186,7 @@ def begin_scope() -> Scope:
         fingerprint=fingerprint,
         dirty_limit=min(2000, stored_files * 0.20),
         reason=reason,
-        repairs_unfinished=state is not None and not state[1] and state[0] == _UNFINISHED,
+        rollups_outdated=state is None or state[0] != fingerprint,
     )
     previous = _CURRENT_TOKEN.get()
     if previous is not None:

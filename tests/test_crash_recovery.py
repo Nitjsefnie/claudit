@@ -199,6 +199,18 @@ async def test_lifespan_sweeps_stale_exports_at_startup(monkeypatch):
     assert calls.index("sweep_exports") < calls.index("sched_start")
 
 
+@pytest.mark.asyncio
+async def test_lifespan_warms_the_cache_before_the_startup_ingest(monkeypatch):
+    calls: list = []
+    _stub_lifespan_env(monkeypatch, calls)
+    monkeypatch.setattr(app_mod.ingest, "warm_common", lambda: calls.append("warm"))
+
+    async with app_mod.lifespan(FastAPI()):
+        pass
+
+    assert calls.index("warm") < calls.index("sched_start")
+
+
 def _stub_lifespan_env(monkeypatch, calls: list) -> None:
     """Silence the lifespan's schema, scheduler and events surfaces (the
     teardown path is asserted nowhere here; the stubs keep module state

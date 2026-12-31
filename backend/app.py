@@ -90,6 +90,8 @@ async def lifespan(fastapi_app: FastAPI):
         lambda: ingest.run_ingest(trigger="startup"),
         next_run_time=datetime.now(timezone.utc),
     )
+    # A reparse can take hours.
+    ingest.warm_common()
     sched.start()
     fastapi_app.state.scheduler = sched
 
