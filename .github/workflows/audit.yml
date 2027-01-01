@@ -1,7 +1,6 @@
 name: audit
+# No push or pull_request trigger: ci gate calls this on both.
 on:
-  push:
-  pull_request:
   schedule:
     - cron: '12 4 * * *'
   workflow_dispatch:
