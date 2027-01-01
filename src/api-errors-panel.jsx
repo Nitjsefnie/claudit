@@ -235,7 +235,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
             ))}</g>
             <text data-role="axis" x={14} y={padT + plotH / 2} fontSize="9" fill={TH_X.textDim}
               textAnchor="middle" fontFamily="monospace"
-              transform={`rotate(-90 14 ${padT + plotH / 2})`}>errors per {binMsLabel(bucketMs)}</text>
+              transform={`rotate(-90 14 ${padT + plotH / 2})`}>errors per {window.binMsLabel(bucketMs)}</text>
             <g data-role="axis">{ticks.filter((_, i) => i % every === 0).map(t => (
               <text key={'x' + t.ts} x={xs(t.ts)} y={h - padB + 14} fontSize="9" fill={TH_X.textDim}
                 textAnchor="middle" fontFamily="monospace">{t.label}</text>

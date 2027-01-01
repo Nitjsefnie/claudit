@@ -610,7 +610,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
     if (!hovered) { setTip(null); return; }
     const ts = grid.ts[bIdx];
     const totalCalls = grid.totalCalls[bIdx];
-    const dateStr = new Date(ts).toISOString().slice(0, 10);
+    const dateStr = window.bucketLabel(ts - bucketMs / 2, bucketMs);
     const lines = [];
     // Denom = sum across what's actually displayed in this bucket
     // (matches the chart's rescaled share %).
@@ -674,7 +674,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
             Tool Usage Ratio over Time
           </div>
           <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
-            stacked share of tool calls per day · top-{TOP_N}-at-any-bucket promoted to own band · {showOther ? `${otherTools.length} smaller tools collapsed into Other (hover to expand)` : 'no Other bucket'}
+            stacked share of tool calls {window.perBucketLabel(bucketMs)} · top-{TOP_N}-at-any-bucket promoted to own band · {showOther ? `${otherTools.length} smaller tools collapsed into Other (hover to expand)` : 'no Other bucket'}
           </div>
         </div>
         <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim }}>
@@ -916,15 +916,15 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
     return out;
   }, [data, meta, isTokens]);
 
-  const maxCost = React.useMemo(
-    () => Math.max(1e-9, ...bars.map(b => b.cost)), [bars]);
+  const maxCost = React.useMemo(() => Math.max(0, ...bars.map(b => b.cost)), [bars]);
+  const ySteps = maxCost ? [0, 0.25, 0.5, 0.75, 1] : [0];
 
   const padL = 62, padR = 52, padT = 16, padB = 34;
   const h = 320;
   const plotW = Math.max(20, w - padL - padR);
   const plotH = h - padT - padB;
   const bw = plotW / Math.max(1, bars.length);
-  const yCost = c => padT + plotH - (c / maxCost) * plotH;
+  const yCost = c => padT + plotH - (c / (maxCost || 1)) * plotH;
   const yShare = f => padT + plotH - f * plotH;
 
   // Anchored to bucket EDGES, not centres. `cum` is the share of spend at
@@ -1033,11 +1033,11 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
       <svg ref={svgRef} role="img" aria-label={a11y.label} aria-describedby={a11y.descId}
         data-panel={isTokens ? 'Tokens by Context Size' : 'Cost by Context Size'}
         width={w} height={h} style={{ display: 'block' }}>
-        <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" />{[0, 0.25, 0.5, 0.75, 1].map(f => (
+        <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" />{ySteps.map(f => (
           <line key={'g' + f} x1={padL} x2={padL + plotW} y1={yCost(maxCost * f)} y2={yCost(maxCost * f)}
                 stroke={TH_X.grid} strokeWidth={1} />
         ))}
-        <g data-role="axis">{[0, 0.25, 0.5, 0.75, 1].map(f => (
+        <g data-role="axis">{ySteps.map(f => (
           <text key={f} x={padL - 8} y={yCost(maxCost * f) + 4} textAnchor="end"
                 fill={TH_X.textDim} fontFamily="monospace" fontSize={10}>
             {fmtUsd(maxCost * f)}

@@ -1,5 +1,5 @@
-// Visible-text-character daily-bucketed time
-// series per model. Each line = that model's daily median chars in
+// Visible-text-character bucketed time
+// series per model. Each line = that model's median chars per bucket in
 // `text` content blocks; dashed line = p90. Log y-axis (response sizes
 // span 4+ orders of magnitude). Chars (not output_tokens) because
 // output_tokens silently includes thinking, and per-model thinking
@@ -35,6 +35,7 @@ function ResponseSizesPanel({ data, bucketS }) {
     return () => ro.disconnect();
   }, []);
 
+  const bucketMs = (bucketS || 86400) * 1000;
   const series = React.useMemo(() => {
     const drop = (k) => k === '<synthetic>' || k === 'synthetic';
     const out = new Map();
@@ -48,18 +49,17 @@ function ResponseSizesPanel({ data, bucketS }) {
       out.get(key).push({ ts, n: d.n, p50: d.p50, p90: d.p90 });
     }
     const result = [];
-    const halfMs = ((bucketS || 86400) * 1000) / 2;
     for (const [key, points] of out) {
       points.sort((a, b) => a.ts - b.ts);
       const n = points.reduce((s, p) => s + p.n, 0);
       const extended = extendBucketSeries(
-        points, halfMs, ['p50', 'p90'], { log: true, min: 0 }
+        points, bucketMs / 2, ['p50', 'p90'], { log: true, min: 0 }
       );
       result.push({ key, points: extended, n });
     }
     result.sort((a, b) => b.n - a.n);
     return result;
-  }, [data, bucketS]);
+  }, [data, bucketMs]);
 
   const [overrides, setOverrides] = React.useState({});
   const sel = React.useMemo(() => {
@@ -119,9 +119,8 @@ function ResponseSizesPanel({ data, bucketS }) {
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
-    // Hit-test against the LINES (not just discrete day points) so
-    // hovering between two daily buckets snaps to the model's
-    // interpolated value at the cursor's x. Linear interp in log-y
+    // Hit-test against the LINES (not just discrete points), at the
+    // cursor's x. The figures are the bucket's own. Linear interp in log-y
     // space matches what's drawn (the polyline between two log-mapped
     // points is a straight line in screen space).
     let best = null, bestD = 1e9, bestKey = null;
@@ -149,34 +148,32 @@ function ResponseSizesPanel({ data, bucketS }) {
         return Math.pow(10, la + t * (lb - la));
       };
       const p50 = lerpLog(a.p50, b.p50);
-      const p90 = lerpLog(a.p90, b.p90);
-      const n   = Math.round(a.n + t * (b.n - a.n));
       const py = yScale(p50);
       const d = Math.abs(py - my);
       if (d < bestD) {
         bestD = d;
         bestKey = s.key;
-        best = { ts, p50, p90, n, bi: i };
+        best = { ts, bi: i, ...window.bucketAt(pts, ts, bucketMs / 2) };
       }
     }
     if (!best || bestD > 32) { setTip(null); return; }
-    const fmt = window.humanFmt;
+    const fmt = window.humanFmt, own = best.point;
     setTip({
       x: mx, y: my, cx: xScale(best.ts),
       model: bestKey, bi: best.bi,
-      title: bestKey + ' · ' + new Date(best.ts).toISOString().slice(0, 10),
+      title: `${bestKey} · ${window.bucketLabel(best.start, bucketMs)}${own ? '' : ' · no responses'}`,
       accent: (window.modelColors && window.modelColors[bestKey]) || '#888',
-      lines: [
-        ['responses', best.n.toLocaleString()],
-        ['median',    fmt(Math.round(best.p50))],
-        ['p90',       fmt(Math.round(best.p90))],
-      ],
+      lines: own ? [
+        ['responses', own.n.toLocaleString()],
+        ['median',    fmt(Math.round(own.p50))],
+        ['p90',       fmt(Math.round(own.p90))],
+      ] : [],
     });
   }
 
   const a11y = window.useChartA11y(
     'Response Sizes',
-    `daily median + p90 lines, ${visible.length} models, log scale`,
+    `median + p90 lines ${window.perBucketLabel(bucketMs)}, ${visible.length} models, log scale`,
     visible.length
       ? `Models shown: ${visible.map(s => s.key).join(', ')}.`
       : null);
@@ -191,7 +188,7 @@ function ResponseSizesPanel({ data, bucketS }) {
           Response Sizes by Model
         </div>
         <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
-          daily median + p90 of visible response characters (text blocks; thinking excluded) · log y-axis · solid = median, dashed = p90
+          median + p90 of visible response characters {window.perBucketLabel(bucketMs)} (text blocks; thinking excluded) · log y-axis · solid = median, dashed = p90
         </div>
       </div>
 
