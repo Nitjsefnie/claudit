@@ -8,9 +8,7 @@ from backend.api_common import Phases
 
 
 def estimated_models(costs: Iterable[tuple[str, str | None, float]]) -> list[dict]:
-    """The models without a listed price and what they cost, costliest first.
-
-    `costs` are (model, provider, cost) parts: whether a rate is a guess depends on no time."""
+    """What the models without a listed price cost, costliest first."""
     sums: dict[tuple[str, str | None], float] = {}
     for model, provider, cost in costs:
         sums[model, provider or None] = sums.get((model, provider or None), 0.0) + float(cost or 0)
@@ -20,9 +18,7 @@ def estimated_models(costs: Iterable[tuple[str, str | None, float]]) -> list[dic
 
 
 def query_estimates(c, ph: Phases, src: dict, hourly_rows: list | None) -> dict:
-    """The guessed models of the range, and the projects and sessions that used them.
-
-    `hourly_rows` is None where no panel needs them. Without a guess this asks nothing more."""
+    """The guessed models, and their projects and sessions; `hourly_rows` is None if not read."""
     if hourly_rows is None:
         costs = ph.execute("model_costs", c, db.sql_text(
             f"SELECT u.model, u.provider, SUM(u.cost_usd) {src['roll_src']} GROUP BY 1, 2"),
