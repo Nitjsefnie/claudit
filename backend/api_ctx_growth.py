@@ -14,7 +14,7 @@ from backend import db, flags, r2
 from backend.api_common import counted_files, CountedFiles, main_file_sql, Phases
 from backend.cache import cache_response
 from backend.file_timelines import ctx_objects
-from backend.window import parse_window, Window
+from backend.window import inside, parse_window, Window
 
 router = APIRouter()
 
@@ -61,13 +61,13 @@ def ctx_traces_rows(c: Any, window: Window, project: str | None = None) -> list:
     ).fetchall()
 
 
-def ctx_end_rows(c: Any, counted: CountedFiles, since: datetime | None = None) -> dict:
+def ctx_end_rows(c: Any, counted: CountedFiles, window: Window | None = None) -> dict:
     """Last context input of each session whose counted main file has a
-    timeline, with `since` only if that turn is not older. A NULL input reads None."""
+    timeline, with `window` only if that turn is in it. A NULL input reads None."""
+    last = f"AND {inside('f.ctx_ts[cardinality(f.ctx_ts)]')} IS NOT FALSE" if window else ""
     rows = c.execute(f"""
         SELECT f.session_id, f.ctx_input[cardinality(f.ctx_input)] FROM files f
-        WHERE {counted.where} AND f.is_main AND cardinality(f.ctx_input) > 0
-          AND (f.ctx_ts[cardinality(f.ctx_ts)] < %s) IS NOT TRUE""", [*counted.args, since]).fetchall()
+        WHERE {counted.where} AND f.is_main AND cardinality(f.ctx_input) > 0 {last}""", [*counted.args, *(window.ends if window else [])]).fetchall()
     out: dict[str, int | None] = {}
     for sid, text in rows:
         try:
@@ -167,13 +167,13 @@ def context_growth_agg(
             FROM (
               SELECT input_int
               FROM files f, unnest(f.ctx_input, f.ctx_ts) AS turn(input_int, ts)
-              WHERE (({counted.where}) OR f.file_id = ANY(%s::int[])) AND (ts IS NULL OR ts >= %s)
+              WHERE (({counted.where}) OR f.file_id = ANY(%s::int[])) AND (ts IS NULL OR {inside('ts')})
             ) t
             """),
-            [*counted.args, counted.rollouts, since],
+            [*counted.args, counted.rollouts, *window.ends],
         ).fetchone()
 
-        finals = list(ctx_end_rows(c, counted, since).values())
+        finals = list(ctx_end_rows(c, counted, window).values())
         per_session = c.execute(
             """
             SELECT

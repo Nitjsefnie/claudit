@@ -277,7 +277,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             ORDER BY place
             """,
             [*src["roll_args"], *map(list, (ctx_end, ctx_end.values()) if src["sort"] == "context" else ((), ())),
-             src["file_args"][0]],
+             src["window"].since],
         ).fetchall()
 
     return {

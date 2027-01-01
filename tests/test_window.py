@@ -74,6 +74,7 @@ _SUMS = {
     "/api/api-errors": _total("buckets", "n"),
     "/api/context-impact": lambda b: [b["input_tokens"], *_total("rows", "read_calls")(b)],
     "/api/cache": lambda b: [b["session_total"]["turns"], b["session_total"]["cost_total"]],
+    "/api/context-growth/agg": lambda b: [b["per_turn"]["n"]],
 }
 
 
