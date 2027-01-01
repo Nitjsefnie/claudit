@@ -1,22 +1,8 @@
-"""the provider-neutral cache-write split's invariants.
+"""The provider-neutral cache-write split, backend (``parse_common.resolve_cache_writes``) and browser.
 
-The split the backend derives in ``parse_common.resolve_cache_writes`` and
-the browser mirrors in ``window.resolveCacheWrites`` is pinned here by
-three controls, on both sides:
-
-* idempotence — a SECOND application over already-derived records leaves
-  every value unchanged;
-* the input partition — ``cache_read + cache_write + uncached tail``
-  reconstructs each request's total input, and the tail stays
-  non-negative;
-* the create-branch precedence — a file's LAST record with
-  ``cache_creation > 0`` takes the create branch, never the
-  successor-less zero.
-
-These live in their own module rather than beside the derivation
-tests (``test_parse.py``) and the lane parity tests
-(``test_parser_js_lanes.py``): both sit within a few lines of the 700-line
-test ceiling the size ratchet caps, so the controls go into a new module.
+* A second application over derived records changes nothing.
+* ``cache_read + cache_write + uncached tail`` is each request's total input, the tail never negative.
+* A file's last record with ``cache_creation > 0`` takes the create branch, never the successor-less zero.
 """
 from __future__ import annotations
 

@@ -1,30 +1,12 @@
 """The classify step's written outputs actually gate the legs.
 
-The workflow-text pins judge ci-gate.yml as TEXT: that each leg carries
-the narrowing `if:`, that the classify job declares `docs_only` /
-`data_only`, and that the classifier writes that exact byte shape. None
-of them can see the layers between the two — the classifier RUNS, writes
-the step-output file Actions reads, the job's `outputs:` block publishes
-those under names the legs read, and `needs: classify` is what makes
-them visible at all. Every one of a step-output rename, a step id the
-job does not have, a key that stops being written, an inverted
-condition, or a leg that drops `needs:` passes all of them and fails the
-gate: the decision prints and does not bind, and the full matrix runs on
-the refresh bot's hourly push.
+Checks of ci-gate.yml's text cannot see a renamed step output, a missing step id, a key no longer
+written or a leg without `needs:`: the decision prints and does not bind. So this module runs the chain:
+classify_changes.py over a stub `gh`, its GITHUB_OUTPUT file through the classify job's `outputs:`, and
+each leg's own `if:` against the result.
 
-So this module executes the chain instead of adding more text pins. It
-runs scripts/ci/classify_changes.py as a subprocess over a stub `gh`,
-parses the GITHUB_OUTPUT file the way Actions does, projects it through
-the classify job's `outputs:` mapping, and evaluates each leg's own
-`if:` against the result — the whole chain, so the question each test
-asks is which legs would actually run.
-
-The stub logs every read it answers. `classify_changes.py` wraps each
-`gh` call in `except Exception: return None`, so a stub failure is
-indistinguishable from a refusal unless the test looks at the log: an
-unmodelled read the classifier swallowed would otherwise read as a
-correct over-run, and every test below would pass on an answer the
-harness never gave it.
+The stub logs every read it answers, because the classifier swallows a failed `gh` call: an unmodelled
+read would pass for a correct over-run.
 """
 from __future__ import annotations
 

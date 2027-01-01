@@ -1,27 +1,7 @@
-"""Unit tests for VBar's rotated axis-label geometry.
+"""VBar's rotated axis labels: wrapped without loss, with bottom padding from the deepest one, so none is clipped.
 
-Wrap rotated project labels losslessly into tspan lines and derive bottom
-padding from the deepest wrapped label so long names cannot be clipped.
-The pure geometry helpers in src/dashboard-charts.jsx are:
-
-  * wrapAxisLabel — lossless hard-wrap into <= maxChars lines;
-  * axisLabelDepthPx — vertical reach below the anchor of one wrapped
-                       label: max over line k of
-                       k*lineH*cos(A) + len_k*charPx*sin(A), because the
-                       tspan dy step is rotated with the text;
-  * axisLabelMaxChars — chars per line, capped so a line's horizontal
-                       projection fits the bar slot and the leftmost
-                       label cannot cross the SVG's left edge;
-  * vbarPadB — LABEL_Y + deepest label + one line-height of
-                       descent clearance.
-
-These tests drive the REAL helper block (extracted verbatim from the
-.jsx — node cannot parse JSX, but the block is plain JS) through node,
-matching the repo's no-build-step rule (same approach as
-test_parser_js_mirror.py). React rendering itself is NOT exercised — the
-rendered pixel result is unverified without a browser; what is pinned
-here is the maths padB is computed from, plus source-level assertions
-that the JSX consumes the same constants.
+The helper block of src/dashboard-charts.jsx (plain JS between JSX that node cannot parse) is extracted
+verbatim and run in node; the JSX is only checked to use the same constants. Nothing is rendered.
 """
 import json
 import math
