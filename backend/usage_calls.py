@@ -1,15 +1,13 @@
-"""Split a Claude request's usage from that of the other models it ran: an advisor, or one that declined."""
+"""A request's own usage, and that of an advisor or a model that declined."""
 from __future__ import annotations
 
 from backend.json_shape import as_dict, dict_list
 
-# A decline before any output is billed in these categories alone:
 # https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/pricing
 BILLED_DECLINES = {"bio", "frontier_llm", "reasoning_extraction"}
 
 
 def own_usage(usage: dict, model: object) -> tuple[dict, list[dict]]:
-    """The request's own calls summed, since the top level is partial, and the other models'."""
     iters = dict_list(usage.get("iterations"))
     if not iters:
         return usage, []
@@ -36,7 +34,7 @@ def own_usage(usage: dict, model: object) -> tuple[dict, list[dict]]:
 
 def note_others(noted: dict[object, tuple[dict, list[dict], list]], key: object, asked: dict,
                 calls: list[dict], content: object) -> None:
-    """Keep a request's first line with such calls, the last line's calls and the models billed for a decline."""
+    """Keep the first line, the last calls and the models billed for a decline."""
     asked, _, billed = noted.get(key, (asked, calls, []))
     for block in dict_list(content):
         if block.get("type") == "fallback" and as_dict(block.get("trigger")).get("category") in BILLED_DECLINES:
@@ -45,7 +43,7 @@ def note_others(noted: dict[object, tuple[dict, list[dict], list]], key: object,
 
 
 def other_events(noted: dict[object, tuple[dict, list[dict], list]], taken: set[int]) -> list[dict]:
-    """One event per billed call, on the first line from its own that holds no record."""
+    """One event per billed call, each on a free line."""
     events = []
     for asked, calls, billed in noted.values():
         line = asked["line_num"]

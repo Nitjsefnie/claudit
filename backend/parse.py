@@ -77,7 +77,7 @@ class _LineWalk:
         self.file_key = file_key
         self.seen_request: dict[str, dict] = {}
         self.records_in_order: list[dict] = []
-        # Merge key or line -> the other models' calls of the request (usage_calls.note_others).
+        # Merge key or line -> usage_calls.note_others' entry.
         self.others: dict[object, tuple[dict, list[dict], list]] = {}
         self.user_text_lines: list[int] = []
         # Per-prompt timestamps, index-aligned with user_text_lines.
@@ -469,7 +469,7 @@ def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL
                          fmt, collection=collection))
     if "cache_write_tokens" not in collection.disabled:
         resolve_cache_writes(parsed["records"])
-    # Only now: another model's context is no step between two requests of the session.
+    # Only now: another model's context is no step between two of the session's.
     for rec in parsed.pop("others", ()):
         resolve_cache_writes([rec])
         parsed["records"].append(rec)

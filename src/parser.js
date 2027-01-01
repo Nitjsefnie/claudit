@@ -64,7 +64,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   const meta = [];
   const lines = text.split('\n');
   const seenReq = new Map(); // merge key -> usage event (for streaming merge)
-  const others = new Map(); // merge key or line -> the other models' calls of the request
+  const others = new Map(); // merge key or line -> parserUsage.noteOthers' entry
   // Cross-file dedup (src/record-dedup.js): seen map + per-line stamps.
   const seenUuids = (opts && opts.seenUuids) || null;
   const dedupStamps = new Map();
@@ -230,7 +230,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
       continue;
     }
 
-    // Other lines repeat messages: api-request-blob copies what was sent.
+    // An api-request-blob line copies a message.
     if (msgType !== 'user' && msgType !== 'assistant') continue;
     const m = obj.message || {};
     const role = m.role || '';
@@ -243,10 +243,8 @@ window.parseTranscript = function parseTranscript(text, opts) {
       afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
       const { usage, others: calls } = window.parserUsage.ownUsage(m.usage, m.model);
-      // Skip synthetic stubs — Claude Code emits these after `/exit` and
-      // for interrupted partial responses with all-zero usage and no
-      // requestId. They clobber the `last_usage` walk in any per-turn
-      // aggregation. Mirrors backend/parse.py.
+      // Skip synthetic stubs: all-zero usage without a requestId, after
+      // `/exit` or an interrupted response. Mirrors backend/parse.py.
       if (usage && typeof usage === 'object' && !Array.isArray(usage)
           && Object.keys(usage).length > 0
           && (m.model || '') !== '<synthetic>') {
