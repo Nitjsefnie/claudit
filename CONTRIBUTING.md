@@ -85,8 +85,7 @@ psql claudit_auth -c "CREATE TABLE users (user_id BIGINT PRIMARY KEY, \
 config JSONB NOT NULL DEFAULT '{}'::jsonb)"
 
 cp backend/.env.example .env      # then edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT_DATABASE_URL_AUTH, CLAUDIT_R2_*, CLAUDIT_ADMIN_TOKEN
-                                  # CLAUDIT_DATABASE_URL_AUTH=postgresql:///claudit_auth (the .env.example default,
-                                  # postgresql:///users, names a database this block does not create)
+mkdir -p /tmp/r2/claude           # the local transcript mirror that .env names; README says how to fill it
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
 pip install --require-hashes --only-binary=:all: -r requirements-build.txt
@@ -937,7 +936,7 @@ something is a bug or intended, open an issue and ask — a wrong premise
 caught early is cheaper than a correct fix to the wrong problem.
 
 Configuration uses `CLAUDIT_` names (SV-ENV-PREFIX). Unprefixed names shipped
-in v0.4.0 remain deprecated fallbacks for one release; a prefixed value wins.
+in v0.4.0 keep working as fallbacks; a prefixed value wins.
 `compose.yaml` does the same for the earlier unprefixed name of
 `CLAUDIT_POSTGRES_HOST_PORT`, shipped in v0.5.0, which gives no startup
 warning. Rename old `.env` keys to avoid startup warnings. Unreleased settings
