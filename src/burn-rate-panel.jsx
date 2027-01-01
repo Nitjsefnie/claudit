@@ -213,12 +213,10 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
   const yTicks = [];
   for (let p = Math.ceil(logYMin); p <= Math.floor(logYMax); p++) yTicks.push(Math.pow(10, p));
 
-  const xTicks = timeTicksUTC_B(range.start, range.end);
+  const xTicks = timeTicksUTC_B(range.start, range.end, plotW);
 
   function onMove(e) {
-    const rect = ref.current.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, ref.current);
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
@@ -350,7 +348,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
           textAnchor="middle" fontFamily="monospace">
           {window.panelLayout.fitText('Session Burn Rate', legendAdvUsed, Math.max(60, w - 24))}
         </text>
-        <text data-role="title" x={w/2} y={30} fontSize="10" fill={TH_B.textDim}
+        <text data-role="title" x={w/2} y={32} fontSize="10" fill={TH_B.textDim}
           textAnchor="middle" fontFamily="monospace">
           {window.panelLayout.fitText(burnSub, legendAdvUsed, Math.max(60, w - 24))}
         </text>
@@ -429,7 +427,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
             left of its baseline, so at 14 it began 3.5px from the edge. */}
         <text data-role="axis" x={18} y={padT + plotH/2} fontSize="10" fill={TH_B.textDim}
           textAnchor="middle" fontFamily="monospace"
-          transform={`rotate(-90 18 ${padT + plotH/2})`}>Tokens per hour (EMA) / 100 × Cost per hour</text>
+          transform={`rotate(-90 18 ${padT + plotH/2})`}>Tokens/h (EMA), 100 × cost/h</text>
 
         {/* Legend entries come from the packing that ran above, next to
             the pad it sizes: one 16px band per wrapped row. The

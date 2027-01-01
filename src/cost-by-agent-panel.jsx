@@ -84,11 +84,11 @@ function CostByAgentPanel({ models, project, range, nonce }) {
     }}>
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        gap: 8, padding: '8px 14px 0',
+        flexWrap: 'wrap', gap: 8, padding: '8px 14px 0',
         fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted)',
       }}>
         <span>general-purpose = no role recorded in the transcript</span>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
           {collapsedHidden > 0 && (
             <button onClick={() => setExpanded(x => !x)} style={{
               background: 'var(--panel-2)', color: 'var(--fg)',
@@ -107,7 +107,7 @@ function CostByAgentPanel({ models, project, range, nonce }) {
               background: 'var(--panel-2)', color: 'var(--fg)',
               border: '1px solid var(--border)', borderRadius: 4,
               padding: '3px 6px', fontFamily: 'var(--mono)', fontSize: 11,
-              cursor: 'pointer',
+              cursor: 'pointer', maxWidth: '100%',
             }}>
             <option value="">All</option>
             {modelOpts.map(m => <option key={m.key} value={m.key}>{m.key}</option>)}

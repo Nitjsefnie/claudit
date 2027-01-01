@@ -2,7 +2,6 @@
   'use strict';
 
   const SLACK = 1;
-  const widthOf = (el) => el.getBoundingClientRect().width;
 
   function packPages(widths, available, gap, reserve, paged = false) {
     const fitCount = global.pickerFit.fitCount;
@@ -27,6 +26,7 @@
 
   function computePages(strip) {
     if (!strip || !strip.clientWidth) return null;
+    const widthOf = global.pickerFit.widthIn(strip);
     const space = global.pickerSpace?.fit(strip);
     const cs = window.getComputedStyle(strip);
     const padL = parseFloat(cs.paddingLeft) || 0;

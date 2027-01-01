@@ -139,7 +139,6 @@ function WebMetricsPanel({ range, nonce }) {
   const onMove = e => {
     const tr = e.target.closest('tr[data-journey]');
     if (!tr) { setTip(null); return; }
-    const rect = e.currentTarget.getBoundingClientRect();
     const metric = tr.getAttribute('data-journey');
     const journey = journeys.find(j => j.metric === metric);
     const lines = ['total', 'start', 'fetch', 'client', 'network', 'parse', 'wait'].map(part => {
@@ -150,7 +149,7 @@ function WebMetricsPanel({ range, nonce }) {
         : '—'];
     });
     setTip({
-      x: e.clientX - rect.left, y: e.clientY - rect.top,
+      ...window.pointerIn(e, e.currentTarget),
       title: journey ? journey.label : metric,
       lines,
     });

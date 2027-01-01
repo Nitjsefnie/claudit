@@ -42,7 +42,7 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
   // ticks, caption, then one band per legend row) and the svg grows to
   // fit those bands, so a wrapped legend row is never clipped off the
   // bottom at phone width.
-  const padL = 60, padR = 30, padT = 30, padB = 60;
+  const padL = 66, padR = 30, padT = 30, padB = 60;
   const plotW = Math.max(10, w - padL - padR);
   const plotH = Math.max(10, h - padT - padB);
 
@@ -88,9 +88,7 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
   }
 
   function onMove(e) {
-    const rect = ref.current.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, ref.current);
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }

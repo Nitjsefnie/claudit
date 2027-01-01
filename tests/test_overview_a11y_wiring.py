@@ -172,7 +172,7 @@ def test_context_growth_panel_is_one_chart_on_a_measured_width():
 def test_topbar_stacks_instead_of_overflowing():
     """The 3-column topbar grid has a ~760px min-content; below 800px it must stack: one column, every row wrapping."""
     css = CSS.read_text(encoding="utf-8")
-    m = re.search(r"@media \(max-width: 800px\)\s*\{(.*?)\n\}", css, re.S)
+    m = re.search(r"@media \(max-width: 800px\)[^{]*\{(.*?)\n\}", css, re.S)
     assert m, "no @media (max-width: 800px) block in app.css -- the 3-column topbar overflows below ~760px"
     block = m.group(1)
     assert re.search(r"\.topbar\s*\{[^}]*grid-template-columns: 1fr", block), "the narrow topbar keeps its 3-column grid"

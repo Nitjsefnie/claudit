@@ -240,9 +240,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   React.useEffect(() => { setTip(null); }, [selModels, selTools, showPerTool]);
 
   function onMove(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, e.currentTarget);
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
@@ -309,7 +307,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
         <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
           Tool Error Rate
         </div>
-        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
           per-model EMA (α=0.15) of n_error / n_total · only tool calls with a settled tool_result counted
         </div>
       </div>

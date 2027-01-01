@@ -14,10 +14,10 @@
     return { scale, padding, gap: n.gap * scale, jump };
   }
 
-  const widthOf = (el) => el ? el.getBoundingClientRect().width : 0;
   const number = (style, key) => parseFloat(style[key]) || 0;
 
   function fit(strip) {
+    const widthOf = global.pickerFit.widthIn(strip);
     const set = (key, value) => strip.style.setProperty('--pp-' + key, value);
     // Reset and restore synchronously: natural metrics never inherit the
     // previous width's compaction, and no intermediate layout is painted.
