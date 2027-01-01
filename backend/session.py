@@ -364,11 +364,11 @@ def _unauthenticated(path: str, query: str = "") -> Response:
 def _guest_denied(request: Request) -> Response | None:
     """403s for the endpoints/filters a guest session must not use."""
     path = request.url.path
-    # /api/projects and /api/context-impact leak project and file names.
+    # These three leak project and file names.
     # /api/sessions* covers list, single detail, raw transcript, sidecar.
     # Context-growth-by-session is allowed — just numbers, needed for graphs.
     if (
-        path in ("/api/projects", "/api/context-impact")
+        path in ("/api/projects", "/api/context-impact", "/api/project-course")
         or path.startswith("/api/sessions")
         or path.startswith("/api/export")
     ):

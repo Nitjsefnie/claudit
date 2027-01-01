@@ -43,7 +43,7 @@ ENDPOINTS = (
     ("/cache", "cache"), ("/sessions", "sessions"),
     ("/sessions/sess-A", "inspector"), ("/sessions/sess-A/transcript", "inspector"),
     ("/sessions/sess-A/sidecar", "inspector"), ("/projects", "project_picker"),
-    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"),
+    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"), ("/project-course", "project_comparison"),
 )
 
 
@@ -371,6 +371,7 @@ def test_permissions_still_intersect_with_feature_gates(policy, app_with_rl_data
     assert client.get("/api/projects?range=all").json()["projects"]
     assert authenticated.get("/api/projects?range=all").status_code == 403
     assert authenticated.get("/api/context-impact?range=all").status_code == 403
+    assert authenticated.get("/api/project-course?range=all").status_code == 403
     assert authenticated.get("/api/web-metrics?range=all").status_code == 403
     policy("usage_timeseries")
     assert authenticated.get("/api/dashboard?range=all").status_code == 200
