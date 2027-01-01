@@ -105,7 +105,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `thread_settings_applied` before it, stored as its `provider`
   (SV-PROVIDER-RATES); `default` or none stores NULL.
 - Web-search requests: Claude reads
-  `usage.server_tool_use.web_search_requests` per merged reply; Codex counts
+  `usage.server_tool_use.web_search_requests` per merged reply and adds the
+  `toolUseResult.searchCount` of each `WebSearch` call to the request that made
+  it, since the request that ran the search is in no transcript; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
   `web_search_end` (an `exec-` call id, or a booked `web.run` call's); any
   other `web_search_end` counts nothing. Codex searches join the request the next
@@ -239,7 +241,7 @@ Count payload lines for heredocs, patches, Python edits and literal
 printf/echo/sed output. An Edit whose result record carries a non-empty
 `toolUseResult.structuredPatch` counts the `+` and `-` lines of its
 hunks, exact for `replace_all` too; the decoder builds that member and
-nothing else of the result. Python replacements and any other Edit count
+`searchCount` and nothing else of the result. Python replacements and any other Edit count
 one occurrence, diffed: `bash_churn.replace_churn` line-diffs old against
 new, so context repeated on both sides is not churn, and a payload
 ending mid-line changes that whole line (git's count). No match

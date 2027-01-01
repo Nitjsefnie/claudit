@@ -64,6 +64,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   const meta = [];
   const lines = text.split('\n');
   const seenReq = new Map(); // merge key -> usage event (for streaming merge)
+  const searchCalls = new Map(); // WebSearch call id -> the usage event that made it
   const others = new Map(); // merge key or line -> parserUsage.noteOthers' entry
   // Cross-file dedup (src/record-dedup.js): seen map + per-line stamps.
   const seenUuids = (opts && opts.seenUuids) || null;
@@ -280,11 +281,18 @@ window.parseTranscript = function parseTranscript(text, opts) {
           if (mergeKey) seenReq.set(mergeKey, ev);
           meta.push(ev);
         }
+        for (const c of Array.isArray(content) ? content : []) {
+          if (c && c.name === 'WebSearch' && !searchCalls.has(c.id)) {
+            searchCalls.set(c.id, seenReq.get(mergeKey) || ev);
+          }
+        }
         if (calls.length) window.parserUsage.noteOthers(others, mergeKey || i + 1, ev, calls, content);
       }
       pushAssistantContent(content, i + 1, ts);
     }
   }
+
+  window.parserUsage.addSearches(searchCalls, events);
 
   // The provider-neutral cache-write split, over this file's
   // assistant_usage entries in order — mirrors the backend's

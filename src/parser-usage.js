@@ -42,6 +42,16 @@ window.parserUsage = (() => {
     return { usage: out, others };
   }
 
+  // usage_calls.add_searches
+  function addSearches(asked, events) {
+    const counts = new Map(events.filter((e) => e.type === 'tool_result')
+      .map((e) => [e.tool_use_id, asRecord(e.toolUseResult).searchCount]));
+    for (const [id, ev] of asked) {
+      const count = counts.get(id);
+      if (Number.isInteger(count) && count > 0) ev.web_search_requests = (ev.web_search_requests || 0) + count;
+    }
+  }
+
   // usage_calls.note_others
   function noteOthers(noted, key, ev, calls, content) {
     const { asked, billed } = noted.get(key) || { asked: { ...ev }, billed: new Set() };
@@ -127,5 +137,5 @@ window.parserUsage = (() => {
     return found ? total : null;
   }
 
-  return { ownUsage, noteOthers, otherEntries, mergeUsageMax, searchRequests };
+  return { ownUsage, addSearches, noteOthers, otherEntries, mergeUsageMax, searchRequests };
 })();

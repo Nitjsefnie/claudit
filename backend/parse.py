@@ -33,7 +33,7 @@ from backend.rereads import resolve_rereads
 from backend.instruction_files import InstructionFiles, context_fields
 from backend.json_shape import as_dict
 from backend.parse_projection import project_records
-from backend.usage_calls import note_others, other_events, own_usage
+from backend.usage_calls import add_searches, note_others, other_events, own_usage
 from backend.reply_timing import GenerationTiming, ReplyTiming, failed_attempt
 from backend.error_records import assistant_text, error_row, is_account_cap
 
@@ -96,6 +96,9 @@ class _LineWalk:
         # Optional result sizes include failures: their text also fills context.
         self.tool_result_chars: dict[str, int] = {}
         self.tool_result_patch: dict[str, list] = {}
+        # WebSearch call id -> the request that made it, and the searches its result names.
+        self.search_calls: dict[str, dict] = {}
+        self.search_counts: dict[str, object] = {}
         # Non-interrupt user text anchors latency; interrupts, failed attempts and replies clear it.
         self.reply_timing = ReplyTiming()
         self.generation_timing = GenerationTiming() if collection.enabled("generation_speed") else None
@@ -251,6 +254,8 @@ class _LineWalk:
             blk, self.tool_result_is_error, self.tool_result_text,
             self.tool_result_chars, self.collect.context_intake,
             result, self.tool_result_patch)
+        if isinstance(result, dict) and "searchCount" in result:
+            self.search_counts[str(blk.get("tool_use_id"))] = result["searchCount"]
 
     def handle_assistant_line(self, obj: dict, msg: dict,
                               line_num: int) -> None:
@@ -323,19 +328,21 @@ class _LineWalk:
             note_others(self.others, merge_key or line_num, ev, others, msg.get("content"))
         # Attribute tool calls to their own line's model, not the merged record.
         self._record_tool_uses(
-            msg_tool_uses, req_id, line_num, ts_str,
+            msg_tool_uses, existing or ev, line_num, ts_str,
             ev["model"],
         )
 
-    def _record_tool_uses(self, msg_tool_uses: list, req_id: str,
+    def _record_tool_uses(self, msg_tool_uses: list, request: dict,
                           line_num: int, ts_str: str, model: str) -> None:
         # Dedupe on tool_use.id, including later blocks of the same request.
         # Idless blocks fall back to (req, line, idx).
         for tu in msg_tool_uses:
-            tu_key = tu["tool_use_id"] or f"{req_id}:{line_num}:{tu['idx']}"
+            tu_key = tu["tool_use_id"] or f"{request['request_id']}:{line_num}:{tu['idx']}"
             if tu_key in self.seen_tool_ids:
                 continue
             self.seen_tool_ids.add(tu_key)
+            if tu["tool_name"] == "WebSearch":
+                self.search_calls[tu_key] = request
             # Same ordered literal in small batches; avoid CPython's
             # per-field MAP_ADD path for dictionaries above 15 fields.
             self.tool_uses.append({
@@ -423,9 +430,8 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
                          error_text=walk.collect.error_text, patches=walk.tool_result_patch)
     if walk.collect.context_intake:
         resolve_rereads(walk.tool_uses)
-    records = project_records(
-        file_key, walk.records_in_order,
-    )
+    add_searches(walk.search_calls, walk.search_counts)
+    records = project_records(file_key, walk.records_in_order)
     ctx_turns = _build_ctx_turns(records, walk.user_text_lines)
     others = project_records(file_key, other_events(
         walk.others, {rec["line_num"] for rec in records})) if walk.others else []

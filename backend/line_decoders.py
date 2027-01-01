@@ -22,7 +22,7 @@ CLAUDE: Shape = {
     "permissionDecision": False, "promptId": False, "rendered": False, "requestDigest": False,
     "requestRef": False, "shape": False, "shapeHash": False, "snapshot": False,
     "sourceToolAssistantUUID": False, "userType": False, "wireToolInputs": False,
-    "toolUseResult": {"structuredPatch": True, None: False},
+    "toolUseResult": {"structuredPatch": True, "searchCount": True, None: False},
     "attachment": {"addedLines": False, "entries": False, "hookEvent": False, "hookName": False,
                    "names": False, "toolUseID": False, "turnReminder": False},
     "message": {"content": [{"signature": False, "thinking": False}]},
