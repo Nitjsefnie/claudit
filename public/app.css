@@ -72,7 +72,7 @@ body {
   background: linear-gradient(to bottom, #0c0d14, #0a0b10);
   border-bottom: 1px solid var(--border);
   position: sticky; top: 0; z-index: 50;
-  min-height: 52px;
+  min-height: 52px; flex-shrink: 0;
 }
 .topbar-left  { display: flex; align-items: center; gap: 14px; justify-self: start; min-width: 0; }
 .topbar-right { display: flex; align-items: center; gap: 10px; justify-self: end; }
