@@ -93,7 +93,7 @@ function OverviewTiles({ Stat, span, counts, totals, requests, estimated, limits
   return (
     <div className="dash-summary" data-perf-region="summary_strip">
       <Stat label="window" value={<span style={{ whiteSpace: 'normal' }}>{span}</span>} />
-      <Stat label={subs == null ? 'main sessions' : 'main sessions · subagents'} value={count(counts.main) + (subs == null ? '' : ` · ${count(subs)}`)}
+      <Stat label={subs == null ? 'main sessions' : 'main sessions · subagents'} value={<span style={{ whiteSpace: 'normal' }}>{count(counts.main) + (subs == null ? '' : ` · ${count(subs)}`)}</span>}
         note={rest.filter(([n]) => n != null).map(([n, name]) => `${count(n)} ${name}`).join(' · ')} />
       {prompts != null && <Stat label="prompts" value={count(prompts)} />}
       {turns != null && <Stat label="turns" value={count(turns)} />}
