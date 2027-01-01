@@ -125,11 +125,11 @@ function LimitsPanel({ range, nonce }) {
   const now = Date.now(), groups = limitGroups(limits, now);
   const names = [...new Set(limits.map(l => l.account))], colors = window.projectColors(names.map(project => ({ project })), []);
   return (
-    <section aria-label="Limits" style={{ background: TH_X.bgAxes, border: `1px solid ${TH_X.border}`, borderRadius: 4, marginBottom: 12, padding: '10px 6px' }}>
-      {!groups.length && <div role="status" style={{ padding: 8, color: TH_X.textDim, fontFamily: 'monospace', fontSize: 12 }}>no reading of the limits yet</div>}
+    <section aria-label="Limits" style={{ background: TH_X.bgAxes, border: `1px solid ${TH_X.border}`, borderRadius: 4, marginBottom: 12, padding: '0 6px 10px' }}>
+      {!groups.length && <div role="status" style={{ padding: '12px 8px 2px', color: TH_X.textDim, fontFamily: 'monospace', fontSize: 12 }}>no reading of the limits yet</div>}
       {groups.map(({ name, rows, all }) => (
         <div key={name}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '0 8px 6px', fontFamily: 'monospace' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, padding: '12px 8px 6px', fontFamily: 'monospace' }}>
             <span style={{ color: TH_X.text, fontWeight: 700, fontSize: 14 }}>{name}</span>
             <span style={{ color: TH_X.textDim, fontSize: 11 }}>read {window.fmtAgo(now - Math.max(...rows.map(r => r.read)))}</span>
           </div>
