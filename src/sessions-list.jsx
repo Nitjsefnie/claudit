@@ -2,8 +2,23 @@ var { useState, useMemo, useEffect } = React;
 
 const SESSION_ROWS = 80;
 
-function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce }) {
-  const [sort, setSort] = useState('recent');
+const SORTS = { active: 'last active', recent: 'started', cost: 'cost', tokens: 'tokens', context: 'context' };
+
+// The model used most; the others on hover, and below it after a tap.
+function SessionModels({ primary, others }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div style={{ overflowWrap: 'anywhere' }}>
+      <span className="model-dot" style={{ background: window.modelColors[primary] || '#888' }}></span>
+      <span className="mono">{primary}</span>
+      {others.length > 0 && <> <button className="more-models" aria-expanded={open} title={others.join(', ')} onClick={() => setOpen(!open)}>+{others.length}</button></>}
+      {open && others.map(m => <div key={m} className="mono muted">{m}</div>)}
+    </div>
+  );
+}
+
+function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce, projects, freshness }) {
+  const [sort, setSort] = useState('active');
   const [data, setData] = useState(null);
   const [err, setErr] = useState(null);
 
@@ -37,7 +52,10 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
           reqs: s.requests != null ? s.requests : (ev.requests || 0),
           cost: ev.cost_usd || 0, estimated: s.estimated,
           total,
-          primary: window.shortModelName ? window.shortModelName(ev.model) : (ev.model || 'unknown'),
+          primary: ev.model || 'unknown',
+          others: (s.models_used || []).filter(m => m !== ev.model),
+          ctx: s.ctxEnd,
+          project: s.project_id,
         };
       });
     } else {
@@ -60,15 +78,16 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
           reqs: s.events.length,
           cost: sums.cost,
           total: sums.input + sums.output + sums.cc + sums.cr,
-          primary,
+          primary, others: Object.keys(models).filter(m => m !== primary),
         };
       });
     }
-    if (sort === 'recent') arr.sort((a, b) => b.start - a.start);
-    else if (sort === 'cost') arr.sort((a, b) => b.cost - a.cost);
-    else if (sort === 'tokens') arr.sort((a, b) => b.total - a.total);
-    return arr;
+    const key = { active: 'end', recent: 'start', cost: 'cost', tokens: 'total', context: 'ctx' }[sort];
+    return arr.sort((a, b) => (b[key] || 0) - (a[key] || 0));
   }, [synth, sort]);
+  const names = new Map((projects || []).map(p => [p.project_id, p.display_name]));
+  const showProject = backendOn && !project;
+  const now = freshness ? freshness.seen + freshness.clockLag : Date.now();
   const ready = !err && (!backendOn || data !== null);
   const drawn = Math.min(rows.length, SESSION_ROWS);
   const total = Math.max(rows.length, synth.totalSessions || 0);
@@ -80,8 +99,8 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
         <h1>Sessions</h1>
         <div className="sort-row">
           <span className="muted">sort:</span>
-          {['recent', 'cost', 'tokens'].map(k =>
-            <button key={k} aria-pressed={sort === k} className={'chip ' + (sort === k ? 'on' : '')} onClick={() => setSort(k)}>{k}</button>
+          {Object.entries(SORTS).map(([k, label]) =>
+            <button key={k} aria-pressed={sort === k} className={'chip ' + (sort === k ? 'on' : '')} onClick={() => setSort(k)}>{label}</button>
           )}
           <span className="muted right">{ready && `showing ${count}`}</span>
         </div>
@@ -89,22 +108,23 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
       {err ? <div className="err">sessions fetch failed: {err}</div> : !ready && <div className="loading">loading…</div>}
       {ready && <>
       <window.EstimateNote estimates={synth.estimates} total={synth.events.reduce((sum, e) => sum + e.cost_usd, 0)} />
-      <div className="sessions-table">
+      <div className={'sessions-table' + (showProject ? ' with-project' : '')}>
         <div className="srow shead">
-          <div>id</div><div>started</div><div>duration</div><div>model</div>
+          {showProject && <div>project</div>}<div>id</div><div>last active</div><div>started</div><div>duration</div>
+          <div className="num">context</div><div>models</div>
           <div className="num">requests</div><div className="num">tokens</div><div className="num">cost</div>{window.featureOn('inspector') && <div></div>}
         </div>
         {rows.slice(0, SESSION_ROWS).map(r => (
           <div key={r.id} className="srow">
+            {showProject && <div style={{ overflowWrap: 'anywhere' }}>{names.get(r.project) || r.project}</div>}
             <div className="mono" title={r.id} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {r.id.length > 10 ? r.id.slice(0, 8) + '…' : r.id}
             </div>
+            <div title={`${window.fmtDate(r.end, { full: true })} UTC`}>{window.fmtAgo(now - r.end)}</div>
             <div>{window.fmtDate(r.start, { full: true })}</div>
             <div className="mono">{r.durMin < 60 ? r.durMin.toFixed(0)+'m' : (r.durMin/60).toFixed(1)+'h'}</div>
-            <div>
-              <span className="model-dot" style={{ background: window.modelColors[r.primary] || '#888' }}></span>
-              <span className="mono">{r.primary}</span>
-            </div>
+            <div className="num mono">{r.ctx == null ? '–' : window.humanFmt(r.ctx)}</div>
+            <SessionModels primary={r.primary} others={r.others} />
             <div className="num mono">{r.reqs}</div>
             <div className="num mono">{window.humanFmt(r.total)}</div>
             <div className="num mono">{r.estimated ? '~' : ''}{window.humanCurrency(r.cost)}</div>
@@ -112,7 +132,9 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
           </div>
         ))}
       </div>
-      {window.featureOn('inspector') && <div className="page-foot muted">List of {drawn} sessions reconstructed from <code>usage_events</code> via 30-minute gap rule. Click <em>open</em> to drop a real .jsonl into the inspector.</div>}
+      {window.featureOn('inspector') && <div className="page-foot muted">{backendOn
+        ? <>Last active is the last stored request, context the size of the main transcript's last one. Click <em>open</em> to read a transcript in the Inspector.</>
+        : 'Sessions of the sample data, split where 30 minutes pass without a request.'}</div>}
       </>}
     </div>
   );

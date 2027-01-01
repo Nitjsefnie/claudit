@@ -135,3 +135,7 @@ SHUTDOWN_RENDER_REAP_S = 1.5
 # fallback, which closes the row as aborted.
 SHUTDOWN_RUN_WAIT_S = (SHUTDOWN_TEARDOWN_S - SHUTDOWN_MARGIN_S
                        - SHUTDOWN_RENDER_REAP_S)
+
+# The hourly ingest's job in app.lifespan.
+INGEST_JOB = "ingest"
+INGEST_INTERVAL_S = 3600

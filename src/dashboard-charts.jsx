@@ -272,13 +272,10 @@ function timeBinIndexAtX(bins, range, padL, plotW, x) {
 
 // --- Accessible chart names ---
 // A chart panel svg is an IMAGE to assistive technology: role="img",
-// named with the panel title plus a one-line summary DERIVED FROM THE
-// DATA the panel already holds. A hardcoded count would go stale the
-// moment a filter or range changes what the panel shows. Where a data
-// alternative adds value (a top-series list the DOM does not already
-// carry as text), a visually-hidden element rendered BESIDE the svg
-// carries the longer description and the svg's aria-describedby points
-// at it.
+// named with the panel title plus a one-line summary of the data it
+// shows. Where a data alternative adds value (a top-series list the DOM
+// does not carry as text), a visually-hidden element BESIDE the svg
+// holds it and the svg's aria-describedby points at it.
 // useChartA11y returns { label, descId, descText }. Call sites write
 // role="img" aria-label={a11y.label} aria-describedby={a11y.descId} on
 // the svg (React omits the describedby attribute when descId is
@@ -385,6 +382,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
       title: `${window.fmtDateRange(b.start, b.end, {full:true})} UTC`,
       accent: color,
       lines: [
+        ...(b.end > range.readAt ? [['not complete', `read to ${window.fmtDate(range.readAt, { time: true })}`]] : []),
         ['period',     humanFmt(b.sum, isCurrency)],
         ['cumulative', humanFmt(cum ? cum.v : 0, isCurrency)],
         ['requests',   String(b.count)],
@@ -402,6 +400,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
     onMouseLeave={() => setTip(null)}>
       <svg ref={svgRef} role="img" aria-label={a11y.label} aria-describedby={a11y.descId}
         data-panel={title} width={w} height={h} style={{ display: 'block' }}>
+        <pattern id={`${a11y.descId}-part`} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="4" fill={color} /></pattern>
         {yTicksL.map((v, idx) => (
           <line data-plot-boundary="" key={'g'+idx} x1={padL} x2={w - padR}
             y1={yBar(v)} y2={yBar(v)}
@@ -414,7 +413,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
           return (
             <rect data-time-bar="" data-hover-target="" key={idx} x={x} y={y}
               width={width} height={Math.max(0, padT + plotH - y)}
-              fill={color} fillOpacity={isHover ? 0.85 : 0.3} />
+              fill={b.end > range.readAt ? `url(#${a11y.descId}-part)` : color} fillOpacity={isHover ? 0.85 : 0.3} />
           );
         })}
         <polygon points={

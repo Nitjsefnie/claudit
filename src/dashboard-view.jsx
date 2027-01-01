@@ -76,7 +76,7 @@ function TokenBreakdownPanel({ events, isGuess }) {
   );
 }
 
-function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashNonce, dashFetch, payloadStale, onOpenSession, Stat }) {
+function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashNonce, dashFetch, payloadStale, onOpenSession, Stat, readAt }) {
   // Render while `synth` is null so self-fetching panels can request
   // their endpoints in parallel with /api/dashboard.
   const hasData = !!synth;
@@ -113,7 +113,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   const hideRateLimits = payloadHideRateLimits || !window.featureOn('rate_limits');
   const limitHits = hideRateLimits ? [] : rawLimitHits;
   // Placeholder window so the bin-size maths below stays finite pre-data.
-  const range = dataRange || { start: Date.now() - 86400000, end: Date.now() };
+  const range = { ...(dataRange || { start: Date.now() - 86400000, end: Date.now() }), readAt };
   const hasBackendByModel = backendByModel && Object.keys(backendByModel).length > 0;
   const hasBackendTokensByModel = backendTokensByModel && Object.keys(backendTokensByModel).length > 0;
   const computed = useMemo(() => window.computeSessions(events), [events]);

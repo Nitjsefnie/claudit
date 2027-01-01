@@ -9,10 +9,10 @@ from backend.dashboard_estimates import query_estimates
 from backend.feature_payloads import hourly_enabled
 
 
-SessionSort = Literal["recent", "cost", "tokens"]
+SessionSort = Literal["recent", "cost", "tokens", "active", "context"]
 # The Sessions page's own orders; the Burn Rate panel draws the costliest.
 SESSION_ORDER: dict[SessionSort, str] = {
-    "recent": "MIN(first_ts)", "cost": "SUM(cost_usd)",
+    "recent": "MIN(first_ts)", "active": "MAX(last_ts)", "cost": "SUM(cost_usd)", "context": "MAX(ctx.size)",
     "tokens": "SUM(input_tokens + output_tokens + cache_create_tokens + cache_read_tokens)"}
 
 
@@ -171,16 +171,24 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             [counted.rollouts, *[src["file_args"][0]] * 2, *counted.args, counted.rollouts],
         ).fetchone()
 
+    # The session fold's context-at-end needs only each session's last
+    # turn, not the per-file trace SQL the panel runs on its own via
+    # /api/context-growth/traces.
+    lists_sessions = flags.CONFIG.features["sessions"] or flags.CONFIG.features["burn_rate"]
+    with ph.step("ctx_end"):
+        ctx_end = api_ctx_growth.ctx_end_rows(c, counted) if lists_sessions else {}
+    ordering_ctx = ctx_end if src["sort"] == "context" else {}
+
     # The rollup already carries per-(session, hour, model) sums, so the
     # dominant model is argmax(requests) over the in-range rows — exactly
     # what MODE() WITHIN GROUP computed from the raw records, without
     # re-sorting them.
     sessions_rows = []
-    if flags.CONFIG.features["sessions"] or flags.CONFIG.features["burn_rate"]:
+    if lists_sessions:
         sessions_rows = ph.execute(
             "sessions", c, f"""
             WITH per_session_model AS (
-              SELECT u.session_id, u.model,
+              SELECT u.session_id, u.model, MIN(u.project_id) AS project_id,
                      SUM(u.requests)              AS requests,
                      SUM(u.fresh_tokens)          AS input_tokens,
                      SUM(u.output_tokens)         AS output_tokens,
@@ -215,21 +223,15 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                        WHERE model NOT IN ('unknown', '<synthetic>')
                      ),
                      NULL
-                   ) AS models_used
-            FROM per_session_model
+                   ) AS models_used,
+                   MIN(project_id) AS project_id
+            FROM per_session_model LEFT JOIN unnest(%s::text[], %s::int[]) AS ctx(session_id, size) USING (session_id)
             GROUP BY session_id
-            ORDER BY {src["session_order"]} DESC NULLS LAST, session_id
+            ORDER BY {SESSION_ORDER[src["sort"]]} DESC NULLS LAST, session_id
             LIMIT 500
             """,
-            src["roll_args"],
+            [*src["roll_args"], list(ordering_ctx), list(ordering_ctx.values())],
         ).fetchall()
-
-    # The session fold's context-at-end needs only each session's last
-    # turn, not the per-file trace SQL the panel runs on its own via
-    # /api/context-growth/traces.
-    with ph.step("ctx_end"):
-        ctx_end = (api_ctx_growth.ctx_end_rows(c, counted)
-                   if flags.CONFIG.features["burn_rate"] else {})
 
     rl_rows = []
     if flags.CONFIG.features["rate_limits"]:
