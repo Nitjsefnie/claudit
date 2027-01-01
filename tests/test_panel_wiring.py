@@ -490,3 +490,7 @@ def test_the_page_loads_every_module():
     index = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
     assert [path for path in (ROOT / "src").rglob("*.js*") if path.suffix != ".json"
             and f'src="/{path.relative_to(ROOT).as_posix()}"' not in index] == []
+
+
+def test_a_chart_drawn_before_its_panel_is_measured_stays_inside_it():
+    assert "svg[data-panel] { max-width: 100%; }" in (ROOT / "public" / "app.css").read_text(encoding="utf-8")
