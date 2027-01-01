@@ -101,7 +101,7 @@ def test_two_adjoining_stretches_add_up_to_the_whole(client, days):
     for path, figures in _SUMS.items():
         early, late, whole = (figures(client.get(path, params={"range": f"{a}..{b}"}).raise_for_status().json())
                               for a, b in ((first, middle), (middle, last), (first, last)))
-        assert [a + b for a, b in zip(early, late)] == pytest.approx(whole), path
+        assert [a + b for a, b in zip(early, late)] == pytest.approx(whole, abs=2e-4), path  # each is rounded to four places
         assert all(early) and all(late), (path, early, late)
         if path not in ("/api/projects", "/api/context-impact", "/api/project-course"):
             assert whole[0] in (len(turns), 3 * len(turns)), path
