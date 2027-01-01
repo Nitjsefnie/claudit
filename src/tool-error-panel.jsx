@@ -22,8 +22,9 @@ var _OTHER_COLOR = '#5a627a';
 function ToolErrorRatePanel({ project, range, nonce }) {
   const ref = React.useRef(null);
   const [w, setW] = React.useState(1200);
-  const [data, setData] = React.useState([]);
+  const [body, setBody] = React.useState(null);
   const [bucketMs, setBucketMs] = React.useState(86400000);
+  const data = body && body.buckets;
   const shown = React.useRef(null);
   // The chart's height is a constant, whatever the model
   // count: header + checkbox rows + one fixed-height chart.
@@ -57,7 +58,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
     const q = (project ? `&project=${encodeURIComponent(project)}` : '');
     return window.dashboardFetch.loadPanel(shown, `/api/tool-error-rate?range=${range || 'all'}${q}`, b => {
       setTip(null);
-      setData(b.buckets || []);
+      setBody(b.buckets ? b : null);
       if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
     });
   }, [project, range, nonce]);
@@ -453,6 +454,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
           {tip && <window.DashTooltip tip={tip} />}
         </div>
       )}
+      <window.ToolFailures body={body} />
     </div>
   );
 }
