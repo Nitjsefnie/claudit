@@ -452,7 +452,7 @@ function SessionHeader({ stats, id }) {
   const dur = stats.lastTs && stats.firstTs ? (stats.lastTs - stats.firstTs)/60000 : 0;
   return (
     <>
-    <div className="session-scope muted">{whole
+    <div className="session-scope muted">{whole?.request_count >= 0
       ? `main transcript only · whole session: ${whole.request_count.toLocaleString()} requests, ${window.humanCurrency(whole.cost_usd)}`
       : 'main transcript only'}</div>
     <div className="session-header">
