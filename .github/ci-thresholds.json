@@ -68,8 +68,8 @@
   "schema_version": 1,
   "suite_cost": {
     "collection": {
-      "floor": 16.3,
-      "measured": 14.8
+      "floor": 6.2,
+      "measured": 4.7
     },
     "residual": {
       "floor": 6.1,
