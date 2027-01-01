@@ -11,7 +11,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from backend import app as app_mod, cache, db, ingest
+from backend import api, app as app_mod, cache, db, ingest
 from tests import dims_seed, mini_mirror
 
 # Pytest discovers imported fixture functions by their fixture marker.
@@ -297,7 +297,7 @@ def test_cost_by_agent_splits_types_and_shares_sum(app_with_data):
     names = [a["agent_type"] for a in agents]
     assert len(names) == len(set(names)), "one bar per type"
     assert "implementer" in names
-    assert "general-purpose" in names
+    assert "main session" in names
 
     costs = [a["cost_usd"] for a in agents]
     assert costs == sorted(costs, reverse=True), "biggest bar first"
@@ -307,14 +307,16 @@ def test_cost_by_agent_splits_types_and_shares_sum(app_with_data):
     assert sum(a["share"] for a in agents) == pytest.approx(1.0)
 
 
-def test_cost_by_agent_live_path_agrees_with_rollup(app_with_data):
-    """range=1d takes a live pass over `records` instead of the rollup
-    (hour-grained edges are too coarse for a 24h window). Both paths must
-    return the same shape and the same type names."""
-    live = app_with_data.get("/api/cost-by-agent?range=1d").json()
-    assert isinstance(live["agents"], list)
-    for a in live["agents"]:
-        assert set(a) == {"agent_type", "requests", "output_tokens", "cost_usd", "share"}
+@pytest.mark.parametrize("rng", ["all", "1d"])
+def test_cost_by_agent_keeps_main_sessions_apart_from_subagents_without_a_role(app_with_fresh_data, monkeypatch, rng):
+    """range=1d reads `records` instead of the rollup, whose hour-grained edge is too coarse for 24h."""
+    monkeypatch.setattr(api, "_parse_range", lambda _: timedelta(days=36500))
+    with db.viz_conn() as c:
+        c.execute("UPDATE files SET agent_type = 'general-purpose' WHERE agent_type = 'reviewer'")
+        c.commit()
+    ingest.rebuild_agent_rollup()
+    rows = app_with_fresh_data.get(f"/api/cost-by-agent?range={rng}").json()["agents"]
+    assert {r["agent_type"]: r["requests"] for r in rows} == {"main session": 6, "general-purpose": 1, "implementer": 1}
 
 
 def test_admin_ingest_runs_off_the_event_loop():

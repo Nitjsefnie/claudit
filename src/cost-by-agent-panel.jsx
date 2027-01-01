@@ -3,13 +3,8 @@
 // its payload worlds (2 roles vs 30+), instead of the equal-heights
 // equality every unbounded panel owes — a capped list is shorter at 2
 // roles than at 30+, and that is the design, not a regression.
-// The `general-purpose` bar is NOT a claim that those sessions were
-// dispatched as general-purpose agents. It is where every transcript
-// with no role recorded lands (see parse.resolve_agent_type) — a plain
-// lead, a session started with an explicit --agent flag, and any
-// subagent transcript predating Claude Code 2.1.126 all read the same
-// in the file. The subtitle says so, because a bar this large silently
-// meaning "unattributed" would be read as a measurement.
+// `general-purpose` also holds the subagents whose transcript records no
+// role; the subtitle says so, or the bar would read as a measurement.
 var humanFmt_X = window.humanFmt;
 const MAX_VISIBLE = 8;
 // HBar's svg stands 32 + rows*36 + 18 tall — 338px at the cap, and
@@ -77,6 +72,11 @@ function CostByAgentPanel({ models, project, range, nonce }) {
     window.agentListCaps.capAgentRows(bars, MAX_VISIBLE).hiddenCount,
     window.agentListCaps.capAgentRows(tokenBars, MAX_VISIBLE).hiddenCount);
 
+  // A range without a cost splits its tokens, as the bars left there do.
+  const split = total > 0 ? [bars, total] : [tokenBars, totalTokens];
+  const main = split[0].find(b => b.label === 'main session');
+  const mainPct = split[1] > 0 ? (main ? main.value : 0) / split[1] * 100 : null;
+
   return (
     <div data-max-h={MAX_PANEL_H} style={{
       background: 'var(--bg-card)', border: '1px solid var(--border)',
@@ -87,7 +87,13 @@ function CostByAgentPanel({ models, project, range, nonce }) {
         flexWrap: 'wrap', gap: 8, padding: '8px 14px 0',
         fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--muted)',
       }}>
-        <span>general-purpose = no role recorded in the transcript</span>
+        {mainPct !== null && (
+          <span title="A session started with --agent counts under that agent"
+            style={{ color: 'var(--fg)' }}>
+            main session {mainPct.toFixed(1)}% · agents {(100 - mainPct).toFixed(1)}%
+          </span>
+        )}
+        <span>general-purpose includes subagents with no recorded role</span>
         <span style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, minWidth: 0 }}>
           {collapsedHidden > 0 && (
             <button onClick={() => setExpanded(x => !x)} style={{
