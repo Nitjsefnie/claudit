@@ -102,7 +102,7 @@ const CROSS_FILE_GLOBALS = {
   shortModel: 'readonly',
   shortModelName: 'readonly',
   shortTime: 'readonly',
-  timeTicksUTC: 'readonly',
+  timeTicks: 'readonly',
   toolGlyph: 'readonly',
   txToDashData: 'readonly',
   usageCtxInput: 'readonly',

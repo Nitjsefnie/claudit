@@ -107,7 +107,7 @@ function ResponseSizesPanel({ data, bucketS }) {
   const yTicks = [];
   for (let p = Math.ceil(logYMin); p <= Math.floor(logYMax); p++) yTicks.push(Math.pow(10, p));
 
-  const xTicks = window.timeTicksUTC(tMin, tMax, plotW);
+  const xTicks = window.timeTicks(tMin, tMax, plotW);
 
   function onMove(e) {
     // Use the SVG's own bounding rect — the panel wraps the SVG in a
@@ -151,7 +151,7 @@ function ResponseSizesPanel({ data, bucketS }) {
       if (d < bestD) {
         bestD = d;
         bestKey = s.key;
-        best = { ts, bi: i, ...window.bucketAt(pts, ts, bucketMs / 2) };
+        best = { ts, bi: i, ...window.bucketAt(pts, ts, bucketMs) };
       }
     }
     if (!best || bestD > 32) { setTip(null); return; }

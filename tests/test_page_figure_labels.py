@@ -24,12 +24,12 @@ def _tips(element: str, shape: dict) -> list[dict]:
 
 
 @needs_node
-def test_the_cache_page_counts_requests_and_gives_utc():
+def test_the_cache_page_counts_requests_and_shows_times_on_the_pages_clock():
     row = {"turns": 3, "fresh": 1, "cache_create": 1, "cache_read": 1, "output": 1, "eph5": 0, "eph1h": 0, "hit_rate_pct": 1, "cost_total": 6}
     top = [{"ts": "2026-07-01T14:30:00+02:00", "line": 1, "request_id": "r", "model": "m", "output": 1}]
     cache = {"per_model": [{"model": "m", **row}], "session_total": {**row, "cost_buckets": {}}, "top_output": top, "top_cache_create": [], "top_cache_read": []}
     shown = _page(f"PAYLOAD = () => ({json.dumps(cache)}); start(createElement(window.CacheView, {{ range: '7d' }})); await settle(); return text(TREE);")
-    assert "ts (UTC)" in shown and "2026-07-01 12:30:00" in shown and "PER REQUEST$2.0000(3 requests)" in shown
+    assert "UTC" not in shown and "2026-07-01 12:30:00" in shown and "PER REQUEST$2.0000(3 requests)" in shown
     assert "turn" not in shown.lower() and "SESSION" not in shown
 
 
@@ -38,7 +38,7 @@ def test_a_ttl_bin_names_its_requests_and_both_its_ends():
     hourly = [{"hour": f"2026-01-01T00:{m}:30Z", "model": "m", "cache_5m_tokens": 5, "cache_1h_tokens": 5, "requests": 75} for m in ("02", "32")]
     tips = _tips("createElement(window.CacheTTLPanel, { events: d.events, range: d.range, binMs: 300000 })", {"bucket_s": 300, "hourly": hourly})
     assert {tip["requests"] for tip in tips} == {"0", "75"}
-    assert any("00:00 – " in tip["title"] and "00:05 UTC" in tip["title"] for tip in tips), tips
+    assert any("00:00 – " in tip["title"] and tip["title"].endswith("00:05") for tip in tips), tips
 
 
 @needs_node

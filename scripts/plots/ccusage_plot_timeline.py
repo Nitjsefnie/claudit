@@ -182,22 +182,22 @@ def _adaptive_xaxis(ax, span_h, fmt_tz):
     if mdates is None:
         raise RuntimeError("matplotlib is required to render plots")
     if span_h <= 6:
-        ax.xaxis.set_major_locator(mdates.HourLocator())
+        ax.xaxis.set_major_locator(mdates.HourLocator(tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz=fmt_tz))
     elif span_h <= 24:
-        ax.xaxis.set_major_locator(mdates.HourLocator(interval=3))
+        ax.xaxis.set_major_locator(mdates.HourLocator(interval=3, tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz=fmt_tz))
     elif span_h <= 24 * 3:
-        ax.xaxis.set_major_locator(mdates.HourLocator(interval=6))
+        ax.xaxis.set_major_locator(mdates.HourLocator(interval=6, tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d %H:%M", tz=fmt_tz))
     elif span_h <= 24 * 7:
-        ax.xaxis.set_major_locator(mdates.DayLocator())
+        ax.xaxis.set_major_locator(mdates.DayLocator(tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d", tz=fmt_tz))
     elif span_h <= 24 * 60:
-        ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0))
+        ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0, tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d", tz=fmt_tz))
     else:
-        ax.xaxis.set_major_locator(mdates.MonthLocator())
+        ax.xaxis.set_major_locator(mdates.MonthLocator(tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y", tz=fmt_tz))
     ax.tick_params(axis="x", rotation=0, labelsize=8)
 
@@ -385,7 +385,7 @@ def plot_timeline(events, period_str, output_path, tz=None, highlight=None,
             window_boundaries = find_window_boundaries(events)
             show_rates = 'rate_limits' not in disabled_features
             hits = (limit_hits() if callable(limit_hits) else (limit_hits or [])) if show_rates else []
-            plot_burn_rate(ax_burn, events, sessions, window_boundaries, hits,
+            plot_burn_rate(ax_burn, events, sessions, window_boundaries, hits, tz=tz,
                            view_start=events[0]["timestamp"],
                            view_end=events[-1]["timestamp"], show_rate_limits=show_rates)
 

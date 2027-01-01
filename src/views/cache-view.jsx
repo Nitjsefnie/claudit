@@ -114,7 +114,7 @@ function TopTurnsTable({ label, rows, cols }) {
     <div role="region" aria-label={label} tabIndex={0} style={{ overflowX: 'auto' }}>
       <table className="cache-top-table">
         <thead>
-          <tr>{cols.map(c => <th key={c}>{c === 'ts' ? 'ts (UTC)' : c}</th>)}</tr>
+          <tr>{cols.map(c => <th key={c}>{c}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
@@ -131,7 +131,7 @@ function TopTurnsTable({ label, rows, cols }) {
 function formatCell(r, c) {
   const v = r[c];
   if (v == null) return '';
-  if (c === 'ts') return new Date(v).toISOString().replace('T', ' ').slice(0, 19);
+  if (c === 'ts') return new Date(window.wall(v)).toISOString().replace('T', ' ').slice(0, 19);
   if (c === 'cost') return '$' + Number(v).toFixed(3);
   if (c === 'request_id' || c === 'model' || c === 'file_key') return v;
   if (typeof v === 'number') return v.toLocaleString();

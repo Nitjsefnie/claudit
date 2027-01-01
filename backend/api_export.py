@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Query
 from starlette.responses import Response
 
 from backend.env_config import getenv
-from backend import branding, flags
+from backend import branding, buckets, flags
 from backend.api_common import _parse_range
 from scripts.plots.ccusage_plot_features import has_drawable_features
 
@@ -71,7 +71,7 @@ def build_export_argv(rng: str, project: str | None, out_path: str) -> list[str]
     space form. The child inherits CLAUDIT_DATABASE_URL_VIZ from the
     environment, so the DSN is NOT passed on the command line (keeps
     credentials out of the process list)."""
-    argv = [_EXPORT_PYTHON, _EXPORT_SCRIPT, f"--output={out_path}"]
+    argv = [_EXPORT_PYTHON, _EXPORT_SCRIPT, f"--output={out_path}", f"--tz={buckets.ZONE.key}"]
     if rng == "all":
         argv.append("--all")
     else:

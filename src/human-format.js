@@ -40,18 +40,38 @@
   function currency(v) { return fmt(v, true); }
 
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const yearOf = ts => new Date(ts).getUTCFullYear();
 
-  // A UTC date, with `time` the time alone on today's; `year` says whether a day carries its year, by default when that is not the current one.
-  function fmtDate(ts, { month, day, full, time, year = yearOf(ts) !== yearOf(Date.now()) } = {}) {
-    const d = new Date(ts), two = n => String(n).padStart(2, '0');
+  const DAY = 86_400_000;
+  const zoned = new Intl.DateTimeFormat('en-US', { timeZone: window.TIME_ZONE || 'UTC', hourCycle: 'h23', year: 'numeric',
+    month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
+
+  // The instant whose UTC fields read what the page's zone shows at `ts`.
+  function wall(ts) {
+    const t = new Date(ts).getTime();
+    if (isNaN(t)) return t;
+    const p = Object.fromEntries(zoned.formatToParts(t).map(part => [part.type, Number(part.value)]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) + (t % 1000 + 1000) % 1000;
+  }
+
+  // wall() backwards. A clock change shows a time twice or never: the later reading, as the backend's buckets take it.
+  function fromWall(w) {
+    const read = [w - DAY, w + DAY].map(t => w - wall(t) + t), exact = read.filter(t => wall(t) === w);
+    return Math.max(...(exact.length ? exact : read));
+  }
+
+  const yearOf = ts => new Date(wall(ts)).getUTCFullYear();
+
+  // A date of the page's zone, with `time` the time alone on today's; `year` says whether a day carries its year, by default when that is not the current one.
+  function fmtDate(ts, { month, day, full, time, clock: bare, year = yearOf(ts) !== yearOf(Date.now()) } = {}) {
+    const d = new Date(wall(ts)), two = n => String(n).padStart(2, '0');
     const name = MONTHS[d.getUTCMonth()], suffix = year ? `, ${d.getUTCFullYear()}` : '';
     if (month) return `${name} ${d.getUTCFullYear()}`;
     if (day) return `${name} ${d.getUTCDate()}${suffix}`;
     const clock = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
-    if (time && d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)) return clock;
+    if (bare) return clock;
+    if (time && Math.floor(d / DAY) === Math.floor(wall(Date.now()) / DAY)) return clock;
     if (full || time) return `${name} ${two(d.getUTCDate())}${suffix} ${clock}`;
-    return d.toISOString();
+    return new Date(ts).toISOString();
   }
 
   // Both ends carry their year when the years differ, otherwise the last one alone, by fmtDate's rule.
@@ -66,5 +86,5 @@
       : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
   }
 
-  Object.assign(window, { humanFormat: { fmt, currency }, fmtDate, fmtDateRange, fmtAgo });
+  Object.assign(window, { humanFormat: { fmt, currency }, wall, fromWall, fmtDate, fmtDateRange, fmtAgo });
 })();

@@ -5,13 +5,14 @@ import json
 import os
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import psycopg
 import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from backend import api, app as app_mod, cache, db, ingest
+from backend import api, app as app_mod, buckets, cache, db, ingest
 from tests import dims_seed, mini_mirror
 
 # Pytest discovers imported fixture functions by their fixture marker.
@@ -254,7 +255,7 @@ def test_activity_heatmap_shape(app_with_data):
     r = app_with_data.get("/api/activity-heatmap?range=3650d")
     assert r.status_code == 200
     body = r.json()
-    assert body["tz"] == "Europe/Prague"
+    assert body["tz"] == "UTC"
     assert body["cells"], "mini fixture must produce at least one cell"
     for c in body["cells"]:
         assert 1 <= c["dow"] <= 7
@@ -264,7 +265,8 @@ def test_activity_heatmap_shape(app_with_data):
         assert c["cost_usd"] >= 0
 
 
-def test_activity_heatmap_dst_awareness(app_with_fresh_data):
+def test_activity_heatmap_dst_awareness(app_with_fresh_data, monkeypatch):
+    monkeypatch.setattr(buckets, "ZONE", ZoneInfo("Europe/Prague"))
     _insert_tz_probe_rows()
     r = app_with_fresh_data.get("/api/activity-heatmap?range=3650d&model=tz-probe-model")
     assert r.status_code == 200

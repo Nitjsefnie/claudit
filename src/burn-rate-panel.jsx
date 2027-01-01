@@ -6,7 +6,7 @@ const TH_B = window.dashboardTheme;
 const MODEL_COLORS_B = window.modelColors;
 const humanFmt_B = window.humanFmt;
 const fmtDate_B = window.fmtDate;
-const timeTicksUTC_B = window.timeTicksUTC;
+const timeTicks_B = window.timeTicks;
 const Tooltip_B = window.Tooltip;
 const useChartA11y_B = window.useChartA11y;
 const NO_RATE_B = 'under 1 min, rate not meaningful';
@@ -161,7 +161,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
   const count = totalSessions > sessions.length
     ? `${sessions.length.toLocaleString()} costliest of ${totalSessions.toLocaleString()}`
     : sessions.length.toLocaleString();
-  const burnSub = `${window.fmtDateRange(range.start, range.end - 1, {day:true, year:true})} UTC  |  `
+  const burnSub = `${window.fmtDateRange(range.start, range.end - 1, {day:true, year:true})}  |  `
     + `${count} sessions, ${events.reduce((s,e)=>s+(e.requests==null?1:e.requests),0).toLocaleString()} requests`;
 
   // Densify each EMA line: linearly interpolate between session midpoints
@@ -215,7 +215,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
   const yTicks = [];
   for (let p = Math.ceil(logYMin); p <= Math.floor(logYMax); p++) yTicks.push(Math.pow(10, p));
 
-  const xTicks = timeTicksUTC_B(range.start, range.end, plotW);
+  const xTicks = timeTicks_B(range.start, range.end, plotW);
 
   function onMove(e) {
     const { x: mx, y: my } = window.pointerIn(e, ref.current);
@@ -241,7 +241,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
       : 0;
     if (nearLimit && !(best && bestD < dotRBest + 2)) {
       setTip({ x: mx, y: my, title: 'Rate limit hit', accent: '#ff3366',
-        lines: [['when', fmtDate_B(nearLimit.ts, {full:true}) + ' UTC']] });
+        lines: [['when', fmtDate_B(nearLimit.ts, {full:true})]] });
       return;
     }
     // Check proximity to EMA lines (output/input/cache create/cache read).

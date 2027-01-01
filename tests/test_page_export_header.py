@@ -25,6 +25,6 @@ def test_a_range_over_new_year_shows_both_years(monkeypatch):
     render = importlib.import_module("ccusage_plot_render")
     titles: list[str] = []
     visible = [{"start": datetime(2026, 1, 18, tzinfo=timezone.utc), "end": datetime(2027, 1, 18, tzinfo=timezone.utc), "reqs": 1}]
-    ctx = {"visible": visible, "xlim_start": visible[0]["start"], "xlim_end": visible[0]["end"]}
+    ctx = {"visible": visible, "xlim_start": visible[0]["start"], "xlim_end": visible[0]["end"], "tz": timezone.utc}
     render._burn_title(SimpleNamespace(set_title=lambda text, **k: titles.append(text)), ctx, [])  # pylint: disable=protected-access
     assert "Jan 18, 2026 – Jan 18, 2027 UTC" in titles[0]

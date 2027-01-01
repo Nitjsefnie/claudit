@@ -139,7 +139,7 @@ def test_all_on_keeps_axes_order_and_layout(monkeypatch, plot, events):
 
 def test_export_argv_carries_server_policy_and_child_uses_it(monkeypatch, plot, policy):
     expected = [api_export._EXPORT_PYTHON, api_export._EXPORT_SCRIPT,  # pylint: disable=protected-access
-                '--output=out.png', '--period=7d', '--project=sample']
+                '--output=out.png', '--tz=UTC', '--period=7d', '--project=sample']
     assert api_export.build_export_argv('7d', 'sample', 'out.png') == expected
     policy(env={'CLAUDIT_HIDE_RATE_LIMITS': '1'})
     argv = api_export.build_export_argv('7d', 'sample', 'out.png')

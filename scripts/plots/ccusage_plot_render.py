@@ -572,47 +572,48 @@ def _burn_style_axes(ax, ctx):
     ax.grid(True, alpha=0.2, color=GRID, axis="y")
     ax.grid(True, alpha=0.1, color=GRID, axis="x")
 
-    fmt_tz = timezone.utc
+    fmt_tz = ctx["tz"]
     span_h = ctx["span_h"]
     if span_h <= 24:
-        ax.xaxis.set_major_locator(mdates.HourLocator(interval=3))
+        ax.xaxis.set_major_locator(mdates.HourLocator(interval=3, tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%H:%M", tz=fmt_tz))
     elif span_h <= 72:
-        ax.xaxis.set_major_locator(mdates.HourLocator(interval=6))
+        ax.xaxis.set_major_locator(mdates.HourLocator(interval=6, tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d %H:%M", tz=fmt_tz))
     elif span_h <= 168:
-        ax.xaxis.set_major_locator(mdates.DayLocator())
+        ax.xaxis.set_major_locator(mdates.DayLocator(tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d", tz=fmt_tz))
     elif span_h <= 1440:
-        ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0))
+        ax.xaxis.set_major_locator(mdates.WeekdayLocator(byweekday=0, tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %d", tz=fmt_tz))
     else:
-        ax.xaxis.set_major_locator(mdates.MonthLocator())
+        ax.xaxis.set_major_locator(mdates.MonthLocator(tz=fmt_tz))
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y", tz=fmt_tz))
     ax.tick_params(axis="x", rotation=0, labelsize=8)
 
 
 def _burn_title(ax, ctx, window_boundaries):
     visible = ctx["visible"]
-    start, end = visible[0]["start"], visible[-1]["end"]
+    start, end = (at.astimezone(ctx["tz"]) for at in (visible[0]["start"], visible[-1]["end"]))
     t0, t1 = start.strftime("%b %d" + ", %Y" * (start.year != end.year)), end.strftime("%b %d, %Y")
     total_reqs = sum(s["reqs"] for s in visible)
     n_windows = sum(
         1 for wb in window_boundaries if ctx["xlim_start"] <= wb <= ctx["xlim_end"]
     ) + 1
     ax.set_title(
-        f"Session Burn Rate  |  {t0} – {t1} UTC"
+        f"Session Burn Rate  |  {t0} – {t1} {ctx['tz']}"
         f"  |  {len(visible)} active blocks, all sessions together, {n_windows} windows, {total_reqs:,} requests",
         fontsize=13, fontweight="bold", color=TEXT, pad=70,
     )
 
 
 def plot_burn_rate(ax, events, sessions, window_boundaries, limit_hits,
-                   view_start=None, view_end=None, show_rate_limits: bool = True):
+                   view_start=None, view_end=None, show_rate_limits: bool = True, tz=None):
     ctx = _burn_context(sessions, view_start, view_end)
     if ctx is None:
         ax.set_visible(False)
         return
+    ctx["tz"] = tz or timezone.utc
     _burn_draw_markers(ax, ctx, window_boundaries, limit_hits, show_rate_limits)
     _burn_draw_series(ax, ctx, events)
     _burn_draw_shifts(ax, ctx)

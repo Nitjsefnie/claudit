@@ -26,7 +26,7 @@ function shortTime(ts) {
   if (!ts) return '--:--:--';
   const d = new Date(ts);
   if (isNaN(d)) return '--:--:--';
-  return d.toISOString().slice(11, 19);
+  return new Date(window.wall(d.getTime())).toISOString().slice(11, 19);
 }
 
 function toolGlyph(name) {

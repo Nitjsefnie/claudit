@@ -169,8 +169,8 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   const a11y = window.useChartA11y('Activity Heatmap',
     `${mspec.label} by weekday and hour, peak `
       + `${maxVal > 0 ? mspec.fmt(maxVal) : 'no data'}`,
-    `Grid of ${mspec.label} by weekday and hour in Europe/Prague local `
-      + 'time, with weekday, hour and grand totals in the margins.');
+    `Grid of ${mspec.label} by weekday and hour, `
+      + 'with weekday, hour and grand totals in the margins.');
   return (
     <div ref={ref} style={{
       background: TH_X.bgAxes, border: `1px solid ${TH_X.border}`,
@@ -183,7 +183,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
             Activity Heatmap
           </div>
           <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
-            {mspec.label} by weekday × hour · Europe/Prague (CET/CEST, DST-aware)
+            {mspec.label} by weekday × hour
           </div>
         </div>
         <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim }}>

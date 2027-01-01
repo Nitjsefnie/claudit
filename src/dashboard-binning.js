@@ -48,8 +48,18 @@ function binMsLabel(ms) {
 }
 
 function bucketLabel(start, ms) {
-  const iso = new Date(start).toISOString();
-  return ms < DAY_MS ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : iso.slice(0, 10);
+  const iso = new Date(window.wall(start)).toISOString();
+  return ms < DAY_MS ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
+}
+
+// backend/buckets.py's edges: a whole UTC multiple up to an hour, above it a multiple of the page's clock.
+function bucketStart(ts, ms) {
+  const floor = t => Math.floor(t / ms) * ms;
+  return ms <= HOUR_MS ? floor(ts) : window.fromWall(floor(window.wall(ts)));
+}
+
+function bucketEnd(start, ms) {
+  return bucketStart(start + 1.5 * ms, ms);
 }
 
 function perBucketLabel(ms) {
@@ -57,14 +67,11 @@ function perBucketLabel(ms) {
 }
 
 // `point` is undefined where the line only crosses a gap.
-function bucketAt(points, ts, halfMs) {
-  const own = points.slice(1, -1), origin = own[0].ts - halfMs, width = 2 * halfMs;
-  return {
-    start: origin + Math.floor((ts - origin) / width) * width,
-    point: own.find(p => ts >= p.ts - halfMs && ts < p.ts + halfMs),
-  };
+function bucketAt(points, ts, ms) {
+  const start = bucketStart(ts, ms);
+  return { start, point: points.slice(1, -1).find(p => p.ts - ms / 2 === start) };
 }
 
 Object.assign(window, {
-  pickAdaptiveBinMs, dashboardBinMs, cacheTtlBinMs, binMsLabel, bucketLabel, perBucketLabel, bucketAt,
+  pickAdaptiveBinMs, dashboardBinMs, cacheTtlBinMs, binMsLabel, bucketLabel, perBucketLabel, bucketStart, bucketEnd, bucketAt,
 });

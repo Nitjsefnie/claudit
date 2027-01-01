@@ -26,6 +26,7 @@ def test_backend_bucket_centers_expand_to_their_full_coverage():
       const start = src.indexOf('function backendAggregateRange');
       if (start < 0) throw new Error('backendAggregateRange helper missing');
       const end = src.indexOf('\nfunction backendDashToShape', start);
+      global.window = {}; require('./src/human-format.js'); require('./src/dashboard-binning.js');
       eval(src.slice(start, end));
       const hour = 3600000;
       const centers = [{ts: 3 * hour}, {ts: 9 * hour}, {ts: 15 * hour}];
@@ -45,7 +46,7 @@ def test_backend_bucket_centers_expand_to_their_full_coverage():
 def test_backend_adapter_uses_complete_bucket_coverage():
     result = _node(r"""
       global.window = {shortModelName: model => model};
-      require('./src/feature-flags.js');
+      require('./src/feature-flags.js'); require('./src/human-format.js'); require('./src/dashboard-binning.js');
       const src = require('fs').readFileSync('src/dashboard-shape.js', 'utf8');
       const start = src.indexOf('function backendAggregateRange');
       if (start < 0) throw new Error('backendAggregateRange helper missing');
