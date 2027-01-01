@@ -282,7 +282,7 @@ def test_a_waiting_panel_request_also_waits_for_a_dashboard_request_started_late
 _PANEL = """
   const F = window.dashboardFetch;
   const held = {}, log = [], errs = [], shown = {current: null};
-  console.error = msg => errs.push(String(msg));
+  console.error = (...args) => errs.push(require('util').format(...args.slice(0, 2)));
   const get = url => new Promise((resolve, reject) => { held[url] = {resolve, reject}; });
   const apply = b => log.push(b);
   const tick = () => new Promise(done => setTimeout(done, 0));
@@ -315,7 +315,7 @@ def test_a_panel_shows_only_the_answer_to_its_current_selection(steps, log, errs
 def test_a_non_2xx_answer_with_a_json_body_is_a_failure():
     out = _node("""
       const log = [], errs = [], shown = {current: null};
-      console.error = msg => errs.push(msg);
+      console.error = (...args) => errs.push(require('util').format(...args.slice(0, 2)));
       global.fetch = () => Promise.resolve({ok: false, status: 500, json: () => Promise.resolve({detail: 'boom', cells: [1]})});
       window.dashboardFetch.loadPanel(shown, '/a', b => log.push(b));
       setTimeout(() => console.log(JSON.stringify({log, errs, shown: shown.current})), 10);
