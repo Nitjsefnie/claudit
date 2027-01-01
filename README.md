@@ -85,6 +85,9 @@ and API Errors — originate here.
   client tool calls.
 - **Tool Error Rate over Time** — per-model EMA progression with
   per-tool toggleable lines (top-3 default ON), plus an Aggregate line.
+  Below it, how many calls failed and their most frequent messages;
+  messages that differ in numbers and paths only count as one. Guests do
+  not see the messages.
 - **API Errors** — failed requests over time, stacked by kind, each kind
   toggleable, with the count of lost responses (answers that broke off
   mid-way) beside the total. Errors of a kind claudit does not recognise

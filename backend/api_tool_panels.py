@@ -5,10 +5,12 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Query
+from starlette.requests import Request
 
 from backend import buckets, db
 from backend.api_common import _bucket_seconds, _iso, _parse_range, model_filter_sql
 from backend.cache import cache_response
+from backend.tool_failures import failed_calls, SIGNED_IN_ONLY
 
 router = APIRouter()
 
@@ -164,6 +166,19 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
 
 
 @router.get("/tool-error-rate")
+def tool_error_rate_route(
+    request: Request,
+    rng: str = Query("30d", alias="range"),
+    project: str | None = Query(None),
+    model: str | None = Query(None),
+) -> dict:
+    """A guest gets a copy without the messages: the cached body serves every caller."""
+    payload = tool_error_rate(rng=rng, project=project, model=model)
+    if bool(getattr(request.state, "is_guest", False)):
+        payload = {k: v for k, v in payload.items() if k not in SIGNED_IN_ONLY}
+    return payload
+
+
 @cache_response
 def tool_error_rate(
     rng: str = Query("30d", alias="range"),
@@ -173,11 +188,7 @@ def tool_error_rate(
     """Bucketed (n_total, n_error) per (model, tool_name) over settled
     tool calls only (is_error IS NOT NULL). The frontend computes
     error-rate = n_error / n_total per series and EMA-smooths the
-    sequence.
-
-    `model` is an optional model filter (parity with
-    /api/tool-usage). Cross-file uuid dedup does NOT apply — tool_uses
-    aren't keyed on records.uuid; the natural boundary is per-file."""
+    sequence. `failures` lists the failed ones by message."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
     bucket_s = _bucket_seconds(delta)
@@ -186,8 +197,10 @@ def tool_error_rate(
 
     with db.viz_conn() as c:
         rows = c.execute(db.sql_text(sql), args).fetchall()
+        failed = failed_calls(c, since, bucket_s >= 3600, project, model)
 
     return {
+        **failed,
         "range": rng,
         "project": project,
         "bucket_s": bucket_s,
