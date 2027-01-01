@@ -96,7 +96,7 @@ def refuse_unattributed(parsed: dict, fmt: str, file_key: str) -> dict:
 
 def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
     """Map one lane's rows to claudit's columns; what the format does not say is NULL or zero.
-    
+
     A reasoning breakdown becomes ``thinking_tokens``, a subset of output
     (SV-SUBSET-TOKENS). A tool row keeps its ``model``: it shares its line with no
     record to join. A legacy call id is a sequence of its session ("tc1"), so it is

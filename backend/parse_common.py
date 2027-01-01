@@ -115,7 +115,7 @@ def _mark_assistant_event(st: _ParseState, ts: datetime | None) -> None:
 
 def _consume_reply_latency(st: _ParseState, ts: datetime | None) -> float | None:
     """Seconds from the turn's anchor to its first assistant output, once per turn; None for a negative gap.
-    
+
     Not to the billing record, which can land far later (a cumulative counter stays
     flat while the model works); its own ts counts only without an assistant event before it.
     """
@@ -186,7 +186,7 @@ BRIEF_REF_RE = re.compile(r"(?:/|[A-Za-z]:\\)[^\s`'\"]+\.md\b")
 
 def _dispatch_prompt_shape(args: dict) -> tuple:
     """(prompt_chars, brief_ref): how much brief the call carries, and whether its opening names a written one.
-    
+
     The prompt itself is not stored: it is unbounded and the most sensitive text in a transcript.
     """
     prompt = args.get("prompt")
@@ -204,7 +204,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
                          web_search_requests: int | None = None,
                          generation_s: float | None = None) -> None:
     """Append one billing record.
-    
+
     `toks` is the billed partition (fresh, create, read, output), each token once.
     `reasoning` is a subset of `output`, stored and never added to the cost; 0 where
     a format does not report it. `model` is a canonical pricing label: how a model is
@@ -272,7 +272,7 @@ def _resolve_tool_errors(tool_uses: list[dict],
                          error_info: dict[str, tuple[str, str | None]] | None
                          = None) -> None:
     """Settle each call's outcome. A failed call changed no lines, so its churn is zeroed.
-    
+
     A call that never ran loses its write targets too; a lane tool_error ran and keeps them.
     """
     for tu in tool_uses:
@@ -316,7 +316,7 @@ def _finish_parse(st: _ParseState, end_line: int | None = None,
 
 def resolve_cache_writes(records: list[dict]) -> None:
     """Set each record's cache_write_tokens, which no price reads.
-    
+
     On every lane input = cache_read + cache_write + the uncached rest. A lane that
     caches by itself bills its writes as fresh input and does not report them: they
     are the growth of cache_read_tokens in the next record of the file, at most this

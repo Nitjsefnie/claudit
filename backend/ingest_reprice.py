@@ -120,7 +120,7 @@ def _row_is_unchanged(row: RateRow, updates: dict) -> bool:
 def reprice_stale(should_stop: Callable[[], bool | None] | None = None  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
                   ) -> int:
     """Bring every stale row to the current version; return how many changed in value.
-    
+
     Only those need a rebuild, a cache invalidation or a broadcast. `should_stop` is
     asked before each batch: a true answer, or an exception of its own, ends the pass
     with IngestAborted, and committed batches stay. An incremental run reads nothing

@@ -30,7 +30,7 @@ RolloutReader = Callable[[str], Iterable[bytes]]
 
 def head_scan(blob: bytes) -> str | None:
     """The file's first declared model, for the records before the first declaration.
-    
+
     Only the lines that hold a needle are decoded; the reparse bench gates that work (SV-CI-RATCHETS).
     """
     ti = blob.find(b'"turn_context"')

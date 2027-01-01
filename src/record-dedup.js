@@ -1,30 +1,10 @@
-// Cross-file record dedup — the browser half of the canonical winner rule
-// (SV-CANONICAL-FLAG). A forked Codex rollout replays
-// its parent's history in its leading lines: those copies are
-// attributed to a declared model, and a replayed
-// copy is marked isReplay and loses to an original of the same uuid,
-// whatever the model and the key order. This module mirrors that rule for
-// the browser's directory / multi-load mode, where several files are parsed
-// through one shared `seenUuids` map.
-// Contract, in parse order per line with a uuid — the seen value is the
-// standing winner's RANK, LOWER WINS (mirrors recompute_canonical's
-// ORDER BY <replay-last>, <unattributed-last>, file_key, line_num, with
-// arrival order standing in for file_key):
-// prev absent -> keep, record the verdict
-// rank > prev, or rank == prev -> skip (standing copy outranks or ties)
-// rank < prev -> keep: this copy REPLACES the standing one
-// parseTranscript stamps every entry it emits for a uuid-bearing line with
-// that line's uuid + model + isReplay and retracts the masked copies itself
-// at end of parse: a stamp is MASKED when its own rank loses to the
-// uuid's final verdict — the loser of the canonical vote, whose entries
-// must leave the output. A requestId merge that folded a surviving
-// fragment's usage into a superseded line's entry re-points that entry to
-// the surviving line at retraction, so the uuid's one usage entry
-// survives, attributed to the winner. After all loads a caller
-// concatenating several files' outputs finishes the job with dropMasked
-// — the cross-call drop is module code, not a contract the caller
-// has to reimplement; the same rank test, judged on the stamps retract
-// left on the entries.
+// The browser's half of SV-CANONICAL-FLAG, for files parsed through one `seenUuids`.
+//
+// `seen` maps a uuid to its standing copy's rank, LOWER WINS, as recompute_canonical
+// orders by <replay-last>, <unattributed-last>, file_key, line_num. Arrival order
+// stands in for file_key, so a tie keeps the standing copy. A copy whose rank loses
+// to the final verdict is masked: `retract` drops those of its own parse, and a
+// caller that joins several files' outputs calls `dropMasked` for the rest.
 (function () {
   'use strict';
   function isAttributed(model) {
@@ -40,9 +20,7 @@
     return typeof obj.model === 'string' ? obj.model : null;
   }
 
-  // The winner rank of one copy, LOWER WINS: an original (isReplay not
-  // true) beats a replay, an attributed copy beats an unattributed one.
-  // Mirrors _REPLAY_LAST then _UNATTRIBUTED in ingest_rollup_state.py.
+  // _REPLAY_LAST, then _UNATTRIBUTED, of ingest_rollup_state.py.
   function rankOf(obj) {
     return (obj.isReplay === true ? 2 : 0) + (isAttributed(modelOf(obj)) ? 0 : 1);
   }
@@ -60,19 +38,14 @@
                      && typeof msg.id === 'string' && msg.id) ? msg.id : '';
         stamps.set(line, { uuid: obj.uuid, model: modelOf(obj),
           isReplay: obj.isReplay === true,
-          // The parser's requestId merge key (parser.js's merge-key shape):
-          // retract re-points a merged entry to a surviving line of the
-          // SAME key only, never across API calls.
+          // parser.js's merge key
           req: obj.requestId || (mid ? 'msg:' + mid : '') });
       }
       return 'keep';
     },
 
-    // End-of-parse retraction: drop every entry whose line's
-    // stamp is masked — the superseded copy's events leave together with
-    // its assistant_usage meta — and stamp every surviving entry with its
-    // line's uuid + model, so the caller's cross-call dropMasked can judge
-    // entries after concatenation (lines are per-call, entries are not).
+    // Drops the masked entries and stamps the others with their line's uuid and model:
+    // after concatenation a line number no longer names one line.
     retract: function (events, meta, stamps, seen) {
       for (const list of [events, meta]) {
         for (let k = list.length - 1; k >= 0; k--) {
@@ -80,11 +53,8 @@
           if (!e) continue;
           let s = stamps.get(e.line);
           if (e.type === 'assistant_usage' && maskedBy(seen, s) && s.req) {
-            // a requestId merge folded a surviving fragment's
-            // usage into this superseded line's entry. The entry belongs
-            // to a surviving line of the SAME merge key -- prefer the
-            // entry's own uuid's winner; re-point, never drop. (An empty
-            // key never merged, so it never re-points.)
+            // A requestId merge put a surviving line's usage into this entry: it moves to a
+            // surviving line of the same key, its own uuid's first, and is never dropped.
             let same = null, any = null;
             for (const [L, t] of stamps) {
               if (L <= e.line || t.req !== s.req || maskedBy(seen, t)) {
@@ -100,18 +70,14 @@
             }
           }
           if (maskedBy(seen, s)) { list.splice(k, 1); continue; }
-          // Stamp only what the entry lacks: meta already carries its own
-          // (fallback-applied) model, and it must not lose it.
+          // meta keeps its own model, which may be the fallback's
           if (s) { if (e.uuid === undefined) e.uuid = s.uuid;
                    if (e.model === undefined) e.model = s.model; }
         }
       }
     },
 
-    // Cross-call drop: drop entries a later parse call
-    // replaced. An entry with no uuid (never deduped — the NULL-uuid rows
-    // are always canonical) and an entry whose uuid is absent from `seen`
-    // (a single-load parse's output, where no dedup ran) are kept.
+    // An entry without a uuid, or whose uuid `seen` lacks, was never deduped and stays.
     dropMasked: function (list, seen) {
       for (let k = list.length - 1; k >= 0; k--) {
         const e = list[k];
@@ -120,17 +86,10 @@
       return list;
     },
 
-    // The Claude path's per-file tail: a compaction sidecar
-    // replays the main file's tool_use blocks under new line uuids, so
-    // the line-uuid dedup cannot catch them. The same winner rule keyed
-    // on tool_use_id decides per tool_call/agent_spawn event, and the
-    // losing copies leave call AND result together (results settle onto
-    // the call, as in the DB's tool_uses partition). The Claude format
-    // marks no replays and tool events carry no model, so every copy
-    // ties on the rank's two terms and the FIRST-loaded copy wins —
-    // arrival order stands in for file_key, as in decide. The premise is
-    // CROSS-FILE: one copy per file (tool_use ids are unique within a real
-    // Claude transcript), so the splice below never meets the id's winner.
+    // A compaction sidecar replays the main file's tool_use blocks under new line uuids,
+    // so the id decides. Claude marks no replays and tool events carry no model: every
+    // copy ties and the first loaded wins. A tool_use id is unique within a transcript,
+    // so the splice never meets the id's winner.
     dedupToolCalls: function (events, seen) {
       const masked = new Set();
       for (const e of events) {
@@ -144,15 +103,8 @@
       return events;
     },
 
-    // Tool-call identity: the same winner rule keyed on
-    // tool_use_id — the canonical pass's tool_uses partition (mirrors
-    // ingest_rollup_state.py's PARTITION BY tool_use_id with the same
-    // replay-last, unattributed-last order). The CALL owns the identity
-    // (the DB stores one tool_uses row per call; results settle onto it),
-    // so decide runs per tool_call only and the paired tool_result is
-    // judged by the same id's verdict through dropMaskedTools. An empty
-    // tool_use_id (the NULL rows) is never recorded and never deduped;
-    // arrival order stands in for file_key, as above.
+    // As ingest_rollup_state.py's PARTITION BY tool_use_id. Only a call decides: its
+    // result goes by the same id, in dropMaskedTools.
     decideTool: function (seen, obj) {
       if (!seen) return 'keep';
       const id = obj.tool_use_id;
@@ -164,11 +116,7 @@
       return 'keep';
     },
 
-    // The tool-side drop: splice every tool event whose id's standing
-    // winner outranks it (per-file tail and the caller's cross-call drop
-    // both run this). Tool events carry no model, so the rank's
-    // attribution term is constant here — the replay flag decides, which
-    // is the only original-vs-replay shape the keyspace holds.
+    // Tool events carry no model, so only the replay flag separates two copies.
     dropMaskedTools: function (list, seen) {
       for (let k = list.length - 1; k >= 0; k--) {
         const e = list[k];

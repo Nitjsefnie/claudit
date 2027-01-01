@@ -57,7 +57,7 @@ def split_key(key: str) -> tuple[str, str]:
 
 def public_key(key: str | None) -> str | None:
     """A stored key without its bucket, for response bodies: no client learns which buckets a deploy reads (SV-FILES-RECORDS).
-    
+
     Any other value, None included, comes back as it is.
     """
     if not key:
@@ -70,7 +70,7 @@ def public_key(key: str | None) -> str | None:
 
 def redact(text: str | None) -> str | None:
     """Scrub the mirror root and the bucket names from free text bound for a response.
-    
+
     Best effort, a second line behind keeping such text out of responses.
     """
     if not text:
@@ -124,7 +124,7 @@ def _safe_join(root: str, key: str) -> str:
 
 def _scan_root(root: str, bucket: str, multi: bool) -> str | None:
     """File mode's root of a bucket: `<root>/<bucket>`, or the root for a mirror of one bucket without that directory.
-    
+
     None with several buckets and no directory: a shared root cannot tell their
     objects apart. A listing must refuse that, since the orphan sweep deletes what a
     listing does not show. A request can name the bucket, so the path is built from
@@ -240,7 +240,7 @@ def list_keys(prefix: str = "", split_points: Callable[[], Iterable[str]] = tupl
 def get_object(key: str, etag: str | None = None,
                size: int | None = None) -> bytes:
     """One object's bytes, inflated.
-    
+
     With `etag` the disk blob cache answers first and stores a miss, as the object's
     raw bytes; `size` checks an entry's length. Without it the cache is not asked.
     """
@@ -312,7 +312,7 @@ _tls = threading.local()
 
 def _boto_client():
     """One S3 client per thread, for its connections and TLS sessions.
-    
+
     A fork inherits the client and its open SSL streams, and both processes on one
     stream corrupt it: a client of another pid is dropped, not closed, since a close
     could write to the stream. r2_client.build serialises the making, which is not

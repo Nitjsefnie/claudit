@@ -1,37 +1,18 @@
-"""User-managed project grouping: the project_aliases fold pass.
+"""Project grouping by the operator's project_aliases table (pattern -> target id).
 
-Group worktree/scratch project ids by data: a per-deploy project_aliases
-table (pattern → target project id, plus note),
-shipped EMPTY in schema.sql, applied at ingest so every stored row and
-rollup sees the target id: to a parsed file before it is stored
-(`fold_tracked`), to every stored id by the fold pass. Every alias target is labelled with its own
-id after every fold pass; other projects keep their existing labels.
-Matching is SQL LIKE, case-sensitive — POSIX
-project slugs are case-sensitive, and the Windows ones are already
-case-folded by key_layout.canonical_project_id. In each pass, a stored
-project id is resolved EXACTLY ONCE against the current alias list: the
-first pattern in lexicographic `pattern` order that matches it names the
-target, and aliases do not chain within that pass. A target that itself
-matches another alias can advance one hop on a later pass. Repeated
-passes converge without duplicating or losing files while the alias set
-is acyclic on the ids it matches. A cyclic alias set is an operator
-error: folded ids advance around the cycle on successive ingests, so fix
-the table. A pass with no matching source ids moves nothing. A project
-whose own id equals its matched target is never moved and never deleted
-(the pass drops emptied source project rows, and files FK-cascade on
-project delete).
+The table ships empty. It is applied at ingest: to a parsed file before it is stored
+(`fold_tracked`), and to every stored id by the fold pass (`rekey_folded_projects`).
 
-Marker-backed lane reconciliation uses `resolve_chains` to find each
-marker slug's bounded alias-chain destination before moving files: it
-repeats the same first-match lookup and stops at an unmatched id, before
-a revisited id, or at eight hops, so a stopped walk may return an id
-that still matches an alias. The fold pass above remains one hop per
-ingest pass.
-
-Deleting a row stops folding new files. Already-folded rows stay at the
-target only until another identity pass re-keys them: a reparse derives
-the raw id from the object key, while marker-backed lane files follow the
-reconciliation described above on the next ingest.
+- Matching is SQL LIKE, case-sensitive as POSIX slugs are; key_layout has already
+  folded Windows ones. The first match in lexicographic `pattern` order names the
+  target.
+- A pass moves an id one hop. Repeated passes reach the chain's end, unless the
+  aliases form a cycle: then ids go round it, one hop an ingest, and the table has
+  to be fixed.
+- `resolve_chains` walks the whole chain at once, for a file before it is stored and
+  for a lane marker's slug.
+- Deleting a row stops folding new files. Folded ones stay at the target until a
+  reparse derives the raw id again, or the next ingest re-keys a marker-backed lane.
 """
 from __future__ import annotations
 
@@ -49,22 +30,18 @@ log = logging.getLogger("claudit.ingest")
 
 def resolve_chains(c: psycopg.Connection,
                    project_ids: Collection[str]) -> dict[str, str]:
-    """Each id -> the end of its first-match alias chain.
+    """Each id -> the end of its alias chain.
 
-    One statement per hop looks up every id still walking, with the fold
-    pass's case-sensitive LIKE and lexicographic first match. An id stops
-    when no pattern matches or when the next id was already visited,
-    keeping the last unseen id. Acyclic chains stop at their fixed point
-    earlier; the eight-hop cap bounds pathological or cyclic chains.
+    The walk stops at an id no pattern matches, before one already visited, or after
+    eight hops, so after a cycle the result may still match an alias.
     """
     current = {project_id: project_id for project_id in project_ids}
     visited = {project_id: {project_id} for project_id in current}
     for _ in range(8):
         if not visited:
             break
-        # The CTE reads the aliases once per statement, not once per id. From
-        # PostgreSQL 17 the planner also uses its sort order (release notes,
-        # Optimizer), so a lookup ends at its first match.
+        # The CTE reads the aliases once per statement. From PostgreSQL 17 the planner uses
+        # its order (release notes, Optimizer), so a lookup ends at its first match.
         targets: dict[str, str | None] = dict(c.execute(
             """
             WITH a AS MATERIALIZED (
@@ -91,11 +68,9 @@ def resolve_chains(c: psycopg.Connection,
 
 
 def fold_tracked(tracked: Collection[dict[str, Any]]) -> None:
-    """Name each walked project by the end of its alias chain, before a file
-    is stored under it.
-
-    Without this every parsed file of an aliased project was stored under the
-    raw id, in a project row the pass below then emptied and dropped."""
+    """Name each walked project by the end of its alias chain. Otherwise a parsed file is
+    stored under the raw id, in a project row that the fold pass then empties and drops.
+    """
     projects = {proj["project_id"]: proj for proj in tracked}
     with db.viz_conn() as c:
         ends = resolve_chains(c, projects)
@@ -105,15 +80,8 @@ def fold_tracked(tracked: Collection[dict[str, Any]]) -> None:
 
 
 def folded_pairs(c: psycopg.Connection) -> dict[str, str]:
-    """The moves this pass would make, resolved once per stored id.
-
-    Every DISTINCT `files.project_id` is matched against the alias list
-    IN SQL — the first pattern, in the PRIMARY KEY's own lexicographic
-    order, that the id matches with a case-sensitive LIKE names the
-    target. An id that matches no pattern, or whose matched target is
-    the id itself, is absent from the map. Resolving the PRE-fold id
-    set in one query is what makes this pass chain-free and independent
-    of application order; a target can advance on a later pass.
+    """Stored id -> target, for the ids that move. One query over the ids as they stand
+    before the fold: neither chains nor the order of application change the result.
     """
     rows = c.execute(
         """
@@ -131,43 +99,16 @@ def folded_pairs(c: psycopg.Connection) -> dict[str, str]:
 
 
 def rekey_folded_projects() -> int:
-    """Fold aliased project ids onto their targets across stored state.
+    """Fold aliased project ids onto their targets; return the rows changed.
 
-    Runs in _rebuild_derived_state after "reprice" and before
-    "canonical" — identity before any derived state, so the rollups
-    rebuilt after it see only folded ids. Per move: insert the target
-    `projects` row when the store lacks it — the anti-join keeps a
-    target that already exists from costing a proj_id, since a
-    DEFAULT nextval fires before ON CONFLICT rejects the row — move
-    every file in ONE statement evaluated against
-    the pre-fold ids, then drop each emptied source row — the NOT EXISTS
-    guard keeps a project that is another move's target (its row freshly
-    repopulated by this same pass) from being dropped. After the moves,
-    every alias target's display_name is reset to its project id on every
-    pass, including passes with no moves; non-target labels are untouched.
+    It runs before "canonical": the rollups are built from folded ids. The NOT EXISTS
+    guard keeps an emptied source that is another move's target, since files cascade on a
+    project's delete. A missing target is found by an anti-join, because the DEFAULT
+    nextval takes a proj_id even where ON CONFLICT refuses the row.
 
-    Adding or editing a row re-keys stored rows on the next ingest;
-    deleting one stops folding NEW files. Already-folded rows stay at
-    the target only until another identity pass re-keys them: a reparse
-    derives the raw id from the object key, while marker-backed lane
-    files re-converge on the next ingest to the marker slug's bounded
-    alias-chain destination (after deletion, the chain resolves under the
-    remaining aliases — with all alias rows gone, that is the marker
-    slug); the walk stops at an unmatched id, before a revisited id, or
-    at eight hops, so a stopped walk may return an id that still matches
-    an alias. Repeated passes converge one alias hop at a time without
-    duplicating or losing files while the alias set is acyclic
-    on the ids it matches. A cyclic alias set is an operator error:
-    folded ids advance around the cycle on successive ingests, so fix
-    the table. A pass that changes nothing moves 0. Needs no reparse,
-    no R2 fetch, and no PARSER_VERSION bump:
-    only stored identity moves; token columns and costs are untouched.
-    Returns the rows the pass changed — project ids re-keyed plus alias
-    targets relabelled — because a relabel-only pass still changes the
-    project list a client sees and must gate the response-cache
-    invalidation like a pass with moves. Moved files are
-    reported to the active incremental scope with their old and new
-    project-hour keys.
+    Every target's display_name is set to its id, in a pass without moves too. The return
+    value counts these: a new label also has to invalidate the response cache. Moved files
+    go to the active incremental scope with their old and new project-hour keys.
     """
     scope = current_scope()
     moved_files: dict[str, tuple[str, str]] = {}
@@ -211,10 +152,8 @@ def rekey_folded_projects() -> int:
                         file_key: (source, target)
                         for file_key, source, target in rows
                     })
-                # One statement over the whole moves map, not one UPDATE per
-                # source: the join reads the pre-statement ids and each row
-                # is updated at most once, so rows folded onto a project
-                # that is itself aliased stop there instead of moving on.
+                # One statement: the join reads the ids as they were, so a row folded onto a project
+                # that is itself aliased stops there.
                 cur.execute(
                     """
                     UPDATE files f

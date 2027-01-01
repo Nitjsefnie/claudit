@@ -41,7 +41,7 @@ _WIRE_MODEL_MAP = {"k3": "kimi-k3"}
 
 def _canonical_model(wire_model: str | None) -> str | None:
     """None where the id alone cannot settle it.
-    
+
     pricing.rate_for matches keys from the start of an id: a raw "kimi-code/k3"
     would match none and bill at the generic fallback.
     """
@@ -54,7 +54,7 @@ def _canonical_model(wire_model: str | None) -> str | None:
 
 def _model_for(wire_model: str | None, ts: datetime | None) -> str:
     """The pricing model of one record: a session can switch models.
-    
+
     What is unknown never resolves to k3, whose rates are about three times as high:
     a record without a time is old history, and an unknown id says only that the
     model is not k3.
@@ -237,7 +237,7 @@ def _kc_input(st: _KimiCodeState, line_num: int, ts: datetime | None,
 def _kc_steer(st: _KimiCodeState, line_num: int, ts: datetime | None,
               obj: dict) -> None:
     """Queue a steer until it is delivered into context.
-    
+
     It arms no reply-latency anchor yet: the step in flight, whose record answers
     the earlier request, can still run for minutes.
     """
@@ -250,7 +250,7 @@ def _kc_steer(st: _KimiCodeState, line_num: int, ts: datetime | None,
 def _kc_deliver_steer(st: _KimiCodeState, ts: datetime | None,
                       content: object) -> None:
     """Anchor reply latency where a queued steer arrives in context, first in, first out.
-    
+
     Other user content (prompts, a Skill's instructions) is none. Each delivery arms
     again, so a batch is timed from its last message.
     """
@@ -332,7 +332,7 @@ def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
 def _kc_llm_error(st: _KimiCodeState, line_num: int, ts: datetime | None,
                   obj: dict) -> None:
     """Book a failed provider request as an API error, and a hard quota stop also as a rate-limit hit.
-    
+
     kimi-code writes every failure that was no abort as `llm.error` with its own
     `kind` (Nitjsefnie-OSC/kimi-code@e7bb820). `rate_limit` is the provider shaping
     traffic and clears itself: no hit, as on the Claude path.

@@ -1,7 +1,6 @@
-// Browser lanes: format sniffing, the shared helpers and the entry point.
-// Codex logic is in parser-codex.js; Kimi parsing is in parser-kimi.js.
-// Keep lane records and pricing aligned with backend parsing (SV-PARSER-SPEC).
-// Global Codex meter defaults; per-model bands can override them.
+// Format sniffing and the helpers of parser-codex.js and parser-kimi.js, in lockstep
+// with the backend (SV-PARSER-SPEC).
+// Codex's long-context meter; a model's own bands replace it.
 window.LONG_CONTEXT_THRESHOLD = 272000;
 window.LONG_CONTEXT_INPUT_MULT = 2.0;
 window.LONG_CONTEXT_OUTPUT_MULT = 1.5;
@@ -10,7 +9,6 @@ function _longContextBandsFor(model) {
     || [{ threshold: window.LONG_CONTEXT_THRESHOLD }];
 }
 
-// Mirrors pricing.long_context_threshold.
 window.longContextThresholdFor = function (model) {
   return _longContextBandsFor(model)[0].threshold;
 };
@@ -27,13 +25,10 @@ window.longContextFactorsFor = function (model, billedInput) {
     band.read_mult ?? fresh, band.output_mult ?? window.LONG_CONTEXT_OUTPUT_MULT];
 };
 
-// Context Growth drops cumulative counters above this derived-series bound.
-// Mirror backend.constants.MAX_PLAUSIBLE_CTX; tests pin both values.
+// backend.constants.MAX_PLAUSIBLE_CTX: a context above it is a cumulative counter.
 window.MAX_PLAUSIBLE_CTX = 2000000;
 
-// The shared helpers src/parser-codex.js and src/parser-kimi.js (both
-// split out of this file) consume; the window exposure is the seam
-// between them, and this file must load first.
+// This file loads before the parsers that read these.
 window.laneIsPlainObject = window.laneIsPlainObject || laneIsPlainObject;
 window.laneInt = window.laneInt || laneInt;
 window.laneStampUtc = window.laneStampUtc || laneStampUtc;
@@ -51,32 +46,27 @@ function laneStampUtc(ts) {
   return /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(ts) ? ts + 'Z' : ts;
 }
 
-// Any timestamp a transcript carries -> an ISO string, '' for one that is no
-// time (mirrors parse_common._to_dt). Numbers are epoch SECONDS.
+// As parse_common._to_dt: '' for what is no time. Numbers are epoch SECONDS.
 function laneToIso(ts) {
   if (!ts) return '';
   if (typeof ts !== 'string') return laneMsToIso(ts, 1000);
   return laneMsToIso(Date.parse(laneStampUtc(ts)));
 }
 
-// Epoch milliseconds (kimi-code), or a number of `scale` of them -> the same.
+// `ms` is in units of `scale` milliseconds.
 function laneMsToIso(ms, scale = 1) {
   const date = new Date(typeof ms === 'number' ? ms * scale : NaN);
   const year = date.getUTCFullYear();
   return year > 1 && year < 9999 ? date.toISOString() : '';
 }
 
-// A token count the way the backend lane parsers read one:
-// int(payload.get(key) or 0) — a missing or non-numeric bucket is 0,
-// never NaN or undefined.
+// As the backend's int(payload.get(key) or 0): never NaN or undefined.
 function laneInt(v) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.trunc(n) : 0;
 }
 
-// One billing record, in the Claude parser's meta shape. `uuid` mirrors
-// the backend's records.uuid (used only for optional cross-file dedup —
-// the Inspector loads one file at a time).
+// In the Claude parser's meta shape; `uuid` is the backend's records.uuid.
 function laneUsageMeta(line, tsIso, uuid, model, fresh, create, read, output,
                        longContext, webSearchRequests = null) {
   return {
@@ -114,9 +104,7 @@ function lanePairToolEvents(events) {
   }
 }
 
-// --------------------------------------------------------------------------
-// Format sniffing — backend/parse_lanes.sniff_format, rung for rung
-// --------------------------------------------------------------------------
+// backend/parse_lanes.sniff_format, rung for rung
 
 const LANE_CODEX_RECORD_TYPES = {
   session_meta: true,
@@ -142,25 +130,19 @@ window.sniffTranscriptFormat = function sniffTranscriptFormat(blob) {
     let obj;
     try { obj = JSON.parse(line); } catch { continue; }
     if (!laneIsPlainObject(obj)) continue;
-    // Codex first: its records also carry a "timestamp", so a later rung
-    // must not claim one. The pairing of a record type with a dict payload
-    // is what identifies the format.
+    // Codex first: a later rung must not claim its records.
     if (LANE_CODEX_RECORD_TYPES[obj.type] && laneIsPlainObject(obj.payload)) return 'codex';
     if (obj.type === 'metadata') {
-      // `in`, not a null check: a null created_at still names the
-      // kimi-code format (backend parse_lanes.py).
+      // a null created_at still names kimi-code
       return 'created_at' in obj ? 'kimi-code' : 'legacy';
     }
     if (LANE_KIMI_CODE_TYPES.includes(obj.type)) return 'kimi-code';
-    // The isinstance guard matters: kimi-code's llm.error carries a STRING
-    // message, and a Claude line's message can be a string too.
+    // kimi-code's llm.error and some Claude lines carry a string message.
     if (laneIsPlainObject(obj.message)
         && LANE_LEGACY_MSG_TYPES.includes(obj.message.type)) return 'legacy';
-    // Last rung, backend order kept: a Claude line carries no lane marker.
     if (LANE_CLAUDE_UNKEYED_TYPES.includes(obj.type)
         || typeof obj.sessionId === 'string') return 'claude';
   }
-  // No rung identified a lane format: the claude path parses the blob.
   return 'claude';
 };
 

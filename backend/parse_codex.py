@@ -237,7 +237,7 @@ def _codex_session_role(payload: dict) -> str | None:
 def _codex_item_completed(st: _CodexState, line_num: int,
                           ts: datetime | None, payload: dict) -> None:
     """Route item_completed by item.type.
-    
+
     A file uses either the flat or the enveloped spelling, so reading both counts
     nothing twice. CommandExecution repeats a response_item tool call. UserMessage,
     SubAgentActivity, ContextCompaction, Extension, ImageView and
