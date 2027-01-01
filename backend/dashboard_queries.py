@@ -17,12 +17,16 @@ SESSION_ORDER: dict[SessionSort, str] = {
     "tokens": "SUM(input_tokens + output_tokens + cache_create_tokens + cache_read_tokens)"}
 
 
+MAX_RATE_LIMIT_HITS = 1000
+
+
 def _rate_limit_hits(c, ph: Phases, counted, window: Window) -> list:
+    """The newest, each with the number of all."""
     if not flags.CONFIG.features["rate_limits"]:
         return []
     return ph.execute(
         "rate_limit_hits", c, f"""
-        SELECT f.session_id, hit
+        SELECT f.session_id, hit, COUNT(*) OVER () AS n_all
         FROM files f, jsonb_array_elements(f.rate_limit_hits) AS hit
         WHERE {counted.where}
           AND jsonb_array_length(f.rate_limit_hits) > 0
@@ -45,6 +49,8 @@ def _rate_limit_hits(c, ph: Phases, counted, window: Window) -> list:
           -- and is dropped, which is what we want for junk.
           AND CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
                    THEN {inside("(hit->>'ts')::timestamptz")} END
+        ORDER BY CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz') THEN (hit->>'ts')::timestamptz END DESC
+        LIMIT {MAX_RATE_LIMIT_HITS}
         """,
         [*counted.args, *window.ends],
     ).fetchall()
@@ -70,7 +76,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                    SUM(u.thinking_tokens)   AS thinking_tokens,
                    SUM(u.cost_usd)          AS cost_usd,
                    SUM(u.requests)          AS requests,
-                   COUNT(DISTINCT u.session_id) AS session_count
+                   COUNT(DISTINCT hashtextextended(u.session_id, 0)) AS session_count
             {src["roll_src"]}
             GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9
             ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9
@@ -110,7 +116,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     if any(flags.CONFIG.features[key] for key in ("summary", "burn_rate", "sessions")):
         total_sessions_row = ph.execute(
             "total_sessions", c, f"""
-            SELECT COUNT(DISTINCT u.session_id) AS n
+            SELECT COUNT(DISTINCT hashtextextended(u.session_id, 0)) AS n
             {src["roll_src"]}
             """,
             src["roll_args"],

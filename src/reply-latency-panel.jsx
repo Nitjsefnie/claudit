@@ -10,6 +10,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
   const [tip, setTip] = React.useState(null);
   const [bands, setBands] = React.useState([]);
   const [outliers, setOutliers] = React.useState([]);
+  const [outlierCap, setOutlierCap] = React.useState(null);
   const [bucketMs, setBucketMs] = React.useState(86_400_000);
   const [activeModel, setActiveModel] = React.useState('');
   const shown = React.useRef(null);
@@ -28,6 +29,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
       setTip(null);
       setBands(b.bands || []);
       setOutliers(b.outliers || []);
+      setOutlierCap(b.outlier_cap);
       if (b.bucket_s) setBucketMs(b.bucket_s * 1000);
     });
   }, [project, range, activeModel, nonce]);
@@ -244,7 +246,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
             Reply Latency over Time
           </div>
           <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
-            prompt or injected message → first assistant event · per-(bucket, model) p10–p90 band, median line, top/bottom-1% outlier dots (bucket n ≥ 100) · log y
+            prompt or injected message → first assistant event · per-(bucket, model) p10–p90 band, median line, top/bottom-1% outlier dots (bucket n ≥ 100{outlierCap ? `, at most ${outlierCap} at each end` : ''}) · log y
           </div>
         </div>
         <label style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim }}>

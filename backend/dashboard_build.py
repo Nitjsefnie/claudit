@@ -243,7 +243,7 @@ def _fold_sessions(sessions_rows, ctx_end: dict) -> list:
 
 def _fold_rate_limits(rl_rows) -> list:
     rate_limit_hits = []
-    for sid, hit in rl_rows:
+    for sid, hit, _ in rl_rows:
         ts_str = (hit or {}).get("ts") or ""
         if not ts_str:
             continue
@@ -274,6 +274,7 @@ def _dashboard_build(rows: dict, rng: str, project: str | None,
         "tokens_by_project": _fold_tokens_by_project(rows["tokens_by_project"]),
         "rate_limit_hits": (_fold_rate_limits(rows["rate_limits"])
                             if flags.CONFIG.features["rate_limits"] else []),
+        "rate_limit_total": rows["rate_limits"][0][2] if rows["rate_limits"] else 0,
         "hide_rate_limits": not flags.CONFIG.features["rate_limits"],
         "sessions": _fold_sessions(rows["sessions"], rows["ctx_end"]),
         "total_sessions": int(total_sessions_row[0] or 0) if total_sessions_row else 0,

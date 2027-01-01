@@ -6,6 +6,7 @@ the path within the owning session.
 """
 from __future__ import annotations
 
+from itertools import groupby
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -14,7 +15,7 @@ from starlette.responses import StreamingResponse
 from backend import buckets, db, r2
 from backend.agent_types import REPORTED_TYPE_SQL
 from backend.api_flag_gate import require_enabled
-from backend.api_latency_rollup import latency_from_rollup as _latency_from_rollup
+from backend.api_latency_rollup import ends, latency_from_rollup as _latency_from_rollup, outlier_cap
 from backend.api_tool_panels import router as tool_panels_router, tool_usage, tool_error_rate
 from backend.api_cache import router as cache_router
 from backend.api_ctx_growth import router as ctx_growth_router
@@ -27,7 +28,7 @@ from backend.api_freshness import router as freshness_router
 from backend.api_sessions import router as sessions_router
 from backend.api_web_metrics import router as web_metrics_router
 from backend.cache import cache_response
-from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH, LATENCY_BUCKETS
+from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH
 from backend.sse import event_stream_body
 from backend.window import inside, parse_window, Window
 
@@ -177,6 +178,8 @@ def _latency_live(rng: str, project: str | None, model: str | None, window: Wind
         bands_rows = c.execute(db.sql_text(bands_sql), args).fetchall()
         outlier_rows = c.execute(db.sql_text(outliers_sql), args).fetchall()
 
+    groups = [list(rows) for _, rows in groupby(outlier_rows, key=lambda row: row[:2])]
+    cap = outlier_cap(len(bands_rows))
     return {
         "range": rng,
         "project": project,
@@ -189,13 +192,14 @@ def _latency_live(rng: str, project: str | None, model: str | None, window: Wind
             }
             for (b, m, n, p10, p50, p90) in bands_rows
         ],
+        "outlier_cap": cap if any(len(rows) > 2 * cap for rows in groups) else None,
         "outliers": [
             {
                 "ts": _iso(et), "model": m,
                 "latency_s": float(lat or 0),
                 "file_key": r2.public_key(fk), "line": int(ln or 0),
             }
-            for (b, m, et, fk, ln, lat) in outlier_rows
+            for rows in groups for (_, m, et, fk, ln, lat) in ends(rows, cap)
         ],
     }
 
@@ -223,7 +227,7 @@ def reply_latency(
     project: str | None = Query(None), model: str | None = Query(None),
 ) -> dict:
     window = parse_window(rng)
-    compute = _latency_from_rollup if window.bucket_s in LATENCY_BUCKETS else _latency_live
+    compute = _latency_from_rollup if window.stored else _latency_live
     return compute(rng, project, model, window)
 
 
@@ -523,7 +527,7 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
                          + u.cache_read_tokens) <> 0
             ) uc ON uc.project_id = p.project_id
             LEFT JOIN (
-              SELECT u.project_id, COUNT(DISTINCT u.session_id) AS session_count,
+              SELECT u.project_id, COUNT(DISTINCT hashtextextended(u.session_id, 0)) AS session_count,
                      SUM(u.cost_usd) AS range_cost,
                      SUM(u.fresh_tokens + u.output_tokens
                          + u.cache_creation_tokens

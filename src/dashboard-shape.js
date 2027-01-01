@@ -159,6 +159,7 @@ function backendDashToShape(b) {
   const limitHits = (window.featureOn('rate_limits') && !b.hide_rate_limits ? (b.rate_limit_hits || []) : [])
     .map(h => ({ ts: Date.parse(h.ts), text: h.content || 'rate limit' }))
     .filter(h => !isNaN(h.ts));
+  const limitTotal = b.rate_limit_total;
   const sessions = (b.sessions || []).map(s => {
     const startMs = (s.start_ts || 0) * 1000;
     const endMs = (s.end_ts || s.start_ts || 0) * 1000;
@@ -191,7 +192,7 @@ function backendDashToShape(b) {
     };
   });
   return {
-    events, limitHits, range, spanText: windowText(b.range, range), costByModel, tokensByModel,
+    events, limitHits, limitTotal, range, spanText: windowText(b.range, range), costByModel, tokensByModel,
     estimates: (b.estimated_models || []).map(m => ({
       model: m.model, label: modelProviderLabel(short(m.model), m.provider), cost: m.cost_usd })),
     costByProject: b.cost_by_project || [],

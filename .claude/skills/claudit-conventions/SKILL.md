@@ -41,7 +41,8 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
   all days on day `-infinity`), `latency_rollup` and
   `response_size_rollup`.
 - **`latency_rollup` and `response_size_rollup` are stored once per display
-  bucket width** (`constants.LATENCY_BUCKETS`, epoch-aligned and few:
+  bucket width** (`buckets.stored_widths`: `constants.LATENCY_BUCKETS`, and
+  weeks once the history nears `constants.MAX_DAYS`; epoch-aligned and few:
   percentiles do not compose), plus an all-projects row (`project_id = ''`):
   a project filter changes each group's population, so an all-projects p50
   is not derivable from per-project ones.

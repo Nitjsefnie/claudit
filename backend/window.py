@@ -1,12 +1,14 @@
 """The stretch of time an answer covers: `7d`, `12h`, `all`, or two instants as `<from>..<to>`."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import LiteralString, NamedTuple
 
 from fastapi import HTTPException
 
+from backend import buckets, db
 from backend.api_common import _bucket_seconds, _parse_range
+from backend.constants import LATENCY_BUCKETS, MAX_DAYS, WEEK_S
 
 OPEN = datetime.max.replace(tzinfo=timezone.utc)
 
@@ -20,6 +22,11 @@ class Window(NamedTuple):
     def live(self) -> bool:
         """Whether hours are too coarse, so that the rollups cannot answer."""
         return self.bucket_s < 3600
+
+    @property
+    def stored(self) -> bool:
+        """Whether the percentile rollups hold this width."""
+        return self.bucket_s in (*LATENCY_BUCKETS, WEEK_S)
 
     @property
     def closed(self) -> bool:
@@ -46,11 +53,19 @@ def _instant(text: str) -> datetime:
     return at.astimezone(timezone.utc)
 
 
+def _width(start: datetime, end: datetime) -> int:
+    if end - start > timedelta(days=MAX_DAYS):
+        with db.viz_conn() as c:
+            if buckets.reaches_back(c, end, MAX_DAYS):
+                return WEEK_S
+    return _bucket_seconds(end - start)
+
+
 def parse_window(rng: str, now: datetime | None = None) -> Window:
     now = now or datetime.now(timezone.utc)
     if ".." not in rng:
-        span = _parse_range(rng)
-        return Window(now - span, OPEN, _bucket_seconds(span))
+        start = now - _parse_range(rng)
+        return Window(start, OPEN, _width(start, now))
     try:
         first, last = rng.split("..")
         start, end = _instant(first), _instant(last) if last else OPEN
@@ -58,4 +73,4 @@ def parse_window(rng: str, now: datetime | None = None) -> Window:
         raise HTTPException(400, f"bad range: {rng!r}") from None
     if start >= min(end, now):
         raise HTTPException(400, f"empty range: {rng!r}")
-    return Window(start, end, _bucket_seconds(min(end, now) - start))
+    return Window(start, end, _width(start, min(end, now)))

@@ -44,12 +44,37 @@ def _cache_filter(project: str | None, model: str | None) -> str:
     return where
 
 
-def _top_sql(measure: str, columns: str, where: str) -> str:
+def _rollup_filter(args: dict[str, Any]) -> str:
+    where = ""
+    if args["project"]:
+        where += " AND u.proj_id = (SELECT proj_id FROM projects WHERE project_id = %(project)s)"
+    if args["model"]:
+        where += f" AND u.model_id IN (SELECT id FROM dim_model WHERE {model_filter_sql('value', '%(model)s')})"
+    return where
+
+
+def _top_source(measure: str, where: str, rollup_filter: str) -> str:
+    """The records that can be among the ten largest of whole hours: those of the
+    ten rollup rows with the largest maxima, and those without a time."""
+    return f"""(
+        SELECT r.* FROM (
+          SELECT DISTINCT hour, model_id FROM (
+            SELECT u.hour, u.model_id FROM usage_rollup u
+             WHERE u.hour >= %(since)s AND u.hour < %(until)s {rollup_filter}
+             ORDER BY u.max_{measure} DESC LIMIT 10) largest) u
+         CROSS JOIN LATERAL (
+          SELECT * FROM records r
+           WHERE r.ts >= u.hour AND r.ts < u.hour + interval '1 hour' AND {where} OFFSET 0) r
+         WHERE r.model_id = u.model_id  -- outside the fence, or each hour reads the model's whole index
+         UNION ALL SELECT * FROM records r WHERE r.ts IS NULL AND {where})"""
+
+
+def _top_sql(measure: str, columns: str, where: str, source: str = "records") -> str:
     """The ten largest requests, picked from records alone: with the joins
     below the LIMIT every record of the range is sorted."""
     return f"""
         SELECT r.ts, r.line_num, r.request_id, dm.value, {columns}, rp.cost_usd, f.file_key
-          FROM (SELECT * FROM records r WHERE {where} ORDER BY {measure} DESC LIMIT 10) r
+          FROM (SELECT * FROM {source} r WHERE {where} ORDER BY {measure} DESC LIMIT 10) r
           JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
           JOIN files f ON f.file_id = r.file_id
           JOIN dim_model dm ON dm.id = r.model_id
@@ -149,32 +174,32 @@ _FACTORS = ", ".join(f"long_context_{name}_mult" for name in
 
 
 def _per_model_rows(c, ph: Phases, pairs: _RatePairInputs, where: str, args: dict[str, Any]) -> list:
-    rollup_filter = ""
-    if args["project"]:
-        rollup_filter += " AND u.proj_id = (SELECT proj_id FROM projects WHERE project_id = %(project)s)"
-    if args["model"]:
-        rollup_filter += f" AND u.model_id IN (SELECT id FROM dim_model WHERE {model_filter_sql('value', '%(model)s')})"
     epochs = {name: rate_epoch_sql(column)[0].replace("%s", "%(epochs)s") for name, column in (
         ("first_epoch", "u.first_ts"), ("last_epoch", "u.last_ts"), ("record_epoch", "r.ts"))}
     c.execute("SET LOCAL jit = off")  # compiling it takes longer than running it
     return ph.execute("per_model", c, _PER_MODEL_SQL.format(
-        **epochs, factors=_FACTORS, rollup_filter=rollup_filter, where=where), {
+        **epochs, factors=_FACTORS, rollup_filter=_rollup_filter(args), where=where), {
             **args, "models": pairs.models, "providers": pairs.providers,
             "bounds": pairs.boundary_lists, "epochs": rate_epoch_sql("")[1][0]}).fetchall()
 
 
-def _cache_queries(c, ph: Phases, where: str, args: dict[str, Any]) -> _CacheQueryResults:
+def _top(c, ph: Phases, measure: str, columns: str, where: str, args: dict[str, Any], hours: bool) -> list:
+    source = _top_source(measure, where, _rollup_filter(args)) if hours else "records"
+    return ph.execute(f"top_{measure}", c, _top_sql(measure, columns, where, source), args).fetchall()
+
+
+def _cache_queries(c, ph: Phases, where: str, args: dict[str, Any], hours: bool = False) -> _CacheQueryResults:
     pair_inputs = _rate_pair_inputs(c, ph)
     per_model_rows = _per_model_rows(c, ph, pair_inputs, where, args)
-    top_output = ph.execute("top_output", c, _top_sql(
-        "output_tokens", "output_tokens, cache_read_tokens, eph1h_tokens, eph5_tokens, fresh_tokens",
-        where), args).fetchall()
-    top_create = ph.execute("top_create", c, _top_sql(
-        "cache_creation_tokens", "cache_creation_tokens, eph1h_tokens, eph5_tokens, cache_read_tokens, "
-        "output_tokens, fresh_tokens", f"{where} AND cache_creation_tokens > 0"), args).fetchall()
-    top_read = ph.execute("top_read", c, _top_sql(
-        "cache_read_tokens", "cache_read_tokens, eph1h_tokens, eph5_tokens, output_tokens, fresh_tokens",
-        f"{where} AND cache_read_tokens > 0"), args).fetchall()
+    top_output = _top(
+        c, ph, "output_tokens", "output_tokens, cache_read_tokens, eph1h_tokens, eph5_tokens, fresh_tokens",
+        where, args, hours)
+    top_create = _top(
+        c, ph, "cache_creation_tokens", "cache_creation_tokens, eph1h_tokens, eph5_tokens, cache_read_tokens, "
+        "output_tokens, fresh_tokens", f"{where} AND cache_creation_tokens > 0", args, hours)
+    top_read = _top(
+        c, ph, "cache_read_tokens", "cache_read_tokens, eph1h_tokens, eph5_tokens, output_tokens, fresh_tokens",
+        f"{where} AND cache_read_tokens > 0", args, hours)
 
     return _CacheQueryResults(
         per_model_rows, top_output, top_create, top_read,
@@ -270,7 +295,7 @@ def cache_view(
             hours = c.execute("SELECT date_trunc('hour', at) FROM unnest(%s::timestamptz[]) AS at", (ends,)).fetchall()
             window = window._replace(**{name: at for name, (at,) in zip(("since", "until"), hours)})
         query_results = _cache_queries(c, ph, _cache_filter(project, model), {
-            "since": window.since, "until": window.until, "project": project, "model": model})
+            "since": window.since, "until": window.until, "project": project, "model": model}, not window.live)
 
     per_model = fold_per_model(
         query_results.per_model_rows, pair_bounds=query_results.pair_bounds)

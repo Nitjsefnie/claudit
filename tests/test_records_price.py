@@ -595,6 +595,7 @@ def test_dashboard_response_is_byte_identical(cost_client):
         "tokens_by_project": [{"project": _EP_PROJECT,
                                "total_tokens": 303721}],
         "rate_limit_hits": [],
+        "rate_limit_total": 0,
         "hide_rate_limits": False,
         "sessions": [{
             "session_id": _EP_SESSION, "start_ts": epoch, "end_ts": epoch,

@@ -29,10 +29,6 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   // The chart's height is a constant, whatever the model
   // count: header + checkbox rows + one fixed-height chart.
   const h = 240;
-  // Cap visible per-tool checkboxes; the rest collapse into a single
-  // "Other" series (ToolUsagePanel's TOP_N treatment, so the row stays
-  // readable on models with many tools).
-  const TOP_N = 5;
 
   React.useEffect(() => {
     if (!ref.current) return;
@@ -113,11 +109,12 @@ function ToolErrorRatePanel({ project, range, nonce }) {
       .sort((a, b) => b[1] - a[1]).map(([tool, n]) => ({ model: tool, count: n }));
   }, [byModel]);
 
+  // The answer names the tools with the most calls and sends the rest as one.
   const visibleTools = React.useMemo(
-    () => toolEntries.slice(0, TOP_N).map(e => e.model),
+    () => toolEntries.map(e => e.model).filter(t => t !== OTHER),
     [toolEntries]);
   const otherTools = React.useMemo(
-    () => toolEntries.slice(TOP_N).map(e => e.model),
+    () => toolEntries.map(e => e.model).filter(t => t === OTHER),
     [toolEntries]);
   const hasOther = otherTools.length > 0;
   const otherTotal = React.useMemo(
@@ -210,7 +207,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   }
 
   function labelFor(key) {
-    if (key === OTHER) return `Other (${otherTools.length})`;
+    if (key === OTHER) return `Other (${body.other_tools})`;
     return key;
   }
 
@@ -220,7 +217,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   const toolDash = React.useMemo(() => Object.fromEntries(
     toolPickerEntries.map((k, ti) =>
       [labelFor(k.model), TOOL_DASHES[ti % TOOL_DASHES.length]])),
-  [toolPickerEntries, otherTools.length]);
+  [toolPickerEntries, body]);
 
   // The per-tool lines are drawn in the MODEL's colour, so the legend
   // that distinguishes them is the dash pattern: one per checked tool,
@@ -235,7 +232,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
         picked.map(e => ({ model: labelFor(e.model), count: null })),
         (adv || 5.7), plotW, 16, 18).rows,
     };
-  }, [showPerTool, toolPickerEntries, selTools, plotW, adv, otherTools.length]);
+  }, [showPerTool, toolPickerEntries, selTools, plotW, adv, body]);
 
   const [tip, setTip] = React.useState(null);
   React.useEffect(() => { setTip(null); }, [selModels, selTools, showPerTool]);

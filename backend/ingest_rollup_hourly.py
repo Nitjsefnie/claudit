@@ -160,7 +160,8 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
           long_context_read_mult, first_ts, last_ts, requests,
           fresh_tokens, output_tokens, cache_creation_tokens,
           cache_read_tokens, eph5_tokens, eph1h_tokens,
-          thinking_tokens, cost_usd
+          thinking_tokens, cost_usd, max_output_tokens,
+          max_cache_creation_tokens, max_cache_read_tokens
         )
         SELECT s.ses_id, p.proj_id, date_trunc('hour', r.ts) AS hour,
                r.model_id, f.is_main,
@@ -179,7 +180,8 @@ def rebuild_rollup(scope: Scope | None = None) -> int:
                COALESCE(SUM(r.eph5_tokens), 0),
                COALESCE(SUM(r.eph1h_tokens), 0),
                COALESCE(SUM(r.thinking_tokens), 0),
-               COALESCE(SUM(rp.cost_usd), 0)
+               COALESCE(SUM(rp.cost_usd), 0), COALESCE(MAX(r.output_tokens), 0),
+               COALESCE(MAX(r.cache_creation_tokens), 0), COALESCE(MAX(r.cache_read_tokens), 0)
           FROM {source_from}
           JOIN projects p ON p.project_id = f.project_id
           -- LEFT: the planner expects an inner join to lose almost every record.

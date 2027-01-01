@@ -2,6 +2,7 @@
 
 const HOUR_MS = 3600_000;
 const DAY_MS = 24 * HOUR_MS;
+const MONDAY_MS = 4 * DAY_MS; // weeks start on Mondays
 const DASHBOARD_NICE_BINS_MS = [
   60_000,
   5 * 60_000,
@@ -47,12 +48,13 @@ function binMsLabel(ms) {
 
 function bucketLabel(start, ms) {
   const iso = new Date(window.wall(start)).toISOString();
+  if (ms > DAY_MS) return `${iso.slice(0, 10)} – ${new Date(window.wall(start) + ms - DAY_MS).toISOString().slice(0, 10)}`;
   return ms < DAY_MS ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
 // backend/buckets.py's edges: UTC up to an hour, above it the page's clock.
 function bucketStart(ts, ms) {
-  const floor = t => Math.floor(t / ms) * ms;
+  const floor = t => Math.floor((t - MONDAY_MS) / ms) * ms + MONDAY_MS;
   return ms <= HOUR_MS ? floor(ts) : window.fromWall(floor(window.wall(ts)));
 }
 

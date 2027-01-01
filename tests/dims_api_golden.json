@@ -485,6 +485,7 @@
     "project": null,
     "range": "all",
     "rate_limit_hits": [],
+    "rate_limit_total": 0,
     "response_sizes": [
      {
       "model": "claude-opus-4-7",
@@ -669,6 +670,7 @@
     ],
     "bucket_s": 86400,
     "model": null,
+    "outlier_cap": null,
     "outliers": [],
     "project": null,
     "range": "all"
@@ -1665,6 +1667,7 @@
     "project": null,
     "range": "1d",
     "rate_limit_hits": [],
+    "rate_limit_total": 0,
     "response_sizes": [],
     "sessions": [],
     "subagent_files": 0,
@@ -1868,6 +1871,7 @@
     "project": null,
     "range": "all",
     "rate_limit_hits": [],
+    "rate_limit_total": 0,
     "response_sizes": [
      {
       "model": "claude-opus-4-7",
@@ -2108,6 +2112,7 @@
     "project": "projA",
     "range": "all",
     "rate_limit_hits": [],
+    "rate_limit_total": 0,
     "response_sizes": [
      {
       "model": "claude-sonnet-4-5",
@@ -2250,6 +2255,7 @@
     "bands": [],
     "bucket_s": 3600,
     "model": null,
+    "outlier_cap": null,
     "outliers": [],
     "project": null,
     "range": "7d"
@@ -2294,6 +2300,7 @@
     ],
     "bucket_s": 86400,
     "model": null,
+    "outlier_cap": null,
     "outliers": [],
     "project": null,
     "range": "all"
@@ -2533,6 +2540,7 @@
     "buckets": [],
     "failures": [],
     "failures_omitted": 0,
+    "other_tools": 0,
     "project": null,
     "range": "1d"
    },
@@ -2573,6 +2581,7 @@
      }
     ],
     "failures_omitted": 0,
+    "other_tools": 0,
     "project": null,
     "range": "all"
    },

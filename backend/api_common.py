@@ -56,19 +56,12 @@ def model_filter_sql(column: LiteralString, param: LiteralString = "%s") -> Lite
     return f"{_short_model_sql(column)} = {_short_model_sql(f'{param}::text')}"
 
 
-def copy_sql(alias: LiteralString) -> LiteralString:
-    """'' for a main file, else its key below its thread's directory (the
-    session's or rollouts/<id>/ in it), sans .xz."""
-    return (f"CASE WHEN {alias}.is_main THEN '' ELSE "
-            f"regexp_replace({alias}.file_key, '^[^/]*/(sessions/)?[^/]*/[^/]*/(rollouts/[^/]*/)?|[.]xz$', '', 'g') END")
-
-
 def main_file_sql(columns: LiteralString, sessions: LiteralString, files: LiteralString = "f.is_main") -> LiteralString:
     """One per session and copy: most canonical records, then fewest '/'
     (rollouts/ loses to its root), then lowest file_key."""
     return f"""
     SELECT DISTINCT ON (f.session_id, f.copy) {columns}
-    FROM (SELECT f.*, {copy_sql('f')} AS copy, count(*) OVER (PARTITION BY f.session_id, {copy_sql('f')}) AS copies
+    FROM (SELECT f.*, count(*) OVER (PARTITION BY f.session_id, f.copy) AS copies
           FROM files f WHERE {files} AND f.session_id IN ({sessions})) f
     ORDER BY f.session_id, f.copy,
       CASE WHEN f.copies > 1 THEN (SELECT count(*) FROM records r
@@ -97,20 +90,20 @@ def _other_rollouts(files: list, first: set[int]) -> list:
 
 
 def counted_files(c: Any, window: Window, project: str | None = None) -> CountedFiles:
-    """In-range files, but one per copy_sql with a file in range:
+    """In-range files, but one per files.copy with a file in range:
     main_file_sql's, wherever it is, plus _other_rollouts. JIT is off for
     main_file_sql: it bills its subplan per row."""
     in_range: LiteralString = ("f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "") + (
         " AND EXISTS (SELECT FROM unnest(f.ctx_ts || f.prompt_ts) AS t WHERE t >= %s AND t < %s)" if window.closed else ""))
     scope = [window.since, *([project] if project else []), *(window.ends if window.closed else [])]
     files = c.execute(f"""
-        WITH reached AS MATERIALIZED (SELECT DISTINCT f.session_id FROM files f WHERE {in_range})
-        SELECT session_id, file_id, copy, inside,
-               substring(file_key FROM '^[^/]*/sessions/[^/]*/[^/]*/(rollouts/[^/]*)/') AS rollout FROM (
-          SELECT f.session_id, f.file_id, f.file_key, {copy_sql('f')} AS copy, ({in_range}) AS inside,
-                 count(*) OVER (PARTITION BY f.session_id, {copy_sql('f')}) AS copies
-          FROM files f WHERE f.session_id IN (SELECT session_id FROM reached)) m
-        WHERE copies > 1""", scope * 2).fetchall()
+        WITH reached AS MATERIALIZED (SELECT DISTINCT f.session_id FROM files f WHERE {in_range}),
+        shared AS MATERIALIZED (  -- from files_copy_idx alone
+          SELECT session_id, copy FROM files WHERE session_id IN (SELECT session_id FROM reached)
+          GROUP BY 1, 2 HAVING count(*) > 1)
+        SELECT session_id, f.file_id, copy, ({in_range}) AS inside,
+               substring(f.file_key FROM '^[^/]*/sessions/[^/]*/[^/]*/(rollouts/[^/]*)/') AS rollout
+        FROM shared JOIN files f USING (session_id, copy)""", scope * 2).fetchall()
     first: set[int] = set()
     if files:
         jit = c.execute("SELECT current_setting('jit'), set_config('jit', 'off', true)").fetchall()[0][0]

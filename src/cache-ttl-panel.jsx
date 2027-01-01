@@ -183,7 +183,7 @@ function CacheTTLPanel({ events, range, binMs }) {
     const pct = tot > 0 ? (b.s5 / tot) * 100 : 0;
     setTip({
       x: mx, y: my, idx,
-      title: useBin < 86_400_000 ? window.fmtDateRange(b.start, b.end, {full:true}) : fmtDate_X(b.start, {day:true}),
+      title: useBin === 86_400_000 ? fmtDate_X(b.start, {day:true}) : window.fmtDateRange(b.start, b.end - (useBin > 86_400_000), {[useBin > 86_400_000 ? 'day' : 'full']: true}),
       accent: COL_X.cacheCreateTokens,
       lines: [
         ['ephemeral 5m', humanFmt_X(b.s5)],

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from backend import api
 from backend.cache import response_cache
 from backend.constants import LATENCY_BUCKETS
+from backend.ingest_rollup_hourly import rebuild_rollup
 from tests import dims_seed
 
 pytest_plugins = ("tests.test_api",)
@@ -159,6 +160,7 @@ def test_cache_guest_redaction_preserves_cached_payload_in_both_orders(
                 "INSERT INTO records_price (file_id, line_num) VALUES (%s, %s)",
                 (fid, line_num),
             )
+        rebuild_rollup()
 
         guest_first = guest_client.get("/api/cache?range=3650d")
         public_after_guest = app_with_fresh_data.get("/api/cache?range=3650d")
@@ -174,6 +176,7 @@ def test_cache_guest_redaction_preserves_cached_payload_in_both_orders(
         _assert_guest_cache_keys_removed(guest_after_public.json())
     finally:
         _delete_seeded_records(file_key, [line_num])
+        rebuild_rollup()
         response_cache.clear()
 
 

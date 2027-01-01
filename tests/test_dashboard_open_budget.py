@@ -26,11 +26,11 @@ _ROOT = Path(__file__).resolve().parents[1]
 _EXTRA_JSX = _ROOT / "src" / "dashboard-charts-extra.jsx"
 
 
-# The most statements one /api/dashboard?range=all may run: `SET LOCAL work_mem`,
+# The most statements one /api/dashboard?range=all may run: history reach, work_mem,
 # the eight panel queries, and counted-files, ctx-end and rate-limit; counted-files
-# adds 3 when a session in range has several main files (none in the mini mirror).
+# adds 3 when a session in range has several main files.
 # The trace query is NOT among them.
-_DASHBOARD_STATEMENT_BUDGET = 12
+_DASHBOARD_STATEMENT_BUDGET = 13
 
 # The payload budget fits the mini fixture but rejects the trace-bearing
 # body seeded by test_dashboard_payload_stays_within_budget.

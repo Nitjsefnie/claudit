@@ -78,7 +78,8 @@ and API Errors — originate here.
   output/input/cache-create/cache-read tokens-per-hour.
 - **Tool Usage Ratio over Time** — adaptively-bucketed
   stacked-area-to-100% per tool (bucket size = largest in [60s, 1d]
-  yielding ≥100 bins across the range) with top-N-at-any-bucket band
+  yielding ≥100 bins across the range; over 1000 days of history every
+  panel counts weeks) with top-N-at-any-bucket band
   promotion (so emerging tools don't get hidden in `Other`),
   per-panel model select, a per-bucket `Other` breakdown on hover,
   and `server_tool_use` blocks (e.g. WebSearch) counted alongside
@@ -94,7 +95,8 @@ and API Errors — originate here.
   are listed below the chart with their stored fields and text.
 - **Reply Latency over Time** — per-(bucket, model) p10–p90 ribbon
   with a median line and top/bottom 1% outlier dots (only when the
-  bucket has ≥100 replies); log y-axis from 0.1s to max p90. Latency
+  bucket has ≥100 replies, and in a long range only the most extreme
+  ones); log y-axis from 0.1s to max p90. Latency
   is the gap from each anchored user message to its assistant reply,
   computed at parse time. Non-empty user text, including harness-injected
   instrumentation/bash-IO, anchors a window without changing prompt counts

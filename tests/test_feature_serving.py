@@ -61,11 +61,11 @@ def rich_rows() -> dict:
                       1.25, "sample-model", ["sample-model"], "sample-project", 1, None)],
         "ctx_end": {"sample-session": 123}, "estimates": {"models": [], "projects": set(), "sessions": set()},
         "rate_limits": [("sample-session", {"ts": "2025-01-02T03:00:00Z",
-                                            "content": "limit reached"})],
+                                            "content": "limit reached"}, 1)],
     }
 
 
-EXPECTED_DEFAULT = b'{"range":"all","project":null,"bucket_s":3600,"hourly":[{"hour":"2025-01-02T03:00:00+00:00","model":"sample-model","long_context":true,"provider":"sample-provider","long_context_input_mult":2.0,"long_context_output_mult":1.5,"long_context_create_5m_mult":2.5,"long_context_create_1h_mult":3.25,"long_context_read_mult":1.75,"input_tokens":11,"output_tokens":22,"cache_5m_tokens":33,"cache_1h_tokens":44,"cache_unsplit_tokens":9,"cache_read_tokens":55,"thinking_tokens":6,"cost_usd":1.25,"requests":2,"session_count":1,"lines_added":7,"lines_deleted":8}],"token_types":["input_tokens","output_tokens","thinking_tokens","cache_5m_tokens","cache_1h_tokens","cache_unsplit_tokens","cache_read_tokens"],"cost_by_model":[{"model":"sample-model","cost_usd":1.25}],"cost_by_model_provider":[{"model":"sample-model","provider":"sample-provider","cost_usd":1.25,"total_tokens":174}],"cost_by_project":[{"project":"sample-project","cost_usd":1.25}],"tokens_by_project":[{"project":"sample-project","total_tokens":165}],"rate_limit_hits":[{"session_id":"sample-session","ts":"2025-01-02T03:00:00Z","content":"limit reached"}],"hide_rate_limits":false,"sessions":[{"session_id":"sample-session","start_ts":100.0,"end_ts":200.0,"requests":2,"input_tokens":11,"output_tokens":22,"cache_create_tokens":77,"cache_read_tokens":55,"cost_usd":1.25,"model":"sample-model","models_used":["sample-model"],"ctx_at_end":123,"project_id":"sample-project"}],"total_sessions":1,"main_w_usage":1,"main_empty":2,"subagent_files":3,"subagent_only_sessions":4,"total_prompts":5,"total_turns":6,"response_sizes":[{"ts":"2025-01-02T03:00:00+00:00","model":"sample-model","n":2,"p50":100.0,"p90":200.0}]}'
+EXPECTED_DEFAULT = b'{"range":"all","project":null,"bucket_s":3600,"hourly":[{"hour":"2025-01-02T03:00:00+00:00","model":"sample-model","long_context":true,"provider":"sample-provider","long_context_input_mult":2.0,"long_context_output_mult":1.5,"long_context_create_5m_mult":2.5,"long_context_create_1h_mult":3.25,"long_context_read_mult":1.75,"input_tokens":11,"output_tokens":22,"cache_5m_tokens":33,"cache_1h_tokens":44,"cache_unsplit_tokens":9,"cache_read_tokens":55,"thinking_tokens":6,"cost_usd":1.25,"requests":2,"session_count":1,"lines_added":7,"lines_deleted":8}],"token_types":["input_tokens","output_tokens","thinking_tokens","cache_5m_tokens","cache_1h_tokens","cache_unsplit_tokens","cache_read_tokens"],"cost_by_model":[{"model":"sample-model","cost_usd":1.25}],"cost_by_model_provider":[{"model":"sample-model","provider":"sample-provider","cost_usd":1.25,"total_tokens":174}],"cost_by_project":[{"project":"sample-project","cost_usd":1.25}],"tokens_by_project":[{"project":"sample-project","total_tokens":165}],"rate_limit_hits":[{"session_id":"sample-session","ts":"2025-01-02T03:00:00Z","content":"limit reached"}],"rate_limit_total":1,"hide_rate_limits":false,"sessions":[{"session_id":"sample-session","start_ts":100.0,"end_ts":200.0,"requests":2,"input_tokens":11,"output_tokens":22,"cache_create_tokens":77,"cache_read_tokens":55,"cost_usd":1.25,"model":"sample-model","models_used":["sample-model"],"ctx_at_end":123,"project_id":"sample-project"}],"total_sessions":1,"main_w_usage":1,"main_empty":2,"subagent_files":3,"subagent_only_sessions":4,"total_prompts":5,"total_turns":6,"response_sizes":[{"ts":"2025-01-02T03:00:00+00:00","model":"sample-model","n":2,"p50":100.0,"p90":200.0}]}'
 
 
 @pytest.fixture(name="policy")
@@ -146,7 +146,7 @@ def test_disabled_endpoint_returns_404_before_work(path, feature, policy, monkey
     ("model_comparison", ("cost_by_model", "cost_by_model_provider")),
     ("project_comparison", ("cost_by_project", "tokens_by_project")),
     ("response_sizes", ("response_sizes",)),
-    ("rate_limits", ("rate_limit_hits",)),
+    ("rate_limits", ("rate_limit_hits", "rate_limit_total")),
     ("summary", ("main_w_usage", "main_empty", "subagent_files",
                  "subagent_only_sessions", "total_prompts", "total_turns")),
     ("thinking_output", ("thinking_tokens",)),

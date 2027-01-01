@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 
 from backend import buckets, db
-from backend.constants import LATENCY_BUCKETS
+from backend.constants import WEEK_S
 from backend.ingest_rollup_ranges import (
     merged_ranges, pair_rows_sql, range_rows_sql,
 )
@@ -98,9 +98,9 @@ def _scoped_sources(bucket_width: int, population: str
 def _rebuild_bucket_rollup(table: str,
                            insert_sql: Callable[[int, str, str], str],
                            population: str,
-                           fill_all: Callable[[psycopg.Connection], int],
+                           fill_all: Callable[[psycopg.Connection, tuple[int, ...]], int],
                            scope: Scope | None) -> int:
-    """Rebuild `table` per LATENCY_BUCKETS width, for each project and the
+    """Rebuild `table` per buckets.stored_widths, for each project and the
     all-projects row. A full run is `fill_all`; in a scoped one
     `insert_sql(width, proj_expr, source)` writes the rows of `population`,
     the predicate its own WHERE also holds."""
@@ -125,14 +125,19 @@ def _rebuild_bucket_rollup(table: str,
             "SELECT 0, '', '', now(), now() "
             "WHERE NOT EXISTS (SELECT 1 FROM projects WHERE proj_id = 0) "
             "ON CONFLICT DO NOTHING")
+        widths = buckets.stored_widths(conn)
+        if incremental and WEEK_S in widths:  # the run that stores weeks first fills them all
+            incremental = bool(conn.execute(db.sql_text(
+                f"SELECT EXISTS (SELECT FROM {table} WHERE bucket_s = {WEEK_S}) OR NOT EXISTS (SELECT FROM {table})"
+            )).fetchall()[0][0])
         if not incremental:
             # DELETE keeps concurrent readers on the committed old rows; TRUNCATE
             # takes ACCESS EXCLUSIVE for the full percentile rebuild.
             conn.execute(db.sql_text(f"DELETE FROM {table}"))
-            written = fill_all(conn)
+            written = fill_all(conn, widths)
         else:
             assert scope is not None
-            for bucket_width in LATENCY_BUCKETS:
+            for bucket_width in widths:
                 params = _bucket_params(scope, bucket_width)
                 _delete_affected_buckets(conn, table, bucket_width, params)
                 for project_expr, source in _scoped_sources(
@@ -220,7 +225,7 @@ def _response_size_insert(bucket_width: int, project_expr: str,
         """
 
 
-def _fill_all_latency(conn: psycopg.Connection) -> int:
+def _fill_all_latency(conn: psycopg.Connection, widths: tuple[int, ...]) -> int:
     """One read of `records` into a temporary table that every insert reads."""
     conn.execute(db.sql_text(f"""
         CREATE TEMP TABLE latency_src ON COMMIT DROP AS
@@ -232,16 +237,16 @@ def _fill_all_latency(conn: psycopg.Connection) -> int:
     return sum(
         conn.execute(db.sql_text(_latency_insert(
             width, project_expr, "latency_src r", "r.file_key", ""))).rowcount
-        for width in LATENCY_BUCKETS for project_expr in ("r.proj_id", "0"))
+        for width in widths for project_expr in ("r.proj_id", "0"))
 
 
-def _fill_all_response_sizes(conn: psycopg.Connection) -> int:
+def _fill_all_response_sizes(conn: psycopg.Connection, stored: tuple[int, ...]) -> int:
     """One read of `records`, grouped per width by project and over all of
     them. Model sorts before project, so one sort serves both of a width."""
-    columns = [f"b{width}" for width in LATENCY_BUCKETS]
+    columns = [f"b{width}" for width in stored]
     widths = " ".join(f"WHEN GROUPING(b{width}) = 0 THEN {width}"
-                      for width in LATENCY_BUCKETS)
-    middles = ", ".join(f"{buckets.middle_sql('r.ts', width)} AS b{width}" for width in LATENCY_BUCKETS)
+                      for width in stored)
+    middles = ", ".join(f"{buckets.middle_sql('r.ts', width)} AS b{width}" for width in stored)
     sets = ", ".join(f"({column}, model_id, proj_id), ({column}, model_id)"
                      for column in columns)
     return conn.execute(db.sql_text(f"""

@@ -18,39 +18,22 @@ EXTRA = ROOT / "src" / "activity-heatmap-panel.jsx"
 
 
 def _geometry_block() -> str:
-    """The heatmap's geometry lines, verbatim: `const padL` .. `sumRowY`.
-
-    The panel's own arithmetic is evaluated rather than restated: a test
-    that recomputes the width its own way would stay green beside a
-    panel that computes something else.
-    """
-    src = EXTRA.read_text(encoding="utf-8")
-    m = re.search(
-        r"^  const padL = [^\n]*\n"
-        r"  const SUM_GAP = [^\n]*\n"
-        r"  const cellW = [^\n]*\n"
-        r"  const cellH = [^\n]*\n"
-        r"  const h = [^\n]*\n"
-        r"  const sumColX = [^\n]*\n"
-        r"  const sumRowY = [^\n]*\n",
-        src, re.M)
-    assert m, (
-        "the heatmap's geometry block moved or was renamed; the pins "
-        "below would be checking arithmetic the panel no longer runs")
+    """The panel's own geometry lines, `const padL` to `sumRowY`: arithmetic
+    restated here would stay green beside a panel that computes something else."""
+    m = re.search("".join(rf"^  const {name} = [^\n]*\n" for name in
+                          ("padL", "SUM_GAP", "cellW", "cellH", "h", "sumColX", "sumRowY")),
+                  EXTRA.read_text(encoding="utf-8"), re.M)
+    assert m, "the heatmap's geometry block moved or was renamed"
     return m.group(0).rstrip("\n")
 
 
 def _geometry_at(widths: list[int]) -> dict:
-    block = _geometry_block()
-    script = (
-        "const out = {};\n"
-        "for (const w of " + json.dumps(widths) + ") {\n"
-        + block
-        + "\n  out[w] = { cellW,"
-          " gridW: padL + 25 * cellW + 23 * gap + SUM_GAP + padR };\n"
-        "}\n"
-        "console.log(JSON.stringify(out));"
-    )
+    script = f"""const out = {{}};
+for (const w of {json.dumps(widths)}) {{
+{_geometry_block()}
+  out[w] = {{ cellW, gridW: padL + 25 * cellW + 23 * gap + SUM_GAP + padR }};
+}}
+console.log(JSON.stringify(out));"""
     proc = run_node(
         ["node"], input=script, capture_output=True, text=True, timeout=60,
         check=False, encoding="utf-8", errors="strict",
@@ -61,37 +44,14 @@ def _geometry_at(widths: list[int]) -> dict:
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_grid_fits_the_measured_width_at_every_panel_width():
-    """the floor of 8 engaged at a 320px viewport, pinning the drawn
-    grid at 312px (25 cells at the floor) against a ~292px panel. cellW may
-    only fall back where the pads and gaps alone outrun 25 cells -- below
-    the ~162px panel no real viewport reaches -- so the grid fits every
-    real width by construction."""
-    widths = [240, 292, 320, 347, 375, 600, 1200]
-    got = _geometry_at(widths)
-    for w, g in got.items():
-        assert g["cellW"] > 0, f"a non-positive cell width at {w}px"
-        assert g["gridW"] <= int(w), (
-            f"the grid is {g['gridW']}px wide against a {w}px panel -- "
-            "cells no longer scale to the measured width (#636)")
+    """A cell-width floor that engages at a phone's width makes the grid wider than its panel."""
+    for w, g in _geometry_at([240, 292, 320, 347, 375, 600, 1200]).items():
+        assert g["cellW"] > 0 and g["gridW"] <= int(w), (w, g)
 
 
 def test_the_legend_gradient_is_drawn_in_units_that_scale():
-    """The legend svg needs a viewBox: without one, the flex row can
-    shrink the svg element while the gradient rect inside keeps its fixed
-    120px width, so the bar overflows the shrunk element. A
-    viewBox with preserveAspectRatio="none" draws the rect in user units
-    the browser maps onto whatever width the flex row leaves the svg, so
-    the bar scales instead of overflowing."""
-    m = re.search(
-        r'data-panel="Activity Heatmap — legend"'
-        r'[^>]*viewBox=\{`0 0 \$\{legendW\} 10`\}'
-        r'[^>]*preserveAspectRatio="none"',
-        EXTRA.read_text(encoding="utf-8"))
-    assert m, (
-        'the legend svg lost its viewBox + preserveAspectRatio="none" -- '
-        "the gradient rect no longer scales with the svg the flex row "
-        "shrinks (#637)")
-    assert re.search(
-        r'<rect data-role="legend" x="0" y="0" width=\{legendW\}',
-        EXTRA.read_text(encoding="utf-8")), (
-        "the legend rect is no longer drawn at the viewBox's user width")
+    """Without the viewBox a gradient of fixed width overflows the svg that the flex row shrinks."""
+    src = EXTRA.read_text(encoding="utf-8")
+    assert re.search(r'data-panel="Activity Heatmap — legend"[^>]*viewBox=\{`0 0 \$\{legendW\} 10`\}'
+                     r'[^>]*preserveAspectRatio="none"', src)
+    assert re.search(r'<rect data-role="legend" x="0" y="0" width=\{legendW\}', src)

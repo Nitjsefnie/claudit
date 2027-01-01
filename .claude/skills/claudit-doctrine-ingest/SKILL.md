@@ -117,7 +117,7 @@ and a read picking one main file per session id goes through
 `api_common.main_file_sql` (most canonical records, then fewest `/`,
 then lowest `file_key`); a summary or distribution counting sessions
 reads `api_common.counted_files`, under which a session counts one file
-per copy (`api_common.copy_sql`: its main files are one copy, any other
+per copy (the generated column `files.copy`: its main files are one copy, any other
 file is its key below its thread's directory, the session's or a
 `rollouts/<id>/` in it, less an `.xz` suffix), so a session or subagent
 stored in two buckets counts its prompts, turns and context sizes once.
@@ -517,10 +517,13 @@ The grain is load-bearing; do not "simplify" it:
   (SV-PROVIDER-RATES).
 - **`first_ts`/`last_ts`.** Burn-rate span `MAX(last_ts) - MIN(first_ts)`
   composes; a stored duration would not.
+- **`max_output_tokens`, `max_cache_creation_tokens`, `max_cache_read_tokens`.**
+  The ten largest requests stand in the ten rows with the largest maxima, so
+  `/api/cache` reads only those rows' hours from `records`.
 
 Only pure sums/counts/min/max may be served from it. **PERCENTILE_CONT
 does not compose**, so `response_sizes` reads `response_size_rollup` at a
-`constants.LATENCY_BUCKETS` width, serving the first in-range bucket whole
+stored width (`window.Window.stored`), serving the first in-range bucket whole
 as the latency panels do, and is a live pass over `records` at any other
 width.
 

@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from zoneinfo import ZoneInfo
 
+from backend.constants import LATENCY_BUCKETS, MAX_DAYS, WEEK_S
 from backend.env_config import getenv
 
 ZONE = ZoneInfo(getenv("CLAUDIT_TIME_ZONE") or "Europe/Prague")
@@ -47,3 +49,12 @@ def start_after(start: datetime, width: int) -> datetime:
 
 def first_of(start: datetime, width: int) -> datetime:
     return _edges(start, width)[0]
+
+
+def reaches_back(c: Any, end: datetime, days: int) -> bool:
+    return bool(c.execute("SELECT min(hour) < %s FROM usage_rollup", (end - timedelta(days=days),)).fetchall()[0][0])
+
+
+def stored_widths(c: Any) -> tuple[int, ...]:
+    """Weeks come some days before a range asks for them."""
+    return (*LATENCY_BUCKETS, *((WEEK_S,) if reaches_back(c, datetime.now(timezone.utc), MAX_DAYS - 10) else ()))
