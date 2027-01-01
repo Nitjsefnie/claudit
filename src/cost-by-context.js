@@ -18,5 +18,12 @@
     return p;
   }
 
-  window.costByContext = { fetch: fetchCostByContext };
+  // The share of the spend beyond the edge next to its middle.
+  function half(bars, width) {
+    const i = bars.findIndex(b => b.cum >= 0.5);
+    if (i < 0) return null;
+    return i ? { share: 1 - bars[i - 1].cum, side: 'above', edge: bars[i].edge } : { share: bars[0].cum, side: 'below', edge: width };
+  }
+
+  window.costByContext = { fetch: fetchCostByContext, half };
 })();

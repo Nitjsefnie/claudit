@@ -122,7 +122,7 @@ function CacheTTLPanel({ events, range, binMs }) {
       while (i < sorted.length && sorted[i].ts < bEnd) {
         s5 += sorted[i].ephemeral_5m || 0;
         s1 += sorted[i].ephemeral_1h || 0;
-        n++; i++;
+        n += sorted[i].requests ?? 1; i++;
       }
       arr.push({ start: bStart, end: bEnd, s5, s1, n });
       bStart = bEnd;
@@ -186,14 +186,14 @@ function CacheTTLPanel({ events, range, binMs }) {
     const pct = tot > 0 ? (b.s5 / tot) * 100 : 0;
     setTip({
       x: mx, y: my, idx,
-      title: `${fmtDate_X(b.start, {day:true})}`,
+      title: `${useBin < 86_400_000 ? window.fmtDateRange(b.start, b.end, {full:true}) : fmtDate_X(b.start, {day:true})} UTC`,
       accent: COL_X.cacheCreateTokens,
       lines: [
         ['ephemeral 5m', humanFmt_X(b.s5)],
         ['ephemeral 1h', humanFmt_X(b.s1)],
         ['total',        humanFmt_X(tot)],
         ['5m share',     tot > 0 ? pct.toFixed(1) + '%' : '—'],
-        ['records',      String(b.n)],
+        ['requests',     b.n.toLocaleString()],
       ],
     });
   }
@@ -346,7 +346,7 @@ function CacheTTLPanel({ events, range, binMs }) {
               stroke={TH_X.textDim} strokeWidth="0.8" strokeOpacity="0.6" strokeDasharray="3,3" />
             <text x={padL + 4} y={shareY(median) - 3} fontSize="9"
               fill={TH_X.textDim} fontFamily="monospace">
-              median {median.toFixed(0)}%
+              median of bins {median.toFixed(0)}%
             </text>
           </g>
         )}
@@ -356,7 +356,7 @@ function CacheTTLPanel({ events, range, binMs }) {
               stroke={TH_X.textDim} strokeWidth="0.8" strokeOpacity="0.6" strokeDasharray="3,3" />
             <text x={w - padR - 4} y={shareY(p95) - 3} fontSize="9"
               fill={TH_X.textDim} textAnchor="end" fontFamily="monospace">
-              p95 {p95.toFixed(0)}%
+              p95 of bins {p95.toFixed(0)}%
             </text>
           </g>
         )}

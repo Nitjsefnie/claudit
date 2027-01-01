@@ -21,7 +21,7 @@ def test_file_counts_probe_only_the_files_in_range(fresh_db, monkeypatch: pytest
     with db.viz_conn() as conn:
         conn.execute("UPDATE files SET r2_last_modified = now() - interval '60 days'"
                      " WHERE NOT file_id = ANY(%s)", (list(_IN_RANGE),))
-        # Mains 20 and 60 are empty; sessions 3 and 5 lose their main, and 5 its records too.
+        # Mains 20 and 60 are empty, 60 since before the range; sessions 3 and 5 lose their main, and 5 its records too.
         conn.execute("DELETE FROM files WHERE file_id IN (15, 25)")
         conn.execute("DELETE FROM records WHERE file_id IN (20, 60, 26)")
         conn.execute("UPDATE records SET is_canonical = FALSE WHERE file_id IN (16, 17)")
@@ -30,6 +30,8 @@ def test_file_counts_probe_only_the_files_in_range(fresh_db, monkeypatch: pytest
         conn.execute("UPDATE files SET ctx_ts = array_fill(now(), '{10}') || NULL::timestamptz"
                      " || (now() - interval '60 days'), ctx_line = array_fill(1, '{12}'),"
                      " ctx_input = array_fill(1, '{12}'), ctx_output = array_fill(1, '{12}') WHERE file_id = 16")
+        conn.execute("UPDATE files SET prompt_ts = ARRAY[now() - CASE file_id WHEN 60 THEN interval '60 days' ELSE '1 hour' END]"
+                     " WHERE file_id IN (20, 60)")
         conn.execute("ANALYZE files")
         conn.execute("ANALYZE records")
         conn.commit()
@@ -41,7 +43,7 @@ def test_file_counts_probe_only_the_files_in_range(fresh_db, monkeypatch: pytest
 
     plan_capture.watch_statements(monkeypatch, capture)
     monkeypatch.setattr(corpus, "_SOURCES", ("files", "records"))
-    for project, counts in ((None, (3, 2, 4, 1, 7, 11)), ("p3", (0, 0, 2, 1, 0, 11))):
+    for project, counts in ((None, (3, 1, 4, 1, 8, 11)), ("p3", (0, 0, 2, 1, 0, 11))):
         cache.response_cache.clear()
         body = api_dashboard.dashboard(rng="1d", project=project, model=None, fresh=0)
         assert tuple(body[key] for key in _KEYS) == counts, project

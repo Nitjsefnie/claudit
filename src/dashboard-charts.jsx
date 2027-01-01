@@ -563,7 +563,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
       lines: r.tip || [
         ...window.modelGroup.hostLines(r, partFmt || humanFmt),
         ['value',    fmt ? fmt(r) : humanFmt(r.value)],
-        ['% of bar', total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%'],
+        ['share',    total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%'],
         ...(totalForPct ? [['% of total', ((r.value / totalForPct) * 100).toFixed(2) + '%']] : []),
       ],
     };

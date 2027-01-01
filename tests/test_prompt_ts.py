@@ -328,14 +328,14 @@ def test_persist_refuses_non_derivable_ctx_turns(fresh_db, field):
         assert conn.execute("SELECT COUNT(*) FROM files").fetchone() == (0,)
 
 
-# Response bytes captured from the JSONB readers after analyzing the seed tables.
+# Response bytes captured from the JSONB readers after analyzing the seed tables; per_turn without the turn before the range.
 _LEGACY_TIMELINE_RESPONSES = [
     (
         '{"traces":[{"model":"synthetic-wire-model","turns":[100,250,80]},{"model":"","turns":[901,800]},{"mo'
         'del":"","turns":[303,707]}]}'
     ),
     (
-        '{"range":"30d","project":null,"per_turn":{"n":7,"mean":448,"p50":303,"p90":840,"p99":894,"max":901},'
+        '{"range":"30d","project":null,"per_turn":{"n":6,"mean":481,"p50":505,"p90":850,"p99":895,"max":901},'
         '"per_session_final":{"n":2,"mean":393,"p50":393,"p90":644,"p99":700,"max":707}}'
     ),
     (
@@ -364,7 +364,7 @@ _LEGACY_TIMELINE_RESPONSES = [
         '":[{"session_id":"timeline","start_ts":1782216000.0,"end_ts":1782216000.0,"requests":1,"input_tokens'
         '":0,"output_tokens":0,"cache_create_tokens":0,"cache_read_tokens":0,"cost_usd":0.0,"model":"timeline'
         '-model","models_used":["timeline-model"],"ctx_at_end":80,"project_id":"timeline-project"}],"total_sessions":1,"main_w_usage":1,"main'
-        '_empty":2,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":5,"total_turns":6,"response_'
+        '_empty":1,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":5,"total_turns":6,"response_'
         'sizes":[]}'
     ),
 ]

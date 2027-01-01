@@ -889,10 +889,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
     return pts.join(' L ');
   }, [bars, bw, plotW, plotH]);
 
-  const medianEdge = React.useMemo(() => {
-    for (const b of bars) if (b.cum >= 0.5) return b.edge;
-    return null;
-  }, [bars]);
+  const half = React.useMemo(() => window.costByContext.half(bars, meta.bucket_width), [bars, meta]);
 
   const fmtTok = t => window.humanFmt(t);
   const fmtUsd = v => (isTokens
@@ -929,13 +926,11 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
     });
   }
 
+  const halfText = half && `${Math.round(half.share * 100)}% of ${isTokens ? 'tokens sit' : 'spend sits'} ${half.side} ${fmtTok(half.edge)}`;
   const a11y = window.useChartA11y(
     isTokens ? 'Tokens by Context Size' : 'Cost by Context Size',
     `bars with a cumulative share line, ${bars.length} context buckets`,
-    medianEdge !== null
-      ? `Half of all ${isTokens ? 'tokens sit' : 'spend sits'} above `
-        + `${fmtTok(medianEdge)} context tokens.`
-      : null);
+    half && `${halfText} context tokens.`);
   return (
     <div ref={ref} style={{
       background: TH_X.bgAxes, border: `1px solid ${TH_X.border}`,
@@ -951,9 +946,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
           </div>
           <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
             {isTokens ? 'tokens' : '$'} per {fmtTok(meta.bucket_width)} context bucket · cumulative share (right axis) · context = fresh + cache-create + cache-read
-            {medianEdge !== null
-              ? ` · half of all ${isTokens ? 'tokens sit' : 'spend sits'} above ${fmtTok(medianEdge)}`
-              : ''}
+            {half ? ` · ${halfText}` : ''}
           </div>
         </div>
         <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim }}>

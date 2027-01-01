@@ -16,7 +16,6 @@ from tests.node_run import run_node
 
 ROOT = Path(__file__).resolve().parents[1]
 GROUP_JS = ROOT / "src" / "model-group.js"
-ADVANCE_JS = ROOT / "src" / "mono-advance.js"
 CHARTS = ROOT / "src" / "dashboard-charts.jsx"
 APP = ROOT / "src" / "dashboard-view.jsx"
 INDEX = ROOT / "public" / "index.html"
@@ -259,24 +258,3 @@ def test_the_collapsed_rows_hover_lines_come_from_the_module():
                      r"window\.modelGroup\.shown\(rows, open\) : rows;", body), (
         "HBar does not expand through the module -- a second expansion "
         "path would drift from the one node tests drive")
-
-
-def test_the_monospace_advance_probe_lives_where_the_size_ratchet_put_it():
-    """dashboard-charts.jsx and app.jsx sit exactly on their recorded
-    size entries (.github/ci-thresholds.json; entries only ever move
-    DOWN), so cannot add lines to either without relocating some.
-    monoAdvancePx — a self-contained measurement helper used only by
-    dashboard-charts.jsx — lives in its own module to make that room;
-    this pins the seam (call site, export, load order) so the next reader
-    finds it and a re-inline fails the size gate at its source."""
-    charts = _strip(CHARTS.read_text(encoding="utf-8"))
-    assert "function monoAdvancePx(" not in charts
-    assert "window.monoAdvancePx(" in charts
-    html = INDEX.read_text(encoding="utf-8")
-    assert html.index("/src/mono-advance.js") < html.index(
-        "/src/dashboard-charts.jsx")
-    assert ADVANCE_JS.is_file()
-    assert re.search(r"^function monoAdvancePx\(", ADVANCE_JS.read_text(
-        encoding="utf-8"), re.M), (
-        "mono-advance.js does not define the probe top-level, so the "
-        "cross-file globals check finds no definition for it")

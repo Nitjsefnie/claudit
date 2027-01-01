@@ -75,8 +75,8 @@ def test_the_table_and_its_tooltip_render_the_payload():
            "gate": json.dumps(str(ROOT / "src" / "dashboard-fetch.js"))},
         sendBeacon=True, observers=[])
     assert out["head"] == ["journey", "samples"] + [f"{q} {part}" for part in ("total", "fetch", "client") for q in ("p50", "p75")], out
-    assert out["rows"]["dashboard_open"] == ["4"] + [cell for v in (900, 400, 500) for cell in (f"{v} ms / {v + 1} ms", f"{v + 1} ms")], out
-    assert out["rows"]["inspector_open"] == ["2", "800 ms / 801 ms", "801 ms"] + [EM_DASH] * 4, out
+    assert out["rows"]["dashboard_open"] == ["4"] + [cell for v in (900, 400, 500) for cell in (f"{v} ms", f"{v + 1} ms")], out
+    assert out["rows"]["inspector_open"] == ["2", "800 ms", "801 ms"] + [EM_DASH] * 4, out
     assert out["rows"]["signin"] == [EM_DASH] * 7, out
     parts = ["total", "start", "fetch", "client", "network", "parse", "wait"]
     assert out["tips"]["dashboard_open"] == [[[part, f"4 \u00b7 p50 {v} ms / p75 {v + 1} ms"] for part, v in zip(parts, (900, 600, 400, 500, 300, 30, 70))]], out

@@ -20,22 +20,22 @@ window.CacheView = function CacheView({ project, range, nonce }) {
       <h2>CACHE / TOKEN USAGE</h2>
       <PerModelTable label="Cache and token usage" rows={data.per_model} sessionTotal={data.session_total} />
 
-      <h2>TOP 10 TURNS BY OUTPUT TOKENS</h2>
-      <TopTurnsTable label="Top turns by output tokens"
+      <h2>TOP 10 REQUESTS BY OUTPUT TOKENS</h2>
+      <TopTurnsTable label="Top requests by output tokens"
         rows={data.top_output}
         cols={['ts', 'line', 'request_id', 'model', 'output',
                'c_read', 'c_create_1h', 'c_create_5m', 'fresh', 'cost']}
       />
 
-      <h2>TOP 10 TURNS BY CACHE CREATE</h2>
-      <TopTurnsTable label="Top turns by cache create"
+      <h2>TOP 10 REQUESTS BY CACHE CREATE</h2>
+      <TopTurnsTable label="Top requests by cache create"
         rows={data.top_cache_create}
         cols={['ts', 'line', 'request_id', 'model', 'c_create',
                'c_create_1h', 'c_create_5m', 'c_read', 'output', 'fresh', 'cost']}
       />
 
-      <h2>TOP 10 TURNS BY CACHE READ</h2>
-      <TopTurnsTable label="Top turns by cache read"
+      <h2>TOP 10 REQUESTS BY CACHE READ</h2>
+      <TopTurnsTable label="Top requests by cache read"
         rows={data.top_cache_read}
         cols={['ts', 'line', 'request_id', 'model', 'c_read',
                'c_create_1h', 'c_create_5m', 'output', 'fresh', 'cost']}
@@ -69,7 +69,7 @@ function PerModelTable({ label, rows, sessionTotal }) {
   const fmt = window.humanFmt;
   const allRows = [
     ...rows,
-    { ...sessionTotal, model: 'SESSION TOTAL' },
+    { ...sessionTotal, model: 'TOTAL' },
   ];
   return (
     <div role="region" aria-label={label} tabIndex={0} style={{ overflowX: 'auto' }}>
@@ -77,7 +77,7 @@ function PerModelTable({ label, rows, sessionTotal }) {
         <thead>
           <tr>
             <th>model</th>
-            <th>turns</th>
+            <th>requests</th>
             <th>fresh</th>
             <th>cache_create</th>
             <th>cache_read</th>
@@ -90,7 +90,7 @@ function PerModelTable({ label, rows, sessionTotal }) {
         </thead>
         <tbody>
           {allRows.map((r, i) => (
-            <tr key={r.model + i} className={r.model === 'SESSION TOTAL' ? 'total-row' : ''}>
+            <tr key={r.model + i} className={r.model === 'TOTAL' ? 'total-row' : ''}>
               <td>{r.model}</td>
               <td>{r.turns.toLocaleString()}</td>
               <td>{fmt(r.fresh)}</td>
@@ -114,7 +114,7 @@ function TopTurnsTable({ label, rows, cols }) {
     <div role="region" aria-label={label} tabIndex={0} style={{ overflowX: 'auto' }}>
       <table className="cache-top-table">
         <thead>
-          <tr>{cols.map(c => <th key={c}>{c}</th>)}</tr>
+          <tr>{cols.map(c => <th key={c}>{c === 'ts' ? 'ts (UTC)' : c}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
@@ -131,7 +131,7 @@ function TopTurnsTable({ label, rows, cols }) {
 function formatCell(r, c) {
   const v = r[c];
   if (v == null) return '';
-  if (c === 'ts') return String(v).replace('T', ' ').slice(0, 19);
+  if (c === 'ts') return new Date(v).toISOString().replace('T', ' ').slice(0, 19);
   if (c === 'cost') return '$' + Number(v).toFixed(3);
   if (c === 'request_id' || c === 'model' || c === 'file_key') return v;
   if (typeof v === 'number') return v.toLocaleString();
@@ -172,9 +172,9 @@ function CostBuckets({ buckets, total, turns }) {
             <td>100.0%</td>
           </tr>
           <tr>
-            <td>PER TURN</td>
+            <td>PER REQUEST</td>
             <td>${(total / Math.max(turns, 1)).toFixed(4)}</td>
-            <td>({turns.toLocaleString()} turns)</td>
+            <td>({turns.toLocaleString()} requests)</td>
           </tr>
         </tbody>
       </table>

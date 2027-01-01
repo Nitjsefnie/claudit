@@ -79,14 +79,14 @@ def test_models_excludes_non_canonical_rows(client):
 
 
 def test_cache_page_counts_the_range_to_the_second_without_reading_its_records(client, monkeypatch):
-    """Whole hours come from the rollup, the hour the range starts in from
-    records, and a join below a LIMIT would look up every record."""
+    """Whole hours come from the rollup, the hour a day's range starts in from records, and a join below
+    a LIMIT would look up every record. A range of whole hours holds what the Overview counts."""
     with db.viz_conn() as conn:
         mid = dims_seed.dim_id(conn, "dim_model", "zzz-range-start")
         conn.execute(
             "INSERT INTO records (file_id, line_num, fallback, ts, model_id, output_tokens, web_search_requests) "
-            "SELECT min(file_id), 9300 + n, 'start-' || n, now() - interval '30 days' + n * interval '5 minutes', "
-            "%s, 7, 2 FROM files, generate_series(-2, 2) AS n GROUP BY n", (mid,))
+            "SELECT min(file_id), 9300 + n + days, 'start-' || n || days, now() - days * interval '1 day' + n * interval '5 minutes', "
+            "%s, 7, 2 FROM files, generate_series(-2, 2) AS n, unnest(ARRAY[1, 30]) AS days GROUP BY n, days", (mid,))
         conn.execute("INSERT INTO records_price (file_id, line_num, cost_usd) SELECT file_id, line_num, 1 "
                      "FROM records WHERE model_id = %s", (mid,))
         conn.commit()
@@ -99,14 +99,16 @@ def test_cache_page_counts_the_range_to_the_second_without_reading_its_records(c
                          for limit in walk(explain(conn, statement, params)["Plan"]) if limit["Node Type"] == "Limit")
 
     watch_statements(monkeypatch, watch)
-    body = client.get("/api/cache?range=30d&model=zzz-range-start").json()
+    body = client.get("/api/cache?range=1d&model=zzz-range-start").json()
     assert [(m["turns"], m["output"], m["cost_total"]) for m in body["per_model"]] == [(2, 14, 2.0)]
     assert below == [{"records", "dim_model"}] * 3
+    month, hourly = (client.get(f"/api/{page}?range=30d&model=zzz-range-start").json() for page in ("cache", "dashboard"))
+    assert month["session_total"]["turns"] == sum(row["requests"] for row in hourly["hourly"])
     with db.viz_conn() as conn:
         rows = api_cache._cache_queries(  # pylint: disable=protected-access
             conn, api_cache.Phases("test"), api_cache._cache_filter(None, "x"),  # pylint: disable=protected-access
             {"since": datetime.fromtimestamp(0, timezone.utc), "project": None, "model": "zzz-range-start"})
-    assert [(row[4], row[8], row[11]) for row in rows.per_model_rows] == [(5, 35, 10)], "the searches too"
+    assert [(row[4], row[8], row[11]) for row in rows.per_model_rows] == [(10, 70, 20)], "the searches too"
 
 
 def test_context_growth_traces_serves_the_panel_rows(client):

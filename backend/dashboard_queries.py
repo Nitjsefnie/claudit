@@ -192,7 +192,8 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             )
             SELECT
               COUNT(*) FILTER (WHERE is_main AND main_used) AS main_w_usage,
-              COUNT(*) FILTER (WHERE is_main AND NOT main_used) AS main_empty,
+              -- At the time of its own prompt, not of its file: one without a prompt is in no range.
+              COUNT(*) FILTER (WHERE is_main AND NOT main_used AND prompts > 0) AS main_empty,
               COUNT(*) FILTER (WHERE NOT is_main) AS subagent_files,
               (SELECT COUNT(DISTINCT c.session_id) FROM mainless JOIN counted c USING (session_id)
                CROSS JOIN LATERAL (SELECT FROM records r WHERE r.file_id = c.file_id LIMIT 1) fr
@@ -231,7 +232,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                      MAX(u.last_ts)               AS last_ts
               {src["roll_src"]}
               GROUP BY 1, 2
-            )
+            ), listed AS MATERIALIZED (
             SELECT session_id,
                    EXTRACT(EPOCH FROM MIN(first_ts))::float AS start_ts,
                    EXTRACT(EPOCH FROM MAX(last_ts))::float  AS end_ts,
@@ -256,13 +257,24 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                      ),
                      NULL
                    ) AS models_used,
-                   MIN(project_id) AS project_id
+                   MIN(project_id) AS project_id,
+                   ROW_NUMBER() OVER (ORDER BY {SESSION_ORDER[src["sort"]]} DESC NULLS LAST, session_id) AS place
             FROM per_session_model LEFT JOIN unnest(%s::text[], %s::int[]) AS ctx(session_id, size) USING (session_id)
             GROUP BY session_id
-            ORDER BY {SESSION_ORDER[src["sort"]]} DESC NULLS LAST, session_id
+            ORDER BY place
             LIMIT 500
+            )
+            -- began_ts: the first request of a session older than the range.
+            SELECT listed.*, began_ts FROM listed LEFT JOIN (
+              SELECT se.session_id, EXTRACT(EPOCH FROM MIN(u.first_ts))::float AS began_ts
+              FROM sessions se JOIN usage_rollup u ON u.ses_id = se.ses_id
+              WHERE se.session_id IN (SELECT session_id FROM listed)
+              GROUP BY 1 HAVING MIN(u.first_ts) < %s
+            ) began USING (session_id)
+            ORDER BY place
             """,
-            [*src["roll_args"], *map(list, (ctx_end, ctx_end.values()) if src["sort"] == "context" else ((), ()))],
+            [*src["roll_args"], *map(list, (ctx_end, ctx_end.values()) if src["sort"] == "context" else ((), ())),
+             src["file_args"][0]],
         ).fetchall()
 
     return {

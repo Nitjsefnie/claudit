@@ -17,7 +17,7 @@ from ccusage_plot_render import (
     BG_AXES, BG_DARK, BORDER, CHARTS, COLORS, GRID, TEXT, TEXT_DIM,
     TZ_ALIASES, add_highlight_bands, apply_theme, build_sessions,
     find_window_boundaries, get_claude_info, human_format, make_formatter,
-    plot_burn_rate, style_axes,
+    plot_burn_rate, short_model, style_axes,
 )
 
 try:
@@ -289,7 +289,7 @@ def _plot_cost_by_model(ax_summary, events):
 
     ax_summary.set_yticks(list(range(len(models))))
     ax_summary.set_yticklabels(
-        [m.replace("claude-", "").split("-2")[0] for m in models], fontsize=10
+        [short_model(m) for m in models], fontsize=10
     )
     ax_summary.set_title(
         "Cost by Model", fontsize=13, fontweight="bold", color=TEXT, pad=10

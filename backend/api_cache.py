@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 from fastapi import APIRouter, Query, Request
 
 from backend import db, r2
-from backend.api_common import (Phases, _parse_range, fold_per_model, model_filter_sql,
+from backend.api_common import (Phases, _bucket_seconds, _parse_range, fold_per_model, model_filter_sql,
                                 fold_per_model_provider, rate_epoch_sql)
 from backend.cache import cache_response
 from backend.rate_boundaries import rate_boundaries
@@ -256,14 +256,15 @@ def cache_view(
 
     Cross-file uuid dedup is resolved at ingest into records.is_canonical
     (ingest.recompute_canonical); each query just filters a boolean.
-    Records with NULL uuid (legacy) are kept verbatim and always
-    canonical.
+    Records with NULL uuid (legacy) are always canonical.
     """
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
 
     ph = Phases("cache_view")
     with db.viz_conn() as c:
+        if _bucket_seconds(delta) >= 3600:  # as usage_source
+            since = c.execute("SELECT date_trunc('hour', %s::timestamptz)", (since,)).fetchall()[0][0]
         query_results = _cache_queries(c, ph, _cache_filter(project, model), {
             "since": since, "project": project, "model": model})
 

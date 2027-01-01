@@ -9,6 +9,7 @@ const fmtDate_B = window.fmtDate;
 const timeTicksUTC_B = window.timeTicksUTC;
 const Tooltip_B = window.Tooltip;
 const useChartA11y_B = window.useChartA11y;
+const NO_RATE_B = 'under 1 min, rate not meaningful';
 function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHits, range: propRange, windowBoundaries, hideRateLimits = false }) {
   // every rate-limit surface below reads THIS binding, so an
   // empty list suppresses them all; when false the raw prop passes through.
@@ -109,7 +110,8 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
     for (const [m, c] of Object.entries(modelCounts)) if (c > max) { max = c; primary = m; }
     return {
       idx: i,
-      start: s.start, end: s.end,
+      start: s.start, end: s.end, began: s.began,
+      brief: dur < 1/60,
       mid: (s.start + s.end) / 2,
       durH,
       reqs: (s.requests != null) ? s.requests : s.events.length,
@@ -280,7 +282,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
             ['when',         fmtDate_B(bestPoint.ts, {full:true})],
             ['model',        sAtCol.primary],
             ['EMA tok/hr',   humanFmt_B(bestPoint.val)],
-            ['raw tok/hr',   humanFmt_B(raw)],
+            ['raw tok/hr',   sAtCol.brief ? NO_RATE_B : humanFmt_B(raw)],
           ],
         });
         return;
@@ -302,13 +304,16 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
         accent: MODEL_COLORS_B[best.primary] || '#888',
         lines: [
           ['model',         best.primary],
-          ['start',         fmtDate_B(best.start, {full:true})],
-          ['duration',      best.durH < 1 ? (best.durH*60).toFixed(0)+'m' : best.durH.toFixed(1)+'h'],
+          ['start',         fmtDate_B(best.began || best.start, {full:true}) + (best.began ? ', before the range' : '')],
+          [best.began ? 'in the range' : 'duration', best.brief ? Math.round((best.end - best.start) / 1000) + 's'
+            : best.durH < 1 ? (best.durH*60).toFixed(0)+'m' : best.durH.toFixed(1)+'h'],
           ['requests',      String(best.reqs)],
           ['ctx at end',    ctxKnown ? humanFmt_B(best.ctxEnd) : 'unknown'],
-          ['out tok/hr',    humanFmt_B(best.out_per_h)],
-          ['cache rd tok/hr', humanFmt_B(best.cr_per_h)],
-          ['cost / hour',   window.humanCurrency(best.cost_per_h_x100 / 100) + '/h'],
+          ...(best.brief ? [['rates', NO_RATE_B]] : [
+            ['out tok/hr',    humanFmt_B(best.out_per_h)],
+            ['cache rd tok/hr', humanFmt_B(best.cr_per_h)],
+            ['cost / hour',   window.humanCurrency(best.cost_per_h_x100 / 100) + '/h'],
+          ]),
           ['est. cost',     window.humanCurrency(best.sums.cost)],
           ['dot radius',    sizeNote],
         ],

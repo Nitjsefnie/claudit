@@ -313,7 +313,7 @@ def add_highlight_bands(ax, timestamps, start_hour, end_hour, tz):
 
 
 def short_model(model):
-    return model.replace("claude-", "").split("-2")[0]
+    return re.sub(r"-\d{8}$", "", model.replace("claude-", ""))
 
 
 def build_sessions(events, session_gap_s=SESSION_GAP_S):
@@ -602,7 +602,7 @@ def _burn_title(ax, ctx, window_boundaries):
     ) + 1
     ax.set_title(
         f"Session Burn Rate  |  {t0} – {t1} UTC"
-        f"  |  {len(visible)} sessions, {n_windows} windows, {total_reqs:,} requests",
+        f"  |  {len(visible)} active blocks, all sessions together, {n_windows} windows, {total_reqs:,} requests",
         fontsize=13, fontweight="bold", color=TEXT, pad=70,
     )
 

@@ -43,8 +43,8 @@ function perfScore(v) {
 // One row's p50 / p75, or the em dash when the client never measured it.
 // The condition is on the ROW, not on the value: a measured zero and a
 // never-timed part are different facts.
-function perfPair(row, fmt) {
-  return !row ? '—' : fmt(row.p50) + ' / ' + fmt(row.p75);
+function perfCell(row, quantile) {
+  return !row ? '—' : perfMs(row[quantile]);
 }
 
 const PERF_CELL = {
@@ -122,7 +122,7 @@ function WebMetricsPanel({ range, nonce }) {
   const headline = `${measured} of ${journeys.length} journeys measured; layout shift `
     + `${perfScore(shiftTotal)} summed over ${shiftSamples} shifts; main `
     + `thread blocked ${perfMs(blockTotal)} summed over ${blockSamples} `
-    + `tasks; ${guests} of ${beacons} beacons from guests.`;
+    + `tasks; ${guests} of the ${beacons} beacons still stored from guests.`;
   const description = exact
     ? 'True percentiles, measured live on this view.'
     : 'Approximate: the per-bucket values are blended by sample count, '
@@ -214,12 +214,12 @@ function WebMetricsPanel({ range, nonce }) {
                   }}>
                   <th scope="row" style={{ ...PERF_HEAD, color: 'var(--fg)' }}>{j.label}</th>
                   <td style={PERF_CELL}>{total ? total.n.toLocaleString() : '—'}</td>
-                  <td style={PERF_CELL}>{perfPair(total, v => perfMs(v))}</td>
-                  <td style={PERF_CELL}>{total ? perfMs(total.p75) : '—'}</td>
-                  <td style={PERF_CELL}>{perfPair(fetchRow, v => perfMs(v))}</td>
-                  <td style={PERF_CELL}>{fetchRow ? perfMs(fetchRow.p75) : '—'}</td>
-                  <td style={PERF_CELL}>{perfPair(clientRow, v => perfMs(v))}</td>
-                  <td style={PERF_CELL}>{clientRow ? perfMs(clientRow.p75) : '—'}</td>
+                  <td style={PERF_CELL}>{perfCell(total, 'p50')}</td>
+                  <td style={PERF_CELL}>{perfCell(total, 'p75')}</td>
+                  <td style={PERF_CELL}>{perfCell(fetchRow, 'p50')}</td>
+                  <td style={PERF_CELL}>{perfCell(fetchRow, 'p75')}</td>
+                  <td style={PERF_CELL}>{perfCell(clientRow, 'p50')}</td>
+                  <td style={PERF_CELL}>{perfCell(clientRow, 'p75')}</td>
                 </tr>
               );
             })}

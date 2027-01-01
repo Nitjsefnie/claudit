@@ -34,6 +34,16 @@ def test_a_long_session_leads_the_list_by_its_last_request_and_by_its_context(ap
     assert row["ctx_at_end"] == 90_699
 
 
+def test_a_session_older_than_the_range_carries_its_true_start(app_with_fresh_data):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    add_session("sess-old", now - timedelta(days=2), answers=(1, 172_000))
+    add_session("sess-new", now - timedelta(hours=1))
+    ingest.run_ingest(trigger="manual")
+    rows = {row["session_id"]: row for row in app_with_fresh_data.get("/api/dashboard?range=1d").json()["sessions"]}
+    assert rows["sess-old"]["began_ts"] == (now - timedelta(days=2)).timestamp() + 1
+    assert rows["sess-old"]["requests"] == 1 and "began_ts" not in rows["sess-new"]
+
+
 def _dashboard_with_limit(client, monkeypatch, limit: int, query: str = "") -> dict:
     execute = dashboard_queries.Phases.execute
 

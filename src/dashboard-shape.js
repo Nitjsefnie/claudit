@@ -172,6 +172,7 @@ function backendDashToShape(b) {
     };
     return {
       start: startMs,
+      began: s.began_ts ? s.began_ts * 1000 : null,
       end: endMs,
       events: [synthEvent],
       ctxEnd: s.ctx_at_end != null ? s.ctx_at_end : null,
