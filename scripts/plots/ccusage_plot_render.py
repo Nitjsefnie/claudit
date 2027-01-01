@@ -110,7 +110,9 @@ def parse_period(period_str):
 
 
 def parse_datetime(dt_str, tz=None):
-    """Parse 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM' into a timezone-aware datetime."""
+    """Parse 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM' in `tz`, or an ISO time in UTC that ends in Z."""
+    if dt_str.endswith("Z"):
+        return datetime.fromisoformat(dt_str)
     for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
         try:
             dt = datetime.strptime(dt_str.strip(), fmt)
@@ -119,10 +121,7 @@ def parse_datetime(dt_str, tz=None):
             return dt.replace(tzinfo=timezone.utc)
         except ValueError:
             continue
-    print(
-        f"Error: invalid date '{dt_str}'. Use YYYY-MM-DD or 'YYYY-MM-DD HH:MM'",
-        file=sys.stderr,
-    )
+    print(f"Error: invalid date '{dt_str}'. Use YYYY-MM-DD or 'YYYY-MM-DD HH:MM'", file=sys.stderr)
     sys.exit(1)
 
 

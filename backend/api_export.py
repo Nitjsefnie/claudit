@@ -18,7 +18,7 @@ from starlette.responses import Response
 
 from backend.env_config import getenv
 from backend import branding, buckets, flags
-from backend.api_common import _parse_range
+from backend.window import parse_window
 from scripts.plots.ccusage_plot_features import has_drawable_features
 
 router = APIRouter()
@@ -74,6 +74,9 @@ def build_export_argv(rng: str, project: str | None, out_path: str) -> list[str]
     argv = [_EXPORT_PYTHON, _EXPORT_SCRIPT, f"--output={out_path}", f"--tz={buckets.ZONE.key}"]
     if rng == "all":
         argv.append("--all")
+    elif ".." in rng:
+        start, end = rng.split("..")
+        argv += [f"--from={start}", *([f"--to={end}"] if end else [])]
     else:
         argv.append(f"--period={rng}")
     if project:
@@ -91,7 +94,8 @@ def export_filename(rng: str, project: str | None) -> str:
     and the branding tests pin it directly."""
     name = re.sub(r"[^A-Za-z0-9._-]", "_", branding.brand_name())
     proj_slug = re.sub(r"[^A-Za-z0-9._-]", "_", project) if project else "all"
-    return f"{name}_{proj_slug}_{rng}.png"
+    start, dots, end = rng.replace(":", "").partition("..")
+    return f"{name}_{proj_slug}_{start}{f'_to_{end or 'now'}' if dots else ''}.png"
 
 
 async def _reap(proc: asyncio.subprocess.Process) -> bool:
@@ -260,7 +264,7 @@ async def export_png(
     Logged-in only (guests are blocked in session.auth_middleware)."""
     if not has_drawable_features(flags.CONFIG.disabled_features()):
         raise HTTPException(404, "no enabled panels to render")
-    _parse_range(rng)  # validation only — raises HTTPException(400) on garbage
+    parse_window(rng)  # validation only — raises HTTPException(400) on garbage
     if _export_lock.locked():
         raise HTTPException(503, "an export is already in progress; try again shortly")
     fd, out_path = tempfile.mkstemp(suffix=".png", prefix="claudit_export_")

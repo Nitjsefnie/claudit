@@ -36,7 +36,7 @@ import psycopg
 # Importing the fixture functions registers them here under their
 # @pytest.fixture names (test_api_token_types.py precedent).
 from test_api import _app_with_data_fixture, _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
-from backend import api_common, api_ctx_growth, cache, db
+from backend import api_common, api_ctx_growth, cache, db, window
 from tests import dims_seed, mini_mirror
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -140,7 +140,7 @@ def test_every_per_session_read_resolves_the_same_main_file(app_with_fresh_data)
     _seed_mains(now)
     with db.viz_conn() as c:
         c.execute("SET jit = on")
-        ends = api_ctx_growth.ctx_end_rows(c, api_common.counted_files(c, now - timedelta(days=30)))
+        ends = api_ctx_growth.ctx_end_rows(c, api_common.counted_files(c, window.since(now - timedelta(days=30))))
         assert c.execute("SHOW jit").fetchone() == ("on",), "JIT not restored"
         c.commit()
         assert c.execute("SHOW jit").fetchone() == ("on",), "the JIT switch outlived its transaction"

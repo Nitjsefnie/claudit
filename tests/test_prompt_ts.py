@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import api, api_common, api_ctx_growth, api_dashboard, cache, db, ingest, parse, r2
+from backend import api, api_common, cache, db, ingest, parse, r2, window
 from tests import dims_seed, scratch_db
 from tests.test_ingest import _fresh_db_fixture  # pylint: disable=unused-import
 
@@ -152,7 +152,7 @@ def _timeline_clock(monkeypatch):
             yield conn
 
     monkeypatch.setattr(db, "viz_conn", utc_conn)
-    for module in (api_common, api_ctx_growth, api_dashboard):
+    for module in (api_common, window):
         monkeypatch.setattr(module, "datetime", Clock)
 
 

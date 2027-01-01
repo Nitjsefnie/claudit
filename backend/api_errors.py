@@ -1,15 +1,14 @@
 """API errors per time bucket and kind, and those of no known kind as a list."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 from fastapi import APIRouter, Query
 from starlette.requests import Request
 
 from backend import buckets, db
-from backend.api_common import _bucket_seconds, _iso, _parse_range
+from backend.api_common import _iso
 from backend.cache import cache_response
 from backend.error_records import ASSISTANT, SYSTEM, UNKNOWN
+from backend.window import inside, parse_window
 
 router = APIRouter()
 
@@ -24,7 +23,7 @@ _BUCKETS_SQL = """
     SELECT {bucket} AS bucket,
            k.value AS kind, {count} AS n
       FROM {source} JOIN dim_api_error_kind k ON k.id = e.api_error_kind_id
-     WHERE {counted} {ts} >= {since} {project_filter}
+     WHERE {counted} {inside} {project_filter}
      GROUP BY 1, 2
      ORDER BY 1, 2
 """
@@ -37,7 +36,7 @@ _UNKNOWN_SQL = """
              f.session_id, pj.project_id, pj.display_name, f.file_key, e.line_num,
              row_number() OVER (same ORDER BY e.ts DESC, f.file_key, e.line_num) AS age
         FROM {source} JOIN dim_api_error_kind k ON k.id = e.api_error_kind_id
-       WHERE e.is_canonical AND e.ts >= {since} {project_filter} AND k.value = %s
+       WHERE e.is_canonical AND {inside} {project_filter} AND k.value = %s
       WINDOW same AS (PARTITION BY e.is_system, e.error, e.api_error, e.api_error_status, e.api_error_type, e.error_text))
     SELECT is_system, error, api_error, api_error_status, api_error_type, error_text,
            n, first_ts, last_ts, session_id, project_id, display_name, count(*) OVER () AS n_groups
@@ -68,17 +67,17 @@ def api_errors(
 ) -> dict:
     """Canonical errors per bucket and kind, and the `unknown` ones grouped by
     record type and stored fields, over one window, so the two add up."""
-    delta = _parse_range(rng)
-    bucket_s = _bucket_seconds(delta)
-    hourly = bucket_s >= 3600
-    args = [datetime.now(timezone.utc) - delta, *([project] if project else [])]
-    window = {"since": "date_trunc('hour', %s::timestamptz)" if hourly else "%s",
-              "project_filter": "AND pj.project_id = %s" if project else ""}
+    window = parse_window(rng)
+    bucket_s, hourly = window.bucket_s, not window.live
+    args = [*window.ends, *([project] if project else [])]
+    where = "AND pj.project_id = %s" if project else ""
     grain = ({"source": _ROLLUP, "ts": "e.hour", "count": "SUM(e.n)", "counted": ""} if hourly else
              {"source": _LIVE, "ts": "e.ts", "count": "COUNT(*)", "counted": "e.is_canonical AND"})
     with db.viz_conn() as c:
-        counts = c.execute(db.sql_text(_BUCKETS_SQL.format(bucket=buckets.middle_sql(grain["ts"], bucket_s), **grain, **window)), args).fetchall()
-        groups = c.execute(db.sql_text(_UNKNOWN_SQL.format(source=_LIVE, limit=MAX_GROUPS, **window)),
+        counts = c.execute(db.sql_text(_BUCKETS_SQL.format(
+            bucket=buckets.middle_sql(grain["ts"], bucket_s), inside=inside(grain["ts"], hourly), project_filter=where, **grain)), args).fetchall()
+        groups = c.execute(db.sql_text(_UNKNOWN_SQL.format(
+            source=_LIVE, limit=MAX_GROUPS, inside=inside("e.ts", hourly), project_filter=where)),
                            [*args, UNKNOWN]).fetchall()
     return {
         "range": rng,

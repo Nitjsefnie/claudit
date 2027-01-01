@@ -35,7 +35,7 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
 
-from backend import api, cache, db, r2
+from backend import api, cache, db, r2, window
 from backend.api_common import _iso
 from backend.constants import LATENCY_BUCKETS
 from backend.ingest_rollup_latency import rebuild_latency_rollup
@@ -163,9 +163,10 @@ _OUT_NOW = datetime(2026, 6, 23, 10, 0, 0, 123400, tzinfo=timezone.utc)
 _OUT_COLUMNS = "out_ts, out_latency_s, out_file_id, out_line_num, out_high"
 
 
-def _legacy_rollup(rng, project, model, bucket_s, since):
+def _legacy_rollup(rng, project, model, span):
     """JSONB reader oracle: the pre-array query and response projection."""
-    args = [bucket_s, project or "", since]
+    bucket_s = span.bucket_s
+    args = [bucket_s, project or "", span.since]
     model_filter = ""
     if model:
         model_filter = "AND dm.value LIKE %s"
@@ -316,7 +317,7 @@ def test_outlier_arrays_migrate_and_rebuild_without_response_changes(monkeypatch
         def now(cls, tz=None):
             return _OUT_NOW.astimezone(tz or timezone.utc)
 
-    monkeypatch.setattr(api, "datetime", Clock)
+    monkeypatch.setattr(window, "datetime", Clock)
     original_conn = db.viz_conn
     zone = "Europe/Prague"
 

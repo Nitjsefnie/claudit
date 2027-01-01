@@ -13,7 +13,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from backend import api, api_cache, api_ctx_growth, cache, db, ingest
+from backend import api, api_cache, api_ctx_growth, cache, db, ingest, window
 from tests import dims_seed, scratch_db
 from tests.plan_capture import explain, walk, watch_statements
 
@@ -107,7 +107,7 @@ def test_cache_page_counts_the_range_to_the_second_without_reading_its_records(c
     with db.viz_conn() as conn:
         rows = api_cache._cache_queries(  # pylint: disable=protected-access
             conn, api_cache.Phases("test"), api_cache._cache_filter(None, "x"),  # pylint: disable=protected-access
-            {"since": datetime.fromtimestamp(0, timezone.utc), "project": None, "model": "zzz-range-start"})
+            {"since": datetime.fromtimestamp(0, timezone.utc), "until": window.OPEN, "project": None, "model": "zzz-range-start"})
     assert [(row[4], row[8], row[11]) for row in rows.per_model_rows] == [(10, 70, 20)], "the searches too"
 
 
@@ -198,7 +198,7 @@ def test_a_file_of_one_model_is_named_without_counting_its_records(client, monke
         for canonical in (True, False):
             conn.execute("UPDATE records SET is_canonical = %s WHERE file_id = %s", (canonical, fid))
             with db.viz_conn() as c:
-                rows = api_ctx_growth.ctx_traces_rows(c, datetime.fromtimestamp(0, timezone.utc))
+                rows = api_ctx_growth.ctx_traces_rows(c, window.since(datetime.fromtimestamp(0, timezone.utc)))
             names += [name for file_key, _sid, _main, name, _turns in rows if file_key == key]
     assert names == [model, ""]
     assert read[0] < 500

@@ -7,8 +7,8 @@ from typing import Any, LiteralString
 from fastapi import APIRouter, Query
 
 from backend import db
-from backend.api_common import _parse_range
 from backend.cache import cache_response
+from backend.window import parse_window
 
 router = APIRouter()
 
@@ -24,7 +24,7 @@ _ROWS_SQL = """
              sum(c.instruction_requests) AS instruction_requests,
              sum(c.instruction_char_requests) AS instruction_cr
         FROM context_impact_rollup c JOIN projects pj ON pj.proj_id = c.proj_id
-       WHERE c.day >= %s::timestamptz::date {project_filter}
+       WHERE c.day >= %s::timestamptz::date AND c.day < %s {project_filter}
        GROUP BY pj.project_id, pj.display_name, c.path_key)
     SELECT project_id, display_name, path_key, read_calls, read_chars, read_cr,
            instruction_requests, instruction_cr,
@@ -40,6 +40,7 @@ _ROWS_SQL = """
 _WHOLE_SQL = """
     SELECT (SELECT min(day) FROM context_impact_rollup) = '-infinity' AND %s::timestamptz::date
            <= (SELECT min(day) FROM context_impact_rollup WHERE day > '-infinity')
+           AND (SELECT max(day) FROM context_impact_rollup) < %s
 """
 # An index ranks a project's files, so the first rows of each project suffice.
 _WHOLE_ROWS_SQL = """
@@ -61,19 +62,19 @@ _USAGE_SQL = """
            coalesce(sum(u.fresh_tokens + u.cache_creation_tokens + u.cache_read_tokens), 0),
            (SELECT %s::timestamptz::date)
       FROM usage_rollup u {project_join}
-     WHERE u.hour >= date_trunc('day', %s::timestamptz) {project_filter}
+     WHERE u.hour >= date_trunc('day', %s::timestamptz) AND u.hour::date < %s {project_filter}
 """
 
 
-def _files(c: Any, since: datetime, project: str | None) -> tuple[list, tuple]:
-    """The costliest files from `since` on, and over every file the number and both sums."""
+def _files(c: Any, since: datetime, until: datetime, project: str | None) -> tuple[list, tuple]:
+    """The costliest files of the days between, and over every file the number and both sums."""
     where: LiteralString = " AND pj.project_id = %s" if project else ""
     tail = [project] if project else []
-    if c.execute(_WHOLE_SQL, [since]).fetchall()[0][0]:
+    if c.execute(_WHOLE_SQL, [since, until]).fetchall()[0][0]:
         within: LiteralString = "AND proj_id = (SELECT proj_id FROM projects WHERE project_id = %s)" if project else ""
         return (c.execute(_WHOLE_ROWS_SQL.format(project_filter=where, limit=MAX_ROWS), tail).fetchall(),
                 c.execute(_WHOLE_TOTALS_SQL.format(project_filter=within), tail).fetchall()[0])
-    rows = c.execute(db.sql_text(_ROWS_SQL.format(project_filter=where, limit=MAX_ROWS)), [since, *tail]).fetchall()
+    rows = c.execute(db.sql_text(_ROWS_SQL.format(project_filter=where, limit=MAX_ROWS)), [since, until, *tail]).fetchall()
     return rows, rows[0][8:] if rows else (0, 0, 0)
 
 
@@ -84,16 +85,17 @@ def context_impact(
     project: str | None = Query(None),
 ) -> dict:
     """Files ranked by token-requests (characters / 3.5 times the requests
-    that carried them), over the whole days from the one holding the start."""
+    that carried them), over the whole days the range reaches into."""
     # `all` lands microseconds before the epoch, which a UTC session dates 1969-12-31.
-    since = max(datetime.now(timezone.utc) - _parse_range(rng), datetime.fromtimestamp(0, timezone.utc))
+    window = parse_window(rng)
+    since = max(window.since, datetime.fromtimestamp(0, timezone.utc))
     where = " AND pj.project_id = %s" if project else ""
     tail = [project] if project else []
     with db.viz_conn() as c:
-        rows, (n_files, read, instruction) = _files(c, since, project)
+        rows, (n_files, read, instruction) = _files(c, since, window.until, project)
         requests, input_tokens, since_day = c.execute(db.sql_text(_USAGE_SQL.format(
             project_join=" JOIN projects pj ON pj.proj_id = u.proj_id" if project else "",
-            project_filter=where)), [since, since, *tail]).fetchall()[0]
+            project_filter=where)), [since, since, window.until, *tail]).fetchall()[0]
     return {
         "range": rng,
         "project": project,

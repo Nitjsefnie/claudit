@@ -21,6 +21,12 @@ def middle_sql(ts: str, width: int) -> str:
     return f"{start_sql(ts, width)} + interval '{width // 2} seconds'"
 
 
+def inside_sql(middle: str, width: int) -> str:
+    """Takes Window.ends: the buckets that reach into it, whole."""
+    return (f"{middle} >= {middle_sql('%s::timestamptz', width)}"
+            f" AND {middle} - interval '{width // 2} seconds' < %s")
+
+
 def _edges(ts: datetime, width: int) -> tuple[datetime, datetime]:
     # A clock change can repeat the edge: first and last reading.
     zone = timezone.utc if width <= 3600 else ZONE

@@ -16,9 +16,10 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
 
 from backend import db, web_metrics
-from backend.api_common import _bucket_seconds, _iso, _parse_range
+from backend.api_common import _iso
 from backend.cache import cache_response
 from backend.constants import LATENCY_BUCKETS
+from backend.window import inside, parse_window, Window
 
 router = APIRouter()
 
@@ -114,18 +115,17 @@ def web_metrics_readout(
     serve and the prune has already eaten cannot answer with a shorter
     history under a longer label. The panel reads `since` and shows it.
     """
-    delta = _parse_range(rng)
     # web_metrics' own clock, not datetime.now(): the rollup pass and this
     # endpoint have to agree on "now" for a range to select the buckets the
     # fold stored, and one named function is what lets a test pin both.
     now = web_metrics.utcnow()
-    since, bucket_s = now - delta, _bucket_seconds(delta)
+    window = parse_window(rng, now)
     # Choose raw reads only when the range fits RAW_KEEP_S, regardless
     # of bucket width. A fine-grained range can still exceed raw retention
     # and must then use stored buckets plus their uncovered raw tail.
-    if delta.total_seconds() <= web_metrics.RAW_KEEP_S:
-        return _series_live(rng, bucket_s, since, now)
-    return _series_from_rollup(rng, _stored_width(bucket_s), since)
+    if (now - window.since).total_seconds() <= web_metrics.RAW_KEEP_S:
+        return _series_live(rng, window, now)
+    return _series_from_rollup(rng, window._replace(bucket_s=_stored_width(window.bucket_s)))
 
 
 def _row(ts, metric, part, region, phase, n, p50, p75, total) -> dict:
@@ -170,7 +170,7 @@ def _pool(rows: Iterable) -> list[dict]:
 
 
 def _assemble(rng: str, bucket_s: int, bucket_rows: list, series_rows: list,
-              exact: bool, since: datetime, conn=None) -> dict:
+              exact: bool, window: Window, conn=None) -> dict:
     """The response body: per-bucket rows and the range-level readout.
 
     `exact` says whether `series` holds true percentiles of the whole range
@@ -182,10 +182,10 @@ def _assemble(rng: str, bucket_s: int, bucket_rows: list, series_rows: list,
     """
     guests, total_rows = (0, 0)
     if conn is not None:
-        guests, total_rows = web_metrics.guest_share(conn, since)
+        guests, total_rows = web_metrics.guest_share(conn, window)
     return {
         "range": rng, "bucket_s": bucket_s, "exact": exact,
-        "since": _iso(since),
+        "since": _iso(window.since),
         # Disclosure, not exclusion: an anonymous session shares one
         # user_id, so a panel whose numbers are mostly one anonymous caller
         # has to look skewed rather than read as a population.
@@ -222,7 +222,7 @@ def _stored_width(requested: int) -> int:
     return LATENCY_BUCKETS[-1]
 
 
-def _series_from_rollup(rng: str, bucket_s: int, since: datetime) -> dict:
+def _series_from_rollup(rng: str, window: Window) -> dict:
     """Union stored buckets with the uncovered raw tail, then pool.
 
     Rollups contain only closed buckets. Newest beacons and arrivals
@@ -230,7 +230,7 @@ def _series_from_rollup(rng: str, bucket_s: int, since: datetime) -> dict:
     report fewer beacons than narrower ones. Union from the end of the
     newest stored bucket to now. Stored percentiles mixed with live
     percentiles cover different populations, so report exact: false."""
-    now = web_metrics.utcnow()
+    now, since, bucket_s = web_metrics.utcnow(), window.since, window.bucket_s
     with db.viz_conn() as conn:
         rows = conn.execute(
             db.sql_text(f"""
@@ -240,8 +240,9 @@ def _series_from_rollup(rng: str, bucket_s: int, since: datetime) -> dict:
               AND bucket >= to_timestamp(
                     floor(EXTRACT(EPOCH FROM %s::timestamptz) / {bucket_s})
                     * {bucket_s} + {bucket_s} / 2.0)
+              AND bucket - interval '{bucket_s // 2} seconds' < %s
             ORDER BY bucket, metric, part, region, phase
-            """), (bucket_s, since)).fetchall()
+            """), (bucket_s, *window.ends)).fetchall()
         newest_row = conn.execute(
             "SELECT MAX(bucket) FROM web_metrics_rollup WHERE bucket_s = %s",
             (bucket_s,)).fetchone()
@@ -263,7 +264,7 @@ def _series_from_rollup(rng: str, bucket_s: int, since: datetime) -> dict:
                        * {bucket_s} + {bucket_s} / 2.0) AS bucket,
                      metric, part, region, phase, value
                 FROM web_metrics
-               WHERE ts >= %s
+               WHERE {inside("ts")}
             )
             SELECT bucket, metric, part, region, phase, COUNT(*) AS n,
                    PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY value) AS p50,
@@ -271,18 +272,17 @@ def _series_from_rollup(rng: str, bucket_s: int, since: datetime) -> dict:
                    SUM(value) AS total
               FROM src GROUP BY 1, 2, 3, 4, 5
              ORDER BY bucket, metric, part, region, phase
-            """), (tail_from,)).fetchall()
+            """), (tail_from, window.until)).fetchall()
         # since names the oldest data actually used, not the requested
         # window. When stored history cannot reach the range, report the
         # available span so the panel can show the difference.
         served = [r[0] for r in rows] or [tail_from]
         oldest = min(served) - timedelta(seconds=bucket_s / 2)
         return _assemble(rng, bucket_s, list(rows) + list(tail),
-                         list(rows) + list(tail), False, oldest, conn)
+                         list(rows) + list(tail), False, window._replace(since=oldest), conn)
 
 
-def _series_live(rng: str, bucket_s: int, since: datetime,
-                 now: datetime) -> dict:
+def _series_live(rng: str, window: Window, now: datetime) -> dict:
     """Exact percentiles straight off the beacons, over the window that has them.
 
     The window is clamped to the retention cutoff, because the raw table is
@@ -294,7 +294,8 @@ def _series_live(rng: str, bucket_s: int, since: datetime,
     the two that is exact. The raw table is small — a few rows per page view
     — for as long as it is kept, which is what makes that affordable.
     """
-    window = max(since, web_metrics.retention_cutoff(now))
+    window = window._replace(since=max(window.since, web_metrics.retention_cutoff(now)))
+    bucket_s = window.bucket_s
     with db.viz_conn() as conn:
         buckets = conn.execute(
             db.sql_text(f"""
@@ -304,7 +305,7 @@ def _series_live(rng: str, bucket_s: int, since: datetime,
                        * {bucket_s} + {bucket_s} / 2.0) AS bucket,
                      metric, part, region, phase, value
                 FROM web_metrics
-               WHERE ts >= %s
+               WHERE {inside("ts")}
             )
             SELECT bucket, metric, part, region, phase, COUNT(*) AS n,
                    PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY value) AS p50,
@@ -312,16 +313,16 @@ def _series_live(rng: str, bucket_s: int, since: datetime,
                    SUM(value) AS total
               FROM src GROUP BY 1, 2, 3, 4, 5
              ORDER BY bucket, metric, part, region, phase
-            """), (window,)).fetchall()
+            """), window.ends).fetchall()
         series = conn.execute(
-            db.sql_text("""
+            db.sql_text(f"""
             SELECT NULL::timestamptz, metric, part, region, phase,
                    COUNT(*) AS n,
                    PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY value) AS p50,
                    PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY value) AS p75,
                    SUM(value) AS total
-              FROM web_metrics WHERE ts >= %s
+              FROM web_metrics WHERE {inside("ts")}
              GROUP BY 2, 3, 4, 5
              ORDER BY metric, part, region, phase
-            """), (window,)).fetchall()
+            """), window.ends).fetchall()
         return _assemble(rng, bucket_s, buckets, series, True, window, conn)

@@ -6,7 +6,6 @@ the path within the owning session.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -21,7 +20,7 @@ from backend.api_cache import router as cache_router
 from backend.api_ctx_growth import router as ctx_growth_router
 from backend.api_context_impact import router as context_impact_router
 from backend.api_errors import router as api_errors_router
-from backend.api_common import _bucket_seconds, _iso, _parse_range, model_filter_sql
+from backend.api_common import _iso, model_filter_sql
 from backend.api_dashboard import router as dashboard_router, usage_source
 from backend.api_export import router as export_router
 from backend.api_freshness import router as freshness_router
@@ -30,6 +29,7 @@ from backend.api_web_metrics import router as web_metrics_router
 from backend.cache import cache_response
 from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH, LATENCY_BUCKETS
 from backend.sse import event_stream_body
+from backend.window import inside, parse_window, Window
 
 __all__ = ["tool_usage", "tool_error_rate"]
 
@@ -60,15 +60,14 @@ def activity_heatmap(
     tzdata via AT TIME ZONE — UTC+1 in winter (CET), UTC+2 in summer
     (CEST). Only canonical records count (SV-CANONICAL-FLAG), legacy
     NULL-uuid rows included — they are always canonical."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
+    window = parse_window(rng)
 
     # usage_rollup's UTC hours keep the local hour where the zone's
     # offsets are whole hours. The 24h view reads the records, for the
     # same range edge as /api/cost-by-context's.
-    source = usage_source(rng != "1d", "AND u.project_id = %s" if project else "",
+    source = usage_source(not window.live, "AND u.project_id = %s" if project else "",
                           f"AND {model_filter_sql('u.model')}" if model else "")
-    args: list[Any] = [buckets.ZONE.key, buckets.ZONE.key, since]
+    args: list[Any] = [buckets.ZONE.key, buckets.ZONE.key, *window.ends]
     if project:
         args.append(project)
     if model:
@@ -106,9 +105,9 @@ def activity_heatmap(
 
 
 def _latency_filters(project: str | None, model: str | None,
-                     since: datetime) -> tuple[str, str, list]:
+                     window: Window) -> tuple[str, str, list]:
     proj_filter = ""
-    args: list[Any] = [since]
+    args: list[Any] = window.ends
     if project:
         proj_filter = "AND f.project_id = %s"
         args.append(project)
@@ -119,9 +118,9 @@ def _latency_filters(project: str | None, model: str | None,
     return proj_filter, model_filter, args
 
 
-def _latency_live(rng: str, project: str | None, model: str | None,
-                  bucket_s: int, since: datetime) -> dict:
-    proj_filter, model_filter, args = _latency_filters(project, model, since)
+def _latency_live(rng: str, project: str | None, model: str | None, window: Window) -> dict:
+    bucket_s = window.bucket_s
+    proj_filter, model_filter, args = _latency_filters(project, model, window)
 
     bands_sql = f"""
     SELECT {buckets.middle_sql("r.ts", bucket_s)} AS bucket,
@@ -131,7 +130,7 @@ def _latency_live(rng: str, project: str | None, model: str | None,
            PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY r.reply_latency_s) AS p50,
            PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY r.reply_latency_s) AS p90
     FROM records r JOIN files f ON f.file_id = r.file_id JOIN dim_model dm ON dm.id = r.model_id
-    WHERE r.ts >= %s {proj_filter} {model_filter}
+    WHERE {inside("r.ts")} {proj_filter} {model_filter}
       AND r.reply_latency_s IS NOT NULL AND r.is_canonical
     GROUP BY 1, 2
     ORDER BY 1, 2
@@ -163,7 +162,7 @@ def _latency_live(rng: str, project: str | None, model: str | None,
                ORDER BY r.reply_latency_s ASC
              ) AS rn_low
       FROM records r JOIN files f ON f.file_id = r.file_id JOIN dim_model dm ON dm.id = r.model_id
-      WHERE r.ts >= %s {proj_filter} {model_filter}
+      WHERE {inside("r.ts")} {proj_filter} {model_filter}
         AND r.reply_latency_s IS NOT NULL AND r.is_canonical
     )
     SELECT bucket, model, event_ts, file_key, line_num, latency_s
@@ -223,10 +222,9 @@ def reply_latency(
     rng: str = Query("30d", alias="range"),
     project: str | None = Query(None), model: str | None = Query(None),
 ) -> dict:
-    delta = _parse_range(rng)
-    since, bucket_s = datetime.now(timezone.utc) - delta, _bucket_seconds(delta)
-    compute = _latency_from_rollup if bucket_s in LATENCY_BUCKETS else _latency_live
-    return compute(rng, project, model, bucket_s, since)
+    window = parse_window(rng)
+    compute = _latency_from_rollup if window.bucket_s in LATENCY_BUCKETS else _latency_live
+    return compute(rng, project, model, window)
 
 
 @router.get("/events")
@@ -265,14 +263,13 @@ def _cost_by_context_sql(rng: str, project: str | None,
     at hour resolution that edge can include or drop up to an hour of
     records -- invisible over 30d, plainly wrong over 24h.
     """
-    args: list[Any] = []
-    since = datetime.now(timezone.utc) - _parse_range(rng)
-    if rng == "1d":
+    window = parse_window(rng)
+    args: list[Any] = window.ends
+    if window.live:
         bucket_expr = f"""
             LEAST(GREATEST(COALESCE(r.ctx_input, r.fresh_tokens + r.cache_creation_tokens
                                                  + r.cache_read_tokens), 0)
                   / {CTX_BUCKET_WIDTH} * {CTX_BUCKET_WIDTH}, {CTX_BUCKET_MAX})"""
-        args.append(since)
         tail = ""
         if project:
             tail += " AND f.project_id = %s"
@@ -289,11 +286,10 @@ def _cost_by_context_sql(rng: str, project: str | None,
                    SUM(rp.cost_usd) AS cost_usd
               FROM records r JOIN files f ON f.file_id = r.file_id JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num {(" JOIN dim_model dm ON dm.id = r.model_id" if model else "")}
              WHERE r.is_canonical AND r.ts IS NOT NULL
-               AND r.ts >= %s {tail}
+               AND {inside("r.ts")} {tail}
              GROUP BY 1 ORDER BY 1
             """, args)
 
-    args.append(since)
     tail = ""
     if project:
         tail += " AND pj.project_id = %s"
@@ -308,7 +304,7 @@ def _cost_by_context_sql(rng: str, project: str | None,
                SUM(total_tokens) AS total_tokens,
                SUM(cost_usd) AS cost_usd
           FROM ctx_cost_rollup c{joins}
-         WHERE hour >= date_trunc('hour', %s::timestamptz) {tail}
+         WHERE {inside("hour", hours=True)} {tail}
          GROUP BY 1 ORDER BY 1
         """, args)
 
@@ -388,10 +384,9 @@ def _cost_by_agent_sql(rng: str, project: str | None,
     range EDGE, and at hour resolution that edge can include or drop up
     to an hour of records -- invisible over 30d, plainly wrong over 24h.
     """
-    args: list[Any] = []
-    since = datetime.now(timezone.utc) - _parse_range(rng)
-    args.append(since)
-    if rng == "1d":
+    window = parse_window(rng)
+    args: list[Any] = window.ends
+    if window.live:
         tail = ""
         if project:
             tail += " AND f.project_id = %s"
@@ -409,7 +404,7 @@ def _cost_by_agent_sql(rng: str, project: str | None,
                    SUM(rp.cost_usd)        AS cost_usd
               FROM records r JOIN files f ON f.file_id = r.file_id JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num {(" JOIN dim_model dm ON dm.id = r.model_id" if model else "")}
              WHERE r.is_canonical AND r.ts IS NOT NULL
-               AND r.ts >= %s {tail}
+               AND {inside("r.ts")} {tail}
              GROUP BY 1 ORDER BY 5 DESC
             """, args)
 
@@ -429,7 +424,7 @@ def _cost_by_agent_sql(rng: str, project: str | None,
                SUM(cost_usd)      AS cost_usd
           FROM agent_rollup a
           JOIN dim_agent_type dat ON dat.id = a.agent_type_id{joins}
-         WHERE hour >= date_trunc('hour', %s::timestamptz) {tail}
+         WHERE {inside("hour", hours=True)} {tail}
          GROUP BY 1 ORDER BY 5 DESC
         """, args)
 
@@ -508,8 +503,7 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
 
     Read usage from usage_rollup, not from every record on each page load;
     the 24h cost reads that day's records, as /api/activity-heatmap does."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
+    window = parse_window(rng)
     with db.viz_conn() as c:
         rows = c.execute(
             db.sql_text(f"""
@@ -534,13 +528,13 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
                      SUM(u.fresh_tokens + u.output_tokens
                          + u.cache_creation_tokens
                          + u.cache_read_tokens) AS range_tokens
-              {usage_source(rng != "1d")}
+              {usage_source(not window.live)}
               GROUP BY u.project_id
             ) rc ON rc.project_id = p.project_id
             ORDER BY range_cost DESC, COALESCE(range_tokens, 0) DESC,
                      p.project_id
             """),
-            (since,),
+            window.ends,
         ).fetchall()
     return {
         "projects": [

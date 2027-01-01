@@ -1,11 +1,11 @@
 """Failed tool calls by tool and beginning of their message."""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from backend import db
 from backend.api_common import _iso, model_filter_sql
+from backend.window import inside, Window
 
 MAX_GROUPS = 10
 # Message text: withheld from guests.
@@ -20,9 +20,9 @@ _MESSAGE = r"""btrim(left(
         '\d+', 'N', 'g'), 80))"""
 
 
-def failed_calls(c: Any, since: datetime, hourly: bool, project: str | None, model: str | None) -> dict:
+def failed_calls(c: Any, window: Window, project: str | None, model: str | None) -> dict:
     """The largest groups and the number of calls outside them. Counts what the error rate counts."""
-    args = [since, *([project] if project else []), *([model] if model else []), MAX_GROUPS]
+    args = [*window.ends, *([project] if project else []), *([model] if model else []), MAX_GROUPS]
     rows = c.execute(db.sql_text(f"""
         SELECT tn.value, COALESCE(NULLIF({_MESSAGE}, ''), k.value) AS message,
                COUNT(*) AS n, MAX(tu.ts) AS last_ts, SUM(COUNT(*)) OVER () AS n_all
@@ -32,7 +32,7 @@ def failed_calls(c: Any, since: datetime, hourly: bool, project: str | None, mod
           {"JOIN files f ON f.file_id = tu.file_id" if project else ""}
           LEFT JOIN dim_error_kind k ON k.id = tu.error_kind_id
          WHERE tu.is_error AND tu.is_canonical
-           AND tu.ts >= {"date_trunc('hour', %s::timestamptz)" if hourly else "%s"}
+           AND {inside("tu.ts", hours=not window.live)}
            {"AND f.project_id = %s" if project else ""}
            {f"AND {model_filter_sql('dm.value')}" if model else ""}
          GROUP BY 1, 2

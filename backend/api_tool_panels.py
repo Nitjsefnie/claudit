@@ -1,22 +1,21 @@
 """Tool usage and error-rate panels, retaining the cached callable seams."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Query
 from starlette.requests import Request
 
 from backend import buckets, db
-from backend.api_common import _bucket_seconds, _iso, _parse_range, model_filter_sql
+from backend.api_common import _iso, model_filter_sql
 from backend.cache import cache_response
 from backend.tool_failures import failed_calls, SIGNED_IN_ONLY
+from backend.window import inside, parse_window, Window
 
 router = APIRouter()
 
 
-def _tool_usage_source(bucket_s: int, project: str | None,
-                       model: str | None, since: datetime) -> tuple:
+def _tool_usage_source(window: Window, project: str | None, model: str | None) -> tuple:
     """(FROM, ts column, count expr, since predicate, tail, args) for the
     bucketed tool-usage query.
 
@@ -24,26 +23,23 @@ def _tool_usage_source(bucket_s: int, project: str | None,
     ingest.rebuild_tool_rollup. Same bucket-width gate as /api/dashboard:
     the 24h view buckets finer than an hour and takes the live path, which
     filters on the call's own model (a dim id, joined) and, like the rollup,
-    counts
-    only canonical calls (a compaction sidecar's replays are not; see
-    SV-CANONICAL-FLAG). Args come back in the order
-    the placeholders appear in the SQL string: since (in WHERE), then
-    project, then model (both in the tail).
+    counts only canonical calls (a compaction sidecar's replays are not; see
+    SV-CANONICAL-FLAG). Args come back in the placeholders' order.
     """
-    args: list[Any] = [since]
+    args: list[Any] = window.ends
     if project:
         args.append(project)
     if model:
         args.append(model)
     model_filter = f"AND {model_filter_sql('dm.value')}" if model else ""
-    if bucket_s >= 3600:
+    if not window.live:
         proj_filter = "AND pj.project_id = %s" if project else ""
         return (
             "tool_rollup tu JOIN dim_tool_name tn ON tn.id = tu.tool_name_id"
             " JOIN dim_model dm ON dm.id = tu.model_id"
             " JOIN projects pj ON pj.proj_id = tu.proj_id",
             "tu.hour", "SUM(tu.n_total)",
-            "tu.hour >= date_trunc('hour', %s::timestamptz)",
+            inside("tu.hour", hours=True),
             f"{proj_filter} {model_filter}", args,
         )
 
@@ -52,7 +48,7 @@ def _tool_usage_source(bucket_s: int, project: str | None,
         "tool_uses tu JOIN files f ON f.file_id = tu.file_id"
         " JOIN dim_tool_name tn ON tn.id = tu.tool_name_id"
         " LEFT JOIN dim_model dm ON dm.id = tu.model_id",
-        "tu.ts", "COUNT(*)", "tu.ts >= %s AND tu.is_canonical",
+        "tu.ts", "COUNT(*)", f"{inside('tu.ts')} AND tu.is_canonical",
         f"{proj_filter} {model_filter}", args,
     )
 
@@ -70,12 +66,9 @@ def tool_usage(
     Tools that never make the cut land in 'Other'.
 
     `model=claude-opus-4-7` filters to tool calls of that model."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
-    bucket_s = _bucket_seconds(delta)
-    tu_from, ts_col, cnt, since_pred, tail, args = (
-        _tool_usage_source(bucket_s, project, model, since)
-    )
+    window = parse_window(rng)
+    bucket_s = window.bucket_s
+    tu_from, ts_col, cnt, since_pred, tail, args = _tool_usage_source(window, project, model)
 
     with db.viz_conn() as c:
         rows = c.execute(
@@ -102,14 +95,14 @@ def tool_usage(
     }
 
 
-def _tool_error_rate_sql(bucket_s: int, project: str | None,
-                         model: str | None, args: list) -> str:
+def _tool_error_rate_sql(window: Window, project: str | None, model: str | None, args: list) -> str:
     """The bucketed (n_total, n_error) per (model, tool_name) query.
 
     Args appended in the order placeholders appear in the SQL string:
-    tu.ts >= %s (already in `args`), then project, then model.
+    the window (already in `args`), then project, then model.
     """
-    if bucket_s >= 3600:
+    bucket_s = window.bucket_s
+    if not window.live:
         # n_rated/n_error encode is_error IS NOT NULL; exclude empty model
         # text exactly as the live path does.
         proj_filter = ""
@@ -129,7 +122,7 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
             JOIN dim_model dm ON dm.id = tr.model_id
             JOIN dim_tool_name tn ON tn.id = tr.tool_name_id
             JOIN projects pj ON pj.proj_id = tr.proj_id
-            WHERE hour >= date_trunc('hour', %s::timestamptz)
+            WHERE {inside("hour", hours=True)}
               AND dm.value <> ''
               {proj_filter}
               {model_filter}
@@ -157,7 +150,7 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
             LEFT JOIN dim_model dm ON dm.id = tu.model_id
             WHERE tu.is_error IS NOT NULL AND tu.is_canonical
               AND dm.value <> ''
-              AND tu.ts >= %s
+              AND {inside("tu.ts")}
               {proj_filter}
               {model_filter}
             GROUP BY 1, 2, 3
@@ -189,15 +182,14 @@ def tool_error_rate(
     tool calls only (is_error IS NOT NULL). The frontend computes
     error-rate = n_error / n_total per series and EMA-smooths the
     sequence. `failures` lists the failed ones by message."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
-    bucket_s = _bucket_seconds(delta)
-    args: list[Any] = [since]
-    sql = _tool_error_rate_sql(bucket_s, project, model, args)
+    window = parse_window(rng)
+    bucket_s = window.bucket_s
+    args: list[Any] = window.ends
+    sql = _tool_error_rate_sql(window, project, model, args)
 
     with db.viz_conn() as c:
         rows = c.execute(db.sql_text(sql), args).fetchall()
-        failed = failed_calls(c, since, bucket_s >= 3600, project, model)
+        failed = failed_calls(c, window, project, model)
 
     return {
         **failed,

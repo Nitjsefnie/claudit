@@ -7,22 +7,23 @@ single pool does.
 """
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from backend import buckets, db, r2
 from backend.api_common import _iso, model_filter_sql
+from backend.window import Window
 
 
 def latency_from_rollup(rng: str, project: str | None, model: str | None,
-                        bucket_s: int, since: datetime) -> dict:
+                        window: Window) -> dict:
     """Percentiles cannot be summed across buckets, so unlike the other
     rollups this one is precomputed PER display bucket width — the
     widths are few (constants.LATENCY_BUCKETS). A range filter then just selects
     buckets. project_id='' is the stored all-projects row: a project
     filter changes the population inside each (bucket, model) group,
     so it cannot be derived from the per-project rows."""
-    roll_args: list[Any] = [bucket_s, project or "", since]
+    bucket_s = window.bucket_s
+    roll_args: list[Any] = [bucket_s, project or "", *window.ends]
     roll_model = ""
     if model:
         roll_model = f"AND {model_filter_sql('dm.value')}"
@@ -40,7 +41,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
             FROM latency_rollup l JOIN dim_model dm ON dm.id = l.model_id JOIN projects pj ON pj.proj_id = l.proj_id
             WHERE bucket_s = %s
               AND pj.project_id = %s
-              AND bucket >= {buckets.middle_sql("%s::timestamptz", bucket_s)}
+              AND {buckets.inside_sql("bucket", bucket_s)}
               {roll_model}
             ORDER BY bucket, dm.value
             """),

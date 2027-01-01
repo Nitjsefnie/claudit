@@ -12,7 +12,7 @@ from test_web_metrics import (  # noqa: F401  (fixtures re-exposed below)
     _pinned_fixture, _post, _recent_ts, _rows, _seed, _viz_fixture,
 )
 
-from backend import db, web_metrics
+from backend import db, web_metrics, window
 from backend.api_web_metrics import web_metrics_readout
 from backend.api_web_metrics import _series_live
 from backend.api_common import _bucket_seconds
@@ -291,7 +291,7 @@ def test_the_live_pass_clamps_a_window_past_the_table(viz, pinned, client):
     Pass a window beyond the table directly; the rollup path is tested separately."""
     _seed(_VALUES, ts=_recent_ts())
     far_past = PINNED_NOW - timedelta(seconds=web_metrics.RAW_KEEP_S * 2)
-    body = _series_live("400d", 60, far_past, PINNED_NOW)
+    body = _series_live("400d", window.since(far_past, 60), PINNED_NOW)
     since = datetime.fromisoformat(body["since"].replace("Z", "+00:00"))
     assert since == PINNED_NOW - timedelta(seconds=web_metrics.RAW_KEEP_S), (
         f"the live pass answered from {since}, not from the oldest row it "
