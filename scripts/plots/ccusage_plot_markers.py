@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import colorsys
+
 try:
     from matplotlib.lines import Line2D
 except ImportError:
@@ -15,14 +17,11 @@ BURN_TOKEN_STYLES = {
     "cache_read":   {"color": "#44bbbb", "lw": 1.5, "alpha": 0.85, "label": "Cache Read"},
 }
 
-MODEL_COLORS = {
-    "opus-4-7": "#ff2222",
-    "opus-4-6": "#ff8800",
-    "opus-4-5": "#ffdd00",
-    "sonnet-4-6": "#00bbff",
-    "sonnet-4-5": "#8866ff",
-    "haiku-4-5": "#88cc44",
-}
+
+def model_colors(models):
+    """A hue for each model of one picture, evenly apart and none the grey of the size key."""
+    names = sorted(set(models))
+    return {name: colorsys.hsv_to_rgb(i / len(names), 0.7, 1 - 0.2 * (i % 2)) for i, name in enumerate(names)}
 
 
 def _burn_draw_markers(ax, ctx, window_boundaries, limit_hits, show_rate_limits: bool = True):
@@ -53,8 +52,7 @@ def _burn_legend_handles(ctx, show_rate_limits: bool = True):
     if show_rate_limits and ctx["visible_hits"]:
         handles.append(Line2D([0], [0], color=COLOR_LIMIT_HIT,
                               linewidth=2, label="Rate limit hit"))
-    for model in sorted(set(s["primary_model"] for s in ctx["visible"])):
-        c = MODEL_COLORS.get(model, "#888888")
+    for model, c in ctx["model_colors"].items():
         handles.append(Line2D([0], [0], marker="o", color="none",
                               markerfacecolor=c, markeredgecolor="white",
                               markeredgewidth=0.3, markersize=8,

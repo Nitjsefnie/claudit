@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 import ccusage_plot_markers as markers
 from ccusage_plot_markers import (
-    BURN_TOKEN_STYLES, MODEL_COLORS,
+    BURN_TOKEN_STYLES, model_colors,
     _burn_draw_markers, _burn_legend_handles,
 )
 
@@ -491,7 +491,7 @@ def _burn_context(sessions, view_start, view_end):
         },
         "timestamps": [s["mid"] for s in visible],
         "out_rates": [s["output_per_h"] * rate_mult for s in visible],
-        "colors": [MODEL_COLORS.get(s["primary_model"], "#888888") for s in visible],
+        "model_colors": model_colors(s["primary_model"] for s in visible),
         "xlim_start": xlim_start,
         "xlim_end": xlim_end,
         "span_h": span_h,
@@ -505,7 +505,7 @@ def _burn_draw_series(ax, ctx, events):
     visible = ctx["visible"]
 
     sizes = [min(max(s["dur_h"] * 60, 25), 250) for s in visible]
-    ax.scatter(ctx["timestamps"], ctx["out_rates"], s=sizes, c=ctx["colors"], alpha=0.5,
+    ax.scatter(ctx["timestamps"], ctx["out_rates"], s=sizes, c=[ctx["model_colors"][s["primary_model"]] for s in visible], alpha=0.5,
                edgecolors="white", linewidths=0.3, zorder=6)
 
     for key in ctx["token_keys"]:
