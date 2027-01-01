@@ -171,11 +171,9 @@ function App() {
   useEffect(() => {
     if (!backendOn) return;
     if (!window.modelFeaturesOn()) return;
-    fetch('/api/models', { credentials: 'same-origin' })
-      .then(r => r.json())
-      .then(b => setModels(b.models || []))
-      .catch(err => console.error('models fetch failed', err));
-  }, [backendOn]);
+    return window.dashboardFetch.ifCurrent(window.dashboardFetch.getJson('/api/models'),
+      b => setModels(b.models || []), err => console.error('models fetch failed', err));
+  }, [backendOn, dashNonce]);
 
   // Fetch dashboard whenever the active project / range / nonce change.
   // `dashNonce` is a counter bumped by the SSE listener below to trigger
@@ -288,8 +286,8 @@ function App() {
         )}
         {route === 'cache' && backendOn && (
           <div>
-            <window.CacheView project={activeProject} range={activeRange} />
-            <window.ContextGrowthAgg project={activeProject} range={activeRange} />
+            <window.CacheView project={activeProject} range={activeRange} nonce={dashNonce} />
+            <window.ContextGrowthAgg project={activeProject} range={activeRange} nonce={dashNonce} />
           </div>
         )}
         {route === 'session' && (transcriptError

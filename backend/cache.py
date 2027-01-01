@@ -112,10 +112,10 @@ class _TTLCache:
     """Process-local cache with soft TTL, generation staleness and an entry cap.
 
     Keys are endpoint × range × project × model; max_entries bounds keys
-    minted from free-text query values. invalidate bumps the generation
-    without dropping entries, so stale hits return immediately and refresh
-    in the background. TTL expiry also serves stale: dropping entries
-    would put the first request after a quiet gap on the cold inline path.
+    minted from free-text query values. TTL expiry serves stale: dropping
+    entries would put the first request after a quiet gap on the cold inline
+    path. invalidate bumps the generation: an entry from before it is
+    recomputed by the next request and kept only for when that fails.
     The entry cap remains the hard memory bound.
 
     Per-key single-flight locks are reclaimed on eviction and failed
@@ -188,6 +188,12 @@ class _TTLCache:
                 return value, True
             return value, generation != self._generation
 
+    def outdated(self, key: str) -> bool:
+        """Whether an ingest has changed the data since `key`'s compute began."""
+        with self._guard:
+            item = self._items.get(key)
+            return item is not None and item[2] != self._generation
+
     def get(self, key: str) -> Any | None:
         """The raw value, or None when absent OR past its TTL — the unit
         accessor, not a serving path (the serving paths read
@@ -254,7 +260,7 @@ class _TTLCache:
             self._reclaim_lock(k)
 
     def invalidate(self) -> None:
-        """Mark entries stale without dropping them and log the outcome window.
+        """Outdate every entry without dropping it and log the outcome window.
 
         One line per inter-invalidate interval makes ingest overlap visible
         without joining logs afterwards."""
@@ -330,8 +336,7 @@ def warm(fn: Callable[..., dict], **overrides: Any) -> None:
 
     Ingest rewrites tables, leaving database buffers cold; restart also
     empties the response cache. Warming supplies fresh data without making
-    the first visitor pay both costs. Stale serving covers ingest but
-    cannot cover restart when no entry exists.
+    the first visitor pay both costs.
 
     FastAPI passes every declared query parameter as a keyword. Start
     from endpoint defaults and apply overrides so the key matches a real
@@ -402,10 +407,11 @@ def cache_response(fn: Callable[..., dict]) -> Callable[..., dict]:
     matter here:
 
     - fresh hit  → return it.
-    - stale hit  → return it IMMEDIATELY and refresh in the background.
-      Serving stale numbers avoids a cold build on the request path.
-      An entry past its TTL takes this path too.
-    - miss       → compute inline, single-flighted per key so a burst of
+    - expired    → return it IMMEDIATELY and refresh in the background.
+      Serving it avoids a cold build on the request path.
+    - miss, or an entry from before the last ingest (a page asks once when
+      that ingest is announced, so it must get the new data)
+                 → compute inline, single-flighted per key so a burst of
       concurrent cold requests (a dashboard fires ~7 at once) runs the
       query once instead of N times.
     """
@@ -419,7 +425,7 @@ def cache_response(fn: Callable[..., dict]) -> Callable[..., dict]:
         key = _cache_key(fn, kwargs)
 
         entry = response_cache.get_entry(key)
-        if entry is not None:
+        if entry is not None and not response_cache.outdated(key):
             value, is_stale = entry
             if is_stale:
                 response_cache.count(stale_hit=1)
@@ -431,10 +437,10 @@ def cache_response(fn: Callable[..., dict]) -> Callable[..., dict]:
         try:
             with response_cache.lock_for(key):
                 # Another thread may have populated it while we queued.
-                entry = response_cache.get_entry(key)
-                if entry is not None:
+                waited = response_cache.get_entry(key)
+                if waited is not None and not response_cache.outdated(key):
                     response_cache.count(miss_waited=1)
-                    return entry[0]
+                    return waited[0]
                 # Capture BEFORE the compute: an invalidate()
                 # landing mid-compute must leave the entry born stale.
                 generation = response_cache.current_generation()
@@ -442,9 +448,12 @@ def cache_response(fn: Callable[..., dict]) -> Callable[..., dict]:
                 response_cache.put(key, result, generation=generation)
                 response_cache.count(miss_inline=1)
                 return result
-        except BaseException:  # noqa: BLE001
+        except BaseException as exc:  # noqa: BLE001
             response_cache.count(miss_error=1)
             response_cache.reclaim_failed_lock(key)
-            raise
+            if entry is None or not isinstance(exc, Exception):
+                raise
+            log.exception("recompute after an ingest failed for %s", key)
+            return entry[0]
 
     return wrapper

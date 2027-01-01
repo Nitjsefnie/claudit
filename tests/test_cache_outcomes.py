@@ -45,6 +45,10 @@ def _make_cache(monkeypatch, ttl_seconds=3600):
     return c, pool
 
 
+def _expire(c):
+    c._items.update({key: (value, 0.0, generation) for key, (value, _ts, generation) in c._items.items()})  # pylint: disable=protected-access
+
+
 def _seeded_endpoint(calls, name):
     @cache_response
     def endpoint(rng: str = "all") -> dict:
@@ -113,7 +117,7 @@ def test_outcomes_discriminate_request_paths(monkeypatch):
 
     endpoint(rng="30d")            # miss -> inline compute
     endpoint(rng="30d")            # fresh hit
-    c.invalidate()
+    _expire(c)
     endpoint(rng="30d")            # stale hit (+ refresh queued, unrun)
 
     outcomes = c.outcomes()
@@ -180,7 +184,7 @@ def test_invalidate_logs_the_outcome_window(monkeypatch, caplog):
         # The window resets: the next invalidate reports only what
         # happened since.
         caplog.clear()
-        endpoint(rng="all")        # stale_hit (the first invalidate staled it)
+        endpoint(rng="all")        # miss_inline (outdated)
         c.invalidate()
         second = [
             ast.literal_eval(r.getMessage().split(": ", 1)[1])
@@ -188,15 +192,12 @@ def test_invalidate_logs_the_outcome_window(monkeypatch, caplog):
             if r.name == "claudit.cache" and "outcome" in r.getMessage()
         ]
     assert len(second) == 1, second
-    assert second[0]["miss_inline"] == 0, (
+    assert (second[0]["miss_inline"], second[0]["fresh_hit"]) == (1, 0), (
         "the outcome window did not reset at the last invalidate")
-    assert second[0]["stale_hit"] == 1
 
 
 # ---------------------------------------------------------------------------
-# The refresh double-compute fix: a queued refresh recomputed a key the
-# warm had already refreshed — every SSE-driven refetch after an ingest
-# queued one per key, behind the warms on the two-worker pool.
+# A queued refresh must not recompute a key that a warm has already refreshed.
 
 def test_scheduled_refresh_skips_when_the_entry_is_already_fresh(monkeypatch):
     c, pool = _make_cache(monkeypatch)
@@ -204,7 +205,7 @@ def test_scheduled_refresh_skips_when_the_entry_is_already_fresh(monkeypatch):
     endpoint = _seeded_endpoint(calls, "test_scheduled_refresh_skips_when_the_entry_is_already_fresh")
 
     endpoint(rng="all")
-    c.invalidate()
+    _expire(c)
     endpoint(rng="all")            # stale serve + refresh queued (unrun)
     # Another actor (a warm) heals the entry while the refresh sits queued:
     c.put(_key_for(endpoint, {"rng": "all"}), {"n": 99})
@@ -224,7 +225,7 @@ def test_scheduled_refresh_still_computes_a_stale_entry(monkeypatch):
     endpoint = _seeded_endpoint(calls, "test_scheduled_refresh_still_computes_a_stale_entry")
 
     endpoint(rng="all")
-    c.invalidate()
+    _expire(c)
     endpoint(rng="all")            # stale serve + refresh queued
     pool.run_all()
     assert calls == [1, 1], "the skip ate a needed compute"
@@ -341,7 +342,7 @@ def test_failed_refresh_counts_refresh_error(monkeypatch):
     # Seed a fresh entry through the cache, so the stale serve below
     # schedules a refresh of the broken compute.
     c.put(_key_for(broken, {"rng": "all"}), {"n": 1})
-    c.invalidate()
+    _expire(c)
     assert broken(rng="all") == {"n": 1}, (
         "the stale serve did not return the seeded value")
 
