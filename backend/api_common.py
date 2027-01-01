@@ -24,9 +24,8 @@ log = logging.getLogger("claudit.api")
 
 
 def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
-    """Yield a pair-specific rate epoch and a global fallback array.
+    """A pair's rate epoch, from the ``rate_bounds`` its query joins, and the global fallback array.
 
-    The per-model query LEFT JOINs pair boundaries as ``rate_bounds``.
     Epoch -1 is the LIST-price epoch: ``epoch_ts(-1)`` is None, so
     ``pricing.resolve(model, None, provider)`` uses the same rates persist
     and reprice used for a NULL-ts record.
@@ -43,6 +42,15 @@ def rate_epoch_sql(ts_column: str) -> tuple[str, list]:
 def unsplit_cache_sql(alias: str) -> str:
     return (f"GREATEST({alias}.cache_creation_tokens - {alias}.eph5_tokens"
             f" - {alias}.eph1h_tokens, 0)")
+
+
+def _short_model_sql(name: LiteralString) -> LiteralString:
+    """The page's shortModelName."""
+    return f"regexp_replace(regexp_replace(lower({name}), '\\[[^]]*\\]$', ''), '-[0-9]{{8}}$', '')"
+
+
+def model_filter_sql(column: LiteralString, param: LiteralString = "%s") -> LiteralString:
+    return f"{_short_model_sql(column)} = {_short_model_sql(f'{param}::text')}"
 
 
 def copy_sql(alias: LiteralString) -> LiteralString:

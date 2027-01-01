@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 from fastapi import APIRouter, Query, Request
 
 from backend import db, r2
-from backend.api_common import (Phases, _parse_range, fold_per_model,
+from backend.api_common import (Phases, _parse_range, fold_per_model, model_filter_sql,
                                 fold_per_model_provider, rate_epoch_sql)
 from backend.cache import cache_response
 from backend.rate_boundaries import rate_boundaries
@@ -39,7 +39,7 @@ def _cache_filter(project: str | None, model: str | None) -> str:
     if project:
         where += " AND r.file_id IN (SELECT file_id FROM files WHERE project_id = %(project)s)"
     if model:
-        where += " AND r.model_id IN (SELECT id FROM dim_model WHERE value LIKE %(model)s)"
+        where += f" AND r.model_id IN (SELECT id FROM dim_model WHERE {model_filter_sql('value', '%(model)s')})"
     return where
 
 
@@ -152,7 +152,7 @@ def _per_model_rows(c, ph: Phases, pairs: _RatePairInputs, where: str, args: dic
     if args["project"]:
         rollup_filter += " AND u.proj_id = (SELECT proj_id FROM projects WHERE project_id = %(project)s)"
     if args["model"]:
-        rollup_filter += " AND u.model_id IN (SELECT id FROM dim_model WHERE value LIKE %(model)s)"
+        rollup_filter += f" AND u.model_id IN (SELECT id FROM dim_model WHERE {model_filter_sql('value', '%(model)s')})"
     epochs = {name: rate_epoch_sql(column)[0].replace("%s", "%(epochs)s") for name, column in (
         ("first_epoch", "u.first_ts"), ("last_epoch", "u.last_ts"), ("record_epoch", "r.ts"))}
     c.execute("SET LOCAL jit = off")  # compiling it takes longer than running it
@@ -265,7 +265,7 @@ def cache_view(
     ph = Phases("cache_view")
     with db.viz_conn() as c:
         query_results = _cache_queries(c, ph, _cache_filter(project, model), {
-            "since": since, "project": project, "model": f"%{model}%" if model else None})
+            "since": since, "project": project, "model": model})
 
     per_model = fold_per_model(
         query_results.per_model_rows, pair_bounds=query_results.pair_bounds)

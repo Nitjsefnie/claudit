@@ -20,8 +20,8 @@ from backend.api_cache import router as cache_router
 from backend.api_ctx_growth import router as ctx_growth_router
 from backend.api_context_impact import router as context_impact_router
 from backend.api_errors import router as api_errors_router
-from backend.api_common import HEATMAP_TZ, _bucket_seconds, _iso, _parse_range
-from backend.api_dashboard import router as dashboard_router
+from backend.api_common import HEATMAP_TZ, _bucket_seconds, _iso, _parse_range, model_filter_sql
+from backend.api_dashboard import router as dashboard_router, usage_source
 from backend.api_export import router as export_router
 from backend.api_sessions import router as sessions_router
 from backend.api_web_metrics import router as web_metrics_router
@@ -56,28 +56,21 @@ def activity_heatmap(
 
     dow is ISO (1=Mon … 7=Sun), hour 0–23. DST handled by Postgres
     tzdata via AT TIME ZONE — UTC+1 in winter (CET), UTC+2 in summer
-    (CEST). The grid reads usage_rollup, which ingest rebuilds from the
-    is_canonical records only, so cross-file uuid dedup is already baked
-    in (SV-CANONICAL-FLAG); no read-time DISTINCT ON here. The model
-    filter applies to those same rollup rows, legacy NULL-uuid rows
-    included — they are always canonical."""
+    (CEST). Only canonical records count (SV-CANONICAL-FLAG), legacy
+    NULL-uuid rows included — they are always canonical."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
 
-    # Served from usage_rollup: the grid is weekday x hour of pure
-    # sums/counts, which is exactly what the rollup holds, and its `hour`
-    # column is already dedup-resolved. Truncating to the hour in UTC is
-    # safe for this because HEATMAP_TZ's offsets are whole hours, so the
-    # local hour bucket is preserved. There is no bucket-width gate here
-    # (unlike /api/dashboard) — the grid is always hourly.
-    proj_filter = "AND pj.project_id = %s" if project else ""
-    model_filter = "AND dm.value LIKE %s" if model else ""
-    proj_join, model_join = (" JOIN projects pj ON pj.proj_id = u.proj_id" if project else ""), (" JOIN dim_model dm ON dm.id = u.model_id" if model else "")
+    # usage_rollup's UTC hours keep the local hour, because HEATMAP_TZ's
+    # offsets are whole hours. The 24h view reads the records, for the
+    # same range edge as /api/cost-by-context's.
+    source = usage_source(rng != "1d", "AND u.project_id = %s" if project else "",
+                          f"AND {model_filter_sql('u.model')}" if model else "")
     args: list[Any] = [HEATMAP_TZ, HEATMAP_TZ, since]
     if project:
         args.append(project)
     if model:
-        args.append(f"%{model}%")
+        args.append(model)
 
     with db.viz_conn() as c:
         rows = c.execute(
@@ -87,9 +80,7 @@ def activity_heatmap(
                    SUM(u.requests)      AS requests,
                    SUM(u.output_tokens) AS output_tokens,
                    SUM(u.cost_usd)      AS cost_usd
-            FROM usage_rollup u{proj_join}{model_join}
-            WHERE u.hour >= date_trunc('hour', %s::timestamptz)
-              {proj_filter} {model_filter}
+            {source}
             GROUP BY 1, 2
             ORDER BY 1, 2
             """),
@@ -121,8 +112,8 @@ def _latency_filters(project: str | None, model: str | None,
         args.append(project)
     model_filter = ""
     if model:
-        model_filter = "AND dm.value LIKE %s"
-        args.append(f"%{model}%")
+        model_filter = f"AND {model_filter_sql('dm.value')}"
+        args.append(model)
     return proj_filter, model_filter, args
 
 
@@ -289,8 +280,8 @@ def _cost_by_context_sql(rng: str, project: str | None,
             tail += " AND f.project_id = %s"
             args.append(project)
         if model:
-            tail += " AND dm.value LIKE %s"
-            args.append(f"%{model}%")
+            tail += f" AND {model_filter_sql('dm.value')}"
+            args.append(model)
         return (f"""
             SELECT {bucket_expr} AS ctx_bucket,
                    COUNT(*)      AS requests,
@@ -310,8 +301,8 @@ def _cost_by_context_sql(rng: str, project: str | None,
         tail += " AND pj.project_id = %s"
         args.append(project)
     if model:
-        tail += " AND dm.value LIKE %s"
-        args.append(f"%{model}%")
+        tail += f" AND {model_filter_sql('dm.value')}"
+        args.append(model)
     joins = (" JOIN dim_model dm ON dm.id = c.model_id" if model else "") + (" JOIN projects pj ON pj.proj_id = c.proj_id" if project else "")
     return (f"""
         SELECT ctx_bucket,
@@ -408,8 +399,8 @@ def _cost_by_agent_sql(rng: str, project: str | None,
             tail += " AND f.project_id = %s"
             args.append(project)
         if model:
-            tail += " AND dm.value LIKE %s"
-            args.append(f"%{model}%")
+            tail += f" AND {model_filter_sql('dm.value')}"
+            args.append(model)
         return (f"""
             SELECT f.agent_type,
                    COUNT(*)               AS requests,
@@ -429,8 +420,8 @@ def _cost_by_agent_sql(rng: str, project: str | None,
         tail += " AND pj.project_id = %s"
         args.append(project)
     if model:
-        tail += " AND dm.value LIKE %s"
-        args.append(f"%{model}%")
+        tail += f" AND {model_filter_sql('dm.value')}"
+        args.append(model)
     joins = (" JOIN dim_model dm ON dm.id = a.model_id" if model else "") + (" JOIN projects pj ON pj.proj_id = a.proj_id" if project else "")
     return (f"""
         SELECT dat.value AS agent_type,
@@ -522,12 +513,13 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
 
     Compute file counts and usage in separate subqueries: joining files
     and records first multiplies file counts by record count. Read usage
-    from usage_rollup to avoid that record fan-out on every page load."""
+    from usage_rollup to avoid that record fan-out on every page load; the
+    24h cost reads that day's records, as /api/activity-heatmap does."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
     with db.viz_conn() as c:
         rows = c.execute(
-            """
+            db.sql_text(f"""
             SELECT p.project_id,
                    p.display_name,
                    COALESCE(fc.session_count, 0) AS session_count,
@@ -549,18 +541,17 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
                          + u.cache_read_tokens) <> 0
             ) uc ON uc.project_id = p.project_id
             LEFT JOIN (
-              SELECT pj.project_id,
+              SELECT u.project_id,
                      SUM(u.cost_usd) AS range_cost,
                      SUM(u.fresh_tokens + u.output_tokens
                          + u.cache_creation_tokens
                          + u.cache_read_tokens) AS range_tokens
-              FROM usage_rollup u JOIN projects pj ON pj.proj_id = u.proj_id
-              WHERE u.hour >= date_trunc('hour', %s::timestamptz)
-              GROUP BY pj.project_id
+              {usage_source(rng != "1d")}
+              GROUP BY u.project_id
             ) rc ON rc.project_id = p.project_id
             ORDER BY range_cost DESC, COALESCE(range_tokens, 0) DESC,
                      p.project_id
-            """,
+            """),
             (since,),
         ).fetchall()
     return {

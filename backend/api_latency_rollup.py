@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any
 
 from backend import db, r2
-from backend.api_common import _iso
+from backend.api_common import _iso, model_filter_sql
 
 
 def latency_from_rollup(rng: str, project: str | None, model: str | None,
@@ -26,8 +26,8 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
     roll_args: list[Any] = [bucket_s, project or "", since]
     roll_model = ""
     if model:
-        roll_model = "AND dm.value LIKE %s"
-        roll_args.append(f"%{model}%")
+        roll_model = f"AND {model_filter_sql('dm.value')}"
+        roll_args.append(model)
     with db.viz_conn() as c:
         rows = c.execute(
             db.sql_text(f"""

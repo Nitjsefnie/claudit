@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 
 from backend import db
-from backend.api_common import _bucket_seconds, _iso, _parse_range
+from backend.api_common import _bucket_seconds, _iso, _parse_range, model_filter_sql
 from backend.cache import cache_response
 
 router = APIRouter()
@@ -32,8 +32,8 @@ def _tool_usage_source(bucket_s: int, project: str | None,
     if project:
         args.append(project)
     if model:
-        args.append(f"%{model}%")
-    model_filter = "AND dm.value LIKE %s" if model else ""
+        args.append(model)
+    model_filter = f"AND {model_filter_sql('dm.value')}" if model else ""
     if bucket_s >= 3600:
         proj_filter = "AND pj.project_id = %s" if project else ""
         return (
@@ -67,8 +67,7 @@ def tool_usage(
     and promotes any tool that ever cracked top-N at any bucket.
     Tools that never make the cut land in 'Other'.
 
-    `model=opus-4-7` filters to tool calls whose own model matches
-    the substring."""
+    `model=claude-opus-4-7` filters to tool calls of that model."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
     bucket_s = _bucket_seconds(delta)
@@ -119,8 +118,8 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
             args.append(project)
         model_filter = ""
         if model:
-            model_filter = "AND dm.value LIKE %s"
-            args.append(f"%{model}%")
+            model_filter = f"AND {model_filter_sql('dm.value')}"
+            args.append(model)
         return f"""
             SELECT to_timestamp(
                      floor(EXTRACT(EPOCH FROM hour) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
@@ -146,8 +145,8 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
         args.append(project)
     model_filter = ""
     if model:
-        model_filter = "AND dm.value LIKE %s"
-        args.append(f"%{model}%")
+        model_filter = f"AND {model_filter_sql('dm.value')}"
+        args.append(model)
     return f"""
             SELECT to_timestamp(
                      floor(EXTRACT(EPOCH FROM tu.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
@@ -182,7 +181,7 @@ def tool_error_rate(
     error-rate = n_error / n_total per series and EMA-smooths the
     sequence.
 
-    `model` is an optional model substring filter (parity with
+    `model` is an optional model filter (parity with
     /api/tool-usage). Cross-file uuid dedup does NOT apply — tool_uses
     aren't keyed on records.uuid; the natural boundary is per-file."""
     delta = _parse_range(rng)

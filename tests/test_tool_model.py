@@ -134,7 +134,7 @@ def test_tool_usage_model_filter_finds_a_later_line_call(fresh_db, mini_r2_env):
     ingest.rebuild_tool_rollup()
     client = _client()
     for rng in ("30d", "1d"):  # rollup path, then live path
-        body = client.get(f"/api/tool-usage?range={rng}&model=haiku").json()
+        body = client.get(f"/api/tool-usage?range={rng}&model=claude-haiku-4-5").json()
         assert sum(b["n"] for b in body["buckets"]) == 1, rng
 
 
