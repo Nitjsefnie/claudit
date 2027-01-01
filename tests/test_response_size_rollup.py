@@ -61,7 +61,7 @@ def test_rollup_serves_the_live_percentiles_at_every_stored_width(fresh_db):
         assert floored < _SINCE
         per_project = {}
         for project in (None, "size-pA", "size-pB"):
-            for model in (None, "alpha"):
+            for model in (None, _MODELS[0]):
                 live = _sizes(bucket_s, floored, project, model, False)
                 served = _sizes(bucket_s, _SINCE, project, model)
                 assert served == live, (bucket_s, project, model)

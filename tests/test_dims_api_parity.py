@@ -41,7 +41,7 @@ GOLDEN = Path(__file__).resolve().parent / "dims_api_golden.json"
 CAPTURE_ENV = "CLAUDIT_WRITE_DIMS_GOLDEN"
 
 _PROJECT = "projA"
-_MODEL = "claude"
+_MODEL = "claude-sonnet-4-5"
 
 # Leaves whose VALUES are functions of src/pricing.json (money, the
 # TTL-split cost buckets, cost shares, and the rate-row flags): one
