@@ -169,7 +169,7 @@ esac
         stub.write_text(body, encoding="utf-8")
         stub.chmod(0o755)
 
-    def run(tmp_path, primary_rc, mirror_rc, cache_hit):
+    def run(tmp_path, primary_rc, mirror_rc, cache_hit, mirror="mirror/image:test"):
         script = tmp_path / "acquire.sh"
         script.write_text(step["run"], encoding="utf-8")
         output, log = tmp_path / "output", tmp_path / "docker.log"
@@ -178,7 +178,7 @@ esac
         values = {
             "steps.cache.outputs.cache-hit": cache_hit,
             "inputs.label": "Test image", "inputs.ref": "primary/image:test",
-            "inputs.fallback-ref": "mirror/image:test",
+            "inputs.fallback-ref": mirror,
             "inputs.tag": "local/image:test", "inputs.archive": "image.tar",
         }
         env = {name: values[expr.removeprefix("${{").removesuffix("}}").strip()] for name, expr in step["env"].items()}
@@ -213,6 +213,7 @@ def test_acquire_execution(case, primary_rc, mirror_rc, cache_hit, tmp_path, acq
         assert "image cache had no entry" in result.stderr, result.stderr
         assert "toomanyrequests: Data limit exceeded" in result.stderr, result.stderr
         assert calls == ([["pull", "primary/image:test"]] * 3 + [["pull", "mirror/image:test"]] * 3)
+        assert acquire_runner(tmp_path, primary_rc, mirror_rc, cache_hit, "")[1] == [["pull", "primary/image:test"]] * 3
     elif case == "hit":
         assert result.returncode == 0, result.stderr
         assert calls == [["load", "--input", archive]], calls

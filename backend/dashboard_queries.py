@@ -36,7 +36,7 @@ def _rate_limit_hits(c, ph: Phases, counted, since) -> list:
           --   * pg_input_is_valid, not a regex — a shape test admits
           --     '2026-13-45T99:99:99Z' and '2026-02-30T00:00:00Z',
           --     which look like timestamps and still raise on cast.
-          --     (PG16+; production is 17 and CI runs postgres:16.)
+          --     (PG16+; production is 17 and CI runs pgrust, an 18.)
           --   * CASE, not `AND valid AND cast` — the planner may
           --     evaluate a bare cast before the test protecting it,
           --     while CASE's evaluation order is guaranteed.
