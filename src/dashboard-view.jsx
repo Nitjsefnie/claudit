@@ -182,6 +182,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   return (
     <div className="dashboard" data-perf-region="panel_grid">
       <h1 className="sr-only">Overview</h1>
+      {backendOn && !window.IS_GUEST && window.featureOn('limits') && <window.LimitsPanel range={activeRange} nonce={dashNonce} />}
       {window.featureOn('summary')
         ? <window.OverviewStatus summary={summary} activeRange={activeRange} Stat={Stat} />
         : summary.kind !== 'data' && <div role="status">{summary.text}</div>}

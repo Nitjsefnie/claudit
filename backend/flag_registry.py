@@ -23,6 +23,7 @@ class FeatureSpec:
     key: str
     env: str
     collection_dependencies: tuple[str, ...] = ()
+    needs_env: str = ""  # a setting without which the feature is off
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -115,4 +116,5 @@ FEATURE_SPECS = (
     FeatureSpec("live_updates", "CLAUDIT_FEATURE_LIVE_UPDATES"),
     FeatureSpec("context_impact", "CLAUDIT_FEATURE_CONTEXT_IMPACT", collection_dependencies=("context_intake",)),
     FeatureSpec("api_errors", "CLAUDIT_FEATURE_API_ERRORS", collection_dependencies=("api_errors",)),
+    FeatureSpec("limits", "CLAUDIT_FEATURE_LIMITS", needs_env="CLAUDIT_LIMITS_FILE"),
 )

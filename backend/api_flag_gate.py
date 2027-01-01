@@ -40,6 +40,7 @@ ENDPOINT_FEATURES = {
     "/api/api-errors": "api_errors",
     "/api/project-course": "project_comparison",
     "/api/period-before": "summary",
+    "/api/limits": "limits",
 }
 
 
