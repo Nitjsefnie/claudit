@@ -10,7 +10,7 @@ ZONE = ZoneInfo(getenv("CLAUDIT_TIME_ZONE") or "Europe/Prague")
 
 
 def start_sql(ts: str, width: int) -> str:
-    # The hourly rollups are in UTC. Older servers misplace edges before the origin.
+    # The hourly rollups are in UTC; before its origin date_bin errs.
     if width <= 3600:
         return f"date_bin(interval '{width} seconds', {ts}, timestamptz '0001-01-01 00:00:00+00')"
     return (f"(date_bin(interval '{width} seconds', {ts} AT TIME ZONE '{ZONE.key}', timestamp '0001-01-01')"
@@ -22,7 +22,7 @@ def middle_sql(ts: str, width: int) -> str:
 
 
 def _edges(ts: datetime, width: int) -> tuple[datetime, datetime]:
-    # A clock change can repeat the edge: its first reading, then the one `AT TIME ZONE` takes.
+    # A clock change can repeat the edge: first and last reading.
     zone = timezone.utc if width <= 3600 else ZONE
     local = ts.astimezone(zone).replace(tzinfo=None)
     floored = local - (local - datetime.min) % timedelta(seconds=width)
