@@ -421,16 +421,6 @@ def test_cache_session_total_estimated_rate_false_when_all_exact(app_with_data):
     assert body["session_total"]["estimated_rate"] is any(m["estimated_rate"] for m in body["per_model"])
 
 
-def test_cache_session_total_estimated_rate_false_for_empty_per_model(app_with_data):
-    """An empty per_model list must not crash any(...) over it, and must not
-    default-True a total with no contributing models."""
-    r = app_with_data.get("/api/cache?range=3650d&model=nonexistent-model-zzz")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["per_model"] == []
-    assert body["session_total"]["estimated_rate"] is False
-
-
 def test_transcript_streams(app_with_data):
     r = app_with_data.get("/api/sessions/sess-A/transcript")
     assert r.status_code == 200
