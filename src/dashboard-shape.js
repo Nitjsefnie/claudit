@@ -121,10 +121,8 @@ function backendDashToShape(b) {
     // The raw id the backend priced cost_usd by. `model` is for display:
     // a short name matches only its family's tier, i.e. its NEWEST rate.
     model_id: h.model,
-    // Every token field is OPTIONAL: the backend drops any type whose
-    // total is zero across the range (api_dashboard.drop_zero_token_types),
-    // so these keys can be absent and `a + b` on two absent ones is NaN,
-    // not 0 — which is what silently poisons a whole panel.
+    // A token type whose total is zero is absent (api_dashboard.drop_zero_token_types),
+    // and a sum of absent ones is NaN.
     input_tokens: h.input_tokens || 0,
     output_tokens: h.output_tokens || 0,
     // A SUBSET of output_tokens, plotted on its own panel and never
