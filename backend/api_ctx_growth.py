@@ -1,7 +1,6 @@
 """Context-growth /api/context-growth/{agg,session,traces} endpoints.
 
-Owns per-file trace SQL. The dashboard needs only each session's last turn
-and uses the ctx_end_rows projection instead.
+The dashboard needs each session's last turn: ctx_end_rows.
 """
 from __future__ import annotations
 
@@ -23,7 +22,7 @@ router = APIRouter()
 def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list:
     """Traces of the counted_files files and rollouts with usage.
 
-    Each file is its own conversation, even without a main session file."""
+    Each file is its own conversation, even without a main one."""
     counted = counted_files(c, since, project)
     return c.execute(
         f"""
@@ -83,18 +82,17 @@ MAX_POINTS = 400
 
 
 def _name(model: str) -> str:
-    """src/dashboard-charts-extra.jsx's shortModelName, which names the curves."""
+    """The page's shortModelName."""
     return re.sub(r"-[0-9]{8}$", "", re.sub(r"\[[^\]]*\]$", "", (model or "unknown").lower()))
 
 
 def _step(longest: int) -> int:
-    """A power of two, so that the turns of a coarser curve are turns of a finer one."""
+    """A power of two: a coarser curve's turns are all turns of a finer one."""
     return 1 << max(0, (longest - 1) // MAX_POINTS).bit_length()
 
 
 def _curve(model: str, traces: list[list[int]]) -> dict:
-    """Nearest-rank percentiles over the traces that reach each drawn turn, as src/per-turn-stats.js takes them.
-    Turns count from 1, turn 0 is the empty context before the first."""
+    """Percentiles as src/per-turn-stats.js takes them; turn 0 is the empty context before the first."""
     traces.sort(key=len, reverse=True)
     longest = len(traces[0])
     turns = sorted({*range(0, longest + 1, _step(longest)), longest})
@@ -112,8 +110,7 @@ def _curve(model: str, traces: list[list[int]]) -> dict:
 
 
 def project_traces(rows: list, sessions: bool) -> dict:
-    """The curves of each model over its conversations, the most used first, and with `sessions` the single
-    ones too, at every `step`th turn of their model's curve."""
+    """The curves of each model, the most used first, and with `sessions` the conversations behind them."""
     by_model: dict[str, list[list[int]]] = {}
     for (_fk, _sid, _is_main, model, turns) in rows:
         if (name := _name(model)) not in ("<synthetic>", "synthetic"):
@@ -134,8 +131,7 @@ def context_growth_traces(
     project: str | None = Query(None),
     sessions: bool = Query(False),
 ) -> dict:
-    """The curves of the Context Growth panel, which fetches them itself, and with `sessions` the
-    conversations behind them."""
+    """See project_traces."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
 

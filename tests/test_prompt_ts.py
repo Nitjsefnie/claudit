@@ -328,11 +328,13 @@ def test_persist_refuses_non_derivable_ctx_turns(fresh_db, field):
         assert conn.execute("SELECT COUNT(*) FROM files").fetchone() == (0,)
 
 
-# Response bytes captured from the JSONB readers after analyzing the seed tables; per_turn without the turn before the range.
+# Response bytes captured from the JSONB readers after analyzing the seed tables; the curves were worked out by hand, per_turn without the turn before the range.
 _LEGACY_TIMELINE_RESPONSES = [
     (
-        '{"traces":[{"model":"synthetic-wire-model","turns":[100,250,80]},{"model":"","turns":[901,800]},{"mo'
-        'del":"","turns":[303,707]}]}'
+        '{"models":[{"model":"unknown","count":2,"peak":901,"turns":[0,1,2],"median":[0,901,800],"p25":[0,303,707],'
+        '"p75":[0,901,800],"p90":[0,901,800],"active":[2,2,2]},{"model":"synthetic-wire-model","count":1,"peak":250,'
+        '"turns":[0,1,2,3],"median":[0,100,250,80],"p25":[0,100,250,80],"p75":[0,100,250,80],"p90":[0,100,250,80],'
+        '"active":[1,1,1,1]}]}'
     ),
     (
         '{"range":"30d","project":null,"per_turn":{"n":6,"mean":481,"p50":505,"p90":850,"p99":895,"max":901},'

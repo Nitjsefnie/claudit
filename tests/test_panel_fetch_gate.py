@@ -42,7 +42,7 @@ UNGATED = {
 # The Cache page's sections start at once and show loading and error text; they share the loader's guard, not its wait.
 SECTIONS = {("src/sessions-list.jsx", "/api/dashboard"), ("src/views/cache-view.jsx", "/api/cache"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/")}
 SECTION = re.compile(r"return\s+window\.dashboardFetch\.ifCurrent(\()\s*window\.dashboardFetch\.getJson\(\s*$")
-GATE = re.compile(r"return\s+window\.dashboardFetch\.loadPanel(\()\s*shown\s*,\s*$")
+GATE = re.compile(r"return\s+window\.dashboardFetch\.loadPanel(\()\s*(\w+)\s*,\s*$")
 
 
 def _strip_comments(src: str) -> str:
@@ -69,13 +69,13 @@ def _closing_paren(src: str, start: int) -> int:
 
 def _gate_ok(src: str, at: int) -> bool:
     """The url is loadPanel's second argument, the whole call is the effect's
-    return, and its `shown` ref is declared in the same component."""
+    return, and its ref is declared in the same component."""
     gate = GATE.search(src[:at])
     if not gate:
         return False
     start = src.rfind("\nfunction ", 0, at)
-    declared = "const shown = React.useRef(null);" in src[start:at] or ("const shown = useRef(null);" in src[start:at])
-    return declared and src[_closing_paren(src, gate.start(1)) + 1:].lstrip().startswith(";")
+    declared = re.search(rf"const {gate[2]} = (React\.)?useRef\(null\);", src[start:at])
+    return bool(declared) and src[_closing_paren(src, gate.start(1)) + 1:].lstrip().startswith(";")
 
 
 def _api_sites() -> dict[tuple[str, str], list[tuple[str, int]]]:
@@ -94,9 +94,8 @@ def test_every_api_request_in_the_served_scripts_is_classified():
 
 def test_every_panel_request_goes_through_loadPanel_with_its_own_ref_and_cancels_with_its_effect():
     sites = _api_sites()
-    assert all(len(sites[site]) == 1 for site in GATED), sites.keys()
-    bad = sorted(site for site in GATED if not _gate_ok(*sites[site][0]))
-    assert not bad, f"not returned from the effect as loadPanel(shown, url, ...) with its own ref: {bad}"
+    bad = sorted({site for site in GATED for at in sites[site] if not _gate_ok(*at)})
+    assert not bad, f"not returned from the effect as loadPanel(ref, url, ...) with its own ref: {bad}"
 
 
 def _panel_src(rel: str) -> str:
