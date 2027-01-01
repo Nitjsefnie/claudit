@@ -37,7 +37,6 @@ os.environ.setdefault("CLAUDIT_ADMIN_TOKEN", "test-admin")
 # Exported values still win because these are set with setdefault.
 os.environ.setdefault("CLAUDIT_EXPORT_PYTHON", "/usr/bin/python3")
 os.environ.setdefault("CLAUDIT_TIMING", "0")
-# Buckets and hours in UTC; a test of another zone sets `buckets.ZONE`.
 os.environ["CLAUDIT_TIME_ZONE"] = "UTC"
 # The in-process pipeline by default: parse-process pools add startup
 # work to every ingest test. The process-pool tests opt in explicitly.
