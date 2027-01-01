@@ -105,6 +105,8 @@ _LOGIN_HTML = """<!DOCTYPE html>
     try {{
       sessionStorage.setItem('claudit.signin.start', String(performance.now()));
       sessionStorage.setItem('claudit.signin.origin', String(performance.timeOrigin));
+      // The view the address asked for, which src/view-address.js opens.
+      if (location.search) sessionStorage.setItem('claudit.signin.view', location.search);
     }} catch (e) {{
       // Storage disabled (private browsing, blocked cookies): the
       // journey is simply not measured. A telemetry marker must never be

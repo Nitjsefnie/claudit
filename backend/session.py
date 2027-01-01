@@ -327,12 +327,13 @@ def _admin_denied(request: Request) -> Response | None:
     return None
 
 
-def _unauthenticated(path: str) -> Response:
+def _unauthenticated(path: str, query: str = "") -> Response:
     if path.startswith("/api/"):
         return JSONResponse(
             {"ok": False, "error": "Unauthorized"}, status_code=401
         )
-    return RedirectResponse("/login", status_code=302)
+    view = f"?{query}" if path == "/" and query else ""
+    return RedirectResponse(f"/login{view}", status_code=302)
 
 
 def _guest_denied(request: Request) -> Response | None:
@@ -351,7 +352,7 @@ def _guest_denied(request: Request) -> Response | None:
         )
     # Block project= filtering on aggregate endpoints — guest sees
     # project-mixed data only.
-    if request.query_params.get("project"):
+    if path != "/" and request.query_params.get("project"):
         return JSONResponse(
             {"ok": False, "error": "Forbidden (guest cannot filter by project)"},
             status_code=403,
@@ -365,7 +366,7 @@ def _session_denied(request: Request) -> Response | None:
     cookie = request.cookies.get(SESSION_COOKIE_NAME, "")
     user_id = resolve_session_user_id(cookie) if cookie else None
     if user_id is None:
-        return _unauthenticated(request.url.path)
+        return _unauthenticated(request.url.path, request.url.query)
     request.state.user_id = user_id
     request.state.is_guest = user_id == GUEST_USER_ID
     # Resolved here, beside the other two, so every route reads the same

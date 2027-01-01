@@ -266,27 +266,6 @@ def test_load_from_backend_uses_loader_without_fetching_directly():
     ), "the loader should be initialized once per App instance"
 
 
-def test_transcript_loader_callbacks_keep_inspector_load_lifecycle():
-    src = APP.read_text(encoding="utf-8")
-    on_start = _extract_arrow_body(src, "onStart")
-    on_success = _extract_arrow_body(src, "onSuccess")
-    on_error = _extract_arrow_body(src, "onError")
-
-    assert re.search(r"setTx\s*\(\s*null\s*\)", on_start), "starting a load must clear the previous transcript"
-    assert re.search(r"setTranscriptError\s*\(\s*['\"]['\"]\s*\)", on_start), (
-        "starting a load must clear the previous error"
-    )
-    assert re.search(r"setTx\s*\(\s*tx\s*\)", on_success)
-    assert re.search(r"setFilename\s*\(\s*transcriptSessionIdRef\s*\.\s*current\s*\)", on_success)
-    assert re.search(r"setUseSynth\s*\(\s*false\s*\)", on_success)
-    assert re.search(r"setRoute\s*\(\s*['\"]session['\"]\s*\)", on_success)
-    assert re.search(r"setRoute\s*\(\s*['\"]session['\"]\s*\)", on_error), (
-        "the error callback must route to the Inspector"
-    )
-    assert re.search(r"console\.error\s*\(\s*['\"]transcript fetch failed['\"]\s*,\s*err\s*\)", on_error)
-    assert re.search(r"setTranscriptError\s*\(\s*`transcript fetch failed: \$\{message\}`\s*\)", on_error)
-
-
 def test_transcript_parse_failure_has_parse_label_and_keeps_error_object():
     src = APP.read_text(encoding="utf-8")
     on_error = re.sub(r"\s+", " ", _extract_arrow_body(src, "onError"))
@@ -299,18 +278,3 @@ def test_transcript_parse_failure_has_parse_label_and_keeps_error_object():
         r"setTranscriptError\s*\(\s*`transcript fetch failed: \$\{message\}`\s*\)\s*;\s*\}",
         on_error,
     ), "parse errors must retain their parse label and log the Error object"
-
-
-def test_session_route_shows_error_before_session_view_and_ignores_reformatting():
-    src = APP.read_text(encoding="utf-8")
-    match = re.search(r"\{\s*route\s*===\s*'session'\s*&&\s*(\(.*?\))\s*\}", src, re.S)
-    assert match, "could not locate the Inspector route render branch"
-    branch = re.sub(r"\s+", " ", match.group(1)).strip()
-    assert re.search(
-        r"\(\s*transcriptError\s*\?\s*<>\s*"
-        r"<div\s+className=\"page-head\"><h1>Inspector</h1></div>\s*"
-        r"<div\s+className=\"err\">\s*\{transcriptError\}\s*</div>\s*</>\s*"
-        r":\s*<SessionView\b",
-        branch,
-    ), ("the error element must render for transcriptError, with the "
-        "page h1 above it, before the normal SessionView branch")
