@@ -31,6 +31,7 @@ UNGATED = {
     ("src/app.jsx", "/api/dashboard"),
     ("src/app.jsx", "/api/events"),
     ("src/app-navigation.jsx", "/api/export"),
+    ("src/app-navigation.jsx", "/api/freshness"),
     ("src/perf.js", "/api/metrics"),
     ("src/sessions-list.jsx", "/api/dashboard"),
     ("src/views/cache-view.jsx", "/api/cache"),
