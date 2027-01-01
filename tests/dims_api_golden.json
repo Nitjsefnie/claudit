@@ -2531,6 +2531,8 @@
    "body": {
     "bucket_s": 300,
     "buckets": [],
+    "failures": [],
+    "failures_omitted": 0,
     "project": null,
     "range": "1d"
    },
@@ -2562,6 +2564,15 @@
       "ts": "2026-09-10T12:00:00+00:00"
      }
     ],
+    "failures": [
+     {
+      "last_ts": "2026-07-16T18:25:26.539868+00:00",
+      "message": "failed",
+      "n": 1,
+      "tool": "Shell"
+     }
+    ],
+    "failures_omitted": 0,
     "project": null,
     "range": "all"
    },
