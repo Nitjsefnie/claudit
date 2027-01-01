@@ -1,7 +1,7 @@
 // pricing-loader.js's fetch, then one install step per task.
 window.fetchPricing = (url, refuse, install) => {
   const failed = (error) => { throw refuse(error.message); };
-  return fetch(url, { headers: { 'Cache-Control': 'no-cache' } }).then((response) => {
+  return fetch(url, { cache: 'no-cache' }).then((response) => {
     if (response.status !== 200) throw refuse(`HTTP ${response.status} from ${url}`);
     // Signed out, this redirects to the sign-in page, a 200.
     if (response.url !== url) throw refuse(`redirected to ${response.url}`);

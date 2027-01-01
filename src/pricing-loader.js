@@ -4,8 +4,10 @@
 // nothing. Node reads the file beside this module; the browser fetches the
 // URL the page names on this script tag (data-pricing, which the backend
 // cache-busts like every /src asset), else the file beside this script,
-// revalidating either way, and installs the tables over several tasks:
-// window.pricingReady resolves once they exist.
+// revalidating either way, and installs the tables over several tasks.
+// The download starts with the first window.loadPricing() call, so a view
+// that prices nothing never waits for it; the promise it returns resolves
+// once the tables exist.
 // Exposes the derived token and web-search rate tables, dated boundaries,
 // provider schedules, and the weekly schedule lookup used by src/rates.js.
 
@@ -481,9 +483,10 @@ if (typeof document === 'undefined') {
   while (!steps.next().done);
 } else {
   const script = document.currentScript;
-  window.pricingReady = window.fetchPricing(
-    new URL(script.dataset.pricing || 'pricing.json', script.src).href, _pricingError,
-    (text) => _installPricing(() => _readPricing(text), true));
+  const url = new URL(script.dataset.pricing || 'pricing.json', script.src).href;
+  let loading = null;
+  window.loadPricing = () => (loading = loading || window.fetchPricing(
+    url, _pricingError, (text) => _installPricing(() => _readPricing(text), true)));
 }
 
 /* eslint-disable no-undef */
