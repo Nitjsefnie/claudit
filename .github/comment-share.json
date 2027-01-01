@@ -104,12 +104,12 @@
     3558
   ],
   "backend/agent_types.py": [
-    862,
-    1302
+    774,
+    1357
   ],
   "backend/api.py": [
-    4184,
-    16209
+    3902,
+    15984
   ],
   "backend/api_cache.py": [
     1876,
@@ -240,8 +240,8 @@
     725
   ],
   "backend/ingest.py": [
-    8225,
-    20427
+    7937,
+    20404
   ],
   "backend/ingest_abort.py": [
     387,
@@ -340,8 +340,8 @@
     4350
   ],
   "backend/login.py": [
-    3928,
-    11422
+    3918,
+    11748
   ],
   "backend/login_page.py": [
     948,
@@ -724,8 +724,8 @@
     425
   ],
   "src/app.jsx": [
-    3586,
-    15748
+    3544,
+    17132
   ],
   "src/burn-rate-legend.js": [
     147,
@@ -736,16 +736,16 @@
     15151
   ],
   "src/cache-ttl-panel.jsx": [
-    2379,
-    12114
+    2194,
+    11833
   ],
   "src/context-growth-comparison.jsx": [
     2940,
     11031
   ],
   "src/cost-by-agent-panel.jsx": [
-    1345,
-    4775
+    1122,
+    4880
   ],
   "src/cost-by-context.js": [
     247,
@@ -759,17 +759,13 @@
     571,
     1030
   ],
-  "src/dashboard-binning.js": [
-    164,
-    970
-  ],
   "src/dashboard-charts-extra.jsx": [
     8193,
     36511
   ],
   "src/dashboard-charts.jsx": [
-    6618,
-    27670
+    6385,
+    27812
   ],
   "src/dashboard-fetch.js": [
     896,
@@ -852,8 +848,8 @@
     2479
   ],
   "src/pricing-loader.js": [
-    2946,
-    17941
+    2942,
+    18479
   ],
   "src/rates.js": [
     3545,
@@ -864,28 +860,28 @@
     6505
   ],
   "src/response-sizes-panel.jsx": [
-    1908,
-    9377
+    1864,
+    9355
   ],
   "src/timeline-selection.js": [
     316,
     573
   ],
   "src/token-breakdown.js": [
-    528,
-    2742
+    507,
+    2727
   ],
   "src/tool-error-panel.jsx": [
-    2434,
-    13735
+    2421,
+    13689
   ],
   "src/vendor-tables.js": [
     987,
     4291
   ],
   "tests/conftest.py": [
-    4421,
-    8535
+    3829,
+    8260
   ],
   "tests/db_marker.py": [
     2824,
@@ -932,8 +928,8 @@
     6779
   ],
   "tests/test_agent_fold_js.py": [
-    1914,
-    6158
+    1596,
+    5317
   ],
   "tests/test_agent_list_caps_js.py": [
     1171,
@@ -944,12 +940,12 @@
     926
   ],
   "tests/test_api.py": [
-    5066,
-    20737
+    4960,
+    20560
   ],
   "tests/test_api_details.py": [
-    2791,
-    11715
+    2530,
+    12264
   ],
   "tests/test_api_token_types.py": [
     707,
@@ -1056,8 +1052,8 @@
     7314
   ],
   "tests/test_database_url_viz_default.py": [
-    758,
-    1544
+    376,
+    1674
   ],
   "tests/test_db_pool_errors.py": [
     1062,
@@ -1140,8 +1136,8 @@
     18776
   ],
   "tests/test_ingest_lock.py": [
-    6891,
-    19773
+    6482,
+    19748
   ],
   "tests/test_ingest_markers.py": [
     2284,
@@ -1166,10 +1162,6 @@
   "tests/test_js_toolchain.py": [
     3098,
     11270
-  ],
-  "tests/test_key_layout.py": [
-    951,
-    5449
   ],
   "tests/test_lane_error_kinds.py": [
     892,
@@ -1224,20 +1216,20 @@
     6281
   ],
   "tests/test_panel_interactions_js.py": [
-    6980,
-    25417
+    4314,
+    17514
   ],
   "tests/test_panel_layout_js.py": [
-    4340,
-    20899
+    4210,
+    20288
   ],
   "tests/test_panel_layout_rules_js.py": [
     6142,
     19695
   ],
   "tests/test_panel_wiring.py": [
-    8733,
-    26224
+    7392,
+    24267
   ],
   "tests/test_parse.py": [
     6216,
@@ -1384,8 +1376,8 @@
     15144
   ],
   "tests/test_reparse_bench.py": [
-    7376,
-    16483
+    6731,
+    15263
   ],
   "tests/test_reparse_ci_wiring.py": [
     1097,
