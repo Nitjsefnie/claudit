@@ -1,13 +1,9 @@
 """The one place a test database is named, created or dropped.
 
-Every name is `claudit_test_run_<epoch>_<pid>_<hex>[_<label>]`, unique to
-this process, so two suites on one Postgres server never touch each
-other's databases. Import it as `tests.scratch_db` only: the
-run tag is drawn at import, and a second import path would draw another.
-
-Deliberately free of `backend` imports at module load:
-conftest imports this module before it claims
-CLAUDIT_DATABASE_URL_VIZ, and backend.app would claim it first.
+The name `claudit_test_run_<epoch>_<pid>_<hex>[_<label>]` is this process's own, so two
+suites can share a server. Import it as `tests.scratch_db` only: a second path would
+draw another tag. No `backend` import at load: conftest imports this before it sets
+CLAUDIT_DATABASE_URL_VIZ, which backend.app would read first.
 """
 from __future__ import annotations
 
@@ -29,11 +25,8 @@ RUN_PREFIX = f"{NAME_ROOT}_run_"
 # A leftover younger than this may belong to a run still in progress.
 STALE_AFTER_S = 6 * 3600
 
-# Every schema file, in the order db.SCHEMA_PATHS applies them. A test
-# database missing a table the app reads fails in a way that looks like a
-# product bug, so the fixture applies the whole schema and not just its
-# first file. Keep it equal to backend.schema_files.SCHEMA_PATHS, element
-# for element.
+# Equal to backend.schema_files.SCHEMA_PATHS, element for element: a missing table looks like a
+# bug of the product.
 SCHEMA = (
     Path(__file__).resolve().parents[1] / "backend" / "schema.sql",
     Path(__file__).resolve().parents[1] / "backend" / "schema_web_metrics.sql",
@@ -57,14 +50,8 @@ SCHEMA = (
     Path(__file__).resolve().parents[1] / "backend" / "schema_limits.sql",
 )
 
-# The schema every earlier file builds: everything except the
-# migration itself (the width guard, the shape file, the type
-# compaction that converges a database already in that shape, and the
-# records_price split those end at, and the files after) — the LAST
-# SCHEMA_PATHS entries.
-# A test standing an old-shape database up before applying the current
-# chain starts from this one tuple; keeping it here stops three files
-# restating the filter and drifting apart.
+# Without the migration's files, the last of SCHEMA_PATHS: the start for a test that migrates
+# a database of the old shape.
 OLD_SCHEMA = tuple(
     p for p in SCHEMA
     if p.name not in ("schema_widths.sql", "schema_dims.sql",
@@ -83,7 +70,7 @@ def draw_run_tag() -> str:
 
 
 RUN_TAG = draw_run_tag()
-# The lease connection, once taken; see hold_run_lease.
+# See hold_run_lease.
 _lease: list[psycopg.Connection] = []
 
 
@@ -102,8 +89,7 @@ def is_run_database(name: str) -> bool:
 
 
 def admin_connection(**kwargs) -> psycopg.Connection:
-    """A maintenance connection, to `postgres` or, as createdb falls back,
-    to `template1`."""
+    """To `postgres`, or to `template1` as createdb falls back."""
     try:
         return psycopg.connect("postgresql:///postgres", autocommit=True,
                                connect_timeout=5, **kwargs)
@@ -113,9 +99,6 @@ def admin_connection(**kwargs) -> psycopg.Connection:
 
 
 def table_columns(conn, table: str) -> set[str]:
-    """One public table's column names — the catalog read every schema
-    assertion makes, defined once so the three schema suites cannot drift
-    apart on it."""
     return {row[0] for row in conn.execute(
         "SELECT column_name FROM information_schema.columns "
         "WHERE table_schema = 'public' AND table_name = %s", (table,)
@@ -152,14 +135,10 @@ def seed_projects_with_file(conn, project_ids, file_key, session_id, ts,
 def hold_run_lease() -> None:
     """Hold one connection named after this run until the process exits.
 
-    The sweep skips any run whose lease is live, which is the only signal
-    that crosses hosts and PID namespaces and survives the gaps between
-    tests when nobody is connected to the run's databases.
-
-    The connection sits on THIS run's own small lease database, not on
-    `postgres`/`template1`: Postgres refuses any other client's database
-    creation for as long as a template has an open connection, and the
-    lease is open for the whole run."""
+    The sweep skips a run with a live lease, the only sign that crosses hosts and PID
+    namespaces and lasts between tests. It has a small database of its own: an open
+    connection to a template makes Postgres refuse every CREATE DATABASE.
+    """
     if _lease and not _lease[0].closed:
         return
     create_empty_database(db_name("lease"))
@@ -179,8 +158,7 @@ def _drop(conn: psycopg.Connection, name: str, force: bool) -> None:
 
 
 def create_empty_database(name: str) -> None:
-    """Create `name` fresh. template0, because nobody can be connected to
-    it, where a session on template1 would refuse every CREATE."""
+    """From template0, which nobody can be connected to (hold_run_lease)."""
     with closing(admin_connection()) as conn:
         _drop(conn, name, force=True)
         conn.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(
@@ -188,11 +166,8 @@ def create_empty_database(name: str) -> None:
 
 
 def create_database(label: str, schema=SCHEMA) -> str:
-    """This run's database for `label`, with `schema` applied if given.
-
-    `schema` is one path, a sequence of them, or None. Every file goes to
-    psql in ONE invocation, so the fixture cannot leave a half-applied
-    schema the way a per-file loop would.
+    """This run's database for `label`. `schema` is a path, several, or None; all go to psql at
+    once, so that none is half applied.
     """
     hold_run_lease()
     name = db_name(label)
@@ -235,11 +210,9 @@ def scratch_viz_database(monkeypatch, label: str):
 
 
 def drop_run_databases() -> list[str]:
-    """Drop every database this run created; the end-of-session backstop
-    for fixtures that never reached their own teardown."""
+    """For the end of the session: fixtures may not have reached their own teardown."""
     with closing(admin_connection()) as conn:
-        # Release the lease first: the lease database is one of the rows
-        # below, and its WITH (FORCE) drop must not terminate our own
+        # First, since WITH (FORCE) on the lease's database would end our own
         # backend.
         if _lease and not _lease[0].closed:
             _lease[0].close()
