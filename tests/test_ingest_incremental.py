@@ -70,8 +70,7 @@ _ROLLUPS = {
         "dm.value, dat.value"),
     "context_impact_rollup": (
         "SELECT c.day::text, c.path_key, c.read_calls, c.read_chars, c.read_char_requests, c.instruction_requests, "
-        "c.instruction_char_requests, p.project_id FROM context_impact_rollup c JOIN projects p ON p.proj_id = c.proj_id ORDER BY "
-        "c.day, p.project_id, c.path_key"),
+        "c.instruction_char_requests, p.project_id FROM context_impact_rollup c JOIN projects p ON p.proj_id = c.proj_id ORDER BY c.day, p.project_id, c.path_key"),
     "api_error_rollup": (
         "SELECT a.hour, p.project_id, k.value, a.n FROM api_error_rollup a JOIN projects p ON p.proj_id = "
         "a.proj_id JOIN dim_api_error_kind k ON k.id = a.api_error_kind_id ORDER BY 1, 2, 3"),
