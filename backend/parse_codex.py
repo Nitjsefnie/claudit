@@ -1,16 +1,14 @@
-"""Parse Codex rollout JSONL into the shared per-file records/turns shape.
+"""Parse Codex rollout JSONL into the shared per-file records/turns shape (SV-PARSER-SPEC).
 
-parse_file detects the lane. Read flat events and item_completed envelopes;
-FileChange/AgentMessage carry churn/text, while CommandExecution duplicates
-response_item tool calls and must not count twice.
+Flat events and item_completed envelopes are both read. A CommandExecution item
+repeats a response_item tool call and must not count twice.
 
-Difference cumulative token snapshots. Recover the first baseline as
-total - last so fork-inherited usage is excluded; difference from zero where
-the counter starts again; skip non-advancing duplicates. Cached input and cache
-writes are subsets of input, not addends.
-Token events carry no model: use turn_context/thread_settings_applied and
-attribute what precedes the first declaration to its model. Cross-file request
-identity must survive replay; ingest handles canonical dedup (SV-PARSER-SPEC)."""
+Token snapshots are cumulative: each is differenced from the one before. The
+first baseline is total - last, which leaves out a fork's inherited usage; a
+counter that starts again is differenced from zero. Cached input and cache
+writes are subsets of input. A token event names no model: it takes the last
+declared one, and the first one where it precedes every declaration.
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -67,7 +65,6 @@ def _codex_record_uuid(st: _CodexState, request: object, line_num: int) -> str:
 
 
 def _codex_usage(raw: dict) -> dict:
-    """A usage with every counter; one the rollout leaves out is zero."""
     return {k: int(raw.get(k) or 0) for k in _CODEX_USAGE_KEYS}
 
 
@@ -89,7 +86,7 @@ def _codex_counter_restarted(st: _CodexState, before: dict, total: dict, last: d
 
 def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                        payload: dict) -> None:
-    """Book ONE billing record per real request (traps 1-4)."""
+    """Book one billing record per real request."""
     info = as_dict(payload.get("info"))
     total = as_dict(info.get("total_token_usage"))
     if not total:
@@ -97,9 +94,7 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     cumulative = _codex_usage(total)
     last = as_dict(info.get("last_token_usage"))
     if st.prev_usage is None:
-        # Trap 1. This file's inherited baseline is its first cumulative
-        # snapshot minus the request that produced it, so the first delta is
-        # that request alone and the parent's millions never enter a sum.
+        # The first snapshot minus its own request is what the file inherited.
         if st.base is not None or not any(last.values()):
             last = first_usage(st, line_num, cumulative, last)
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
@@ -111,7 +106,7 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
-    # Trap 2: a duplicate or non-advancing snapshot.
+    # a duplicate or a snapshot that does not advance
     repeated = delta["input_tokens"] <= 0 and max(list(delta.values())[:-1]) <= 0
     searches = st.searches
     if repeated and not searches:
@@ -172,22 +167,16 @@ def _codex_fold_searches(rec: dict, count: int) -> None:
 def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
                 usage: dict, web_search_requests: int | None = None,
                 generation_s: float | None = None) -> None:
-    # Cached and cache-write input are subsets of input_tokens. Keep
-    # cache writes in their own billed bucket: folding into fresh underbills
-    # writes, while folding into cached uses the wrong rate. The field is
-    # billable even when a transcript reports zero writes.
+    # Cached and cache-write input are subsets of input_tokens, each billed at its own rate.
     total_in = max(0, usage["input_tokens"])
     read = max(0, usage["cached_input_tokens"])
     create = max(0, usage["cache_write_input_tokens"])
     fresh = max(0, total_in - read - create)
-    # Subset of output, not an addend — carried, never added to cost.
+    # a subset of output, never added to the cost
     reasoning = max(0, usage["reasoning_output_tokens"])
-    # Trap 4: the payload names no model; the surrounding turn_context does.
 
-    # The long-context meter is a property of the model's rate card, not of
-    # the plan that served the request — every record is billed as if it
-    # were an API call, so a subscription rollout above the
-    # threshold bills the meter exactly as an API-key one does.
+    # The long-context meter belongs to the model's rate card: a subscription's
+    # rollout is billed as an API call too.
     _append_usage_record(
         st, line_num, ts,
         uuid,
@@ -210,10 +199,7 @@ def _codex_book_aside(st: _CodexState, line_num: int, ts: datetime | None, uuid:
 
 def _codex_rate_limit(st: _CodexState, line_num: int, ts: datetime | None,
                       payload: dict) -> None:
-    """Book any non-null reported rate-limit condition, collapsing repeats.
-
-    The field values are not constrained to a known hit vocabulary, so
-    retain str(value) for display rather than guessing its encoding."""
+    """Book each reported rate-limit condition once; its values are no fixed vocabulary, so they are kept as text."""
     rl = as_dict(payload.get("rate_limits"))
     kind = rl.get("rate_limit_reached_type")
     if not kind and not rl.get("spend_control_reached"):
@@ -236,12 +222,7 @@ def _codex_rate_limit(st: _CodexState, line_num: int, ts: datetime | None,
 
 
 def _codex_session_role(payload: dict) -> str | None:
-    """The agent role one session_meta names, if any.
-
-    A subagent's rollout carries it at `agent_role`, mirrored under
-    `source.subagent.thread_spawn`; a main rollout carries neither.
-    Anything but a non-empty string, at either place, is no role.
-    """
+    """A subagent's role: `agent_role`, or `source.subagent.thread_spawn`'s; a main rollout has neither."""
     role = _nonempty_str(payload.get("agent_role"))
     if role:
         return role
@@ -255,23 +236,19 @@ def _codex_session_role(payload: dict) -> str | None:
 
 def _codex_item_completed(st: _CodexState, line_num: int,
                           ts: datetime | None, payload: dict) -> None:
-    """Route item_completed by item.type alongside flat event spellings.
-
-    Flat and enveloped spellings are disjoint per file, so reading both
-    does not duplicate FileChange churn or AgentMessage text.
-    Read FileChange/AgentMessage quantities and Reasoning output, which
-    can end reply latency without counting usage. CommandExecution repeats
-    a response_item tool call, so counting it doubles tool rows.
-    UserMessage, SubAgentActivity, ContextCompaction, Extension, ImageView
-    and CollabAgentToolCall have no flat-event counterpart and count
-    nothing in either spelling."""
+    """Route item_completed by item.type.
+    
+    A file uses either the flat or the enveloped spelling, so reading both counts
+    nothing twice. CommandExecution repeats a response_item tool call. UserMessage,
+    SubAgentActivity, ContextCompaction, Extension, ImageView and
+    CollabAgentToolCall count nothing in either spelling.
+    """
     item = as_dict(payload.get("item"))
     itype = item.get("type")
     clock = st.lane_generation
     if clock is not None and itype in ("AgentMessage", "Reasoning"):
         clock.response_line(ts)
     if itype == "FileChange":
-        # FileChange status expresses success as completed, not a boolean.
         _codex_patch(st, line_num, ts, item.get("status") == "completed",
                      item.get("changes"), payload.get("turn_id"), item.get("id"))
     elif itype == "AgentMessage":
@@ -282,12 +259,7 @@ def _codex_item_completed(st: _CodexState, line_num: int,
 
 
 def _codex_item_text(item: dict) -> str:
-    """Flatten an item's `content` list into one string.
-
-    Unlike a response_item's content chunks, whose discriminator is the
-    lowercase "text", an item's are typed "Text" — matching on the
-    discriminator rather than reading the field would silently return "".
-    """
+    """An item's content chunks are typed "Text", a response_item's "text": the field is read, not the type."""
     parts = []
     content = as_list(item.get("content") or [])
     for chunk in content:
@@ -310,15 +282,13 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
     elif ptype == "agent_message":
         if st.lane_generation is not None:
             st.lane_generation.response_line(ts)
-        # event_msg/agent_message includes response_item/message assistant
-        # text. Count only this side to avoid duplicate output.
+        # repeats response_item/message's assistant text, which is not counted
         st.text_chars_since_turn += len(str(payload.get("message") or ""))
         _mark_assistant_event(st, ts)
     elif ptype == "agent_reasoning":
         if st.lane_generation is not None:
             st.lane_generation.response_line(ts)
-        # The flat event_msg spelling of reasoning, as older rollouts write
-        # it: model output, so it can be where the reply began.
+        # older rollouts' spelling of reasoning
         _mark_assistant_event(st, ts)
     elif ptype == "patch_apply_end":
         _codex_patch(st, line_num, ts, bool(payload.get("success")),
@@ -337,7 +307,6 @@ def _codex_declared_model(st: _CodexState, line_num: int, model: object) -> None
 
 
 def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict) -> None:
-    """The event_msg types that are neither per-turn nor per-reply."""
     if ptype == "thread_settings_applied":
         settings = as_dict(payload.get("thread_settings"))
         tier = _nonempty_str(settings.get("service_tier"))
@@ -386,8 +355,7 @@ def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
     elif ptype in ("reasoning", "local_shell_call"):
         if clock is not None:
             clock.response_line(ts)
-        # Model output that is not a tool_uses row here: it can still be
-        # where the reply began.
+        # no tool row, but the reply can begin here
         _mark_assistant_event(st, ts)
     elif ptype in ("custom_tool_call_output", "function_call_output"):
         if clock is not None:
@@ -423,16 +391,12 @@ def _codex_dispatch(st: _CodexState, rtype: str, line_num: int,
             _note_agent_role(st, _codex_session_role(payload))
     elif rtype in ("token_usage_record", "compacted"):
         _codex_compaction(st, rtype, line_num, ts, payload)
-    # world_state / inter_agent_communication_metadata: no consequence.
-    #
-    # mcp_tool_call_end is deliberately NOT a tool_uses row: it shares no
-    # call_id with the tool calls but is the server side of the same call, and
-    # a row each would count it twice.
+    # world_state and inter_agent_communication_metadata have no consequence.
+    # mcp_tool_call_end is the server side of a tool call already counted, under another call_id.
 
 
 def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON,
           read_rollout: RolloutReader | None = None) -> dict:
-    """Parse one Codex rollout JSONL. Same return shape as _parse_legacy."""
     from backend.lane_state import _CodexState  # pylint: disable=import-outside-toplevel
     lines = blob.splitlines()
     st = _CodexState(file_key, collection=collection, lines=lines, read_rollout=read_rollout)
