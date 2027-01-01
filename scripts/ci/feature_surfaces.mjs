@@ -251,9 +251,9 @@ export async function featureSurfaces(browser, base) {
         const marks = '[data-panel="Session Burn Rate"] line[stroke="#ff3366"][stroke-opacity="0.7"]';
         assert.equal(await on.page.locator(marks).count(), 1); positives++;
         assert.equal(await off.page.locator(marks).count(), 0);
-        const description = on.page.locator('.dash-burn .sr-only');
+        const description = on.page.locator('.dash-burn span.sr-only');
         assert.match(await description.textContent(), /1 rate-limit line marked/); positives++;
-        assert.doesNotMatch(await off.page.locator('.dash-burn .sr-only').textContent(), /rate-limit/);
+        assert.doesNotMatch(await off.page.locator('.dash-burn span.sr-only').textContent(), /rate-limit/);
         await on.page.locator(marks).scrollIntoViewIfNeeded();
         const box = await on.page.locator(marks).boundingBox();
         await on.page.mouse.move(box.x, box.y + 10);
