@@ -22,7 +22,7 @@ def middle_sql(ts: str, width: int) -> str:
 
 
 def inside_sql(middle: str, width: int) -> str:
-    """Takes Window.ends: the buckets that reach into it, whole."""
+    """Takes Window.ends; buckets count whole."""
     return (f"{middle} >= {middle_sql('%s::timestamptz', width)}"
             f" AND {middle} - interval '{width // 2} seconds' < %s")
 
