@@ -40,22 +40,14 @@ def test_the_pointer_finds_the_same_bar_under_the_zoom_of_the_page():
 
 
 @needs_node
-def test_the_agent_panel_wraps_its_header_when_a_model_name_is_long():
-    wraps = _run({}, """ANS.panel = {}; start(createElement(window.CostByAgentPanel, { models: [{ model: 'vendor/a-model-with-a-long-name-0123456789', n: 1 }], project: '', range: 'all', nonce: 0 })); await settle();
-      const holds = n => all(n).some(k => k.type === 'select'); return all(TREE).filter(n => n.type === 'div' && n.props.style && n.props.style.justifyContent === 'space-between' && holds(n)).map(n => n.props.style.flexWrap || 'nowrap');""",
-                 loaded=[*SRC, str(ROOT / "src/agent-list-caps.js"), str(ROOT / "src/cost-by-agent-panel.jsx")], ready=_READY)
-    assert wraps == ["wrap"]
-
-
-@needs_node
-def test_the_agent_panel_splits_its_total_and_folds_its_list_open_and_shut():
+def test_the_agent_panel_splits_its_total_folds_its_list_and_wraps_its_header():
     """A range without a cost splits its tokens and draws no cost bars."""
     seen = _run({}, """const row = (agent_type, cost_usd, total_tokens) => ({ agent_type, cost_usd, total_tokens, requests: 1 }), seen = [], toggle = () => all(TREE).find(n => n.type === 'button');
       for (const cost of [1, 0]) { PAYLOAD = () => ({ agents: [row('general-purpose', 5 * cost, 1), row('main session', 3 * cost, 3), ...Array.from({ length: 8 }, (_, i) => row('r' + i, 0, 0.001))], total_cost_usd: 8 * cost, total_tokens: 4 });
-        start(createElement(window.CostByAgentPanel, { models: [], project: '', range: 'all', nonce: cost })); await settle(); seen.push(all(TREE).filter(n => n.type === 'span').map(text).find(t => t.startsWith('main session')), text(TREE).includes('Cost by Agent Type')); }
-      for (let i = 0; i < 3; i++) { seen.push(text(toggle())); toggle().props.onClick(); flush(); } return seen;""",
+        start(createElement(window.CostByAgentPanel, { models: [{ model: 'vendor/a-model-with-a-long-name-0123456789', n: 1 }], project: '', range: 'all', nonce: cost })); await settle(); seen.push(all(TREE).filter(n => n.type === 'span').map(text).find(t => t.startsWith('main session')), text(TREE).includes('Cost by Agent Type')); }
+      for (let i = 0; i < 3; i++) { seen.push(text(toggle())); toggle().props.onClick(); flush(); } return [...seen, all(TREE).some(n => n.props.style && n.props.style.flexWrap === 'wrap' && n.props.style.justifyContent === 'space-between' && all(n).some(k => k.type === 'select'))];""",
                 loaded=[*SRC, str(ROOT / "src/agent-list-caps.js"), str(ROOT / "src/cost-by-agent-panel.jsx")], ready=_READY)
-    assert seen == ["main session 37.5% · agents 62.5%", True, "main session 75.0% · agents 25.0%", False, "all 10 roles", "show fewer", "all 10 roles"]
+    assert seen == ["main session 37.5% · agents 62.5%", True, "main session 75.0% · agents 25.0%", False, "all 10 roles", "show fewer", "all 10 roles", True]
 
 
 @pytest.mark.parametrize(("source", "tables"), [("src/views/cache-view.jsx", 3), ("src/context-growth-view.jsx", 1)])

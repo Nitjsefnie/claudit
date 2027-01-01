@@ -282,12 +282,6 @@ def test_activity_heatmap_project_filter(app_with_data):
 
 
 def test_cost_by_agent_splits_types_and_shares_sum(app_with_data):
-    """One bar per agent type, biggest first, shares summing to 1.
-
-    The mini mirror has an attributed sidecar (implementer) alongside
-    main transcripts that record no role, so this also pins that the two
-    do NOT collapse into one bar.
-    """
     r = app_with_data.get("/api/cost-by-agent?range=all")
     assert r.status_code == 200
     body = r.json()
