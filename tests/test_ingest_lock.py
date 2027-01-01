@@ -9,6 +9,7 @@ import threading
 import time
 from datetime import datetime, timezone
 import types
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import closing, contextmanager
 
 import psycopg
@@ -18,7 +19,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture, _scalar,
 )
 
-from backend import db, ingest, ingest_lockwatch, ingest_rollup_hourly
+from backend import constants, db, ingest, ingest_lockwatch, ingest_rollup_hourly
 from tests import scratch_db
 
 
@@ -447,17 +448,22 @@ def test_a_rollup_that_cannot_lock_files_ends_the_run_and_the_next_rebuilds(fres
 
 
 @pytest.mark.parametrize(
-    "shutdown,error_term,cancel_message",
-    [(True, "aborted", "canceling statement due to user request"),
-     (False, "QueryCanceled", "canceling statement due to statement timeout")],
-    ids=["shutdown-aborts", "timeout-is-fatal"])
-def test_cancelled_statement_closes_the_run(
-        fresh_db, mini_r2_env, monkeypatch, shutdown, error_term, cancel_message):
-    """A cancellation is an abort only while shutdown is requested."""
+    "shutdown,error_term,error",
+    [(True, "aborted", psycopg.errors.QueryCanceled("canceling statement due to user request")),
+     (False, "QueryCanceled", psycopg.errors.QueryCanceled("canceling statement due to statement timeout")),
+     (True, "aborted", BrokenProcessPool()), (False, "BrokenProcessPool", BrokenProcessPool())],
+    ids=["shutdown-aborts", "timeout-is-fatal", "workers-stopped-first", "workers-died"])
+def test_what_a_shutdown_ends_closes_the_run_as_aborted(fresh_db, mini_r2_env, monkeypatch, shutdown, error_term, error):
+    """The stop signal can end the parse workers before the run is asked to stop."""
+    asked = threading.Timer(0.2 if isinstance(error, BrokenProcessPool) else 0, ingest._SHUTDOWN.set)  # pylint: disable=protected-access
+    monkeypatch.setattr(constants, "SHUTDOWN_GRACEFUL_S", 30 if shutdown else 0)
+
     def cancelled_rollup():
         if shutdown:
-            ingest._SHUTDOWN.set()  # pylint: disable=protected-access
-        raise psycopg.errors.QueryCanceled(cancel_message)
+            asked.start()
+            if not asked.interval:
+                asked.join()
+        raise error
 
     monkeypatch.setattr(ingest, "rebuild_rollup", cancelled_rollup)
     later: list[int] = []
@@ -481,10 +487,7 @@ def test_cancelled_statement_closes_the_run(
 
 
 def test_close_open_run_closes_the_row_teardown_could_not_free(fresh_db):
-    """The fallback behind the bounded wait: when a run is
-    stuck beyond it, teardown closes the open row itself, so a stop never
-    leaves finished_at NULL. Only a still-open row is written — the run
-    thread's own close, either side of ours, wins."""
+    """A stop never leaves finished_at NULL, and the run thread's own close wins."""
     run_id = ingest._open_run(  # pylint: disable=protected-access
         datetime.now(timezone.utc), "manual")
     ingest._set_progress(run_id=run_id)  # pylint: disable=protected-access
@@ -511,12 +514,6 @@ def test_close_open_run_closes_the_row_teardown_could_not_free(fresh_db):
     finally:
         ingest._set_progress(run_id=None)  # pylint: disable=protected-access
     assert ingest.close_open_run() is False, "no run in flight: nothing to close"
-
-
-# ---------------------------------------------------------------------------
-# Teardown cancellation: no bounded step fires inside one long statement, so
-# teardown cancels it server-side and the run reads QueryCanceled as the abort.
-# ---------------------------------------------------------------------------
 
 
 def test_cancel_viz_queries_interrupts_an_inflight_statement(fresh_db):

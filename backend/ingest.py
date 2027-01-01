@@ -25,6 +25,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures.process import BrokenProcessPool
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from functools import partial
@@ -123,18 +124,15 @@ def _check_shutdown() -> None:
 
 
 def _shutdown_cancel(exc: BaseException) -> bool:
-    """Whether `exc` is a statement the teardown's cancellation ended.
+    """Whether a stop of the service raised `exc`: the run then closes as aborted.
 
-    The bounded steps cannot fire while a run sits inside one long
-    single-statement phase — the clean restamp, a rollup rebuild — so
-    lifespan teardown cancels the pool's in-flight statements after
-    asking the run to stop. The driver surfaces the server's
-    cancel as QueryCanceled; with the shutdown request in force that
-    cancel IS the abort arriving, and the run closes as aborted, not
-    fatal.
+    Teardown cancels the statements in flight, since no bounded step fires
+    inside a long one. systemd's stop signal also ends the parse workers, up
+    to uvicorn's graceful window before the teardown asks the run to stop.
     """
-    return (_SHUTDOWN.is_set()
-            and isinstance(exc, psycopg.errors.QueryCanceled))
+    if isinstance(exc, BrokenProcessPool):
+        return _SHUTDOWN.wait(constants.SHUTDOWN_GRACEFUL_S + 1)
+    return _SHUTDOWN.is_set() and isinstance(exc, psycopg.errors.QueryCanceled)
 
 
 TRANSIENT_FETCH_ERRORS = ingest_fetch.TRANSIENT_FETCH_ERRORS
@@ -466,8 +464,8 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
     except Exception as e:  # noqa: BLE001
         if _shutdown_cancel(e):
             log.warning(
-                "ingest (%s): aborted, statement cancelled by the shutdown",
-                trigger)
+                "ingest (%s): aborted, %s raised by the shutdown",
+                trigger, type(e).__name__)
             aborted = True
         else:
             # Log full exception details, but store only a static type-bearing
@@ -518,7 +516,7 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
             if _shutdown_cancel(e):
                 log.warning(
                     "ingest (%s): aborted during the derived-state "
-                    "rebuild, statement cancelled by the shutdown", trigger)
+                    "rebuild, %s raised by the shutdown", trigger, type(e).__name__)
                 aborted = True
                 err = f"aborted: {abort_msg}"
             else:
