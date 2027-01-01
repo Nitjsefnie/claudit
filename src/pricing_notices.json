@@ -280,6 +280,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash via PrimeIntellect; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -333,6 +334,7 @@
     "tag 'inferact-vllm/openrouter' names neither a known region nor a quantization: gemma-4-31b-it via Inferact vLLM, glm-5-4 via Inferact vLLM, inkling-2-mini via Inferact vLLM, kimi-k3-1-pro via Inferact vLLM",
     "tag 'inference-net/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via InferenceNet, kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
     "tag 'inference-net/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via InferenceNet, kimi-k3 via InferenceNet, kimi-k3-1-pro via InferenceNet",
+    "tag 'inworld/fast' names neither a known region nor a quantization: deepseek-v3-2 via Inworld",
     "tag 'mistral/contributor' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Mistral, glm-5-3 via Mistral, glm-5-3-flash via Mistral",
     "tag 'mistral/zdr' names neither a known region nor a quantization: glm-5-3 via Mistral",
     "tag 'modal/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Modal, deepseek-v4-1-flash-1214 via Modal",
@@ -471,7 +473,8 @@
     "deepseek-v4-1-flash": {
       "Alibaba": "endpoint schedule",
       "BaseTen": "2 endpoints at one current price",
-      "InferenceNet": "2 endpoints at one current price"
+      "InferenceNet": "2 endpoints at one current price",
+      "PrimeIntellect": "no matching log state"
     },
     "deepseek-v4-1-flash-1017": {
       "Alibaba": "endpoint schedule",
