@@ -337,6 +337,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
   const { bins, cumPts, total } = buildTimeSeriesData(
     events, range, binMs, event => event[valueKey] || 0);
 
+  const unread = b => range.readAt && b.end > range.readAt;
   const maxBin = Math.max(1, ...bins.map(b => b.sum));
   // Cumulative line — start anchored at (range.start, 0) so the line
   // visually originates at the left edge of the plot, not at the end
@@ -382,7 +383,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
       title: `${window.fmtDateRange(b.start, b.end, {full:true})} UTC`,
       accent: color,
       lines: [
-        ...(b.end > range.readAt ? [['not complete', `read to ${window.fmtDate(range.readAt, { time: true })}`]] : []),
+        ...(unread(b) ? [['not complete', `read to ${window.fmtDate(range.readAt, { time: true })}`]] : []),
         ['period',     humanFmt(b.sum, isCurrency)],
         ['cumulative', humanFmt(cum ? cum.v : 0, isCurrency)],
         ['requests',   String(b.count)],
@@ -413,7 +414,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
           return (
             <rect data-time-bar="" data-hover-target="" key={idx} x={x} y={y}
               width={width} height={Math.max(0, padT + plotH - y)}
-              fill={b.end > range.readAt ? `url(#${a11y.descId}-part)` : color} fillOpacity={isHover ? 0.85 : 0.3} />
+              fill={unread(b) ? `url(#${a11y.descId}-part)` : color} fillOpacity={isHover ? 0.85 : 0.3} />
           );
         })}
         <polygon points={

@@ -58,14 +58,14 @@ def rich_rows() -> dict:
         "tokens_by_project": [("sample-project", 165)],
         "file_counts_row": (1, 2, 3, 4, 5, 6),
         "sessions": [("sample-session", 100, 200, 2, 11, 22, 77, 55,
-                      1.25, "sample-model", ["sample-model"])],
+                      1.25, "sample-model", ["sample-model"], "sample-project")],
         "ctx_end": {"sample-session": 123}, "estimates": {"models": [], "projects": set(), "sessions": set()},
         "rate_limits": [("sample-session", {"ts": "2025-01-02T03:00:00Z",
                                             "content": "limit reached"})],
     }
 
 
-EXPECTED_DEFAULT = b'{"range":"all","project":null,"bucket_s":3600,"hourly":[{"hour":"2025-01-02T03:00:00+00:00","model":"sample-model","long_context":true,"provider":"sample-provider","long_context_input_mult":2.0,"long_context_output_mult":1.5,"long_context_create_5m_mult":2.5,"long_context_create_1h_mult":3.25,"long_context_read_mult":1.75,"input_tokens":11,"output_tokens":22,"cache_5m_tokens":33,"cache_1h_tokens":44,"cache_unsplit_tokens":9,"cache_read_tokens":55,"thinking_tokens":6,"cost_usd":1.25,"requests":2,"session_count":1,"lines_added":7,"lines_deleted":8}],"token_types":["input_tokens","output_tokens","thinking_tokens","cache_5m_tokens","cache_1h_tokens","cache_unsplit_tokens","cache_read_tokens"],"cost_by_model":[{"model":"sample-model","cost_usd":1.25}],"cost_by_model_provider":[{"model":"sample-model","provider":"sample-provider","cost_usd":1.25,"total_tokens":174}],"cost_by_project":[{"project":"sample-project","cost_usd":1.25}],"tokens_by_project":[{"project":"sample-project","total_tokens":165}],"rate_limit_hits":[{"session_id":"sample-session","ts":"2025-01-02T03:00:00Z","content":"limit reached"}],"hide_rate_limits":false,"sessions":[{"session_id":"sample-session","start_ts":100.0,"end_ts":200.0,"requests":2,"input_tokens":11,"output_tokens":22,"cache_create_tokens":77,"cache_read_tokens":55,"cost_usd":1.25,"model":"sample-model","models_used":["sample-model"],"ctx_at_end":123}],"total_sessions":1,"main_w_usage":1,"main_empty":2,"subagent_files":3,"subagent_only_sessions":4,"total_prompts":5,"total_turns":6,"response_sizes":[{"ts":"2025-01-02T03:00:00+00:00","model":"sample-model","n":2,"p50":100.0,"p90":200.0}]}'
+EXPECTED_DEFAULT = b'{"range":"all","project":null,"bucket_s":3600,"hourly":[{"hour":"2025-01-02T03:00:00+00:00","model":"sample-model","long_context":true,"provider":"sample-provider","long_context_input_mult":2.0,"long_context_output_mult":1.5,"long_context_create_5m_mult":2.5,"long_context_create_1h_mult":3.25,"long_context_read_mult":1.75,"input_tokens":11,"output_tokens":22,"cache_5m_tokens":33,"cache_1h_tokens":44,"cache_unsplit_tokens":9,"cache_read_tokens":55,"thinking_tokens":6,"cost_usd":1.25,"requests":2,"session_count":1,"lines_added":7,"lines_deleted":8}],"token_types":["input_tokens","output_tokens","thinking_tokens","cache_5m_tokens","cache_1h_tokens","cache_unsplit_tokens","cache_read_tokens"],"cost_by_model":[{"model":"sample-model","cost_usd":1.25}],"cost_by_model_provider":[{"model":"sample-model","provider":"sample-provider","cost_usd":1.25,"total_tokens":174}],"cost_by_project":[{"project":"sample-project","cost_usd":1.25}],"tokens_by_project":[{"project":"sample-project","total_tokens":165}],"rate_limit_hits":[{"session_id":"sample-session","ts":"2025-01-02T03:00:00Z","content":"limit reached"}],"hide_rate_limits":false,"sessions":[{"session_id":"sample-session","start_ts":100.0,"end_ts":200.0,"requests":2,"input_tokens":11,"output_tokens":22,"cache_create_tokens":77,"cache_read_tokens":55,"cost_usd":1.25,"model":"sample-model","models_used":["sample-model"],"ctx_at_end":123,"project_id":"sample-project"}],"total_sessions":1,"main_w_usage":1,"main_empty":2,"subagent_files":3,"subagent_only_sessions":4,"total_prompts":5,"total_turns":6,"response_sizes":[{"ts":"2025-01-02T03:00:00+00:00","model":"sample-model","n":2,"p50":100.0,"p90":200.0}]}'
 
 
 @pytest.fixture(name="policy")
@@ -175,15 +175,10 @@ def test_shared_dashboard_fields_follow_consumer_union(feature, keys, policy):
 def test_sessions_and_burn_union(policy):
     on = build()
     assert on["sessions"][0]["ctx_at_end"] == 123
-    assert on["sessions"][0]["models_used"]
     policy("burn_rate", "context_growth")
-    sessions = build()["sessions"]
-    assert "ctx_at_end" not in sessions[0]
-    assert "models_used" not in sessions[0]
-    for key in ("session_id", "input_tokens", "cost_usd", "requests"):
-        assert sessions[0][key] == on["sessions"][0][key]
-    policy("sessions")
     assert build()["sessions"] == on["sessions"]
+    policy("sessions")
+    assert build()["sessions"] == [{key: value for key, value in on["sessions"][0].items() if key != "project_id"}]
     policy("sessions", "burn_rate")
     assert "sessions" not in build()
 
@@ -200,9 +195,8 @@ def test_all_hourly_consumers_off_preserves_standalone_data(policy):
     policy(*HOURLY_CONSUMERS)
     off = build()
     assert "hourly" not in off and "token_types" not in off
-    for key in ("response_sizes", "cost_by_project", "tokens_by_project"):
+    for key in ("response_sizes", "cost_by_project", "tokens_by_project", "sessions"):
         assert off[key] == on[key] and off[key]
-    assert off["sessions"][0] == {key: value for key, value in on["sessions"][0].items() if key != "ctx_at_end"}
 
 
 @pytest.mark.parametrize("query", ["project=projA", "project="])
@@ -278,6 +272,7 @@ def test_filtered_cache_and_guest_copy_are_isolated(policy, app_with_rl_data):
     guest = Request({"type": "http", "state": {"is_guest": True}})
     body = api_dashboard.dashboard_route(guest, rng="all", project=None, model=None, fresh=0)
     assert "cost_by_project" not in body and "tokens_by_project" not in body
+    assert body["sessions"] == [{k: v for k, v in row.items() if k != "project_id"} for row in on["sessions"]] != on["sessions"]
     assert client.get("/api/dashboard?range=all").json()["cost_by_project"]
     before = deepcopy(on)
     projected = project_dashboard(on, resolve_config({"CLAUDIT_FEATURE_BURN_RATE": "0"}))

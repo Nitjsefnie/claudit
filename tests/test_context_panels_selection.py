@@ -17,7 +17,7 @@ _APP = """
 const POP = [], ON = new Set(['sessions', 'context_growth', 'context_comparison', 'live_updates']), ANS = {}, PICK = {}, SSE = [], hourly = model => [{ hour: '2026-01-0' + (1 + model.length) + 'T00:00:00Z', model, input_tokens: 5, cost_usd: 1 }];
 PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : url.startsWith('/api/tool') || url.startsWith('/api/reply') || url.startsWith('/api/api-errors') ? ANS.panel : {};
 const visit = (_, __, search) => { window.location = { search }; }; visit(0, 0, '?range=all');
-Object.assign(window, { history: { pushState: visit, replaceState: visit }, addEventListener: (_, f) => POP.push(f), removeEventListener() {}, RANGE_LABELS: {}, BACKEND_URL: '/b', IS_GUEST: false, featureOn: k => ON.has(k), perf: new Proxy({}, { get: () => () => {} }), ingestChangeSummary: () => '', TopBar: () => null,
+Object.assign(window, { history: { pushState: visit, replaceState: visit }, addEventListener: (_, f) => POP.push(f), removeEventListener() {}, RANGE_LABELS: {}, BACKEND_URL: '/b', IS_GUEST: false, featureOn: k => ON.has(k), perf: new Proxy({}, { get: () => () => {} }), useFreshness: () => null, ingestChangeSummary: () => '', TopBar: () => null,
   RangePicker: p => (PICK.range = p.onChange, null), ProjectPicker: () => null, OverviewStatus: () => null, EventSource: class { addEventListener(_, f) { SSE.push(f); } removeEventListener() {} close() {} } });
 const boot = async () => { start(createElement(window.App)); await settle(); };
 const pick = async range => { PICK.range(range); await settle(); };

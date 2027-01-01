@@ -269,12 +269,8 @@ def test_activity_heatmap_drops_its_cost_metric_when_the_range_is_free():
 
 
 def test_context_panel_renders_both_measures_from_one_component():
-    """Tokens by Context Size is the SAME component as Cost by Context
-    Size with measure="tokens" — not a copy. The reference treatment
-    (dim bars + same-hue cumulative line under a white halo, container
-    hover, rotated axis captions) is pinned by the tests above against
-    one implementation, and a second copy would drift out from under
-    them."""
+    """Tokens by Context Size is Cost by Context Size with measure="tokens": a copy
+    would drift out from under the tests above."""
     extra = _strip_line_comments(EXTRA.read_text(encoding="utf-8"))
     app = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
     assert extra.count("function CostByContextPanel(") == 1
@@ -288,21 +284,15 @@ def test_context_panel_renders_both_measures_from_one_component():
 
 
 def test_a_lone_survivor_in_a_two_column_grid_spans_the_row():
-    """Hiding a cost panel leaves its partner alone in `.dash-grid-2`,
-    which still reserves two columns — so Tokens by Model rendered at
-    half width with an empty half beside it (measured on the live
-    llamameter deploy: 826px inside a 1664px grid). A lone child spans
-    the row instead."""
+    """Hiding a cost panel leaves its partner alone in `.dash-grid-2`, which still
+    reserves two columns."""
     css = (ROOT / "public" / "app.css").read_text(encoding="utf-8")
     assert ".dash-grid-2 > div:only-child { grid-column: 1 / -1; }" in css
 
 
 def test_thinking_panel_is_gated_and_never_enters_a_total():
-    """Thinking Output plots a SUBSET of Output Tokens. It gets the same
-    zero-suppression gate as the other token panels, and it must not be
-    added to `t.total` or to the Token Breakdown rows — both of those
-    partition the billed tokens, and a subset counted there is a double
-    count that inflates every derived figure."""
+    """Thinking Output plots a SUBSET of Output Tokens: added to `t.total` or to the Token
+    Breakdown rows, which partition the billed tokens, it would count twice."""
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
     idx = src.index('title="Thinking Output"')
     assert "panels.thinking && (" in src[max(0, idx - 220):idx]
@@ -315,11 +305,8 @@ def test_thinking_panel_is_gated_and_never_enters_a_total():
 
 
 def test_browser_prices_an_undeclared_ttl_at_the_1h_rate():
-    """The browser re-derives cost in two places (the synthetic preview's
-    per-event cost and Token Breakdown's per-type split). Both must price
-    a cache write with no declared TTL the way backend/pricing does — at
-    the 1h rate — or the breakdown disagrees with the stored total it is
-    meant to decompose (SV-COST-SPLIT)."""
+    """Both browser folds (the preview's per-event cost and Token Breakdown's split) price a
+    cache write without a TTL as backend/pricing does (SV-COST-SPLIT)."""
     # Both browser pricing folds, in their current modules.
     src = "\n".join((_strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE))), _strip_line_comments((APP.parent / "token-breakdown.js").read_text(encoding="utf-8"))))
     assert "(eph1h + unsplit) * r.c1h" in src
@@ -352,31 +339,15 @@ def test_panel_totals_render_in_the_top_left_corner():
 
 
 def test_tokens_by_project_mirrors_the_cost_panel_treatment():
-    """Tokens by Project sits beside Cost by Project the way Tokens by
-    Model sits beside Cost by Model: the same VBar, the same project
-    filter gate, humanFmt + share-of-charted labels — but gated on
-    having tokens, never on cost, so a free lane (llamameter, priced $0)
-    still sees its project split."""
+    """The VBar and project gate of Cost by Project, but shown for having tokens, never for
+    cost: a free lane still sees its split. The fmt is value-only, VBar prints each share."""
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
-    # Wired from the backend key, absent-safe like cost_by_project.
     assert "tokensByProject: b.tokens_by_project || []" in src
-    # The whole panel is behind the project filter and a has-tokens guard.
-    guard = "activeProject === '' && tokensByProject.length > 0 && ("
-    assert guard in src
     idx = src.index('title="Tokens by Project"')
     assert "<window.VBar" in src[max(0, idx - 40):idx]
-    assert guard in src[max(0, idx - 260):idx]
-    # NOT gated on cost — the one deliberate difference from Cost by
-    # Project (whose length guard doubles as its has-data gate; the cost
-    # visibility rule lives on the list being non-empty).
+    assert "activeProject === '' && tokensByProject.length > 0 && (" in src[max(0, idx - 260):idx]
     assert "hasCost" not in src[max(0, idx - 120):idx]
-    tokens_window = src[idx:idx + 320]
-    assert "rows={tokensByProject}" in tokens_window
-    # Value-ONLY fmt, mirroring Cost by Project's value-only humanCurrency:
-    # VBar prints each bar's share itself, so a fmt that appends one
-    # renders the share twice ("35B (18.0%)" above "(18.0%)"). Panned for
-    # generally by test_vbar_fmt_is_value_only below.
-    assert "fmt={r => window.humanFmt(r.value)}" in tokens_window
+    assert "rows={tokensByProject}" in src[idx:idx + 320] and "fmt={r => window.humanFmt(r.value)}" in src[idx:idx + 320]
 
 
 def test_vbar_fmt_is_value_only():

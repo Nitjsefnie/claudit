@@ -1,4 +1,4 @@
-"""The Sessions page's default order, recent, begins with the newest session of the range."""
+"""Each order of the Sessions page begins with that order's first session of the range."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -21,6 +21,17 @@ def test_the_newest_session_is_listed_when_the_range_holds_more_than_the_list(ap
     dear = _dashboard_with_limit(app_with_fresh_data, monkeypatch, 3, "&sort=cost")["sessions"]
     costs = [row["cost_usd"] for row in dear]
     assert costs == sorted(costs, reverse=True) and "sess-newest" not in {row["session_id"] for row in dear}
+
+
+def test_a_long_session_leads_the_list_by_its_last_request_and_by_its_context(app_with_fresh_data, monkeypatch):
+    start = datetime(2026, 12, 1, 10, tzinfo=timezone.utc)
+    add_session("sess-long", start, project="projZ", answers=(1, 90_000))
+    add_session("sess-short", start + timedelta(hours=1), project="projZ")
+    ingest.run_ingest(trigger="manual")
+    for sort, first in (("recent", "sess-short"), ("active", "sess-long"), ("context", "sess-long")):
+        row, = _dashboard_with_limit(app_with_fresh_data, monkeypatch, 1, f"&project=projZ&sort={sort}")["sessions"]
+        assert (row["session_id"], row["project_id"]) == (first, "projZ"), sort
+    assert row["ctx_at_end"] == 90_699
 
 
 def _dashboard_with_limit(client, monkeypatch, limit: int, query: str = "") -> dict:

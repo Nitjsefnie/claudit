@@ -363,7 +363,7 @@ _LEGACY_TIMELINE_RESPONSES = [
         ',"cost_by_project":[],"tokens_by_project":[],"rate_limit_hits":[],"hide_rate_limits":false,"sessions'
         '":[{"session_id":"timeline","start_ts":1782216000.0,"end_ts":1782216000.0,"requests":1,"input_tokens'
         '":0,"output_tokens":0,"cache_create_tokens":0,"cache_read_tokens":0,"cost_usd":0.0,"model":"timeline'
-        '-model","models_used":["timeline-model"],"ctx_at_end":80}],"total_sessions":1,"main_w_usage":1,"main'
+        '-model","models_used":["timeline-model"],"ctx_at_end":80,"project_id":"timeline-project"}],"total_sessions":1,"main_w_usage":1,"main'
         '_empty":2,"subagent_files":1,"subagent_only_sessions":0,"total_prompts":5,"total_turns":6,"response_'
         'sizes":[]}'
     ),

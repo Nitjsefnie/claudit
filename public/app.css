@@ -283,7 +283,7 @@ code {
 .sessions-page { padding: 18px 22px 32px; max-width: 1400px; margin: 0 auto; width: 100%; }
 .page-head { margin-bottom: 18px; }
 .page-head h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; }
-.sort-row { display: flex; align-items: center; gap: 8px; }
+.sort-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .sort-row .right { margin-left: auto; }
 /* Filter chips (sessions list, filterbar) */
 .chip, .fchip {
@@ -292,19 +292,13 @@ code {
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 4px 11px;
-  font-family: var(--mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-family: var(--mono); font-size: 11px;
+  letter-spacing: 0.06em; text-transform: uppercase;
   cursor: pointer;
   transition: color 120ms ease, border-color 120ms ease, background 120ms ease;
 }
 .chip:hover, .fchip:hover { color: var(--fg-2); border-color: var(--border-2); }
-.chip.on, .fchip.on {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
+.chip.on, .fchip.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); }
 
 .sessions-table {
   border: 1px solid var(--border);
@@ -316,7 +310,7 @@ code {
 .srow {
   display: grid;
   grid-template-columns: var(--srow-project,) 90px 100px 160px 75px 75px 190px 85px 85px 90px 90px;
-  column-gap: 8px;
+  column-gap: 12px;
   align-items: center;
   padding: 11px 18px;
   border-bottom: 1px solid var(--border);
@@ -329,10 +323,8 @@ code {
 .srow.shead {
   background: var(--bg-soft);
   color: var(--muted);
-  font-family: var(--mono);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
+  font-family: var(--mono); font-size: 10px;
+  text-transform: uppercase; letter-spacing: 0.14em;
   padding: 9px 18px;
   /* Sticks to the table, which overflow-x:auto makes the scroll container. */
   position: sticky; top: 0; z-index: 5;
