@@ -1,7 +1,8 @@
 """Object key to (project, session, is_main) and transcript/sidecar pairing.
 
-Claude: <project-slug>/<session>/<stem>.jsonl[.xz], at least three segments;
-is_main iff stem == session. Windows drive-- slugs case-fold; POSIX slugs do not.
+Claude: <project-slug>/<session>/<stem>.jsonl[.xz]; is_main iff stem == session.
+Or as Claude Code stores it: <project-slug>/<session>.jsonl[.xz] beside the
+session's directory. Windows drive-- slugs case-fold; POSIX slugs do not.
 Lane: sessions/<project>/<session>/wire.jsonl[.xz], with subagent wires at
 subagents/<id>/wire.jsonl[.xz] and project.json markers at depth three.
 
@@ -33,8 +34,8 @@ _THREAD_ID = re.compile(r"[A-Za-z0-9-]{1,64}\Z")
 # Suffixes a Claude-layout transcript may carry, .xz first so a
 # .jsonl.xz object is not mistaken for a bare .jsonl one.
 _JSONL_SUFFIXES = (".jsonl.xz", ".jsonl")
-# Claude-layout keys under this length hold no (project, session) pair.
-_CLAUDE_MIN_SEGMENTS = 3
+# A Claude sidecar's key: <project>/<session>/agent-<id>.meta.json at minimum.
+_CLAUDE_SIDECAR_MIN_SEGMENTS = 3
 # A lane wire key is sessions/<project>/<session>/wire.jsonl at minimum.
 _LANE_MIN_SEGMENTS = 4
 # A lane session named exactly this is a test-suite scratch session, not
@@ -153,11 +154,15 @@ def _classify_lane(parts: list[str]) -> KeyInfo | None:
 
 
 def _classify_claude(parts: list[str]) -> KeyInfo | None:
-    if len(parts) < _CLAUDE_MIN_SEGMENTS:
-        return None
     stem = _jsonl_stem(parts[-1])
-    if stem is None:
+    if stem is None or len(parts) < 2:
         return None
+    if len(parts) == 2:
+        # Only a directory's slug holds sessions: user-history/<hash>.jsonl is none.
+        # Older Claude Code kept agent-<id>.jsonl here too: never a main session.
+        if not (parts[0].startswith("-") or _WINDOWS_SLUG.match(parts[0])):
+            return None
+        return KeyInfo(canonical_project_id(parts[0]), stem, not stem.startswith("agent-"))
     # The project id is canonical: a Windows slug folds to lowercase so
     # one directory is ONE project however each session's shell cased
     # the path (canonical_project_id).
@@ -169,6 +174,13 @@ def _jsonl_stem(basename: str) -> str | None:
         if basename.endswith(suffix):
             return basename[:-len(suffix)]
     return None
+
+
+def session_dir(key: str, session_id: str) -> str:
+    """The directory, with its '/', that holds the files of the session whose
+    main transcript is `key`."""
+    parent = key.rsplit("/", 1)[0] + "/"
+    return parent if key.count("/") > 1 else f"{parent}{session_id}/"
 
 
 def transcript_stem(key: str) -> str | None:
@@ -207,7 +219,7 @@ def sidecar_stem(key: str) -> str | None:
                 and parts[-1] in _LANE_AGENT_META):
             return "/".join(parts[:-1])
         return None
-    if len(parts) < _CLAUDE_MIN_SEGMENTS:
+    if len(parts) < _CLAUDE_SIDECAR_MIN_SEGMENTS:
         return None
     for suffix in _AGENT_META_SUFFIXES:
         if parts[-1].endswith(suffix):

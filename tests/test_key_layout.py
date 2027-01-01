@@ -16,7 +16,10 @@ from backend.key_layout import (
     ("-root-claudit/abc/abc.jsonl.xz", KeyInfo("-root-claudit", "abc", True)),
     ("projA/sess-A/sess-A.jsonl", KeyInfo("projA", "sess-A", True)),
     ("-root-proj/test/test.jsonl.xz", KeyInfo("-root-proj", "test", True)),
-], ids=["compressed", "plain", "claude-test-session"])
+    ("-root-proj/abc.jsonl", KeyInfo("-root-proj", "abc", True)),
+    ("C--Users-A/abc.jsonl", KeyInfo("c--users-a", "abc", True)),
+    ("-root-proj/agent-x.jsonl", KeyInfo("-root-proj", "agent-x", False)),
+], ids=["compressed", "plain", "claude-test-session", "as-stored", "as-stored-on-windows", "old-subagent"])
 def test_claude_layout(key, expected):
     assert classify(key) == expected
 
@@ -53,9 +56,7 @@ def test_lane_subtree_owns_its_non_wire_files():
     assert classify("sessions/aa5d/019f/subagents/x/context.jsonl") is None
 
 
-def test_keys_shorter_than_three_segments_are_not_transcripts():
-    """The depth floor codexmeter and claudit share: flat bucket-root
-    objects (user-history/*.jsonl) are not session transcripts."""
+def test_a_short_key_outside_a_project_slug_is_not_a_transcript():
     assert classify("") is None
     assert classify("top.jsonl") is None
     assert classify("user-history/2026.jsonl") is None
@@ -146,3 +147,12 @@ def test_a_lane_test_session_shares_no_segments_with_the_test_rule():
     assert classify(
         "sessions/8805b8ac99ad/01a0-uuid/subagents/test/wire.jsonl.xz"
     ) == KeyInfo("8805b8ac99ad", "01a0-uuid", False)
+
+
+@pytest.mark.parametrize("key, expected", [
+    ("-root-proj/abc/abc.jsonl.xz", "-root-proj/abc/"),
+    ("-root-proj/abc.jsonl", "-root-proj/abc/"),
+    ("sessions/aa5d/abc/wire.jsonl", "sessions/aa5d/abc/"),
+], ids=["archived", "as-stored", "lane"])
+def test_session_dir_holds_the_files_beside_the_main_transcript(key, expected):
+    assert key_layout.session_dir(key, "abc") == expected
