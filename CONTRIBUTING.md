@@ -680,7 +680,8 @@ backend/          — FastAPI application
   ingest_rollup_ranges.py — the source rows in a scoped rollup's time ranges
   ingest_rollup_hourly.py — the eight hour-keyed rollup rebuilds
   ingest_rollup_context.py — context_impact_rollup rebuild: per project-day
-                    and file, read and instruction characters times requests
+                    and file, read and instruction characters times requests,
+                    and each file's sums over all days
   ingest_rollup_latency.py — latency_rollup and response_size_rollup
                     rebuilds
   ingest_rollup_web_metrics.py — web_metrics_rollup rebuilds, over the

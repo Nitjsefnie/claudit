@@ -1,4 +1,4 @@
-"""context_impact_rollup: what each file costs the context, per project-day."""
+"""context_impact_rollup: what each file costs the context, per project-day and over all days."""
 from __future__ import annotations
 
 import logging
@@ -104,17 +104,43 @@ _PART_SQL = r"""
      GROUP BY 1, 2, 3, 4
 """
 
-_INSERT_SQL = """
-    INSERT INTO context_impact_rollup (
-      day, proj_id, path_key, read_calls, read_chars, read_char_requests,
-      instruction_requests, instruction_char_requests
-    )
-    SELECT part.day, part.proj_id, coalesce(k.path_key, part.path),
-           sum(part.read_calls), sum(part.read_chars), sum(part.read_char_requests),
-           sum(part.instruction_requests), sum(part.instruction_char_requests)
+_MEASURES = ("read_calls", "read_chars", "read_char_requests", "instruction_requests", "instruction_char_requests")
+_SUMS = ", ".join(f"sum({name}) AS {name}" for name in _MEASURES)
+_INSERT_SQL = f"""
+    INSERT INTO context_impact_rollup
+    SELECT part.day, part.proj_id, coalesce(k.path_key, part.path), {_SUMS}
       FROM context_impact_part part
       LEFT JOIN context_impact_key k ON k.start_cwd = part.start_cwd AND k.path = part.path
      GROUP BY 1, 2, 3
+"""
+_TOTALS_SQL = f"""
+    INSERT INTO context_impact_rollup
+    SELECT '-infinity', proj_id, path_key, {_SUMS}
+      FROM context_impact_rollup WHERE day > '-infinity' GROUP BY proj_id, path_key
+"""
+
+# What the replaced days held, negated, and then what they hold now.
+_MOVED_SQL = f"""
+    CREATE TEMP TABLE context_impact_moved ON COMMIT DROP AS
+    SELECT proj_id, path_key, {", ".join(f"-{name} AS {name}" for name in _MEASURES)}
+      FROM context_impact_rollup"""
+_ADD_MOVED_SQL = f"""
+    INSERT INTO context_impact_moved
+    SELECT proj_id, path_key, {", ".join(_MEASURES)} FROM context_impact_rollup"""
+# A row of a day has a call or a request, so a total without either has no day left.
+_APPLY_SQL = f"""
+    WITH moved AS MATERIALIZED (
+      SELECT proj_id, path_key, {_SUMS} FROM context_impact_moved
+       GROUP BY 1, 2 HAVING ({", ".join(f"sum({name})" for name in _MEASURES)}) <> (0, 0, 0, 0, 0)
+    ), replaced AS (
+      DELETE FROM context_impact_rollup t USING moved m
+       WHERE t.day = '-infinity' AND t.proj_id = m.proj_id AND t.path_key = m.path_key
+         AND hashtextextended(t.path_key, 0) = hashtextextended(m.path_key, 0)
+      RETURNING t.proj_id, t.path_key, {", ".join(f"t.{name}" for name in _MEASURES)})
+    INSERT INTO context_impact_rollup
+    SELECT '-infinity', proj_id, path_key, {_SUMS}
+      FROM (SELECT * FROM replaced UNION ALL SELECT * FROM moved) AS t
+     GROUP BY proj_id, path_key HAVING sum(read_calls) + sum(instruction_requests) > 0
 """
 
 
@@ -167,8 +193,17 @@ def rebuild_context_impact_rollup(scope: Scope | None = None) -> int:
             file_filter=file_filter, loaded_filter=loaded_filter, day_filter=day_filter)), params)
         _store_keys(conn)
         conn.execute("ANALYZE context_impact_part, context_impact_key")
+        if delete_filter:
+            conn.execute(db.sql_text(_MOVED_SQL + delete_filter), params)
         conn.execute(db.sql_text("DELETE FROM context_impact_rollup" + delete_filter), params)
         written = conn.execute(_INSERT_SQL).rowcount
+        if delete_filter:
+            conn.execute(db.sql_text(_ADD_MOVED_SQL + delete_filter), params)
+            conn.execute("ANALYZE context_impact_moved")
+            # A hash or merge join reads every total to move a few thousand.
+            conn.execute("SET LOCAL enable_hashjoin = off")
+            conn.execute("SET LOCAL enable_mergejoin = off")
+        written += conn.execute(_APPLY_SQL if delete_filter else _TOTALS_SQL).rowcount
         conn.commit()
     log.info("rebuild_context_impact_rollup: %d rows", written)
     return written

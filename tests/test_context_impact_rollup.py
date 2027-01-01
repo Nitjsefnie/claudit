@@ -47,7 +47,7 @@ def _impact() -> list[tuple]:
         return [(*row[:4], *map(float, row[4:6]), *row[6:]) for row in conn.execute(
             "SELECT project_id, extract(day FROM day)::int, path_key, read_calls, read_chars, read_char_requests, "
             "instruction_requests, instruction_char_requests FROM context_impact_rollup JOIN projects USING (proj_id) "
-            "WHERE project_id LIKE 'ci-%' ORDER BY 1, 2, 3").fetchall()]
+            "WHERE project_id LIKE 'ci-%' AND day > '-infinity' ORDER BY 1, 2, 3").fetchall()]
 
 
 def test_fixture_transcript_rolls_up_to_hand_computed_rows(fresh_db, mini_r2_env):
