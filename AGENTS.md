@@ -91,6 +91,7 @@ psql claudit_auth -c "CREATE TABLE users (user_id BIGINT PRIMARY KEY, \
 config JSONB NOT NULL DEFAULT '{}'::jsonb)"
 
 cp backend/.env.example .env              # edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT_DATABASE_URL_AUTH, CLAUDIT_R2_*, CLAUDIT_ADMIN_TOKEN
+mkdir -p /tmp/r2/claude                   # the local mirror .env names
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
 pip install --require-hashes --only-binary=:all: -r requirements-build.txt

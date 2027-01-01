@@ -224,7 +224,7 @@ own stored columns, with no full reparse).
 ## Configuration
 
 All app configuration names start with `CLAUDIT_`. Names read by v0.4.0
-remain deprecated fallbacks for one release after this rename (listed in
+keep working as fallbacks (listed in
 `backend/env_config.py`). The prefixed name wins when both are set, even if
 empty. Startup warns once for each active old name, without logging values;
 old names shadowed by a prefixed name are not reported. Rename your `.env`
@@ -377,6 +377,14 @@ every window closes on its own once one clean run completes.
 
 ## Quick start
 
+Needs Python 3.14 or newer (`python3 --version`) with its `venv` module and C
+headers (`python3-venv` and `python3-dev` on Debian and Ubuntu), a C compiler
+and PostgreSQL with a role of your user's name that may create databases.
+Debian 13 ships Python 3.13: install a newer one beside it, for example with
+[uv](https://docs.astral.sh/uv/) (`uv python install 3.14`), and write
+`python3.14` for the first `python3` below.
+[Docker Compose](CONTRIBUTING.md#running-with-docker) needs none of this.
+
 ```bash
 createdb claudit
 psql claudit -f backend/schema.sql
@@ -384,6 +392,7 @@ createdb claudit_auth
 psql claudit_auth -c "CREATE TABLE users (user_id BIGINT PRIMARY KEY, \
 config JSONB NOT NULL DEFAULT '{}'::jsonb)"
 cp backend/.env.example .env  # edit: CLAUDIT_DATABASE_URL_VIZ, CLAUDIT_DATABASE_URL_AUTH, CLAUDIT_R2_*, CLAUDIT_ADMIN_TOKEN
+mkdir -p /tmp/r2/claude  # the local transcript mirror that .env names
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r backend/requirements.txt
 pip install --require-hashes --only-binary=:all: -r requirements-build.txt
@@ -391,13 +400,29 @@ pip install --no-build-isolation ./native  # claudit_json and claudit_shell, the
 python3 -m uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
 
+Without edits, `.env` reads transcripts from `/tmp/r2/claude/`, one directory
+per bucket. This fills it with this machine's Claude Code sessions, in the
+layout Claude Code stores them in, and the next ingest reads them:
+
+```bash
+cp -R ~/.claude/projects/. /tmp/r2/claude/
+```
+
+```
+/tmp/r2/claude/<project>/<session>.jsonl
+/tmp/r2/claude/<project>/<session>/subagents/agent-<id>.jsonl
+```
+
+`<project>/<session>/<session>.jsonl` works as well, and so does `.jsonl.xz`.
+A real deployment reads an R2 bucket with the same keys, which
+[session-archivers](https://github.com/Nitjsefnie-Harness-Commons/session-archivers)
+fills every hour from Claude Code, Kimi and Codex.
+
 The second database is the **auth database**, holding the `users` table
 the login page reads. claudit owns no schema for it — in production it is
 provisioned and populated by your own user-management process, and the
-application only ever READS it. Set `CLAUDIT_DATABASE_URL_AUTH` to point at the
-database just created (`CLAUDIT_DATABASE_URL_AUTH=postgresql:///claudit_auth`);
-the shipped `backend/.env.example` defaults to
-`postgresql:///users`, a database this quick start does not create.
+application only ever READS it. `CLAUDIT_DATABASE_URL_AUTH` names it, in the
+example the database just created.
 
 `db.schema_check()` aborts startup unless that table exists and carries
 the two columns the login lookup reads, and it is deliberately strict
@@ -442,9 +467,29 @@ answering while the run proceeds.
 The server needs outbound reachability to the configured R2 endpoint
 and its Postgres instance.
 
-For local dev without R2 credentials, point `CLAUDIT_R2_ENDPOINT` at a
-filesystem mirror (e.g. `CLAUDIT_R2_ENDPOINT=file:///tmp/r2/`) — the R2
-client falls back to walking the directory tree.
+## Update
+
+In the checkout, with its virtual environment active:
+
+```bash
+git pull
+pip install -r backend/requirements.txt
+pip install --require-hashes --only-binary=:all: -r requirements-build.txt
+pip install --no-build-isolation ./native  # the C extensions: needs the compiler and headers of the Quick start
+```
+
+Then restart the service (`systemctl restart claudit`, or uvicorn by hand). All
+three installs matter: without the last one the service stops at start with
+`ModuleNotFoundError: No module named 'claudit_json'`. An environment whose
+Python is older than 3.14 is made anew first, as in the Quick start. With
+Docker Compose, `git pull && docker compose up --build -d` does all of it.
+
+The start applies schema changes by itself. When an update changes how
+transcripts are read, the first ingest reads every one of them again and
+takes as long as the first one did; `/health` tells when it is done. From
+v0.2.0 or older,
+[First boot of this build over an existing database](#first-boot-of-this-build-over-an-existing-database)
+says what else happens.
 
 ## Operations
 
