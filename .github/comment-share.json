@@ -240,8 +240,8 @@
     725
   ],
   "backend/ingest.py": [
-    8384,
-    20615
+    8284,
+    20486
   ],
   "backend/ingest_abort.py": [
     387,
@@ -304,16 +304,16 @@
     2177
   ],
   "backend/ingest_vacuum.py": [
-    4328,
-    8679
+    4320,
+    8671
   ],
   "backend/ingest_walk.py": [
     1933,
     3498
   ],
   "backend/ingest_warm.py": [
-    964,
-    2021
+    821,
+    2558
   ],
   "backend/ingest_workers.py": [
     2818,
@@ -476,8 +476,8 @@
     4830
   ],
   "backend/schema_web_metrics.sql": [
-    2421,
-    3508
+    2400,
+    3581
   ],
   "backend/schema_web_search.sql": [
     299,
@@ -1004,8 +1004,8 @@
     13373
   ],
   "tests/test_ci_classify_verified_base.py": [
-    3623,
-    11052
+    1378,
+    5070
   ],
   "tests/test_ci_gate_botdata.py": [
     1582,
@@ -1028,8 +1028,8 @@
     4876
   ],
   "tests/test_cost_buckets.py": [
-    4059,
-    15987
+    3879,
+    15396
   ],
   "tests/test_crash_recovery.py": [
     2860,
@@ -1038,10 +1038,6 @@
   "tests/test_ctx_cost_rollup.py": [
     747,
     1340
-  ],
-  "tests/test_ctx_growth_traces.py": [
-    831,
-    4208
   ],
   "tests/test_ctx_input_js.py": [
     1070,
@@ -1336,8 +1332,8 @@
     11105
   ],
   "tests/test_project_aliases.py": [
-    3717,
-    16900
+    3664,
+    17026
   ],
   "tests/test_project_case_fold.py": [
     1289,
