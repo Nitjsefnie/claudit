@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from starlette.responses import StreamingResponse
 
 from backend import db, r2
+from backend.agent_types import REPORTED_TYPE_SQL
 from backend.api_flag_gate import require_enabled
 from backend.api_latency_rollup import latency_from_rollup as _latency_from_rollup
 from backend.api_tool_panels import router as tool_panels_router, tool_usage, tool_error_rate
@@ -402,7 +403,7 @@ def _cost_by_agent_sql(rng: str, project: str | None,
             tail += f" AND {model_filter_sql('dm.value')}"
             args.append(model)
         return (f"""
-            SELECT f.agent_type,
+            SELECT {REPORTED_TYPE_SQL} AS agent_type,
                    COUNT(*)               AS requests,
                    SUM(r.output_tokens)   AS output_tokens,
                    SUM(r.fresh_tokens + r.cache_creation_tokens
@@ -448,11 +449,8 @@ def cost_by_agent(
     One bar per type, biggest first. `agent_type` comes from
     parse.resolve_agent_type (Claude) or parse_lanes.lane_agent_type
     (Codex, Kimi), which read the role off the transcript itself;
-    everything they cannot attribute lands in `general-purpose`.
-    That bucket is genuinely mixed -- a plain lead session, a session
-    started with an explicit --agent flag, and a subagent transcript
-    predating Claude Code 2.1.126 are indistinguishable in the file --
-    so it reads as "no role recorded", not as a claim about dispatch.
+    a main file without a role is `main session`, and every other file
+    without one lands in `general-purpose` beside those dispatched as it.
     """
     sql, args = _cost_by_agent_sql(rng, project, model)
     with db.viz_conn() as c:

@@ -1384,7 +1384,7 @@
    "body": {
     "agents": [
      {
-      "agent_type": "general-purpose",
+      "agent_type": "main session",
       "cost_usd": "<<rate-derived>>",
       "output_tokens": 970,
       "requests": 6,

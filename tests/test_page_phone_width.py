@@ -47,6 +47,15 @@ def test_the_agent_panel_wraps_its_header_when_a_model_name_is_long():
     assert wraps == ["wrap"]
 
 
+@needs_node
+def test_the_agent_panel_splits_the_cost_between_main_session_and_agents():
+    split = _run({}, """const row = (agent_type, cost_usd, total_tokens) => ({ agent_type, cost_usd, total_tokens, requests: 1 }); const seen = [];
+      for (const cost of [1, 0]) { PAYLOAD = () => ({ agents: [row('general-purpose', 5 * cost, 1), row('main session', 3 * cost, 3)], total_cost_usd: 8 * cost, total_tokens: 4 });
+        start(createElement(window.CostByAgentPanel, { models: [], project: '', range: 'all', nonce: cost })); await settle(); seen.push(all(TREE).filter(n => n.type === 'span').map(text).find(t => t.startsWith('main session'))); } return seen;""",
+                 loaded=[*SRC, str(ROOT / "src/agent-list-caps.js"), str(ROOT / "src/cost-by-agent-panel.jsx")], ready=_READY)
+    assert split == ["main session 37.5% · agents 62.5%", "main session 75.0% · agents 25.0%"]
+
+
 @pytest.mark.parametrize(("source", "tables"), [("src/views/cache-view.jsx", 3), ("src/context-growth-view.jsx", 1)])
 def test_a_wide_table_scrolls_in_its_own_box(source, tables):
     """As the Page performance table does: a table wider than a phone sits in an element that scrolls sideways."""
