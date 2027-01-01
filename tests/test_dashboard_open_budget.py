@@ -187,7 +187,7 @@ def _traces_effect_src() -> str:
     """The Context Growth panel's traces-fetch effect, comment-stripped."""
     src = _strip_comments(_EXTRA_JSX.read_text(encoding="utf-8"))
     at = src.index("&sessions=1")
-    start, end = src.rfind("React.useEffect(", 0, at), src.index("[url, nonce, showSessions]);", at)
+    start, end = src.rfind("React.useEffect(", 0, at), src.index("[q, nonce, showSessions]);", at)
     assert 0 <= start < at < end, "could not locate the traces-fetch effect in the panel source"
     return src[start:end]
 
