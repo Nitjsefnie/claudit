@@ -68,6 +68,7 @@ _SUMS = {
     "/api/reply-latency": _total("bands", "n"),
     "/api/cost-by-context": _total("buckets", "requests", "total_tokens"),
     "/api/cost-by-agent": _total("agents", "requests"),
+    "/api/project-course": lambda b: [sum(sum(column["parts"]) + column["other"] for column in b["columns"])],
     "/api/projects": _total("projects", "total_cost"),
     "/api/tool-usage": _total("buckets", "n"),
     "/api/tool-error-rate": lambda b: [*_total("buckets", "n_total", "n_error")(b), *_total("failures", "n")(b)],
@@ -102,5 +103,5 @@ def test_two_adjoining_stretches_add_up_to_the_whole(client, days):
                               for a, b in ((first, middle), (middle, last), (first, last)))
         assert [a + b for a, b in zip(early, late)] == pytest.approx(whole), path
         assert all(early) and all(late), (path, early, late)
-        if path not in ("/api/projects", "/api/context-impact"):
+        if path not in ("/api/projects", "/api/context-impact", "/api/project-course"):
             assert whole[0] in (len(turns), 3 * len(turns)), path

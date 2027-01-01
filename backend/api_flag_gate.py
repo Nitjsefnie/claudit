@@ -38,6 +38,7 @@ ENDPOINT_FEATURES = {
     "/api/events": "live_updates",
     "/api/context-impact": "context_impact",
     "/api/api-errors": "api_errors",
+    "/api/project-course": "project_comparison",
 }
 
 
