@@ -106,7 +106,7 @@ function CourseChart({ title, body, colors, measure, show }) {
   );
 }
 
-function ProjectPanel({ title, measure, rows, colors, show, range, bucketS, nonce }) {
+function ProjectPanel({ title, measure, rows, colors, show, tipMore, range, bucketS, nonce }) {
   const [mode, setMode] = React.useState('total');
   const [body, setBody] = React.useState(null);
   const shown = React.useRef(null);
@@ -130,7 +130,7 @@ function ProjectPanel({ title, measure, rows, colors, show, range, bucketS, nonc
           }}>{label}</button>
         ))}
       </div>
-      {active === 'total' ? <window.VBar embedded title={title} rows={rows.map(r => ({ ...r, color: PROJECT_REST }))} fixedColors={colors} fmt={r => (r.estimated ? '~' : '') + show(r.value)} />
+      {active === 'total' ? <window.VBar embedded title={title} rows={rows.map(r => ({ ...r, color: PROJECT_REST }))} fixedColors={colors} fmt={r => (r.estimated ? '~' : '') + show(r.value)} tipMore={tipMore} />
         : body && body.columns.length ? <CourseChart title={title} body={body} colors={colors} measure={measure} show={show} />
           : <div role="status" style={{ padding: 16, color: TH_X.textDim, fontFamily: 'monospace', fontSize: 12 }}>
             {!body ? 'loading…' : body.failed ? 'no data loaded' : `no ${measure} in range`}</div>}

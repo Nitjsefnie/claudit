@@ -487,7 +487,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
   );
 }
 
-function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, listPanel = false, groupByModel }) {
+function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, listPanel = false, groupByModel, tipMore }) {
   const ref = React.useRef(null);
   const [w, setW] = React.useState(600);
   const [hover, setHover] = React.useState(null);
@@ -557,6 +557,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
         ['value',    fmt ? fmt(r) : humanFmt(r.value)],
         ['share',    total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%'],
         ...(totalForPct ? [['% of total', ((r.value / totalForPct) * 100).toFixed(2) + '%']] : []),
+        ...(tipMore ? tipMore(r) : []),
       ],
     };
   }
@@ -696,7 +697,7 @@ function vbarPadB(rows, slot, padL, charPx) {
 // categories the horizontal form wasted most of its width on a label
 // gutter and gave each row a 26px sliver. Columns put the width into the
 // bars and the length into the labels, which are long path-ish ids.
-function VBar({ title, rows, fmt, fixedColors, embedded }) {
+function VBar({ title, rows, fmt, fixedColors, embedded, tipMore }) {
   const ref = React.useRef(null);
   const [w, setW] = React.useState(800);
   const [hover, setHover] = React.useState(null);
@@ -748,6 +749,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
       lines: [
         ['value', fmt ? fmt(r) : humanFmt(r.value)],
         ['share', total > 0 ? ((r.value / total) * 100).toFixed(2) + '%' : '0%'],
+        ...(tipMore ? tipMore(r) : []),
       ],
     };
   }

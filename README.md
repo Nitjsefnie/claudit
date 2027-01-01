@@ -89,6 +89,11 @@ and API Errors — originate here.
   Below it, how many calls failed and their most frequent messages;
   messages that differ in numbers and paths only count as one. Guests do
   not see the messages.
+- **Comparison with the period before** — the summary's requests, tokens,
+  cost, cost and input per request and share read from the cache, each
+  against the same length of time before the range; a bar of Cost by Model
+  or Cost by Project names its cost then in its tooltip. Nothing is
+  compared for "all" or where the stored history starts later.
 - **Cost and Tokens by Project** — the range's totals, or stacked columns
   per day (hours in a range of up to two days, weeks beyond 1000 days)
   or per rolling 7 days, and how often each project was first.
@@ -199,6 +204,7 @@ FastAPI  →  /api/dashboard, /api/cache,
             /api/me, /api/projects, /api/models,
             /api/tool-usage, /api/tool-error-rate, /api/api-errors,
             /api/activity-heatmap, /api/cost-by-context, /api/project-course,
+            /api/period-before,
             /api/cost-by-agent, /api/context-impact, /api/reply-latency,
             /api/events SSE, /api/export
   ↓

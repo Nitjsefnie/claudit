@@ -36,7 +36,7 @@ def test_all_render_uses_receive_effective_policy() -> None:
     shape = (ROOT / "src" / "dashboard-shape.js").read_text()
     assert "payloadHideRateLimits || !window.featureOn('rate_limits')" in view
     assert "const limitHits = hideRateLimits ? [] : rawLimitHits;" in view
-    assert '{!hideRateLimits && <Stat label="rate-limit hits"' in view
+    assert "limits={hideRateLimits ? null : limitTotal || limitHits.length}" in view
     assert "hideRateLimits={hideRateLimits}" in view
     assert "hideRateLimits = hideRateLimits || !window.featureOn('rate_limits');" in burn
     assert "hideRateLimits ? [] : (rawLimitHits || [])" in burn

@@ -43,7 +43,7 @@ ENDPOINTS = (
     ("/cache", "cache"), ("/sessions", "sessions"),
     ("/sessions/sess-A", "inspector"), ("/sessions/sess-A/transcript", "inspector"),
     ("/sessions/sess-A/sidecar", "inspector"), ("/projects", "project_picker"),
-    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"), ("/project-course", "project_comparison"),
+    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"), ("/project-course", "project_comparison"), ("/period-before", "summary"),
 )
 
 

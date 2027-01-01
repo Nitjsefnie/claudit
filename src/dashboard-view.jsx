@@ -172,7 +172,9 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   const costByProject = backendByProject.map(r => ({ label: r.project, value: r.cost_usd, estimated: r.estimated }));
   const tokensByProject = backendTokensByProject.map(r => ({ label: r.project, value: r.total_tokens }));
 
-  const totalCostStr = (guessed.size ? '~' : '') + window.humanFmt(totals.cost, true);
+  const requests = events.reduce((s, e) => s + (e.requests == null ? 1 : e.requests), 0);
+  const comparison = window.usePeriodBefore(backendOn && window.featureOn('summary'), activeProject, activeRange, dashNonce);
+  const { before } = comparison;
   const hasCost = totals.cost > 0;
   const sharedCostEnabled = ['usage_timeseries', 'model_comparison', 'summary'].some(window.featureOn);
 
@@ -184,28 +186,11 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
         ? <window.OverviewStatus summary={summary} activeRange={activeRange} Stat={Stat} />
         : summary.kind !== 'data' && <div role="status">{summary.text}</div>}
       {window.featureOn('summary') && summary.kind === 'data' && (
-      <div className="dash-summary" data-perf-region="summary_strip">
-        <Stat label="window" value={<span style={{ whiteSpace: 'normal' }}>{spanText || window.fmtDateRange(range.start, range.end - 1, {day:true})}</span>} />
-        <Stat label="main sessions with usage" value={window.humanFmt(mainWUsage != null ? mainWUsage : (totalSessions != null ? totalSessions : (events.reduce((s, e) => s + (e.session_count || 0), 0) || sessions.length)))} />
-        {mainEmpty != null && <Stat label="main empty sessions" value={window.humanFmt(mainEmpty)} />}
-        {subagentFiles != null && <Stat label="subagent sessions" value={window.humanFmt(subagentFiles)} />}
-        {subagentOnlySessions != null && <Stat label="subagent-only sessions" value={window.humanFmt(subagentOnlySessions)} />}
-        {(mainWUsage != null || mainEmpty != null || subagentFiles != null) &&
-          <Stat label="total" value={window.humanFmt((mainWUsage || 0) + (mainEmpty || 0) + (subagentFiles || 0))} />}
-        {totalPrompts != null && <Stat label="prompts" value={window.humanFmt(totalPrompts)} />}
-        {totalTurns != null && <Stat label="turns" value={window.humanFmt(totalTurns)} />}
-        <Stat label="requests" value={window.humanFmt(events.reduce((s, e) => s + (e.requests == null ? 1 : e.requests), 0))} />
-        <Stat label="total tokens" value={window.humanFmt(totals.total)} />
-        {window.featureOn('line_churn') && <Stat label="lines added / deleted" value={
-          <span style={{ whiteSpace: 'normal' }}>
-            <span style={{ color: window.dashboardCol.linesAdded, display: 'inline-block' }}>+{window.humanFmt(totals.linesAdded)}</span>
-            <span style={{ color: 'var(--muted-2)' }}> / </span>
-            <span style={{ color: window.dashboardCol.linesDeleted, display: 'inline-block' }}>−{window.humanFmt(totals.linesDeleted)}</span>
-          </span>
-        } />}
-        {totals.cost > 0 && <Stat label="total cost" value={totalCostStr} highlight />}
-        {!hideRateLimits && <Stat label="rate-limit hits" value={(limitTotal || limitHits.length).toLocaleString()} warn={limitHits.length > 0} />}
-      </div>
+        <window.OverviewTiles Stat={Stat} totals={totals} requests={requests} comparison={comparison} estimated={guessed.size > 0}
+          span={spanText || window.fmtDateRange(range.start, range.end - 1, { day: true })}
+          counts={{ mainWUsage, mainEmpty, subagentFiles, subagentOnlySessions, totalPrompts, totalTurns,
+            main: mainWUsage ?? totalSessions ?? (events.reduce((s, e) => s + (e.session_count || 0), 0) || sessions.length) }}
+          limits={hideRateLimits ? null : limitTotal || limitHits.length} />
       )}
 
       <window.EstimateNote estimates={estimates} total={totals.cost} />
@@ -250,6 +235,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
           title="Cost by Model"
           rows={costByModel}
           fixedColors={window.modelColors} groupByModel partFmt={v => window.humanCurrency(v)}
+          tipMore={r => window.costBefore(before, before?.models, (r.parts || [r]).map(p => p.label), r.value)}
           fmt={r => `${(r.parts || [r]).some(p => isGuess(p.label)) ? '~' : ''}${window.humanCurrency(r.value)} (${(r.value / costByModelTotal * 100).toFixed(1)}%)`} />
         )}
         <window.HBar listPanel
@@ -268,7 +254,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
       {window.featureOn('project_comparison') && activeProject === '' && costByProject.length > 0 && (
         <div className="dash-resp">
           <window.ProjectPanel title="Cost by Project" measure="cost" rows={costByProject} colors={projectColors}
-            show={window.humanCurrency} range={activeRange} bucketS={bucketS} nonce={dashNonce} />
+            show={window.humanCurrency} tipMore={r => r.label in projectColors ? window.costBefore(before, before?.projects, [r.label], r.value) : []} range={activeRange} bucketS={bucketS} nonce={dashNonce} />
         </div>
       )}
 
