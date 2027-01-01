@@ -8,7 +8,12 @@ for the reparse CPU budget.
 from __future__ import annotations
 
 from backend import branding
-from backend.constants import DEFAULT_AGENT_TYPE
+from backend.constants import DEFAULT_AGENT_TYPE, MAIN_SESSION_TYPE
+
+# The type a stored file `f` counts under. files.agent_type keeps the default,
+# which the teammate join and the parsers compare with.
+REPORTED_TYPE_SQL = (f"CASE WHEN f.is_main AND f.agent_type = '{DEFAULT_AGENT_TYPE}'"
+                     f" THEN '{MAIN_SESSION_TYPE}' ELSE f.agent_type END")
 
 # Cross-lane spellings fold to Claude's canonical names in one lookup.
 # Kimi coder is implementer; Codex worker, the default with no named role,

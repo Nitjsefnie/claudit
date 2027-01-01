@@ -449,7 +449,7 @@ def test_cost_by_agent_response_is_byte_identical(cost_client):
     expected = {
         "range": "1d", "project": None, "model": None,
         "total_cost_usd": _EP_TOTAL_COST, "total_tokens": 303721,
-        "agents": [{"agent_type": "general-purpose", "requests": 3,
+        "agents": [{"agent_type": "main session", "requests": 3,
                     "output_tokens": 159, "total_tokens": 303721,
                     "cost_usd": _EP_TOTAL_COST, "share": 1.0}],
     }

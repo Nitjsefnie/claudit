@@ -8,6 +8,7 @@ from datetime import timedelta
 import psycopg
 
 from backend import db
+from backend.agent_types import REPORTED_TYPE_SQL
 from backend.constants import CTX_BUCKET_MAX, CTX_BUCKET_WIDTH
 from backend.ingest_abort import IngestAborted
 from backend.ingest_rollup_ranges import merged_ranges, pair_rows_sql
@@ -132,19 +133,18 @@ def ensure_sessions(conn: psycopg.Connection) -> None:
 
 
 def ensure_agent_type_dims(conn: psycopg.Connection) -> None:
-    """Insert stored files.agent_type TEXT values before joining their dim ids.
+    """Insert the stored files' reported types before joining their dim ids.
 
     The anti-join keeps existing values away from INSERT, so DEFAULT
     nextval spends no id on a conflict. DO NOTHING protects the concurrent
     race without locking every existing row as DO UPDATE would."""
     conn.execute(
-        """
+        db.sql_text(f"""
         INSERT INTO dim_agent_type (value)
-        SELECT DISTINCT agent_type FROM files f
-         WHERE NOT EXISTS (SELECT 1 FROM dim_agent_type d
-                            WHERE d.value = f.agent_type)
+        SELECT t.value FROM (SELECT DISTINCT {REPORTED_TYPE_SQL} AS value FROM files f) t
+         WHERE NOT EXISTS (SELECT 1 FROM dim_agent_type d WHERE d.value = t.value)
         ON CONFLICT (value) DO NOTHING
-        """
+        """)
     )
 
 
@@ -343,7 +343,7 @@ def rebuild_agent_rollup(scope: Scope | None = None) -> int:
     scope = _phase_scope(scope)
     written = _run_hourly(
         "agent_rollup",
-        """
+        f"""
         INSERT INTO agent_rollup (
           hour, proj_id, model_id, agent_type_id, requests, output_tokens,
           total_tokens, cost_usd
@@ -354,9 +354,9 @@ def rebuild_agent_rollup(scope: Scope | None = None) -> int:
                SUM(r.fresh_tokens + r.cache_creation_tokens
                    + r.cache_read_tokens + r.output_tokens) AS total_tokens,
                COALESCE(SUM(rp.cost_usd), 0) AS cost_usd
-          FROM {source_from}
+          FROM {{source_from}}
           JOIN projects p ON p.project_id = f.project_id
-          JOIN dim_agent_type dat ON dat.value = f.agent_type
+          JOIN dim_agent_type dat ON dat.value = {REPORTED_TYPE_SQL}
          WHERE r.is_canonical AND r.ts IS NOT NULL
          GROUP BY 1, 2, 3, 4
         """,

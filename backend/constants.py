@@ -81,7 +81,7 @@ PRICING_VERSION = "2339"
 
 # Stored rollup semantics version. Bump whenever any rollup SQL semantics
 # change; it forces one complete rebuild without reparsing files.
-DERIVED_STATE_VERSION = "11"
+DERIVED_STATE_VERSION = "12"
 
 #: How ingest._fetch_marker turns a project.json body into a path. Each
 #: lane_markers row records the version it was read under, and a row from
@@ -94,6 +94,9 @@ MARKER_READER_VERSION = "1"
 #: where every unattributable file lands — parse.resolve_agent_type for
 #: Claude transcripts, parse_lanes.lane_agent_type for lane ones.
 DEFAULT_AGENT_TYPE = "general-purpose"
+
+#: How Cost by Agent Type names a main file that records no role.
+MAIN_SESSION_TYPE = "main session"
 
 INTERRUPT_MARKER = "[Request interrupted by user"
 
