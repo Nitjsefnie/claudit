@@ -1,9 +1,8 @@
 // The Token Breakdown decomposition (SV-COST-SPLIT): a pure fold over
 // dashboard events, priced per record exactly as pricing.compute_cost
-// stores it — long-context meter and per-search cost included — so the panel's bars always sum to the stored totals they
-// decompose. Mirrors backend/api_common.py's fold. Plain JS on window,
-// loaded before app.jsx. With `priced` false every cost is 0: the rate
-// tables have not arrived yet.
+// stores it, so the panel's bars always sum to the stored totals they
+// decompose. Mirrors backend/api_common.py's fold. `priced` is false
+// until the rate tables have arrived: every cost is 0 then.
 window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = true) {
   const t = { input: 0, output: 0, cc: 0, cr: 0, eph5: 0, eph1h: 0 };
   for (const e of events) {
