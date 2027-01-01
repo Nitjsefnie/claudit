@@ -464,7 +464,7 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
 
 /* SVG chart axes inherit mono from this rule.
    Per-element fontSize/fill/fontWeight on titles still wins via inline attrs. */
-.dashboard svg text { font-family: var(--mono); letter-spacing: 0.04em; }
+svg[data-panel] { max-width: 100%; } .dashboard svg text { font-family: var(--mono); letter-spacing: 0.04em; }
 
 .project-picker {
   display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto;
