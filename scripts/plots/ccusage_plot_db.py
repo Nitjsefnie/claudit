@@ -66,7 +66,7 @@ def _row_to_event(row) -> dict:
     ts, model, fresh, out, cc, cr, e5, e1h, cost = row
     unsplit = max(0, int(cc) - int(e5) - int(e1h))
     return {
-        "timestamp": ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc),
+        "timestamp": ts.astimezone(timezone.utc) if ts.tzinfo else ts.replace(tzinfo=timezone.utc),
         "model": model or "unknown",
         "inputTokens": int(fresh),
         "outputTokens": int(out),
