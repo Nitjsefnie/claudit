@@ -1,6 +1,6 @@
 var { useState, useLayoutEffect, useRef } = React;
 
-function ProjectPicker({ projects, active, onChange }) {
+function ProjectPicker({ projects, active, onChange, range }) {
   const stripRef = useRef(null);
   const [page, setPage] = useState(0);
   const [ends, setEnds] = useState(null);
@@ -12,6 +12,10 @@ function ProjectPicker({ projects, active, onChange }) {
   const start = ends && safePage ? Math.abs(ends[safePage - 1]) : 0;
   const shown = ends ? list.slice(start, end) : list;
   const pinched = !!(ends && ends[safePage] < 0);
+  const span = range === 'all' ? 'all time' : window.RANGE_LABELS[range];
+  const usage = (sessions, cost) => (sessions || cost
+    ? `${sessions} session${sessions === 1 ? '' : 's'} · $${cost.toFixed(2)}` : `no usage in ${span}`);
+  const sum = key => list.reduce((n, p) => n + p[key], 0);
   const activeOffPage = active !== '' && !shown.some(p => p.project_id === active);
   useLayoutEffect(() => {
     const strip = stripRef.current;
@@ -54,7 +58,7 @@ function ProjectPicker({ projects, active, onChange }) {
             overflow: 'hidden', textOverflow: 'ellipsis',
           } : undefined}
           onClick={() => onChange(p.project_id)}
-          title={`${p.session_count} sessions · $${p.total_cost.toFixed(2)}`}
+          title={usage(p.session_count, p.total_cost)}
         >{p.display_name}</button>
       ))}
       {pageCount > 1 && (
@@ -65,9 +69,20 @@ function ProjectPicker({ projects, active, onChange }) {
             disabled={safePage === 0}
             title="Previous page"
           >&#8249;</button>
-          <span className="pp-count">{String(safePage + 1)
-            .padStart(pageDigits, '0')} / {String(pageCount)
-            .padStart(pageDigits, '0')}</span>
+          <span className="pp-pick">
+            <span className="pp-count">{String(safePage + 1)
+              .padStart(pageDigits, '0')} / {String(pageCount)
+              .padStart(pageDigits, '0')}</span>
+            <select
+              className="pp-select" aria-label="Project" title="List all projects"
+              value={active} onChange={e => onChange(e.target.value)}
+            >
+              <option value="">{`All · ${span} · ${usage(sum('session_count'), sum('total_cost'))}`}</option>
+              {list.map(p => (
+                <option key={p.project_id} value={p.project_id}>{`${p.display_name} · ${usage(p.session_count, p.total_cost)}`}</option>
+              ))}
+            </select>
+          </span>
           <button
             className="pp-btn pp-nav"
             onClick={() => setPage(safePage + 1)}

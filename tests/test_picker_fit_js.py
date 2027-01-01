@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 from tests.node_run import run_node
+from tests.test_context_impact_panel import _run
 
 ROOT = Path(__file__).resolve().parents[1]
 FIT_JS = ROOT / "src" / "picker-fit.js"
@@ -401,7 +402,8 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
     the off-page jump replica when the selected project is not shown."""
     out = _pages_node("""
       const el = w => ({ getBoundingClientRect: () => ({ width: w * zoom }) }); let zoom = 1;
-      function read(jump) {
+      const few = [];
+      function read(jump, clientWidth = 400) {
         const chips = Array.from({length: 6}, () => el(70));
         const layer = {
           querySelectorAll: (s) => s === '.pp-proj' ? chips : [],
@@ -410,7 +412,7 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
         const navs = [el(26), el(26), el(48)];
         const pager = { querySelectorAll: () => navs };
         const strip = {
-          clientWidth: 400, currentCSSZoom: zoom,
+          clientWidth, currentCSSZoom: zoom, classList: { toggle: (name, on) => few.push([name, on]) },
           querySelector: (s) => s === '.pp-measure' ? layer
             : s === '.pp-pager' ? pager
               : s === '.pp-all' ? el(40) : null,
@@ -422,9 +424,26 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
       }
       console.log(JSON.stringify(window.pickerPages ? {
         withJump: read(true), withoutJump: read(false), zoomed: (zoom = 2.4, read(false)),
+        wide: [read(false, 500), read(true, 500), read(false, 700)], few,
       } : null));
     """)
     assert out == {
         "withJump": [1, 2, 3, 4, 5, 6],
         "withoutJump": [2, 4, 6], "zoomed": [2, 4, 6],
+        # Four fit without the jump button: a strip, also once a chosen project's button leaves room for two.
+        "wide": [[4, 6], [2, 4, 6], [6]], "few": [["pp-few", True]] * 3 + [["pp-few", False]] * 3,
     }
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_the_list_names_every_project_with_its_usage_of_the_range_and_chooses_it():
+    projects = [{"project_id": f"p-{name}", "display_name": name, "session_count": n, "total_cost": cost}
+                for name, n, cost in (("widgets", 9, 30), ("site", 1, 9.5), ("free", 2, 0), ("older", 0, 0))]
+    out = _run({}, f"""window.RANGE_LABELS = {{ '1d': '24h' }}; const chosen = [], draw = range => start(createElement(window.ProjectPicker,
+        {{ projects: {json.dumps(projects)}, active: 'p-site', range, onChange: id => chosen.push(id) }}));
+      draw('1d'); const list = all(TREE).find(n => n.type === 'select'); list.props.onChange({{ target: {{ value: 'p-older' }} }}); list.props.onChange({{ target: {{ value: '' }} }});
+      return {{ value: list.props.value, chosen, options: list.kids.map(text), titles: all(TREE).filter(n => n.props['data-project-id'] && n.props.title).map(n => n.props.title), all: (draw('all'), text(all(TREE).find(n => n.type === 'option'))) }};""",
+               loaded=[str(ROOT / "src/picker-measure.jsx"), str(PICKER)], ready="")
+    usage = ["9 sessions · $30.00", "1 session · $9.50", "2 sessions · $0.00", "no usage in 24h"]
+    assert out == {"value": "p-site", "chosen": ["p-older", ""], "titles": usage, "all": "All · all time · 12 sessions · $39.50",
+                   "options": ["All · 24h · 12 sessions · $39.50", *(f"{p['display_name']} · {u}" for p, u in zip(projects, usage))]}
