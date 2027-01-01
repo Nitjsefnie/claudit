@@ -22,9 +22,9 @@ def _curves(traces: list[list[int]], sessions: bool = False) -> dict:
 @pytest.mark.parametrize("longest", _LENGTHS)
 def test_the_curves_are_the_page_s_own_at_every_drawn_turn(longest):
     traces = [trace for trace in _TRACES if len(trace) <= longest]
-    script = f"""global.window = {{}}; require('./src/per-turn-stats.js');
-      console.log(JSON.stringify(window.perTurnStats({json.dumps(traces)}.map(t => ({{ seq: [0, ...t].map((ctx, t) => ({{ t, ctx }})) }})))));"""
-    proc = run_node(["node", "-e", script], cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
+    script = """global.window = {}; require('./src/per-turn-stats.js');
+      console.log(JSON.stringify(window.perTurnStats(JSON.parse(require('fs').readFileSync(0)).map(t => ({ seq: [0, ...t].map((ctx, t) => ({ t, ctx })) })))));"""
+    proc = run_node(["node", "-e", script], input=json.dumps(traces), cwd=ROOT, capture_output=True, text=True, timeout=30, check=True)
     whole = json.loads(proc.stdout)
     [curve] = _curves(traces)["models"]
     turns = curve["turns"]
