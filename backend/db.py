@@ -19,7 +19,7 @@ from contextlib import closing, contextmanager
 from typing import LiteralString, cast
 
 import psycopg
-from psycopg.pq import ExecStatus
+from psycopg.pq import ExecStatus, TransactionStatus
 from psycopg_pool import ConnectionPool
 
 from backend import pool_reset_debug
@@ -109,6 +109,8 @@ def check_connection(conn: psycopg.Connection) -> None:
     ConnectionPool.check_connection waits for a server that accepts the
     query and never answers, and the pool's own timeout does not end it."""
     pgconn = conn.pgconn
+    if pgconn.transaction_status != TransactionStatus.IDLE:
+        raise psycopg.OperationalError("the connection is not idle")
     deadline = time.monotonic() + CHECK_TIMEOUT_S
     pgconn.send_query(b"")
     with selectors.DefaultSelector() as ready:

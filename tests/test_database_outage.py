@@ -14,6 +14,7 @@ import httpx2 as httpx
 import psycopg
 import pytest
 from fastapi import FastAPI
+from psycopg.pq import TransactionStatus
 # The fixtures register on import; pylint only sees names nobody calls.
 from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture,
@@ -95,7 +96,7 @@ def test_check_gives_up_on_a_server_that_never_answers(monkeypatch):
     ours, theirs = socket.socketpair()
     with ours, theirs:
         silent = SimpleNamespace(
-            socket=ours.fileno(), send_query=lambda _query: None,
+            transaction_status=TransactionStatus.IDLE, socket=ours.fileno(), send_query=lambda _query: None,
             flush=lambda: 0, is_busy=lambda: True)
         with pytest.raises(psycopg.OperationalError, match="does not answer"):
             db.check_connection(SimpleNamespace(pgconn=silent))  # type: ignore[arg-type]
