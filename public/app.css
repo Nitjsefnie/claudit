@@ -34,7 +34,7 @@
   --sans: 'Inter', system-ui, -apple-system, sans-serif;
 
   /* rhythm */
-  --r-sm: 4px;
+  --r-sm: 4px; --vh: 1vh;
   --r-md: 6px;
   --r-lg: 10px;
 
@@ -60,7 +60,7 @@ body {
 
 .app-root {
   display: flex; flex-direction: column;
-  min-height: 100vh;
+  min-height: calc(100 * var(--vh));
 }
 
 /* Top bar */
@@ -331,13 +331,7 @@ code {
   text-transform: uppercase;
   letter-spacing: 0.14em;
   padding: 9px 18px;
-  /* top:0, not 52px. .sessions-table sets overflow-x:auto, which forces
-     overflow-y to a non-visible value and makes the table itself the scroll
-     container — so this offset resolved against the TABLE, not the viewport,
-     pushing the header 52px down from the table's top edge and over the first
-     rows. The "sit under the topbar" intent never worked either: at
-     scrollY 400 the header measured -76px, i.e. it scrolls away like any
-     static row. Pinning at 0 keeps it flush with the top of the table. */
+  /* Sticks to the table, which overflow-x:auto makes the scroll container. */
   position: sticky; top: 0; z-index: 5;
 }
 .srow:not(.shead):hover { background: rgba(255,255,255,0.018); }
@@ -642,23 +636,23 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
    The fixed 2-column grids and the 480px inspector sidebar leave the
    SVG panels too little room on narrow windows: collapse to one column.
    On a wide one the Inspector fills it, and its columns scroll alone. */
-@media (min-width: 861px) {
+@media (min-width: 861px) and (min-device-width: 601px) {
   .app-root:has(.session-view) { height: 100vh; }
   #main:has(.session-view) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .session-body { min-height: 330px; }
 }
-@media (max-width: 1200px) {
+@media (max-width: 1200px), (max-device-width: 600px) {
   .dash-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dash-summary .stat:nth-child(4n) { border-right: 0; }
   .dash-summary .stat:nth-child(6n+1):last-child { grid-column: auto; }
   .dash-summary .stat:nth-child(4n+1):last-child { grid-column: 1 / -1; }
 }
-@media (max-width: 1000px) {
+@media (max-width: 1000px), (max-device-width: 600px) {
   .dash-grid,
   .dash-grid-2 { grid-template-columns: minmax(0, 1fr); }
   .session-header { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 860px) {
+@media (max-width: 860px), (max-device-width: 600px) {
   .dash-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dash-summary .stat:nth-child(2n) { border-right: 0; }
   .dash-summary .stat:nth-child(4n+1):last-child { grid-column: auto; }
@@ -667,11 +661,11 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   .session-side {
     border-right: 0;
     border-bottom: 1px solid var(--border);
-    max-height: max(45vh, 330px);
+    max-height: max(45 * var(--vh), 330px);
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 800px), (max-device-width: 600px) {
   .topbar {
     grid-template-columns: 1fr;
     height: auto;
@@ -681,3 +675,9 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   }
   .topnav, .topbar-left, .topbar-right { flex-wrap: wrap; }
 }
+
+/* A phone: no text below 11px. "Desktop site" lays the page out 980px wide
+   whatever the viewport tag says; the zoom undoes that. */
+@media (max-device-width: 600px) { svg text:is([font-size^="8"], [font-size^="9"], [font-size="10"]), .stat-label, .srow.shead, .trow-tag, .trow-err { font-size: 11px; } }
+@media (max-device-width: 600px) and (min-width: 900px) { :root { zoom: 2.72; --vh: calc(1vh / 2.72); } }
+@media (min-device-width: 408px) and (max-device-width: 600px) and (min-width: 900px) { :root { zoom: 2.4; --vh: calc(1vh / 2.4); } }

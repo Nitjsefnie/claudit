@@ -139,7 +139,7 @@ function CodeBlock({ children, max }) {
       wordBreak: 'break-word',
       margin: 0,
       overflow: 'auto',
-      maxHeight: max ? '60vh' : 'none',
+      maxHeight: max ? 'calc(60 * var(--vh))' : 'none',
     }}>{display}</pre>
   );
 }

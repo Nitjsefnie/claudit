@@ -58,7 +58,7 @@ def test_the_table_and_its_tooltip_render_the_payload():
       const slots = []; const effects = []; let slot = 0;
       global.React = { createElement: (type, props, ...kids) => ({ type, props: props || {}, kids: kids.flat(9) }), useState: init => { const i = slot++; if (!(i in slots)) slots[i] = init;
           return [slots[i], v => { slots[i] = v; }]; }, useEffect: f => effects.push(f), useRef: init => ({ current: init }), };
-      Object.assign(window, { perfFeatureVisible: () => true, DashTooltip: () => null, useChartA11y: () => ({ label: '', descId: 'd', descText: '' }) });
+      Object.assign(window, { perfFeatureVisible: () => true, DashTooltip: () => null, pointerIn: () => ({}), useChartA11y: () => ({ label: '', descId: 'd', descText: '' }) });
       fetch = () => Promise.resolve({ ok: true, text: () => Promise.resolve(JSON.stringify(%(payload)s)) }); require(%(gate)s); (0, eval)(code);
       const render = () => { slot = 0; return window.WebMetricsPanel({ range: '1d', nonce: 0 }); }; render(); effects.forEach(f => f());
       setImmediate(() => { const text = n => (n == null || typeof n === 'boolean') ? ''

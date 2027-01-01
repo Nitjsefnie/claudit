@@ -18,24 +18,24 @@ window.CacheView = function CacheView({ project, range, nonce }) {
     <div className="cache-view">
       <div className="page-head"><h1>Cache</h1></div>
       <h2>CACHE / TOKEN USAGE</h2>
-      <PerModelTable rows={data.per_model} sessionTotal={data.session_total} />
+      <PerModelTable label="Cache and token usage" rows={data.per_model} sessionTotal={data.session_total} />
 
       <h2>TOP 10 TURNS BY OUTPUT TOKENS</h2>
-      <TopTurnsTable
+      <TopTurnsTable label="Top turns by output tokens"
         rows={data.top_output}
         cols={['ts', 'line', 'request_id', 'model', 'output',
                'c_read', 'c_create_1h', 'c_create_5m', 'fresh', 'cost']}
       />
 
       <h2>TOP 10 TURNS BY CACHE CREATE</h2>
-      <TopTurnsTable
+      <TopTurnsTable label="Top turns by cache create"
         rows={data.top_cache_create}
         cols={['ts', 'line', 'request_id', 'model', 'c_create',
                'c_create_1h', 'c_create_5m', 'c_read', 'output', 'fresh', 'cost']}
       />
 
       <h2>TOP 10 TURNS BY CACHE READ</h2>
-      <TopTurnsTable
+      <TopTurnsTable label="Top turns by cache read"
         rows={data.top_cache_read}
         cols={['ts', 'line', 'request_id', 'model', 'c_read',
                'c_create_1h', 'c_create_5m', 'output', 'fresh', 'cost']}
@@ -65,62 +65,66 @@ function EstimatedRateMark({ estimated }) {
   return <span className="muted" title={ESTIMATED_RATE_HINT}>~</span>;
 }
 
-function PerModelTable({ rows, sessionTotal }) {
+function PerModelTable({ label, rows, sessionTotal }) {
   const fmt = window.humanFmt;
   const allRows = [
     ...rows,
     { ...sessionTotal, model: 'SESSION TOTAL' },
   ];
   return (
-    <table className="cache-table">
-      <thead>
-        <tr>
-          <th>model</th>
-          <th>turns</th>
-          <th>fresh</th>
-          <th>cache_create</th>
-          <th>cache_read</th>
-          <th>output</th>
-          <th>eph_5m</th>
-          <th>eph_1h</th>
-          <th>hit_rate</th>
-          <th>cost</th>
-        </tr>
-      </thead>
-      <tbody>
-        {allRows.map((r, i) => (
-          <tr key={r.model + i} className={r.model === 'SESSION TOTAL' ? 'total-row' : ''}>
-            <td>{r.model}</td>
-            <td>{r.turns.toLocaleString()}</td>
-            <td>{fmt(r.fresh)}</td>
-            <td>{fmt(r.cache_create)}</td>
-            <td>{fmt(r.cache_read)}</td>
-            <td>{fmt(r.output)}</td>
-            <td>{fmt(r.eph5)}</td>
-            <td>{fmt(r.eph1h)}</td>
-            <td>{r.hit_rate_pct.toFixed(1)}%</td>
-            <td><EstimatedRateMark estimated={r.estimated_rate} />${r.cost_total.toFixed(2)}</td>
+    <div role="region" aria-label={label} tabIndex={0} style={{ overflowX: 'auto' }}>
+      <table className="cache-table">
+        <thead>
+          <tr>
+            <th>model</th>
+            <th>turns</th>
+            <th>fresh</th>
+            <th>cache_create</th>
+            <th>cache_read</th>
+            <th>output</th>
+            <th>eph_5m</th>
+            <th>eph_1h</th>
+            <th>hit_rate</th>
+            <th>cost</th>
           </tr>
-        ))}
-      </tbody>
-    </table>
+        </thead>
+        <tbody>
+          {allRows.map((r, i) => (
+            <tr key={r.model + i} className={r.model === 'SESSION TOTAL' ? 'total-row' : ''}>
+              <td>{r.model}</td>
+              <td>{r.turns.toLocaleString()}</td>
+              <td>{fmt(r.fresh)}</td>
+              <td>{fmt(r.cache_create)}</td>
+              <td>{fmt(r.cache_read)}</td>
+              <td>{fmt(r.output)}</td>
+              <td>{fmt(r.eph5)}</td>
+              <td>{fmt(r.eph1h)}</td>
+              <td>{r.hit_rate_pct.toFixed(1)}%</td>
+              <td><EstimatedRateMark estimated={r.estimated_rate} />${r.cost_total.toFixed(2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
-function TopTurnsTable({ rows, cols }) {
+function TopTurnsTable({ label, rows, cols }) {
   return (
-    <table className="cache-top-table">
-      <thead>
-        <tr>{cols.map(c => <th key={c}>{c}</th>)}</tr>
-      </thead>
-      <tbody>
-        {rows.map((r, i) => (
-          <tr key={i}>
-            {cols.map(c => <td key={c}>{formatCell(r, c)}</td>)}
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div role="region" aria-label={label} tabIndex={0} style={{ overflowX: 'auto' }}>
+      <table className="cache-top-table">
+        <thead>
+          <tr>{cols.map(c => <th key={c}>{c}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((r, i) => (
+            <tr key={i}>
+              {cols.map(c => <td key={c}>{formatCell(r, c)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -145,34 +149,36 @@ function CostBuckets({ buckets, total, turns }) {
     web_search: 'Web Search',
   };
   return (
-    <table className="cost-buckets">
-      <thead>
-        <tr><th>Category</th><th>Cost</th><th>%</th></tr>
-      </thead>
-      <tbody>
-        {order.map(k => {
-          const c = buckets[k] || 0;
-          const pct = total > 0 ? (c / total * 100) : 0;
-          return (
-            <tr key={k}>
-              <td>{labels[k]}</td>
-              <td>${c.toFixed(2)}</td>
-              <td>{pct.toFixed(1)}%</td>
-            </tr>
-          );
-        })}
-        <tr className="total-row">
-          <td>TOTAL</td>
-          <td>${total.toFixed(2)}</td>
-          <td>100.0%</td>
-        </tr>
-        <tr>
-          <td>PER TURN</td>
-          <td>${(total / Math.max(turns, 1)).toFixed(4)}</td>
-          <td>({turns.toLocaleString()} turns)</td>
-        </tr>
-      </tbody>
-    </table>
+    <div role="region" aria-label="Estimated API cost" tabIndex={0} style={{ overflowX: 'auto' }}>
+      <table className="cost-buckets">
+        <thead>
+          <tr><th>Category</th><th>Cost</th><th>%</th></tr>
+        </thead>
+        <tbody>
+          {order.map(k => {
+            const c = buckets[k] || 0;
+            const pct = total > 0 ? (c / total * 100) : 0;
+            return (
+              <tr key={k}>
+                <td>{labels[k]}</td>
+                <td>${c.toFixed(2)}</td>
+                <td>{pct.toFixed(1)}%</td>
+              </tr>
+            );
+          })}
+          <tr className="total-row">
+            <td>TOTAL</td>
+            <td>${total.toFixed(2)}</td>
+            <td>100.0%</td>
+          </tr>
+          <tr>
+            <td>PER TURN</td>
+            <td>${(total / Math.max(turns, 1)).toFixed(4)}</td>
+            <td>({turns.toLocaleString()} turns)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -187,7 +193,7 @@ function ProviderSplit({ rows, sessionTotal }) {
   return (
     <>
       <h2>BY MODEL AND PROVIDER</h2>
-      <PerModelTable rows={labelled} sessionTotal={sessionTotal} />
+      <PerModelTable label="By model and provider" rows={labelled} sessionTotal={sessionTotal} />
     </>
   );
 }

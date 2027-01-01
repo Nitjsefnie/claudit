@@ -57,6 +57,7 @@ _GUEST_LOGIN_HTML = """  <div class="or">or</div>
 _LOGIN_HTML = """<!DOCTYPE html>
 <html lang="en"><head>
 <meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Sign in · {app_name}</title>
 <style{style_nonce_attr}>
   body {{ background:#0b0d10; color:#dde; font-family: 'Inter',sans-serif;
@@ -78,6 +79,7 @@ _LOGIN_HTML = """<!DOCTYPE html>
      above the 4.5:1 AA text floor — #556 computed 2.44:1 (issue #395). */
   .or {{ text-align:center; color:#7a81a8; font-size:11px; margin:16px 0 4px; letter-spacing:.2em; }}
   .err {{ color:#e76; font-size:12px; min-height:16px; margin-top:8px; }}
+  @media (max-device-width: 600px) and (min-width: 900px) {{ html {{ zoom: 2.4; }} body {{ min-height:calc(100vh / 2.4); }} }}
 {privacy_css}</style>
 </head><body>
 <form method="post" action="/login">

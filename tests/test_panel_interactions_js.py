@@ -402,33 +402,6 @@ def test_both_guards_share_one_server_module():
     assert "const API = {" not in LAYOUT.read_text(encoding="utf-8"), ("panel_layout.mjs grew a private copy of the /api fixture table")
 
 
-def test_both_primitives_render_identical_row_spans():
-    """ shape: the two tooltip primitives lay their rows out with
-    the shared .chart-tooltip-key / .chart-tooltip-val rules in
-    public/app.css, and carry no inline sizing styles. The spans must stay
-    byte-identical across the two modules. The rendered long-key probe
-    pins the BEHAVIOR the contract names — a key longer than the box
-    wraps inside it because the row may shrink — and any shrink-lock,
-    inline or CSS-side, turns it red. It cannot pin WHICH rule supplies
-    the wrap: the box's own overflow-wrap inherits into the row, so a
-    delete of the key rule's copy alone renders green by equivalence."""
-    tags = {}
-    for fname in ("dashboard-charts.jsx", "dashboard-charts-extra.jsx"):
-        src = (ROOT / "src" / fname).read_text(encoding="utf-8")
-        for cls in ("chart-tooltip-key", "chart-tooltip-val"):
-            found = re.findall(rf'<span className="{cls}"[^>]*>', src)
-            assert len(found) == 1, (
-                f"{fname}: expected exactly one {cls} span, found "
-                f"{len(found)}")
-            tags[(fname, cls)] = found[0]
-    for cls in ("chart-tooltip-key", "chart-tooltip-val"):
-        assert tags[("dashboard-charts.jsx", cls)] == tags[
-            ("dashboard-charts-extra.jsx", cls)], (
-            f"the two tooltip primitives' {cls} spans diverge — the row "
-            "layout lives in the shared .chart-tooltip-* CSS rules, "
-            "never inline on one primitive (#701)")
-
-
 def test_the_guard_probes_a_rendered_long_key_row():
     """The rendered half: the sweep's real tooltips draw only short
     fixed keys, so the probe — the real primitive mounted with a key

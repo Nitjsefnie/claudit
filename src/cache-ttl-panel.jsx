@@ -154,7 +154,7 @@ function CacheTTLPanel({ events, range, binMs }) {
   }
   const yTicks = niceTicks(maxBin);
 
-  const xTicks = window.timeTicksUTC(useRange.start, useRange.end);
+  const xTicks = window.timeTicksUTC(useRange.start, useRange.end, plotW);
 
   const shareTop = padT + plotH + gap;
   const shareBot = shareTop + sharePctH;
@@ -169,15 +169,10 @@ function CacheTTLPanel({ events, range, binMs }) {
 
   function shareY(p) { return shareBot - (p / 100) * sharePctH; }
 
-  // Hit-test in the <svg>'s frame: padT/shareBot are svg coordinates and
-  // the container's rect carries the panel's 1px border, so comparing
-  // across the frames killed the share strip's bottom row and parked a
-  // live 1px band over the title area. The tip still positions
-  // in container coordinates — its offsetParent.
+  // Hit-tests in the svg's frame, places the tip in the container's: a 1px
+  // border lies between them.
   function onMove(e) {
-    const rect = ref.current.getBoundingClientRect(), srect = svgRef.current.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const sx = e.clientX - srect.left, sy = e.clientY - srect.top;
+    const { x: mx, y: my } = window.pointerIn(e, ref.current), { x: sx, y: sy } = window.pointerIn(e, svgRef.current);
     if (sx < padL || sx > w - padR || sy < padT || sy > shareBot) {
       setTip(null); return;
     }
@@ -227,7 +222,7 @@ function CacheTTLPanel({ events, range, binMs }) {
         </text>
         <text x={w/2} y={36} fontSize="10" fill={TH_X.textDim}
           textAnchor="middle" fontFamily="monospace">
-          {bins.length.toLocaleString()} bins · 5m {humanFmt_X(total5)} · 1h {humanFmt_X(total1)} · 5m share {sharePctOverall.toFixed(1)}%
+          {w >= 400 && `${bins.length.toLocaleString()} bins · `}5m {humanFmt_X(total5)} · 1h {humanFmt_X(total1)} · 5m share {sharePctOverall.toFixed(1)}%
         </text>
 
         {/* Y grid */}
@@ -349,8 +344,8 @@ function CacheTTLPanel({ events, range, binMs }) {
           <g>
             <line x1={padL} x2={w - padR} y1={shareY(median)} y2={shareY(median)}
               stroke={TH_X.textDim} strokeWidth="0.8" strokeOpacity="0.6" strokeDasharray="3,3" />
-            <text x={w - padR - 4} y={shareY(median) - 3} fontSize="9"
-              fill={TH_X.textDim} textAnchor="end" fontFamily="monospace">
+            <text x={padL + 4} y={shareY(median) - 3} fontSize="9"
+              fill={TH_X.textDim} fontFamily="monospace">
               median {median.toFixed(0)}%
             </text>
           </g>

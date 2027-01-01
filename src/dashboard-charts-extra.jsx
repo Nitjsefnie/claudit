@@ -225,7 +225,7 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
         <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
           Per-Session Context Growth
         </div>
-        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
           context size = input + cache_create + cache_read · x = turn within session
         </div>
       </div>
@@ -259,58 +259,6 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
           showSessions={showSessions} />
       </div>
 
-    </div>
-  );
-}
-
-// Reusable tooltip primitive (the original Tooltip lives in a closure; expose ours).
-// Like Tooltip above: flips at the viewport edges, moves by transform, remounts per row.
-function DashTooltip({ tip }) {
-  const ref = React.useRef(null);
-  const [pos, setPos] = React.useState({ x: 0, y: 0, ready: false });
-  React.useLayoutEffect(() => {
-    if (!tip || !ref.current) return;
-    const el = ref.current;
-    const w = el.offsetWidth, h = el.offsetHeight;
-    const parentRect = el.offsetParent ? el.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
-    const margin = 8;
-    let x = tip.x + 12, y = tip.y + 12;
-    const absRight  = parentRect.left + x + w, absBottom = parentRect.top  + y + h;
-    if (absRight  > window.innerWidth  - margin) x = tip.x - w - 12;
-    if (absBottom > window.innerHeight - margin) y = tip.y - h - 12;
-    const minLeft = -parentRect.left + margin;
-    const minTop  = -parentRect.top  + margin;
-    if (x < minLeft) x = minLeft;
-    if (y < minTop)  y = minTop;
-    setPos({ x, y, ready: true });
-  }, [tip]);
-
-  if (!tip) return null;
-  const style = {
-    position: 'absolute',
-    left: 0, top: 0,
-    transform: `translate(${pos.x}px, ${pos.y}px)`,
-    visibility: pos.ready ? 'visible' : 'hidden',
-    borderColor: tip.accent || undefined,
-    pointerEvents: 'none',
-    zIndex: 5,
-  };
-  return (
-    <div ref={ref} className="chart-tooltip" style={style}>
-      <div key={tip.title + ':' + (tip.lines || []).join(';')}>
-        {/* remounts per row — reflowing the old rows would shift */}
-        {tip.title && (
-          <div className="chart-tooltip-title" style={{ color: tip.accent || undefined }}>
-            {tip.title}
-          </div>
-        )}
-        {(tip.lines || []).map((l, i) => (
-          <div key={i} className="chart-tooltip-row">
-            <span className="chart-tooltip-key">{l[0]}</span>
-            <span className="chart-tooltip-val" style={{ color: l[2] || undefined }}>{l[1]}</span>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -579,12 +527,10 @@ function ToolUsagePanel({ models, project, range, nonce }) {
   }, [grid, bands, showOther, liveIdx, plotW, plotH, tMin, tMax]);
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1.0];
-  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicksUTC(tMin, tMax) : [];
+  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicksUTC(tMin, tMax, plotW) : [];
 
   function onMove(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, e.currentTarget);
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
@@ -673,7 +619,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
           <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
             Tool Usage Ratio over Time
           </div>
-          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
             stacked share of tool calls {window.perBucketLabel(bucketMs)} · top-{TOP_N}-at-any-bucket promoted to own band · {showOther ? `${otherTools.length} smaller tools collapsed into Other (hover to expand)` : 'no Other bucket'}
           </div>
         </div>
@@ -919,11 +865,12 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
   const maxCost = React.useMemo(() => Math.max(0, ...bars.map(b => b.cost)), [bars]);
   const ySteps = maxCost ? [0, 0.25, 0.5, 0.75, 1] : [0];
 
-  const padL = 62, padR = 52, padT = 16, padB = 34;
+  const padL = 70, padR = 60, padT = 16, padB = 34;
   const h = 320;
   const plotW = Math.max(20, w - padL - padR);
   const plotH = h - padT - padB;
   const bw = plotW / Math.max(1, bars.length);
+  const labelEvery = Math.max(1, Math.round(bars.length / 10), Math.ceil((5 * window.monoAdvancePx(10) + 8) / bw));
   const yCost = c => padT + plotH - (c / (maxCost || 1)) * plotH;
   const yShare = f => padT + plotH - f * plotH;
 
@@ -955,8 +902,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
   // Hit-test in SVG coordinates; position the tooltip in its container's frame.
   function onMove(e) {
     if (!ref.current || !svgRef.current) return;
-    const rect = ref.current.getBoundingClientRect(), srect = svgRef.current.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top, sx = e.clientX - srect.left, sy = e.clientY - srect.top;
+    const { x: mx, y: my } = window.pointerIn(e, ref.current), { x: sx, y: sy } = window.pointerIn(e, svgRef.current);
     if (sy < padT || sy > padT + plotH) { setTip(null); return; }
     const i = Math.floor((sx - padL) / bw);
     if (i < 0 || i >= bars.length) { setTip(null); return; }
@@ -1003,7 +949,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
           <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
             {isTokens ? 'Tokens by Context Size' : 'Cost by Context Size'}
           </div>
-          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
             {isTokens ? 'tokens' : '$'} per {fmtTok(meta.bucket_width)} context bucket · cumulative share (right axis) · context = fresh + cache-create + cache-read
             {medianEdge !== null
               ? ` · half of all ${isTokens ? 'tokens sit' : 'spend sits'} above ${fmtTok(medianEdge)}`
@@ -1078,7 +1024,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
         )}
 
         <g data-role="axis">{bars.map((b, i) => (
-          (i % Math.max(1, Math.round(bars.length / 10)) === 0 || b.overflow) ? (
+          (i % labelEvery === 0 && i + labelEvery < bars.length || b.overflow) ? (
             <text key={`x${b.edge}`} x={padL + i * bw + bw / 2} y={h - 12}
                   textAnchor="middle" fill={TH_X.textDim}
                   fontFamily="monospace" fontSize={10}>
@@ -1125,7 +1071,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
 }
 
 window.ContextGrowthPanel = ContextGrowthPanel;
-window.DashTooltip = DashTooltip;
+window.DashTooltip = window.Tooltip;
 window.shortModelName = shortModelName;
 window.LegendCheckboxRow = LegendCheckboxRow;
 window.ToggleChip = ToggleChip;

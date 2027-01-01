@@ -121,8 +121,8 @@ function fmtDate(ts, opts = {}) {
 
 // Adaptive UTC x-axis ticks: months when the span is wide, day starts
 // for medium spans, hours for narrow ones so short ranges keep labels.
-// Returns [{ts, label}].
-function timeTicksUTC(start, end) {
+// Returns [{ts, label}], thinned until the labels stand apart on plotW pixels.
+function timeTicksUTC(start, end, plotW = Infinity) {
   const HOUR = 3600_000, DAY = 24 * HOUR;
   const span = Math.max(1, end - start);
   const ticks = [];
@@ -157,7 +157,15 @@ function timeTicksUTC(start, end) {
       t += stepH * HOUR;
     }
   }
-  return ticks;
+  const closest = Math.min(...ticks.slice(1).map((t, i) => t.ts - ticks[i].ts)) / span * plotW;
+  const every = Math.ceil((Math.max(0, ...ticks.map(t => t.label.length)) * window.monoAdvancePx(9) + 8) / closest);
+  return ticks.filter((_, i) => i % Math.max(1, every) === 0);
+}
+
+// The pointer's place in `el`, in the lengths its SVG and CSS use: what the browser measures is scaled by app.css's zoom.
+function pointerIn(e, el) {
+  const rect = el.getBoundingClientRect(), zoom = el.currentCSSZoom || 1;
+  return { x: (e.clientX - rect.left) / zoom, y: (e.clientY - rect.top) / zoom };
 }
 
 // --- Tooltip primitive (positioned in container, follows the cursor) ---
@@ -172,13 +180,14 @@ function Tooltip({ tip }) {
     const el = ref.current;
     const w = el.offsetWidth, h = el.offsetHeight;
     const parentRect = el.offsetParent ? el.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    const zoom = el.currentCSSZoom || 1, left = parentRect.left / zoom, top = parentRect.top / zoom;
     const margin = 8;
     let x = tip.x + 12, y = tip.y + 12;
-    const absRight  = parentRect.left + x + w, absBottom = parentRect.top  + y + h;
-    if (absRight  > window.innerWidth  - margin) x = tip.x - w - 12;
-    if (absBottom > window.innerHeight - margin) y = tip.y - h - 12;
-    const minLeft = -parentRect.left + margin;
-    const minTop  = -parentRect.top  + margin;
+    const absRight  = left + x + w, absBottom = top + y + h;
+    if (absRight  > window.innerWidth / zoom - margin) x = tip.x - w - 12;
+    if (absBottom > window.innerHeight / zoom - margin) y = tip.y - h - 12;
+    const minLeft = -left + margin;
+    const minTop  = -top + margin;
     if (x < minLeft) x = minLeft;
     if (y < minTop)  y = minTop;
     setPos({ x, y, ready: true });
@@ -352,7 +361,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
   const yBar = v => padT + plotH - (v / maxBin) * plotH;
   const yCum = v => padT + plotH - (v / maxCum) * plotH;
 
-  const ticks = timeTicksUTC(range.start, range.end);
+  const ticks = timeTicksUTC(range.start, range.end, plotW);
 
   function niceTicks(maxV, n = 4) {
     const step0 = maxV / n;
@@ -372,15 +381,10 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
     `One bar per ${window.binMsLabel(binMs)} bucket, the line is the running `
     + `total. Peak bucket ${humanFmt(peakSum, isCurrency)}.`);
 
-  // Mouse tracking — hit-test in the <svg>'s frame: padT/plotH are svg
-  // coordinates and the container's rect carries the panel's 1px border,
-  // so comparing across the frames parked the active band 1px high and
-  // killed the plot's bottom row. The tip positions in container
-  // coordinates — its offsetParent is the container.
+  // Hit-tests in the svg's frame, places the tip in the container's: a 1px
+  // border lies between them.
   function onMouseMove(e) {
-    const rect = ref.current.getBoundingClientRect(), srect = svgRef.current.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
-    const sx = e.clientX - srect.left, sy = e.clientY - srect.top;
+    const { x: mx, y: my } = window.pointerIn(e, ref.current), { x: sx, y: sy } = window.pointerIn(e, svgRef.current);
     if (sy < padT || sy > padT + plotH) { setTip(null); return; }
     const idx = timeBinIndexAtX(bins, range, padL, plotW, sx);
     if (idx < 0) { setTip(null); return; }
@@ -549,8 +553,11 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
   const clip = ({ label, clipStart }) => label.length <= labMax ? label : clipStart
     ? '\u2026' + label.slice(-Math.max(1, labMax - 1)) : label.slice(0, Math.max(1, labMax - 1)) + '\u2026';
   const max = Math.max(1, ...shown.map(r => r.value));
-  const xMax = max * 1.4;
-  const drawnPx = v => Math.max(2, (v / xMax) * plotW);
+  const valueText = r => `${fmt ? fmt(r) : humanFmt(r.value)}${totalForPct ? ` (${(r.value / totalForPct * 100).toFixed(1)}%)` : ''}`;
+  // The scale at which every bar leaves room for the value behind it.
+  const perUnit = Math.min(plotW / (max * 1.4), ...shown.map(r =>
+    Math.max(10, w - padL - 12 - valueText(r).length * window.monoAdvancePx(11)) / r.value));
+  const drawnPx = v => Math.max(2, v * perUnit);
   const total = shown.reduce((a, r) => a + r.value, 0);
   const a11y = useChartA11y(
     title,
@@ -579,10 +586,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
       border: embedded ? 'none' : `1px solid ${TH.border}`,
       borderRadius: 4, padding: 0, position: 'relative',
     }}
-    onMouseMove={e => {
-      const rect = ref.current.getBoundingClientRect();
-      setMouse({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    }}
+    onMouseMove={e => setMouse(pointerIn(e, ref.current))}
     onMouseLeave={() => setHover(null)}>
       <svg role="img" aria-label={a11y.label} aria-describedby={a11y.descId}
         data-panel={title} data-list-panel={listPanel ? '' : undefined} width={w} height={h} style={{ display: 'block' }}>
@@ -590,9 +594,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
           textAnchor="middle" fontFamily="monospace">{title}</text>
         <rect data-role="plot" x={padL} y={padT} width={plotW} height={shown.length * 36} fill="none" />{shown.map((r, idx) => {
           const y = padT + idx * 36;
-          const barW = (r.value / xMax) * plotW;
           const c = (fixedColors && fixedColors[r.label]) || r.color || COL.inputTokens;
-          const pct = totalForPct ? ` (${(r.value / totalForPct * 100).toFixed(1)}%)` : '';
           const isHover = hover === idx;
           return (
             <g key={idx}
@@ -605,9 +607,9 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
                 <rect key={i} data-hover-target="" x={a.slice(0, i).reduce((x, p) => x + drawnPx(p.value), padL)}
                   y={y + 4} width={drawnPx(s.value)} height={26} fill={s.color} fillOpacity={isHover ? 0.85 : 0.3} />
               ))}
-              <text x={padL + barW + 8} y={y + 22} fontSize="11" fontWeight="bold"
+              <text x={padL + r.value * perUnit + 8} y={y + 22} fontSize="11" fontWeight="bold"
                 fill={TH.text} fontFamily="monospace">
-                {fmt ? fmt(r) : humanFmt(r.value)}{pct}
+                {valueText(r)}
               </text>
             </g>
           );
@@ -770,10 +772,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
       border: embedded ? 'none' : `1px solid ${TH.border}`,
       borderRadius: 4, padding: 0, position: 'relative',
     }}
-    onMouseMove={e => {
-      const rect = ref.current.getBoundingClientRect();
-      setMouse({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-    }}
+    onMouseMove={e => setMouse(pointerIn(e, ref.current))}
     onMouseLeave={() => setHover(null)}>
       <svg role="img" aria-label={a11y.label} aria-describedby={a11y.descId}
         data-panel={title} width={w} height={h} style={{ display: 'block' }}>
@@ -798,7 +797,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
                 height={barH} fill={c} fillOpacity={isHover ? 0.85 : 0.3} />
               {/* Cost and share stacked, so both fit above a narrow bar
                   instead of one long line overrunning its neighbour. */}
-              <text x={cx} y={y - 15} fontSize="11" fontWeight="bold" fill={TH.text}
+              <text x={cx} y={y - 16} fontSize="11" fontWeight="bold" fill={TH.text}
                 textAnchor="middle" fontFamily="monospace">
                 {fmt ? fmt(r) : humanFmt(r.value)}
               </text>
@@ -837,3 +836,4 @@ window.humanFmt = humanFmt;
 window.humanCurrency = humanCurrency;
 window.fmtDate = fmtDate;
 window.timeTicksUTC = timeTicksUTC;
+window.pointerIn = pointerIn;
