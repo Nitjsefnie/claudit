@@ -6,7 +6,7 @@ from backend import cache, db, ingest_warm
 def test_only_a_range_opened_lately_is_warmed(fresh_db, monkeypatch):
     warmed = []
     monkeypatch.setenv("CLAUDIT_WARM_CACHE", "1")
-    monkeypatch.setattr(cache, "warm", lambda _fn, rng=None: warmed.append(rng))
+    monkeypatch.setattr(cache, "warm", lambda _fn, rng=None, **_kw: warmed.append(rng))
     monkeypatch.setattr(cache, "opened_ranges", dict.fromkeys(ingest_warm.WARM_RANGES, False))
     ingest_warm.warm_common()
     assert set(warmed) == {None, *ingest_warm.WARM_RANGES}, "a new deployment warms every preset"

@@ -15,7 +15,7 @@ from backend import db
 from backend.api_common import Phases, _bucket_seconds, _parse_range, model_filter_sql
 from backend.cache import cache_response
 from backend.constants import LATENCY_BUCKETS
-from backend.dashboard_queries import _dashboard_queries
+from backend.dashboard_queries import SESSION_ORDER, SessionSort, _dashboard_queries
 from backend.dashboard_build import (
     _dashboard_build, _fold_tokens_by_project, TOKEN_TYPE_FIELDS,
     drop_zero_token_types, surviving_token_types,
@@ -161,7 +161,7 @@ def _response_size_source(project: str | None, model: str | None,
 
 
 def _dashboard_sources(project: str | None, model: str | None,
-                       since: datetime, bucket_s: int) -> dict:
+                       since: datetime, bucket_s: int, sort: SessionSort = "recent") -> dict:
     # `file_args` feeds counted_files and the per-FILE timestamp tests:
     # range + project only, never model, or their placeholders mis-bind.
     file_args: list[Any] = [since]
@@ -186,6 +186,7 @@ def _dashboard_sources(project: str | None, model: str | None,
         "churn_args": churn["args"],
         "churn_ts": churn["ts"],
         "file_args": file_args,
+        "session_order": SESSION_ORDER[sort],
         **_response_size_source(project, model, since, bucket_s,
                                 bucket_s in LATENCY_BUCKETS),
     }
@@ -197,6 +198,7 @@ def dashboard_route(
     rng: str = Query("30d", alias="range"),
     project: str | None = Query(None),
     model: str | None = Query(None),
+    sort: SessionSort = "recent",
     fresh: int = Query(0),
 ) -> dict:
     """Route wrapper around the cached dashboard payload.
@@ -209,7 +211,7 @@ def dashboard_route(
     project= exist to withhold (see session.auth_middleware), and
     /api/dashboard is guest-accessible. Copy, never mutate: the cached
     object serves later non-guest hits."""
-    payload = dashboard(rng=rng, project=project, model=model, fresh=fresh)
+    payload = dashboard(rng=rng, project=project, model=model, sort=sort, fresh=fresh)
     if bool(getattr(request.state, "is_guest", False)):
         payload = {k: v for k, v in payload.items()
                    if k not in ("cost_by_project", "tokens_by_project")}
@@ -221,6 +223,7 @@ def dashboard(
     rng: str = Query("30d", alias="range"),
     project: str | None = Query(None),
     model: str | None = Query(None),
+    sort: SessionSort = "recent",
     fresh: int = Query(0),
 ) -> dict:
     """Hourly aggregates + per-session burns + per-session ctx_at_end.
@@ -228,6 +231,7 @@ def dashboard(
     Queries filter records.is_canonical (ingest.recompute_canonical).
     Legacy
     NULL-uuid rows are kept verbatim and always canonical.
+    `sessions` holds the range's first ones in the order of `sort`.
     `model=claude-opus-4-7` filters the deduped body so every panel derived
     from it is constrained to that model's records.
     cost_by_project is folded from the same rollup source as
@@ -237,7 +241,7 @@ def dashboard(
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
     bucket_s = _bucket_seconds(delta)
-    src = _dashboard_sources(project, model, since, bucket_s)
+    src = _dashboard_sources(project, model, since, bucket_s, sort)
 
     ph = Phases("dashboard")
     _t_sql = time.perf_counter()

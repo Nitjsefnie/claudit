@@ -188,7 +188,7 @@ function App() {
     if (!window.dashboardFeaturesOn()) return;
     const run = mintRunSignal();
     const q = activeProject ? `&project=${encodeURIComponent(activeProject)}` : '';
-    const url = `/api/dashboard?range=${activeRange}${q}`;
+    const url = `/api/dashboard?range=${activeRange}&sort=cost${q}`; // Burn Rate draws the costliest sessions
     let parse = null;
     setDashFetch(window.dashboardFetch.start());
     window.perf.openJourney('dashboard_open');
@@ -278,9 +278,10 @@ function App() {
         {/* Mounted as soon as the backend is known: Dashboard's four
             self-fetching panels must go out in parallel, not after. */}
         {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} payloadStale={dashStale} onOpenSession={loadFromBackend} />}
-        {route === 'sessions' && dashData && (
+        {route === 'sessions' && (backendOn || dashData) && (
           <window.SessionsList
             synth={dashData}
+            backendOn={backendOn} project={activeProject} range={activeRange} nonce={dashNonce}
             onOpen={(sid) => backendOn ? loadFromBackend(sid) : setRoute('session')}
           />
         )}

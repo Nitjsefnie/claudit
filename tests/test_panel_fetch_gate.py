@@ -32,13 +32,14 @@ UNGATED = {
     ("src/app.jsx", "/api/events"),
     ("src/app-navigation.jsx", "/api/export"),
     ("src/perf.js", "/api/metrics"),
+    ("src/sessions-list.jsx", "/api/dashboard"),
     ("src/views/cache-view.jsx", "/api/cache"),
     ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"),
     ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/"),
 }
 
 # The Cache page's sections start at once and show loading and error text; they share the loader's guard, not its wait.
-SECTIONS = {("src/views/cache-view.jsx", "/api/cache"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/")}
+SECTIONS = {("src/sessions-list.jsx", "/api/dashboard"), ("src/views/cache-view.jsx", "/api/cache"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/agg"), ("src/views/context-growth-view-v2.jsx", "/api/context-growth/session/")}
 SECTION = re.compile(r"return\s+window\.dashboardFetch\.ifCurrent(\()\s*window\.dashboardFetch\.getJson\(\s*$")
 GATE = re.compile(r"return\s+window\.dashboardFetch\.loadPanel(\()\s*shown\s*,\s*$")
 

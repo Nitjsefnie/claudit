@@ -1,9 +1,18 @@
 """Dashboard SQL queries under the effective startup policy."""
 from __future__ import annotations
 
+from typing import Literal
+
 from backend import api_ctx_growth, flags
 from backend.api_common import counted_files, Phases, unsplit_cache_sql
 from backend.feature_payloads import hourly_enabled
+
+
+SessionSort = Literal["recent", "cost", "tokens"]
+# The Sessions page's own orders; the Burn Rate panel draws the costliest.
+SESSION_ORDER: dict[SessionSort, str] = {
+    "recent": "MIN(first_ts)", "cost": "SUM(cost_usd)",
+    "tokens": "SUM(input_tokens + output_tokens + cache_create_tokens + cache_read_tokens)"}
 
 
 def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
@@ -67,7 +76,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
         ).fetchall()
 
     total_sessions_row = None
-    if flags.CONFIG.features["summary"] or flags.CONFIG.features["burn_rate"]:
+    if any(flags.CONFIG.features[key] for key in ("summary", "burn_rate", "sessions")):
         total_sessions_row = ph.execute(
             "total_sessions", c, f"""
             SELECT COUNT(DISTINCT u.session_id) AS n
@@ -208,7 +217,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                    ) AS models_used
             FROM per_session_model
             GROUP BY session_id
-            ORDER BY SUM(cost_usd) DESC NULLS LAST
+            ORDER BY {src["session_order"]} DESC NULLS LAST, session_id
             LIMIT 500
             """,
             src["roll_args"],

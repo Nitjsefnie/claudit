@@ -71,5 +71,6 @@ def warm_common() -> None:
     for rng in ranges:
         for path, target in targets:
             if endpoint_enabled(path, flags.CONFIG):
-                cache.warm(target, rng=rng)
+                # The Overview's own request: its Burn Rate panel draws the costliest sessions.
+                cache.warm(target, rng=rng, **({"sort": "cost"} if target is dashboard else {}))
     log.info("warm_common: queued %d range(s)", len(ranges))

@@ -503,22 +503,6 @@
     ],
     "sessions": [
      {
-      "cache_create_tokens": 2000000,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 2000000,
-      "end_ts": 1778148001.0,
-      "input_tokens": 0,
-      "model": "claude-sonnet-4-5",
-      "models_used": [
-       "claude-sonnet-4-5"
-      ],
-      "output_tokens": 0,
-      "requests": 1,
-      "session_id": "sess-B",
-      "start_ts": 1778148001.0
-     },
-     {
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
@@ -538,17 +522,17 @@
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 1000,
-      "end_ts": 1778148001.0,
-      "input_tokens": 1000,
-      "model": "claude-opus-4-7",
+      "ctx_at_end": 10,
+      "end_ts": 1784226326.54288,
+      "input_tokens": 10,
+      "model": "kimi-k3",
       "models_used": [
-       "claude-opus-4-7"
+       "kimi-k3"
       ],
-      "output_tokens": 500,
+      "output_tokens": 2,
       "requests": 1,
-      "session_id": "sess-C",
-      "start_ts": 1778148001.0
+      "session_id": "sess-N",
+      "start_ts": 1784226326.54288
      },
      {
       "cache_create_tokens": 0,
@@ -570,22 +554,6 @@
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 100,
-      "end_ts": 1778148001.0,
-      "input_tokens": 100,
-      "model": "claude-sonnet-4-5",
-      "models_used": [
-       "claude-sonnet-4-5"
-      ],
-      "output_tokens": 200,
-      "requests": 1,
-      "session_id": "sess-A",
-      "start_ts": 1778148001.0
-     },
-     {
-      "cache_create_tokens": 0,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
       "ctx_at_end": 50,
       "end_ts": 1778148002.0,
       "input_tokens": 50,
@@ -602,17 +570,49 @@
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 10,
-      "end_ts": 1784226326.54288,
-      "input_tokens": 10,
-      "model": "kimi-k3",
+      "ctx_at_end": 100,
+      "end_ts": 1778148001.0,
+      "input_tokens": 100,
+      "model": "claude-sonnet-4-5",
       "models_used": [
-       "kimi-k3"
+       "claude-sonnet-4-5"
       ],
-      "output_tokens": 2,
+      "output_tokens": 200,
       "requests": 1,
-      "session_id": "sess-N",
-      "start_ts": 1784226326.54288
+      "session_id": "sess-A",
+      "start_ts": 1778148001.0
+     },
+     {
+      "cache_create_tokens": 2000000,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "ctx_at_end": 2000000,
+      "end_ts": 1778148001.0,
+      "input_tokens": 0,
+      "model": "claude-sonnet-4-5",
+      "models_used": [
+       "claude-sonnet-4-5"
+      ],
+      "output_tokens": 0,
+      "requests": 1,
+      "session_id": "sess-B",
+      "start_ts": 1778148001.0
+     },
+     {
+      "cache_create_tokens": 0,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "ctx_at_end": 1000,
+      "end_ts": 1778148001.0,
+      "input_tokens": 1000,
+      "model": "claude-opus-4-7",
+      "models_used": [
+       "claude-opus-4-7"
+      ],
+      "output_tokens": 500,
+      "requests": 1,
+      "session_id": "sess-C",
+      "start_ts": 1778148001.0
      }
     ],
     "subagent_files": 2,
@@ -1701,22 +1701,6 @@
     ],
     "sessions": [
      {
-      "cache_create_tokens": 2000000,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 2000000,
-      "end_ts": 1778148001.0,
-      "input_tokens": 0,
-      "model": "claude-sonnet-4-5",
-      "models_used": [
-       "claude-sonnet-4-5"
-      ],
-      "output_tokens": 0,
-      "requests": 1,
-      "session_id": "sess-B",
-      "start_ts": 1778148001.0
-     },
-     {
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
@@ -1736,17 +1720,17 @@
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 1000,
-      "end_ts": 1778148001.0,
-      "input_tokens": 1000,
-      "model": "claude-opus-4-7",
+      "ctx_at_end": 10,
+      "end_ts": 1784226326.54288,
+      "input_tokens": 10,
+      "model": "kimi-k3",
       "models_used": [
-       "claude-opus-4-7"
+       "kimi-k3"
       ],
-      "output_tokens": 500,
+      "output_tokens": 2,
       "requests": 1,
-      "session_id": "sess-C",
-      "start_ts": 1778148001.0
+      "session_id": "sess-N",
+      "start_ts": 1784226326.54288
      },
      {
       "cache_create_tokens": 0,
@@ -1768,22 +1752,6 @@
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 100,
-      "end_ts": 1778148001.0,
-      "input_tokens": 100,
-      "model": "claude-sonnet-4-5",
-      "models_used": [
-       "claude-sonnet-4-5"
-      ],
-      "output_tokens": 200,
-      "requests": 1,
-      "session_id": "sess-A",
-      "start_ts": 1778148001.0
-     },
-     {
-      "cache_create_tokens": 0,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
       "ctx_at_end": 50,
       "end_ts": 1778148002.0,
       "input_tokens": 50,
@@ -1800,17 +1768,49 @@
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 10,
-      "end_ts": 1784226326.54288,
-      "input_tokens": 10,
-      "model": "kimi-k3",
+      "ctx_at_end": 100,
+      "end_ts": 1778148001.0,
+      "input_tokens": 100,
+      "model": "claude-sonnet-4-5",
       "models_used": [
-       "kimi-k3"
+       "claude-sonnet-4-5"
       ],
-      "output_tokens": 2,
+      "output_tokens": 200,
       "requests": 1,
-      "session_id": "sess-N",
-      "start_ts": 1784226326.54288
+      "session_id": "sess-A",
+      "start_ts": 1778148001.0
+     },
+     {
+      "cache_create_tokens": 2000000,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "ctx_at_end": 2000000,
+      "end_ts": 1778148001.0,
+      "input_tokens": 0,
+      "model": "claude-sonnet-4-5",
+      "models_used": [
+       "claude-sonnet-4-5"
+      ],
+      "output_tokens": 0,
+      "requests": 1,
+      "session_id": "sess-B",
+      "start_ts": 1778148001.0
+     },
+     {
+      "cache_create_tokens": 0,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "ctx_at_end": 1000,
+      "end_ts": 1778148001.0,
+      "input_tokens": 1000,
+      "model": "claude-opus-4-7",
+      "models_used": [
+       "claude-opus-4-7"
+      ],
+      "output_tokens": 500,
+      "requests": 1,
+      "session_id": "sess-C",
+      "start_ts": 1778148001.0
      }
     ],
     "subagent_files": 2,
@@ -1851,7 +1851,7 @@
    },
    "status": 200
   },
-  "/api/dashboard?range=all&project=projA&model=claude": {
+  "/api/dashboard?range=all&project=projA&model=claude-sonnet-4-5": {
    "body": {
     "bucket_s": 86400,
     "cost_by_model": [
@@ -1927,22 +1927,6 @@
     ],
     "sessions": [
      {
-      "cache_create_tokens": 2000000,
-      "cache_read_tokens": 0,
-      "cost_usd": "<<rate-derived>>",
-      "ctx_at_end": 2000000,
-      "end_ts": 1778148001.0,
-      "input_tokens": 0,
-      "model": "claude-sonnet-4-5",
-      "models_used": [
-       "claude-sonnet-4-5"
-      ],
-      "output_tokens": 0,
-      "requests": 1,
-      "session_id": "sess-B",
-      "start_ts": 1778148001.0
-     },
-     {
       "cache_create_tokens": 0,
       "cache_read_tokens": 0,
       "cost_usd": "<<rate-derived>>",
@@ -1956,6 +1940,22 @@
       "output_tokens": 200,
       "requests": 1,
       "session_id": "sess-A",
+      "start_ts": 1778148001.0
+     },
+     {
+      "cache_create_tokens": 2000000,
+      "cache_read_tokens": 0,
+      "cost_usd": "<<rate-derived>>",
+      "ctx_at_end": 2000000,
+      "end_ts": 1778148001.0,
+      "input_tokens": 0,
+      "model": "claude-sonnet-4-5",
+      "models_used": [
+       "claude-sonnet-4-5"
+      ],
+      "output_tokens": 0,
+      "requests": 1,
+      "session_id": "sess-B",
       "start_ts": 1778148001.0
      }
     ],
@@ -2412,7 +2412,7 @@
    },
    "status": 200
   },
-  "/api/tool-usage?range=all&project=projA&model=claude": {
+  "/api/tool-usage?range=all&project=projA&model=claude-sonnet-4-5": {
    "body": {
     "bucket_s": 86400,
     "buckets": [],

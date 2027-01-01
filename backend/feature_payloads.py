@@ -61,7 +61,7 @@ def project_dashboard(payload: dict, config: Config) -> dict:
         if not config.features[feature]:
             for key in keys:
                 out.pop(key, None)
-    if not (config.features["summary"] or config.features["burn_rate"]):
+    if not any(config.features[key] for key in ("summary", "burn_rate", "sessions")):
         out.pop("total_sessions", None)
     out["hide_rate_limits"] = not config.features["rate_limits"]
     if not (config.features["sessions"] or config.features["burn_rate"]):

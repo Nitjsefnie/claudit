@@ -1,7 +1,23 @@
-var { useState, useMemo } = React;
+var { useState, useMemo, useEffect } = React;
 
-function SessionsList({ synth, onOpen }) {
+const SESSION_ROWS = 80;
+
+function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce }) {
   const [sort, setSort] = useState('recent');
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+
+  // Not on `nonce`: a live refresh keeps the rows until the new ones arrive.
+  useEffect(() => { setData(null); }, [project, range, sort]);
+  // The answer holds the first sessions of a range in one order, so each order asks anew.
+  useEffect(() => {
+    if (!backendOn) return;
+    setErr(null);
+    const q = new URLSearchParams({ range, sort });
+    if (project) q.set('project', project);
+    return window.dashboardFetch.ifCurrent(window.dashboardFetch.getJson(`/api/dashboard?${q}`), setData, e => setErr(e.message));
+  }, [backendOn, project, range, sort, nonce]);
+  const synth = useMemo(() => (backendOn ? data && window.backendDashToShape(data) : demo) || { events: [] }, [backendOn, data, demo]);
 
   const rows = useMemo(() => {
     let arr;
@@ -53,6 +69,10 @@ function SessionsList({ synth, onOpen }) {
     else if (sort === 'tokens') arr.sort((a, b) => b.total - a.total);
     return arr;
   }, [synth, sort]);
+  const ready = !err && (!backendOn || data !== null);
+  const drawn = Math.min(rows.length, SESSION_ROWS);
+  const total = Math.max(rows.length, synth.totalSessions || 0);
+  const count = (drawn < total ? `${drawn} of ${total.toLocaleString()}` : drawn) + ' sessions';
 
   return (
     <div className="sessions-page">
@@ -63,15 +83,17 @@ function SessionsList({ synth, onOpen }) {
           {['recent', 'cost', 'tokens'].map(k =>
             <button key={k} className={'chip ' + (sort === k ? 'on' : '')} onClick={() => setSort(k)}>{k}</button>
           )}
-          <span className="muted right">showing {rows.length} sessions</span>
+          <span className="muted right">{ready && `showing ${count}`}</span>
         </div>
       </div>
+      {err ? <div className="err">sessions fetch failed: {err}</div> : !ready && <div className="loading">loading…</div>}
+      {ready && <>
       <div className="sessions-table">
         <div className="srow shead">
           <div>id</div><div>started</div><div>duration</div><div>model</div>
           <div className="num">requests</div><div className="num">tokens</div><div className="num">cost</div>{window.featureOn('inspector') && <div></div>}
         </div>
-        {rows.slice(0, 80).map(r => (
+        {rows.slice(0, SESSION_ROWS).map(r => (
           <div key={r.id} className="srow">
             <div className="mono" title={r.id} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {r.id.length > 10 ? r.id.slice(0, 8) + '…' : r.id}
@@ -89,7 +111,8 @@ function SessionsList({ synth, onOpen }) {
           </div>
         ))}
       </div>
-      {window.featureOn('inspector') && <div className="page-foot muted">List of {rows.length} sessions reconstructed from <code>usage_events</code> via 30-minute gap rule. Click <em>open</em> to drop a real .jsonl into the inspector.</div>}
+      {window.featureOn('inspector') && <div className="page-foot muted">List of {drawn} sessions reconstructed from <code>usage_events</code> via 30-minute gap rule. Click <em>open</em> to drop a real .jsonl into the inspector.</div>}
+      </>}
     </div>
   );
 }

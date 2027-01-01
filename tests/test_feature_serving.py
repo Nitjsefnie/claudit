@@ -188,8 +188,8 @@ def test_sessions_and_burn_union(policy):
     assert "sessions" not in build()
 
 
-def test_the_session_total_serves_the_summary_and_the_burn_rate(policy):
-    for off, served in ((["summary"], True), (["burn_rate"], True), (["summary", "burn_rate"], False)):
+def test_the_session_total_serves_the_summary_the_burn_rate_and_the_sessions_page(policy):
+    for off, served in ((["summary"], True), (["summary", "burn_rate"], True), (["summary", "burn_rate", "sessions"], False)):
         policy(*off)
         assert ("total_sessions" in build()) is served
 
@@ -248,6 +248,7 @@ def test_warming_skips_disabled_targets(policy, monkeypatch):
     assert len(on) == 1 + 10 * len(ingest_warm.WARM_RANGES)
     assert on[0] == (api.list_models, {})
     assert (api.tool_usage, {"rng": "all"}) in on
+    assert (api_dashboard.dashboard, {"rng": "all", "sort": "cost"}) in on
     calls.clear()
     policy("tool_usage", "context_growth", "project_picker")
     ingest_warm.warm_common()
