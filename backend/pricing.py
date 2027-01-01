@@ -330,7 +330,7 @@ def resolve(model: str | None, ts: datetime | None = None,
             provider: str | None = None) -> Resolution:
     """Resolve a model id to rates, reporting how confident the match is.
 
-    `provider` is the record's serving host, or a Codex request's service
+    `provider` is the record's serving host, or a request's service
     tier, a factor on the model's rates. A (model, provider) row wins;
     with no row, or no provider, the model alone decides — a bare
     first-party id through its tracked vendor row (SV-RATE-DATA), at that

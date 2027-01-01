@@ -401,10 +401,7 @@ def test_models_lists_every_model_in_the_file():
 
 
 def test_openrouter_provider_is_stored_and_prices_the_record():
-    """An OpenRouter assistant line names its serving host as
-    message.provider; the record keeps it and is priced from that host's
-    row. A line without the field stores NULL and prices by the model
-    alone."""
+    """A line without message.provider stores NULL and prices by the model alone."""
     out = parse.parse_file("k/s/s.jsonl", _read("openrouter_provider.jsonl"))
     novita, bare = out["records"]
     assert novita["provider"] == "Novita"

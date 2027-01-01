@@ -162,7 +162,7 @@ function _atTier(res, factors) {
 
 // Resolve a model id to rates, reporting how confident the match is:
 // 'exact' | 'tier' | 'default'. Anything but 'exact' is an estimate.
-// `provider` is the record's serving host (or a Codex request's service tier,
+// `provider` is the record's serving host (or a request's service tier,
 // a factor on the model's rates): a (model, provider) row wins,
 // otherwise (and always without one) the model alone decides.
 window.resolveModelRate = function resolveModelRate(model, ts, provider) {

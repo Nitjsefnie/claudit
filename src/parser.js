@@ -256,8 +256,9 @@ window.parseTranscript = function parseTranscript(text, opts) {
         const ev = {
           line: i + 1, type: 'assistant_usage', ts,
           model: m.model || null, // model-less: null, the backend refuses the file
-          // The serving host (OpenRouter only). Mirrors parse._provider.
-          provider: (typeof m.provider === 'string' && m.provider.trim()) || null,
+          // Mirrors parse._provider.
+          provider: (typeof m.provider === 'string' && m.provider.trim())
+            || (m.usage.speed === 'fast' ? 'fast' : null),
           requestId: reqId,
           uuid: obj.uuid || '',
           sessionId: obj.sessionId || '',

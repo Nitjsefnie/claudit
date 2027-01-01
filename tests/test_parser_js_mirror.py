@@ -405,10 +405,10 @@ class TestNodeDrivenBrowserProviderParsing:
     # Every test below drives node; the class mark is the file's node skip.
     pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
-    def test_parser_js_prices_a_provider_record_at_the_stored_cost(self):
-        """The Inspector's cost for a transcript whose records name a host is
-        the sum of what ingest stored for them."""
-        path = ROOT / "fixtures" / "parser" / "openrouter_provider.jsonl"
+    @pytest.mark.parametrize("name", ["openrouter_provider.jsonl", "fast_mode.jsonl"])
+    def test_parser_js_prices_a_provider_record_at_the_stored_cost(self, name):
+        """The Inspector's cost for a transcript is the sum of what ingest stored."""
+        path = ROOT / "fixtures" / "parser" / name
         stored = parse.parse_file("k/s/s.jsonl", path.read_bytes())["records"]
         got = _node_json(f"""
           const {{ events, meta }} = window.parseTranscript(
@@ -423,10 +423,7 @@ class TestNodeDrivenBrowserProviderParsing:
         assert got["cost"] == pytest.approx(sum(r["cost_usd"] for r in stored), abs=1e-9)
 
     def test_parser_js_merges_provider_across_streaming_chunks(self):
-        """One requestId, several assistant lines: the record's provider is
-        the FIRST non-null chunk's, and a later provider-less chunk does not
-        wipe it — the same first-non-null-wins rule the requestId max-merge
-        applies in parse.py, pinned against the backend on the same fixture."""
+        """The record's provider is the first non-null chunk's, as in parse.py."""
         name = "provider_merge.jsonl"
         path = ROOT / "fixtures" / "parser" / name
         stored = parse.parse_file(f"k/s/{name}", path.read_bytes())["records"]
@@ -441,9 +438,7 @@ class TestNodeDrivenBrowserProviderParsing:
         """)
         want = [(r["provider"], r["fresh_tokens"], r["output_tokens"]) for r in stored]
         assert [(g["provider"], g["fresh"], g["output"]) for g in got] == want
-        # The fixture carries both orders — provider arriving on the SECOND
-        # chunk (req-1) and a provider-less chunk after it (req-2) — so neither
-        # mutant (never carrying, always overwriting) can pass it by luck.
+        # req-1: the provider arrives on the second chunk; req-2: a provider-less chunk follows.
         assert want == [("Novita", 1000, 200), ("Novita", 1000, 300)]
 
     @pytest.mark.parametrize("raw, want", [

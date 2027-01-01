@@ -889,12 +889,13 @@ OpenRouter host's rate. Free ids (`:free`, `stealth/`, `local/`) stay zero ahead
 of both.
 
 A Codex record's `provider` is instead the service tier it was requested at,
-NULL at the standard one. `service_tiers` in `src/pricing.json` gives each
+NULL at the standard one; a Claude request that names no host and ran in fast
+mode (`usage.speed`) has `fast`. `service_tiers` in `src/pricing.json` gives each
 tier's factor per model key, one factor over all five token rates of the model
 at the record's `ts`; the web-search rate and the long-context meter stay the
 model's own. A tier may list no model, and a model it does not list is priced
 at standard and flagged as an estimate (SV-RATE-ESTIMATES). The factors are
-OpenAI's published ratios, corrected by hand with a `PRICING_VERSION` bump; the
+the vendors' published ratios, corrected by hand with a `PRICING_VERSION` bump; the
 refresh leaves them untouched.
 
 Provider rows follow SV-DATED-RATES: windows in `PROVIDER_DATED_RATES`,
