@@ -102,7 +102,7 @@
         shown.current = url;
         try { apply(body); } catch (err) { shown.current = was; throw err; }
       }, err => {
-        console.error(url + ' failed', err);
+        console.error('%s failed', url, err);
         if (shown.current !== url) { shown.current = null; apply({}); }
       });
     });
