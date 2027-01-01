@@ -33,7 +33,7 @@ from backend.rereads import resolve_rereads
 from backend.instruction_files import InstructionFiles, context_fields
 from backend.json_shape import as_dict
 from backend.parse_projection import project_records
-from backend.usage_calls import advisor_events, own_usage
+from backend.usage_calls import note_others, other_events, own_usage
 from backend.reply_timing import GenerationTiming, ReplyTiming, failed_attempt
 from backend.error_records import assistant_text, error_row, is_account_cap
 
@@ -77,8 +77,8 @@ class _LineWalk:
         self.file_key = file_key
         self.seen_request: dict[str, dict] = {}
         self.records_in_order: list[dict] = []
-        # Merge key or line -> the line that carries advisor calls, and the calls.
-        self.advised: dict[object, tuple[dict, list[dict]]] = {}
+        # Merge key or line -> the other models' calls of the request (usage_calls.note_others).
+        self.others: dict[object, tuple[dict, list[dict], list]] = {}
         self.user_text_lines: list[int] = []
         # Per-prompt timestamps, index-aligned with user_text_lines.
         self.user_text_ts: list[str | None] = []
@@ -264,7 +264,7 @@ class _LineWalk:
         generation = self.generation_timing.observe(obj, msg) if self.generation_timing else None
         if not isinstance(usage, dict) or not usage:
             return
-        usage, advisors = own_usage(usage, msg.get("model"))
+        usage, others = own_usage(usage, msg.get("model"))
         # Skip synthetic stubs: Claude Code emits these after `/exit`
         # (text='No response requested.') and for interrupted partial
         # responses. They have all-zero usage and no requestId, but
@@ -319,16 +319,13 @@ class _LineWalk:
                 self.seen_request[merge_key] = ev
             self.records_in_order.append(ev)
 
-        if advisors:
-            self._note_advisors(merge_key or line_num, ev, advisors)
+        if others:
+            note_others(self.others, merge_key or line_num, ev, others, msg.get("content"))
         # Attribute tool calls to their own line's model, not the merged record.
         self._record_tool_uses(
             msg_tool_uses, req_id, line_num, ts_str,
             ev["model"],
         )
-
-    def _note_advisors(self, key: object, ev: dict, calls: list[dict]) -> None:
-        self.advised[key] = (self.advised.get(key, (ev,))[0], calls)
 
     def _record_tool_uses(self, msg_tool_uses: list, req_id: str,
                           line_num: int, ts_str: str, model: str) -> None:
@@ -430,12 +427,12 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         file_key, walk.records_in_order,
     )
     ctx_turns = _build_ctx_turns(records, walk.user_text_lines)
-    advisors = project_records(file_key, advisor_events(
-        walk.advised, {rec["line_num"] for rec in records})) if walk.advised else []
+    others = project_records(file_key, other_events(
+        walk.others, {rec["line_num"] for rec in records})) if walk.others else []
 
     return {
         "records": records,
-        "advisors": advisors,
+        "others": others,
         "ctx_turns": ctx_turns,
         "turn_count": len(ctx_turns) if walk.collect.file_extras else None,
         # Substantive user prompts (instrumentation and interrupt markers
@@ -446,7 +443,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         "prompt_ts": walk.user_text_ts,
         # Every model that answered in this file, BEFORE ingest purges
         # suppressed ones: the only trace that a session changed lanes.
-        "models": parse_collection.collected_models(records + advisors) if walk.collect.file_extras else None,
+        "models": parse_collection.collected_models(records + others) if walk.collect.file_extras else None,
         "rate_limit_hits": walk.rate_limit_hits,
         "api_errors": walk.api_errors,
         "tool_uses": walk.tool_uses,
@@ -472,8 +469,8 @@ def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL
                          fmt, collection=collection))
     if "cache_write_tokens" not in collection.disabled:
         resolve_cache_writes(parsed["records"])
-    # Only now: an advisor's context is no step between two requests of the session.
-    for rec in parsed.pop("advisors", ()):
+    # Only now: another model's context is no step between two requests of the session.
+    for rec in parsed.pop("others", ()):
         resolve_cache_writes([rec])
         parsed["records"].append(rec)
     parse_lanes.refuse_unattributed(parsed, fmt, file_key)

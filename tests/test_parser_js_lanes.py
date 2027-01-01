@@ -28,6 +28,7 @@ LANE_FIXTURES = [
     FIX_PARSER / "codex_min.jsonl",
     FIX_PARSER / "codex_user_xml.jsonl",
     FIX_PARSER / "advisor.jsonl",
+    FIX_PARSER / "fallback.jsonl",
     FIX_PARSER / "web_search.jsonl",
     # Exercise the neutral cache-write split through the same Claude assertions.
     FIX_PARSER / "cache_write_claude.jsonl",

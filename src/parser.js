@@ -64,7 +64,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   const meta = [];
   const lines = text.split('\n');
   const seenReq = new Map(); // merge key -> usage event (for streaming merge)
-  const advised = new Map(); // merge key or line -> { asked, calls } of an advisor
+  const others = new Map(); // merge key or line -> the other models' calls of the request
   // Cross-file dedup (src/record-dedup.js): seen map + per-line stamps.
   const seenUuids = (opts && opts.seenUuids) || null;
   const dedupStamps = new Map();
@@ -242,7 +242,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
       pushUserContent(content, obj.toolUseResult, i + 1, ts, afterCommand || !isMeta, obj.sessionId || '');
       afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
-      const { usage, advisors } = window.parserUsage.ownUsage(m.usage, m.model);
+      const { usage, others: calls } = window.parserUsage.ownUsage(m.usage, m.model);
       // Skip synthetic stubs — Claude Code emits these after `/exit` and
       // for interrupted partial responses with all-zero usage and no
       // requestId. They clobber the `last_usage` walk in any per-turn
@@ -282,10 +282,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
           if (mergeKey) seenReq.set(mergeKey, ev);
           meta.push(ev);
         }
-        if (advisors.length) {
-          const { asked } = advised.get(mergeKey || i + 1) || { asked: { ...ev } };
-          advised.set(mergeKey || i + 1, { asked, calls: advisors });
-        }
+        if (calls.length) window.parserUsage.noteOthers(others, mergeKey || i + 1, ev, calls, content);
       }
       pushAssistantContent(content, i + 1, ts);
     }
@@ -310,7 +307,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   if (seenToolIds && window.recordDedup)
     window.recordDedup.dedupToolCalls(events, seenToolIds);
   if (seenUuids) window.recordDedup.retract(events, meta, dedupStamps, seenUuids);
-  meta.push(...window.parserUsage.advisorEntries(advised, new Set(
+  meta.push(...window.parserUsage.otherEntries(others, new Set(
     meta.filter(m => m.type === 'assistant_usage').map(m => m.line))));
   const toolEvs = events.filter(e => e.type === 'tool_call' || e.type === 'agent_spawn');
   if (toolEvs.length) {

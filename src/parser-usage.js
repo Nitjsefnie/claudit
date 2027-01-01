@@ -6,19 +6,21 @@ window.parserUsage = (() => {
       ? value : {};
   }
 
-  // The summed usage of the request's own calls, and the calls another model
-  // answered as its advisor.
+  const BILLED_DECLINES = ['bio', 'frontier_llm', 'reasoning_extraction'];
+
+  // The summed usage of the request's own calls, and the calls of other
+  // models: an advisor's, or those of one that declined.
   function ownUsage(usage, model) {
     const calls = usage && Array.isArray(usage.iterations)
       ? usage.iterations.filter((item) => item
         && typeof item === 'object' && !Array.isArray(item)) : [];
-    if (calls.length === 0) return { usage, advisors: [] };
-    const advised = (call) => call.type === 'advisor_message'
-      && typeof call.model === 'string' && call.model !== '' && call.model !== model;
-    const advisors = calls.filter(advised);
-    const iterations = calls.filter((call) => !advised(call));
+    if (calls.length === 0) return { usage, others: [] };
+    const other = (call) => typeof call.model === 'string'
+      && call.model !== '' && call.model !== model;
+    const others = calls.filter(other);
+    const iterations = calls.filter((call) => !other(call));
     const out = { ...usage, iterations };
-    if (iterations.length === 0) return { usage: out, advisors };
+    if (iterations.length === 0) return { usage: out, others };
 
     for (const key of [
       'input_tokens', 'cache_creation_input_tokens',
@@ -37,16 +39,31 @@ window.parserUsage = (() => {
       }
       if (Object.keys(merged).length) out[key] = merged;
     }
-    return { usage: out, advisors };
+    return { usage: out, others };
   }
 
-  // One usage entry per advisor call, on the first line from its own that no
+  // usage_calls.note_others
+  function noteOthers(noted, key, ev, calls, content) {
+    const { asked, billed } = noted.get(key) || { asked: { ...ev }, billed: new Set() };
+    for (const block of Array.isArray(content) ? content : []) {
+      const { type, trigger, from } = asRecord(block);
+      if (type === 'fallback' && BILLED_DECLINES.includes(asRecord(trigger).category)) {
+        billed.add(asRecord(from).model);
+      }
+    }
+    noted.set(key, { asked, calls, billed });
+  }
+
+  // One usage entry per billed call of another model, on the first line from its own that no
   // other entry holds; ctxTurn null: its context is not the session's.
-  function advisorEntries(advised, taken) {
+  function otherEntries(noted, taken) {
     const entries = [];
-    for (const { asked, calls } of advised.values()) {
+    for (const { asked, calls, billed } of noted.values()) {
       let { line } = asked;
+      const answered = new Set(calls.filter((c) => c.output_tokens).map((c) => c.model));
       calls.forEach((usage, i) => {
+        if (usage.type !== 'advisor_message' && !answered.has(usage.model)
+            && !billed.has(usage.model)) return;
         while (taken.has(line)) line++;
         taken.add(line);
         entries.push({
@@ -110,5 +127,5 @@ window.parserUsage = (() => {
     return found ? total : null;
   }
 
-  return { ownUsage, advisorEntries, mergeUsageMax, searchRequests };
+  return { ownUsage, noteOthers, otherEntries, mergeUsageMax, searchRequests };
 })();

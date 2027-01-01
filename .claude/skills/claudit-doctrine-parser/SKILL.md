@@ -13,10 +13,13 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
 
 - Per-file requestId `_merge_usage_max` at ingest (Phase 1, persisted
   into `records`).
-- Advisor calls: an `advisor_message` of `usage.iterations[]` whose `model`
-  differs from the request's is a record of its own under that model
+- Calls of other models: a call in `usage.iterations[]` whose `model` differs
+  from the request's, an advisor's or that of a model that declined before
+  another answered, is a record of its own under that model
   (`backend/usage_calls.py`, `src/parser-usage.js`), apart from the request's
-  usage and context. Its uuid is `<uuid of the first line that carries it>:<n>`,
+  usage and context. A decline before any output books no record, since it is not
+  billed, unless the `fallback` block that names the model gives a category in
+  `BILLED_DECLINES`. Its uuid is `<uuid of the first line that carries it>:<n>`,
   its line the first from that one that holds no record. It has no reply, is in
   no context turn and is no step in the derived `cache_write_tokens`.
 - Cross-file UUID dedup, resolved at ingest into `records.is_canonical`

@@ -558,3 +558,8 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   record of its own under that model; its tokens were added to the request and priced at
   the rate of the model that asked. `records.ctx_input` stores the largest single context
   of a request of several calls. Reparses `claude`, `codex`, `kimi-code` and `legacy`.
+- **141** (#1862) — every call in a Claude request's `usage.iterations[]` whose `model`
+  differs from the request's is a record of its own under that model, where only an
+  `advisor_message` was: the tokens of a model that declined were added to the request
+  and priced at the rate of the model that answered. A decline before any output books no
+  record unless its refusal category is a billed one. Reparses `claude`.
