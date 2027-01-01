@@ -11,7 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Query
 from starlette.requests import Request
 
-from backend import db
+from backend import buckets, db
 from backend.api_common import Phases, _bucket_seconds, _parse_range, model_filter_sql
 from backend.cache import cache_response
 from backend.constants import LATENCY_BUCKETS
@@ -137,18 +137,14 @@ def _response_size_source(project: str | None, model: str | None,
             FROM (SELECT s.bucket, dmm.value AS model, s.n, s.p50, s.p90
                     FROM response_size_rollup s JOIN dim_model dmm ON dmm.id = s.model_id JOIN projects pj ON pj.proj_id = s.proj_id
                    WHERE s.bucket_s = {bucket_s} AND pj.project_id = %s
-                     AND s.bucket >= to_timestamp(
-                           floor(EXTRACT(EPOCH FROM %s::timestamptz) / {bucket_s})
-                           * {bucket_s} + {bucket_s} / 2.0)
+                     AND s.bucket >= {buckets.middle_sql("%s::timestamptz", bucket_s)}
                      {model_filter}) s
         """, "size_args": [project or "", since, *model_args]}
     proj_filter = "AND f.project_id = %s" if project else ""
     # Ingest-resolved is_canonical via records_canonical_ts_idx: no
     # per-request sort or shared temp table.
     return {"size_src": f"""
-        FROM (SELECT to_timestamp(
-                       floor(EXTRACT(EPOCH FROM d.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-                     ) AS bucket,
+        FROM (SELECT {buckets.middle_sql("d.ts", bucket_s)} AS bucket,
                      dmm.value AS model,
                      COUNT(*) AS n,
                      PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY d.text_chars) AS p50,

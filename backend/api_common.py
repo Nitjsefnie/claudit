@@ -346,10 +346,6 @@ def fold_per_model_provider(
     return _fold(rows, by_provider=True, pair_bounds=pair_bounds)
 
 
-# Activity-heatmap timezone, bound as a SQL parameter; Postgres tzdata
-# makes AT TIME ZONE DST-aware (CET/CEST transitions).
-HEATMAP_TZ = "Europe/Prague"
-
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
 

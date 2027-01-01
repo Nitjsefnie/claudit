@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from starlette.responses import StreamingResponse
 
-from backend import db, r2
+from backend import buckets, db, r2
 from backend.agent_types import REPORTED_TYPE_SQL
 from backend.api_flag_gate import require_enabled
 from backend.api_latency_rollup import latency_from_rollup as _latency_from_rollup
@@ -21,7 +21,7 @@ from backend.api_cache import router as cache_router
 from backend.api_ctx_growth import router as ctx_growth_router
 from backend.api_context_impact import router as context_impact_router
 from backend.api_errors import router as api_errors_router
-from backend.api_common import HEATMAP_TZ, _bucket_seconds, _iso, _parse_range, model_filter_sql
+from backend.api_common import _bucket_seconds, _iso, _parse_range, model_filter_sql
 from backend.api_dashboard import router as dashboard_router, usage_source
 from backend.api_export import router as export_router
 from backend.api_freshness import router as freshness_router
@@ -54,7 +54,7 @@ def activity_heatmap(
     project: str | None = Query(None),
     model: str | None = Query(None),
 ) -> dict:
-    """Weekday × hour activity grid in HEATMAP_TZ local wall-clock time.
+    """Weekday × hour activity grid in the page's local wall-clock time.
 
     dow is ISO (1=Mon … 7=Sun), hour 0–23. DST handled by Postgres
     tzdata via AT TIME ZONE — UTC+1 in winter (CET), UTC+2 in summer
@@ -63,12 +63,12 @@ def activity_heatmap(
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
 
-    # usage_rollup's UTC hours keep the local hour, because HEATMAP_TZ's
+    # usage_rollup's UTC hours keep the local hour where the zone's
     # offsets are whole hours. The 24h view reads the records, for the
     # same range edge as /api/cost-by-context's.
     source = usage_source(rng != "1d", "AND u.project_id = %s" if project else "",
                           f"AND {model_filter_sql('u.model')}" if model else "")
-    args: list[Any] = [HEATMAP_TZ, HEATMAP_TZ, since]
+    args: list[Any] = [buckets.ZONE.key, buckets.ZONE.key, since]
     if project:
         args.append(project)
     if model:
@@ -91,7 +91,7 @@ def activity_heatmap(
 
     return {
         "range": rng,
-        "tz": HEATMAP_TZ,
+        "tz": buckets.ZONE.key,
         "cells": [
             {
                 "dow": int(dow),
@@ -124,9 +124,7 @@ def _latency_live(rng: str, project: str | None, model: str | None,
     proj_filter, model_filter, args = _latency_filters(project, model, since)
 
     bands_sql = f"""
-    SELECT to_timestamp(
-             floor(EXTRACT(EPOCH FROM r.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-           ) AS bucket,
+    SELECT {buckets.middle_sql("r.ts", bucket_s)} AS bucket,
            dm.value AS model,
            COUNT(*) AS n,
            PERCENTILE_CONT(0.10) WITHIN GROUP (ORDER BY r.reply_latency_s) AS p10,
@@ -144,25 +142,23 @@ def _latency_live(rng: str, project: str | None, model: str | None,
     # min/max would dominate and pollute the panel.
     outliers_sql = f"""
     WITH ranked AS (
-      SELECT to_timestamp(
-               floor(EXTRACT(EPOCH FROM r.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-             ) AS bucket,
+      SELECT {buckets.middle_sql("r.ts", bucket_s)} AS bucket,
              dm.value AS model,
              r.ts                AS event_ts,
              f.file_key,
              r.line_num,
              r.reply_latency_s AS latency_s,
              COUNT(*) OVER (PARTITION BY
-               to_timestamp(floor(EXTRACT(EPOCH FROM r.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2),
+               {buckets.middle_sql("r.ts", bucket_s)},
                dm.value
              ) AS bucket_n,
              ROW_NUMBER() OVER (PARTITION BY
-               to_timestamp(floor(EXTRACT(EPOCH FROM r.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2),
+               {buckets.middle_sql("r.ts", bucket_s)},
                dm.value
                ORDER BY r.reply_latency_s DESC
              ) AS rn_high,
              ROW_NUMBER() OVER (PARTITION BY
-               to_timestamp(floor(EXTRACT(EPOCH FROM r.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2),
+               {buckets.middle_sql("r.ts", bucket_s)},
                dm.value
                ORDER BY r.reply_latency_s ASC
              ) AS rn_low

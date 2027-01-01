@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Query
 from starlette.requests import Request
 
-from backend import db
+from backend import buckets, db
 from backend.api_common import _bucket_seconds, _iso, _parse_range
 from backend.cache import cache_response
 from backend.error_records import ASSISTANT, SYSTEM, UNKNOWN
@@ -21,9 +21,7 @@ _LIVE = "api_errors e JOIN files f ON f.file_id = e.file_id JOIN projects pj ON 
 _ROLLUP = "api_error_rollup e JOIN projects pj ON pj.proj_id = e.proj_id"
 
 _BUCKETS_SQL = """
-    SELECT to_timestamp(
-             floor(EXTRACT(EPOCH FROM {ts}) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-           ) AS bucket,
+    SELECT {bucket} AS bucket,
            k.value AS kind, {count} AS n
       FROM {source} JOIN dim_api_error_kind k ON k.id = e.api_error_kind_id
      WHERE {counted} {ts} >= {since} {project_filter}
@@ -79,14 +77,14 @@ def api_errors(
     grain = ({"source": _ROLLUP, "ts": "e.hour", "count": "SUM(e.n)", "counted": ""} if hourly else
              {"source": _LIVE, "ts": "e.ts", "count": "COUNT(*)", "counted": "e.is_canonical AND"})
     with db.viz_conn() as c:
-        buckets = c.execute(db.sql_text(_BUCKETS_SQL.format(bucket_s=bucket_s, **grain, **window)), args).fetchall()
+        counts = c.execute(db.sql_text(_BUCKETS_SQL.format(bucket=buckets.middle_sql(grain["ts"], bucket_s), **grain, **window)), args).fetchall()
         groups = c.execute(db.sql_text(_UNKNOWN_SQL.format(source=_LIVE, limit=MAX_GROUPS, **window)),
                            [*args, UNKNOWN]).fetchall()
     return {
         "range": rng,
         "project": project,
         "bucket_s": bucket_s,
-        "buckets": [{"ts": _iso(ts), "kind": kind, "n": int(n)} for (ts, kind, n) in buckets],
+        "buckets": [{"ts": _iso(ts), "kind": kind, "n": int(n)} for (ts, kind, n) in counts],
         "unknown": [{
             "record": SYSTEM if is_system else ASSISTANT,
             "error": error,
