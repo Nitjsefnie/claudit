@@ -9,7 +9,7 @@ from tests.test_context_panels_selection import _app, needs_node
 
 # Draws ANS.panel in the App with only this panel on; bars come as [x, y, width, height, fill], in the order painted.
 _DRAW = """
-ON.clear(); ON.add('api_errors'); window.ProjectPicker = p => (PICK.project = p.onChange, null); const DAY = 864e5, at = d => new Date(Date.UTC(2026, 0, d, 12)).toISOString(), b = (d, kind, n) => ({ ts: at(d), kind, n });
+ON.clear(); ON.add('api_errors'); window.ProjectPicker = p => (PICK.project = p.onChange, null); Date.now = () => Date.UTC(2026, 0, 3); const DAY = 864e5, at = d => new Date(Date.UTC(2026, 0, d, 12)).toISOString(), b = (d, kind, n) => ({ ts: at(d), kind, n });
 const body = (buckets, more) => ({ range: 'all', project: null, bucket_s: 86400, buckets, ...more });
 const draw = async (buckets, more) => { live.clear(); ANS.panel = buckets && body(buckets, more); await boot(); return shot(); };
 const tagged = type => all(TREE).filter(n => n.type === type), byRole = role => all(TREE).find(n => n.props['data-role'] === role);

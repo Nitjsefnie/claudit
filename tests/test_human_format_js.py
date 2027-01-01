@@ -104,13 +104,16 @@ def test_currency(value: float, expected: str):
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_is_currency_distinguishes_forms():
+def test_dates_show_a_year_that_is_not_the_current_one():
     assert _node("""
-      console.log(JSON.stringify([
-        window.humanFormat.fmt(12, false),
-        window.humanFormat.fmt(12, true),
-      ]));
-    """) == ["12", "$12.0"]
+      Date.now = () => Date.UTC(2027, 0, 18);
+      const at = (y, m, d) => Date.UTC(y, m, d, 12), old = at(2026, 0, 20), now = at(2027, 0, 18);
+      console.log(JSON.stringify([fmtDate(old, {full: true}), fmtDate(now, {full: true}), fmtDate(old, {day: true}),
+        fmtDate(old, {day: true, year: false}), fmtDateRange(at(2026, 0, 18), now, {day: true}), fmtDateRange(at(2027, 0, 2), now, {day: true}),
+        fmtDateRange(at(2027, 0, 2), now, {day: true, year: true}), fmtDateRange(at(2026, 2, 1), at(2026, 2, 5), {day: true})]));
+    """.replace("fmtDate", "window.fmtDate")) == [
+        "Jan 20, 2026 12:00", "Jan 18 12:00", "Jan 20, 2026", "Jan 20", "Jan 18, 2026 – Jan 18, 2027", "Jan 2 – Jan 18",
+        "Jan 2 – Jan 18, 2027", "Mar 1 – Mar 5, 2026"]
 
 
 @pytest.mark.parametrize("value, expected", [

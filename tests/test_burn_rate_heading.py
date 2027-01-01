@@ -12,7 +12,7 @@ _RENDER = r"""
 const fs = require('fs'), Babel = require('./public/vendor/babel.min.js'), nop = () => {}; let label;
 global.React = { useRef: () => ({}), useState: v => [v, nop], useEffect: nop, useLayoutEffect: nop,
   createElement: (type, props, ...kids) => kids };
-global.window = { dashboardTheme: {}, modelColors: {}, humanFmt: String, fmtDate: String, timeTicksUTC: () => [],
+global.window = { dashboardTheme: {}, modelColors: {}, humanFmt: String, fmtDate: String, fmtDateRange: () => '', timeTicksUTC: () => [],
   useChartA11y: (_, summary) => { label = summary; return {}; }, featureOn: () => true, panelLayout: { fitText: t => t } };
 require('./src/burn-rate-legend.js');
 (0, eval)(Babel.transform(fs.readFileSync('src/burn-rate-panel.jsx', 'utf8'), { presets: ['react'] }).code);
