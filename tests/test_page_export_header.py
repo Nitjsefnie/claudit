@@ -1,4 +1,3 @@
-"""The exported PNG's header gives the time zone its times are in."""
 from __future__ import annotations
 
 import importlib

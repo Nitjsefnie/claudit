@@ -1,5 +1,4 @@
-// The Tool Error Rate panel — ONE chart, not a sub-panel
-// per model.
+// The Tool Error Rate panel.
 // Model checkboxes select the series in one fixed-height chart, so
 // adding models does not grow a grid of sub-panels.
 // Each checked model adds its AGGREGATE error-rate EMA (α=0.15) line in

@@ -47,19 +47,16 @@ function binMsLabel(ms) {
   return (ms / DAY_MS) + 'd';
 }
 
-// A bucket as a tooltip names it: by its start.
 function bucketLabel(start, ms) {
   const iso = new Date(start).toISOString();
   return ms < DAY_MS ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : iso.slice(0, 10);
 }
 
-// ... and as a heading names its width.
 function perBucketLabel(ms) {
   return ms === DAY_MS ? 'per day' : `per ${binMsLabel(ms)} bucket`;
 }
 
-// The bucket of an extendBucketSeries result that holds `ts`: its start, and its own
-// point, which is undefined where the line only crosses a gap.
+// `point` is undefined where the line only crosses a gap.
 function bucketAt(points, ts, halfMs) {
   const own = points.slice(1, -1), origin = own[0].ts - halfMs, width = 2 * halfMs;
   return {
