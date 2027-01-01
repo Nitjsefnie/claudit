@@ -93,10 +93,8 @@ DERIVED_STATE_VERSION = "14"
 #: changes.
 MARKER_READER_VERSION = "1"
 
-#: What a file is attributed to when the transcript records no role at
-#: all. It is the roster's own fallback dispatch type, and it is also
-#: where every unattributable file lands — parse.resolve_agent_type for
-#: Claude transcripts, parse_lanes.lane_agent_type for lane ones.
+#: The role of a file whose transcript records none; the roster's own
+#: fallback dispatch type.
 DEFAULT_AGENT_TYPE = "general-purpose"
 
 #: How Cost by Agent Type names a main file that records no role.
