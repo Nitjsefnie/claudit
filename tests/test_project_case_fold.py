@@ -51,9 +51,9 @@ def test_windows_case_variants_are_one_project(
         fresh_db, tmp_path, monkeypatch, seed_pre53, inserted, reparsed):
     """Fresh and pre-53 rows converge on one id with the majority-case label."""
     bucket = tmp_path / "r2" / "claude"
-    _plant(bucket, "C--Users-M-kvalita", "s-up-a", "error_kinds.jsonl")
-    _plant(bucket, "C--Users-M-kvalita", "s-up-b", "error_kinds.jsonl")
-    _plant(bucket, "c--users-m-kvalita", "s-low", "error_kinds.jsonl")
+    _plant(bucket, "C--Users-M-example", "s-up-a", "error_kinds.jsonl")
+    _plant(bucket, "C--Users-M-example", "s-up-b", "error_kinds.jsonl")
+    _plant(bucket, "c--users-m-example", "s-low", "error_kinds.jsonl")
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
     if seed_pre53:
@@ -62,14 +62,14 @@ def test_windows_case_variants_are_one_project(
             cur.execute(
                 "INSERT INTO projects (project_id, display_name, "
                 "first_seen_at, last_seen_at) "
-                "VALUES ('C--Users-M-kvalita', 'C--Users-M-kvalita', "
+                "VALUES ('C--Users-M-example', 'C--Users-M-example', "
                 "now(), now())")
             cur.execute(
                 "INSERT INTO files (file_key, project_id, session_id, is_main, "
                 "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, "
                 "parser_version) VALUES "
-                "('claude/C--Users-M-kvalita/s-up-a/s-up-a.jsonl', "
-                "'C--Users-M-kvalita', 's-up-a', TRUE, 'old-etag', 1, now(), "
+                "('claude/C--Users-M-example/s-up-a/s-up-a.jsonl', "
+                "'C--Users-M-example', 's-up-a', TRUE, 'old-etag', 1, now(), "
                 "now(), '52')")
             conn.commit()
 
@@ -83,10 +83,10 @@ def test_windows_case_variants_are_one_project(
         projects = c.execute(
             "SELECT project_id, display_name FROM projects "
             "WHERE project_id <> ''").fetchall()
-    assert pids == ["c--users-m-kvalita"], (
+    assert pids == ["c--users-m-example"], (
         "every file, stored and new, is re-keyed onto the folded id")
     assert projects == [
-        ("c--users-m-kvalita", "C--Users-M-kvalita"),
+        ("c--users-m-example", "C--Users-M-example"),
     ], "one project, displayed by the original-case slug with the most files"
 
 
@@ -152,11 +152,11 @@ def test_display_name_keeps_the_most_filed_original_case():
     seen: dict = {}
     track = ingest._track_project  # pylint: disable=protected-access
     ts = "2026-09-23T00:00:00Z"
-    track(seen, "c--users-m-kvalita", ts, None, "c--users-m-kvalita")
-    track(seen, "c--users-m-kvalita", ts, None, "C--Users-M-kvalita")
-    track(seen, "c--users-m-kvalita", ts, None, "C--Users-M-kvalita")
-    proj = seen["c--users-m-kvalita"]
-    assert proj["display_name"] == "C--Users-M-kvalita"
+    track(seen, "c--users-m-example", ts, None, "c--users-m-example")
+    track(seen, "c--users-m-example", ts, None, "C--Users-M-example")
+    track(seen, "c--users-m-example", ts, None, "C--Users-M-example")
+    proj = seen["c--users-m-example"]
+    assert proj["display_name"] == "C--Users-M-example"
     assert proj["display_name_set"] is False
 
 
@@ -166,9 +166,9 @@ def test_display_name_stays_the_id_when_only_it_is_known():
     seen: dict = {}
     track = ingest._track_project  # pylint: disable=protected-access
     ts = "2026-09-23T00:00:00Z"
-    track(seen, "c--users-m-kvalita", ts, None, "c--users-m-kvalita")
-    track(seen, "c--users-m-kvalita", ts, None, "c--users-m-kvalita")
-    proj = seen["c--users-m-kvalita"]
-    assert proj["display_name"] == "c--users-m-kvalita"
+    track(seen, "c--users-m-example", ts, None, "c--users-m-example")
+    track(seen, "c--users-m-example", ts, None, "c--users-m-example")
+    proj = seen["c--users-m-example"]
+    assert proj["display_name"] == "c--users-m-example"
     assert proj["display_name_set"] is False, (
         "never overwrite a stored display with the bare folded id")
