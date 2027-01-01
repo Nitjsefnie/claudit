@@ -160,13 +160,23 @@ def _attach_churn(hourly: list, churn_rows) -> None:
         entry["lines_deleted"] = deleted
 
 
-def _fold_cost_by_project(rows) -> list:
+def _mark_estimated(payload: dict, estimates: dict) -> dict:
+    """Flag what rests on a guessed rate; a payload without a guess stays as it is."""
+    if estimates["models"]:
+        payload["estimated_models"] = estimates["models"]
+        for session in payload["sessions"]:
+            if session["session_id"] in estimates["sessions"]:
+                session["estimated"] = True
+    return payload
+
+
+def _fold_cost_by_project(rows, estimated: set) -> list:
     """Zero-cost rows are noise (the project picker drops all-time-zero
     projects too), so they're excluded. Top 10 by range cost; the tail
     collapses into ONE "Other (N projects)" row — a bar per project is
     unreadable at ~70 projects."""
     positive = [
-        {"project": p or "unknown", "cost_usd": float(cost or 0)}
+        {"project": p or "unknown", "cost_usd": float(cost or 0), **({"estimated": True} if p in estimated else {})}
         for (p, cost) in rows
         if float(cost or 0) > 0
     ]
@@ -176,6 +186,7 @@ def _fold_cost_by_project(rows) -> list:
         cost_by_project.append({
             "project": f"Other ({len(rest)} projects)",
             "cost_usd": sum(r["cost_usd"] for r in rest),
+            **({"estimated": True} if any("estimated" in r for r in rest) else {}),
         })
     return cost_by_project
 
@@ -250,7 +261,7 @@ def _dashboard_build(rows: dict, rng: str, project: str | None,
     drop_zero_token_types(hourly)
     file_counts_row = rows["file_counts_row"] or (0, 0, 0, 0, 0, 0)
     total_sessions_row = rows["total_sessions_row"]
-    return project_dashboard({
+    return project_dashboard(_mark_estimated({
         "range": rng,
         "project": project,
         "bucket_s": bucket_s,
@@ -258,7 +269,7 @@ def _dashboard_build(rows: dict, rng: str, project: str | None,
         "token_types": surviving_token_types(hourly),
         "cost_by_model": cost_by_model,
         "cost_by_model_provider": cost_by_model_provider,
-        "cost_by_project": _fold_cost_by_project(rows["cost_by_project"]),
+        "cost_by_project": _fold_cost_by_project(rows["cost_by_project"], rows["estimates"]["projects"]),
         "tokens_by_project": _fold_tokens_by_project(rows["tokens_by_project"]),
         "rate_limit_hits": (_fold_rate_limits(rows["rate_limits"])
                             if flags.CONFIG.features["rate_limits"] else []),
@@ -286,4 +297,4 @@ def _dashboard_build(rows: dict, rng: str, project: str | None,
             }
             for (bucket, m, n, p50, p90) in rows["response_sizes"]
         ],
-    }, flags.CONFIG)
+    }, rows["estimates"]), flags.CONFIG)

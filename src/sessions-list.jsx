@@ -35,7 +35,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
           start: s.start, end: s.end,
           durMin: (s.end - s.start) / 60000,
           reqs: s.requests != null ? s.requests : (ev.requests || 0),
-          cost: ev.cost_usd || 0,
+          cost: ev.cost_usd || 0, estimated: s.estimated,
           total,
           primary: window.shortModelName ? window.shortModelName(ev.model) : (ev.model || 'unknown'),
         };
@@ -88,6 +88,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
       </div>
       {err ? <div className="err">sessions fetch failed: {err}</div> : !ready && <div className="loading">loading…</div>}
       {ready && <>
+      <window.EstimateNote estimates={synth.estimates} total={synth.events.reduce((sum, e) => sum + e.cost_usd, 0)} />
       <div className="sessions-table">
         <div className="srow shead">
           <div>id</div><div>started</div><div>duration</div><div>model</div>
@@ -106,7 +107,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
             </div>
             <div className="num mono">{r.reqs}</div>
             <div className="num mono">{window.humanFmt(r.total)}</div>
-            <div className="num mono">{window.humanCurrency(r.cost)}</div>
+            <div className="num mono">{r.estimated ? '~' : ''}{window.humanCurrency(r.cost)}</div>
             {window.featureOn('inspector') && <div className="num"><button className="open-btn" onClick={() => onOpen(r.id)}>open ›</button></div>}
           </div>
         ))}

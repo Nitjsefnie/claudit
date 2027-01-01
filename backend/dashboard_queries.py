@@ -5,6 +5,7 @@ from typing import Literal
 
 from backend import api_ctx_growth, flags
 from backend.api_common import counted_files, Phases, unsplit_cache_sql
+from backend.dashboard_estimates import query_estimates
 from backend.feature_payloads import hourly_enabled
 
 
@@ -16,7 +17,7 @@ SESSION_ORDER: dict[SessionSort, str] = {
 
 
 def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
-    hourly_rows = []
+    hourly_rows = None
     if hourly_enabled(flags.CONFIG):
         hourly_rows = ph.execute(
             "hourly", c, f"""
@@ -262,7 +263,8 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
         ).fetchall()
 
     return {
-        "hourly": hourly_rows,
+        "hourly": hourly_rows or [],
+        "estimates": query_estimates(c, ph, src, hourly_rows),
         "response_sizes": response_sizes_rows,
         "churn": churn_rows,
         "total_sessions_row": total_sessions_row,

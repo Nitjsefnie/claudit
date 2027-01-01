@@ -72,6 +72,8 @@ def project_dashboard(payload: dict, config: Config) -> dict:
                 session.pop("ctx_at_end", None)
             if not (config.features["context_growth"] or config.features["burn_rate"]):
                 session.pop("models_used", None)
+    if not any(config.features[key] for key in (*TOKEN_CONSUMERS, "sessions")):
+        out.pop("estimated_models", None)
     if not hourly_enabled(config):
         out.pop("hourly", None)
         out.pop("token_types", None)

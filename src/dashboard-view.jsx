@@ -2,7 +2,7 @@ var { useState, useMemo, useEffect } = React;
 
 let ratesLoaded = false;
 
-function TokenBreakdownPanel({ events }) {
+function TokenBreakdownPanel({ events, isGuess }) {
   const [activeModel, setActiveModel] = useState('');
   const [rates, setRates] = useState({ loaded: ratesLoaded, error: '' });
   useEffect(() => {
@@ -33,6 +33,7 @@ function TokenBreakdownPanel({ events }) {
   // finite, so the bars would all read "$0 (0.0%)". Drop the cost
   // half instead.
   const hasCost = costRows.some(r => r.cost > 0);
+  const mark = filtered.some(e => e.cost_usd > 0 && isGuess(window.modelProviderLabel(e.model, e.provider))) ? '~' : '';
 
   return (
     <div style={{
@@ -69,7 +70,7 @@ function TokenBreakdownPanel({ events }) {
       <window.HBar embedded listPanel
         title="Token Breakdown — by cost"
         rows={[...costRows].map(r => ({ ...r, value: r.cost })).sort((a, b) => b.value - a.value)}
-        fmt={r => `${window.humanCurrency(r.value)} (${(r.value / costTotal * 100).toFixed(1)}%)`} />
+        fmt={r => `${mark}${window.humanCurrency(r.value)} (${(r.value / costTotal * 100).toFixed(1)}%)`} />
       )}
     </div>
   );
@@ -107,7 +108,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
     tokensByProject: backendTokensByProject = [],
     sessionsOverride, totalSessions, mainWUsage, mainEmpty, subagentFiles,
     subagentOnlySessions, totalPrompts, totalTurns, responseSizes,
-    bucketS, tokenTypes, hideRateLimits: payloadHideRateLimits = false,
+    bucketS, tokenTypes, estimates = [], hideRateLimits: payloadHideRateLimits = false,
   } = synth || {};
   const hideRateLimits = payloadHideRateLimits || !window.featureOn('rate_limits');
   const limitHits = hideRateLimits ? [] : rawLimitHits;
@@ -155,6 +156,8 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   // backend already applied to each returned point.
   const binMs = window.dashboardBinMs(range, bucketS);
 
+  const guessed = new Set(estimates.map(e => e.label));
+  const isGuess = label => guessed.has(label);
   const costByModel = window.modelGroup.group(totals.byModel);
   // Share of the charted total, not of `totals.cost`: the rows above drop
   // zero-cost models, so summing them is what makes the labels add to 100%.
@@ -169,7 +172,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   // projects)". Guests get no cost_by_project key at all (server-side),
   // so the empty list hides the panel for them without an isGuest check.
   const costByProject = backendByProject
-    .map(r => ({ label: r.project, value: r.cost_usd, color: window.dashboardCol.costUSD }));
+    .map(r => ({ label: r.project, value: r.cost_usd, estimated: r.estimated, color: window.dashboardCol.costUSD }));
   // Tokens by Project: the Cost by Project treatment on the tokens
   // measure — a VBar whose fmt is value-ONLY, because VBar prints each
   // bar's share itself and a fmt that appends one renders it twice
@@ -181,7 +184,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   const tokensByProject = backendTokensByProject
     .map(r => ({ label: r.project, value: r.total_tokens, color: window.dashboardCol.totalTokens }));
 
-  const totalCostStr = window.humanFmt(totals.cost, true);
+  const totalCostStr = (guessed.size ? '~' : '') + window.humanFmt(totals.cost, true);
   const hasCost = totals.cost > 0;
   const sharedCostEnabled = ['usage_timeseries', 'model_comparison', 'summary'].some(window.featureOn);
 
@@ -216,6 +219,8 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
         {!hideRateLimits && <Stat label="rate-limit hits" value={String(limitHits.length)} warn={limitHits.length > 0} />}
       </div>
       )}
+
+      <window.EstimateNote estimates={estimates} total={totals.cost} />
 
       {hasData && (<>
       {/* Read by src/perf.js walking UP from a shifted node: a Layout
@@ -257,7 +262,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
           title="Cost by Model"
           rows={costByModel}
           fixedColors={window.modelColors} groupByModel partFmt={v => window.humanCurrency(v)}
-          fmt={r => `${window.humanCurrency(r.value)} (${(r.value / costByModelTotal * 100).toFixed(1)}%)`} />
+          fmt={r => `${(r.parts || [r]).some(p => isGuess(p.label)) ? '~' : ''}${window.humanCurrency(r.value)} (${(r.value / costByModelTotal * 100).toFixed(1)}%)`} />
         )}
         <window.HBar listPanel
           title="Tokens by Model"
@@ -267,7 +272,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
       </div>}
 
       {window.featureOn('token_breakdown') && <div className="dash-grid-2">
-        <TokenBreakdownPanel events={events} />
+        <TokenBreakdownPanel events={events} isGuess={isGuess} />
       </div>}
 
       {/* Only meaningful with the project filter on "All" — a single
@@ -277,7 +282,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
           <window.VBar
             title="Cost by Project"
             rows={costByProject}
-            fmt={r => window.humanCurrency(r.value)} />
+            fmt={r => (r.estimated ? '~' : '') + window.humanCurrency(r.value)} />
         </div>
       )}
 
