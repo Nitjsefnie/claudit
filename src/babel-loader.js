@@ -1,17 +1,21 @@
 (function () {
+  // Before the app is on screen, an error takes the loading line's place.
+  window.addEventListener('error', (event) => {
+    const root = document.getElementById('root');
+    if (!root.querySelector('.app-root')) root.textContent = `The page could not start: ${event.message}`;
+  });
   window.Babel.disableScriptTags();
 
   window.addEventListener('DOMContentLoaded', () => {
     const entries = Array.from(document.querySelectorAll('script[type="text/babel"]'));
     let next = 0;
     let scheduled = false;
-    let ready = false;
     let inlineCount = 0;
     // A message task, unlike a nested setTimeout, is never clamped to 4 ms.
     const channel = new MessageChannel();
 
     function schedule() {
-      if (!ready || scheduled) return;
+      if (scheduled) return;
       scheduled = true;
       channel.port2.postMessage(null);
     }
@@ -58,13 +62,6 @@
         schedule();
       });
     }
-
-    // The app prices at render, so no script runs before the rate tables exist.
-    const readiness = [window.pricingReady
-      || Promise.reject(new Error('pricing.json: the rate loader never ran'))];
-    Promise.all(readiness).then(() => { ready = true; schedule(); }, (error) => {
-      document.getElementById('root').textContent = error.message;
-      throw error;
-    });
+    schedule();
   });
 })();

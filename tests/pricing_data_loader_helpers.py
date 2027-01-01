@@ -139,7 +139,7 @@ def _browser_load(*, pricing_attr: str | None = None, status: int = 200,
           require({str(LOADER_JS.with_name("pricing-fetch.js"))!r});
           require({str(LOADER_JS)!r});
           installedAtRequire = 'modelRates' in window;
-          await window.pricingReady;
+          await window.loadPricing();
         }} catch (e) {{ error = e.message; }}
         console.log(JSON.stringify({{
           requests, error, installedAtRequire,

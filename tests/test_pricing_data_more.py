@@ -216,7 +216,7 @@ def test_racing_first_uses_load_the_document_once(unbound_document, monkeypatch)
 def test_the_browser_fetches_pricing_without_blocking(attr, url):  # live document: compares a live rate with the backend's
     got = _browser_load(pricing_attr=attr)
     assert got["error"] is None
-    assert got["requests"] == [{"url": ORIGIN + url, "options": {"headers": {"Cache-Control": "no-cache"}}}]
+    assert got["requests"] == [{"url": ORIGIN + url, "options": {"cache": "no-cache"}}]
     assert got["installedAtRequire"] is False
     assert got["fresh"] == pricing._list_rates("claude-opus-4-7")["fresh"]  # pylint: disable=protected-access
 
