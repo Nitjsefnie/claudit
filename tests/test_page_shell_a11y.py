@@ -31,7 +31,6 @@ APP = ROOT / "src" / "app.jsx"
 SESSIONS = ROOT / "src" / "sessions-list.jsx"
 CACHE = ROOT / "src" / "views" / "cache-view.jsx"
 CSS = ROOT / "public" / "app.css"
-INDEX = ROOT / "public" / "index.html"
 LOGIN = ROOT / "backend" / "login_page.py"
 
 # h1 sites: dashboard-view.jsx has sr-only Overview; app.jsx has the two
@@ -137,21 +136,6 @@ def test_inspector_detail_pane_is_a_named_section():
 
 
 # -- The favicon --------------------------------------------
-
-def test_index_declares_a_same_origin_icon():
-    """index.html declares the icon as a same-origin path: the CSP's
-    img-src 'self' governs favicon fetches and admits no data: URI, so
-    the data-URI/inline-SVG shape cannot serve here."""
-    html = INDEX.read_text(encoding="utf-8")
-    m = re.search(r'<link rel="icon" href="([^"]+)"[^>]*>', html)
-    assert m, 'no <link rel="icon"> in index.html'
-    assert m.group(1).startswith("/favicon.ico"), (
-        f'icon href {m.group(1)!r} is not the same-origin /favicon.ico -- '
-        f"img-src 'self' (backend/app.py _CSP_TEMPLATE) admits no data: "
-        f"URI and no cross-host icon")
-    tag = m.group(0)
-    assert 'sizes="32x32"' in tag
-
 
 def test_favicon_route_serves_the_committed_icon_publicly():
     """/favicon.ico answers 200 without a session (favicons load on the

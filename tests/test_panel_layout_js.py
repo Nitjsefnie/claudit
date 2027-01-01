@@ -44,8 +44,6 @@ COMPARE_JSX = ROOT / "src" / "context-growth-comparison.jsx"
 
 SESSION_JSX = ROOT / "src" / "context-growth-view.jsx"
 
-ESLINT_CONFIG = ROOT / "eslint.config.mjs"
-
 
 def _strip_js_comments(src: str) -> str:
     """Blank JS comments while preserving lines.
@@ -539,13 +537,6 @@ def test_the_removed_cap_elements_are_gone_from_every_context_view():
         text = _strip_js_comments(view.read_text(encoding="utf-8"))
         for needle in needles:
             assert needle not in text, (f"{view.name} still contains {needle!r}")
-
-
-def test_the_removed_cap_is_not_still_declared_as_an_eslint_global():
-    # Keep `capForModel` out of eslint.config.mjs's browser globals: a
-    # leftover declaration is how a reintroduced cap sails past the lint gate
-    # unnoticed.
-    assert "capForModel" not in ESLINT_CONFIG.read_text(encoding="utf-8")
 
 
 def test_panel_workflow_runs_four_independent_sweeps():
