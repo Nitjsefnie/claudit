@@ -36,7 +36,7 @@ def test_a_file_that_cannot_be_read_has_no_readings(tmp_path, caplog, text):
     path = tmp_path / "limits.json"
     if text is not None:
         path.write_bytes(text.encode("utf-8", "surrogateescape"))
-    assert limits.read_file(str(path)) == [] and "CLAUDIT_LIMITS_FILE" in caplog.text
+    assert not limits.read_file(str(path)) and "CLAUDIT_LIMITS_FILE" in caplog.text
 
 
 def test_only_a_changed_value_is_a_new_row_and_the_course_is_drawn_from_both_ends(fresh_db, tmp_path, monkeypatch):  # pylint: disable=unused-argument
