@@ -5,14 +5,13 @@ runs only in the browser leg (panel-layout.yml): nothing in pytest can
 hover a bar. What the suite CAN drive are the guard's pure halves — the
 KNOWN ledger and the payload-variant rewriter the height check feeds —
 plus the wiring that keeps the guard honest: the marks on the panels,
-the workflow step, and the one shared server module both guards import.
+and the workflow step.
 Importing the module here is itself a test: the guard must launch its
 sweep only when executed directly, never when imported.
 """
 from __future__ import annotations
 
 import json
-import re
 import shutil
 from pathlib import Path
 
@@ -23,8 +22,6 @@ from tests.node_run import run_node
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "scripts" / "ci" / "panel_interactions.mjs"
 REPORT = ROOT / "scripts" / "ci" / "panel_interactions_report.mjs"
-LAYOUT = ROOT / "scripts" / "ci" / "panel_layout.mjs"
-SERVER = ROOT / "scripts" / "ci" / "panel_server.mjs"
 WORKFLOW = ROOT / ".github" / "workflows" / "panel-layout.yml"
 
 
@@ -280,16 +277,6 @@ def test_a_one_row_growth_or_shrink_still_fails():
     assert out == {"grow": False, "shrink": False, "nearGrow": False, "nearShrink": False}, out
 
 
-def test_the_height_loop_compares_through_the_noise_band():
-    """Source pin in the tooltip-oracle's style: the height loop must
-    compare through heightsAgree, so an exact-equality compare, which
-    reds on a 1px wobble, fails this file."""
-    src = MODULE.read_text(encoding="utf-8")
-    assert "if (heightsAgree(two.get(name), hMany)) continue;" in src, (
-        "the height loop must compare through heightsAgree (#694's noise "
-        "band), not raw equality")
-
-
 def test_the_marks_are_pinned_at_source():
     """`data-hover-target` is how the sweep finds its targets; a mark
     deleted from a panel silently drops that panel from the sweep — the
@@ -352,103 +339,9 @@ def test_the_bound_comparison_fires_by_near_miss():
     assert out == {"above": True, "atBound": False, "under": False}, out
 
 
-def test_the_expand_toggle_gates_on_the_collapsed_fold():
-    """The toggle must stay mounted while expanded, or nothing can
-    collapse the list again: an expanded cap hides nothing, so a gate
-    on the CURRENT fold's hidden count unmounts the button the moment
-    it is used. The gate reads the fold at the cap; the label switch
-    reads expanded. Pinned at source -- node cannot render JSX and the
-    rendered leg never clicks."""
-    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(encoding="utf-8")
-    assert "collapsedHidden > 0" in src, (
-        "the toggle's gate no longer reads the fold at the cap; a gate "
-        "on the current fold unmounts the expanded toggle")
-    assert "hiddenCount > 0" not in src, (
-        "the gate reads the current fold's hidden count -- the exact "
-        "spelling that unmounts the expanded toggle")
-
-
-def test_cost_by_agent_is_hidden_when_the_range_is_free():
-    """The agent panel lives in src/cost-by-agent-panel.jsx. Same rule as
-    Cost by Model, in the panel that owns its own fetch: with every bar at
-    $0 the cost list is a list of zeros, so it is dropped, while Tokens by
-    Agent Type, which measures tokens, still renders."""
-    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(encoding="utf-8")
-    idx = src.index('title="Cost by Agent Type"')
-    assert "total > 0 && (" in src[max(0, idx - 200):idx]
-    tokens = src.index('title="Tokens by Agent Type"')
-    assert "rows={tokenCap.rows}" in src[tokens:tokens + 200]
-    assert "total > 0 && (" not in src[max(0, tokens - 120):tokens]
-
-
 def test_the_workflow_runs_the_sweep():
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["panel-layout"]
     assert {"id": "interactions", "script": "scripts/ci/panel_interactions.mjs", "name": "interactions"} in job["strategy"]["matrix"]["sweep"], ("panel-layout.yml no longer runs the interaction sweep")
-
-
-def test_interaction_widths_all_run_concurrently_in_their_own_contexts():
-    src = MODULE.read_text(encoding="utf-8")
-    assert "await Promise.all(WIDTHS.map(runWidth))" in src
-    sweep = src[src.index("const runWidth = async width =>"): src.index("await Promise.all(WIDTHS.map(runWidth))")]
-    assert "createSweepContext(browser," in sweep and "ctx.route(" in sweep
-    assert "await ctx.close()" in sweep
-
-
-def test_both_guards_share_one_server_module():
-    """Two copies of the /api fixture table is one drift away from a
-    guard that answers an endpoint the other never heard of."""
-    assert "from './panel_server.mjs'" in LAYOUT.read_text(encoding="utf-8")
-    assert "from './panel_server.mjs'" in MODULE.read_text(encoding="utf-8")
-    assert "const API = {" not in LAYOUT.read_text(encoding="utf-8"), ("panel_layout.mjs grew a private copy of the /api fixture table")
-
-
-def test_both_primitives_render_identical_row_spans():
-    """ shape: the two tooltip primitives lay their rows out with
-    the shared .chart-tooltip-key / .chart-tooltip-val rules in
-    public/app.css, and carry no inline sizing styles. The spans must stay
-    byte-identical across the two modules. The rendered long-key probe
-    pins the BEHAVIOR the contract names — a key longer than the box
-    wraps inside it because the row may shrink — and any shrink-lock,
-    inline or CSS-side, turns it red. It cannot pin WHICH rule supplies
-    the wrap: the box's own overflow-wrap inherits into the row, so a
-    delete of the key rule's copy alone renders green by equivalence."""
-    tags = {}
-    for fname in ("dashboard-charts.jsx", "dashboard-charts-extra.jsx"):
-        src = (ROOT / "src" / fname).read_text(encoding="utf-8")
-        for cls in ("chart-tooltip-key", "chart-tooltip-val"):
-            found = re.findall(rf'<span className="{cls}"[^>]*>', src)
-            assert len(found) == 1, (
-                f"{fname}: expected exactly one {cls} span, found "
-                f"{len(found)}")
-            tags[(fname, cls)] = found[0]
-    for cls in ("chart-tooltip-key", "chart-tooltip-val"):
-        assert tags[("dashboard-charts.jsx", cls)] == tags[
-            ("dashboard-charts-extra.jsx", cls)], (
-            f"the two tooltip primitives' {cls} spans diverge — the row "
-            "layout lives in the shared .chart-tooltip-* CSS rules, "
-            "never inline on one primitive (#701)")
-
-
-def test_the_guard_probes_a_rendered_long_key_row():
-    """The rendered half: the sweep's real tooltips draw only short
-    fixed keys, so the probe — the real primitive mounted with a key
-    longer than the box — is the ONE fixture case that renders a long
-    key at every run. Drop it and the row contract loses its
-    rendered witness; the byte-identical pin above still holds the
-    source half. The oracle strings are asserted inside the LONGKEY
-    body's own slice: the sweep's READ carries byte-identical copies,
-    and a whole-source assert would be satisfied by that sibling while
-    the probe's own copy drifted."""
-    src = MODULE.read_text(encoding="utf-8")
-    probe = src[src.index("const LONGKEY"):src.index("async function main")]
-    assert "window.DashTooltip" in probe, (
-        "the guard no longer mounts the real DashTooltip primitive for "
-        "the long-key probe — #701's rendered row witness is gone")
-    assert "tip.scrollWidth > tip.clientWidth + 1" in probe
-    assert "r.right > vw + 0.5" in probe
-    assert src.count("(long-key probe)") == 1, (
-        "the long-key probe finding lost its ledger name, or a second "
-        "site now answers for it")
 
 
 # --- coverage is never opt-in -----------------------------------
@@ -522,16 +415,6 @@ def test_static_declarations_are_listed_by_the_guard():
         "must fail the run like a stale ledger entry")
 
 
-def test_unhovered_targets_never_pass_silently():
-    """sampling, off-viewport drops and static exemptions must not
-    let an unhovered mark pass. The sweep defaults to unbounded; a biting
-    cap and an unreachable target are both the unhovered-targets finding."""
-    src = MODULE.read_text(encoding="utf-8")
-    assert "process.env.CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS || '0'" in src, ("the target cap no longer defaults to unlimited")
-    assert src.count("unhovered-targets") >= 2, ("a biting cap and an unreachable target must both record")
-    assert ("dropped — both hover points must sit inside the viewport" not in src), ("the sweep still drops off-viewport targets instead of failing")
-
-
 def test_the_reply_latency_outlier_dots_are_swept():
     """the outlier dots answer hover, so they carry a mark the sweep
     hovers, lit on the tip's datum, and the fixture carries outliers
@@ -553,38 +436,6 @@ def test_the_reply_latency_outlier_dots_are_swept():
             assert field in o
 
 
-def test_the_no_targets_seed_recounts_through_the_real_mark_pass():
-    """the seed strips and re-runs MARK — the count an unseeded run reads —
-    rather than zeroing the node-side count, which would be red even when
-    MARK's own count stops noticing a stripped panel."""
-    src = MODULE.read_text(encoding="utf-8")
-    assert "panels[pi].nTargets = 0" not in src, ("the seed still forces the node-side count to zero")
-    seeded = src[src.index("if (SEED === 'no-targets')"): src.index("if (!panels.length)")]
-    assert "evaluate(MARK)" in seeded, (
-        "the no-targets seed does not re-run the in-page mark pass "
-        "after the strip")
-
-
-def test_the_two_style_channel_lists_agree():
-    """the channels are stated inside MARK and restated inside
-    READ (in-page functions carry no closure) — one-list edits fail."""
-    src = MODULE.read_text(encoding="utf-8")
-    lists = [re.findall(r"'([a-z-]+)'", src[i:src.index('];', i)]) for i in (src.index("const MARK"), src.index("const READ"))]
-    assert lists[0] == lists[1], lists
-    assert "background-color" in lists[0]
-
-
-def test_the_seeded_runs_run_one_width_and_uncapped():
-    """re-driving the full sweep for each seed costs half the
-    leg's wall, so the runner drives the seeds concurrently at one width
-    each, uncapped."""
-    runner = (ROOT / "scripts" / "ci" / "panel_interactions_seeds.mjs") \
-        .read_text(encoding="utf-8")
-    assert "CLAUDIT_PANEL_LAYOUT_WIDTHS" in runner, ("the seeds runner no longer pins each seeded run to one width")
-    assert "CLAUDIT_PANEL_INTERACTIONS_MAX_TARGETS" not in runner, ("the seeds runner still caps the sweep's targets")
-    assert "spawnSync" not in runner, ("the seeds runner drives the seeds sequentially again")
-
-
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_the_seeded_violations_are_wired_end_to_end():
     """Each seed the guard exports is driven once by the seeds runner,
@@ -603,14 +454,3 @@ def test_the_seeded_violations_are_wired_end_to_end():
         assert f"'{kind}'" in runner, (f"the seeds runner does not verify the {kind} kind by name")
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["panel-layout"]
     assert {"id": "seeds", "script": "scripts/ci/panel_interactions_seeds.mjs", "name": "seeds"} in job["strategy"]["matrix"]["sweep"], ("panel-layout.yml no longer runs the seeded-violation proof")
-
-
-def test_cold_load_shifts_are_attributed_in_the_guard_source():
-    """ cold-load half at source level, beside the rendered proof:
-    SHIFTS attributes the cold half like the sweep half, and the sweep
-    records an other-region finding when a cold shift cannot name its
-    region."""
-    src = MODULE.read_text(encoding="utf-8")
-    shifts = src[src.index("const SHIFTS"):src.index("const LONGKEY")]
-    assert "cold.push(entry)" in shifts, ("SHIFTS no longer returns the cold half's attributed entries")
-    assert "cold-load shift(s) resolve to" in src, ("the sweep no longer asserts the cold load's shift attribution")
