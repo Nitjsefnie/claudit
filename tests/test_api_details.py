@@ -12,7 +12,7 @@ import pytest
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
-from backend import api, app as app_mod, buckets, cache, db, ingest
+from backend import api, app as app_mod, buckets, cache, db, ingest, window
 from tests import dims_seed, mini_mirror
 
 # Pytest discovers imported fixture functions by their fixture marker.
@@ -306,7 +306,7 @@ def test_cost_by_agent_splits_types_and_shares_sum(app_with_data):
 @pytest.mark.parametrize("rng", ["all", "1d"])
 def test_cost_by_agent_keeps_main_sessions_apart_from_subagents_without_a_role(app_with_fresh_data, monkeypatch, rng):
     """range=1d reads `records` instead of the rollup, whose hour-grained edge is too coarse for 24h."""
-    monkeypatch.setattr(api, "_parse_range", lambda _: timedelta(days=36500))
+    monkeypatch.setattr(api, "parse_window", lambda _: window.since(datetime(1970, 1, 1, tzinfo=timezone.utc), 300 if rng == "1d" else 86400))
     with db.viz_conn() as c:
         c.execute("UPDATE files SET agent_type = 'general-purpose' WHERE agent_type = 'reviewer'")
         c.commit()

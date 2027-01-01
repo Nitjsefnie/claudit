@@ -8,7 +8,7 @@ from math import floor
 import pytest
 
 from test_ingest import _fresh_db_fixture as ingest_fresh_db_fixture  # pylint: disable=unused-import
-from backend import buckets, db, ingest, ingest_scope
+from backend import buckets, db, ingest, ingest_scope, window
 from backend.api_dashboard import _dashboard_sources, _response_size_source
 from backend.constants import LATENCY_BUCKETS
 from backend.dashboard_queries import _dashboard_queries
@@ -40,9 +40,10 @@ def _seed() -> None:
 
 def _sizes(bucket_s: int, since: datetime, project: str | None, model: str | None,
            use_rollup: bool | None = None) -> list[tuple]:
-    src = _dashboard_sources(project, model, since, bucket_s)
+    span = window.since(since, bucket_s)
+    src = _dashboard_sources(project, model, span)
     if use_rollup is not None:
-        src.update(_response_size_source(project, model, since, bucket_s, use_rollup))
+        src.update(_response_size_source(project, model, span, use_rollup))
     with db.viz_conn() as conn:
         return [tuple(row) for row in _dashboard_queries(conn, Phases("test"), bucket_s, src)["response_sizes"]]
 

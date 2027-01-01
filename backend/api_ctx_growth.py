@@ -5,25 +5,25 @@ The dashboard needs each session's last turn: ctx_end_rows.
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query
 from starlette.requests import Request
 
 from backend import db, flags, r2
-from backend.api_common import _parse_range, counted_files, CountedFiles, main_file_sql, Phases
+from backend.api_common import counted_files, CountedFiles, main_file_sql, Phases
 from backend.cache import cache_response
 from backend.file_timelines import ctx_objects
+from backend.window import parse_window, Window
 
 router = APIRouter()
 
 
-def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list:
+def ctx_traces_rows(c: Any, window: Window, project: str | None = None) -> list:
     """Traces of the counted_files files and rollouts with usage.
 
     Each file is its own conversation, even without a main one."""
-    counted = counted_files(c, since, project)
+    counted = counted_files(c, window, project)
     return c.execute(
         f"""
         WITH scoped_files AS (
@@ -132,12 +132,11 @@ def context_growth_traces(
     sessions: bool = Query(False),
 ) -> dict:
     """See project_traces."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
+    window = parse_window(rng)
 
     ph = Phases("ctx_traces")
     with db.viz_conn() as c:
-        rows = ctx_traces_rows(c, since, project)
+        rows = ctx_traces_rows(c, window, project)
     ph.done(files=len(rows))
     return project_traces(rows, sessions)
 
@@ -152,11 +151,10 @@ def context_growth_agg(
        - per_turn: turns in range of every counted_files file and rollout
        - per_session_final: each session's ctx_end_rows value, its last turn in range
     Returns mean, p50, p90, p99, max, n for both."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
+    window = parse_window(rng)
 
     with db.viz_conn() as c:
-        counted = counted_files(c, since, project)
+        counted = counted_files(c, window, project)
         per_turn = c.execute(
             db.sql_text(f"""
             SELECT

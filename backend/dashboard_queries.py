@@ -7,6 +7,7 @@ from backend import api_ctx_growth, buckets, flags
 from backend.api_common import counted_files, Phases, unsplit_cache_sql
 from backend.dashboard_estimates import query_estimates
 from backend.feature_payloads import hourly_enabled
+from backend.window import inside, Window
 
 
 SessionSort = Literal["recent", "cost", "tokens", "active", "context"]
@@ -16,7 +17,7 @@ SESSION_ORDER: dict[SessionSort, str] = {
     "tokens": "SUM(input_tokens + output_tokens + cache_create_tokens + cache_read_tokens)"}
 
 
-def _rate_limit_hits(c, ph: Phases, counted, since) -> list:
+def _rate_limit_hits(c, ph: Phases, counted, window: Window) -> list:
     if not flags.CONFIG.features["rate_limits"]:
         return []
     return ph.execute(
@@ -42,10 +43,10 @@ def _rate_limit_hits(c, ph: Phases, counted, since) -> list:
           --     while CASE's evaluation order is guaranteed.
           -- A hit that fails the test yields NULL, which fails the >=
           -- and is dropped, which is what we want for junk.
-          AND (CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
-                    THEN (hit->>'ts')::timestamptz END) >= %s
+          AND CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
+                   THEN {inside("(hit->>'ts')::timestamptz")} END
         """,
-        [*counted.args, since],
+        [*counted.args, *window.ends],
     ).fetchall()
 
 
@@ -154,7 +155,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
         ).fetchall()
 
     with ph.step("counted_files"):
-        counted = counted_files(c, *src["file_args"])
+        counted = counted_files(c, src["window"], src["project"])
 
     file_counts_row = None
     if flags.CONFIG.features["summary"]:
@@ -168,9 +169,9 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                      CASE WHEN f.file_id <> ALL(%s::int[]) THEN f.is_main END AS is_main,
                      -- Prompts and turns count by OWN timestamp (issue #214); a missing or junk ts
                      -- cannot be proven out of range, so it counts.
-                     (SELECT COUNT(*) FILTER (WHERE p IS NULL OR p >= %s)
+                     (SELECT COUNT(*) FILTER (WHERE p IS NULL OR {inside("p")})
                       FROM unnest(f.prompt_ts) AS p) AS prompts,
-                     (SELECT COUNT(*) FILTER (WHERE t IS NULL OR t >= %s)
+                     (SELECT COUNT(*) FILTER (WHERE t IS NULL OR {inside("t")})
                       FROM unnest(f.ctx_ts) AS t) AS turns
               FROM files f
               LEFT JOIN LATERAL (
@@ -189,7 +190,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             -- A file counts at the time of its own prompts and requests, not of its last writing.
             active AS (
               SELECT *, prompts > 0 OR turns > 0 OR (
-                SELECT r.ts IS NULL OR r.ts >= %s FROM records r WHERE r.file_id = counted.file_id
+                SELECT r.ts IS NULL OR {inside("r.ts")} FROM records r WHERE r.file_id = counted.file_id
                 ORDER BY r.line_num DESC LIMIT 1) AS here
               FROM counted
             )
@@ -204,7 +205,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               COALESCE(SUM(turns), 0) AS total_turns
             FROM active
             """,
-            [counted.rollouts, *[src["file_args"][0]] * 2, *counted.args, counted.rollouts, src["file_args"][0]],
+            [counted.rollouts, *src["window"].ends * 2, *counted.args, counted.rollouts, *src["window"].ends],
         ).fetchone()
 
     # The session fold's context-at-end needs only each session's last
@@ -290,5 +291,5 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
         "file_counts_row": file_counts_row,
         "sessions": sessions_rows,
         "ctx_end": ctx_end,
-        "rate_limits": _rate_limit_hits(c, ph, counted, src["file_args"][0]),
+        "rate_limits": _rate_limit_hits(c, ph, counted, src["window"]),
     }

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 from backend import db
 from backend.constants import LATENCY_BUCKETS
+from backend.window import Window
 
 #: The user_id every anonymous session shares. Mirrors
 #: `backend.session.GUEST_USER_ID`, named here rather than imported so the
@@ -276,7 +277,7 @@ def over_cap(conn, user_id: int, now: datetime) -> bool:
     return row is not None
 
 
-def guest_share(conn, since: datetime) -> tuple[int, int]:
+def guest_share(conn, window: Window) -> tuple[int, int]:
     """(guest rows, all rows) over the window the answer rests on.
 
     Guests are NOT excluded from the readout — this host is guest-heavy, and
@@ -288,8 +289,8 @@ def guest_share(conn, since: datetime) -> tuple[int, int]:
     row = conn.execute(
         db.sql_text("""
         SELECT COUNT(*) FILTER (WHERE user_id = %s), COUNT(*)
-          FROM web_metrics WHERE ts >= %s
-        """), (GUEST_USER_ID, since)).fetchone()
+          FROM web_metrics WHERE ts >= %s AND ts < %s
+        """), (GUEST_USER_ID, *window.ends)).fetchone()
     return int(row[0] or 0), int(row[1] or 0)
 
 

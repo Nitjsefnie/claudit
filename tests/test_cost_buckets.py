@@ -8,6 +8,7 @@ from backend import pricing
 from backend.api_cache import _cache_filter
 from backend.api_common import (epoch_ts, fold_per_model, fold_per_model_provider, rate_epoch_sql)
 from backend.db import sql_text
+from backend.window import OPEN
 from tests import scratch_db
 from tests.refresh_fixture_builders import DEFAULT_ROW, RATES_B, seed_doc
 
@@ -83,7 +84,7 @@ def test_cache_range_includes_null_timestamp_in_list_epoch(monkeypatch):
                 "FROM records r LEFT JOIN rate_bounds ON FALSE "
                 f"WHERE {_cache_filter(None, None)} GROUP BY rate_epoch ORDER BY rate_epoch"
             ),
-            {"epochs": epoch_params[0], "since": since},
+            {"epochs": epoch_params[0], "since": since, "until": OPEN},
         ).fetchall()
 
     assert got == [(-1, 1), (0, 1)]

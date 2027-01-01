@@ -5,16 +5,16 @@ function within the locals/branches/statements gates."""
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import APIRouter, Query
 from starlette.requests import Request
 
 from backend import buckets, db
-from backend.api_common import Phases, _bucket_seconds, _parse_range, model_filter_sql
+from backend.api_common import Phases, model_filter_sql
 from backend.cache import cache_response
 from backend.constants import LATENCY_BUCKETS
+from backend.window import inside, parse_window, Window
 from backend.dashboard_queries import SessionSort, _dashboard_queries
 from backend.dashboard_build import (
     _dashboard_build, _fold_tokens_by_project, TOKEN_TYPE_FIELDS,
@@ -30,7 +30,7 @@ router = APIRouter()
 
 
 def usage_source(use_rollup: bool, roll_proj: str = "", roll_model: str = "") -> str:
-    """The FROM+WHERE fragment for the pure-sums panels, its argument the start.
+    """The FROM+WHERE fragment for the pure-sums panels, its arguments Window.ends.
 
     Pre-aggregated source for everything that is a pure sum/count/min/max.
     `usage_rollup` is grain (session_id, hour, model) and is rebuilt at
@@ -54,8 +54,6 @@ def usage_source(use_rollup: bool, roll_proj: str = "", roll_model: str = "") ->
                  u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens,
                  u.eph5_tokens, u.eph1h_tokens, u.thinking_tokens, u.cost_usd
             FROM usage_rollup u JOIN sessions se ON se.ses_id = u.ses_id JOIN dim_model dm ON dm.id = u.model_id JOIN dim_provider dp ON dp.id = u.provider_id JOIN projects pj ON pj.proj_id = u.proj_id) u"""
-        # date_trunc keeps the partial hour containing `since`.
-        roll_since = "u.hour >= date_trunc('hour', %s::timestamptz)"
     else:
         roll_from = """(SELECT f.session_id, f.project_id, f.is_main,
                  r.ts AS hour, r.ts AS first_ts, r.ts AS last_ts,
@@ -69,15 +67,14 @@ def usage_source(use_rollup: bool, roll_proj: str = "", roll_model: str = "") ->
                  r.thinking_tokens, rp.cost_usd
             FROM records r JOIN files f ON f.file_id = r.file_id JOIN dim_model dm ON dm.id = r.model_id LEFT JOIN dim_provider dp ON dp.id = r.provider_id LEFT JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num
            WHERE r.is_canonical AND r.ts IS NOT NULL) u"""
-        roll_since = "u.hour >= %s"
     return f"""
         FROM {roll_from}
-        WHERE {roll_since} {roll_proj} {roll_model}
+        WHERE {inside("u.hour", hours=use_rollup)} {roll_proj} {roll_model}
     """
 
 
 def _churn_source(project: str | None, model: str | None,
-                  since: datetime, use_rollup: bool) -> dict[str, Any]:
+                  window: Window, use_rollup: bool) -> dict[str, Any]:
     """The FROM+WHERE fragment (and its args) for the line-churn query.
 
     Churn lives on tool calls, so hourly-or-coarser buckets use tool_rollup
@@ -88,7 +85,7 @@ def _churn_source(project: str | None, model: str | None,
     if use_rollup:
         proj_filter = "AND pj.project_id = %s" if project else ""
         model_filter = f"AND {model_filter_sql('dm.value')}" if model else ""
-        args: list[Any] = [since]
+        args: list[Any] = window.ends
         if project:
             args.append(project)
         if model:
@@ -96,7 +93,7 @@ def _churn_source(project: str | None, model: str | None,
         return {
             "sql": f"""
                 FROM tool_rollup tu JOIN dim_model dm ON dm.id = tu.model_id JOIN projects pj ON pj.proj_id = tu.proj_id
-                WHERE tu.hour >= date_trunc('hour', %s::timestamptz)
+                WHERE {inside("tu.hour", hours=True)}
                   {proj_filter} {model_filter}
                   AND (tu.lines_added > 0 OR tu.lines_deleted > 0)
             """,
@@ -106,7 +103,7 @@ def _churn_source(project: str | None, model: str | None,
 
     proj_filter = "AND f.project_id = %s" if project else ""
     model_filter = ""
-    args = [since]
+    args = window.ends
     if project:
         args.append(project)
     if model:
@@ -115,7 +112,7 @@ def _churn_source(project: str | None, model: str | None,
     return {
         "sql": f"""
             FROM tool_uses tu JOIN files f ON f.file_id = tu.file_id LEFT JOIN dim_model dm ON dm.id = tu.model_id
-            WHERE tu.ts >= %s {proj_filter} {model_filter} AND tu.is_canonical
+            WHERE {inside("tu.ts")} {proj_filter} {model_filter} AND tu.is_canonical
               AND (tu.lines_added > 0 OR tu.lines_deleted > 0)
         """,
         "args": args,
@@ -124,21 +121,21 @@ def _churn_source(project: str | None, model: str | None,
 
 
 def _response_size_source(project: str | None, model: str | None,
-                          since: datetime, bucket_s: int,
-                          use_rollup: bool) -> dict[str, Any]:
+                          window: Window, use_rollup: bool) -> dict[str, Any]:
     """response_sizes' rows: the per-width rollup (percentiles do not
     compose; all projects at project_id ''), else the live pass."""
     model_filter = f"AND {model_filter_sql('dmm.value')}" if model else ""
     model_args = [model] if model else []
+    bucket_s = window.bucket_s
     if use_rollup:
         # The first in-range bucket is served whole, like latency_from_rollup.
         return {"size_src": f"""
             FROM (SELECT s.bucket, dmm.value AS model, s.n, s.p50, s.p90
                     FROM response_size_rollup s JOIN dim_model dmm ON dmm.id = s.model_id JOIN projects pj ON pj.proj_id = s.proj_id
                    WHERE s.bucket_s = {bucket_s} AND pj.project_id = %s
-                     AND s.bucket >= {buckets.middle_sql("%s::timestamptz", bucket_s)}
+                     AND {buckets.inside_sql("s.bucket", bucket_s)}
                      {model_filter}) s
-        """, "size_args": [project or "", since, *model_args]}
+        """, "size_args": [project or "", *window.ends, *model_args]}
     proj_filter = "AND f.project_id = %s" if project else ""
     # Ingest-resolved is_canonical via records_canonical_ts_idx: no
     # per-request sort or shared temp table.
@@ -149,30 +146,24 @@ def _response_size_source(project: str | None, model: str | None,
                      PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY d.text_chars) AS p50,
                      PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY d.text_chars) AS p90
                 FROM records d JOIN files f ON f.file_id = d.file_id JOIN dim_model dmm ON dmm.id = d.model_id
-               WHERE d.ts >= %s AND d.is_canonical {proj_filter} {model_filter}
+               WHERE {inside("d.ts")} AND d.is_canonical {proj_filter} {model_filter}
                  AND d.text_chars > 0
                GROUP BY 1, 2) s
-    """, "size_args": [since, *([project] if project else []), *model_args]}
+    """, "size_args": [*window.ends, *([project] if project else []), *model_args]}
 
 
 def _dashboard_sources(project: str | None, model: str | None,
-                       since: datetime, bucket_s: int, sort: SessionSort = "recent") -> dict:
-    # `file_args` feeds counted_files and the per-FILE timestamp tests:
-    # range + project only, never model, or their placeholders mis-bind.
-    file_args: list[Any] = [since]
-    if project:
-        file_args.append(project)
-
+                       window: Window, sort: SessionSort = "recent") -> dict:
     roll_proj = "AND u.project_id = %s" if project else ""
     roll_model = f"AND {model_filter_sql('u.model')}" if model else ""
-    roll_src = usage_source(bucket_s >= 3600, roll_proj, roll_model)
-    roll_args: list[Any] = [since]
+    roll_src = usage_source(not window.live, roll_proj, roll_model)
+    roll_args: list[Any] = window.ends
     if project:
         roll_args.append(project)
     if model:
         roll_args.append(model)
 
-    churn = _churn_source(project, model, since, bucket_s >= 3600)
+    churn = _churn_source(project, model, window, not window.live)
 
     return {
         "roll_src": roll_src,
@@ -180,10 +171,11 @@ def _dashboard_sources(project: str | None, model: str | None,
         "churn_src": churn["sql"],
         "churn_args": churn["args"],
         "churn_ts": churn["ts"],
-        "file_args": file_args,
+        # counted_files and the per-file timestamps never take the model.
+        "window": window,
+        "project": project,
         "sort": sort,
-        **_response_size_source(project, model, since, bucket_s,
-                                bucket_s in LATENCY_BUCKETS),
+        **_response_size_source(project, model, window, window.bucket_s in LATENCY_BUCKETS),
     }
 
 
@@ -235,10 +227,9 @@ def dashboard(
     cost_by_model, and tokens_by_project beside it measures the billed
     token partition per project; the route wrapper strips BOTH
     per-project keys for guests."""
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
-    bucket_s = _bucket_seconds(delta)
-    src = _dashboard_sources(project, model, since, bucket_s, sort)
+    window = parse_window(rng)
+    bucket_s = window.bucket_s
+    src = _dashboard_sources(project, model, window, sort)
 
     ph = Phases("dashboard")
     _t_sql = time.perf_counter()

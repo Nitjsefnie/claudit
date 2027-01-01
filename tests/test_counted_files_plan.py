@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from backend import api_common, db
+from backend import api_common, db, window
 from tests.plan_capture import explain, walk
 from tests.test_api import _app_with_fresh_data_fixture  # noqa: F401  pylint: disable=unused-import
 
@@ -40,7 +40,7 @@ def test_a_session_of_many_files_is_not_read_once_per_file(app_with_fresh_data):
         for method in ("hashjoin", "mergejoin", "hashagg", "material"):  # the nested loop a large table gets
             c.execute(f"SET LOCAL enable_{method} = off")
         reads = _Reads(c)
-        counted = api_common.counted_files(reads, now - timedelta(days=30))
+        counted = api_common.counted_files(reads, window.since(now - timedelta(days=30)))
         stored = c.execute("SELECT count(*) FROM files").fetchall()[0][0]
         found = c.execute(f"SELECT count(*) FROM files f WHERE {counted.where} AND f.session_id = 's'", counted.args).fetchall()
     assert found == [(1,)]

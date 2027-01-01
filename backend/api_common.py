@@ -7,12 +7,15 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
-from typing import Any, LiteralString, NamedTuple
+from typing import Any, LiteralString, NamedTuple, TYPE_CHECKING
 
 from fastapi import HTTPException
 
 from backend import pricing
 from backend.timing import Phases, TIMING_ON  # noqa: F401  (re-export)  # pylint: disable=unused-import
+
+if TYPE_CHECKING:
+    from backend.window import Window
 
 log = logging.getLogger("claudit.api")
 
@@ -93,12 +96,13 @@ def _other_rollouts(files: list, first: set[int]) -> list:
     return list(others.values())
 
 
-def counted_files(c: Any, since: datetime, project: str | None = None) -> CountedFiles:
+def counted_files(c: Any, window: Window, project: str | None = None) -> CountedFiles:
     """In-range files, but one per copy_sql with a file in range:
     main_file_sql's, wherever it is, plus _other_rollouts. JIT is off for
     main_file_sql: it bills its subplan per row."""
-    in_range: LiteralString = "f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "")
-    scope = [since, *([project] if project else [])]
+    in_range: LiteralString = ("f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "") + (
+        " AND EXISTS (SELECT FROM unnest(f.ctx_ts || f.prompt_ts) AS t WHERE t >= %s AND t < %s)" if window.closed else ""))
+    scope = [window.since, *([project] if project else []), *(window.ends if window.closed else [])]
     files = c.execute(f"""
         WITH reached AS MATERIALIZED (SELECT DISTINCT f.session_id FROM files f WHERE {in_range})
         SELECT session_id, file_id, copy, inside,

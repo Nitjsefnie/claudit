@@ -1,16 +1,17 @@
 """GET /api/cache: per-model and per-session prompt-cache totals."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
 from fastapi import APIRouter, Query, Request
 
 from backend import db, r2
-from backend.api_common import (Phases, _bucket_seconds, _parse_range, fold_per_model, model_filter_sql,
+from backend.api_common import (Phases, fold_per_model, model_filter_sql,
                                 fold_per_model_provider, rate_epoch_sql)
 from backend.cache import cache_response
 from backend.rate_boundaries import rate_boundaries
+from backend.window import parse_window
 
 router = APIRouter()
 
@@ -35,7 +36,7 @@ def _cache_filter(project: str | None, model: str | None) -> str:
 
     Dedup is resolved at ingest into records.is_canonical, so each query
     filters a boolean instead of repeating an expensive DISTINCT ON."""
-    where = "(r.ts >= %(since)s OR r.ts IS NULL) AND r.is_canonical"
+    where = "(r.ts >= %(since)s AND r.ts < %(until)s OR r.ts IS NULL) AND r.is_canonical"
     if project:
         where += " AND r.file_id IN (SELECT file_id FROM files WHERE project_id = %(project)s)"
     if model:
@@ -80,7 +81,7 @@ def _rate_pair_inputs(c, ph: Phases) -> _RatePairInputs:
                            pair_bounds)
 
 
-# The hours of a model and provider that hold a rate change or the start of the
+# The hours of a model and provider that hold a rate change or an end of the
 # range come from records, and so do the searches, which the rollup does not count.
 _PER_MODEL_SQL = """
     WITH rate_bounds AS MATERIALIZED (
@@ -92,7 +93,7 @@ _PER_MODEL_SQL = """
         LEFT JOIN dim_provider dp ON dp.value = s.provider
     ), rolled AS MATERIALIZED (
       SELECT u.hour, u.model_id, u.provider_id, u.first_ts, {first_epoch} AS rate_epoch,
-             {first_epoch} <> {last_epoch} OR u.first_ts < %(since)s AS split,
+             {first_epoch} <> {last_epoch} OR u.first_ts < %(since)s OR u.last_ts >= %(until)s AS split,
              u.long_context, NULLIF(u.long_context_input_mult, 0) AS long_context_input_mult,
              NULLIF(u.long_context_output_mult, 0) AS long_context_output_mult,
              NULLIF(u.long_context_create_5m_mult, 0) AS long_context_create_5m_mult,
@@ -101,18 +102,18 @@ _PER_MODEL_SQL = """
              u.requests AS turns, u.fresh_tokens, u.cache_creation_tokens, u.cache_read_tokens,
              u.output_tokens, u.eph5_tokens, u.eph1h_tokens, 0 AS searches, u.cost_usd
         FROM usage_rollup u LEFT JOIN rate_bounds USING (model_id, provider_id)
-       WHERE u.last_ts >= %(since)s {rollup_filter}
+       WHERE u.last_ts >= %(since)s AND u.first_ts < %(until)s {rollup_filter}
     ), split AS MATERIALIZED (
       SELECT DISTINCT hour, model_id, provider_id FROM rolled WHERE split
     ), single AS (
       -- OFFSET 0: the planner takes the few hours for the whole table and would read it.
       SELECT r.*, TRUE AS billed FROM split s CROSS JOIN LATERAL (
         SELECT * FROM records r
-         WHERE r.ts >= GREATEST(s.hour, %(since)s) AND r.ts < s.hour + interval '1 hour'
+         WHERE r.ts >= GREATEST(s.hour, %(since)s) AND r.ts < LEAST(s.hour + interval '1 hour', %(until)s)
            AND r.model_id = s.model_id AND COALESCE(r.provider_id, 0) = s.provider_id OFFSET 0) r
        UNION ALL SELECT r.*, TRUE FROM records r WHERE r.ts IS NULL
        UNION ALL SELECT r.*, FALSE FROM records r
-        WHERE r.web_search_requests > 0 AND (r.ts >= %(since)s OR r.ts IS NULL)
+        WHERE r.web_search_requests > 0 AND (r.ts >= %(since)s AND r.ts < %(until)s OR r.ts IS NULL)
     ), part AS (
       SELECT model_id, provider_id, rate_epoch, long_context, {factors}, turns,
              fresh_tokens, cache_creation_tokens, cache_read_tokens, output_tokens,
@@ -258,15 +259,18 @@ def cache_view(
     (ingest.recompute_canonical); each query just filters a boolean.
     Records with NULL uuid (legacy) are always canonical.
     """
-    delta = _parse_range(rng)
-    since = datetime.now(timezone.utc) - delta
+    window = parse_window(rng)
 
     ph = Phases("cache_view")
     with db.viz_conn() as c:
-        if _bucket_seconds(delta) >= 3600:  # as usage_source
-            since = c.execute("SELECT date_trunc('hour', %s::timestamptz)", (since,)).fetchall()[0][0]
+        if not window.live:  # whole hours, as usage_source
+            ends = [window.since]
+            if window.until.year < 9999:
+                ends.append(window.until + timedelta(hours=1, microseconds=-1))
+            hours = c.execute("SELECT date_trunc('hour', at) FROM unnest(%s::timestamptz[]) AS at", (ends,)).fetchall()
+            window = window._replace(**{name: at for name, (at,) in zip(("since", "until"), hours)})
         query_results = _cache_queries(c, ph, _cache_filter(project, model), {
-            "since": since, "project": project, "model": model})
+            "since": window.since, "until": window.until, "project": project, "model": model})
 
     per_model = fold_per_model(
         query_results.per_model_rows, pair_bounds=query_results.pair_bounds)
