@@ -112,8 +112,7 @@ MAX_BEACONS = 50
 #: Ceiling on rows one user may hold inside the retention window. The sink is
 #: a same-origin authenticated POST, so a script on the page could loop it;
 #: without this the table grows until the hourly prune, and a guest session
-#: costs the operator the same as a real one. Counted, not estimated, so the
-#: cap is what it says it is.
+#: costs the operator the same as a real one. Counted, not estimated.
 MAX_ROWS_PER_USER = 47_000
 
 #: The same ceiling for an ANONYMOUS session, and a good deal lower.
