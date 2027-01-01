@@ -504,7 +504,7 @@ def test_every_beacon_the_client_can_emit_is_inside_the_sink_contract():
                 f"{row!r} -- {error}")
     # The sink accepts terms the client never emits, which is fine and
     # expected, so this is a floor on coverage and not an equality.
-    assert len(rows) == 3 * 3 + 3 + 2 + 1
+    assert len(rows) == 3 * 3 + 4 + 2 + 1
 
 
 _ROOT = Path(__file__).resolve().parents[1]
