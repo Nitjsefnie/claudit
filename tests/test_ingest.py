@@ -484,7 +484,7 @@ def _warm_key(fn, rng: str | None) -> str:
     if "rng" in kwargs:
         kwargs["rng"] = rng
     if "sort" in kwargs:
-        kwargs["sort"] = "cost"  # as the Overview asks
+        kwargs["sort"] = "cost"
     if "fresh" in kwargs:
         kwargs["fresh"] = 0
     return target.__qualname__ + ":" + repr(sorted(kwargs.items()))
