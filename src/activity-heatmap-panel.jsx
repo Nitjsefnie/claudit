@@ -166,9 +166,10 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   }
 
   const legendW = 120;
+  const top = maxVal > 0 && [...byCell.values()].find(c => c[activeMetric] === maxVal);
   const a11y = window.useChartA11y('Activity Heatmap',
     `${mspec.label} by weekday and hour, peak `
-      + `${maxVal > 0 ? mspec.fmt(maxVal) : 'no data'}`,
+      + `${top ? `${mspec.fmt(maxVal)} on ${_HEAT_DOW[top.dow - 1]} at ${top.hour}:00` : 'no data'}`,
     `Grid of ${mspec.label} by weekday and hour, `
       + 'with weekday, hour and grand totals in the margins.');
   return (
@@ -318,6 +319,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
 
       <div style={{
         padding: '4px 14px 10px', display: 'flex', alignItems: 'center', gap: 8,

@@ -321,6 +321,7 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
       {tip && series.length > 0 && <window.DashTooltip tip={tip} />}
     </div>
   );

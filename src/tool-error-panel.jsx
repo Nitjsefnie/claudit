@@ -448,6 +448,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
           {a11y.descText && (
             <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
           )}
+          <window.ChartKeys title={a11y.title} />
           {tip && <window.DashTooltip tip={tip} />}
         </div>
       )}

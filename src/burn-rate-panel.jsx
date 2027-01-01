@@ -451,6 +451,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
       <Tooltip_B tip={tip} />
     </div>
   );

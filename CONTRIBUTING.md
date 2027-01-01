@@ -787,6 +787,7 @@ src/              — served at /src/* (in-browser Babel)
   dashboard-summary.jsx — the Overview's status block and its tiles, with
                     their change against /api/period-before
   dashboard-charts.jsx — core SVG panels
+  chart-keys.jsx  — the slider that reads a chart's tooltips out by keyboard
   dashboard-charts-extra.jsx — context growth, cache TTL panels
   context-growth-view.jsx — context growth components
   context-impact-panel.jsx — Context Impact by File: /api/context-impact's
