@@ -301,7 +301,7 @@ class _LineWalk:
             # Only a reply's CLOSING line carries stop_reason; NULL = never closed.
             "stop_reason": None,
             "effort": None,
-            # The serving host (OpenRouter only); NULL on every other lane.
+            # The serving host (OpenRouter), or the fast tier.
             "provider": _provider(msg),
         }
         if self.collect.request_metadata:
@@ -374,9 +374,11 @@ class _LineWalk:
 
 
 def _provider(msg: dict) -> str | None:
-    """message.provider, the host an OpenRouter request was served by."""
+    """The host an OpenRouter request names, else "fast" for one Claude ran in fast mode."""
     value = msg.get("provider")
-    return (value.strip() or None) if isinstance(value, str) else None
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return "fast" if as_dict(msg.get("usage")).get("speed") == "fast" else None
 
 
 def resolve_agent_type(walk: _LineWalk) -> str:

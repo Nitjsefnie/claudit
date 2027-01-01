@@ -565,3 +565,6 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   record unless its refusal category is a billed one. The searches a `WebSearch` result
   names in `toolUseResult.searchCount` count in `web_search_requests` of the request that
   made the call, and cost their fee. Reparses `claude`.
+- **142** (#1898) — a Claude request that names no host and whose `usage.speed` is `fast`
+  stores `fast` as its `provider` and is priced at the fast tier's factor on the model's
+  rates, where it was priced at standard. Reparses `claude`.

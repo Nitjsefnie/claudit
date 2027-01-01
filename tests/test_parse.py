@@ -282,6 +282,13 @@ def test_a_codex_request_is_priced_at_the_tier_in_force(monkeypatch):
     assert records[1]["cost_usd"] == pytest.approx(3 * records[0]["cost_usd"] + search, abs=2e-6)
 
 
+def test_a_fast_mode_reply_is_priced_at_the_fast_tier(monkeypatch):
+    monkeypatch.setattr(pricing, "SERVICE_TIERS", {"fast": {pricing.resolve("claude-opus-5-5").key: 3}})
+    standard, fast = parse.parse_file("k/s/s.jsonl", _read("fast_mode.jsonl"))["records"]
+    assert (standard["provider"], fast["provider"]) == (None, "fast")
+    assert fast["cost_usd"] == pytest.approx(3 * standard["cost_usd"], abs=2e-6)
+
+
 def test_prompt_count_excludes_instrumentation_and_interrupts():
     """prompt_count tracks substantive user text only — bash-IO blobs,
     command stubs, and interrupt markers don't count as prompts."""
