@@ -24,7 +24,7 @@ function ContextGrowthView({ tx }) {
 
   return (
     <div className="ctx-growth">
-      <div className="ctx-summary">
+      <div className="dash-summary">
         <SummaryStat label="turns" value={rows.length} />
         <SummaryStat label="model" value={shortModel(dom)} />
         <SummaryStat label="peak ctx" value={window.humanFmt(peakCtx)} />
@@ -36,7 +36,7 @@ function ContextGrowthView({ tx }) {
       <ContextChart rows={rows} peakOut={peakOut}
         hoverIdx={hoverIdx} setHoverIdx={setHoverIdx} />
 
-      <div className="ctx-table-wrap">
+      <div style={{ overflowX: 'auto' }}>
         <table className="ctx-table">
           <thead>
             <tr>
@@ -81,9 +81,9 @@ function ContextGrowthView({ tx }) {
 
 function SummaryStat({ label, value }) {
   return (
-    <div className="ctx-stat">
-      <div className="ctx-stat-label">{label}</div>
-      <div className="ctx-stat-value mono">{value}</div>
+    <div className="stat">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value">{value}</div>
     </div>
   );
 }
