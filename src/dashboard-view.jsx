@@ -21,8 +21,8 @@ function TokenBreakdownPanel({ events }) {
     () => window.computeTokenBreakdown(filtered), [filtered]);
   // A free lane (bonsai-2-27b at $0) gives each row cost 0, and
   // computeTokenBreakdown floors costTotal at 1 to keep the division
-  // finite — so the bars would all read "$0 (0.0%)" rather than say
-  // nothing. Drop the bar instead; the token bar above is unaffected.
+  // finite, so the bars would all read "$0 (0.0%)". Drop the cost
+  // half instead.
   const hasCost = costRows.some(r => r.cost > 0);
 
   return (
@@ -125,9 +125,8 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
       t.cc += e.cache_create; t.cr += e.cache_read;
       t.cost += e.cost_usd;
       t.eph5 += e.ephemeral_5m; t.eph1h += e.ephemeral_1h;
-      // Churn is attached to the first model row of each bucket only
-      // (see api_dashboard._attach_churn), so a plain sum over events
-      // is already de-duplicated across models.
+      // Only the first model row of a bucket carries churn
+      // (api_dashboard._attach_churn), so a plain sum counts it once.
       t.linesAdded += e.lines_added || 0; t.linesDeleted += e.lines_deleted || 0;
       const label = window.modelProviderLabel(e.model, e.provider);
       byModel[label] = (byModel[label] || 0) + e.cost_usd;
