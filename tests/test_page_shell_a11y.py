@@ -114,9 +114,9 @@ def test_main_landmark_is_unique_and_shell_level():
     assert name == "app.jsx"
     app_fn = _panel_src("App", _strip_line_comments(
         APP.read_text(encoding="utf-8")))
-    assert '<main id="main">' in app_fn, (
+    assert '<main id="main" ref={mainRef}>' in app_fn, (
         'the shell landmark moved; relocate this guard with it')
-    assert app_fn.index('<main id="main">') < app_fn.index(
+    assert app_fn.index('<main id="main" ref={mainRef}>') < app_fn.index(
         "route === 'dashboard'"), (
         "the main landmark does not wrap the route branches")
     assert app_fn.rindex("</main>") > app_fn.index("route === 'session'"), (
