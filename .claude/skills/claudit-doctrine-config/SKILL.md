@@ -13,8 +13,8 @@ Every environment variable claudit reads for its own configuration is named
 `CLAUDIT_<NAME>`. Previously released unprefixed names are kept in
 `backend/env_config.py`'s `DEPRECATED_ENV_FALLBACKS` map; Compose repeats its
 own as nested `${CLAUDIT_X-${X...}}` fallbacks, the sole home of a name only
-Compose reads. Each remains a deprecated fallback for one release after a
-rename, and the prefixed name wins, including an explicitly empty value.
+Compose reads. Each stays a fallback with no deadline, and the prefixed name
+wins, including an explicitly empty value.
 Unreleased names get no fallback. Startup reports the map's active deprecated
 names once, without values. Platform variables claudit does not own and
 documented contributor-tool overrides are allow-listed with a reason in

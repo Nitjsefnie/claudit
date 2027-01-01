@@ -72,8 +72,8 @@ def warn_deprecated_env(logger: logging.Logger) -> None:
     _used_deprecated.clear()
     if active:
         logger.warning(
-            "Deprecated configuration names (supported for one release): %s; "
-            "rename to %s",
+            "Old configuration names, still read: %s; "
+            "the current names are %s",
             ", ".join(sorted(active)),
             ", ".join(DEPRECATED_ENV_FALLBACKS[old] for old in sorted(active)),
         )
