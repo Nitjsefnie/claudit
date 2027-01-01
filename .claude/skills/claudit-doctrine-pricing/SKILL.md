@@ -915,8 +915,9 @@ provider as well as epoch. Both sides read them from `src/pricing.json`
   silent 3x overcount).
 - Unmatched Claude models fall back to their family's
   current-generation list rates as `tier`; anything else is `default`.
-  Non-exact results surface as `estimated_rate` in the API, so a guess
-  is never presented as fact.
+  Non-exact results surface in the API, as `estimated_rate` in
+  `/api/cache` and as `estimated_models` and `estimated` rows in
+  `/api/dashboard`, so a guess is never presented as fact.
 
 Never invent a rate for an unpriced variant (e.g. `-fast`): let it fall
 back and be flagged.

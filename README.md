@@ -55,7 +55,7 @@ and API Errors — originate here.
   and the heatmap's cost metric — is HIDDEN when nothing in the range
   cost anything, rather than drawn as a row of zeros. Their tokens
   counterparts stay: a locally-served lane priced at zero still
-  processes tokens.
+  processes tokens. A `~` marks a cost that contains a guessed price.
 - **Token Breakdown** as paired sort-by-tokens / sort-by-cost bars
   over Input, Output, Cache Create (5m / 1h / unsplit), Cache Read.
 - **Thinking Output** — extended-thinking tokens over time, on its own

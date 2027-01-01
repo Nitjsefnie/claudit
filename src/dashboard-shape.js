@@ -179,10 +179,14 @@ function backendDashToShape(b) {
       requests: s.requests,
       model: short(s.model),
       models_used: (s.models_used || []).map(short),
+      estimated: !!s.estimated,
     };
   });
   return {
     events, limitHits, range, costByModel, tokensByModel,
+    // The rows whose price is a guess, by their Cost by Model label.
+    estimates: (b.estimated_models || []).map(m => ({
+      model: m.model, label: modelProviderLabel(short(m.model), m.provider), cost: m.cost_usd })),
     costByProject: b.cost_by_project || [],
     tokensByProject: b.tokens_by_project || [],
     sessionsOverride: sessions,

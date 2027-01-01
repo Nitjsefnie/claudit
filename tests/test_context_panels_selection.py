@@ -9,7 +9,7 @@ import pytest
 from tests.test_context_impact_panel import ROOT, _run
 
 _FILES = (
-    "dashboard-fetch.js human-format.js model-group.js dashboard-shape.js ctx-axis.js model-select.js per-turn-stats.js panel-layout.js panel-gating.js cost-by-context.js "
+    "dashboard-fetch.js human-format.js model-group.js dashboard-shape.js dashboard-summary.jsx ctx-axis.js model-select.js per-turn-stats.js panel-layout.js panel-gating.js cost-by-context.js "
     "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx rate-series.js reply-latency-panel.jsx tool-error-panel.jsx api-errors-panel.jsx dashboard-view.jsx view-address.js app.jsx")
 SRC = [str(ROOT / "src" / name) for name in _FILES.split()]
 # The page's own App with its pickers, summary and perf hooks stubbed; ANS holds each endpoint's answer (null = HTTP 500, a promise = still in flight).
