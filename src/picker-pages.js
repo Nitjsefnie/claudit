@@ -47,6 +47,9 @@
         .forEach((el) => { reserve += widthOf(el); });
       reserve += 3 * gap;
     }
+    // Judged without the jump button, or choosing a project would switch between strip and list.
+    const [first] = packPages(widths, room, gap, reserve, space?.paged);
+    strip.classList.toggle('pp-few', Math.abs(first) < Math.min(4, widths.length));
     const jump = layer && layer.querySelector('.pp-jump');
     if (jump) reserve += widthOf(jump) + gap;
     return packPages(widths, room, gap, reserve, space?.paged);

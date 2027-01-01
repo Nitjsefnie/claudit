@@ -279,7 +279,7 @@ function App() {
         {backendOn && !isGuest && window.featureOn('project_picker') && (
           <window.ProjectPicker
             projects={projects}
-            active={activeProject}
+            active={activeProject} range={activeRange}
             onChange={project => go({ project })}
           />
         )}
