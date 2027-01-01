@@ -319,13 +319,13 @@ def _ctx_buckets(rows, total: float, total_tokens: int) -> list[dict]:
     but a range whose rows all cost 0 would divide by zero — which is
     exactly what a free lane (bonsai-2-27b at $0) produces, and it still
     has a tokens curve."""
-    buckets = []
+    curve = []
     running = 0.0
     running_tokens = 0
     for (edge, n, tok, cost) in rows:
         running += float(cost or 0)
         running_tokens += int(tok or 0)
-        buckets.append({
+        curve.append({
             "ctx_bucket": int(edge),
             "requests": int(n or 0),
             "total_tokens": int(tok or 0),
@@ -335,7 +335,7 @@ def _ctx_buckets(rows, total: float, total_tokens: int) -> list[dict]:
                 (running_tokens / total_tokens) if total_tokens else 0.0
             ),
         })
-    return buckets
+    return curve
 
 
 @router.get("/cost-by-context")
@@ -360,7 +360,7 @@ def cost_by_context(
 
     total = sum(float(cost or 0) for (_, _, _, cost) in rows)
     total_tokens = sum(int(tok or 0) for (_, _, tok, _) in rows)
-    buckets = _ctx_buckets(rows, total, total_tokens)
+    curve = _ctx_buckets(rows, total, total_tokens)
     return {
         "range": rng,
         "project": project,
@@ -369,7 +369,7 @@ def cost_by_context(
         "bucket_max": CTX_BUCKET_MAX,
         "total_cost_usd": total,
         "total_tokens": total_tokens,
-        "buckets": buckets,
+        "buckets": curve,
     }
 
 
