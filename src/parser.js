@@ -207,8 +207,6 @@ window.parseTranscript = function parseTranscript(text, opts) {
     if (ts && typeof obj.timestamp === 'string') ts = window.laneStampUtc(obj.timestamp);
     const msgType = obj.type || '';
 
-    if (msgType === 'progress' || msgType === 'file-history-snapshot') continue;
-
     if (msgType === 'queue-operation') {
       meta.push({ line: i + 1, type: 'queue-operation', ts, operation: obj.operation || '', content: obj.content || '', raw: obj });
       continue;
@@ -232,6 +230,8 @@ window.parseTranscript = function parseTranscript(text, opts) {
       continue;
     }
 
+    // Other lines repeat messages: api-request-blob copies what was sent.
+    if (msgType !== 'user' && msgType !== 'assistant') continue;
     const m = obj.message || {};
     const role = m.role || '';
     const content = m.content || '';
