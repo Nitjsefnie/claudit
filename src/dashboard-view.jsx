@@ -179,10 +179,13 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   const sharedCostEnabled = ['usage_timeseries', 'model_comparison', 'summary'].some(window.featureOn);
 
   const summary = window.dashboardFetch.summary(dashFetch, hasData);
+  const limitsOn = backendOn && !window.IS_GUEST && window.featureOn('limits');
+  const [limitsKnown, setLimitsKnown] = React.useState(!limitsOn);
   return (
-    <div className="dashboard" data-perf-region="panel_grid">
+    // Unpainted until the limits are known: their panel would push down what is below it.
+    <div className="dashboard" data-perf-region="panel_grid" style={independentReady && !limitsKnown ? { visibility: 'hidden' } : undefined}>
       <h1 className="sr-only">Overview</h1>
-      {backendOn && !window.IS_GUEST && window.featureOn('limits') && <window.LimitsPanel range={activeRange} nonce={dashNonce} />}
+      {limitsOn && <window.LimitsPanel range={activeRange} nonce={dashNonce} onKnown={() => setLimitsKnown(true)} />}
       {window.featureOn('summary')
         ? <window.OverviewStatus summary={summary} activeRange={activeRange} Stat={Stat} />
         : summary.kind !== 'data' && <div role="status">{summary.text}</div>}

@@ -66,7 +66,7 @@ def read_file(path: str) -> list[Reading]:
     return readings
 
 
-# A vendor's reset time moves by seconds between two readings: whole minutes compare.
+# A vendor's reset time moves by seconds between two readings: under a minute is no change.
 _STORE_SQL = """
     WITH latest AS (
       SELECT read_at, seen_at, used_percent, resets_at FROM limit_reading
@@ -74,7 +74,7 @@ _STORE_SQL = """
     same AS (
       SELECT read_at FROM latest
        WHERE used_percent = %(used_percent)s::real
-         AND date_trunc('minute', resets_at + interval '30 s') IS NOT DISTINCT FROM date_trunc('minute', %(resets_at)s::timestamptz + interval '30 s')),
+         AND (resets_at IS NOT DISTINCT FROM %(resets_at)s::timestamptz OR abs(extract(epoch FROM resets_at - %(resets_at)s::timestamptz)) < 60)),
     seen AS (
       UPDATE limit_reading l SET seen_at = greatest(l.seen_at, %(read_at)s) FROM same
        WHERE l.account = %(account)s AND l.window_s = %(window_s)s AND l.read_at = same.read_at)

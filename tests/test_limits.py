@@ -13,7 +13,7 @@ from tests.test_context_impact_panel import ROOT, _run
 from tests.test_context_panels_selection import needs_node
 from tests.test_ingest import _fresh_db_fixture  # noqa: F401  # pylint: disable=unused-import
 
-NOW = datetime.now(timezone.utc).replace(microsecond=0)
+NOW = (datetime.now(timezone.utc) - timedelta(minutes=1)).replace(second=25, microsecond=0)  # 9 s later is another minute, rounded
 
 
 def _entry(minutes_ago: float = 0, **more) -> dict:
@@ -107,14 +107,14 @@ def test_the_pace_and_the_combined_row():
 
 @needs_node
 def test_the_table_and_the_course():
-    out = _run({}, """PAYLOAD = { limits: [at('one', 58, left, { course: [[iso(NOW - 9 * H), 50], [iso(NOW), 58]] }), at('two', 88, 84, { read_at: iso(NOW - 2 * H) }), at('gone', 5, -1)] };
-      start(createElement(window.LimitsPanel, { range: '7d', nonce: 0 })); const empty = TREE; await settle(); const tagged = type => all(TREE).filter(n => n.type === type);
+    out = _run({}, """PAYLOAD = { limits: [at('one', 58, left, { course: [[iso(NOW - 9 * H), 50], [iso(NOW), 58]] }), at('two', 88, 84, { read_at: iso(NOW - 2 * H), course: [[iso(NOW - 9 * H), 50]] }), at('gone', 5, -1)] };
+      let known = 0; const onKnown = () => { known += 1; }; start(createElement(window.LimitsPanel, { range: '7d', nonce: 0, onKnown })); const empty = [TREE, known]; await settle(); const tagged = type => all(TREE).filter(n => n.type === type);
       const shot = { rows: tagged('tr').slice(1).map(r => r.kids.map(text)), grey: tagged('tr').slice(1).map(r => !!r.props.style), lines: tagged('polyline').map(n => n.props.points.split(' ').length), head: tagged('span').map(text).filter(t => t.startsWith('read ')) };
       const dot = tagged('circle')[0].props, plot = tagged('rect').find(n => n.props['data-role'] === 'plot').props; all(TREE).find(n => n.props.onMouseMove).props.onMouseMove({ clientX: dot.cx, clientY: dot.cy, currentTarget: DOM }); flush();
-      const tip = text(all(TREE).find(n => n.props.className === 'chart-tooltip')); PAYLOAD = {}; start(createElement(window.LimitsPanel, { range: '24h', nonce: 0 })); await settle();
-      return { ...shot, tip, empty, inside: dot.cx >= plot.x && dot.cy >= plot.y && dot.cy <= plot.y + plot.height, asked: urls, off: TREE };""", loaded=_FILES, ready=_READY)
+      const tip = text(all(TREE).find(n => n.props.className === 'chart-tooltip')), lit = tagged('circle').map(n => n.props.fillOpacity); PAYLOAD = {}; start(createElement(window.LimitsPanel, { range: '24h', nonce: 0, onKnown })); await settle();
+      return { ...shot, tip, lit, empty, known, inside: dot.cx >= plot.x && dot.cy >= plot.y && dot.cy <= plot.y + plot.height, asked: urls, off: TREE };""", loaded=_FILES, ready=_READY)
     assert [row[1:] for row in out["rows"]] == [["58%", "62%", "Mon 03:50", "94%"], ["88%", "49%", "Tue 00:00", "100%, used up Fri 21:10"], ["5%", "—", "reset since", "—"]], out
     assert [row[0] for row in out["rows"]] == ["one", "two · read 2 h ago", "gone · read just now"] and out["grey"] == [False, True, True]
     assert out["lines"] == [2, 1, 1] and out["head"] == ["read just now"] and out["inside"]
-    assert "one" in out["tip"] and "50%" in out["tip"] and out["empty"] is None and out["off"] is None
-    assert out["asked"] == ["/api/limits?range=7d", "/api/limits?range=24h"]
+    assert "two" in out["tip"] and "50%" in out["tip"] and out["lit"] == [0, 0, 1], "of two points on one spot, the one on top"
+    assert (out["empty"], out["known"], out["off"], out["asked"]) == ([None, 0], 2, None, ["/api/limits?range=7d", "/api/limits?range=24h"])
