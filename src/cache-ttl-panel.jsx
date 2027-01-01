@@ -111,13 +111,12 @@ function CacheTTLPanel({ events, range, binMs }) {
 
   const bins = React.useMemo(() => {
     const arr = [];
-    let bStart = Math.floor(useRange.start / useBin) * useBin;
-    const end = Math.ceil(useRange.end / useBin) * useBin;
+    let bStart = window.bucketStart(useRange.start, useBin);
     const sorted = events.slice().sort((a, b) => a.ts - b.ts);
     let i = 0;
     while (i < sorted.length && sorted[i].ts < bStart) i++;
-    while (bStart < end) {
-      const bEnd = bStart + useBin;
+    while (bStart < useRange.end) {
+      const bEnd = window.bucketEnd(bStart, useBin);
       let s5 = 0, s1 = 0, n = 0;
       while (i < sorted.length && sorted[i].ts < bEnd) {
         s5 += sorted[i].ephemeral_5m || 0;
@@ -178,9 +177,7 @@ function CacheTTLPanel({ events, range, binMs }) {
     }
     const frac = (sx - padL) / plotW;
     const ts = useRange.start + frac * (useRange.end - useRange.start);
-    let idx = Math.floor((ts - bins[0].start) / useBin);
-    if (idx < 0) idx = 0;
-    if (idx >= bins.length) idx = bins.length - 1;
+    const idx = Math.max(0, bins.findLastIndex(b => b.start <= ts));
     const b = bins[idx];
     const tot = b.s5 + b.s1;
     const pct = tot > 0 ? (b.s5 / tot) * 100 : 0;
