@@ -146,9 +146,22 @@ def test_journey_reports_its_measured_parts_only():
       console.log(JSON.stringify({ beacons: beacons() }));
     """, sendBeacon=True, observers=["layout-shift", "longtask"])
     rows = out["beacons"]
-    assert [r["part"] for r in rows] == ["total", "fetch", "client"], rows
+    assert [r["part"] for r in rows] == ["total", "start", "fetch", "client"], rows
     assert all(r["metric"] == "dashboard_open" for r in rows)
-    assert [r["value"] for r in rows] == [1000, 400, 600], rows
+    assert [r["value"] for r in rows] == [2000, 1000, 400, 600], rows
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_only_the_page_s_first_dashboard_journey_counts_from_the_navigation():
+    out = _run("""
+      for (const [opened, closed] of [[1000, 1500], [9000, 9200]]) {
+        clock = opened; window.perf.openJourney('dashboard_open');
+        clock = closed; window.perf.closeJourney('dashboard_open');
+      }
+      __tick();
+      console.log(JSON.stringify({ beacons: beacons() }));
+    """, sendBeacon=True, observers=[])
+    assert [(r["part"], r["value"]) for r in out["beacons"]] == [("total", 1500), ("start", 1000), ("total", 200)]
 
 
 _DASH = "https://claudit.test/api/dashboard?range=1d"
@@ -182,7 +195,8 @@ def test_dashboard_open_splits_its_fetch_into_network_parse_and_wait(
     """ % {"j": json.dumps(journey), "p": json.dumps(parse)},
         sendBeacon=True, observers=[], resources=resources)
     rows = {r["part"]: r["value"] for r in out["beacons"]}
-    assert rows == {"total": 1000, "fetch": 400, "client": 600, **split}, rows
+    opened = {"total": 2000, "start": 1000} if journey == "dashboard_open" else {"total": 1000}
+    assert rows == {**opened, "fetch": 400, "client": 600, **split}, rows
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -253,8 +267,7 @@ def test_a_journey_still_reports_without_performance_observer():
       __tick();
       console.log(JSON.stringify({ beacons: beacons() }));
     """, sendBeacon=True, observers=None)
-    assert [r["part"] for r in out["beacons"]] == ["total"]
-    assert out["beacons"][0]["value"] == 250
+    assert [(r["part"], r["value"]) for r in out["beacons"]] == [("total", 1250), ("start", 1000)]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -607,7 +620,7 @@ def test_every_beacon_the_module_emits_is_inside_the_contract():
     walk runs over all five metrics at once."""
     allowed = {
         ("dashboard_open", "fetch"), ("dashboard_open", "client"),
-        ("dashboard_open", "total"), ("dashboard_open", "network"),
+        ("dashboard_open", "total"), ("dashboard_open", "start"), ("dashboard_open", "network"),
         ("dashboard_open", "parse"), ("dashboard_open", "wait"),
         ("inspector_open", "fetch"),
         ("inspector_open", "client"), ("inspector_open", "total"),

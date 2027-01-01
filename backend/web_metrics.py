@@ -39,11 +39,12 @@ METRICS = JOURNEYS + OBSERVED
 TIMING_PARTS = ("fetch", "client", "total")
 
 #: (metric, part) pairs the sink accepts. Every journey carries the timing
-#: parts; dashboard_open splits fetch into network, parse and main-thread wait.
+#: parts; dashboard_open splits fetch into network, parse and main-thread wait,
+#: and a page's first one adds `start`: from the navigation to its request.
 #: `layout_shift` carries one score and `longtask` one blocking duration.
 METRIC_PARTS = {
     **{journey: TIMING_PARTS for journey in JOURNEYS},
-    "dashboard_open": TIMING_PARTS + ("network", "parse", "wait"),
+    "dashboard_open": TIMING_PARTS + ("start", "network", "parse", "wait"),
     "layout_shift": ("shift",),
     "longtask": ("block",),
 }
@@ -113,7 +114,7 @@ MAX_BEACONS = 50
 #: without this the table grows until the hourly prune, and a guest session
 #: costs the operator the same as a real one. Counted, not estimated, so the
 #: cap is what it says it is.
-MAX_ROWS_PER_USER = 40_000
+MAX_ROWS_PER_USER = 47_000
 
 #: The same ceiling for an ANONYMOUS session, and a good deal lower.
 #: Asymmetry here is about trust, not worth: a guest is anonymous by
@@ -122,7 +123,7 @@ MAX_ROWS_PER_USER = 40_000
 #: by the fact that they will notice a runaway. Guests also share `user_id =
 #: 0` with every other guest, so one caller can otherwise spend the whole
 #: anonymous budget and crowd out everyone else's.
-MAX_ROWS_PER_GUEST = 4_000
+MAX_ROWS_PER_GUEST = 4_700
 
 #: rollup_horizon is now: the sink stamps timestamps server-side, so a
 #: closed bucket cannot gain beacons. Closing a retention window early
@@ -150,6 +151,7 @@ PART_LIMITS = {
     "fetch": (0.0, 3_600_000.0),
     "client": (0.0, 3_600_000.0),
     "total": (0.0, 3_600_000.0),
+    "start": (0.0, 3_600_000.0),
     "network": (0.0, 3_600_000.0),
     "parse": (0.0, 3_600_000.0),
     "wait": (0.0, 3_600_000.0),

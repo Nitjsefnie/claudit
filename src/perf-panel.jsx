@@ -142,7 +142,7 @@ function WebMetricsPanel({ range, nonce }) {
     const rect = e.currentTarget.getBoundingClientRect();
     const metric = tr.getAttribute('data-journey');
     const journey = journeys.find(j => j.metric === metric);
-    const lines = ['total', 'fetch', 'client', 'network', 'parse', 'wait'].map(part => {
+    const lines = ['total', 'start', 'fetch', 'client', 'network', 'parse', 'wait'].map(part => {
       const row = rowFor(metric, part);
       return [part, row
         ? `${row.n.toLocaleString()} · p50 ${perfMs(row.p50)} / `
