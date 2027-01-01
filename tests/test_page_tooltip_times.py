@@ -15,7 +15,7 @@ from tests.test_context_panels_selection import needs_node
 def test_five_minute_buckets_of_one_day_have_distinct_titles(panel):
     rows = PANELS[panel]
     tips = tips_of(f"createElement(window.{panel}, {{ models: [], project: '', range: '1d', nonce: 0, bucketS: 300, data: {json.dumps(rows)} }})",
-                 {"bucket_s": 300, "outliers": [], "buckets": rows, "bands": rows})
+                   {"bucket_s": 300, "outliers": [], "buckets": rows, "bands": rows})
     assert len({tip[0] for tip in tips}) >= 2, {tip[0] for tip in tips}
 
 

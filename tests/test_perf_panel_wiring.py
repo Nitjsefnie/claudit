@@ -103,7 +103,6 @@ def test_the_panel_mounts_only_for_an_operator():
 # --- the call sites: the panel faithfully draws whatever the sink returns, so these are not catchable from its side ---
 
 
-
 def _effect_for(marker: str, deps: str) -> str:
     """The effect around `marker`, comments stripped, up to its deps."""
     src = _app_src()
