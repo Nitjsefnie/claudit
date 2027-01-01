@@ -12,11 +12,14 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import selectors
 import threading
+import time
 from contextlib import closing, contextmanager
 from typing import LiteralString, cast
 
 import psycopg
+from psycopg.pq import ExecStatus
 from psycopg_pool import ConnectionPool
 
 from backend import pool_reset_debug
@@ -83,7 +86,7 @@ def _probe_first_connection(dsn: str, env_var: str, label: str) -> None:
     connection is discarded; the pool's own workers fill from there.
     """
     try:
-        with closing(psycopg.connect(dsn, connect_timeout=5)):
+        with closing(psycopg.connect(dsn, connect_timeout=CONNECT_TIMEOUT_S)):
             pass
     except Exception as exc:
         log.error(
@@ -94,6 +97,29 @@ def _probe_first_connection(dsn: str, env_var: str, label: str) -> None:
             f"the {label} pool could not make its first connection: {exc}"
             f" — check {env_var} (host, port, database name, credentials)"
         ) from exc
+
+
+CONNECT_TIMEOUT_S = 5
+CHECK_TIMEOUT_S = 3.0
+
+
+def check_connection(conn: psycopg.Connection) -> None:
+    """Raise unless the server answers an empty query within CHECK_TIMEOUT_S.
+
+    ConnectionPool.check_connection waits for a server that accepts the
+    query and never answers, and the pool's own timeout does not end it."""
+    pgconn = conn.pgconn
+    deadline = time.monotonic() + CHECK_TIMEOUT_S
+    pgconn.send_query(b"")
+    with selectors.DefaultSelector() as ready:
+        ready.register(pgconn.socket, selectors.EVENT_READ)
+        while pgconn.flush() or pgconn.is_busy():
+            if not ready.select(max(0.0, deadline - time.monotonic())):
+                raise psycopg.OperationalError("the server does not answer")
+            pgconn.consume_input()
+    while (result := pgconn.get_result()) is not None:
+        if result.status != ExecStatus.EMPTY_QUERY:
+            raise psycopg.OperationalError("the connection is not usable")
 
 
 def viz_pool() -> ConnectionPool:
@@ -108,11 +134,11 @@ def viz_pool() -> ConnectionPool:
                 # a dashboard fans out concurrent queries, so the pool must accommodate
                 # that concurrency instead of serializing the request fan-out.
                 min_size=2, max_size=20, timeout=10,
-                kwargs={"autocommit": False},
+                kwargs={"autocommit": False, "connect_timeout": CONNECT_TIMEOUT_S},
                 # Explicit open: the implicit-open default is deprecated in
                 # psycopg_pool and flips to False in a future release.
                 open=True,
-                **pool_reset_debug.pool_options(ConnectionPool.check_connection),
+                **pool_reset_debug.pool_options(check_connection),
             )
         return _VIZ
 
@@ -152,14 +178,14 @@ def auth_pool() -> ConnectionPool:
             _AUTH = ConnectionPool(
                 dsn,
                 min_size=1, max_size=4, timeout=10,
-                kwargs={"autocommit": True,
+                kwargs={"autocommit": True, "connect_timeout": CONNECT_TIMEOUT_S,
                         # claudit only READS the auth DB — enforce it at the
                         # server on every connection the pool opens, so a
                         # future write raises ReadOnlySqlTransaction instead
                         # of committing. The option rides the
                         # startup packet, so pool reconnects inherit it.
                         "options": "-c default_transaction_read_only=on"},
-                check=ConnectionPool.check_connection,
+                check=check_connection,
                 # Same explicit open as the viz pool above.
                 open=True,
             )
@@ -181,8 +207,8 @@ def reset_auth_pool() -> None:
 
 
 @contextmanager
-def viz_conn():
-    with viz_pool().connection() as conn:
+def viz_conn(timeout: float | None = None):
+    with viz_pool().connection(timeout) as conn:
         track_viz_conn(conn)
         try:
             yield conn
