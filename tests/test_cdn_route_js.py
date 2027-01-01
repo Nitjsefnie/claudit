@@ -36,17 +36,9 @@ CDN_PAGE_SETUP = """
 
 def test_every_sweep_creates_contexts_through_cdn_helper():
     """Catch new page/context entry points that bypass CDN recovery."""
-    bypasses = []
-    for path in sorted((ROOT / "scripts" / "ci").glob("*.mjs")):
-        if path == MODULE:
-            continue
-        source = path.read_text(encoding="utf-8")
-        for match in re.finditer(r"\.\s*(newContext|newPage|launchPersistentContext)\s*\(",
-                                 source):
-            if match[1] == "newPage":
-                if re.search(r"\b(?:ctx|context)\s*$", source[:match.start()]):
-                    continue
-            bypasses.append(f"{path.name}:{match[1]}")
+    opened = re.compile(r"(?:\.\s*(?:newContext|launchPersistentContext)|(?<!\bctx)(?<!\bcontext)\s*\.\s*newPage)\s*\(")
+    bypasses = [f"{path.name}:{match[0]}" for path in sorted((ROOT / "scripts" / "ci").glob("*.mjs")) if path != MODULE
+                for match in opened.finditer(path.read_text(encoding="utf-8"))]
     assert not bypasses, f"CDN recovery bypassed: {bypasses}"
 
 
@@ -103,7 +95,7 @@ FONTS = r"""
   const browser = {async newContext(options) {
     created++;
     const routes = [];
-    return {options, routes, async route(matcher, handler) {
+    return {options, routes, async addInitScript() {}, async route(matcher, handler) {
       if (typeof matcher !== 'string' && typeof matcher !== 'function') assert.fail('unmodelled matcher');
       routes.push({matcher, handler});
     },
@@ -269,11 +261,7 @@ def test_sweep_server_serves_backend_bytes_and_cleans_up():
       const {join, sep} = await import('node:path');
       let children = 0, output;
       const execOriginal = childProcess.execFile;
-      childProcess.execFile = (...args) => {
-        children++;
-        output = args[1].at(-1);
-        return execOriginal(...args);
-      };
+      childProcess.execFile = (...args) => { children++; output = args[1].at(-1); return execOriginal(...args); };
       syncBuiltinESMExports();
       const {serve, REPO} = await import('./scripts/ci/panel_server.mjs');
       process.chdir(tmpdir());
@@ -302,6 +290,16 @@ def test_sweep_server_serves_backend_bytes_and_cleans_up():
       console.log(JSON.stringify({served: Object.keys(expected).length}));
     """, cdn_page=False)
     assert out["served"] == len(expected)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_a_sweep_drops_only_the_rules_that_hide_a_narrow_pickers_strip():
+    out = _node("""
+      const sheet = (href, ...rules) => ({href, cssRules: rules.map(selectorText => ({selectorText})), deleteRule(i) { this.cssRules.splice(i, 1); }});
+      const own = sheet('http://sweep/app.css', '.pp-few > .pp-proj', '.pp-btn', undefined, '.a, .pp-few .b'), other = {href: 'https://fonts.example/css', get cssRules() { throw new Error('SecurityError'); }};
+      Object.assign(globalThis, {location: {origin: 'http://sweep'}, document: {styleSheets: [other, own]}, addEventListener: (_, run) => run()});
+      (await import('./scripts/ci/picker_probe.mjs')).showPickerStrip(); console.log(JSON.stringify(own.cssRules.map(rule => rule.selectorText ?? null)));""")
+    assert out == [".pp-btn", None]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -439,7 +437,7 @@ SETUP = r"""
   const browser = {async newContext(options) {
     created++;
     const routes = new Map();
-    return {options, async route(url, handler) { routes.set(url, handler); },
+    return {options, async addInitScript() {}, async route(url, handler) { routes.set(url, handler); },
       async newPage() { return {async goto() {
         const loaded = [];
         for (const url of urls) {

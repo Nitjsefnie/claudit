@@ -627,7 +627,7 @@ def test_introduced_protocol_calls_reject_a_stalled_renderer(blocked, label):
             fulfill: stall});
         }});
       const context = {
-        route: async (pattern, handler) => {
+        addInitScript: async () => {}, route: async (pattern, handler) => {
           if (cdnUrls.has(pattern)) return;
           if (pattern !== '**/api/**') throw new Error(`unexpected fixture route: ${pattern}`);
           routeHandler = handler; if (blocked === 'routes') await stall();

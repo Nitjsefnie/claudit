@@ -119,7 +119,7 @@ const PAGE_GLOBALS = {
   panel_interactions_report: ['HTMLElement', 'document'],
   panel_layout: ['document', 'window'],
   panel_layout_rules: ['MutationObserver', 'document', 'getComputedStyle', 'requestAnimationFrame', 'window'],
-  picker_probe: ['MutationObserver', 'cancelAnimationFrame', 'document', 'getComputedStyle', 'requestAnimationFrame'],
+  picker_probe: ['MutationObserver', 'addEventListener', 'cancelAnimationFrame', 'document', 'getComputedStyle', 'location', 'requestAnimationFrame'],
 };
 
 export default [
