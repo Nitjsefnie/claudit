@@ -53,7 +53,7 @@ body {
 }
 
 /* Tabular numerals everywhere the mono font shows numbers */
-.stat-value, .num, .mono, .ctx-stats-table td, .ctx-turns-table td,
+.stat-value, .num, .mono, .ctx-stats-table td, .ctx-turns-table td, .ctx-table td,
 .cache-view td, .srow .num, .trow-time, .trow-batch {
   font-variant-numeric: tabular-nums;
 }
@@ -205,7 +205,6 @@ a.loadbtn { display: inline-block; text-decoration: none; }
   letter-spacing: -0.01em;
   line-height: 1.1;
 }
-.stat-unit { color: var(--muted); font-size: 13px; margin-left: 4px; font-weight: 400; }
 .stat-delta { font-size: 11px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
 .stat-delta.up { color: var(--accent); }
 .stat-delta.down { color: var(--warn); }
@@ -385,7 +384,7 @@ code {
 .search:focus { outline: 0; border-color: var(--accent); }
 .filter-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .filter-chips .spacer { flex: 1; }
-.timeline { flex: 1; overflow-y: auto; padding: 4px 0; }
+.timeline { flex: 1; overflow-y: auto; padding: 4px 0; min-height: 240px; }
 .trow {
   display: grid;
   grid-template-columns: 64px 56px 18px 1fr;
@@ -585,7 +584,7 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
 .err { padding: 24px; color: var(--err); font-family: monospace; }
 
 /* Context Growth view */
-.ctx-agg, .ctx-session-detail {
+.ctx-agg, .ctx-session-detail, .ctx-growth {
   padding: 16px 24px;
   font-family: var(--mono);
   color: var(--fg);
@@ -609,25 +608,25 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   margin: 8px 0 4px 0;
 }
 .ctx-stats-row .muted { color: var(--muted); font-weight: 400; }
-.ctx-stats-table, .ctx-turns-table {
+.ctx-stats-table, .ctx-turns-table, .ctx-table {
   border-collapse: collapse;
   font-size: 14px;
   margin-bottom: 8px;
 }
 .ctx-stats-table th, .ctx-stats-table td,
-.ctx-turns-table th, .ctx-turns-table td {
+.ctx-turns-table th, .ctx-turns-table td, .ctx-table th, .ctx-table td {
   text-align: right;
   padding: 4px 12px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
-.ctx-stats-table th, .ctx-turns-table th {
+.ctx-stats-table th, .ctx-turns-table th, .ctx-table th {
   color: var(--muted);
   font-weight: 500;
   text-transform: lowercase;
 }
-.ctx-turns-table { width: 100%; }
-.ctx-turns-table tr:hover { background: var(--bg-soft); }
+.ctx-turns-table, .ctx-table { width: 100%; }
+.ctx-turns-table tr:hover, .ctx-table tr.hi { background: var(--bg-soft); }
 .ctx-turns-table td:first-child, .ctx-turns-table th:first-child {
   text-align: right;
   color: var(--fg-2);
@@ -640,9 +639,13 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
 }
 
 /* ── Responsive: window-resize behavior ─────────────────────────── */
-/* SVG panels track their container via ResizeObserver, but the fixed
-   2-column grids and the 480px inspector sidebar don't leave them
-   enough room on narrow windows — collapse to one column instead. */
+/* The fixed 2-column grids and the 480px inspector sidebar leave the
+   SVG panels too little room on narrow windows: collapse to one column. */
+/* The Inspector fills the window, so its two columns scroll on their own. */
+@media (min-width: 861px) {
+  .app-root:has(.session-view) { height: 100vh; }
+  #main:has(.session-view) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+}
 @media (max-width: 1200px) {
   .dash-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .dash-summary .stat:nth-child(4n) { border-right: 0; }
@@ -667,10 +670,7 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   }
 }
 
-/* Below ~760px the topbar's three columns (logo + nav + actions) can no
-   longer sit side by side — the grid's min-content overflowed a 320px
-   viewport by ~220px and was the widest horizontal-scroll offender
-   (issue #395). Stack the rows and let each wrap. */
+/* The topbar's three columns no longer fit side by side: stack and wrap. */
 @media (max-width: 800px) {
   .topbar {
     grid-template-columns: 1fr;
