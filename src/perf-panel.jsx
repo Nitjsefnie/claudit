@@ -189,6 +189,7 @@ function WebMetricsPanel({ range, nonce }) {
         {headline}
       </div>
       {a11y.descText && <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>}
+      <window.ChartKeys title={a11y.title} />
 
       <div role="region" aria-label="Journey timings" tabIndex={0}
         style={{ overflowX: 'auto', marginTop: 8 }}>

@@ -327,7 +327,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
           {plottedOutliers.map((o, i) => {
             const c = (window.modelColors && window.modelColors[o.key]) || '#888';
             const lit = tip && tip.oi === i;
-            return <circle key={'o'+i} data-hover-target=""
+            return <circle key={'o'+i} data-hover-target="outlier"
               cx={xScale(o.tsMs)} cy={yScale(o.latency_s)}
               r="2.5" fill={c} fillOpacity={lit ? 0.9 : 0.6}
               stroke={lit ? '#fff' : 'none'} />;
@@ -394,6 +394,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
         {a11y.descText && (
           <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
         )}
+        <window.ChartKeys title={a11y.title} />
         {tip && <window.DashTooltip tip={tip} />}
       </div>
     </div>

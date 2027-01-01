@@ -288,7 +288,7 @@ function timeBinIndexAtX(bins, range, padL, plotW, x) {
 function useChartA11y(title, summary, description) {
   const id = React.useId();
   return {
-    label: `${title}, ${summary}`,
+    title, label: `${title}, ${summary}`,
     descId: description ? id : undefined,
     descText: description || null,
   };
@@ -353,12 +353,12 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
 
   const yTicksL = niceTicks(maxBin);
   const yTicksR = niceTicks(maxCum);
-  const peakSum = Math.max(...bins.map(b => b.sum));
+  const peak = bins.reduce((a, b) => (b.sum > a.sum ? b : a));
   const a11y = useChartA11y(
     title,
     `time series, ${bins.length} bins, total ${humanFmt(total, isCurrency)}`,
     `One bar per ${window.binMsLabel(binMs)} bucket, the line is the running `
-    + `total. Peak bucket ${humanFmt(peakSum, isCurrency)}.`);
+    + `total. Peak bucket ${humanFmt(peak.sum, isCurrency)}, ${window.fmtDateRange(peak.start, peak.end, {full:true})}.`);
 
   // Hit-tests in the svg's frame, places the tip in the container's: a 1px
   // border lies between them.
@@ -482,6 +482,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
       <Tooltip tip={tip} />
     </div>
   );
@@ -614,6 +615,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
       {shown[hover] && <Tooltip tip={rowTip(shown[hover])} />}
     </div>
   );
@@ -804,6 +806,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded, tipMore }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
       {rows[hover] && <Tooltip tip={rowTip(rows[hover])} />}
     </div>
   );

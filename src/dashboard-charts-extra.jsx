@@ -748,6 +748,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
               stroke="#fff" strokeOpacity="0.3" strokeDasharray="2,3" />
           )}
         </svg>
+        <window.ChartKeys title={a11y.title} />
         {tip && <window.DashTooltip tip={tip} />}
       </div>
     </div>
@@ -1040,6 +1041,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
       {a11y.descText && (
         <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>
       )}
+      <window.ChartKeys title={a11y.title} />
 
       {tip && shown.current && <window.DashTooltip tip={tip} />}
     </div>

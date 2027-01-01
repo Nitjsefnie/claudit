@@ -92,6 +92,7 @@ function CourseChart({ title, body, colors, measure, show }) {
           ))}
         </svg>
         {a11y.descText && <span className="sr-only" id={a11y.descId}>{a11y.descText}</span>}
+        <window.ChartKeys title={a11y.title} />
         {tip && <window.DashTooltip tip={tip} />}
       </div>
       <div data-role="legend" style={{ padding: '8px 14px', borderTop: `1px solid ${TH_X.border}`, display: 'flex', flexWrap: 'wrap', gap: '6px 14px', fontFamily: 'monospace', fontSize: 11, color: TH_X.text }}>
