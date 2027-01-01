@@ -59,7 +59,7 @@ def rich_rows() -> dict:
         "file_counts_row": (1, 2, 3, 4, 5, 6),
         "sessions": [("sample-session", 100, 200, 2, 11, 22, 77, 55,
                       1.25, "sample-model", ["sample-model"])],
-        "ctx_end": {"sample-session": 123},
+        "ctx_end": {"sample-session": 123}, "estimates": {"models": [], "projects": set(), "sessions": set()},
         "rate_limits": [("sample-session", {"ts": "2025-01-02T03:00:00Z",
                                             "content": "limit reached"})],
     }
