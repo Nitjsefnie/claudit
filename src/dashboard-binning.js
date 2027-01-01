@@ -1,6 +1,4 @@
-// Shared dashboard bin-width selection. The backend may aggregate more
-// coarsely than the visible data span suggests, so frontend bins must never
-// be finer than the server-provided bucket.
+// Shared bin widths, never finer than the server bucket.
 
 const HOUR_MS = 3600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -52,7 +50,7 @@ function bucketLabel(start, ms) {
   return ms < DAY_MS ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
-// backend/buckets.py's edges: a whole UTC multiple up to an hour, above it a multiple of the page's clock.
+// backend/buckets.py's edges: UTC up to an hour, above it the page's clock.
 function bucketStart(ts, ms) {
   const floor = t => Math.floor(t / ms) * ms;
   return ms <= HOUR_MS ? floor(ts) : window.fromWall(floor(window.wall(ts)));
