@@ -1,11 +1,4 @@
-"""Format sniffing and lane-to-claudit row adaptation.
-
-parse_file handles Claude, Codex and both Kimi wire formats; lane parsers keep
-their own row shapes, and to_claudit maps them to persisted columns.
-Detection scans lines in order; the first matching rung wins. Unknown input
-falls back to Claude, which has a parser rather than an unsupported-format error.
-An earlier rung claims a line bearing markers of multiple formats.
-"""
+"""Format sniffing, and the mapping of a lane parser's rows to claudit's columns."""
 from __future__ import annotations
 
 from typing import Callable, Literal
@@ -19,18 +12,14 @@ from backend.constants import DEFAULT_AGENT_TYPE
 from backend.instruction_files import CONTEXT_FIELDS
 from backend.parse_common import iter_lines
 
-# The lane parsers parse_file dispatches to, keyed by sniff_format's
-# labels. parse.py imports this mapping (and sniff_format) so that
-# parse.parse_file and parse.sniff_format exist as its interface.
+# parse.py re-exports this and sniff_format.
 LANE_PARSERS: dict[str, Callable[..., dict]] = {
     "codex": parse_codex.parse,
     "kimi-code": parse_kimi.parse_kimi_code,
     "legacy": parse_kimi.parse_legacy,
 }
 
-# Claude conversation and bookkeeping lines carry sessionId; Kimi and
-# Codex wires do not. The field identifies Claude independently of line
-# type. File-history records omit it but have distinctive type names.
+# Claude's lines carry sessionId, which Kimi and Codex wires do not; its file-history records are the exception.
 _CLAUDE_UNKEYED_TYPES = frozenset({
     "file-history-snapshot", "file-history-delta",
 })
@@ -43,11 +32,7 @@ def _is_claude_line(obj: dict) -> bool:
 
 
 def sniff_format(blob: bytes) -> Literal["claude", "codex", "kimi-code", "legacy"]:
-    """Detect lane formats positively, defaulting unidentified blobs to Claude.
-
-    A legacy message.type identifies Kimi even without a timestamp; no
-    other format uses that type set. Unidentified blobs must still reach
-    the Claude parser rather than becoming legacy by elimination."""
+    """The first line that one format's rung claims decides; a file none claims is Claude's, whose parser handles it."""
     for raw in iter_lines(blob):
         if not raw.strip():
             continue
@@ -57,10 +42,7 @@ def sniff_format(blob: bytes) -> Literal["claude", "codex", "kimi-code", "legacy
             continue
         if not isinstance(obj, dict):
             continue
-        # Codex rung: the pairing of a Codex record type with a dict
-        # payload is what identifies the format -- "type" alone collides
-        # with nothing here, but a bare event_msg with no payload would be
-        # a truncated line rather than evidence.
+        # without a payload it is a truncated line, no evidence
         if obj.get("type") in parse_codex.RECORD_TYPES and isinstance(
                 obj.get("payload"), dict):
             return "codex"
@@ -74,68 +56,36 @@ def sniff_format(blob: bytes) -> Literal["claude", "codex", "kimi-code", "legacy
             "turn.steer",
         }:
             return "kimi-code"
-        # A legacy wire line carries message.type; this rung does not
-        # require a timestamp, because a legacy StatusUpdate may carry
-        # none and no other format puts a message.type in this set (a
-        # Claude line has message.role); and the isinstance guard matters,
-        # because kimi-code's llm.error carries a STRING message.
+        # No timestamp is required: a legacy StatusUpdate may have none. kimi-code's
+        # llm.error carries a string message.
         msg = obj.get("message")
         if isinstance(msg, dict) and msg.get("type") in {
             "StatusUpdate", "TurnBegin", "ToolCall", "ContentPart"
         }:
             return "legacy"
-        # Last rung: its position matters only for a hypothetical line
-        # carrying both a Claude marker and a lane one -- the earlier
-        # rung claims such a line.
         if _is_claude_line(obj):
             return "claude"
-    # No positive lane match: let the Claude parser handle the blob.
     return "claude"
 
 
-# Each lane's own name for "no role profile", which is claudit's
-# DEFAULT_AGENT_TYPE rather than a role of its own. Every other role a
-# transcript names is stored verbatim.
+# Each lane's name for "no role profile", which is DEFAULT_AGENT_TYPE here.
 _LANE_DEFAULT_ROLES = {"codex": "default", "kimi-code": "agent"}
 
 
 def lane_agent_type(fmt: str, role: str | None) -> str:
-    """files.agent_type for a lane transcript that declared `role`.
-
-    A transcript naming no role, or naming its lane's default profile,
-    lands in DEFAULT_AGENT_TYPE -- the same unattributable bucket as a
-    Claude transcript without one. Legacy kimi-cli records no role at
-    all, so it always lands there. Any other role takes its canonical
-    name (agent_types.canonical_agent_type): the lanes' own default
-    subagent roles and the cross-lane spellings fold, so one role is
-    one name.
-    """
+    """No role, or the lane's default profile, is DEFAULT_AGENT_TYPE; any other takes its canonical name."""
     if not role or role == _LANE_DEFAULT_ROLES.get(fmt):
         return DEFAULT_AGENT_TYPE
     return canonical_agent_type(role)
 
 
 def lane_sidecar_agent_type(role: str) -> str:
-    """files.agent_type for the role a lane-tree meta.json sidecar names.
-
-    The lane tree's sidecars are Kimi's (subagent_type / launch_spec;
-    Codex writes none), so the role takes Kimi's normalisation whatever
-    the wire beside it sniffs as -- an empty legacy wire sniffs as the
-    claude catch-all, and its sidecar is still a Kimi one.
-    """
+    """The sidecars of the lane tree are Kimi's, whatever the wire beside one sniffs as: an empty legacy wire sniffs as Claude."""
     return lane_agent_type("kimi-code", role)
 
 
 def refuse_unattributed(parsed: dict, fmt: str, file_key: str) -> dict:
-    """Refuse a parse whose rows name no model.
-
-    A row without a model is a code error — the model was never
-    actually unknown — so ingest fails loudly on the file instead of
-    storing an unattributed placeholder. Every format routes through
-    here: the Claude path leaves a model-less line None, and both
-    placeholder spellings, `unknown` and `(unknown)`, are refused
-    outright.
-    """
+    """A row without a model is a parser's error: the file fails loudly instead of storing a placeholder."""
     for row in parsed["records"] + parsed["tool_uses"]:
         if not row.get("model") or row["model"] in ("unknown", "(unknown)"):
             raise ValueError(
@@ -145,44 +95,19 @@ def refuse_unattributed(parsed: dict, fmt: str, file_key: str) -> dict:
 
 
 def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
-    """Project one lane parse onto claudit's records/tool_uses columns.
-
-    claudit needs every column its ingest binds by name, so fill the Claude-side
-    columns the lane formats do not express with their honest NULL/zero,
-    and renames the two fields the formats spell differently:
-
-    - a Codex reasoning breakdown is claudit's ``thinking_tokens``
-      (same quantity, SV-SUBSET-TOKENS: a subset of output_tokens,
-      never added to it);
-    - a lane ``tool_call_id`` is claudit's ``tool_use_id`` (ingest keys
-      ``tool_uses.is_canonical`` on it).
-
-    A lane tool row keeps its ``model`` (tool_uses.model): a lane tool
-    call never shares a line with a record, so no reader can recover it
-    by joining one.
-
-    The dispatch columns (agent_type, agent_model, dispatch_prompt_chars,
-    dispatch_brief_ref) keep whatever the lane parser read off a
-    dispatching call, and are NULL on every other call. The file's raw
-    ``agent_role`` becomes ``agent_type`` through lane_agent_type.
-
-    ``fmt`` (the sniff_format label, required) namespaces one format's
-    ids: a legacy ToolCall's payload.id is a per-session sequence
-    ("tc1", "ReadFile:0", repeating across unrelated sessions), while Codex call_ids and kimi-code
-    tool_<random> ids are globally unique. ingest groups tool_uses by
-    tool_use_id ACROSS files (is_canonical), so a bare legacy id would
-    collide with its namesakes in other sessions and wrongly mark real
-    calls non-canonical. The file key is what makes it unique.
+    """Map one lane's rows to claudit's columns; what the format does not say is NULL or zero.
+    
+    A reasoning breakdown becomes ``thinking_tokens``, a subset of output
+    (SV-SUBSET-TOKENS). A tool row keeps its ``model``: it shares its line with no
+    record to join. A legacy call id is a sequence of its session ("tc1"), so it is
+    prefixed with the file key: ingest groups calls by tool_use_id across files, and
+    Codex's and kimi-code's ids are unique.
     """
     for r in parsed["records"]:
         r["thinking_tokens"] = r.pop("reasoning_output_tokens", 0)
-        # A Codex fork's replayed prefix carries the flag set (codex_fork
-        # .mark_replay); every other lane row ranks as an original (NULL).
+        # A Codex fork's replayed rows are flagged by codex_fork.mark_replay; NULL ranks as an original.
         r.setdefault("is_replay", None)
-        # "" is the schema's sentinel for "no request id" (the
-        # records_request_idx partial index keys on request_id <> '').
-        # Batch the fixed assignments in C, keeping their insertion order
-        # and a fresh turn_flags list for each record.
+        # "" means no request id: records_request_idx leaves it out
         r.update({
             "request_id": "",
             "stop_reason": None,
@@ -192,7 +117,7 @@ def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COL
             "turn_tool_results": 0,
             "eph5_tokens": 0,
             "eph1h_tokens": 0,
-            # Derived over the final records list by parse_file.
+            # parse_file derives it
             "cache_write_tokens": 0,
         })
         r.setdefault("web_search_requests", None)
@@ -204,12 +129,8 @@ def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COL
             tu["tool_use_id"] = f'{tu["file_key"]}:{tc_id}'
         else:
             tu["tool_use_id"] = tc_id or None
-        # A settled failure already carries its (error_kind, error_text)
-        # from parse_common._settle_lane_tool_result; default the rest to
-        # NULL (SV-WHY-COLUMNS: a kind only on an errored call).
-        # Equivalent to six setdefault calls, with the field writes in C.
-        # Existing values win the union and keep their original positions;
-        # only missing defaults are appended, in the declared order.
+        # A failure already has its error_kind and error_text (SV-WHY-COLUMNS); the union
+        # keeps what a row has and adds the missing keys.
         tu.update(dict.fromkeys((
             "error_kind", "error_text", "agent_type", "agent_model",
             "dispatch_prompt_chars", "dispatch_brief_ref",
@@ -226,11 +147,8 @@ def to_claudit(parsed: dict, fmt: str, *, collection: CollectionPolicy = ALL_COL
     extras = "file_extras" not in collection.disabled
     out["prompt_count"] = (parsed.get("prompt_count") or 0) if extras else None
     out["models"] = parse_collection.collected_models(parsed["records"]) if extras else None
-    # files.agent_type is NOT NULL; lane_agent_type never returns None.
     role = out.pop("agent_role", None)
     out["agent_type"] = lane_agent_type(fmt, role)
-    # Whether the transcript itself named a role (its lane's default
-    # profile included): a meta.json sidecar may only fill in for a
-    # transcript that named none (agent_sidecar.apply_agent_sidecar).
+    # a meta.json sidecar fills in only for a transcript that names no role
     out["agent_type_in_band"] = role is not None
     return out

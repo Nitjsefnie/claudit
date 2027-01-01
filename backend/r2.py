@@ -1,8 +1,6 @@
 """R2 S3 client with a file:// local-mirror mode.
 
-CLAUDIT_R2_BUCKET joins configured buckets with +. Stored keys and list_keys
-results are <bucket>/<object-key>; get_object/get_stream split the bucket and
-refuse unconfigured names. key_layout consumes only the object key.
+Keys are <bucket>/<object-key> everywhere outside; key_layout takes the object key alone.
 """
 from __future__ import annotations
 
@@ -19,8 +17,7 @@ from urllib.parse import urlparse
 from backend.env_config import getenv
 from backend import blob_cache, r2_client, r2_list, r2_list_timing, timing
 
-# S3 bucket-name grammar: 3-63 chars of lowercase letters, digits and
-# hyphens, starting and ending letter/digit. R2 follows the same rules.
+# S3's grammar, which R2 follows.
 _BUCKET_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$")
 _BUCKET_ENV = "CLAUDIT_R2_BUCKET"
 _BUCKET_SEP = "+"
@@ -35,16 +32,7 @@ class R2Object(NamedTuple):
 
 
 def buckets() -> list[str]:
-    """The configured bucket names, in CLAUDIT_R2_BUCKET order, deduped.
-
-    CLAUDIT_R2_BUCKET carries one or more bucket names joined by '+' — 'claude',
-    or 'claude+codex+kimi' to serve several buckets from one deploy.
-    Whitespace around a name is stripped, and every name is validated
-    against the S3 bucket-name grammar: an invalid one raises ValueError
-    naming it. Lifespan calls this before serving (app.
-    validate_bucket_config), so a bad CLAUDIT_R2_BUCKET aborts startup rather
-    than half-serving.
-    """
+    """CLAUDIT_R2_BUCKET's names, joined there by '+'. Called before serving, so an invalid one aborts the start."""
     raw = getenv(_BUCKET_ENV) or _DEFAULT_BUCKET
     names: list[str] = []
     for piece in raw.split(_BUCKET_SEP):
@@ -60,13 +48,7 @@ def buckets() -> list[str]:
 
 
 def split_key(key: str) -> tuple[str, str]:
-    """Split a stored file key `<bucket>/<object-key>` into its two parts.
-
-    Stored file identity is bucket-qualified (several buckets per
-    deploy). The bucket is a routing segment this module owns:
-    key_layout.classify() and project_marker() keep taking the OBJECT key
-    and must be handed `split_key(...)[1]`.
-    """
+    """key_layout's classify() and project_marker() take the second part."""
     bucket, sep, object_key = key.partition("/")
     if not sep or not object_key:
         raise ValueError(f"file key has no bucket segment: {key!r}")
@@ -74,18 +56,9 @@ def split_key(key: str) -> tuple[str, str]:
 
 
 def public_key(key: str | None) -> str | None:
-    """The PUBLIC form of a stored file key, for anything that leaves the
-    server in a response body: the object key with the leading bucket
-    segment removed. The bucket segment is infrastructure (SV-FILES-
-    RECORDS) — it routes reads to the right bucket and never reaches a
-    client, so a response cannot disclose which buckets a deploy reads.
-
-    A key whose first segment is not a configured bucket — a legacy bare
-    object key, or an already-public key — is returned unchanged, and so
-    is a None/empty input: this is a presentation helper, total over
-    everything a response might carry. Stored keys, DB rows and internal
-    lookups stay bucket-qualified; call this only at the boundary where
-    a file_key enters a response body.
+    """A stored key without its bucket, for response bodies: no client learns which buckets a deploy reads (SV-FILES-RECORDS).
+    
+    Any other value, None included, comes back as it is.
     """
     if not key:
         return key
@@ -96,22 +69,16 @@ def public_key(key: str | None) -> str | None:
 
 
 def redact(text: str | None) -> str | None:
-    """Best-effort scrub of infrastructure names from free TEXT bound for
-    a response body or the error column a public endpoint serves: the
-    file-mode mirror root, and every configured bucket name in the forms
-    it actually takes — a path segment (`/claude/`), a quoted !r value
-    ('claude'), a list element after a separator (` claude/`), or a key
-    prefix (claude/...). Unlike public_key this is a filter over free
-    text, not a structural strip, so it is defence in depth behind
-    keeping such strings out of response bodies by construction."""
+    """Scrub the mirror root and the bucket names from free text bound for a response.
+    
+    Best effort, a second line behind keeping such text out of responses.
+    """
     if not text:
         return text
     out = text
     file_mode, root = _is_file_mode()
     if file_mode and root:
-        # Root arrives WITH its trailing slash (urlparse of file://host/path/),
-        # so keep one slash after the placeholder; the stripped form covers
-        # a mention without the trailing slash.
+        # the root ends with a slash; the second covers a mention without it
         out = out.replace(root, "<mirror>/")
         out = out.replace(root.rstrip("/"), "<mirror>")
     for bucket in buckets():
@@ -124,8 +91,7 @@ def redact(text: str | None) -> str | None:
 
 
 def _configured(key: str) -> tuple[str, str]:
-    """split_key() plus the refusal: a bucket not named in CLAUDIT_R2_BUCKET is
-    not ours to serve. Every read path goes through here."""
+    """Every read goes through here: a bucket not configured is not ours to serve."""
     bucket, object_key = split_key(key)
     if bucket not in buckets():
         raise ValueError(
@@ -139,10 +105,7 @@ def _is_file_mode() -> tuple[bool, str]:
     if endpoint.startswith("file://"):
         parsed = urlparse(endpoint)
         path = parsed.path
-        # urlparse keeps the leading slash of a proper Windows file URL
-        # (file:///C:/mirror/ -> /C:/mirror/); ntpath would read that as
-        # an unnamed drive's \C:\mirror. Strip it when a drive letter
-        # follows; no POSIX path starts /X:/.
+        # file:///C:/mirror/ parses to /C:/mirror/, which ntpath reads as a path without a drive.
         if len(path) >= 3 and path[0] == "/" and path[2] == ":" \
                 and path[1].isalpha():
             path = path[1:]
@@ -151,11 +114,7 @@ def _is_file_mode() -> tuple[bool, str]:
 
 
 def _safe_join(root: str, key: str) -> str:
-    """Join root + key, refuse keys that escape the bucket root.
-
-    Path-traversal defense: a malicious sidecar request like
-    '?path=../../../etc/passwd' must not escape the mirror root.
-    """
+    """Path traversal: '?path=../../../etc/passwd' of a sidecar request must not leave the mirror."""
     base = os.path.realpath(root)
     full = os.path.realpath(os.path.join(base, key))
     if not (full == base or full.startswith(base + os.sep)):
@@ -164,38 +123,19 @@ def _safe_join(root: str, key: str) -> str:
 
 
 def _scan_root(root: str, bucket: str, multi: bool) -> str | None:
-    """File-mode bucket root: `<root>/<bucket>` when it exists, else root.
-
-    The fallback to the endpoint root exists for a single-bucket deploy
-    whose mirror predates per-bucket directories: with no <bucket>/
-    directory under the root, EVERY top-level directory there counts as
-    belonging to that one bucket (root holding alpha/ and beta/ with
-    CLAUDIT_R2_BUCKET=claude stores keys as claude/alpha/... and claude/beta/...).
-    With several buckets configured the fallback is OFF: a shared root
-    cannot tell two buckets' objects apart — each would list (and each
-    read would serve) the same tree. multi carries `len(buckets()) > 1`
-    and is what makes this function return None: a configured bucket with
-    no mirror directory, which the LISTING path must refuse (raise) just
-    as the read path does, because a silently empty bucket would let the
-    orphan sweep delete its whole history.
-
-    The bucket segment is resolved against buckets() HERE, not taken from
-    the caller: get_object/get_stream reach this with the first segment
-    of a stored file_key, which a request can name, so the path below is
-    built from the configured list element (a CLAUDIT_R2_BUCKET value) and a
-    bucket outside the list raises the same ValueError _configured
-    raises. The join still goes through _safe_join (realpath + containment
-    check) like every other key-derived path here: list membership is not
-    a path check, so the join itself refuses a segment that would escape
-    the root.
+    """File mode's root of a bucket: `<root>/<bucket>`, or the root for a mirror of one bucket without that directory.
+    
+    None with several buckets and no directory: a shared root cannot tell their
+    objects apart. A listing must refuse that, since the orphan sweep deletes what a
+    listing does not show. A request can name the bucket, so the path is built from
+    the configured name and joined through _safe_join.
     """
     names = buckets()
     if bucket not in names:
         raise ValueError(
             f"bucket {bucket!r} is not configured in CLAUDIT_R2_BUCKET"
         )
-    # Rebind to the allow-list element: the path segment below is built
-    # from the configured name, never from the caller-derived string.
+    # from here on the configured string, not the caller's
     bucket = names[names.index(bucket)]
     candidate = _safe_join(root, bucket)
     if os.path.isdir(candidate):
@@ -204,15 +144,7 @@ def _scan_root(root: str, bucket: str, multi: bool) -> str | None:
 
 
 def _rethrow_walk_error(err: OSError) -> None:
-    """Abort the listing on a failed subtree.
-
-    os.walk's default onerror=None SWALLOWS the error, which turns an
-    unreadable subtree into a silent PARTIAL listing — and the ingest
-    orphan sweep deletes every row for keys the listing did not show,
-    so a partial walk could sweep live history. Re-raising aborts the
-    whole ingest run before the sweep, same as the missing-bucket
-    refusal in _list_keys_file.
-    """
+    """os.walk swallows an error by default: a partial listing would make the orphan sweep delete live history."""
     raise err
 
 
@@ -220,21 +152,13 @@ def _list_keys_file(root: str, bucket: str, prefix: str,
                     multi: bool) -> Iterator[R2Object]:
     scan_root = _scan_root(root, bucket, multi)
     if scan_root is None:
-        # Only reachable in multi-bucket mode (single-bucket falls back
-        # to the root above). Raise, never yield-empty: the ingest's
-        # orphan sweep deletes every row for keys the listing did not
-        # show, so a silently missing bucket directory would sweep that
-        # bucket's entire history as "orphans". Same condition, same
-        # spelling as the read path's refusal.
+        # never an empty listing: the orphan sweep would delete the bucket's history
         raise FileNotFoundError(
             f"no mirror directory for configured bucket {bucket!r}; "
             "listing refused rather than report a possibly-partial walk"
         )
     if not os.path.isdir(scan_root):
-        # Single-bucket mode can land here with the endpoint root itself
-        # missing or not yet mounted: an empty listing would sweep the
-        # whole bucket's history as "orphans", exactly like the missing
-        # mirror directory above. Refuse the listing instead.
+        # a mirror that is missing or not mounted yet: as above
         raise FileNotFoundError(
             f"bucket root {scan_root!r} is not a directory; listing "
             "refused rather than report a possibly-partial walk"
@@ -251,14 +175,10 @@ def _list_keys_file(root: str, bucket: str, prefix: str,
             try:
                 st = os.stat(full)
             except FileNotFoundError:
-                # Listed, then vanished mid-walk: legitimately gone, and
-                # the sweep will see it gone too.
+                # vanished since it was listed: the sweep may see it gone
                 continue
             except OSError as err:
-                # A file the walk can list but not stat (a directory with
-                # r but no x, a symlink whose target denies) must not
-                # silently drop out of the listing — the orphan sweep
-                # would delete the row of a file that is still there.
+                # still there but not readable (no x on the directory, a denied target): the sweep must not lose it
                 raise OSError(
                     f"cannot stat {full!r} while listing bucket "
                     f"{bucket!r}"
@@ -291,13 +211,7 @@ def _list_keys_s3(bucket: str, prefix: str) -> Iterator[R2Object]:
 
 def list_keys(prefix: str = "", split_points: Callable[[], Iterable[str]] = tuple
               ) -> Iterator[R2Object]:
-    """List every configured bucket, keys qualified with their bucket.
-
-    `prefix`, when given, applies to the QUALIFIED key and must name the
-    bucket segment (e.g. 'claude/projA/'): a bucket it does not name is
-    not listed, so a shared-prefix listing stays exact. File mode and
-    prefix listings never call `split_points`.
-    """
+    """`prefix` starts with the bucket it lists. File mode and a prefix never call `split_points`."""
     file_mode, root = _is_file_mode()
     names = buckets()
     if not file_mode and not prefix:
@@ -325,14 +239,10 @@ def list_keys(prefix: str = "", split_points: Callable[[], Iterable[str]] = tupl
 
 def get_object(key: str, etag: str | None = None,
                size: int | None = None) -> bytes:
-    """Fetch one object by its stored, bucket-qualified key.
-
-    With `etag`, the deploy's blob cache (CLAUDIT_R2_BLOB_CACHE) is consulted
-    first: a (key, etag) hit answers without the GET and a miss is
-    stored after it, holding the object's RAW (compressed) bytes. `size`
-    is the listing's byte length, the entry-length check on read. The
-    plain get_object(key) shape — serving, the bench — never consults
-    the cache; get_stream is never cached.
+    """One object's bytes, inflated.
+    
+    With `etag` the disk blob cache answers first and stores a miss, as the object's
+    raw bytes; `size` checks an entry's length. Without it the cache is not asked.
     """
     file_mode, root = _is_file_mode()
     bucket, object_key = _configured(key)
@@ -354,23 +264,11 @@ def get_object(key: str, etag: str | None = None,
         data = s3.get_object(Bucket=bucket, Key=object_key)["Body"].read()
     if etag is not None:
         blob_cache.store(key, etag, data)
-    # Bucket objects may be stored per-object xz-compressed (`*.jsonl.xz`).
-    # Inflate transparently so callers (ingest, transcript serving) always
-    # see the plain JSONL bytes.
-    # The inflate wall is stamped onto this thread's accumulator when the
-    # timing flag is on (the ingest pool children split the
-    # fetch wall into GET and decompress via pop_decompress_seconds); the
-    # flag-off path costs one boolean check.
     return maybe_inflate(key, data)
 
 
 def maybe_inflate(key: str, data: bytes) -> bytes:
-    """Inflate xz when the key names a compressed object.
-
-    Shared by the GET path and the blob-cache hit path, so a hit
-    pays the inflate the GET would have and the decompress stamp
-    lands on the same accumulator either way.
-    """
+    """On the GET path and on a cache hit alike, so both stamp the decompress time."""
     if not key.endswith(".xz"):
         return data
     started = time.perf_counter() if timing.TIMING_ON else None
@@ -382,24 +280,14 @@ def maybe_inflate(key: str, data: bytes) -> bytes:
 
 
 def pop_decompress_seconds() -> float:
-    """Read-and-reset this thread's stamped decompress seconds.
-
-    get_object stamps the accumulator when the timing flag is on; the
-    ingest's fetch unit pops it after each fetch so the pool pipeline can
-    price the decompress share of its child work. Read-and-reset keeps
-    the value private to one fetch→pop cycle on the calling thread.
-    """
+    """This thread's decompress seconds since the last call, stamped only with the timing flag on."""
     value = getattr(_tls, "decompress_s", 0.0)
     _tls.decompress_s = 0.0
     return value
 
 
 def get_stream(key: str):
-    """Open a streaming reader. Caller is responsible for closing it.
-
-    For `*.jsonl.xz` keys the returned stream transparently inflates xz on
-    read (stdlib `lzma`), so callers line-iterate plain JSONL either way.
-    """
+    """The caller closes it; an .xz key's stream inflates on read."""
     file_mode, root = _is_file_mode()
     bucket, object_key = _configured(key)
     if file_mode:
@@ -411,7 +299,6 @@ def get_stream(key: str):
         full = _safe_join(scan_root, object_key)
         if key.endswith(".xz"):
             return lzma.LZMAFile(full)
-        # Ownership passes to the caller (see docstring).
         return open(full, "rb")
     s3 = _boto_client()
     raw = s3.get_object(Bucket=bucket, Key=object_key)["Body"]
@@ -424,18 +311,13 @@ _tls = threading.local()
 
 
 def _boto_client():
-    """Cache an S3 client per thread, stamped with its creating process.
-
-    Reuse connection pools and TLS sessions, one pool per worker.
-    r2_client.build makes each client under its lock: only client method
-    calls are documented thread-safe.
-
-    Forks inherit thread-local clients and open SSL streams. Never reuse
-    one stamped with another pid: sharing streams corrupts parent and
-    child traffic. Build a private client and drop inherited descriptors
-    without closing the inherited client, since close could write to those
-    shared streams. Keep the pid beside the client, not on the botocore
-    object. The guard also covers forks outside the ingest forkserver."""
+    """One S3 client per thread, for its connections and TLS sessions.
+    
+    A fork inherits the client and its open SSL streams, and both processes on one
+    stream corrupt it: a client of another pid is dropped, not closed, since a close
+    could write to the stream. r2_client.build serialises the making, which is not
+    documented thread-safe.
+    """
     client = getattr(_tls, "client", None)
     if client is not None and getattr(_tls, "pid", None) == os.getpid():
         return client

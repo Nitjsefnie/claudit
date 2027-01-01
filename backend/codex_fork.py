@@ -24,16 +24,14 @@ from backend.parse_common import _nonempty_str, _to_dt
 if TYPE_CHECKING:
     from backend.lane_state import _CodexState
 
-# Gives what is stored for a thread; a parse fetches nothing itself.
+# what is stored for a thread; a parse fetches nothing itself
 RolloutReader = Callable[[str], Iterable[bytes]]
 
 
 def head_scan(blob: bytes) -> str | None:
-    """The file's first declared model, or None when it declares none.
-
-    It attributes the records before the first declaration. Finding the
-    needles and decoding only their lines costs a common file a few C
-    searches and one decode; the reparse bench gates that work (SV-CI-RATCHETS).
+    """The file's first declared model, for the records before the first declaration.
+    
+    Only the lines that hold a needle are decoded; the reparse bench gates that work (SV-CI-RATCHETS).
     """
     ti = blob.find(b'"turn_context"')
     si = blob.find(b'"thread_settings_applied"')
@@ -133,7 +131,6 @@ def _line(raw: bytes) -> dict:
 
 
 def _record(raw: bytes) -> tuple[object, dict]:
-    """A line's type and payload."""
     obj = _line(raw)
     return obj.get("type"), as_dict(obj.get("payload"))
 
@@ -221,11 +218,7 @@ def first_usage(st: _CodexState, line_num: int, total: dict, last: dict) -> dict
 
 
 def mark_replay(parsed: dict, fork_line: int) -> None:
-    """Flag each record and tool row of a fork: is it before the fork's own history?
-
-    Rows of a file that is not a fork (fork_line 0) keep no flag, and
-    to_claudit stores NULL, which ranks as an original.
-    """
+    """Without a fork (fork_line 0) rows keep no flag; to_claudit stores NULL, which ranks as an original."""
     if not fork_line:
         return
     for row in parsed["records"] + parsed["tool_uses"]:
