@@ -110,9 +110,10 @@ def parse_period(period_str):
 
 
 def parse_datetime(dt_str, tz=None):
-    """Parse 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM' in `tz`, or an ISO time in UTC that ends in Z."""
-    if dt_str.endswith("Z"):
-        return datetime.fromisoformat(dt_str)
+    """Parse 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM' in `tz`, or an ISO time, by its own offset if it has one."""
+    if "T" in dt_str:
+        at = datetime.fromisoformat(dt_str)
+        return at if at.tzinfo else at.replace(tzinfo=tz or timezone.utc)
     for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d"):
         try:
             dt = datetime.strptime(dt_str.strip(), fmt)

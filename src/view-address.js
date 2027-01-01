@@ -16,10 +16,10 @@
     });
     const query = new URLSearchParams(search || held || '');
     const known = (value, all, otherwise) => all.includes(value) ? value : otherwise;
-    const range = query.get('range'), presets = Object.keys(global.viewRange.LABELS);
+    const range = query.get('range'), chosen = global.viewRange.ends(range), presets = Object.keys(global.viewRange.LABELS);
     return {
       page: known(query.get('page'), PAGES, 'dashboard'),
-      range: global.viewRange.ends(range) ? range : known(range, presets, known(stored(w => w.localStorage.getItem(LAST_RANGE)), presets, '7d')),
+      range: chosen ? global.viewRange.between(...chosen) : known(range, presets, known(stored(w => w.localStorage.getItem(LAST_RANGE)), presets, '7d')),
       project: query.get('project') || '',
       session: query.get('session') || '',
     };

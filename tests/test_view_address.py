@@ -29,7 +29,7 @@ def _node(script: str, *args):
     ("?page=session&range=all&session=s1", {}, {}, "?page=session&range=all&session=s1"),
     ("?page=nowhere&range=2d", {}, {}, "?range=7d"),
     ("?range=today", {"claudit.range": "1d"}, {}, "?range=today"),
-    ("?range=2026-05-04T14:00Z..", {"claudit.range": "1d"}, {}, "?range=2026-05-04T14%3A00Z.."),
+    ("?range=2026-05-04..2026-05-04T14:00Z", {"claudit.range": "1d"}, {}, "?range=2026-05-04T00%3A00%3A00.000Z..2026-05-04T14%3A00%3A00.000Z"),
     ("?range=2026-05-04T14:00Z..2026-05-04T14:00Z", {"claudit.range": "1d"}, {}, "?range=1d"),
     ("", {}, {"claudit.signin.view": "?page=cache&range=all"}, "?page=cache&range=all"),
 ], ids=["first-time", "last-chosen", "address", "transcript", "unknown", "today", "instants", "empty-stretch", "after-sign-in"])
