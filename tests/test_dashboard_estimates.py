@@ -45,9 +45,10 @@ _PAGE = """const SESSIONS = false; let go; window.TopBar = p => (go = p.setRoute
 
 @needs_node
 def test_the_page_marks_each_cost_with_a_guessed_part_and_says_which_model_it_is():
-    marked, plain = _run({}, """const out = []; for (const guess of [{ estimated: true }, null]) { ANS.dash = answer(guess); await boot(); const overview = [costs(), note()];
-        go('sessions'); flush(); await settle(); out.push([...overview, costs(), note()]); } return out;""",
-                         loaded=[*SRC, str(ROOT / "src/token-breakdown.js"), str(ROOT / "src/sessions-list.jsx")], ready=_APP + _PAGE)
+    marked, plain = (_run({}, f"""ANS.dash = answer({guess}); await boot(); const overview = [costs(), note()];
+        go('sessions'); flush(); await settle(); return [...overview, costs(), note()];""",
+                          loaded=[*SRC, str(ROOT / "src/token-breakdown.js"), str(ROOT / "src/sessions-list.jsx")], ready=_APP + _PAGE)
+                     for guess in ("{ estimated: true }", "null"))
     drawn = [["~$8.00", "$6.00 (75.0%)", "~$2.00 (25.0%)", "~$8.00 (100.0%)", "~$5.00", "$3.00"], ["~$3.00", "$3.00"]]
     assert marked[0::2] == drawn and marked[1] == marked[3] and "$2.00 (25.0%)" in marked[1] and "(acme-9)" in marked[1]
     assert plain == [[cost.lstrip("~") for cost in drawn[0]], None, [cost.lstrip("~") for cost in drawn[1]], None]
