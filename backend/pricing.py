@@ -2,8 +2,7 @@
 
 Free, stealth and local ids price at zero before all table matches and count as exact:
 zero is intentional, never an estimate.
-A serving-provider pair wins when available at the request timestamp;
-otherwise match model keys or bare vendor forms, then estimated Claude tier
+A serving-provider pair wins; otherwise match model keys or bare vendor forms, then estimated Claude tier
 rates, then an estimated default. Longest model-key matches permit snapshot
 and bracket suffixes, never unknown model versions that would silently
 inherit a different generation's price.
@@ -58,7 +57,7 @@ __all__ = [  # the lazily bound rate tables, their loader and types (SV-RATE-DAT
     "PROVIDER_RATES", "PROVIDER_RATES_FETCHED",
     "PROVIDER_CONTEXT_LENGTHS", "TRACKED_MODELS",
     "PROVIDER_SCHEDULES",
-    "PROVIDER_STARTS", "PRICING_JSON", "RATE_EPOCHS", "RATE_FIELDS",
+    "PRICING_JSON", "RATE_EPOCHS", "RATE_FIELDS",
     "SERVICE_TIERS",
     "VENDOR_BARE", "VENDOR_PREFIXES", "VENDOR_HOSTS",
     "Windows", "RateTables", "ScheduleWindow", "load_tables",
@@ -81,7 +80,6 @@ PROVIDER_DATED_RATES: dict[tuple[str, str], Windows]
 PROVIDER_RATES: dict[tuple[str, str], dict]
 PROVIDER_RATES_FETCHED: datetime
 PROVIDER_SCHEDULES: dict[tuple[str, str], dict[int, list[ScheduleWindow]]]
-PROVIDER_STARTS: dict[tuple[str, str], datetime]
 RATE_EPOCHS: list[datetime]
 SERVICE_TIERS: dict[str, dict[str, float]]
 TRACKED_MODELS: dict[str, dict]
@@ -299,29 +297,22 @@ def _dated(key: str, ts: datetime | None) -> dict:
     return _in_window(_PRICING.DATED_RATES.get(key), ts, _PRICING.MODEL_RATES[key])
 
 
-def _provider_key(norm: str, provider: str,
-                  ts: datetime | None) -> tuple[str, str] | None:
+def _tracked_spellings(norm: str) -> tuple[str, ...]:
+    """The exact id, its permaslug slug and its variant-stripped form, as tracked keys."""
+    return tuple(_PRICING.VENDOR_BARE.get(model, model) for model in (
+        norm, _PERMASLUG_DATE.sub(r"-\1", norm), _variant_folded(norm)))
+
+
+def _provider_key(norm: str, provider: str) -> tuple[str, str] | None:
     """The PROVIDER_RATES key for a record, or None.
 
-    Each normalised spelling maps to its tracked key before lookup:
-    exact id, permaslug slug, then ONE trailing variant suffix stripped
-    (see _VARIANT_SUFFIX); ":free" never folds, as resolve() prices it
-    before this lookup. The exact id
-    is tried first, so a table row spelled with the suffix still wins over
-    the fold. Never MODEL_RATES' snapshot-suffix tolerance: that would
-    read the permaslug as the UNDATED model, a different row at a
-    different price. A row that begins at a time does not exist for a
-    record before it.
+    The exact id is tried first, so a table row spelled with a variant
+    suffix still wins over the fold. Never MODEL_RATES' snapshot-suffix
+    tolerance: that would read the permaslug as the UNDATED model, a
+    different row at a different price.
     """
-    if ts is not None and ts.tzinfo is None:
-        ts = ts.replace(tzinfo=UTC)
-    for model in (norm, _PERMASLUG_DATE.sub(r"-\1", norm),
-                  _variant_folded(norm)):
-        model = _PRICING.VENDOR_BARE.get(model, model)
+    for model in _tracked_spellings(norm):
         if (model, provider) in _PRICING.PROVIDER_RATES:
-            start = _PRICING.PROVIDER_STARTS.get((model, provider))
-            if start is not None and ts is not None and ts < start:
-                return None
             return model, provider
     return None
 
@@ -352,7 +343,7 @@ def resolve(model: str | None, ts: datetime | None = None,
         return Resolution(FREE_RATES, "exact", norm)
     if "/" in norm:
         norm = _fold_vendor_prefix(norm)
-    pkey = _provider_key(norm, provider, ts) if provider else None
+    pkey = _provider_key(norm, provider) if provider else None
     if pkey is not None:
         rates, scheduled = _provider_rates(pkey, ts)
         return Resolution(rates, "exact", pkey[0], scheduled)
@@ -363,24 +354,38 @@ def resolve(model: str | None, ts: datetime | None = None,
     if vkey in _PRICING.VENDOR_HOSTS:
         row = (vkey, _PRICING.VENDOR_HOSTS[vkey])
         if row in _PRICING.PROVIDER_RATES:
-            start = _PRICING.PROVIDER_STARTS.get(row)
-            if not (start is not None and ts is not None and ts < start):
-                rates = _in_window(_PRICING.PROVIDER_DATED_RATES.get(row), ts,
-                                   _PRICING.PROVIDER_RATES[row])
-                return Resolution(rates, "exact", vkey, False)
+            rates = _in_window(_PRICING.PROVIDER_DATED_RATES.get(row), ts,
+                               _PRICING.PROVIDER_RATES[row])
+            return Resolution(rates, "exact", vkey, False)
     tier = next((rates for pattern, rates in _tier_fallbacks() if pattern.search(norm)), None)
     return Resolution(_PRICING.DEFAULT_RATES, "default") if tier is None else Resolution(tier, "tier")
 
 
-def is_long_context_model(model: str) -> bool:
-    """Whether a stored model id names a long-context-metered Codex model.
+_METER_KEY_CACHE: dict[str | None, str] = {}
 
-    Membership is pricing.json's long_context_meters — dashed names of
-    models-table keys or tracked keys — and the stored id normalises the
-    way resolve() normalises, so the dotted gpt-5.6-sol matches tracked
-    key gpt-5-6-sol (SV-RATE-ESTIMATES).
-    """
-    return _normalise(model) in _PRICING.LONG_CONTEXT_MODELS
+
+def _meter_key(model: str | None) -> str:
+    """The key resolve() prices an id at, else the normalised id."""
+    try:
+        return _METER_KEY_CACHE[model]
+    except KeyError:
+        pass
+    norm = _fold_vendor_prefix(_normalise(model))
+    key = next((spelling for spelling in _tracked_spellings(norm)
+                if spelling in _PRICING.MODEL_RATES or spelling in _PRICING.TRACKED_MODELS),
+               None) or _match_key(norm) or _vendor_match(norm) or norm
+    _METER_KEY_CACHE[model] = key
+    return key
+
+
+def clear_meter_keys() -> None:
+    """Forget the keys found in the tables; see clear_tier_fallbacks."""
+    _METER_KEY_CACHE.clear()
+
+
+def is_long_context_model(model: str) -> bool:
+    """Whether pricing.json's long_context_meters lists the key an id is priced at."""
+    return _meter_key(model) in _PRICING.LONG_CONTEXT_MODELS
 
 
 # A bandless model: one band of the global defaults.
@@ -389,7 +394,7 @@ _NO_BANDS: tuple[dict, ...] = ({},)
 
 def long_context_threshold(model: str | None) -> int:
     """The lowest band's threshold."""
-    return _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), _NO_BANDS)[0].get(
+    return _PRICING.LONG_CONTEXT_METERS.get(_meter_key(model), _NO_BANDS)[0].get(
         "threshold", LONG_CONTEXT_THRESHOLD)
 
 
@@ -404,7 +409,7 @@ class LongContextFactors(NamedTuple):
 
 def _long_context_band(model: str | None, window: int) -> dict:
     """The highest band the window exceeds, else the lowest."""
-    bands = _PRICING.LONG_CONTEXT_METERS.get(_normalise(model), _NO_BANDS)
+    bands = _PRICING.LONG_CONTEXT_METERS.get(_meter_key(model), _NO_BANDS)
     band = bands[0]
     for higher in bands[1:]:
         if window <= higher["threshold"]:
@@ -437,11 +442,9 @@ def meter_flag(model: str | None, window: int) -> bool | None:
     the decision in the parse path so repricing derives only what a
     reparse stores. Codex instead applies its threshold test to every
     model directly."""
-    norm = _normalise(model)
-    if norm not in _PRICING.LONG_CONTEXT_MODELS:
+    if _meter_key(model) not in _PRICING.LONG_CONTEXT_MODELS:
         return None
-    return window > _PRICING.LONG_CONTEXT_METERS.get(norm, _NO_BANDS)[0].get(
-        "threshold", LONG_CONTEXT_THRESHOLD)
+    return window > long_context_threshold(model)
 
 
 def rate_for(model: str | None, ts: datetime | None = None,

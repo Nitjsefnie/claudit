@@ -1327,9 +1327,8 @@
         [909975,10.0,50.0,1.0,{"context_length":1000000,"create_1h":20.0,"create_5m":12.5,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,10.0,50.0,1.0,{"create_1h":20.0,"create_5m":12.5}],
-        [1791622487,10.0,50.0,1.0,{"create_1h":20.0,"create_5m":12.5,"web_search":0.01}],
-        [764479,10.0,50.0,1.0,{"context_length":1000000,"create_1h":20.0,"create_5m":12.5,"web_search":0.01}]
+        [null,10.0,50.0,1.0,{"create_1h":20.0,"create_5m":12.5,"web_search":0.01}],
+        [1792386966,10.0,50.0,1.0,{"context_length":1000000,"create_1h":20.0,"create_5m":12.5,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,10.0,50.0,1.0,{"create_1h":20.0,"create_5m":12.5,"web_search":0.01}],
@@ -1350,9 +1349,8 @@
         [909975,10.0,50.0,0.25,{"context_length":1000000,"create_1h":20.0,"create_5m":12.5,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,10.0,50.0,0.25,"Cache reads at 0.025x base input.",{"create_1h":20.0,"create_5m":12.5}],
-        [1791622487,10.0,50.0,0.25,{"create_1h":20.0,"create_5m":12.5,"web_search":0.01}],
-        [764479,10.0,50.0,0.25,{"context_length":1000000,"create_1h":20.0,"create_5m":12.5,"web_search":0.01}]
+        [null,10.0,50.0,0.25,"Cache reads at 0.025x base input.",{"create_1h":20.0,"create_5m":12.5,"web_search":0.01}],
+        [1792386966,10.0,50.0,0.25,"Cache reads at 0.025x base input.",{"context_length":1000000,"create_1h":20.0,"create_5m":12.5,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,10.0,50.0,0.25,{"create_1h":20.0,"create_5m":12.5,"web_search":0.01}],
@@ -1383,9 +1381,8 @@
         [909975,1.0,5.0,0.1,{"context_length":200000,"create_1h":2.0,"create_5m":1.25,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,1.0,5.0,0.1,{"create_1h":2.0,"create_5m":1.25}],
-        [1791622487,1.0,5.0,0.1,{"create_1h":2.0,"create_5m":1.25,"web_search":0.01}],
-        [764479,1.0,5.0,0.1,{"context_length":200000,"create_1h":2.0,"create_5m":1.25,"web_search":0.01}]
+        [null,1.0,5.0,0.1,{"create_1h":2.0,"create_5m":1.25,"web_search":0.01}],
+        [1792386966,1.0,5.0,0.1,{"context_length":200000,"create_1h":2.0,"create_5m":1.25,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,1.0,5.0,0.1,{"create_1h":2.0,"create_5m":1.25,"web_search":0.01}],
@@ -1448,9 +1445,8 @@
         [909975,5.0,25.0,0.5,{"context_length":200000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25}],
-        [1791622487,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
-        [764479,5.0,25.0,0.5,{"context_length":200000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
+        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
+        [1792386966,5.0,25.0,0.5,{"context_length":200000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
@@ -1471,9 +1467,8 @@
         [909975,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25}],
-        [1791622487,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
-        [764479,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
+        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
+        [1792386966,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
@@ -1494,9 +1489,8 @@
         [909975,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25}],
-        [1791622487,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
-        [764479,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
+        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
+        [1792386966,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
@@ -1517,9 +1511,8 @@
         [909975,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25}],
-        [1791622487,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
-        [764479,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
+        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
+        [1792386966,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
@@ -1540,9 +1533,8 @@
         [909975,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25}],
-        [1791622487,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
-        [764479,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
+        [null,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
+        [1792386966,5.0,25.0,0.5,{"context_length":1000000,"create_1h":10.0,"create_5m":6.25,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,5.0,25.0,0.5,{"create_1h":10.0,"create_5m":6.25,"web_search":0.01}],
@@ -1607,9 +1599,8 @@
         [909975,3.0,15.0,0.3,{"context_length":1000000,"create_1h":6.0,"create_5m":3.75,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75}],
-        [1791622487,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75,"web_search":0.01}],
-        [764479,3.0,15.0,0.3,{"context_length":1000000,"create_1h":6.0,"create_5m":3.75,"web_search":0.01}]
+        [null,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75,"web_search":0.01}],
+        [1792386966,3.0,15.0,0.3,{"context_length":1000000,"create_1h":6.0,"create_5m":3.75,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75,"web_search":0.01}],
@@ -1630,9 +1621,8 @@
         [909975,3.0,15.0,0.3,{"context_length":1000000,"create_1h":6.0,"create_5m":3.75,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75}],
-        [1791622487,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75,"web_search":0.01}],
-        [764479,3.0,15.0,0.3,{"context_length":1000000,"create_1h":6.0,"create_5m":3.75,"web_search":0.01}]
+        [null,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75,"web_search":0.01}],
+        [1792386966,3.0,15.0,0.3,{"context_length":1000000,"create_1h":6.0,"create_5m":3.75,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,3.0,15.0,0.3,{"create_1h":6.0,"create_5m":3.75,"web_search":0.01}],
@@ -1653,9 +1643,8 @@
         [909975,2.0,10.0,0.2,{"context_length":1000000,"create_1h":4.0,"create_5m":2.5,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,2.0,10.0,0.2,{"create_1h":4.0,"create_5m":2.5}],
-        [1791622487,2.0,10.0,0.2,{"create_1h":4.0,"create_5m":2.5,"web_search":0.01}],
-        [764479,2.0,10.0,0.2,{"context_length":1000000,"create_1h":4.0,"create_5m":2.5,"web_search":0.01}]
+        [null,2.0,10.0,0.2,{"create_1h":4.0,"create_5m":2.5,"web_search":0.01}],
+        [1792386966,2.0,10.0,0.2,{"context_length":1000000,"create_1h":4.0,"create_5m":2.5,"web_search":0.01}]
       ],
       "Azure": [
         [1791476991,2.0,10.0,0.2,{"create_1h":4.0,"create_5m":2.5,"web_search":0.01}],
@@ -1676,7 +1665,7 @@
         [909975,2.0,10.0,0.1,{"context_length":1000000,"create_1h":4.0,"create_5m":2.5,"web_search":0.01}]
       ],
       "Anthropic": [
-        [null,2.0,10.0,0.2,{"create_1h":4.0,"create_5m":2.5}],
+        [null,2.0,10.0,0.2,{"create_1h":4.0,"create_5m":2.5,"web_search":0.01}],
         [1791399275,2.0,10.0,0.1,{"create_1h":4.0,"create_5m":2.5,"web_search":0.01}],
         [987691,2.0,10.0,0.1,{"context_length":1000000,"create_1h":4.0,"create_5m":2.5,"web_search":0.01}]
       ],
@@ -19709,9 +19698,9 @@
       ],
       "Z.AI": [
         [null,0.075,0.25,0.015,50],
-        [[1789007284,13073,12767],0.15,0.5,0.03],
-        [[171,13316],0.075,0.25,0.015,50],
-        [3379511,0.15,0.5,0.03,{"context_length":1048576}]
+        [1788969600,0.15,0.5,0.03,{"published":"https://docs.z.ai/guides/overview/pricing"}],
+        [63524,0.15,0.5,0.03],
+        [3353842,0.15,0.5,0.03,{"context_length":1048576}]
       ]
     },
     "glm-5-3-flashx": {
@@ -20194,7 +20183,7 @@
         [909975,5.0,30.0,0.5,{"context_length":1050000,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,5.0,30.0,0.5,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":6.25,"create_5m":6.25}],
+        [null,5.0,30.0,0.5,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":6.25,"create_5m":6.25,"web_search":0.01}],
         [1791369749,5.0,30.0,0.5,{"web_search":0.01}],
         [1017217,5.0,30.0,0.5,{"context_length":1050000,"web_search":0.01}]
       ]
@@ -20216,10 +20205,9 @@
         [909975,0.2,1.2,0.02,{"context_length":1050000,"create_1h":0.25,"create_5m":0.25,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,1.0,6.0,0.1,"GA 2026-07-09. Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":1.25,"create_5m":1.25}],
-        [1785435120,0.2,1.2,0.02,"Cut -80%. From: OpenAI's post time, 20:12 Europe/Prague.",{"create_1h":0.25,"create_5m":0.25}],
-        [6187367,0.2,1.2,0.02,{"create_1h":0.25,"create_5m":0.25,"web_search":0.01}],
-        [764479,0.2,1.2,0.02,{"context_length":1050000,"create_1h":0.25,"create_5m":0.25,"web_search":0.01}]
+        [null,1.0,6.0,0.1,"GA 2026-07-09. Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":1.25,"create_5m":1.25,"web_search":0.01}],
+        [1785435120,0.2,1.2,0.02,"Cut -80%. From: OpenAI's post time, 20:12 Europe/Prague.",{"create_1h":0.25,"create_5m":0.25,"web_search":0.01}],
+        [6951846,0.2,1.2,0.02,"Cut -80%. From: OpenAI's post time, 20:12 Europe/Prague.",{"context_length":1050000,"create_1h":0.25,"create_5m":0.25,"web_search":0.01}]
       ]
     },
     "gpt-5-6-luna-pro": {
@@ -20245,8 +20233,8 @@
         [3749850,5.0,30.0,0.5,{"context_length":1050000,"create_1h":6.25,"create_5m":6.25,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,5.0,30.0,0.5,"GA 2026-07-09. Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":6.25,"create_5m":6.25}],
-        [1787341200,4.0,20.0,0.4,"Cut -20% in / -33% out, promotional, announced through at least 2026-11-21. From: OpenAI's post time, 21:40 Europe/Prague.",{"create_1h":5.0,"create_5m":5.0}],
+        [null,5.0,30.0,0.5,"GA 2026-07-09. Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":6.25,"create_5m":6.25,"web_search":0.01}],
+        [1787341200,4.0,20.0,0.4,"Cut -20% in / -33% out, promotional, announced through at least 2026-11-21. From: OpenAI's post time, 21:40 Europe/Prague.",{"create_1h":5.0,"create_5m":5.0,"web_search":0.01}],
         [4028549,2.0,10.0,0.2,50,{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
         [637962,4.0,20.0,0.4,{"create_1h":5.0,"create_5m":5.0,"web_search":0.01}],
         [379255,4.0,20.0,0.4,{"context_length":1050000,"create_1h":5.0,"create_5m":5.0,"web_search":0.01}],
@@ -20272,10 +20260,9 @@
         [909975,2.0,12.0,0.2,{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,2.5,15.0,0.25,"GA 2026-07-09. Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":3.125,"create_5m":3.125}],
-        [1785435120,2.0,12.0,0.2,"Cut -20%. From: OpenAI's post time, 20:12 Europe/Prague.",{"create_1h":2.5,"create_5m":2.5}],
-        [6187367,2.0,12.0,0.2,{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
-        [764479,2.0,12.0,0.2,{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
+        [null,2.5,15.0,0.25,"GA 2026-07-09. Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":3.125,"create_5m":3.125,"web_search":0.01}],
+        [1785435120,2.0,12.0,0.2,"Cut -20%. From: OpenAI's post time, 20:12 Europe/Prague.",{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
+        [6951846,2.0,12.0,0.2,"Cut -20%. From: OpenAI's post time, 20:12 Europe/Prague.",{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
       ]
     },
     "gpt-5-6-terra-pro": {
@@ -20332,9 +20319,8 @@
         [1795107193,2.0,10.0,0.1,{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,2.0,10.0,0.1,"Cache writes at 1.25x uncached input whatever the TTL; reads at 0.05x - the official cached-input price halves the older gpt-6 rows' 0.1x.",{"create_1h":2.5,"create_5m":2.5}],
-        [1791622487,2.0,10.0,0.1,{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
-        [764479,2.0,10.0,0.1,{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
+        [null,2.0,10.0,0.1,"Cache writes at 1.25x uncached input whatever the TTL; reads at 0.05x - the official cached-input price halves the older gpt-6 rows' 0.1x.",{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
+        [1792386966,2.0,10.0,0.1,"Cache writes at 1.25x uncached input whatever the TTL; reads at 0.05x - the official cached-input price halves the older gpt-6 rows' 0.1x.",{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
       ]
     },
     "gpt-6-1-sol-pro": {
@@ -20442,9 +20428,8 @@
         [909975,10.0,50.0,1.0,{"context_length":1050000,"create_1h":12.5,"create_5m":12.5,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,10.0,50.0,1.0,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":12.5,"create_5m":12.5}],
-        [1791622487,10.0,50.0,1.0,{"create_1h":12.5,"create_5m":12.5,"web_search":0.01}],
-        [764479,10.0,50.0,1.0,{"context_length":1050000,"create_1h":12.5,"create_5m":12.5,"web_search":0.01}]
+        [null,10.0,50.0,1.0,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":12.5,"create_5m":12.5,"web_search":0.01}],
+        [1792386966,10.0,50.0,1.0,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"context_length":1050000,"create_1h":12.5,"create_5m":12.5,"web_search":0.01}]
       ]
     },
     "gpt-6-astra-pro": {
@@ -20472,9 +20457,8 @@
         [756065,0.1,0.5,0.01,{"context_length":1050000,"create_1h":0.125,"create_5m":0.125}]
       ],
       "OpenAI": [
-        [null,0.1,0.5,0.01,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":0.125,"create_5m":0.125}],
-        [1791622487,0.1,0.5,0.01,{"create_1h":0.125,"create_5m":0.125,"web_search":0.01}],
-        [764479,0.1,0.5,0.01,{"context_length":1050000,"create_1h":0.125,"create_5m":0.125,"web_search":0.01}]
+        [null,0.1,0.5,0.01,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":0.125,"create_5m":0.125,"web_search":0.01}],
+        [1792386966,0.1,0.5,0.01,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"context_length":1050000,"create_1h":0.125,"create_5m":0.125,"web_search":0.01}]
       ]
     },
     "gpt-6-luna-pro": {
@@ -20498,9 +20482,8 @@
         [909975,2.0,10.0,0.2,{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
       ],
       "OpenAI": [
-        [null,2.0,10.0,0.2,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":2.5,"create_5m":2.5}],
-        [1791622487,2.0,10.0,0.2,{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
-        [764479,2.0,10.0,0.2,{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
+        [null,2.0,10.0,0.2,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"create_1h":2.5,"create_5m":2.5,"web_search":0.01}],
+        [1792386966,2.0,10.0,0.2,"Cache writes at 1.25x uncached input whatever the TTL, reads at 0.1x.",{"context_length":1050000,"create_1h":2.5,"create_5m":2.5,"web_search":0.01}]
       ]
     },
     "gpt-6-sol-pro": {

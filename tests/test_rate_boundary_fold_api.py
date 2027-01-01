@@ -125,7 +125,6 @@ def _install_noisy_epoch_case(monkeypatch) -> _NoisyEpochCase:
         pairs["noisy"]: list(zip(noisy_bounds, noise_rates[:-1], strict=True)),
         pairs["changing"]: [(changing_cut, changing_rates["before"])],
     })
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "_TIER_FALLBACKS", ())
     monkeypatch.setattr(pricing, "DEFAULT_RATES", _rates(89))
@@ -200,7 +199,6 @@ def _install_vendor_pair_case(monkeypatch):
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES",
                         {(VENDOR_MODEL, VENDOR_HOST): [
                             (vendor_cut, vendor_rates["before"])]})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "VENDOR_BARE", {VENDOR_MODEL: VENDOR_MODEL})
     monkeypatch.setattr(pricing, "VENDOR_HOSTS", {VENDOR_MODEL: VENDOR_HOST})

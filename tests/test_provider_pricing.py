@@ -115,7 +115,6 @@ def test_the_provider_table_is_keyed_on_the_normalised_model_id(monkeypatch: pyt
     rates = {"fresh": 1.0, "create_5m": 2.0, "create_1h": 3.0, "read": 0.1, "output": 10.0}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {(model, host): rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     assert pricing.rate_for(variant, provider=host) is rates
     assert pricing.rate_for(model, provider=host) is rates
@@ -230,7 +229,6 @@ def test_the_dated_permaslug_resolves_to_the_same_row_as_the_slug(monkeypatch: p
     rates = {"fresh": 7.0, "create_5m": 7.0, "create_1h": 7.0, "read": 0.7, "output": 70.0}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {(slug, host): rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     resolved_slug = pricing.resolve(slug, SEEDED, provider=host)
     permaslug = pricing.resolve("deepseek/acme-v4-flash-20260731", SEEDED, provider=host)
@@ -250,7 +248,6 @@ def test_the_permaslug_never_takes_the_undated_models_rate(monkeypatch: pytest.M
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {
         (bare, host): bare_rates, (snapshot, host): snapshot_rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     assert pricing.rate_for(bare, SEEDED, provider=host) is bare_rates
     assert pricing.rate_for("deepseek/acme-v4-flash-20260731", SEEDED, provider=host) is snapshot_rates
@@ -306,9 +303,8 @@ HOST_B = "HostB"
 @pytest.fixture(name="synthetic_provider_rows")
 def _synthetic_provider_rows_fixture(monkeypatch):
     """Two made-up provider rows on one synthetic model, at rates unlike
-    any real price. The keys are absent from PROVIDER_DATED_RATES,
-    PROVIDER_SCHEDULES and PROVIDER_STARTS, which is what leaves them
-    inert: every lookup for them misses and the list price answers."""
+    any real price. The keys are absent from PROVIDER_DATED_RATES and
+    PROVIDER_SCHEDULES, which is what leaves them inert: every lookup for them misses and the list price answers."""
     monkeypatch.setitem(pricing.PROVIDER_RATES, (SYNTH_MODEL, HOST_A),
                         {"fresh": 3.3, "create_5m": 3.3, "create_1h": 3.3,
                          "read": 0.33, "output": 33.3})

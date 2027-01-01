@@ -109,7 +109,6 @@ def _search_tables(monkeypatch) -> None:
             {**_SEARCH_RATES, "web_search": _SEARCH_RATE},
     })
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
 
 

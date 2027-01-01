@@ -38,17 +38,12 @@ def test_null_timestamp_provider_fold_uses_provider_list_price(monkeypatch):
     provider_rates = {"fresh": 8.25, "create_5m": 10.00, "create_1h": 16.50, "read": 0.825, "output": 41.25}
     synthetic_boundary = datetime(2032, 1, 1, tzinfo=UTC)
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [synthetic_boundary])
-    first_epoch_ts = epoch_ts(0)
-    provider_start = synthetic_boundary + timedelta(seconds=1)
     monkeypatch.setattr(pricing, "MODEL_RATES", {model: model_rates})
     monkeypatch.setattr(pricing, "DATED_RATES", {})
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {(model, host): provider_rates})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {(model, host): provider_start})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
 
-    assert first_epoch_ts is not None
-    assert provider_start > first_epoch_ts
     stored = pricing.compute_cost(
         model, fresh=1_000_000, output=0, eph5=0, eph1h=0,
         unsplit_create=0, read=0, ts=None,
@@ -368,7 +363,6 @@ def test_zero_token_search_cost_uses_the_stored_total_fallback(monkeypatch):
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: newer})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES",
                         {pair: [(cutover, older)]})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [cutover])
     before, after = 2 * 0.0137, 3 * 0.045

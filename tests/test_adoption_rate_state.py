@@ -82,7 +82,6 @@ def test_adoption_prices_own_provider_timestamp_tokens_and_meter(
     rates = {"fresh": 2.0, "output": 9.0, "read": 0.1,
              "create_5m": 3.0, "create_1h": 4.0, "web_search": 0.25}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: {**rates, "fresh": 99.0}})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
         pair: [(datetime(2027, 1, 1, tzinfo=timezone.utc), rates)]})

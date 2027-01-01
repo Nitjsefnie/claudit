@@ -99,7 +99,7 @@ def test_added_rates_are_new_and_begin_after_every_other_stamp(tmp_path, seed):
 def test_a_closed_window_answers_as_before_on_the_perturbed_document(tmp_path, monkeypatch):
     before = _doc()
     after, _ = _perturbed(tmp_path, before, 42)
-    asked = [("router-9", "HostCo"), *((model, host) for model in TRACKED for host in after["providers"][model])]
+    asked = [("router-9", "HostCo"), *((model, host) for model in TRACKED for host in before["providers"][model])]
     answers = []
     for doc in (before, after):
         _install(monkeypatch, doc)

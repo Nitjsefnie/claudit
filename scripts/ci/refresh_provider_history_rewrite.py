@@ -129,11 +129,31 @@ def _overlay_sampled(entries: list[dict], changes: list[dict],
     return overlaid
 
 
+def _hold_published(entries: list[dict], history: list[dict]) -> list[dict]:
+    """Keep each entry marked `published` over the log until the next stored entry.
+
+    The newest entry has none: it holds until the log's next change."""
+    stored = _flatten(history)
+    for entry, after in zip(stored, [*stored[1:], None]):
+        if "published" not in entry:
+            continue
+        start = _instant(entry["from"])
+        end = _instant(after["from"]) if after else start
+        before = [e for e in entries if _instant(e["from"]) < start]
+        covered = [e for e in entries if start <= _instant(e["from"]) <= end]
+        later = [e for e in entries if _instant(e["from"]) > end]
+        resumed = [{**state, "from": after["from"]} for state in [*before, *covered][-1:] if after]
+        entries = [*before, copy.deepcopy(entry), *resumed, *later]
+    return entries
+
+
 def _rewrite(history: list[dict], entries: list[dict], as_of: str) -> list[dict] | None:
     kept = [copy.deepcopy(entry) for entry in entries if entry["from"] <= as_of]
     if not kept:
         return None
     kept[0]["from"] = _earlier_start(_flatten(history)[0].get("from"), kept[0]["from"])
+    kept = [entry for entry in _hold_published(kept, history)
+            if _instant(entry["from"]) <= _instant(as_of)]
     for field in ("web_search", "context_length"):
         kept = _overlay_sampled(kept, _sampled_changes(history, as_of, field), field)
     return _merge_history(kept)

@@ -40,8 +40,7 @@ preserve the input/output pair that priced each record, and
 NULL pair on a metered row is a legacy row priced at the global defaults;
 a NULL cache factor is the row's stored input factor. Totals always come from stored `cost_usd`; never recompute them at read time. The
 bare first-party id of a tracked vendor row resolves through that row
-(SV-RATE-DATA), so its epochs are the vendor row's: dated-window ends
-plus the row's start when it has one.
+(SV-RATE-DATA), so its epochs are the vendor row's dated-window ends.
 
 Epochs are per (model, provider), never the global `pricing.RATE_EPOCHS`:
 a log-backed provider row adds thousands of boundaries, and a fold over
@@ -134,8 +133,10 @@ scales, defaults to its band's input factor (its `input_mult`, else the
 global); a member's bands replace `pricing.LONG_CONTEXT_THRESHOLD`. Both
 loaders fold the list to `key -> [{threshold, input_mult?, output_mult?,
 create_5m_mult?, create_1h_mult?, read_mult?}, ...]` in ascending
-threshold order, and membership is exactly the map's keys. A member's
-record is long-context when its context (fresh + cache_creation +
+threshold order, and membership is exactly the map's keys. An id is looked
+up by the key its price is found at (`pricing._meter_key`, in the browser
+`window.meterKeyFor`), so a vendor prefix, a date or a bracketed size never
+hides a band. A member's record is long-context when its context (fresh + cache_creation +
 cache_read, of its largest call: `ctx_input`) exceeds the member's lowest
 threshold, and the whole record is priced at the factors of the highest band
 whose threshold it exceeds, at
@@ -154,7 +155,7 @@ a non-empty list of positional rows: `[T, F, O, R]`, `[T, F, O, R, N]`,
 optional note N is a number only when rendering it as `n% off` restores
 the identical string in both loaders; otherwise it is the original
 string. The optional rest object carries other entry fields:
-`create_5m`, `create_1h`, `web_search`, `context_length`, and `schedule`.
+`create_5m`, `create_1h`, `web_search`, `context_length`, `published`, and `schedule`.
 It cannot override `from`, `fresh`, `output`, `read`, or `note`.
 `context_length` is not a rate, never enters a cost or the rate fingerprint,
 and its move appends a detection-dated entry with unchanged token rates;
@@ -191,9 +192,8 @@ For lookup tables, flatten all grouped instants into chronological order.
 The state owning instant j applies until instant j+1; the state owning
 the latest instant is the list price, even when its stored row precedes
 another row. Schedules follow each occurrence of their owning state. Every
-instant is bounded by `provider_rates_fetched`. The host's
-start and its fallback before that start keep their existing meaning;
-a null-first state covers all earlier time. Complete log histories stay
+instant is bounded by `provider_rates_fetched`. The first state covers all
+earlier time, dated or not. Complete log histories stay
 stored; timestamp lists carry oscillation without substituting schedules.
 Schedules from `pricing.overrides` retain their weekly UTC behavior.
 
@@ -207,9 +207,9 @@ also carries an optional string `note` and, on a provider entry only,
 an optional `schedule`. Every schedule window has the same five effective
 rates and the same absent-means-`fresh` rule. Both loaders refuse a `band`
 key, naming the row. The leading model entry's `from` defaults
-to `null` when absent. A model row therefore covers all time. A provider
-row's first may name its start instant; before it, that host's records
-price by the model alone, and the start joins `RATE_EPOCHS`. Every later
+to `null` when absent. A provider row's first may name the instant a run
+first saw the host; requests from before it cost the row's first price, the
+nearest known one, so that instant is no rate epoch. Every later
 model-history `from` is exactly
 `YYYY-MM-DDTHH:MM:SS` plus `Z` or `±HH:MM`, every field in range (a
 real calendar day, hour 0-23, minute/second 0-59, offset under 24:00),
@@ -231,6 +231,13 @@ naming the row; in the browser a failed request or body read, a non-200
 or redirected response, or a refused file rejects `window.pricingReady`
 with an error naming `pricing.json`, and the page shows that message
 instead of mounting the app.
+
+A price taken from the provider's own page carries that page's URL in
+`published`, a provider-entry field that is no rate: it prices nothing and
+never enters the rate fingerprint. It holds from its `from` until the next
+stored entry (on the newest entry, until the log's next change), and the log
+rewrite leaves that span alone (SV-RATE-REFRESH). Both loaders refuse an
+empty or non-string value and the field on a models-table entry.
 
 A correction that moves a web-search price out of a legacy note and into
 `web_search` is a human SV-RATE-DATA edit: keep any discount note, remove
@@ -433,7 +440,10 @@ and `PRICING_VERSION` bump (SV-RATE-DATA).
   separate, and a null start stays scalar (it cannot share a timestamp
   list). The rewrite overlays the row's sampled `web_search` and
   `context_length` history at sampled instants strictly before the fetch
-  instant, carrying their leading state forward. The listing's current
+  instant, carrying their leading state forward, so a search price corrected back to
+the row's first entry survives every rewrite. An entry marked `published`
+replaces the log's states over its span, and the log's state in force
+resumes at the next stored entry. The listing's current
   sampled state then follows the existing detection-time insert/defer rule.
   A candidate whose net priced and sampled state is identical to stored
   publishes no move and writes nothing. Annotation-only or grouping-only
@@ -850,7 +860,7 @@ SQL-restamps, in one set-based UPDATE, every stale row whose stored
 `rate_fingerprint` equals its pair's current fingerprint — the fp
 covers every rate input `pricing.resolve()` consults (all three
 resolution branches — provider row, models table, tracked vendor row —
-with their windows, schedules, start, tier, default and free shape)
+with their windows, schedules, tier, default and free shape)
 plus the pricing modules' source (`backend/rate_fingerprint.py`), so an
 edited entry, a correction, a schedule change or a logic change all
 move it while an untouched pair's stands still; the recomputation for
@@ -872,7 +882,7 @@ An OpenRouter record names its serving host in `message.provider`,
 stored as `records.provider`. `pricing.resolve(model, ts, provider)`
 uses `PROVIDER_RATES[(normalised model, provider)]` when that row
 exists (a dated permaslug such as `-20260731` folds to its `-0731`
-slug), else the model alone. A record with no provider (every other
+slug), at every timestamp, else the model alone. A record with no provider (every other
 lane) always prices by the model alone: z.ai's GLM must never take an
 OpenRouter host's rate. Free ids (`:free`, `stealth/`, `local/`) stay zero ahead
 of both.
@@ -887,7 +897,7 @@ OpenAI's published ratios, corrected by hand with a `PRICING_VERSION` bump; the
 refresh leaves them untouched.
 
 Provider rows follow SV-DATED-RATES: windows in `PROVIDER_DATED_RATES`,
-boundaries joining `RATE_EPOCHS`, and every re-deriving fold groups by
+window ends joining `RATE_EPOCHS`, and every re-deriving fold groups by
 provider as well as epoch. Both sides read them from `src/pricing.json`
 (`window.providerRates` in the browser).
 

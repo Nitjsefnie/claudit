@@ -272,7 +272,7 @@ def test_both_sides_read_an_edge_spelling_as_the_same_instant(
 
 
 @needs_node
-def test_a_provider_row_that_begins_at_a_time_prices_from_then_on_in_the_browser(
+def test_a_provider_row_prices_earlier_requests_at_its_first_price_in_the_browser(
         tmp_path):
     (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(_with_newcomer())), encoding="utf-8")
     _copy_browser(tmp_path)
@@ -280,17 +280,14 @@ def test_a_provider_row_that_begins_at_a_time_prices_from_then_on_in_the_browser
     got = _node(tmp_path / "parser.js", f"""
       const m = {json.dumps(_GLM_MODEL_ID)};
       console.log(JSON.stringify({{
-        before: window.resolveModelRate(m, {json.dumps(before)}, 'Newcomer'),
-        fallback: window.resolveModelRate(m, {json.dumps(before)}),
+        before: window.rateForModel(m, {json.dumps(before)}, 'Newcomer'),
         at: window.rateForModel(m, {json.dumps(CUT)}, 'Newcomer'),
         now: window.rateForModel(m, null, 'Newcomer'),
-        epochs: window.rateEpochs,
       }}));
     """)
-    assert got["before"] == got["fallback"]
+    assert _js_rates(got["before"]) == NEWCOMER
     assert _js_rates(got["at"]) == NEWCOMER
     assert _js_rates(got["now"]) == NEWCOMER
-    assert int(_at(CUT).timestamp() * 1000) in got["epochs"]
 
 
 def test_a_model_row_cannot_begin_at_a_time():
@@ -346,41 +343,33 @@ def test_both_sides_price_a_schedule_identically_across_the_week(tmp_path, monke
 
 
 def test_a_row_that_begins_then_moves_prices_each_span(monkeypatch):
+    """The first price also covers requests from before the host was first seen."""
     model, host = _GLM_MODEL_ID, "Newcomer"
     before = _at(CUT) - timedelta(seconds=1)
     _install(monkeypatch, _newcomer_then_moved())
-    fallback = pricing.resolve(model, before)
-    assert {_at(CUT), _at(LATER)} <= set(pricing.RATE_EPOCHS)
-    assert pricing.resolve(model, before, host) == fallback
+    assert _at(LATER) in pricing.RATE_EPOCHS and _at(CUT) not in pricing.RATE_EPOCHS
+    assert pricing.rate_for(model, before, host) == NEWCOMER
     assert pricing.rate_for(model, _at(CUT), host) == NEWCOMER
     assert pricing.rate_for(model, _at(LATER) - timedelta(seconds=1), host) == NEWCOMER
     assert pricing.rate_for(model, _at(LATER), host) == MOVED
     assert pricing.rate_for(model, None, host) == MOVED
 
 
-def test_a_naive_timestamp_against_a_row_that_begins_is_read_as_utc(monkeypatch):
+def test_a_naive_timestamp_against_a_provider_row_is_read_as_utc(monkeypatch):
     model, host = _GLM_MODEL_ID, "Newcomer"
     _install(monkeypatch, _newcomer_then_moved())
-    start = _at(CUT).replace(tzinfo=None)
-    before_start = start - timedelta(seconds=1)
-    provider_result = pricing.resolve(model, before_start, host)
-    bare_result = pricing.resolve(model, before_start)
-    assert provider_result == bare_result, "a first-seen host row is inactive before its start"
-    assert pricing.rate_for(model, start, host) == NEWCOMER
-    assert pricing.rate_for(model, _at(LATER).replace(tzinfo=None), host) == MOVED
+    moved = _at(LATER).replace(tzinfo=None)
+    assert pricing.rate_for(model, moved - timedelta(seconds=1), host) == NEWCOMER
+    assert pricing.rate_for(model, moved, host) == MOVED
 
 
 @needs_node
-def test_rate_epochs_include_provider_window_ends_and_row_starts_in_the_browser(
+def test_rate_epochs_are_the_provider_window_ends_in_the_browser(
         tmp_path):
     (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(_provider_only_doc())), encoding="utf-8")
     _copy_browser(tmp_path)
     got = _node(tmp_path / "parser.js", "console.log(JSON.stringify(window.rateEpochs));")
-    start = int(_at(P_START).timestamp() * 1000)
-    cut = int(_at(P_CUT).timestamp() * 1000)
-    assert cut in got, got
-    assert start in got, got
-    assert got == [start, cut], "the synthetic row is the only one"
+    assert got == [int(_at(P_CUT).timestamp() * 1000)], "the synthetic row is the only one"
 
 
 @needs_node
@@ -403,8 +392,6 @@ def test_browser_variants_keep_the_matching_rows_and_dated_windows(
           'acme/acme-9:free', {json.dumps(P_CUT)}, 'HostCo'),
         beforeStart: window.resolveModelRate(
           'acme/acme-9{suffix}', {json.dumps(before_start)}, 'HostCo'),
-        fallback: window.resolveModelRate(
-          'acme/acme-9', {json.dumps(before_start)}),
       }}));
     """)
     assert (got["at"]["kind"], got["at"]["key"]) == ("exact", key)
@@ -413,8 +400,7 @@ def test_browser_variants_keep_the_matching_rows_and_dated_windows(
     assert (got["free"]["kind"], got["free"]["key"]) == ("exact", "acme/acme-9:free")
     assert _js_rates(got["free"]["rates"]) == {f: 0.0 for f in RATE_FIELDS}
     assert _js_rates(got["before"]["rates"]) == P_BEFORE
-    assert got["beforeStart"] == got["fallback"]
-    assert (got["beforeStart"]["kind"], got["beforeStart"]["key"]) == ("default", None)
+    assert got["beforeStart"] == got["before"]
 
 
 _METER_MODEL_A = "meter-model-a"

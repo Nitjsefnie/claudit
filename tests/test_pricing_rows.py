@@ -259,7 +259,7 @@ def test_list_price_belongs_to_the_latest_occurrence_and_schedules_repeat(tmp_pa
     ['2026-01-01T00:00:00Z'],
     ['2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z'],
 ])
-def test_a_single_grouped_state_has_a_start_and_keeps_every_window(tmp_path, stamps):
+def test_a_single_grouped_state_keeps_every_window(tmp_path, stamps):
     from backend.pricing_load import load_tables  # pylint: disable=import-outside-toplevel
     doc = _fixture()
     doc['providers'][ROW_KEY][HOST] = [{'from': stamps, 'fresh': 1, 'output': 2, 'read': 0}]
@@ -267,7 +267,6 @@ def test_a_single_grouped_state_has_a_start_and_keeps_every_window(tmp_path, sta
     tables = load_tables(stored)
     got = _node(tmp_path, stored)
     assert got['error'] is None, got['error']
-    assert tables['PROVIDER_STARTS'][ROW_KEY, HOST].isoformat() == '2026-01-01T00:00:00+00:00'
     assert len(tables['PROVIDER_DATED_RATES'].get((ROW_KEY, HOST), [])) == len(stamps) - 1
     assert len(got['tables']['providerDatedRates'].get(ROW_KEY, {}).get(HOST, [])) == len(stamps) - 1
 

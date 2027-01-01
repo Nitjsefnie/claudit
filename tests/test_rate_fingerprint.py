@@ -57,7 +57,7 @@ def _prefixed_tables(monkeypatch) -> dict:
         "VENDOR_PREFIXES": ["acme"], "VENDOR_BARE": {"toy": "toy"},
         "VENDOR_HOSTS": {"toy": "Host"},
         "PROVIDER_RATES": {("toy", "Host"): rates},
-        "PROVIDER_DATED_RATES": {}, "PROVIDER_STARTS": {},
+        "PROVIDER_DATED_RATES": {},
         "PROVIDER_SCHEDULES": {},
     }.items():
         monkeypatch.setattr(pricing, name, value)
@@ -95,7 +95,6 @@ def _rate_tables_fixture(monkeypatch):
     monkeypatch.setattr(pricing, "DATED_RATES", {})
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {_PROVIDER_PAIR: dict(_R1), ("vendor/m-9", "HostY"): dict(_R2)})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "DEFAULT_RATES", dict(_R3))
     # The tier table derives lazily under the cache-clearing contract:
@@ -127,11 +126,10 @@ def _mutations():
 
     Every mutation changes exactly one input resolve() consults: a
     dated window, a list price, a provider window, a provider list, a
-    schedule, a row start, a longer matching key, the tier fallback's
+    schedule, a longer matching key, the tier fallback's
     underlying newest key, the default, and the meter membership.
     """
     end = datetime(2030, 1, 1, tzinfo=UTC)
-    start = datetime(2026, 1, 1, tzinfo=UTC)
 
     def dated_window(monkeypatch):
         monkeypatch.setattr(pricing, "DATED_RATES", {_AFFECTED_MODEL: [(end, dict(_R7))]})
@@ -158,10 +156,6 @@ def _mutations():
                                  (frozenset({"saturday", "monday"}),
                                   1320, 120, dict(_R5))]},
         })
-        return _PROVIDER_MODEL, _PROVIDER_HOST
-
-    def provider_start(monkeypatch):
-        monkeypatch.setattr(pricing, "PROVIDER_STARTS", {_PROVIDER_PAIR: start})
         return _PROVIDER_MODEL, _PROVIDER_HOST
 
     def longer_key_steals(monkeypatch):
@@ -210,7 +204,6 @@ def _mutations():
         ("provider window", provider_window),
         ("provider list", provider_list),
         ("provider schedule", provider_schedule),
-        ("provider start", provider_start),
         ("provider web search", provider_search_rate),
         ("longer key steals", longer_key_steals),
         ("newer family key", newer_family_key_moves_tier),
@@ -233,7 +226,6 @@ _PROBES: dict[str, tuple[str, str | None]] = {
     "provider window": (_PROVIDER_MODEL, _PROVIDER_HOST),
     "provider list": (_PROVIDER_MODEL, _PROVIDER_HOST),
     "provider schedule": (_PROVIDER_MODEL, _PROVIDER_HOST),
-    "provider start": (_PROVIDER_MODEL, _PROVIDER_HOST),
     "provider web search": (_PROVIDER_MODEL, _PROVIDER_HOST),
     "longer key steals": (f"{_AFFECTED_MODEL}-20260101", None),
     "newer family key": ("claude-sonnet-99", None),

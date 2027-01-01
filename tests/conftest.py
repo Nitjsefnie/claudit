@@ -121,8 +121,7 @@ def synthetic_provider_dated_rate(monkeypatch):
     """Install a made-up dated-rate row for one (model, provider) pair.
 
     SV-PROVIDER-RATES prices a record naming its serving host from
-    PROVIDER_RATES, keyed (model, host), with SV-DATED-RATES windows and a
-    row start on top. The live provider rows are single-entry today — every
+    PROVIDER_RATES, keyed (model, host), with SV-DATED-RATES windows on top. The live provider rows are single-entry today — every
     host so far has kept one price — so the machinery would go untested
     until the first refresh appends a move or first-sees a host. Tests
     install their own row here rather than depending on live data, the
@@ -149,7 +148,6 @@ def synthetic_provider_dated_rate(monkeypatch):
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {row: after})
     monkeypatch.setattr(
         pricing, "PROVIDER_DATED_RATES", {row: [(cutover, before)]})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {row: start})
 
     return SimpleNamespace(
         model="acme/acme-9",

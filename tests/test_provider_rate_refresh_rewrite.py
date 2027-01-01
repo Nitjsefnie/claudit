@@ -95,6 +95,21 @@ def test_rewrite_preserves_sampled_search_and_context_epochs(tmp_path, capsys):
         {**history[2], **RATE_B, "from": CHANGED}]
 
 
+def test_a_published_price_holds_over_the_log_until_the_next_entry(tmp_path, capsys):
+    """The log saw a promotion end late and fall back twice; the provider's page dates its end."""
+    flips = [(DRIFTED, RATE_B), ("2031-01-01T00:21:00Z", RATE_A), ("2031-01-01T00:22:00Z", RATE_B)]
+    history = [_entry(None, RATE_A, context_length=131072),
+               _entry(EARLY, RATE_B, context_length=131072, published="https://example.test/prices"),
+               _entry(flips[-1][0], RATE_B, context_length=131072)]
+    run = RewriteRun(tmp_path, history, [(START, RATE_A), *flips], fetched=flips[-1][0])
+    before = run.path.read_bytes()
+    assert "no rate moved" in run.run(capsys) and run.path.read_bytes() == before
+
+    run = RewriteRun(tmp_path, history, [(START, RATE_B), (CHANGED, RATE_A), *flips], fetched=flips[-1][0])
+    run.run(capsys)
+    assert run.saved()["providers"][MODEL][HOST] == [{**history[0], **RATE_B}, *expand_pricing_doc(run.doc)["providers"][MODEL][HOST][1:]]
+
+
 @pytest.mark.parametrize("drift", ["none", "note", "grouping", "context"])
 def test_price_equivalence_keeps_stored_row_and_notice_baseline_untouched(
         tmp_path, capsys, drift):

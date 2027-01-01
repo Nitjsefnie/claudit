@@ -122,7 +122,6 @@ def test_browser_loader_folds_sparse_rates_and_leading_from(tmp_path):
 
     assert sparse_tables == old_tables
     assert sparse_tables["providerRates"][ROW_KEY][HOST]["c5"] == 3.5
-    assert sparse_tables["providerStarts"] == {}
     dated_rates = sparse_tables["providerDatedRates"][ROW_KEY][HOST][0]["rates"]
     assert dated_rates["c1h"] == 2.0
     schedules = sparse_tables["providerSchedules"][ROW_KEY][HOST]["0"]
