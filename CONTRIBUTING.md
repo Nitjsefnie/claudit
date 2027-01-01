@@ -178,7 +178,7 @@ CLAUDIT_R2_SECRET_ACCESS_KEY=...
 ```
 
 Note that a `.env` written for the bare-metal route is inherited by Compose
-as-is: its socket DSNs (`CLAUDIT_DATABASE_URL_VIZ=postgresql:///claudit`) and host
+as-is, every setting `backend/.env.example` names: its socket DSNs (`CLAUDIT_DATABASE_URL_VIZ=postgresql:///claudit`) and host
 paths (`CLAUDIT_R2_ENDPOINT=file:///path/to/r2/`) do not resolve inside a
 container. Delete a variable to fall back to the compose default, or give
 it a container-reachable value — `CLAUDIT_DATABASE_URL_VIZ`/`CLAUDIT_DATABASE_URL_AUTH` at
