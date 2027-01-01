@@ -15,35 +15,24 @@ from backend.parse_collection import ALL_PARSE_COLLECTION, ParseCollection
 if TYPE_CHECKING:
     from backend.parse_codex import _CodexState
 
-# The single custom tool is `exec`, whose input is a JS program calling
-# tools.<api>({...}). The api is the useful tool name — `exec` alone would
-# collapse every shell command, patch and plan update into one bucket.
+# Every custom tool call is `exec`, a JS program calling tools.<api>({...}): the first
+# api is the useful name.
 _CODEX_API_RE = re.compile(r"tools\.([A-Za-z_][A-Za-z_0-9]*)\s*\(")
 
-# Keep the transcript's model id; never relabel or invent a fallback.
-# Unknown pricing rows surface as estimated_rate (SV-RATE-ESTIMATES),
-# so new models stay visible instead of silently taking another price.
-#
-# Only normalize case and the missing separator (gpt5.6-sol -> gpt-5.6-sol).
-# Use [0-9], never \d: Python accepts Unicode Nd digits, while the JS
-# mirror accepts ASCII only (SV-PARSER-SPEC).
+# The transcript's model id stays: an unknown one shows as estimated_rate
+# (SV-RATE-ESTIMATES). Only case and the missing separator change (gpt5.6-sol ->
+# gpt-5.6-sol). [0-9], never \d: Python's also takes Unicode digits, the JS mirror's
+# does not (SV-PARSER-SPEC).
 _CODEX_SEPARATED = re.compile(r"^gpt(?=[0-9.])")
 
-# A tool result whose first line starts with one of these is a failure. The
-# payload carries no status field of its own.
+# The payload has no status field: a failure is named in the output's first line.
 _CODEX_FAILURE_HEADS = ("Script failed", "collab spawn failed")
 
-# Both bare and prefixed function_call names can dispatch subagents.
 _CODEX_DISPATCH_TOOLS = ("spawn_agent", "multi_agent_v1__spawn_agent")
 
 
 def _codex_model(raw: str | None) -> str | None:
-    """Model string in force -> the stored model id.
-
-    Spelling normalisation only; never a relabelling. None
-    when the string in force names nothing: the file is then refused
-    rather than stored under an `unknown` placeholder.
-    """
+    """The stored model id; None, for which the file is refused, when nothing is named."""
     lowered = (raw or "").strip().lower()
     if not lowered:
         return None
@@ -66,12 +55,7 @@ def _codex_output_text(payload: dict) -> str:
 
 
 def _diff_churn(diff: object) -> tuple[int, int]:
-    """(lines_added, lines_deleted) for one unified diff.
-
-    Unlike the Kimi formats, whose tool results carry no diff and whose churn
-    has to be inferred from the CALL's arguments, Codex journals the applied
-    diff — so this counts what was actually written, not what was requested.
-    """
+    """(added, deleted) of a diff that Codex journals once applied: what was written, not asked for."""
     added = deleted = 0
     for line in str(diff or "").splitlines():
         if line.startswith("+") and not line.startswith("+++"):
@@ -82,11 +66,9 @@ def _diff_churn(diff: object) -> tuple[int, int]:
 
 
 def _change_churn(change: dict) -> tuple[int, int]:
-    """(lines_added, lines_deleted) for one patch changes entry.
-
-    Updates carry unified_diff; adds/deletes carry the whole content, so
-    reading only unified_diff would miss their churn. A pure rename is an
-    update without unified_diff and moves no lines."""
+    """(added, deleted) of one file's change. An add or a delete carries the whole content
+    instead of a unified_diff; an update without one is a pure rename.
+    """
     if change.get("unified_diff") is not None:
         return _diff_churn(change.get("unified_diff"))
     lines = len(str(change.get("content") or "").splitlines())
@@ -98,13 +80,9 @@ def _change_churn(change: dict) -> tuple[int, int]:
 
 
 def _codex_dispatch_args(payload: dict, collect: ParseCollection = ALL_PARSE_COLLECTION) -> tuple | None:
-    """(agent_type, agent_model, prompt_chars, brief_ref) a spawn_agent
-    function_call asked for, or None for any other call.
-
-    `arguments` is a JSON string. Its `message` -- the brief -- is
-    ENCRYPTED, so neither its length nor a brief reference inside it
-    means anything: both prompt-shape fields stay None on this lane.
-    Arguments that do not parse to an object attribute nothing.
+    """(agent_type, agent_model, prompt_chars, brief_ref) a spawn_agent call asked for, None
+    for another call. The brief in `message` is encrypted, so its length and reference
+    are always None here.
     """
     if payload.get("type") != "function_call" or (
             payload.get("name") not in _CODEX_DISPATCH_TOOLS):
@@ -123,13 +101,6 @@ def _codex_dispatch_args(payload: dict, collect: ParseCollection = ALL_PARSE_COL
 
 def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
                      payload: dict) -> None:
-    """Record one tool call.
-
-    A custom_tool_call is always `exec`, whose real identity is the first
-    tools.<api> its JS program calls — exec_command, apply_patch, write_stdin,
-    update_plan. A function_call names its function directly (spawn_agent,
-    wait_agent, send_message, ...).
-    """
     churn = (0, 0)
     targets = None
     if payload.get("type") == "custom_tool_call":
@@ -159,12 +130,7 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
 
 
 def _codex_tool_result(st: _CodexState, payload: dict) -> None:
-    """Settle one tool call's is_error.
-
-    The payload carries no status field; failure is announced in the first
-    line of the output text. A backgrounded script ("Script running with cell
-    ID ...") has not failed — it has not finished.
-    """
+    """A script still in the background ("Script running with cell ID ...") has not failed."""
     call_id = payload.get("call_id")
     if not call_id:
         return
@@ -178,15 +144,13 @@ def _codex_tool_result(st: _CodexState, payload: dict) -> None:
 
 def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
                  ok: bool, changes: object, turn_id: object, call_id: str | None) -> None:
-    """Attribute applied-patch churn from flat events or FileChange envelopes.
+    """Book an applied patch's churn on the call it belongs to.
 
-    An id that is a booked call's own (an exec_command running
-    apply_patch) takes the churn onto that call's row, and a failed patch
-    marks it failed; otherwise the most recent apply_patch call of the
-    SAME turn takes it, summing several patches per exec. Without either,
-    retain a separate row: parent rollouts can carry subagent patch events
-    without the subagent's tool calls. Failed patches add zero. The row
-    keeps the id in patch_ids, which ranks a fork's replayed copy."""
+    That is the call with its id, else the last apply_patch call of the same turn, which
+    adds up several patches of one exec. Without either it gets a row of its own: a
+    parent's rollout can hold a subagent's patch events without the calls. A failed patch
+    adds zero. patch_ids rank a fork's replayed copy.
+    """
     call_id = _nonempty_str(call_id)
     added = deleted = 0
     if ok and isinstance(changes, dict):
@@ -200,7 +164,7 @@ def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
     if call_id:
         tool_use = next((t for t in reversed(st.tool_uses) if t["tool_call_id"] == call_id), None)
         if tool_use is not None and not ok:
-            # The call's own output text carries no failure head: pin the mark.
+            # the call's own output does not say that it failed
             st.tool_result_is_error[call_id] = True
             st.tool_result_error_info.setdefault(call_id, (ERROR_KIND_FAILED, None))
     if tool_use is None and target is not None and target[1] == turn_id:
@@ -211,10 +175,8 @@ def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,
         if call_id:
             tool_use.setdefault("patch_ids", []).append(call_id)
         return
-    # No tool_call_id: _resolve_tool_errors must leave this row's is_error,
-    # which is settled here and nowhere else, alone. A failed patch
-    # carried no output text to classify, so its kind is `failed` — the
-    # patch attempt is the thing that never produced a change.
+    # Without a tool_call_id, so that _resolve_tool_errors leaves this is_error alone. No
+    # output text says why a patch failed: its kind is `failed`.
     _append_tool_use(
         st, line_num, ts, "apply_patch", "", (added, deleted),
         model=_codex_model(st.model),

@@ -41,7 +41,7 @@ _STAGES = threading.local()
 def fetch_with_retry(key: str, etag: str | None = None,
                      size: int | None = None) -> bytes:
     """Retry transient object-store failures, never a bad payload.
-    
+
     `etag` and `size` are passed only with the disk blob cache on, so a fetch
     callable that takes the key alone works without it.
     """
@@ -86,7 +86,7 @@ def fetch_and_parse(key: str, sidecar_key: str | None,
                     size: int | None = None, *,
                     collection: CollectionPolicy | None = None) -> dict:
     """Fetch and parse one object; opens no database connection.
-    
+
     `stages` takes this file's times; a pool child plants it on _STAGES, since
     parse_call's signature cannot carry it. The sidecar is fetched without an etag:
     it shares one joined etag with its transcript.
@@ -194,7 +194,7 @@ def fetch_parse_persist(todo: list[tuple], parser_version: str,
                         parse_call: Callable, persist_call: Callable,
                         check_shutdown: Callable) -> tuple[int, int, int]:
     """Fetch, parse and persist the queued files; returns (inserted, reparsed, vanished).
-    
+
     One process runs the thread pipeline, more the process pool, since a parse is
     CPU work under the GIL; a test pins that both leave the same database. A vanished
     object leaves `seen_keys`, so the orphan sweep treats it as never listed.
@@ -248,7 +248,7 @@ def fetch_parse_persist(todo: list[tuple], parser_version: str,
 def parse_wire(item: tuple, parse_call: Callable,
                timed: bool = False) -> dict | tuple[dict, dict[str, float]]:
     """One file's work in a forkserver child, `parse_call` pickled with it.
-    
+
     `timed` returns (parsed, stage times), else the parsed dict alone.
     """
     obj, _proj, _stored = item
@@ -272,11 +272,11 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
                   check_shutdown: Callable) -> tuple[int, int, int]:
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     """Fetch and parse in forkserver children, persist in a bounded thread pool.
-    
+
     A chunk persists while the next one parses, so neither stage waits for the other.
     A file's parse or persist error is booked and the run goes on; BrokenProcessPool
     and FatalFetchError mean the fetch path is broken, and end it.
-    
+
     fetch_parse is the wall up to the last parse, persist the drain after it: they
     do not overlap. What is booked inside the wall (child work, waits) is a
     breakdown, no part of the sum.

@@ -1,7 +1,4 @@
-"""Lane project marker -> stored id -> hash resolution and stale-id rekey.
-
-The stored mapping preserves project identity when a marker fetch fails.
-"""
+"""From a lane's hash to its project id, and the re-keying of files stored under another."""
 from __future__ import annotations
 
 import logging
@@ -17,21 +14,10 @@ log = logging.getLogger("claudit.ingest")
 
 
 def stored_lane_ids() -> dict[str, str]:
-    """Lane hash -> the project id its files are currently stored under.
+    """Lane hash -> the project id its files are stored under.
 
-    The mapping a run consults when a project's marker was NOT read
-    (missing, malformed, or its GET failed): the stored mapping keeps
-    the slug a marker run chose, so a transient marker-fetch failure
-    cannot flip a slug-keyed project back to its hash and split one
-    project into two ids per hash. The mapping is read back from the
-    files rows themselves - a lane file_key's object part is
-    sessions/<hash>/... - so no extra table is needed; a hash with no
-    stored rows (first sight) falls back to the hash.
-
-    If a crash ever left one hash's files split across two ids, the
-    choice is deterministic: prefer the slug form, then the side holding
-    more files, then the id itself - so a marker-failed run consolidates
-    onto the same side every time.
+    It stands in for a marker that could not be read, so that a failed GET does not flip a
+    project back to its hash and split it in two.
     """
     counts: dict[str, dict[str, int]] = {}
     with db.viz_conn() as c:
@@ -52,15 +38,9 @@ def stored_lane_ids() -> dict[str, str]:
 
 
 def preferred_stored_id(ids: dict[str, int]) -> str:
-    """Slug form first, then the side holding more files, then the id.
-
-    A module-level function rather than a closure over the dict
-    comprehension's loop variable: a lambda capturing a loop variable
-    trips pylint's cell-var-from-loop, and the preference rule is a
-    policy worth naming anyway. Windows slugs (a drive letter + '--')
-    rank like hash ids here — none starts with '-' — and whichever side
-    wins, resolve_lane_project folds it to the canonical form, so two
-    sides differing only in case still resolve onto one id.
+    """One of the ids a crash may have left one hash's files under: a slug first, then the
+    one with more files, then by name, so every run picks the same. A Windows slug (a
+    drive letter and '--') ranks as a hash does.
     """
     return min(
         ids,
@@ -70,11 +50,7 @@ def preferred_stored_id(ids: dict[str, int]) -> str:
 
 def resolve_lane_project(lane_hash: str, marker_path: str | None,
                          stored_lane: dict[str, str]) -> str:
-    """Resolve a lane hash by current marker path, then stored mapping, then hash.
-
-    Canonicalize marker and stored ids through project_slug, including
-    Windows case folding. Legacy Kimi has no marker; a never-stored hash
-    has no mapping to preserve."""
+    """By the marker, then the stored id, then the hash. Legacy Kimi has no marker."""
     if marker_path is not None:
         return key_layout.canonical_project_id(
             key_layout.project_slug(marker_path))
@@ -83,7 +59,6 @@ def resolve_lane_project(lane_hash: str, marker_path: str | None,
 
 
 class _Move(NamedTuple):
-    """One marker whose files are stored under another id than it names."""
     lane_hash: str
     marker_path: str
     stored_id: str
@@ -97,10 +72,10 @@ class _LaneFile(NamedTuple):
 
 
 class _Outcome(NamedTuple):
-    """What the moves leave behind: file id -> new project id, the projects
-    rows to insert (id -> display_name, first seen, last seen), the ids to
-    drop, and the files moved. An id both inserted and dropped loses its
-    old row to a new one."""
+    """file id -> new project id, the projects rows to insert (id -> display_name, first seen,
+    last seen), the ids to drop, the number of files moved. An id both inserted and dropped
+    gets a new row in place of its old one.
+    """
     owners: dict[int, str]
     inserted: dict[str, tuple[str, datetime, datetime]]
     dropped: set[str]
@@ -109,13 +84,11 @@ class _Outcome(NamedTuple):
 
 def _stale_moves(c: psycopg.Connection, project_paths: dict[str, str],
                  stored_lane: dict[str, str]) -> list[_Move]:
-    # The path is marker content: strip NUL before it derives the slug AND
-    # the display_name, so neither text column sees the byte.
+    # Before the slug and the display_name are made of it: PostgreSQL refuses NUL.
     paths = {lane_hash: _strip_nul(path)
              for lane_hash, path in project_paths.items()
              if lane_hash in stored_lane}
-    # Windows marker paths canonicalize to lowercase. A stored mixed-case
-    # id compares unequal and must re-key to the folded destination.
+    # A Windows path folds to lower case, so an id stored in mixed case has to move.
     slugs = {lane_hash: key_layout.canonical_project_id(
         key_layout.project_slug(path)) for lane_hash, path in paths.items()}
     targets = project_aliases.resolve_chains(c, slugs.values())
@@ -127,10 +100,8 @@ def _stale_moves(c: psycopg.Connection, project_paths: dict[str, str],
 
 def _files_by_hash(c: psycopg.Connection,
                    moves: list[_Move]) -> dict[str, list[_LaneFile]]:
-    """The files each move's `%/sessions/<hash>/%` matches, from one scan.
-
-    A plain hash is looked up among the key's own segments; only one
-    holding a LIKE metacharacter is matched against every key.
+    """The files each move's `%/sessions/<hash>/%` matches, from one scan. Only a hash with a
+    LIKE metacharacter is matched against every key.
     """
     found: dict[str, list[_LaneFile]] = {move.lane_hash: [] for move in moves}
     wildcards = [h for h in found if any(ch in h for ch in "%_\\")]
@@ -154,9 +125,9 @@ def _files_by_hash(c: psycopg.Connection,
 
 def _replay(moves: list[_Move], files: dict[str, list[_LaneFile]],
             held: dict[str, int]) -> _Outcome:
-    """Apply the moves in marker order to `held` (stored project id -> its
-    file count), so each sees what the ones before it moved, inserted and
-    dropped."""
+    """Apply the moves in marker order to `held` (stored project id -> its file count): each
+    sees what those before it did.
+    """
     owners: dict[int, str] = {}
     inserted: dict[str, tuple[str, datetime, datetime]] = {}
     dropped: set[str] = set()
@@ -203,10 +174,9 @@ def _set_owners(c: psycopg.Connection, owners: dict[int, str]) -> None:
 
 
 def _store(c: psycopg.Connection, outcome: _Outcome) -> None:
-    """Write the outcome in an order that never drops a project holding files.
-
-    Files bound for a project that is dropped and inserted anew wait on the
-    reserved row (project_id '') while its row is replaced."""
+    """Write in an order that never drops a project holding files: those bound for a project
+    that is dropped and inserted anew wait on the reserved row (project_id '').
+    """
     anew = outcome.dropped & outcome.inserted.keys()
     rows = [(project_id, *row) for project_id, row in outcome.inserted.items()]
     _insert_projects(c, [row for row in rows if row[0] not in anew])
@@ -225,17 +195,12 @@ def _store(c: psycopg.Connection, outcome: _Outcome) -> None:
 
 def rekey_stale_lane_projects(project_paths: dict[str, str],
                               stored_lane: dict[str, str]) -> int:
-    """Re-key files when a lane hash's marker mapping changes independently of etag.
+    """Move each marker's files to the end of its slug's alias chain; return how many moved.
 
-    Without this pass, a successful marker read after a failed one would
-    leave unchanged files under the hash and reparsed files under the
-    slug. Markers apply in order: each moves every sessions/<hash>/ row to
-    the end of its slug's alias chain (project_aliases.resolve_chains),
-    creates that project if it is missing, with the marker display path and
-    the moved files' first/last seen, then drops the source if unreferenced.
-    The order is replayed in memory, so the statements sent do not grow with
-    the markers. A marker-failed run has no project_paths entry and re-keys
-    nothing. Return moved files."""
+    Ingest skips a file whose etag is unchanged, so after a failed marker read the files
+    would stay under the hash. The moves are replayed in memory: the statements sent do not
+    grow with the markers.
+    """
     moved = 0
     with db.viz_conn() as c:
         moves = _stale_moves(c, project_paths, stored_lane)

@@ -103,7 +103,7 @@ FREE_RATES = dict.fromkeys(RATE_FIELDS, 0.00)
 
 def _vendor_row(key: str) -> tuple[str, str] | None:
     """The (tracked key, vendor host) row a bare key's rates live at.
-    
+
     None without a tracked vendor row, or while it has no provider row yet (a model
     just added by the tracker).
     """
@@ -134,7 +134,7 @@ def _key_windows(key: str) -> Windows | None:
 
 def _latest(*families: str) -> dict | None:
     """List rates of the families' highest version, models table and vendor keys together.
-    
+
     None when no member has a row: then there is no fallback, instead of a refusal
     of every resolve (the bench's document, a test's patched tables).
     """
@@ -279,7 +279,7 @@ def _tracked_spellings(norm: str) -> tuple[str, ...]:
 
 def _provider_key(norm: str, provider: str) -> tuple[str, str] | None:
     """The exact id first, so a row spelled with a variant suffix wins over the fold.
-    
+
     No snapshot suffix is tolerated here: that reads a permaslug as the undated
     model, another row at another price.
     """
@@ -301,7 +301,7 @@ def _at_tier(res: Resolution, factors: dict[str, float]) -> Resolution:
 def resolve(model: str | None, ts: datetime | None = None,
             provider: str | None = None) -> Resolution:
     """Resolve a model id to rates, with how sure the match is.
-    
+
     `provider` is the serving host, or a request's service tier, which is a
     factor on the model's rates. Without a row for the pair the model alone decides.
     """
@@ -405,7 +405,7 @@ def long_context_components(
 
 def meter_flag(model: str | None, window: int) -> bool | None:
     """Is a request over the model's lowest threshold? None for a model without a meter.
-    
+
     Decided in the parse, so that repricing derives only what a reparse stores.
     Codex applies its threshold to every model itself.
     """
@@ -442,7 +442,7 @@ def compute_cost(
     adjustments: CostAdjustments = CostAdjustments(),
 ) -> float:
     """USD cost of one request.
-    
+
     unsplit_create is max(0, cache_creation - eph5 - eph1h) and bills at 1h: main
     sessions mostly use 1h, subagents 5m (SV-COST-SPLIT). `adjustments` carries the
     meter flag, its band's window (else these tokens) and the web searches. Hot paths

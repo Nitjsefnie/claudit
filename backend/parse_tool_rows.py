@@ -19,23 +19,17 @@ DISPATCH_TOOLS = ("Agent", "Task")
 
 
 def _line_count(s: str) -> int:
-    """Lines in a payload string, git-style: "a\nb\n" and "a\nb" are both
-    2 lines; "" is 0."""
+    """As git counts: "a\nb\n" and "a\nb" are both 2 lines."""
     if not s:
         return 0
     return s.count("\n") + (0 if s.endswith("\n") else 1)
 
 
 def _tool_churn(name: str, tool_input: dict) -> tuple[int, int]:
-    """Attempted edit/write churn from call arguments, not result prose;
-    an Edit's recorded patch replaces it (_patch_churn).
-    Added and deleted counts are separate positive series.
-    Bash uses bash_churn for literal heredocs, patches
-    and replacements, zero whenever only execution would know the count.
-
-    replace_churn excludes repeated context; replace_all counts one
-    occurrence. A Write's prior contents are absent, so overwrites
-    record zero deletions."""
+    """Churn from the call's arguments. An Edit's recorded patch replaces it (_patch_churn);
+    replace_all counts one occurrence. A Write does not say what it overwrote, so it
+    deletes nothing.
+    """
     if name == "Edit":
         return replace_churn(
             str(tool_input.get("old_string", "") or ""),
@@ -50,22 +44,13 @@ def _tool_churn(name: str, tool_input: dict) -> tuple[int, int]:
 
 
 def _patch_churn(patch: list) -> tuple[int, int]:
-    """(+, -) lines in a patch's hunks."""
     marks = "".join(str(line)[:1] for hunk in patch for line in as_dict(hunk).get("lines") or ())
     return marks.count("+"), marks.count("-")
 
 
 def _tool_access(name: str, tool_input: dict) -> tuple[str | None, list[str], list[str]]:
-    """(read_kind, read targets, write targets) for one tool CALL.
-
-    Two shapes reach this. `Read` names its file outright. `Edit`,
-    `Write` and `NotebookEdit` name a file they change. A Bash call
-    never does: its caller hands the command to `claudit_shell.analyze`,
-    so every other name is a tool this module takes no read or write
-    target from.
-
-    A `Read` with an offset or limit is a SLICE, exactly as `sed -n`
-    is: it put part of the file in context, not the file.
+    """(read_kind, read targets, write targets) of a call; Bash goes to
+    `claudit_shell.analyze`. A `Read` with an offset or a limit is a slice, as `sed -n`.
     """
     if name == "NotebookEdit":
         path = tool_input.get("notebook_path")
@@ -83,17 +68,10 @@ def _tool_access(name: str, tool_input: dict) -> tuple[str | None, list[str], li
 
 
 def _content_metrics(msg: dict, cwd: str = "", collect: ParseCollection = ALL_PARSE_COLLECTION) -> tuple[int, list]:
-    """(text_chars, tool_use blocks) for one assistant message.
+    """(text_chars, tool rows) of one assistant message.
 
-    Visible-response size: sum character lengths of `text` blocks
-    in the assistant message. Thinking tokens roll into output_tokens
-    undifferentiated, so token-based response-size metrics conflate
-    "size" with "how much the model thought". Character count of text
-    content blocks is the clean measure of visible response size.
-    Also extract every `tool_use` block — the `name` field is what
-    the per-tool panels group by. Stored later as one
-    row per tool call in the `tool_uses` table for the per-tool
-    ratio panel.
+    The characters of its text blocks measure the visible response: output_tokens include
+    the thinking.
     """
     msg_content = msg.get("content")
     text_chars = 0
@@ -104,9 +82,7 @@ def _content_metrics(msg: dict, cwd: str = "", collect: ParseCollection = ALL_PA
             if btype == "text":
                 text_chars += len(str(blk.get("text", "")))
             elif btype in ("tool_use", "server_tool_use"):
-                # server_tool_use = model invoked an Anthropic-hosted
-                # tool (e.g. WebSearch). Same shape as tool_use; treat
-                # both as tool calls in the panel.
+                # server_tool_use: a tool Anthropic runs, such as WebSearch
                 row = _tool_use_row(idx, blk, cwd, collect)
                 if row is not None:
                     msg_tool_uses.append(row)
@@ -116,10 +92,7 @@ def _content_metrics(msg: dict, cwd: str = "", collect: ParseCollection = ALL_PA
 
 
 def _tool_use_row(idx: int, blk: dict, cwd: str, collect: ParseCollection = ALL_PARSE_COLLECTION) -> dict | None:
-    """Build one pending tool row, or None for a nameless tool_use block.
-
-    Keep per-call column derivation separate from the content-list walk
-    so new columns do not inflate that walk's local-variable count."""
+    """None for a block without a name."""
     name = str(blk.get("name", "") or "")
     if not name:
         return None
@@ -154,14 +127,10 @@ def _tool_use_row(idx: int, blk: dict, cwd: str, collect: ParseCollection = ALL_
 
 
 def _dispatch_args(name: str, args: dict, collect: ParseCollection = ALL_PARSE_COLLECTION) -> tuple:
-    """(agent_type, agent_model, prompt_chars, brief_ref) for a
-    subagent-dispatching CALL.
+    """(agent_type, agent_model, prompt_chars, brief_ref) a dispatching call asked for.
 
-    Read off the call arguments, so a dispatch is attributable even
-    when the subagent writes no JSONL of its own. `files.agent_type`
-    answers "what ran"; this answers "what was ASKED for, on which
-    model" -- the two differ exactly when a dispatch fails or the
-    request omits the field. Non-dispatch tools get all-None.
+    `files.agent_type` says what ran. The two differ when a dispatch fails or names no
+    type, and a subagent may write no transcript.
     """
     if name not in DISPATCH_TOOLS or not isinstance(args, dict):
         return None, None, None, None
@@ -176,7 +145,7 @@ def _dispatch_args(name: str, args: dict, collect: ParseCollection = ALL_PARSE_C
 
 
 def _dispatch_name(name: str, args: dict) -> str | None:
-    """The `name` a dispatching call gave its agent: a teammate's link to its role."""
+    """A teammate's link to its role."""
     value = args.get("name") if name in DISPATCH_TOOLS and isinstance(args, dict) else None
     return value if isinstance(value, str) and value else None
 
@@ -185,15 +154,16 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
                          tool_result_text: dict | None = None,
                          tool_result_chars: dict | None = None, *,
                          error_text: bool = True, patches: dict | None = None) -> None:
-    """Resolve tool_result.is_error onto each tool_uses entry by
-    tool_use_id. Unmatched entries keep is_error=None and are
-    excluded from rate denominators at query time, and keep churn: the
-    file may end before the result. An errored call wrote nothing, bar
-    a shell `Exit code N`, which ran: it keeps its targets, and its churn
-    if `churn_survives_error` says so."""
+    """Settle each call by its result.
+
+    A call without one keeps is_error None, which the rates leave out, and its churn: the
+    file may end before the result. An errored call wrote nothing, except a shell
+    `Exit code N`, which ran: it keeps its targets, and its churn if
+    `churn_survives_error` says so.
+    """
     patches = patches or {}
     for tu in tool_uses:
-        # Kept on the row: ingest dedups compaction-sidecar replays on it.
+        # ingest finds a compaction sidecar's replays by it
         tu["tool_use_id"] = tu_id = tu.get("tool_use_id") or None
         command = tu.pop("command", "")
         if tu_id:
@@ -215,7 +185,7 @@ def _resolve_tool_errors(tool_uses: list, tool_result_is_error: dict,
 
 def note_tool_result(blk: dict, outcomes: dict, texts: dict, sizes: dict,
                      context_intake: bool, result: object, patches: dict) -> None:
-    """Keep full failures for survival decisions, size results only when collected."""
+    """A failure's text is kept whole: churn_survives_error reads it."""
     tu_id = blk.get("tool_use_id")
     if not tu_id:
         return

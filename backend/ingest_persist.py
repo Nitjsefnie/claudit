@@ -18,13 +18,10 @@ from backend.parse_collection import mask_collected_fields
 
 
 def _strip_nul(value: Any) -> Any:
-    """Strip NUL recursively from every parsed string before SQL.
-
-    PostgreSQL refuses NUL in text/jsonb and one bad value aborts the
-    file's entire statement. This gate covers every transcript-derived
-    text column; marker writes outside _persist apply it separately.
-    Identity strings also pass through: object-key material cannot carry
-    NUL, so stripping preserves their identities."""
+    """Strip NUL from every string: PostgreSQL refuses it in text and jsonb, and one value
+    aborts the file's statement. A marker write outside _persist needs its own call.
+    Identities survive: an object key cannot hold NUL.
+    """
     if isinstance(value, str):
         return value.replace("\x00", "") if "\x00" in value else value
     if isinstance(value, dict):
@@ -40,10 +37,7 @@ def _strip_nul(value: Any) -> Any:
     return value
 
 
-# Per-row measures stored INT4: the nine records
-# token/text columns and tool_uses' per-call churn. Rollup TOTAL columns
-# stay BIGINT and are never built from these lists — a corpus sum exceeds
-# int4 by construction, a single row's value does not.
+# Stored INT4. A rollup's totals are BIGINT: a corpus sum exceeds INT4.
 _RECORD_INT4 = (
     "fresh_tokens", "cache_creation_tokens", "cache_read_tokens",
     "cache_write_tokens", "output_tokens", "eph5_tokens", "eph1h_tokens",
@@ -55,14 +49,7 @@ _INT4_MAX = (1 << 31) - 1
 
 
 def _int4(value, column: str):
-    """Range-check one per-row measure before it reaches an INT4 column.
-
-    The column would reject an out-of-range value too, but only as a
-    DataError against an anonymous parameter; this fails first, in the
-    persist path, naming the column and the value — loud, never a wrap
-    and never a truncation. None passes through (nullable columns keep
-    their NULL; a NOT NULL column rejects its own NULL as before).
-    """
+    """The column would refuse it too, but without naming itself or the value."""
     if value is None:
         return None
     if (not isinstance(value, int) or isinstance(value, bool)
@@ -88,8 +75,7 @@ def _map_record_dims(cur, records, model_ids, provider_ids, stop_ids,
         rec["effort_id"] = effort_ids.get(rec.get("effort"))
         rec["pricing_version_id"] = pricing_id
         rec["rate_fingerprint_id"] = fp_ids[fp]
-        # Claude Code build as a dim: .get keeps an absent version NULL,
-        # without allocating a reserved vocabulary row.
+        # an absent version stays NULL and gets no dim row
         rec["cli_version_id"] = cli_ids.get(rec.get("cli_version"))
 
 
@@ -104,11 +90,9 @@ def _map_tool_dims(tools, model_ids, tool_ids, error_ids, agent_type_ids,
 
 
 def _resolve_dims(cur, parsed) -> None:
-    """Resolve parse-output dim ids in place.
-
-    Nullable ids preserve disabled fields. The pricing stamp records
-    constants.PRICING_VERSION and the fingerprint of the rate data used
-    for cost; both are resolved to dim ids."""
+    """Resolve dim ids in place. The fingerprint is that of the rate data that priced the
+    rows.
+    """
     records = parsed.get("records") or []
     tools = parsed.get("tool_uses") or []
     model_ids = dims.dim_ids(
@@ -137,7 +121,7 @@ def _resolve_dims(cur, parsed) -> None:
                    agent_model_ids)
 
 
-# Each fact table's written columns and their types, the primary key first.
+# The primary key comes first.
 _TOOL_COLUMNS = {
     "file_id": "int4", "line_num": "int4", "idx": "int4", "ts": "timestamptz", "tool_name_id": "int2",
     "model_id": "int2", "tool_use_id": "text", "is_error": "bool", "error_kind_id": "int2",
@@ -167,23 +151,16 @@ _PRICE_COLUMNS = {
 
 def _write_facts(cur, parsed, file_id: int) -> None:
     if parsed.get("tool_uses"):
-        # is_replay and patch_ids are Codex-only; every other path's
-        # rows lack the keys and store NULL (is_replay NULL ranks as
-        # an original).
+        # Only Codex rows carry is_replay and patch_ids; NULL is_replay ranks as an original.
         for tu in parsed["tool_uses"]:
             tu.setdefault("is_replay", None)
             tu.setdefault("patch_ids", None)
             for column in _TOOL_INT4:
                 tu[column] = _int4(tu[column], f"tool_uses.{column}")
-            # Empty target arrays store as NULL: every reader treats absent as
-            # empty, so an empty array would add storage without information.
+            # every reader takes NULL as empty
             tu["read_targets"] = tu["read_targets"] or None
             tu["write_targets"] = tu["write_targets"] or None
-            # read_kind is two-valued (claudit_shell and
-            # parse._tool_access emit only 'whole' / 'slice' / None), so
-            # it stores as BOOLEAN: TRUE = the whole file went into
-            # context. Anything else is a vocabulary drift and fails
-            # here rather than silently storing False.
+            # TRUE: the whole file went into context. An unknown kind must fail, not store FALSE.
             kind = tu["read_kind"]
             if kind is not None and kind not in ("whole", "slice"):
                 raise ValueError(f"read_kind={kind!r} is not two-valued")
@@ -191,16 +168,13 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             tu["file_id"] = file_id
     ingest_rows.replace_rows(cur, "tool_uses", _TOOL_COLUMNS, parsed.get("tool_uses") or [], file_id)
     if parsed["records"]:
-        # long_context is the lane or Claude meter-member decision; other
-        # records store NULL, read as FALSE. Persist its effective multiplier
-        # pair with cost so bucket folds preserve interrupted reprice eras.
-        # Store web_search_requests only when the transcript carries a count.
+        # long_context is NULL, read as FALSE, where no meter applies. The multiplier pair
+        # is stored with the cost, so that buckets add up while a reprice is interrupted.
+        # web_search_requests is stored only where the transcript counts them.
         #
-        # Stamp pricing_version and rate_fingerprint from the current constants
-        # and pair data via _resolve_dims, rather than trusting parse fields.
-        # Cost, long_context, multipliers and staleness markers go to the
-        # records_price sidecar (fillfactor 50), one row per records row, so
-        # repricing rewrites narrow sidecar pages instead of records.
+        # Cost, meter and version stamps go to records_price, a narrow table with
+        # fillfactor 50: a reprice rewrites no records page. _resolve_dims takes the stamps
+        # from the current constants, never from parse fields.
         for rec in parsed["records"]:
             rec.update({k: rec.get(k) for k in (
                 "long_context", "provider", "web_search_requests",
@@ -214,15 +188,11 @@ def _write_facts(cur, parsed, file_id: int) -> None:
                 rec["ctx_input"] = None
             for column in _RECORD_INT4:
                 rec[column] = _int4(rec[column], f"records.{column}")
-            # The parser emits flag names; storage uses an INT4 mask. Disabled
-            # turn_context arrives as None and must stay NULL to mark collection
-            # off; flags_to_mask(None) would silently turn it into 0.
+            # NULL says collection was off: flags_to_mask(None) would store 0
             rec["turn_flags"] = (
                 None if rec["turn_flags"] is None
                 else turn_flag_bits.flags_to_mask(rec["turn_flags"]))
-            # Classify the NUL-stripped uuid text into its one storage slot;
-            # reads rebuild it byte-identically. Parse output stays textual, so
-            # this storage conversion does not affect parser/browser lockstep.
+            # after the NUL strip; the parse output keeps the text, which the browser mirrors
             parts = uuid_split.split_uuid(rec.get("uuid"))
             rec["uuid_col"] = (uuid.UUID(parts.uuid_col)
                                if parts.uuid_col is not None else None)
@@ -230,26 +200,22 @@ def _write_facts(cur, parsed, file_id: int) -> None:
             rec["fallback"] = parts.fallback
             rec["file_id"] = file_id
     ingest_rows.replace_rows(cur, "records", _RECORD_COLUMNS, parsed["records"], file_id)
-    # The sidecar row per records row: the FK on records_price(file_id,
-    # line_num) deletes it with a rewritten record. A row whose cost stands
-    # keeps its stamps, for the run's reprice to advance.
+    # The FK on records_price(file_id, line_num) deletes it with a rewritten record. A row
+    # whose cost stands keeps its stamps, for the run's reprice to advance.
     ingest_rows.replace_rows(cur, "records_price", _PRICE_COLUMNS, parsed["records"], file_id,
                              unread=("pricing_version_id", "rate_fingerprint_id"))
 
 
 def _persist(obj, proj, parsed, parser_version) -> None:
-    """Persist one file atomically in one transaction.
+    """Persist one file in one transaction.
 
-    Derive session_id/is_main from key_layout.classify on the object key,
-    so subagents are never main. Use the walk's resolved project_id:
-    re-deriving it from the key would split a merged lane project when
-    its marker read fails.
-
-    Facts reference files.file_id and resolved dimension ids. Public
-    file_key text stays on files and in responses (SV-FILES-RECORDS)."""
+    session_id and is_main come from key_layout.classify, so a subagent is never main.
+    The project id is the walk's: one derived from the key would split a merged lane
+    project whose marker read failed.
+    """
     stamp = parsed.get('collection_flags')
     if stamp:
-        # Final storage boundary; use the worker's actual stamp, never ambient CONFIG.
+        # by the worker's own stamp, never the ambient CONFIG
         mask_collected_fields(parsed, CollectionPolicy(frozenset(stamp), COLLECTION_SPECS))
     info = key_layout.classify(r2.split_key(obj.key)[1])
     if info is None:
@@ -257,10 +223,7 @@ def _persist(obj, proj, parsed, parser_version) -> None:
     session_id, is_main = info.session_id, info.is_main
     project_id = proj["project_id"]
     with db.viz_conn() as c, c.cursor() as cur:
-        # NUL strip BEFORE any SQL: the one gate every transcript-derived
-        # text value passes on its way into a table.
-        # (The project row's display_name merge rules live with its
-        # statement, backend/ingest_identity.py.)
+        # Before any SQL. How display_name merges is in ingest_identity.py.
         proj = {k: v for k, v in proj.items() if k != "case_counts"}
         proj["display_name_set"] = bool(proj.get("display_name_set"))
         proj = _strip_nul(proj)
