@@ -29,12 +29,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from backend import db, env_config
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-# Load .env before importing backend modules that snapshot settings at import.
-# db itself reads its database URLs only when a pool is first opened.
+# Before the imports below: some modules read settings while they are imported.
 db.load_dotenv(str(_REPO_ROOT / ".env"))
 
-# These imports follow dotenv loading because some modules capture settings
-# while they are imported (for example, CLAUDIT_EXPORT_PYTHON and CLAUDIT_TIMING).
 # pylint: disable=wrong-import-position
 from backend import api, agent_types, api_export, constants, events, ingest, limits, login, pricing, r2, session  # noqa: E402
 from backend import branding, buckets, flags  # noqa: E402
@@ -49,18 +46,13 @@ log = logging.getLogger("claudit.app")
 _PUBLIC = _REPO_ROOT / "public"
 _SRC = _REPO_ROOT / "src"
 _VENDOR = _PUBLIC / "vendor"
-# Keep classic scripts executable under nosniff on every host MIME registry.
+# nosniff refuses a script under the type some hosts' MIME registries give it.
 mimetypes.add_type("text/javascript", ".js")
 
 
 def validate_bucket_config() -> None:
-    """Refuse to boot on an invalid CLAUDIT_R2_BUCKET.
-
-    r2.buckets() raises on a name that is not a valid S3 bucket name.
-    Called from lifespan, that raise aborts startup — the alternative is
-    the scheduler booking a fatal on the startup ingest while the server
-    keeps half-serving, every transcript fetch for a mis-named bucket
-    dying with a 500.
+    """r2.buckets() raises on an invalid name. Without this the server would run, and each
+    transcript request for that bucket end in a 500.
     """
     r2.buckets()
 
@@ -72,9 +64,7 @@ async def lifespan(fastapi_app: FastAPI):
     db.apply_schema()
     db.schema_check()
     validate_bucket_config()
-    # Sweep aged export tmp files before startup ingest. SIGKILL bypasses
-    # the graceful teardown reap; the age bound protects live renders in
-    # processes sharing tmp.
+    # SIGKILL skips the reap at teardown. Only old files: another process may be rendering.
     api_export.sweep_stale_exports()
     events.set_loop(asyncio.get_running_loop())
 
@@ -84,9 +74,7 @@ async def lifespan(fastapi_app: FastAPI):
         lambda: ingest.run_ingest(trigger="cron"),
         "cron", minute=15, id=constants.INGEST_JOB,
     )
-    # Startup ingest: fire ASAP via a one-shot in the scheduler thread so
-    # lifespan returns immediately and uvicorn starts serving. /health
-    # reflects ingest state via the ingest_runs table.
+    # On the scheduler's thread, so that the server answers at once.
     sched.add_job(
         lambda: ingest.run_ingest(trigger="startup"),
         next_run_time=datetime.now(timezone.utc),
@@ -102,42 +90,24 @@ async def lifespan(fastapi_app: FastAPI):
     with events.shutdown_signals():
         yield
 
-    # Abort any in-flight ingest cooperatively: the run stops
-    # at its next bounded step, closes its ingest_runs row as aborted, and
-    # skips the rebuild, the broadcast and the warm — the next successful
-    # run rebuilds all derived state. Signalled FIRST, before anything
-    # that can spend time: the reap below is dead time for the run, and a
-    # run told to stop at once is already unwinding while it runs, rather
-    # than starting to unwind after it.
+    # First, so that the run unwinds during the reap below. It closes its row as aborted and
+    # skips the rebuild, which the next successful run does.
     ingest.request_shutdown()
-    # A run stuck inside a long single-statement phase cannot reach a
-    # bounded step, so cancel the statements in flight: the
-    # driver raises QueryCanceled, which the run classifies as the abort.
+    # Inside one long statement a run reaches no bounded step.
     db.cancel_viz_queries()
-    # Reap live renders during the lifespan shutdown uvicorn awaits:
-    # export-task cleanup can lose the race to SIGTERM. One shared deadline
-    # bounds all children, preserving the subsequent ingest wait's budget.
-    # Run immediately after abort and cancellation, so a raising neighbour
-    # cannot skip the reap or strand the wait behind it.
+    # Here, since an export task's own cleanup can lose the race to SIGTERM. One deadline for
+    # all children keeps the ingest wait's share, and right after the two calls above no
+    # failure elsewhere can skip it.
     await api_export.reap_live_renders(constants.SHUTDOWN_RENDER_REAP_S)
-    # Lifespan-only servers also need to wake their streams at teardown.
+    # A server that runs only the lifespan must wake its streams too.
     events.signal_shutdown()
     sched.shutdown(wait=False)
-    # Derive the ingest wait from the stop budget after uvicorn's graceful
-    # window and the render reap, leaving time for the fallback row close
-    # before systemd SIGKILL. Revoke abort only after a successful wait:
-    # revoking with a straggler would let it complete rather than abort.
+    # Revoked only after a successful wait: a run still going would complete instead of abort.
     if ingest.wait_for_run(constants.SHUTDOWN_RUN_WAIT_S):
-        # Nothing can start a run in this process any more, so a shutdown
-        # never outlives the teardown it belongs to.
         ingest.clear_shutdown()
     else:
-        # The fallback behind the bounded wait: close the
-        # open run's row, so the stop never leaves finished_at NULL. The
-        # wait is sized to fit before systemd's SIGKILL, so this write
-        # lands and the straggler it outlasted is what gets killed: the
-        # reap ahead of it draws from the same derived budget rather than
-        # from a window of its own.
+        # The wait ends before systemd's SIGKILL, so this still closes the row of a run that
+        # outlasted it.
         ingest.close_open_run()
         log.warning(
             "ingest still running after the shutdown wait; its row is closed "
@@ -146,7 +116,7 @@ async def lifespan(fastapi_app: FastAPI):
 
 
 class _JSONBytesResponse(JSONResponse):
-    # Large dashboard payloads skip the stdlib encoder; keys may be ints.
+    # The stdlib encoder is slow on large answers. Keys may be ints.
     def render(self, content: object) -> bytes:
         return dumps(content, option=OPT_NON_STR_KEYS)
 
@@ -163,11 +133,8 @@ app = FastAPI(
 class _SelectiveGZip(GZipMiddleware):
     """GZip everything except the SSE stream.
 
-    GZipMiddleware cannot know a streaming response's size, so it
-    compresses `/api/events` unconditionally — which buys nothing (events
-    are a few bytes each), risks holding them in the compressor's buffer
-    instead of delivering them live, and contradicts the `no-transform`
-    the endpoint already sets.
+    GZipMiddleware compresses a stream of unknown size too: `/api/events` would sit in its
+    buffer, against the `no-transform` it sends.
     """
 
     async def __call__(self, scope, receive, send):
@@ -177,23 +144,12 @@ class _SelectiveGZip(GZipMiddleware):
         await super().__call__(scope, receive, send)
 
 
-# The document policy both HTML surfaces get, instantiated per response
-# with a fresh nonce:
-# - script-src: SRI pins the vendored scripts; 'self' admits external files.
-#   The loader copies each text/babel tag's response nonce to its compiled
-#   inline script, so neither 'unsafe-inline' nor 'unsafe-eval' is needed.
-#   Hashes cannot replace it: compiled text varies per file and Babel version.
-#   No eval: output runs as script elements; pinned Babel has no new Function.
-# - style-src: the Google Fonts stylesheet host, and the sign-in page's
-#   inline <style> block by the same per-response nonce — no
-#   'unsafe-inline' anywhere in the policy. React sets styles through
-#   CSSOM, which CSP does not govern.
-# - font-src: the Google Fonts binary host.
-# - connect-src 'self': /api/* fetches, the SSE stream and source fetches
-#   are all same-origin.
-# - img-src 'self': favicons and panel images; no data: URIs are used.
-# - default-src 'none', base-uri 'none', form-action 'self' and
-#   frame-ancestors 'none' are the deny-by-default floor.
+# Both HTML pages get this, each answer with a fresh nonce.
+# - script-src: the loader copies the nonce of each text/babel tag to its compiled inline
+#   script, so neither 'unsafe-inline' nor 'unsafe-eval' is needed. Hashes cannot replace
+#   it: the compiled text varies by file and Babel version.
+# - style-src: Google Fonts, and the sign-in page's <style> by nonce. React sets styles
+#   through CSSOM, which CSP does not govern.
 _CSP_TEMPLATE = (
     "default-src 'none'; "
     "script-src 'self' 'nonce-{nonce}'; "
@@ -208,24 +164,11 @@ _CSP_TEMPLATE = (
 
 
 class _SecurityHeaders:
-    """Full document CSP, framing protection and nosniff.
+    """CSP and X-Frame-Options on text/html of any status, nosniff on every answer.
 
-    The document policy (_CSP_TEMPLATE, instantiated with a fresh
-    per-response nonce) plus framing protection (``X-Frame-Options:
-    DENY``) ride on text/html — browsers apply the CSP and frame
-    documents and ignore the headers on other types, so the sign-in
-    page, the dashboard and any HTML error page all pass through here
-    whatever their status. ``X-Content-Type-Options: nosniff`` rides on
-    EVERY response: every content type the app serves is correct, so it
-    costs nothing, and it stops a MIME-confused response from being
-    reinterpreted as script or style. Headers are only filled in when
-    absent, so an endpoint's own security headers and the PNG export's
-    Content-Disposition are never clobbered. Placed OUTSIDE the auth
-    middleware: the 302 that middleware generates itself for an
-    unauthenticated page load never passes an inner layer, so an inner
-    placement would miss it, and the nonce it stashes in
-    ``scope.state.csp_nonce`` is what the sign-in page puts on its
-    inline style block.
+    A header an endpoint set itself stays. It must wrap the auth middleware, whose own 302
+    passes no inner layer. The sign-in page takes its style's nonce from
+    ``scope.state.csp_nonce``.
     """
 
     def __init__(self, asgi_app: ASGIApp) -> None:
@@ -257,15 +200,11 @@ class _SecurityHeaders:
         return wrapped_send
 
 
-# Compress large JSON responses at the origin so the CDN need not
-# fetch full uncompressed bodies. minimum_size skips small responses
-# where framing costs more than it saves. Level 6 limits event-loop CPU
-# without spending the default level 9's cost for a small size gain.
+# Small answers gain nothing. Level 6 costs the event loop much less than the default 9 for
+# nearly the same size.
 app.add_middleware(_SelectiveGZip, minimum_size=1024, compresslevel=6)
 app.middleware("http")(session.auth_middleware)
-# Added LAST so it is the outermost middleware: the auth middleware's
-# own redirect for an unauthenticated page load never passes an inner
-# layer, so only an outer placement protects every response.
+# Last, so outermost (_SecurityHeaders).
 app.add_middleware(_SecurityHeaders)
 app.include_router(login.router)
 app.include_router(api.router)
@@ -281,8 +220,7 @@ async def health_route() -> Response:
 
 
 @app.post("/admin/ingest")
-# Use a synchronous handler so FastAPI runs blocking ingest in its
-# threadpool and keeps health, API and SSE responsive throughout the run.
+# Synchronous, so that FastAPI runs the blocking ingest on a thread.
 def admin_ingest() -> dict:
     return ingest.run_ingest(trigger="manual")
 
@@ -290,17 +228,11 @@ def admin_ingest() -> dict:
 @app.get("/")
 async def root_index(request: Request) -> Response:
     html = (_PUBLIC / "index.html").read_text(encoding="utf-8")
-    # The default in-page snippet is `window.BACKEND_URL || ''`; when we
-    # serve from the backend, set it to '/' so the frontend knows to use
-    # this origin for /api/* fetches. IS_GUEST and IS_OPERATOR ride the
-    # same shot, so the FIRST React render already hides the
-    # guest-restricted UI and the operator-only page-performance panel
-    # instead of flashing them before /api/me resolves.
+    # '/' sends the page's /api/* requests to this origin. IS_GUEST and IS_OPERATOR come along
+    # so that the first render already hides what the reader may not see.
     is_guest = bool(getattr(request.state, "is_guest", False))
     is_operator = bool(getattr(request.state, "is_operator", False))
-    # Inject one brand source, window.BRAND {name, title, description},
-    # from the CLAUDIT_APP_* settings and their defaults. script_json
-    # JS-escapes </; title/meta take HTML escaping at their own contexts.
+    # script_json escapes </ for the script; title and meta are escaped as HTML below.
     brand_js = (f"window.BRAND = {branding.script_json(branding.brand())}; "
                 f"window.TIME_ZONE = {branding.script_json(buckets.ZONE.key)};")
     html = html.replace(
@@ -310,15 +242,12 @@ async def root_index(request: Request) -> Response:
         f"{str(is_operator).lower()}; {brand_js} {agent_types.fold_js()}{features_script(flags.CONFIG)}</script>",
     )
     html = branding.brand_page(html)
-    # Bust intermediary caches (Cloudflare, browser) on every static-asset
-    # change by appending the file's mtime to its URL. Cache lookup keys
-    # by URL, so a different ?v= forces a full fetch.
+    # The file's mtime in its URL makes caches fetch a changed file.
     html = html.replace(
         'href="/app.css"',
         f'href="/app.css?v={int((_PUBLIC / "app.css").stat().st_mtime)}"',
     )
-    # Also bust /src/* JSX/JS modules, the pricing.json URL read from its
-    # tag, and /vendor/* scripts so new bytes always match their SRI pins.
+    # Vendor scripts too, so that new bytes meet their new SRI pin.
     asset_root = _PUBLIC.parent
 
     def _bust_asset(m: re.Match) -> str:
@@ -334,17 +263,16 @@ async def root_index(request: Request) -> Response:
         return m.group(0).replace(path, f"{path}?v={v}{identity}")
 
     html = re.sub(r'(?:src|data-pricing)="(/(?:src|vendor)/[^"?]+)"', _bust_asset, html)
-    # Stamp the final HTML so the loader can propagate each source nonce.
+    # On the final HTML: the loader hands each tag's nonce on.
     nonce = getattr(request.state, "csp_nonce", None)
     if nonce:
         html = _nonce_script_elements(html, nonce)
     return HTMLResponse(html)
 
 
-# A script element opener is outside element content; content ends
-# at the first closing script tag. Word boundaries exclude scriptx.
-# Allow browser-valid closing attributes, including / and foo="1":
-# missing an admitted close would leave the next element without a nonce.
+# An element's content ends at the first closing tag. \b excludes `scriptx`. Browsers accept
+# attributes on a closing tag (/, foo="1"): missing one would leave the next element
+# without a nonce.
 _SCRIPT_OPEN_RE = re.compile(r"<script\b", re.IGNORECASE)
 _SCRIPT_CLOSE_RE = re.compile(r"</script\b[^>]*>", re.IGNORECASE)
 
@@ -352,18 +280,9 @@ _SCRIPT_CLOSE_RE = re.compile(r"</script\b[^>]*>", re.IGNORECASE)
 def _nonce_script_elements(html: str, nonce: str) -> str:
     """Put ``nonce`` on every script ELEMENT's open tag, and only there.
 
-    A blanket ``replace("<script", ...)`` also fires inside script
-    content, where a brand value carrying the literal text `<script`
-    survives ``branding.script_json`` (it cannot close the tag) and
-    would receive the attribute's raw quotes inside a JS string
-    literal — a SyntaxError that stops every page load. The
-    window.BRAND payload rides an inline script, so walking the raw
-    text of each element is what keeps it out of reach.
-
-    Conservation is the other half: removing the injected attribute
-    returns the input byte for byte, tag casing included. The walk
-    REWRITES a document rather than scanning it, so a tail it dropped
-    would be as invisible to a reader as a tag it missed.
+    A plain ``replace`` would also hit the text `<script` inside a script, which a brand
+    value can hold: the attribute's quotes would end the JS string and stop every page.
+    Nothing else changes, tag case and an unclosed tail included.
     """
     out: list[str] = []
     pos = 0
@@ -374,10 +293,7 @@ def _nonce_script_elements(html: str, nonce: str) -> str:
         out.append(html[pos:open_match.start()])
         out.append(f'{open_match.group(0)} nonce="{nonce}"')
         pos = open_match.end()
-        # Content is raw text: it runs to the first end tag, and any
-        # `<script` within it is payload, not an element. An
-        # UNTERMINATED element runs to the end of the document, which
-        # the trailing append below emits like any other tail.
+        # An element that is never closed runs to the end, which the append below emits.
         close_match = _SCRIPT_CLOSE_RE.search(html, pos)
         if close_match is None:
             break
@@ -408,7 +324,6 @@ async def root_favicon() -> Response:
     )
 
 
-# /src/* and /vendor/* use StaticFiles. The middleware gates both because the
-# path doesn't start with /api or /admin and isn't in _AUTH_PUBLIC_PATHS.
+# The auth middleware gates both: neither is in _AUTH_PUBLIC_PATHS.
 app.mount("/src", MinifiedStaticFiles(directory=str(_SRC)), name="src")
 app.mount("/vendor", StaticFiles(directory=str(_VENDOR)), name="vendor")

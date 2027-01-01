@@ -1,50 +1,30 @@
-"""Shared constants that would otherwise create import cycles.
-
-Kept dependency-free: any module may import this one, and it imports no
-other backend module.
-"""
+"""Shared constants. Imports no backend module, so any may import it."""
 from __future__ import annotations
 
 from pathlib import Path
 
-# Display bucket widths the percentile rollups store, from
-# api._bucket_seconds. 300 (the 24h view) is deliberately absent: a row
-# per 5 minutes of all history to serve one day is not worth it, and that
-# range stays on the live path.
+# The bucket widths whose percentiles are stored. Not 300, of the 24h view: a row per 5
+# minutes of all history would serve one day.
 LATENCY_BUCKETS = (3600, 21600, 43200, 86400)
 # Above this many days a range is drawn in weeks, so that no answer outgrows the
 # charts. Their percentiles are stored once the history is nearly that long.
 WEEK_S = 604800
 MAX_DAYS = 1000
 
-# Fixed context-width buckets preserve detail across high-input spend.
-# Use fresh + cache_creation + cache_read; inputs at or above CTX_BUCKET_MAX
-# share its open-ended overflow bucket. Logarithmic buckets would compress
-# the high-input region into a few broad bars.
-#
-# Edges are baked into stored rows, like LATENCY_BUCKETS: changing either
-# constant requires a rollup rebuild, not a reparse, since records already
-# carry the inputs.
+# By fresh + cache_creation + cache_read; the last bucket is open-ended. Equal widths, since
+# logarithmic ones would leave a few broad bars where most is spent. The edges are in stored
+# rows, as LATENCY_BUCKETS are: a change needs a rollup rebuild, no reparse.
 CTX_BUCKET_WIDTH = 50_000
 CTX_BUCKET_MAX = 1_000_000
 
-# Above this, a record's context is not a request -- it is a cumulative
-# counter. Set at twice the largest published window (the [1m] variants),
-# so a real request can never reach it while a whole-session total always
-# will. Used only to keep such a row out of the ctx_turns TRACE, whose
-# y-axis is scaled off the maximum, so one such row would flatten every
-# real trace to a hairline. The record itself is still parsed, stored and
-# priced -- this is a plausibility bound on one derived series, not a
-# data-layer filter.
+# A larger context is a cumulative counter, no request: this is twice the largest published
+# window. Such a row stays out of the ctx_turns trace only, whose axis it would stretch until
+# every other line is flat; it is still stored and priced.
 MAX_PLAUSIBLE_CTX = 2 * CTX_BUCKET_MAX
 
 
 def ctx_bucket(ctx_tokens: int) -> int:
-    """Lower edge of the bucket `ctx_tokens` falls in.
-
-    Mirrored by the SQL in ingest.rebuild_ctx_cost_rollup(); the two must
-    agree, and test_ctx_cost_rollup.py pins this side of it.
-    """
+    """The bucket's lower edge. ingest.rebuild_ctx_cost_rollup() has the same in SQL."""
     if ctx_tokens >= CTX_BUCKET_MAX:
         return CTX_BUCKET_MAX
     if ctx_tokens <= 0:
@@ -53,17 +33,7 @@ def ctx_bucket(ctx_tokens: int) -> int:
 
 
 def _read_version() -> str:
-    """Repo version from the root VERSION file, or "unknown".
-
-    The file is the single source of truth: `.github/workflows/release.yml`
-    tags a release when it changes, and `/health` reports it to a
-    deploy. Read once at import — it cannot change under a running
-    process without a redeploy.
-
-    A deploy that omits the file (a tarball, a partial checkout) gets
-    "unknown" rather than a crash: /health reporting an unknown version is
-    strictly better than /health not answering at all.
-    """
+    """The root VERSION file's line; "unknown" in a deploy without it, so that /health answers."""
     try:
         text = (Path(__file__).resolve().parent.parent / "VERSION").read_text(
             encoding="utf-8"
@@ -76,25 +46,19 @@ def _read_version() -> str:
 VERSION = _read_version()
 
 
-# Rate-data semantics version: forces repricing from stored columns,
-# never R2 refetch. Recompute cost, long_context, meter factors and
-# web-search cost at the row's rate; clear request_fee_usd to NULL.
-# Stored-flag changes also trigger repricing. PARSER_VERSION is only for
-# parser-semantics changes.
+# Version of the rate data and of the flags stored with a price. A bump prices the stored
+# rows again: cost, long_context, meter factors and web-search cost at the row's rate, with
+# request_fee_usd back to NULL. It fetches nothing; PARSER_VERSION is for the parser.
 PRICING_VERSION = "2346"
 
-# Stored rollup semantics version. Bump whenever any rollup SQL semantics
-# change; it forces one complete rebuild without reparsing files.
+# Bump when a rollup's SQL changes meaning: it forces one complete rebuild, no reparse.
 DERIVED_STATE_VERSION = "14"
 
-#: How ingest._fetch_marker turns a project.json body into a path. Each
-#: lane_markers row records the version it was read under, and a row from
-#: another version is re-fetched, so bump this whenever that reading
-#: changes.
+# Bump when ingest._fetch_marker reads a project.json differently: a lane_markers row of
+# another version is fetched again.
 MARKER_READER_VERSION = "1"
 
-#: The role of a file whose transcript records none; the roster's own
-#: fallback dispatch type.
+# The role of a file that records none; the fallback type of a dispatch.
 DEFAULT_AGENT_TYPE = "general-purpose"
 
 #: How Cost by Agent Type names a main file that records no role.
@@ -102,42 +66,24 @@ MAIN_SESSION_TYPE = "main session"
 
 INTERRUPT_MARKER = "[Request interrupted by user"
 
-# The service's stop budget, in seconds. uvicorn spends
-# SHUTDOWN_GRACEFUL_S draining connections BEFORE the lifespan teardown
-# runs, and systemd SIGKILLs the process at TimeoutStopSec. EVERY term the
-# teardown can spend draws from what is left, so no term can spend the
-# window the term after it needs:
+# The service's stop budget, in seconds. systemd kills the process at TimeoutStopSec, and
+# all of this must fit before it:
 #
 #     graceful  ->  render reap  ->  bounded ingest wait  ->  row close + tail
 #
-# A term sized past its share loses the race every time: the process is
-# killed with the ingest_runs row still open, which is the finished_at NULL
-# the teardown's fallback exists to prevent.
-#
-# Derived from the SHIPPED unit (examples/claudit.service) rather than
-# restated per call site, and tests/test_shutdown_budget.py reads that file
-# to pin both ends: the numbers here and the unit must agree, and the
-# budgets the teardown actually PASSES must sum to TimeoutStopSec with
-# SHUTDOWN_MARGIN_S spare for the fallback's single-row UPDATE.
+# A term that takes more than its share leaves the ingest_runs row open. The numbers follow
+# examples/claudit.service, and tests/test_shutdown_budget.py holds the two together.
 SHUTDOWN_GRACEFUL_S = 5.0
 SHUTDOWN_STOP_BUDGET_S = 10.0
-# What the teardown may spend once uvicorn's graceful window is done.
 SHUTDOWN_TEARDOWN_S = SHUTDOWN_STOP_BUDGET_S - SHUTDOWN_GRACEFUL_S
-# Spare for the fallback's single-row UPDATE and teardown tail, even
-# when stop lands part-way through. Being early costs nothing: the
-# run's own close wins either way.
+# For the fallback's UPDATE of one row and the tail.
 SHUTDOWN_MARGIN_S = 1.5
-# One shared reap budget for ALL render children, ahead of ingest wait.
-# Per-child bounds multiply teardown time and can prevent row close.
-# SIGKILL normally makes reaping instant; the bound covers wedged children
-# that the service stop will kill regardless.
+# For ALL children together: a bound for each would multiply. SIGKILL ends them at once; this
+# is for a wedged one, which the service's stop kills anyway.
 SHUTDOWN_RENDER_REAP_S = 1.5
-# Remaining stop budget for ingest unwind: a fetch chunk, blob-cache
-# prune, final transaction. A run past it loses its own close to the
-# fallback, which closes the row as aborted.
+# What is left for the run to unwind; past it the fallback closes its row as aborted.
 SHUTDOWN_RUN_WAIT_S = (SHUTDOWN_TEARDOWN_S - SHUTDOWN_MARGIN_S
                        - SHUTDOWN_RENDER_REAP_S)
 
-# The hourly ingest's job in app.lifespan.
 INGEST_JOB = "ingest"
 INGEST_INTERVAL_S = 3600

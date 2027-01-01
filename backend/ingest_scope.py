@@ -13,9 +13,7 @@ import psycopg
 from backend import buckets, constants, db, flags, parser_version, uuid_split
 from backend.ingest_rate_state import newer_pricing_versions
 
-# records.uuid is the split column set: the affected
-# identities a run captures are the REBUILT texts, which
-# uuid_split.uuid_probe_params splits again for the probes downstream.
+# The uuid rebuilt from its split columns; uuid_split.uuid_probe_params splits it again.
 _UUID_TEXT = uuid_split.uuid_text_sql("r")
 
 
@@ -44,12 +42,11 @@ class Scope:
         self.reason = reason
 
     def start_rollups(self) -> None:
-        """Record which scope the hour-keyed rollups are about to apply."""
         self.rollups_full = self.full
 
     @staticmethod
     def _normalize_hour(hour: datetime | None) -> datetime | None:
-        """Represent a dirty hour by its instant, preserving repeated hours."""
+        """As an instant, which keeps the repeated hour of a clock change apart."""
         return hour.astimezone(timezone.utc) if hour is not None else None
 
     def add_hour(self, project_id: str, hour: datetime | None) -> None:
@@ -58,7 +55,6 @@ class Scope:
     def add_contribution_hour(self, contribution: Contribution,
                               project_id: str,
                               hour: datetime | None) -> None:
-        """Keep captured hours distinct by instant before set insertion."""
         contribution.hours.add((project_id, self._normalize_hour(hour)))
 
     def add_hours(self, project_id: str,
@@ -120,7 +116,6 @@ def finish_scope() -> Scope | None:
 
 
 def _fingerprint(conn: psycopg.Connection) -> str:
-    """Hash every code and operator input that changes derived rows."""
     suppressed = conn.execute(
         "SELECT pattern FROM suppressed_models ORDER BY pattern"
     ).fetchall()
