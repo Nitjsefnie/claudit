@@ -71,8 +71,7 @@ function App() {
   const [projects, setProjects] = useState(null);
   const activeRange = window.viewRange.asked(view.range);
   const [models, setModels] = useState(null);
-  const mainRef = useRef(null);
-  useEffect(() => window.viewRange.onDrag(mainRef.current, range => go({ range })), []);
+  const mainRef = window.viewRange.useDrag(range => go({ range }));
   // Server injects window.IS_GUEST into index.html so the very first
   // render already hides guest-restricted UI — no flash of the
   // Sessions/Inspector tabs before /api/me resolves.
@@ -170,8 +169,7 @@ function App() {
   }, [backendOn, isGuest, activeRange, dashNonce]);
 
   useEffect(() => {
-    if (!backendOn) return;
-    if (!window.modelFeaturesOn()) return;
+    if (!backendOn || !window.modelFeaturesOn()) return;
     return window.dashboardFetch.ifCurrent(window.dashboardFetch.getJson('/api/models'),
       b => setModels(b.models || []), err => console.error('models fetch failed', err));
   }, [backendOn, dashNonce]);
