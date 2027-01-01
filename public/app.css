@@ -471,7 +471,7 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   padding: 10px 22px; background: var(--bg-soft);
   border-bottom: 1px solid var(--border);
 }
-.freshness { margin-left: auto; padding-left: 12px; align-self: center; white-space: nowrap; font: 11px var(--mono); color: var(--muted); }
+.freshness { margin-left: auto; padding-left: 12px; align-self: center; text-align: right; font: 11px var(--mono); color: var(--muted); }
 .freshness.late { color: var(--warn); }
 [data-perf-region="range_picker"]:has(.range-form) { flex-wrap: wrap; } .range-form { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin-top: 8px; font: 11px var(--mono); color: var(--muted); } .range-form [role=alert] { color: var(--warn); } .range-end { display: inline-flex; align-items: center; gap: 6px; } .range-end input { font: 12px var(--mono); color: var(--fg); color-scheme: dark; background: var(--panel-2); border: 1px solid var(--muted); border-radius: 4px; padding: 3px 6px; }
 .pp-btn {
