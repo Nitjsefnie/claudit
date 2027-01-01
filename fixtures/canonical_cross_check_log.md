@@ -79,7 +79,7 @@ Walked the same `/tmp/analyst.BCYKic3p/r2/` tree. Wall: 20.1 s.
 `<stem>.jsonl`. Example:
 
 ```
-/tmp/analyst.BCYKic3p/r2/C--Users-zmatek-PycharmProjects-kvalita/03de022a-47b0-46ce-87fd-3bf81ebf46ad/
+/tmp/analyst.BCYKic3p/r2/C--Users-user-Projects-example/<session-id>/
   agent-abc8ca8.jsonl
   agent-ae2dd54.jsonl
   agent-af45044.jsonl

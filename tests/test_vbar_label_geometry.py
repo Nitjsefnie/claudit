@@ -80,10 +80,10 @@ def _node_probe():
           // the separator at the end of the line it closes.
           cleanBreak: wrapAxisLabel('-root-robot-islands', 16),
           multiBreak: wrapAxisLabel(
-            'C--Users-multimedia-Desktop-kvalita', 16),
+            'C--Users-developers-Desktop-example', 16),
           hardCutFallback: wrapAxisLabel(
             'abcdefghijklmnopqrstuvwxyz0123456789', 16),
-          shortNoWrap: wrapAxisLabel('kvalita', 16),
+          shortNoWrap: wrapAxisLabel('example', 16),
         }},
         depth: {{
           oneLine: axisLabelDepthPx(['aaaaaaaaaa'], 6, 12, {ANGLE}),
@@ -145,13 +145,13 @@ def test_wrap_breaks_on_separators_not_mid_token(js):
     # on '/', '-', '_' and keep the separator at the end of the line.
     w = js["wrap"]
     assert w["cleanBreak"] == ["-root-robot-", "islands"]
-    assert w["multiBreak"] == ["C--Users-", "multimedia-", "Desktop-kvalita"]
+    assert w["multiBreak"] == ["C--Users-", "developers-", "Desktop-example"]
     # No separator anywhere in the 16-char window (e.g. a long hash):
     # fall back to a hard cut at exactly maxChars.
     assert w["hardCutFallback"] == [
         "abcdefghijklmnop", "qrstuvwxyz012345", "6789"]
     # A label already <= maxChars needs no wrapping at all.
-    assert w["shortNoWrap"] == ["kvalita"]
+    assert w["shortNoWrap"] == ["example"]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
