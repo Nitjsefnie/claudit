@@ -322,7 +322,7 @@ transcript objects and their disk-cache copies are unaffected.
 | `CLAUDIT_FEATURE_CONTEXT_COMPARISON` | Cost/Tokens by Context Size |
 | `CLAUDIT_FEATURE_TOOL_USAGE` | Tool Usage Ratio card |
 | `CLAUDIT_FEATURE_REPLY_LATENCY` | Reply Latency card |
-| `CLAUDIT_FEATURE_PAGE_PERFORMANCE` | Operator Page Performance card and readout |
+| `CLAUDIT_FEATURE_PAGE_PERFORMANCE` | Page Performance card and readout, for operators ([Auth](#auth)) |
 | `CLAUDIT_FEATURE_TOOL_ERROR_RATE` | Tool Error Rate card |
 | `CLAUDIT_FEATURE_AGENT_COMPARISON` | Cost/Tokens by Agent Type |
 | `CLAUDIT_FEATURE_ACTIVITY_HEATMAP` | Activity Heatmap, margin totals, and legend |
@@ -535,7 +535,17 @@ shape, verified at
 200,000 iterations with the `web_password_salt` value — or a
 versioned string `pbkdf2_sha256$<iterations>$<salt>$<hash>` that
 carries its own count and salt; `backend/auth.py` verifies both, and
-new writes use the versioned shape at 600,000 iterations. An external
+new writes use the versioned shape at 600,000 iterations. Every salt and
+hash is written in hex, so a value made by Django, whose salt is text and
+whose hash is base64, is refused. This prints both keys for a password, to
+merge into the row with `UPDATE users SET config = config || '<output>'`:
+
+```bash
+python3 -c "import getpass, json; from backend import auth; c = {}; \
+auth.set_web_password(c, getpass.getpass()); print(json.dumps(c))"
+```
+
+An external
 user-management process can write either shape to issue credentials —
 the `web_password_salt` key must stay populated either way: a
 versioned string carries its own salt, but the verifier gates on the
@@ -551,6 +561,8 @@ Sessions are HMAC-signed cookies with a 7-day TTL. A **Continue as
 guest** button mints a read-only guest session (no project filter, no
 per-session transcript access, no Context Impact by File panel, no list
 of unrecognised API errors; cookie invalidates on every server restart).
+The Page Performance card is shown only to an operator, a user whose
+`config` holds `"web_operator": true` (the JSON boolean, not a string).
 Guest login is enabled by default; `CLAUDIT_GUEST_LOGIN=0` turns it off:
 the button and "or" divider disappear, `/login/guest` returns 404, and
 existing guest cookies are refused. Exporting or erasing one person's
