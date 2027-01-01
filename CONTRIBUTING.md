@@ -577,6 +577,8 @@ backend/          — FastAPI application
                     context over a window, from context_impact_rollup
   api_errors.py   — /api/api-errors: API errors per bucket and kind, and
                     the unrecognised ones as a list guests do not get
+  api_limits.py   — /api/limits: each account's subscription limits and their
+                    course; limits.py reads CLAUDIT_LIMITS_FILE into limit_reading
   api_period_before.py — /api/period-before: what the time of the same
                     length before a range came to
   api_project_course.py — /api/project-course: cost or tokens by project
@@ -795,6 +797,7 @@ src/              — served at /src/* (in-browser Babel)
   api-errors-panel.jsx — API Errors: /api/api-errors's counts stacked by
                     kind (the kinds' labels and colours), and the list of
                     unrecognised errors
+  limits-panel.jsx — the subscription limits: used, even pace, and the course
   project-course-panel.jsx — Cost and Tokens by Project: the totals, or
                     /api/project-course's columns
   detail-pane.jsx — session detail / inspector

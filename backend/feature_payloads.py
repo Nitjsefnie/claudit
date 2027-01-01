@@ -84,6 +84,6 @@ def project_dashboard(payload: dict, config: Config) -> dict:
 
 def features_script(config: Config) -> str:
     """Missing bootstrap means all ON; otherwise publish the effective map."""
-    if not config.disabled_features():
+    if all(config.features.values()):
         return ""
     return f"window.FEATURES = {script_json(dict(config.features))};"

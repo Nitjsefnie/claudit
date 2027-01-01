@@ -204,7 +204,7 @@ FastAPI  →  /api/dashboard, /api/cache,
             /api/me, /api/projects, /api/models,
             /api/tool-usage, /api/tool-error-rate, /api/api-errors,
             /api/activity-heatmap, /api/cost-by-context, /api/project-course,
-            /api/period-before,
+            /api/period-before, /api/limits,
             /api/cost-by-agent, /api/context-impact, /api/reply-latency,
             /api/events SSE, /api/export
   ↓
@@ -272,6 +272,8 @@ unreleased and have no fallback: use `CLAUDIT_GUEST_LOGIN`,
   PNG included, is in it, and buckets of more than an hour begin on its clock,
   so a day is a local day. After a change the first ingest rebuilds the rollups.
   Page Performance alone keeps its buckets aligned to UTC.
+- `CLAUDIT_LIMITS_FILE` names a file with readings of your subscription limits:
+  see [Subscription limits](#subscription-limits).
 - `CLAUDIT_EXPORT_PYTHON` names the interpreter the export-PNG subprocess runs
   under (default `/usr/bin/python3`). The plot script imports matplotlib
   and psycopg, and matplotlib ships in `requirements-dev.txt` — not
@@ -281,6 +283,33 @@ unreleased and have no fallback: use `CLAUDIT_GUEST_LOGIN`,
   instead of an opaque 500.
 - The rest of the environment (`CLAUDIT_DATABASE_URL_VIZ`, `CLAUDIT_R2_ENDPOINT`, auth and
   admin keys) is documented inline in [`backend/.env.example`](backend/.env.example).
+
+### Subscription limits
+
+On a subscription the limit is scarce, not the dollars, and transcripts do not
+say how much of it is used. claudit asks no vendor for it: a tool of yours
+writes the readings into the JSON file `CLAUDIT_LIMITS_FILE` names, and claudit
+reads that file every minute.
+
+```json
+[
+  {"account": "one", "window": "7d", "used_percent": 58,
+   "resets_at": "2027-01-05T09:00:00+01:00", "read_at": "2027-01-01T17:20:00+01:00"}
+]
+```
+
+`window` is the length of the limit in hours or days (`5h`, `7d`); `resets_at`
+can be `null`; times need an offset. Replace the file whole (write another, then
+rename it), so that no half of it is read. Under Docker Compose mount its
+directory, not the file, and name the path inside the container. An entry claudit cannot read is logged
+and left out.
+
+The top of the Overview then shows, for each account, how much is used beside
+the share of the window that had passed (the even pace), when it resets, and
+where the pace so far ends; below it, the course over the range. A reading older
+than an hour is greyed and carries its age. Each change is kept in
+`limit_reading`, and an account the file no longer names leaves the panel after
+30 days. Guests do not see the panel.
 
 ### Startup collection and feature switches
 
@@ -361,6 +390,7 @@ transcript objects and their disk-cache copies are unaffected.
 | `CLAUDIT_FEATURE_LIVE_UPDATES` | EventSource, live-update indicator, and SSE endpoint |
 | `CLAUDIT_FEATURE_CONTEXT_IMPACT` | Context Impact by File, and its endpoint; off whenever `CLAUDIT_COLLECT_CONTEXT_INTAKE` is |
 | `CLAUDIT_FEATURE_API_ERRORS` | API Errors, and its endpoint; off whenever `CLAUDIT_COLLECT_API_ERRORS` is |
+| `CLAUDIT_FEATURE_LIMITS` | Subscription limits, and their endpoint; off without `CLAUDIT_LIMITS_FILE` |
 
 ### Client-side internet requirement
 

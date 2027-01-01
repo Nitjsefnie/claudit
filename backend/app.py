@@ -36,7 +36,7 @@ db.load_dotenv(str(_REPO_ROOT / ".env"))
 # These imports follow dotenv loading because some modules capture settings
 # while they are imported (for example, CLAUDIT_EXPORT_PYTHON and CLAUDIT_TIMING).
 # pylint: disable=wrong-import-position
-from backend import api, agent_types, api_export, constants, events, ingest, login, pricing, r2, session  # noqa: E402
+from backend import api, agent_types, api_export, constants, events, ingest, limits, login, pricing, r2, session  # noqa: E402
 from backend import branding, buckets, flags  # noqa: E402
 from backend.feature_payloads import features_script  # noqa: E402
 from backend.ingest_progress import health  # noqa: E402
@@ -91,6 +91,9 @@ async def lifespan(fastapi_app: FastAPI):
         lambda: ingest.run_ingest(trigger="startup"),
         next_run_time=datetime.now(timezone.utc),
     )
+    if env_config.getenv("CLAUDIT_LIMITS_FILE"):
+        sched.add_job(limits.collect, "interval", seconds=limits.READ_INTERVAL_S, coalesce=True,
+                      next_run_time=datetime.now(timezone.utc))
     # A reparse can take hours.
     ingest.warm_common()
     sched.start()

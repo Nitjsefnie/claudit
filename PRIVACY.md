@@ -59,6 +59,7 @@ it.
 | `web_metrics` (app DB) | One row per page-performance beacon a browser sent: the time, the signed-in `user_id` (0 for every guest), the metric, part, region and phase measured, and the value. No project, session or URL | Operator `DELETE` (step 7 below); otherwise each ingest that completes its rebuild deletes the rows older than 54 hours |
 | `web_metrics_rollup` (app DB) | Count, p50, p75 and total of those beacons per time bucket, over all users together. No `user_id`. Kept indefinitely | Nothing to erase: no row names a person |
 | `opened_range` (app DB) | The time any request last named each range preset of the dashboard, over all users together | Nothing to erase: no row names a person |
+| `limit_reading` (app DB) | What the file `CLAUDIT_LIMITS_FILE` names said about each account's subscription limit: the account's name as the operator's tool writes it, the share used, when it was read and when it resets. Empty without the setting. Kept indefinitely | Operator `DELETE` (step 7 below) |
 | External auth DB `users` | `user_id` + `config` JSONB holding the PBKDF2 `web_password_hash` and `web_password_salt`. Read-only to claudit | Deleted by your user-management process, outside this app |
 | In-process caches | Raw transcript bytes (LRU keyed by etag); API responses, which beside the statistics hold project names, session ids, the file paths of `/api/context-impact` and the error text `/api/api-errors` and `/api/tool-error-rate` quote; short-lived login-rate-limit and auth-config entries | Orphan sweep (transcript LRU), 60 s / 5 min expiry (login and auth entries), process restart (everything). An ingest only marks an API response stale: see [What legitimately survives](#what-legitimately-survives) |
 | Server and proxy logs, backups | Request lines (journald for the service, nginx access logs, Cloudflare edge), DB and bucket backups | Operator policy — outside this repo |
@@ -240,10 +241,12 @@ would miss the folded ones and, under a shared project id, take other
 people's. Run the commands once per prefix, each time in a new
 directory, because they overwrite their CSV files.
 
-The page-performance rows are keyed by the person, not by a file:
+The page-performance rows are keyed by the person, and the readings of
+subscription limits by an account name that can name them, not by a file:
 
 ```sql
 \copy (SELECT * FROM web_metrics WHERE user_id = <user-id>) TO 'web_metrics.csv' CSV HEADER
+\copy (SELECT * FROM limit_reading WHERE account ILIKE '%subject.example%') TO 'limit_reading.csv' CSV HEADER
 ```
 
 The rollups are not exported separately: the transcript rollups are pure
@@ -517,13 +520,15 @@ resolution rechecks the stored credential fingerprint against the auth
 DB through a 60-second cache, and a deleted or changed credential no
 longer matches.
 
-### 7. Delete their session and page-performance rows
+### 7. Delete their session, page-performance and limit rows
 
 ```sql
 DELETE FROM user_session WHERE user_id = <user-id>;
 DELETE FROM web_metrics WHERE user_id = <user-id>;
 SELECT count(*) FROM user_session WHERE user_id = <user-id>;  -- must return 0
 SELECT count(*) FROM web_metrics WHERE user_id = <user-id>;   -- must return 0
+DELETE FROM limit_reading WHERE account ILIKE '%subject.example%';
+SELECT count(*) FROM limit_reading WHERE account ILIKE '%subject.example%';   -- must return 0
 ```
 
 The first `DELETE` invalidates their cookies immediately (session

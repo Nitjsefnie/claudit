@@ -97,6 +97,7 @@ def _run_fixture(fresh_db, monkeypatch, tmp_path):
         for user_id in (SUBJECT_ID, OTHER_ID):
             web_metrics.store(conn, user_id, [("signin", "total", "", "", 1.0)])
             session.get_or_create_session_row(user_id, "fingerprint")
+        conn.execute("INSERT INTO limit_reading SELECT unnest(%s::text[]), 1, now(), now(), 1", (["Subject.Example", "bystander"],))
         conn.commit()
     markers: dict[str, tuple[str, str | None]] = {
         f"claude/sessions/{lane}/project.json": ("etag", path) for lane, path in LANES.items()}
@@ -181,7 +182,7 @@ def test_the_bucket_search_reads_every_transcript_and_sidecar(tmp_path):
 
 def test_lookups_return_the_subject_and_nobody_else(run):
     results = [result for block in LOOKUP for result in run(block, **{"project-slug": FOLDED})]
-    assert len(results) == 24, "a lookup or export was added or dropped: if that is meant, set the new number"
+    assert len(results) == 25, "a lookup or export was added or dropped: if that is meant, set the new number"
     for header, *rows in results:
         assert rows, header
         assert all(SUBJECT.search(row) for row in rows), (header, rows)
@@ -229,7 +230,7 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
     ingest._rebuild_derived_state()  # pylint: disable=protected-access
     assert _numbers(run(VERIFY))[6:] == [1, 2, 1, 1]
 
-    assert [n for block in ERASE for n in _numbers(run(block))] == [0, 0]
+    assert [n for block in ERASE for n in _numbers(run(block))] == [0, 0, 0]
     run(labels[1], model="fourth.person model")
     for prefix in prefixes:
         # The two left are the other person's aliases, for the operator to judge.
@@ -238,11 +239,11 @@ def test_erasure_removes_the_subject_and_nobody_else(run):
         left = [sorted(conn.execute(db.sql_text(f"SELECT {column} FROM {table}")).fetchall()) for column, table in (
             ("file_key", "files"), ("project_id, session_id", "sessions JOIN projects USING (proj_id)"),
             ("pattern", "project_aliases"), ("pattern", "suppressed_models"), ("marker_key", "lane_markers"),
-            ("user_id", "user_session"), ("user_id", "web_metrics"), ("value", "dim_agent_type"),
+            ("user_id", "user_session"), ("user_id", "web_metrics"), ("account", "limit_reading"), ("value", "dim_agent_type"),
             ("value", "dim_agent_model"), ("value", "dim_tool_name"), ("value", "dim_model"), (f"concat({', '.join(ERROR_FIELDS)})", "api_errors"))]
     assert left == [
         [(key,) for key in sorted(OTHERS_FILES)], [(OTHER_OWN, "s2"), ("bystander-hash", "s5"), ("shared", "s3")],
-        [(OTHER,), ("-rare-%",), ("-spare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)],
+        [(OTHER,), ("-rare-%",), ("-spare-%",), (CASED,)], [("never-%",)], [(others_marker,)], [(OTHER_ID,)], [(OTHER_ID,)], [("bystander",)],
         [("",), ("explorer",), ("fourth.person agent_type",), ("fourth.person role",)],
         [("",), ("copy-agent-猫",), ("fourth.person agent_model",)], [("Read",), ("fourth.person tool_name",)],
         [("",), ("copy-model-雪",), ("fourth.person model",)],

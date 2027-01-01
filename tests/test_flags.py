@@ -27,13 +27,14 @@ EXPECTED_FEATURE_ENVS = {
         "context_growth", "burn_rate", "context_comparison", "tool_usage", "reply_latency",
         "page_performance", "tool_error_rate", "agent_comparison", "activity_heatmap",
         "summary", "rate_limits", "sessions", "cache", "inspector", "project_picker",
-        "export_png", "live_updates", "context_impact", "api_errors",
+        "export_png", "live_updates", "context_impact", "api_errors", "limits",
     )
 }
 
 
 def test_defaults_reproduce_all_on():
-    config = resolve_config({})
+    assert not resolve_config({}).disabled_features() and not resolve_config({}).features["limits"]
+    config = resolve_config({"CLAUDIT_LIMITS_FILE": "f"})
 
     assert {spec.key: spec.env for spec in COLLECTION_SPECS} == EXPECTED_COLLECTION_ENVS
     assert {spec.key: spec.env for spec in FEATURE_SPECS} == EXPECTED_FEATURE_ENVS

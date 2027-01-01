@@ -35,8 +35,8 @@ PLATFORM_NAMES = {
 # Dynamic exemptions pin individual file/line sites and reject unknown expressions.
 DYNAMIC_SITES = {
     ("backend/branding.py", 54): "_branded callers are scanned as config reads below.",
-    ("backend/flags.py", 92): "Registry env names are checked for the prefix below.",
-    ("backend/flags.py", 94): "Registry env names are checked for the prefix below.",
+    ("backend/flags.py", 93): "Registry env names are checked for the prefix below.",
+    ("backend/flags.py", 95): "Registry env names are checked for the prefix below.",
     ("backend/env_config.py", 44): "Prefixed name validated by the resolver.",
     ("backend/env_config.py", 45): "Prefixed name validated by the resolver.",
     ("backend/env_config.py", 47): "Legacy name from the checked fallback map, only here.",

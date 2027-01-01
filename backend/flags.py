@@ -75,13 +75,14 @@ class Config:
     collection: CollectionPolicy
     features: Mapping[str, bool]
     legacy_hide_rate_limits: bool
+    unset: frozenset[str] = frozenset()  # features off only for want of their setting
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "features", MappingProxyType(dict(self.features)))
 
     def disabled_features(self) -> tuple[str, ...]:
         """Return feature keys disabled by this process configuration."""
-        return tuple(sorted(key for key, enabled in self.features.items() if not enabled))
+        return tuple(sorted(key for key, enabled in self.features.items() if not enabled and key not in self.unset))
 
 
 ALL_COLLECTIONS_ON = CollectionPolicy(frozenset(), COLLECTION_SPECS)
@@ -117,15 +118,19 @@ def resolve_config(
     legacy_hide = _is_enabled(env, LEGACY_HIDE_RATE_LIMITS_ENV, False)
 
     effective_features: dict[str, bool] = {}
+    unset: set[str] = set()
     for spec in features:
         enabled = _is_enabled(env, spec.env, True)
         for collection_key in spec.collection_dependencies:
             enabled = enabled and collection.enabled(collection_key)
+        if spec.needs_env and enabled and not _is_enabled(env, spec.needs_env, False):
+            unset.add(spec.key)
+            enabled = False
         if spec.key == "rate_limits" and legacy_hide:
             enabled = False
         effective_features[spec.key] = enabled
 
-    return Config(collection, effective_features, legacy_hide)
+    return Config(collection, effective_features, legacy_hide, frozenset(unset))
 
 
 CONFIG = resolve_config(os.environ)

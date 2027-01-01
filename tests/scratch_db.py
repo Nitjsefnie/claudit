@@ -54,6 +54,7 @@ SCHEMA = (
     Path(__file__).resolve().parents[1] / "backend" / "schema_meter_components.sql",
     Path(__file__).resolve().parents[1] / "backend" / "schema_api_errors.sql",
     Path(__file__).resolve().parents[1] / "backend" / "schema_scale.sql",
+    Path(__file__).resolve().parents[1] / "backend" / "schema_limits.sql",
 )
 
 # The schema every earlier file builds: everything except the
@@ -69,7 +70,7 @@ OLD_SCHEMA = tuple(
     if p.name not in ("schema_widths.sql", "schema_dims.sql",
                       "schema_types.sql", "schema_records_price.sql",
                       "schema_timelines.sql", "schema_response_sizes.sql",
-                      "schema_rollup_pair.sql", "schema_meter_components.sql", "schema_api_errors.sql", "schema_scale.sql"))
+                      "schema_rollup_pair.sql", "schema_meter_components.sql", "schema_api_errors.sql", "schema_scale.sql", "schema_limits.sql"))
 
 _RUN_NAME = re.compile(
     rf"^(?P<base>{RUN_PREFIX}(?P<epoch>\d+)_(?P<pid>\d+)_[0-9a-f]{{8}})"

@@ -97,6 +97,7 @@ REGIONS = FIXED_REGIONS + (
     "panel_context_growth_comparison",
     "panel_context_impact_by_file",
     "panel_api_errors",
+    "panel_limits",
 )
 
 #: When in the page's life a measurement was taken. One vocabulary for both

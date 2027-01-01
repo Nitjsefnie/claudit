@@ -43,7 +43,7 @@ ENDPOINTS = (
     ("/cache", "cache"), ("/sessions", "sessions"),
     ("/sessions/sess-A", "inspector"), ("/sessions/sess-A/transcript", "inspector"),
     ("/sessions/sess-A/sidecar", "inspector"), ("/projects", "project_picker"),
-    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"), ("/project-course", "project_comparison"), ("/period-before", "summary"),
+    ("/export", "export_png"), ("/context-impact", "context_impact"), ("/api-errors", "api_errors"), ("/project-course", "project_comparison"), ("/period-before", "summary"), ("/limits", "limits"),
 )
 
 
@@ -128,6 +128,7 @@ def test_disabled_endpoint_returns_404_before_work(path, feature, policy, monkey
             request.state.is_operator = True
             return await call_next(request)
 
+    policy(env={"CLAUDIT_LIMITS_FILE": "f"})
     response = client.get(url)
     assert response.status_code == 200
     assert calls
@@ -286,6 +287,7 @@ def test_features_bootstrap_only_for_nondefault_config(policy):
     request = Request({"type": "http", "state": {
         "is_guest": True, "is_operator": True, "csp_nonce": "sample-nonce",
     }})
+    policy(env={"CLAUDIT_LIMITS_FILE": "f"})
     on = bytes(asyncio.run(root_index(request)).body).decode()
     assert "window.FEATURES =" not in on
     policy("rate_limits")
@@ -371,7 +373,7 @@ def test_permissions_still_intersect_with_feature_gates(policy, app_with_rl_data
     assert client.get("/api/projects?range=all").json()["projects"]
     assert authenticated.get("/api/projects?range=all").status_code == 403
     assert authenticated.get("/api/context-impact?range=all").status_code == 403
-    assert authenticated.get("/api/project-course?range=all").status_code == 403
+    assert {authenticated.get(f"/api/{path}?range=all").status_code for path in ("project-course", "limits")} == {403}
     assert authenticated.get("/api/web-metrics?range=all").status_code == 403
     policy("usage_timeseries")
     assert authenticated.get("/api/dashboard?range=all").status_code == 200
@@ -381,7 +383,8 @@ def test_permissions_still_intersect_with_feature_gates(policy, app_with_rl_data
 
 
 def test_bootstrap_escapes_effective_object(policy):
-    assert features_script(flags.CONFIG) == ""
+    assert '"limits": false' in features_script(flags.CONFIG)
+    assert features_script(policy(env={"CLAUDIT_LIMITS_FILE": "f"})) == ""
     config = Config(flags.CONFIG.collection, {"</script><!--\u2028\u2029": False}, False)
     script = features_script(config)
     assert script.startswith("window.FEATURES = ")
