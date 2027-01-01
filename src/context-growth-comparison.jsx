@@ -5,7 +5,6 @@
 
 var TH_X = window.dashboardTheme;
 var humanFmt_X = window.humanFmt;
-const perTurnStats = window.perTurnStats;
 
 // The fixed string both advance probes are measured from: letters and
 // digits only, so no glyph has a special width.
@@ -46,21 +45,18 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
   const plotW = Math.max(10, w - padL - padR);
   const plotH = Math.max(10, h - padT - padB);
 
-  // One stats bundle per checked model, in the same order as `models`.
-  // The session list rides along because the axis below is scaled from
-  // it, not from the percentiles: see the axis note further down.
-  const series = React.useMemo(() => models.map(m => {
-    const sessions = byModel[m.model] || [];
-    return { model: m.model, count: sessions.length, sessions,
-             stats: perTurnStats(sessions) };
-  }), [models, byModel]);
+  // One bundle per checked model, in the same order as `models`. Its peak
+  // scales the axis below, not its percentiles.
+  const series = React.useMemo(() => models.map(m => ({ model: m.model, ...byModel[m.model] })), [models, byModel]);
 
   // The axis uses the shared observed-data rule: peak context among every
   // turn of every session of every CHECKED model, plus headroom. Shared
   // axes are the point of the single chart: a model checked beside
   // a taller one sits lower, and that is the comparison working.
-  const yMax = window.ctxAxis.ctxAxisTopFor(series.map(s => s.sessions));
+  const yMax = window.ctxAxis.ctxAxisTop(Math.max(0, ...series.map(s => s.peak)));
   const xMax = Math.max(1, ...series.map(s => s.stats.maxT || 0));
+  // The turns of the longest curve: the others are drawn at the same ones, or at more.
+  const hitTurns = (series.find(s => s.stats.maxT === xMax) || { stats: { turns: [0, 1] } }).stats.turns;
   const xScale = t => padL + (t / xMax) * plotW;
   const yScale = v => padT + plotH - (v / yMax) * plotH;
 
@@ -92,15 +88,15 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
-    const turn = Math.round(((mx - padL) / plotW) * xMax);
-    if (turn < 0 || turn > xMax) { setTip(null); return; }
+    const at = (mx - padL) / plotW * xMax;
+    const turn = hitTurns.reduce((a, b) => Math.abs(b - at) < Math.abs(a - at) ? b : a);
     const fmt = v => v !== null && v !== undefined ? humanFmt_X(v) : '—';
     const lines = [];
     for (const s of series) {
-      const live = s.stats.count[turn] || 0;
-      lines.push([`${s.model} median`, fmt(s.stats.median[turn])]);
-      lines.push([`${s.model} p25–p75`, `${fmt(s.stats.p25[turn])}–${fmt(s.stats.p75[turn])}`]);
-      lines.push([`${s.model} p90`, fmt(s.stats.p90[turn])]);
+      const i = s.stats.turns.indexOf(turn), live = s.stats.count[i] || 0;
+      lines.push([`${s.model} median`, fmt(s.stats.median[i])]);
+      lines.push([`${s.model} p25–p75`, `${fmt(s.stats.p25[i])}–${fmt(s.stats.p75[i])}`]);
+      lines.push([`${s.model} p90`, fmt(s.stats.p90[i])]);
       lines.push([`${s.model} active`, `${live} / ${s.count}`]);
     }
     setTip({ x: mx, y: my, cx: xScale(turn), bi: turn, title: `turn ${turn}`, accent: '#ffffff', lines });
@@ -286,16 +282,15 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
             stroke="#fff" strokeOpacity="0.3" strokeDasharray="2,3" />
         )}
 
-        {/* Hit columns, one per turn: invisible at rest, the
+        {/* Hit columns, one per drawn turn: invisible at rest, the
             hovered turn's column lifts when the tooltip snaps to it. */}
-        {Array.from({ length: xMax + 1 }, (_, turn) => (
-          <rect key={'hit' + turn} data-hover-target=""
-            x={turn === 0 ? padL
-              : padL + (turn - 0.5) * plotW / xMax} y={padT}
-            width={turn === 0 ? plotW / xMax / 2 : plotW / xMax}
+        {hitTurns.map((turn, i) => {
+          const x0 = i ? (hitTurns[i - 1] + turn) / 2 : turn, x1 = (turn + (hitTurns[i + 1] ?? turn + 1)) / 2;
+          return <rect key={'hit' + turn} data-hover-target=""
+            x={xScale(x0)} y={padT} width={xScale(x1) - xScale(x0)}
             height={plotH} fill="#fff"
-            fillOpacity={tip && tip.bi === turn ? 0.12 : 0} />
-        ))}
+            fillOpacity={tip && tip.bi === turn ? 0.12 : 0} />;
+        })}
 
         {/* Draw every tick; there is no separate cap label to collide with. */}
         <g data-role="axis">

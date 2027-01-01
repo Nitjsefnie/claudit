@@ -14,7 +14,7 @@ _READY = _APP + """const SESSIONS = false; ON.add('usage_timeseries');
   const labels = title => chart(title).filter(n => n.type === 'text' && n.props.textAnchor === 'middle' && /^[A-Z][a-z]{2} [0-9]/.test(text(n)))
     .map(n => [n.props.x - text(n).length * 2.7, n.props.x + text(n).length * 2.7]).sort((a, b) => a[0] - b[0]);
   const phone = () => { observers.forEach(resize => resize([{ contentRect: { width: 346, height: 280 } }])); flush(); };
-  ANS.traces = { traces: [] }; ANS.dash = { bucket_s: 86400, hourly: Array.from({ length: 12 }, (_, i) => ({ hour: `2026-${String(i + 1).padStart(2, '0')}-15T12:00:00Z`, model: 'm-1', input_tokens: 5, cost_usd: 1 })) };"""
+  ANS.traces = { models: [] }; ANS.dash = { bucket_s: 86400, hourly: Array.from({ length: 12 }, (_, i) => ({ hour: `2026-${String(i + 1).padStart(2, '0')}-15T12:00:00Z`, model: 'm-1', input_tokens: 5, cost_usd: 1 })) };"""
 
 
 @needs_node

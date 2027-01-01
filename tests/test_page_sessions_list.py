@@ -6,7 +6,7 @@ import pytest
 from tests.test_context_impact_panel import ROOT, _run
 from tests.test_context_panels_selection import _APP, SRC, needs_node
 
-_READY = _APP + """const SESSIONS = false; let go; window.TopBar = p => (go = p.setRoute, null); ANS.traces = { traces: [] };
+_READY = _APP + """const SESSIONS = false; let go; window.TopBar = p => (go = p.setRoute, null); ANS.traces = { models: [] };
   const list = n => Array.from({ length: n }, (_, i) => ({ session_id: `s-${n}-${i}`, model: 'm-1', start_ts: 1000 + i, end_ts: 1060 + i, requests: 1, cost_usd: 1 }));
   const page = () => { const root = all(TREE).find(n => n.props.className === 'sessions-page');
     return root ? [text(all(root).find(n => String(n.props.className).includes('right'))), all(root).filter(n => n.props.className === 'srow').length] : null; };

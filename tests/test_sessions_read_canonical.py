@@ -209,5 +209,5 @@ def test_summary_and_final_context_count_each_session_once(app_with_fresh_data):
     agg = get("/api/context-growth/agg?range=30d&project=projP").json()
     assert agg["per_session_final"] == {"n": 8, "mean": 324, "p50": 222, "p90": 710, "p99": 770, "max": 777}
     assert agg["per_turn"] == {"n": 13, "mean": 1063, "p50": 156, "p90": 765, "p99": 8984, "max": 9999}
-    traces = get("/api/context-growth/traces?range=30d&project=projP").json()["traces"]
+    traces = get("/api/context-growth/traces?range=30d&project=projP&sessions=1").json()["traces"]
     assert sorted(t["turns"][0] for t in traces) == [0, 30, 41, 44, 45, 70, 90, 222, 333, 444, 666, 777, 9999]

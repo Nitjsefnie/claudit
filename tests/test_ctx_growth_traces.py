@@ -112,14 +112,14 @@ def test_cache_page_counts_the_range_to_the_second_without_reading_its_records(c
 
 
 def test_context_growth_traces_serves_the_panel_rows(client):
-    """Project per-file traces as {model, turns}, flattening turns to ctx ints.
+    """Project per-file traces as {model, step, turns}, flattening turns to ctx ints.
     Every session with ctx_at_end must have a trace ending at that value,
     because the fold and panel read one source."""
     traces = client.get(
-        "/api/context-growth/traces?range=all").json()["traces"]
+        "/api/context-growth/traces?range=all&sessions=1").json()["traces"]
     assert traces, "fixture produced no traces"
     for t in traces:
-        assert set(t) == {"model", "turns"}
+        assert set(t) == {"model", "step", "turns"} and t["step"] == 1
         assert all(isinstance(v, int) for v in t["turns"])
 
     body = client.get("/api/dashboard?range=all").json()
@@ -167,7 +167,7 @@ def test_traces_model_fold_ignores_non_canonical_rows(client):
         cache.response_cache.clear()
 
         traces = client.get(
-            "/api/context-growth/traces?range=all").json()["traces"]
+            "/api/context-growth/traces?range=all&sessions=1").json()["traces"]
         models = {t["model"] for t in traces
                   if t["model"] == "zzz-dupe-only-model"}
         assert not models, \

@@ -158,7 +158,7 @@ def _user_paths(sid: str) -> list[str]:
         "/api/cost-by-agent?range=all",
         "/api/cost-by-agent?range=1d",
         "/api/context-growth/agg?range=all",
-        "/api/context-growth/traces?range=all",
+        "/api/context-growth/traces?range=all&sessions=1",
         f"/api/context-growth/session/{sid}",
         "/api/context-growth/session/no-such-session",
     ]

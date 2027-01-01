@@ -94,18 +94,16 @@ def _y_axis_expression(path: Path) -> str:
     """Extract the window.ctxAxis RHS for node evaluation, or fail.
     Anchoring on the shared call detects panels reverting to private scales."""
     src = _strip_js_comments(path.read_text(encoding="utf-8"))
-    match = re.search(r"const yMax(?:Abs)? = (window\.ctxAxis\.ctxAxis(?:Top|TopFor)\([^;]*\));", src)
+    match = re.search(r"const yMax(?:Abs)? = (window\.ctxAxis\.ctxAxisTop\([^;]*\));", src)
     assert match, (
         f"{path.name} no longer derives its context y axis from "
-        "window.ctxAxis.ctxAxisTop/ctxAxisTopFor; the shared rule was "
+        "window.ctxAxis.ctxAxisTop; the shared rule was "
         "bypassed or renamed")
     return match.group(1)
 
 
 def _series_expression(path: Path) -> str:
-    """Extract the panel's own series expression, or fail.
-    Its sessions field feeds the axis. Test-built series would hide a missing
-    sessions field and silently compare MIN_TOP against real data."""
+    """Extract the panel's own series expression, or fail: its peak feeds the axis."""
     src = _strip_js_comments(path.read_text(encoding="utf-8"))
     match = re.search(r"const series = React\.useMemo\(\(\) => (.*?), \[models, byModel\]\);", src, re.S)
     assert match, (
@@ -386,8 +384,7 @@ class TestNodeDrivenCtxAxis:
         got = _ctx_node("""
           const A = window.ctxAxis;
           const vals = [A.ctxAxisTop(0), A.ctxAxisTop(-5), A.ctxAxisTop(null),
-                        A.ctxAxisTop(undefined), A.ctxAxisTop('nonsense'),
-                        A.ctxAxisTopFor([]), A.ctxAxisTopFor(null)];
+                        A.ctxAxisTop(undefined), A.ctxAxisTop('nonsense')];
           console.log(JSON.stringify({
             vals,
             finite: vals.every(v => Number.isFinite(v) && v > 0),
@@ -427,56 +424,13 @@ class TestNodeDrivenCtxAxis:
         assert got["negative"] == [0]
 
     def test_the_comparison_scales_from_the_checked_models_observed_peak(self):
-        """Evaluate the panel's series and axis expressions with the real module.
-        Compare identical sessions and require a taller selected model to move
-        the axis, so an expression ignoring its input cannot pass."""
-        compare_expr = _y_axis_expression(COMPARE_JSX)
-        series_expr = _series_expression(COMPARE_JSX)
+        """The panel's own series and axis expressions, with the real module: a taller checked model moves the axis."""
         got = _ctx_node(f"""
-          const A = window.ctxAxis;
-          const one = {BUNDLE};
-          const two = {TALLER};
-          // The panel's own collaborators: `byModel` is what it is handed and
-          // `perTurnStats` the dashboard exports. The stats stub only has to
-          // be an object -- the axis expression reads `sessions`, not them.
-          const perTurnStats = s => ({{turns: [], median: [], count: [], maxT: 0}});
-          let models, byModel;
-
-          models = [{{model: 'a'}}]; byModel = {{a: one}};
-          let series = {series_expr};
-          const carriesSessions = series[0].sessions === one;
-          const axis = {compare_expr}
-          const expected = A.ctxAxisTopFor([one]);
-
-          // Re-evaluated with a taller model added: the comparison folds every
-          // checked model's sessions and must move.
-          models = [{{model: 'a'}}, {{model: 'b'}}];
-          byModel = {{a: one, b: two}};
-          series = {series_expr};
-          const axisTall = {compare_expr}
-          const expectedTall = A.ctxAxisTopFor([one, two]);
-          console.log(JSON.stringify({{
-            axis, expected, equal: axis === expected, carriesSessions,
-            axisTall, expectedTall, equalTall: axisTall === expectedTall,
-            comparisonMoved: axisTall > axis,
-          }}));
+          const A = window.ctxAxis, byModel = {{a: {{peak: A.ctxPeak({BUNDLE})}}, b: {{peak: A.ctxPeak({TALLER})}}}};
+          const axis = models => {{ const series = {_series_expression(COMPARE_JSX)}; return {_y_axis_expression(COMPARE_JSX)} }};
+          console.log(JSON.stringify([[], ['a'], ['a', 'b']].map(names => axis(names.map(model => ({{model}}))) / A.HEADROOM)));
         """)
-        # Named first, so a bundle that stopped carrying its sessions says so
-        # rather than arriving as a mysterious axis disagreement.
-        assert got["carriesSessions"], (
-            "the comparison panel's `series` bundle no longer carries the "
-            "model's `sessions`; its axis reads undefined and falls to the "
-            "division-guard floor instead of the data")
-        assert got["equal"], (
-            f"the comparison's axis ({got['axis']}) is not ctxAxisTopFor over "
-            f"the checked sessions (expected {got['expected']})")
-        assert got["equalTall"], (
-            f"with a taller model checked the axis ({got['axisTall']}) is not "
-            f"ctxAxisTopFor over both (expected {got['expectedTall']})")
-        # Anti-vacuity: the expression reads its input.
-        assert got["comparisonMoved"], (
-            "adding a taller model did not raise the comparison's axis, so the "
-            "equality above holds for an expression that ignores its input")
+        assert got[1:] == pytest.approx([210_000, 500_000]) and 0 < got[0] < 1000
 
     def test_the_session_view_scales_to_its_own_observed_peak(self):
         # The per-session view holds rows rather than sessions, so it takes
@@ -491,7 +445,7 @@ class TestNodeDrivenCtxAxis:
           console.log(JSON.stringify({{
             yMaxAbs,
             matchesRule: yMaxAbs === A.ctxAxisTop(peakCtx),
-            matchesPanel: yMaxAbs === A.ctxAxisTopFor([{BUNDLE}]),
+            matchesPanel: yMaxAbs === A.ctxAxisTop(A.ctxPeak({BUNDLE})),
           }}));
         """)
         assert got["matchesRule"], got
