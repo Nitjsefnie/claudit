@@ -577,6 +577,8 @@ backend/          — FastAPI application
                     context over a window, from context_impact_rollup
   api_errors.py   — /api/api-errors: API errors per bucket and kind, and
                     the unrecognised ones as a list guests do not get
+  api_period_before.py — /api/period-before: what the time of the same
+                    length before a range came to
   api_project_course.py — /api/project-course: cost or tokens by project
                     per column of time, and how often each was first
   api_web_metrics.py — POST /api/metrics beacon sink and GET
@@ -782,7 +784,8 @@ src/              — served at /src/* (in-browser Babel)
                     for the dashboard request, and a superseded
                     selection's answer or failure changes nothing (plain
                     JS, so node can execute it)
-  dashboard-summary.jsx — the Overview's status block
+  dashboard-summary.jsx — the Overview's status block and its tiles, with
+                    their change against /api/period-before
   dashboard-charts.jsx — core SVG panels
   dashboard-charts-extra.jsx — context growth, cache TTL panels
   context-growth-view.jsx — context growth components

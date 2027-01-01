@@ -39,6 +39,7 @@ ENDPOINT_FEATURES = {
     "/api/context-impact": "context_impact",
     "/api/api-errors": "api_errors",
     "/api/project-course": "project_comparison",
+    "/api/period-before": "summary",
 }
 
 

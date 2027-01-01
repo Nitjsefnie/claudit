@@ -151,10 +151,8 @@ def test_the_regions_the_panel_groups_by_are_actually_marked_up():
     assert picker_src.count('data-perf-region="project_picker"') == 1, "the project strip carries no `project_picker` region, or carries it more than once"
     assert src.count('data-perf-region="project_picker"') == 0, "another mount still carries `project_picker`"
     assert src.count('data-perf-region="range_picker"') == 1, "the range preset strip carries no region of its own"
-    # The summary strip renders in three places (app.jsx's numeric strip, OverviewStatus's two returns); exact counts per site, because a sum lets any ONE regress.
     summary_src = _strip_line_comments((ROOT / "src" / "dashboard-summary.jsx").read_text(encoding="utf-8"))
-    assert src.count('data-perf-region="summary_strip"') == 1, "the numeric summary strip in app.jsx does not carry exactly one `summary_strip` region"
-    assert summary_src.count('data-perf-region="summary_strip"') == 2, "OverviewStatus's two `.dash-summary` returns do not both carry `summary_strip`"
+    assert summary_src.count('data-perf-region="summary_strip"') == summary_src.count('className="dash-summary"') == 3, "one of the summary strips does not carry `summary_strip`"
 
 
 def test_the_panel_surfaces_the_window_the_answer_was_read_over():

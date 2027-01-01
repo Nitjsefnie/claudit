@@ -317,11 +317,12 @@ function App() {
   );
 }
 
-function Stat({ label, value, highlight, warn }) {
+function Stat({ label, value, highlight, warn, note, title }) {
   return (
-    <div className={'stat ' + (highlight ? 'stat-hl ' : '') + (warn ? 'stat-warn ' : '')}>
+    <div className={'stat ' + (highlight ? 'stat-hl ' : '') + (warn ? 'stat-warn ' : '')} title={title}>
       <div className="stat-label">{label}</div>
       <div className="stat-value" style={{ lineHeight: '28px' }}>{value}</div>
+      {note && <div className="stat-delta">{note}</div>}
     </div>
   );
 }

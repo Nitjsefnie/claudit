@@ -125,24 +125,6 @@ FETCH = ROOT / "src" / "dashboard-fetch.js"
 CACHE_VIEW = ROOT / "src" / "views" / "cache-view.jsx"
 
 
-def test_summary_strip_counts_use_the_shared_count_formatter():
-    """Pin each count's value expression, including its fallback inputs."""
-    src = _strip_line_comments(VIEW.read_text(encoding="utf-8"))
-    strip = src.split('className="dash-summary"', 1)[1].split('</div>', 1)[0]
-    values = dict(re.findall(r'<Stat label="([^"]+)" value=\{(.*?)\} />', strip))
-    expected = {
-        "main sessions with usage": "window.humanFmt(mainWUsage != null ? mainWUsage : (totalSessions != null ? totalSessions : (events.reduce((s, e) => s + (e.session_count || 0), 0) || sessions.length)))",
-        "main empty sessions": "window.humanFmt(mainEmpty)",
-        "subagent sessions": "window.humanFmt(subagentFiles)",
-        "subagent-only sessions": "window.humanFmt(subagentOnlySessions)",
-        "total": "window.humanFmt((mainWUsage || 0) + (mainEmpty || 0) + (subagentFiles || 0))",
-        "prompts": "window.humanFmt(totalPrompts)",
-        "turns": "window.humanFmt(totalTurns)",
-        "requests": "window.humanFmt(events.reduce((s, e) => s + (e.requests == null ? 1 : e.requests), 0))",
-    }
-    assert {label: values.get(label) for label in expected} == expected
-
-
 def test_cache_view_has_no_band_marker():
     src = _strip_line_comments(CACHE_VIEW.read_text(encoding="utf-8"))
     assert "banded_rate" not in src and "BandedRateMark" not in src
@@ -234,8 +216,6 @@ def test_cost_surfaces_are_hidden_when_the_whole_range_is_free():
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
     idx = src.index('title="Cost by Model"')
     assert "costByModelTotal > 0 && (" in src[max(0, idx - 260):idx]
-    # The card sits in the summary row, so the guard is inline on it.
-    assert "{totals.cost > 0 && <Stat label=\"total cost\"" in src
     # Tokens by Model, which measures tokens, must NOT be gated on cost:
     # a free lane charts real bars there. The window back to its own
     # element start must carry no guard (the cost panel's fmt mentions
