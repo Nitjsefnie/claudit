@@ -5,6 +5,7 @@ and uses the ctx_end_rows projection instead.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Any
 
@@ -77,16 +78,53 @@ def ctx_end_rows(c: Any, counted: CountedFiles, since: datetime | None = None) -
     return out
 
 
-def project_traces(rows: list) -> list[dict]:
-    """The traces endpoint's wire projection: {model, turns}, turns
-    flattened to positionally-indexed ctx ints."""
-    return [
-        {
-            "model": model or "",
-            "turns": [int(value or 0) for value in (turns or [])],
-        }
-        for (_fk, _sid, _is_main, model, turns) in rows
-    ]
+# The widest chart is about 1,200 px: a turn every three.
+MAX_POINTS = 400
+
+
+def _name(model: str) -> str:
+    """src/dashboard-charts-extra.jsx's shortModelName, which names the curves."""
+    return re.sub(r"-[0-9]{8}$", "", re.sub(r"\[[^\]]*\]$", "", (model or "unknown").lower()))
+
+
+def _step(longest: int) -> int:
+    """A power of two, so that the turns of a coarser curve are turns of a finer one."""
+    return 1 << max(0, (longest - 1) // MAX_POINTS).bit_length()
+
+
+def _curve(model: str, traces: list[list[int]]) -> dict:
+    """Nearest-rank percentiles over the traces that reach each drawn turn, as src/per-turn-stats.js takes them.
+    Turns count from 1, turn 0 is the empty context before the first."""
+    traces.sort(key=len, reverse=True)
+    longest = len(traces[0])
+    turns = sorted({*range(0, longest + 1, _step(longest)), longest})
+    out: dict[str, Any] = {"model": model, "count": len(traces), "peak": max(map(max, traces)), "turns": turns,
+                           "median": [0], "p25": [0], "p75": [0], "p90": [0], "active": [len(traces)]}
+    live = len(traces)
+    for turn in turns[1:]:
+        while len(traces[live - 1]) < turn:
+            live -= 1
+        values = sorted(trace[turn - 1] for trace in traces[:live])
+        for key, rank in (("median", live // 2), ("p25", live // 4), ("p75", live * 3 // 4), ("p90", live * 9 // 10)):
+            out[key].append(values[rank])
+        out["active"].append(live)
+    return out
+
+
+def project_traces(rows: list, sessions: bool) -> dict:
+    """The curves of each model over its conversations, the most used first, and with `sessions` the single
+    ones too, at every `step`th turn of their model's curve."""
+    by_model: dict[str, list[list[int]]] = {}
+    for (_fk, _sid, _is_main, model, turns) in rows:
+        if (name := _name(model)) not in ("<synthetic>", "synthetic"):
+            by_model.setdefault(name, []).append([int(value or 0) for value in turns])
+    curves = [_curve(name, traces) for name, traces in by_model.items()]
+    curves.sort(key=lambda curve: curve["count"], reverse=True)
+    if not sessions:
+        return {"models": curves}
+    return {"models": curves, "traces": [
+        {"model": name, "step": step, "turns": trace[step - 1::step]}
+        for name, traces in by_model.items() for step in (_step(len(traces[0])),) for trace in traces]}
 
 
 @router.get("/context-growth/traces")
@@ -94,9 +132,10 @@ def project_traces(rows: list) -> list[dict]:
 def context_growth_traces(
     rng: str = Query("30d", alias="range"),
     project: str | None = Query(None),
+    sessions: bool = Query(False),
 ) -> dict:
-    """Per-file traces fetched by the Context Growth panel itself, keeping
-    full traces out of the shared dashboard payload."""
+    """The curves of the Context Growth panel, which fetches them itself, and with `sessions` the
+    conversations behind them."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
 
@@ -104,7 +143,7 @@ def context_growth_traces(
     with db.viz_conn() as c:
         rows = ctx_traces_rows(c, since, project)
     ph.done(files=len(rows))
-    return {"traces": project_traces(rows)}
+    return project_traces(rows, sessions)
 
 
 @router.get("/context-growth/agg")

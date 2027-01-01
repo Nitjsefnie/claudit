@@ -68,12 +68,11 @@ and API Errors — originate here.
 - **Response Sizes by Model** — adaptively-bucketed median + p90 of
   *visible response characters* (text content blocks; thinking excluded)
   on a log y-axis, per-model checkboxes.
-- **Per-Session Context Growth** — per-model sub-panels with a
-  p25–p75 IQR ribbon under a median line plus faint per-session
-  traces, a multi-model checkbox-driven comparison row, and
-  per-FILE traces so sub-agent invocations surface under their own
-  model even when no main session JSONL exists. Each trace is
-  anchored at an implicit (turn 0, ctx 0) origin.
+- **Per-Session Context Growth** — one chart of the ticked models: per
+  model the median context per turn with a p25–p75 ribbon and a p90 line,
+  over every transcript file, so a sub-agent counts under its own model.
+  The server computes the curves, at 400 turns at most. The "sessions"
+  switch draws the single conversations behind them.
 - **Session burn rate** scatter with dot **area** scaling by
   end-of-session context size, model-coloured, plus EMA lines for
   output/input/cache-create/cache-read tokens-per-hour.

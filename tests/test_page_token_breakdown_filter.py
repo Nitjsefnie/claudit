@@ -5,7 +5,7 @@ from tests.test_context_impact_panel import ROOT, _run
 from tests.test_context_panels_selection import _APP, SRC, needs_node
 
 _READY = _APP + """const SESSIONS = false; ON.add('token_breakdown'); let prices; window.loadPricing = () => prices;
-  ANS.traces = { traces: [] };
+  ANS.traces = { models: [] };
   const box = () => all(TREE).find(n => n.type === 'select' && n.props['aria-label'] === 'Token Breakdown model filter');
   // A browser shows the first option of a select whose value none of them has.
   const chosen = () => { const names = box().kids.map(o => o.props.value); return names.includes(box().props.value) ? box().props.value : names[0]; };

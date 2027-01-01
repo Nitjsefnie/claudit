@@ -186,8 +186,8 @@ def _strip_comments(src: str) -> str:
 def _traces_effect_src() -> str:
     """The Context Growth panel's traces-fetch effect, comment-stripped."""
     src = _strip_comments(_EXTRA_JSX.read_text(encoding="utf-8"))
-    at = src.index("/api/context-growth/traces")
-    start, end = src.rfind("React.useEffect(", 0, at), src.index("[project, range, nonce]);", at)
+    at = src.index("&sessions=1")
+    start, end = src.rfind("React.useEffect(", 0, at), src.index("[url, nonce, showSessions]);", at)
     assert 0 <= start < at < end, "could not locate the traces-fetch effect in the panel source"
     return src[start:end]
 
@@ -202,6 +202,6 @@ def test_traces_fetch_routes_setTraces_through_the_deferred_helper():
         effect), (
         "the traces fetch no longer defers its answer through "
         "window.deferred.run (issue #838)")
-    assert re.search(r"loadPanel\(shown,[^;]*,\s*deferred\);", effect), "the deferral is not loadPanel's request, so a superseded one is not inert"
+    assert re.search(r"loadPanel\(traced,[^;]*,\s*deferred\);", effect), "the deferral is not loadPanel's request, so a superseded one is not inert"
     offenders = [handler.strip() for handler in re.findall(r"\.then\(([^\n]*)\)", effect) if re.search(r"setTraces\s*\(", handler)]
     assert not offenders, f"the traces fetch calls setTraces directly instead of after window.deferred.run (issue #838): {offenders}"

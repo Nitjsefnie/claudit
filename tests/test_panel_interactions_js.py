@@ -140,7 +140,7 @@ BASE = {
         ],
         "hourly": [{"hour": "h1", "input_tokens": 5}],
     },
-    "ctx_traces.json": {"traces": [{"model": "alpha", "turns": [1, 2]}]},
+    "ctx_traces.json": {"models": [{"model": "alpha", "turns": [0, 1]}]},
     "models.json": {"models": [
         {"model": "alpha", "n": 12}, {"model": "beta", "n": 8},
         {"model": "gamma", "n": 3}]},
@@ -159,7 +159,7 @@ def test_two_keeps_two_models_and_drops_the_rest():
       const models = a => [...new Set(a.map(r => r.model))];
       console.log(JSON.stringify({{
         cbm: models(v.two['dashboard.json'].cost_by_model),
-        traces: models(v.two['ctx_traces.json'].traces),
+        traces: models(v.two['ctx_traces.json'].models),
         sel: models(v.two['models.json'].models),
         gammaGone: !v.two['dashboard.json'].cost_by_model.some(
           r => r.model === 'gamma'),

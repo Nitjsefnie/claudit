@@ -4,7 +4,7 @@ from __future__ import annotations
 from tests.test_context_impact_panel import ROOT, _run
 from tests.test_context_panels_selection import _APP, SRC, needs_node
 
-_READY = _APP + """const SESSIONS = false; let go; window.TopBar = p => (go = p.setRoute, null); ON.add('cache'); ANS.traces = { traces: [] }; ANS.dash = { hourly: hourly('m-1') };
+_READY = _APP + """const SESSIONS = false; let go; window.TopBar = p => (go = p.setRoute, null); ON.add('cache'); ANS.traces = { models: [] }; ANS.dash = { hourly: hourly('m-1') };
   const asked = part => urls.filter(u => u.includes(part)).length;"""
 _VIEWS = [str(ROOT / "src/views" / name) for name in ("cache-view.jsx", "context-growth-view-v2.jsx")]
 
