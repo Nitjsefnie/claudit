@@ -70,7 +70,9 @@ def test_a_session_older_than_the_range_shows_its_own_start_and_length():
 @needs_node
 def test_the_inspector_says_that_subagents_are_left_out_and_gives_the_total():
     stats = {"turns": 185, "userMsgs": 1, "toolCalls": 1, "errorResults": 0, "parallelBatches": 0, "output": 1, "hitRate": 1, "cost": 20.82}
-    asked, shown = _page(f"""PAYLOAD = () => ({{ request_count: 2901, cost_usd: 364.11 }}); start(createElement(SessionHeader, {{ stats: {json.dumps(stats)}, id: 's/1' }}));
-      await settle(); return [urls, text(TREE)];""")
+    asked, shown, bare = _page(f"""PAYLOAD = () => ({{ request_count: 2901, cost_usd: 364.11 }}); start(createElement(SessionHeader, {{ stats: {json.dumps(stats)}, id: 's/1' }}));
+      await settle(); const first = [[...urls], text(TREE)]; PAYLOAD = () => ({{}}); start(createElement(SessionHeader, {{ stats: {json.dumps(stats)}, id: 't' }}));
+      await settle(); return [...first, text(TREE)];""")
     assert asked == ["/api/sessions/s%2F1"]
     assert "main transcript only · whole session: 2,901 requests, $364" in shown and "requests185" in shown
+    assert "main transcript only" in bare and "whole session" not in bare
