@@ -618,7 +618,7 @@ WHERE f.agent_type LIKE '%third.person%' OR a.value LIKE '%third.person%'
 
 -- A rollup row names its project and day, not a transcript. The
 -- transcripts behind it hold the path in tool_uses.read_targets or
--- files.instruction_paths.
+-- files.instruction_paths. Day -infinity is the sum over all days.
 SELECT p.project_id, c.day, c.path_key
 FROM context_impact_rollup AS c JOIN projects AS p USING (proj_id)
 WHERE c.path_key LIKE '%third.person%';

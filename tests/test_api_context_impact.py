@@ -66,6 +66,7 @@ def test_range_and_project_select_whole_days_of_one_project(impact):
                                    ('ci-q', 0, 'instr', 0, 0, 0, 1, 14), ('ci-p', 0, 'z', 1, 7, 14, 0, 0)):
             conn.execute("INSERT INTO context_impact_rollup SELECT %s::date + %s::int, proj_id, %s, %s, %s, %s, %s, %s "
                          "FROM projects WHERE project_id = %s", [start, day, *row, project])
+        conn.execute("DELETE FROM context_impact_rollup WHERE day = '-infinity'")  # as an older rebuild left it
         conn.commit()
     # totals 8.0, 4.0 and 4.0: a read outranks an instruction file, and a tie goes to the project first
     mixed = impact(range='30d').json()
@@ -81,9 +82,9 @@ def test_range_and_project_select_whole_days_of_one_project(impact):
 
 def test_the_row_cap_leaves_the_totals_over_every_file(impact):
     with db.viz_conn() as conn:
-        conn.execute("INSERT INTO context_impact_rollup SELECT current_date, proj_id, 'p' || lpad(i::text, 3, '0'), "
-                     "0, 0, 0, 1, 7 * (i % 100 + 1) FROM projects, generate_series(0, 249) AS i "
-                     "WHERE project_id = 'ci-q'")
+        conn.execute("INSERT INTO context_impact_rollup SELECT day, proj_id, 'p' || lpad(i::text, 3, '0'), "
+                     "0, 0, 0, 1, 7 * (i % 100 + 1) FROM projects, generate_series(0, 249) AS i, "
+                     "unnest('{today,-infinity}'::date[]) AS day WHERE project_id = 'ci-q'")
         conn.commit()
     body = impact(range='all', project='ci-q').json()
     totals = sorted(((-7 * (i % 100 + 1), f'p{i:03d}') for i in range(250)))[:200]

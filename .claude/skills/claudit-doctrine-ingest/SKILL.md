@@ -462,6 +462,12 @@ in a transcript the run did not reparse. Each replaced day is recomputed
 from every file of the project with a record or tool call on it, over that
 file's whole request sequence. Rows hold the path keys themselves, with no
 dimension table, so replacing the rows removes a key no remaining file names.
+A row of day `-infinity` holds a path's sums over all days, ranked by an index
+within its project: most paths occur on one day, so days condense little and the
+range All would sum nearly every row. An incremental run moves these rows by the
+difference between the replaced days' old and new rows, in their transaction, and
+drops one left with neither a read nor a request. A query over days must
+exclude them; `day >=` a date does.
 
 `ingest_derived_state` stores the fingerprint of the derived semantics the
 rollups were last rebuilt under and the last full-rebuild time. The

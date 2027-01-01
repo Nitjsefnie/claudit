@@ -286,7 +286,9 @@ def test_disabled_rollups_are_cleared_without_rebuild(fresh_db, mirror, monkeypa
     retained = ('usage_rollup', 'tool_rollup', 'agent_rollup', 'latency_rollup')
     assert all(n > 0 for n in _counts(optional + retained).values())
     with db.viz_conn() as conn:
-        saved = {t: conn.execute(sql.SQL('SELECT * FROM {}').format(sql.Identifier(t))).fetchall() for t in optional}
+        for table in optional:
+            conn.execute(sql.SQL('CREATE TABLE {} AS TABLE {}').format(sql.Identifier(f'old_{table}'), sql.Identifier(table)))
+        conn.commit()
     on_marker = _marker()
     _config(monkeypatch, 'tool_error_kinds', 'dispatch_analytics', 'context_intake', 'api_errors')
     assert flags.CONFIG.features['tool_error_rate']
@@ -303,11 +305,8 @@ def test_disabled_rollups_are_cleared_without_rebuild(fresh_db, mirror, monkeypa
         assert _marker()[0] != on_marker[0] and _marker()[1] is True
         # Old rows outside dirty hours still disappear on a zero-todo ingest.
         with db.viz_conn() as conn:
-            for table, rows in saved.items():
-                for row in rows:
-                    query = sql.SQL('INSERT INTO {} VALUES ({})').format(
-                        sql.Identifier(table), sql.SQL(',').join([sql.Placeholder()] * len(row)))
-                    conn.execute(query, row)
+            for table in optional:
+                conn.execute(sql.SQL('INSERT INTO {} TABLE {}').format(sql.Identifier(table), sql.Identifier(f'old_{table}')))
             conn.commit()
         assert all(n > 0 for n in _counts(optional).values())
         assert _run()['reparsed'] == 0

@@ -416,8 +416,9 @@ CREATE INDEX IF NOT EXISTS agent_rollup_hour_idx ON agent_rollup (hour);
 CREATE INDEX IF NOT EXISTS agent_rollup_project_idx
   ON agent_rollup (proj_id, hour);
 
--- One row per file a project-day read or loaded, in characters times requests.
--- No key or index on path_key: a path over a btree tuple would fail the rebuild.
+-- One row per file a project-day read or loaded, in characters times requests, and
+-- one on day -infinity with the file's sums over all days. No key or index on
+-- path_key itself: a path over a btree tuple would fail the rebuild.
 CREATE TABLE IF NOT EXISTS context_impact_rollup (
   day                       DATE    NOT NULL,
   proj_id                   INTEGER NOT NULL REFERENCES projects(proj_id)
@@ -433,6 +434,11 @@ CREATE INDEX IF NOT EXISTS context_impact_rollup_day_idx
   ON context_impact_rollup (day);
 CREATE INDEX IF NOT EXISTS context_impact_rollup_project_idx
   ON context_impact_rollup (proj_id, day);
+CREATE INDEX IF NOT EXISTS context_impact_rollup_rank_idx
+  ON context_impact_rollup (proj_id, (read_char_requests + instruction_char_requests) DESC)
+  INCLUDE (read_char_requests, instruction_char_requests) WHERE day = '-infinity';
+CREATE INDEX IF NOT EXISTS context_impact_rollup_path_idx
+  ON context_impact_rollup (proj_id, hashtextextended(path_key, 0)) WHERE day = '-infinity';
 
 -- proj_id 0 is the all-projects row (project_id '' reserved, step 4).
 CREATE TABLE IF NOT EXISTS latency_rollup (

@@ -69,7 +69,8 @@ _ROLLUPS = {
         "ar.model_id JOIN dim_agent_type dat ON dat.id = ar.agent_type_id ORDER BY ar.hour, p.project_id, "
         "dm.value, dat.value"),
     "context_impact_rollup": (
-        "SELECT c.*, p.project_id FROM context_impact_rollup c JOIN projects p ON p.proj_id = c.proj_id ORDER BY "
+        "SELECT c.day::text, c.path_key, c.read_calls, c.read_chars, c.read_char_requests, c.instruction_requests, "
+        "c.instruction_char_requests, p.project_id FROM context_impact_rollup c JOIN projects p ON p.proj_id = c.proj_id ORDER BY "
         "c.day, p.project_id, c.path_key"),
     "api_error_rollup": (
         "SELECT a.hour, p.project_id, k.value, a.n FROM api_error_rollup a JOIN projects p ON p.proj_id = "

@@ -37,7 +37,8 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
   project × agent_type × brief_ref, with summed prompt length),
   `ctx_cost_rollup` and `agent_rollup` (both carry `total_tokens` beside
   `cost_usd`), `context_impact_rollup` (day × project × path key, bounded by
-  the distinct paths a project-day read or loaded), `latency_rollup` and
+  the distinct paths a project-day read or loaded, and each path's sum over
+  all days on day `-infinity`), `latency_rollup` and
   `response_size_rollup`.
 - **`latency_rollup` and `response_size_rollup` are stored once per display
   bucket width** (`constants.LATENCY_BUCKETS`, epoch-aligned and few:
