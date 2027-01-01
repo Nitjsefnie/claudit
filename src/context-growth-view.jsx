@@ -18,8 +18,6 @@ function ContextGrowthView({ tx }) {
 
   const peakCtx = Math.max(...rows.map(r => r.ctx));
   const peakOut = Math.max(...rows.map(r => r.output));
-  const totalInput = rows.reduce((s, r) => s + r.input, 0);
-  const totalOutput = rows.reduce((s, r) => s + r.output, 0);
   const avgCtx = rows.reduce((s, r) => s + r.ctx, 0) / rows.length;
 
   return (
@@ -29,8 +27,6 @@ function ContextGrowthView({ tx }) {
         <SummaryStat label="model" value={shortModel(dom)} />
         <SummaryStat label="peak ctx" value={window.humanFmt(peakCtx)} />
         <SummaryStat label="avg ctx" value={window.humanFmt(Math.round(avgCtx))} />
-        <SummaryStat label="total input" value={window.humanFmt(totalInput)} />
-        <SummaryStat label="total output" value={window.humanFmt(totalOutput)} />
       </div>
 
       <ContextChart rows={rows} peakOut={peakOut}
@@ -39,6 +35,11 @@ function ContextGrowthView({ tx }) {
       <div style={{ overflowX: 'auto' }}>
         <table className="ctx-table">
           <thead>
+            <tr>
+              <th colSpan={4}></th>
+              <th colSpan={4} style={{ textAlign: 'center' }}>last request of the turn</th>
+              <th colSpan={2}></th>
+            </tr>
             <tr>
               <th className="num">turn</th>
               <th className="num">line</th>

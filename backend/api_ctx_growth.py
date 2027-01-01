@@ -22,9 +22,7 @@ router = APIRouter()
 def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list:
     """Traces of the counted_files files and rollouts with usage.
 
-    Each file is its own conversation, even without a main session file.
-    This panel owns the trace query; the dashboard's ctx_at_end fold reads
-    ctx_end_rows instead."""
+    Each file is its own conversation, even without a main session file."""
     counted = counted_files(c, since, project)
     return c.execute(
         f"""
@@ -63,12 +61,13 @@ def ctx_traces_rows(c: Any, since: datetime, project: str | None = None) -> list
     ).fetchall()
 
 
-def ctx_end_rows(c: Any, counted: CountedFiles) -> dict:
+def ctx_end_rows(c: Any, counted: CountedFiles, since: datetime | None = None) -> dict:
     """Last context input of each session whose counted main file has a
-    timeline. A NULL input reads None."""
+    timeline, with `since` only if that turn is not older. A NULL input reads None."""
     rows = c.execute(f"""
         SELECT f.session_id, f.ctx_input[cardinality(f.ctx_input)] FROM files f
-        WHERE {counted.where} AND f.is_main AND cardinality(f.ctx_input) > 0""", counted.args).fetchall()
+        WHERE {counted.where} AND f.is_main AND cardinality(f.ctx_input) > 0
+          AND (f.ctx_ts[cardinality(f.ctx_ts)] < %s) IS NOT TRUE""", [*counted.args, since]).fetchall()
     out: dict[str, int | None] = {}
     for sid, text in rows:
         try:
@@ -115,8 +114,8 @@ def context_growth_agg(
     project: str | None = Query(None),
 ) -> dict:
     """Distribution stats for context size, computed two ways:
-       - per_turn: every turn of every counted_files file and rollout
-       - per_session_final: each session's ctx_end_rows value
+       - per_turn: turns in range of every counted_files file and rollout
+       - per_session_final: each session's ctx_end_rows value, its last turn in range
     Returns mean, p50, p90, p99, max, n for both."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
@@ -134,14 +133,14 @@ def context_growth_agg(
               MAX(input_int) AS max
             FROM (
               SELECT input_int
-              FROM files f, unnest(f.ctx_input) AS input_int
-              WHERE ({counted.where}) OR f.file_id = ANY(%s::int[])
+              FROM files f, unnest(f.ctx_input, f.ctx_ts) AS turn(input_int, ts)
+              WHERE (({counted.where}) OR f.file_id = ANY(%s::int[])) AND (ts IS NULL OR ts >= %s)
             ) t
             """),
-            [*counted.args, counted.rollouts],
+            [*counted.args, counted.rollouts, since],
         ).fetchone()
 
-        finals = list(ctx_end_rows(c, counted).values())
+        finals = list(ctx_end_rows(c, counted, since).values())
         per_session = c.execute(
             """
             SELECT

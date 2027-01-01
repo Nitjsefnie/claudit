@@ -244,7 +244,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
             Reply Latency over Time
           </div>
           <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
-            user msg → first assistant event · per-(bucket, model) p10–p90 band, median line, top/bottom-1% outlier dots (bucket n ≥ 100) · log y
+            prompt or injected message → first assistant event · per-(bucket, model) p10–p90 band, median line, top/bottom-1% outlier dots (bucket n ≥ 100) · log y
           </div>
         </div>
         <label style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim }}>

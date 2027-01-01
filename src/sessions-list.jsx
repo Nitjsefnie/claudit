@@ -47,8 +47,8 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce, p
                     + (ev.cache_create || 0) + (ev.cache_read || 0);
         return {
           id: s.session_id,
-          start: s.start, end: s.end,
-          durMin: (s.end - s.start) / 60000,
+          start: s.began || s.start, end: s.end, early: !!s.began,
+          durMin: (s.end - (s.began || s.start)) / 60000,
           reqs: s.requests != null ? s.requests : (ev.requests || 0),
           cost: ev.cost_usd || 0, estimated: s.estimated,
           total,
@@ -121,7 +121,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce, p
               {r.id.length > 10 ? r.id.slice(0, 8) + '…' : r.id}
             </div>
             <div title={`${window.fmtDate(r.end, { full: true })} UTC`}>{window.fmtAgo(now - r.end)}</div>
-            <div>{window.fmtDate(r.start, { full: true })}</div>
+            <div>{window.fmtDate(r.start, { full: true })}{r.early && <div className="muted">before the range</div>}</div>
             <div className="mono">{r.durMin < 60 ? r.durMin.toFixed(0)+'m' : (r.durMin/60).toFixed(1)+'h'}</div>
             <div className="num mono">{r.ctx == null ? '–' : window.humanFmt(r.ctx)}</div>
             <SessionModels primary={r.primary} others={r.others} />
@@ -133,7 +133,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce, p
         ))}
       </div>
       {window.featureOn('inspector') && <div className="page-foot muted">{backendOn
-        ? <>Last active is the last stored request, context the size of the main transcript's last one. Click <em>open</em> to read a transcript in the Inspector.</>
+        ? <>Last active is the last stored request, context the size of the main transcript's last one. Requests, tokens and cost are those in the range. Click <em>open</em> to read a transcript in the Inspector.</>
         : 'Sessions of the sample data, split where 30 minutes pass without a request.'}</div>}
       </>}
     </div>

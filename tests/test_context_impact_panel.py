@@ -114,7 +114,7 @@ def test_a_row_without_the_new_fields_draws_one_bar_and_keeps_its_tooltip():
       const draw = () => plain({ title: 't', rows }); bars(draw).hover(0); return bars(draw);""")
     assert [len(row) for row in out["parts"]] == [1, 1], out
     (_, width, fill), (_, floor, _) = (row[0] for row in out["parts"])
-    assert width > floor == 2 and fill == "red" and out["labels"][0].startswith("x") and out["labels"][0].endswith("\u2026") and out["tip"]["lines"] == [["value", "3"], ["% of bar", "100.00%"]], out
+    assert width > floor == 2 and fill == "red" and out["labels"][0].startswith("x") and out["labels"][0].endswith("\u2026") and out["tip"]["lines"] == [["value", "3"], ["share", "100.00%"]], out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

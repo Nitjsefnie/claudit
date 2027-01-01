@@ -17,8 +17,8 @@ window.ContextGrowthAgg = function ContextGrowthAgg({ project, range, nonce }) {
   return (
     <div className="ctx-agg">
       <h2>CONTEXT GROWTH — distribution</h2>
-      <StatsRow label="per turn (input tokens)" stats={data.per_turn} />
-      <StatsRow label="per session (final input tokens)" stats={data.per_session_final} />
+      <StatsRow label="per turn (context tokens)" stats={data.per_turn} />
+      <StatsRow label="per session (final context tokens)" stats={data.per_session_final} />
     </div>
   );
 };
@@ -86,7 +86,7 @@ window.ContextGrowthSessionDetail = function ContextGrowthSessionDetail({ sessio
         </tbody>
       </table>
       <div className="ctx-summary">
-        Total: {data.total_turns} turns, final context: {fmt(data.final_ctx)} input tokens
+        Total: {data.total_turns} turns, final context: {fmt(data.final_ctx)} tokens
       </div>
     </div>
   );

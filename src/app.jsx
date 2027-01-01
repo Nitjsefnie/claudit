@@ -305,7 +305,7 @@ function App() {
         {route === 'session' && (view.session && (transcriptError || !tx)
           ? <><div className="page-head"><h1>Inspector</h1></div>{transcriptError
             ? <div className="err">{transcriptError}</div> : <div className="loading" role="status">loading…</div>}</>
-          : <SessionView tx={view.session ? tx : null} />)}
+          : <SessionView tx={view.session ? tx : null} id={view.session} />)}
       </main>
       {/* Live region for the SSE ingest_done refresh.
           Mounted here, outside the panel tree, so no re-render can
@@ -326,17 +326,14 @@ function Stat({ label, value, highlight, warn }) {
   );
 }
 
-function SessionView({ tx }) {
+function SessionView({ tx, id }) {
   const [selected, setSelected] = useState(0);
   const [filter, setFilter] = useState({ user: true, asst: true, think: true, tool: true, result: true });
   const [search, setSearch] = useState('');
   const [dense, setDense] = useState(false);
   const [view, setView] = useState('timeline');
   const viewId = useId();
-  // the Inspector journey ends when the transcript is on
-  // screen. Keyed on the transcript itself — a new object per load — so
-  // a re-render cannot re-close a closed journey. Above the `if (!tx)`
-  // return below, as hooks must be.
+  // Keyed on the transcript, a new object per load: a re-render cannot re-close the journey.
   const renderedTx = useRef(null);
   useEffect(() => {
     if (!tx || renderedTx.current === tx) return;
@@ -370,17 +367,11 @@ function SessionView({ tx }) {
     return true;
   });
 
-  // The transcript listbox's one clamped index: the detail
-  // row, the selected row, the arrow moves and the active option ALL
-  // derive from it, so after a search or filter shrinks the timeline
-  // under the stored index they still agree — on the last visible row —
-  // and ArrowUp moves from THAT row, as a click would.
+  // One clamped index for every reader: after a filter shrinks the timeline they still agree on a row.
   const rowId = (idx) => `${viewId}-trow-${idx}`;
   const activeIdx = window.activeTimelineIndex(selected, visible.length);
   const sel = visible[activeIdx] || null;
-  // With focus parked on the container (aria-activedescendant), the
-  // browser does not scroll the active option into view; do it here so
-  // an arrow move past the viewport stays visible.
+  // With aria-activedescendant the browser does not scroll the active option into view.
   const revealRow = (idx) => {
     const el = document.getElementById(rowId(idx));
     if (el) el.scrollIntoView({ block: 'nearest' });
@@ -405,7 +396,7 @@ function SessionView({ tx }) {
   return (
     <div className="session-view" data-perf-region="inspector">
       <div className="page-head"><h1>Inspector</h1></div>
-      <SessionHeader stats={tx.stats} />
+      <SessionHeader stats={tx.stats} id={id} />
       <div style={{
         display: 'flex', gap: 6, alignItems: 'center',
         padding: '8px 14px', borderBottom: '1px solid var(--border)',
@@ -454,11 +445,18 @@ function SessionView({ tx }) {
   );
 }
 
-function SessionHeader({ stats }) {
+function SessionHeader({ stats, id }) {
+  const [whole, setWhole] = useState(null);
+  useEffect(() => window.dashboardFetch.ifCurrent(
+    window.dashboardFetch.getJson(`/api/sessions/${encodeURIComponent(id)}`), setWhole, () => {}), [id]);
   const dur = stats.lastTs && stats.firstTs ? (stats.lastTs - stats.firstTs)/60000 : 0;
   return (
+    <>
+    <div className="session-scope muted">{whole
+      ? `main transcript only · whole session: ${whole.request_count.toLocaleString()} requests, ${window.humanCurrency(whole.cost_usd)}`
+      : 'main transcript only'}</div>
     <div className="session-header">
-      <Stat label="turns"      value={stats.turns} />
+      <Stat label="requests"   value={stats.turns} />
       <Stat label="user msgs"  value={stats.userMsgs} />
       <Stat label="tool calls" value={stats.toolCalls} />
       <Stat label="errors"     value={stats.errorResults} warn={stats.errorResults > 0} />
@@ -468,6 +466,7 @@ function SessionHeader({ stats }) {
       <Stat label="cache hit %" value={stats.hitRate.toFixed(1) + '%'} />
       <Stat label="est. cost"  value={window.humanCurrency(stats.cost)} highlight />
     </div>
+    </>
   );
 }
 
