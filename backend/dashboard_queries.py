@@ -16,6 +16,39 @@ SESSION_ORDER: dict[SessionSort, str] = {
     "tokens": "SUM(input_tokens + output_tokens + cache_create_tokens + cache_read_tokens)"}
 
 
+def _rate_limit_hits(c, ph: Phases, counted, since) -> list:
+    if not flags.CONFIG.features["rate_limits"]:
+        return []
+    return ph.execute(
+        "rate_limit_hits", c, f"""
+        SELECT f.session_id, hit
+        FROM files f, jsonb_array_elements(f.rate_limit_hits) AS hit
+        WHERE {counted.where}
+          AND jsonb_array_length(f.rate_limit_hits) > 0
+          -- r2_last_modified is the file's mtime, not the hit's time:
+          -- a file touched within range can still carry hits older
+          -- than `since`, so filter on each hit's own ts too.
+          --
+          -- The cast is guarded, because casting a malformed ts RAISES
+          -- (`invalid input syntax for type timestamp with time zone`)
+          -- and the traceback would take out the WHOLE dashboard, not
+          -- just this panel. Two halves to the guard:
+          --   * pg_input_is_valid, not a regex — a shape test admits
+          --     '2026-13-45T99:99:99Z' and '2026-02-30T00:00:00Z',
+          --     which look like timestamps and still raise on cast.
+          --     (PG16+; production is 17 and CI runs postgres:16.)
+          --   * CASE, not `AND valid AND cast` — the planner may
+          --     evaluate a bare cast before the test protecting it,
+          --     while CASE's evaluation order is guaranteed.
+          -- A hit that fails the test yields NULL, which fails the >=
+          -- and is dropped, which is what we want for junk.
+          AND (CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
+                    THEN (hit->>'ts')::timestamptz END) >= %s
+        """,
+        [*counted.args, since],
+    ).fetchall()
+
+
 def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     hourly_rows = None
     if hourly_enabled(flags.CONFIG):
@@ -177,7 +210,6 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     lists_sessions = flags.CONFIG.features["sessions"] or flags.CONFIG.features["burn_rate"]
     with ph.step("ctx_end"):
         ctx_end = api_ctx_growth.ctx_end_rows(c, counted) if lists_sessions else {}
-    ordering_ctx = ctx_end if src["sort"] == "context" else {}
 
     # The rollup already carries per-(session, hour, model) sums, so the
     # dominant model is argmax(requests) over the in-range rows — exactly
@@ -230,38 +262,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             ORDER BY {SESSION_ORDER[src["sort"]]} DESC NULLS LAST, session_id
             LIMIT 500
             """,
-            [*src["roll_args"], list(ordering_ctx), list(ordering_ctx.values())],
-        ).fetchall()
-
-    rl_rows = []
-    if flags.CONFIG.features["rate_limits"]:
-        rl_rows = ph.execute(
-            "rate_limit_hits", c, f"""
-            SELECT f.session_id, hit
-            FROM files f, jsonb_array_elements(f.rate_limit_hits) AS hit
-            WHERE {counted.where}
-              AND jsonb_array_length(f.rate_limit_hits) > 0
-              -- r2_last_modified is the file's mtime, not the hit's time:
-              -- a file touched within range can still carry hits older
-              -- than `since`, so filter on each hit's own ts too.
-              --
-              -- The cast is guarded, because casting a malformed ts RAISES
-              -- (`invalid input syntax for type timestamp with time zone`)
-              -- and the traceback would take out the WHOLE dashboard, not
-              -- just this panel. Two halves to the guard:
-              --   * pg_input_is_valid, not a regex — a shape test admits
-              --     '2026-13-45T99:99:99Z' and '2026-02-30T00:00:00Z',
-              --     which look like timestamps and still raise on cast.
-              --     (PG16+; production is 17 and CI runs postgres:16.)
-              --   * CASE, not `AND valid AND cast` — the planner may
-              --     evaluate a bare cast before the test protecting it,
-              --     while CASE's evaluation order is guaranteed.
-              -- A hit that fails the test yields NULL, which fails the >=
-              -- and is dropped, which is what we want for junk.
-              AND (CASE WHEN pg_input_is_valid(hit->>'ts', 'timestamptz')
-                        THEN (hit->>'ts')::timestamptz END) >= %s
-            """,
-            counted.args + [src["file_args"][0]],
+            [*src["roll_args"], *map(list, (ctx_end, ctx_end.values()) if src["sort"] == "context" else ((), ()))],
         ).fetchall()
 
     return {
@@ -275,5 +276,5 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
         "file_counts_row": file_counts_row,
         "sessions": sessions_rows,
         "ctx_end": ctx_end,
-        "rate_limits": rl_rows,
+        "rate_limits": _rate_limit_hits(c, ph, counted, src["file_args"][0]),
     }
