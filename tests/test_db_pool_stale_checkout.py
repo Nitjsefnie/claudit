@@ -12,6 +12,7 @@ The pool machinery itself is the real `psycopg_pool.ConnectionPool`.
 """
 from __future__ import annotations
 
+import socket
 from types import SimpleNamespace
 
 import psycopg
@@ -29,7 +30,11 @@ class FakeConnection:
         self.alive = True
         self.autocommit = autocommit
         self.closed = False
-        self.pgconn = SimpleNamespace(transaction_status=TransactionStatus.IDLE)
+        self._sockets = socket.socketpair()
+        self.pgconn = SimpleNamespace(
+            transaction_status=TransactionStatus.IDLE, send_query=self.execute,
+            socket=self._sockets[0].fileno(), flush=lambda: 0,
+            is_busy=lambda: False, get_result=lambda: None)
         self._pool: object | None = None
 
     def execute(self, _query, _params=None):
@@ -47,6 +52,8 @@ class FakeConnection:
 
     def close(self) -> None:
         self.closed = True
+        for end in self._sockets:
+            end.close()
 
     def __enter__(self):
         return self

@@ -25,6 +25,7 @@ same 4,096-key history and reservation bounds and fail-closed policy.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 from fastapi import APIRouter, Form, Request
@@ -242,10 +243,20 @@ async def _verification_failure_spent(
         return 0
 
 
+_BIND_LOCK = threading.Lock()
+
+
 def _bind_verified_credentials(
     user_id: int, verified_config: dict
 ) -> str | None:
-    """Fresh-check, bind and cache credentials without an await between them."""
+    """Fresh-check, bind and cache credentials, one login at a time."""
+    with _BIND_LOCK:
+        return _bind_fresh_credentials(user_id, verified_config)
+
+
+def _bind_fresh_credentials(
+    user_id: int, verified_config: dict
+) -> str | None:
     fresh_config = session_mod.load_user_config(user_id)
     verified_fp = session_mod.credential_fingerprint(verified_config)
     if (
@@ -305,7 +316,8 @@ async def login_post(
     _reserve_login_attempt(ip, uid)
     reservation = WorkerReservation(lambda: _release_login_attempt(ip, uid))
     try:
-        config = session_mod.load_user_config(uid)
+        config = await run_reserved_worker(
+            reservation, session_mod.load_user_config, uid)
         if not config or not auth.has_web_password(config):
             # The real verification cannot run: normalize from zero — burn
             # the CPU the real verification would cost — and give the same
@@ -333,8 +345,9 @@ async def login_post(
 
         # Verification used the config captured before its worker-thread
         # await. The helper performs the fresh read, comparison, bind and
-        # cache update synchronously so another login cannot interleave.
-        token = _bind_verified_credentials(uid, config)
+        # cache update under one lock so another login cannot interleave.
+        token = await run_reserved_worker(
+            reservation, _bind_verified_credentials, uid, config)
         if token is None:
             # The credential changed while verification ran. Treat the
             # stale proof as a wrong password: it already spent the real
@@ -355,6 +368,12 @@ async def login_post(
         reservation.close()
 
 
+def _end_session(cookie: str) -> None:
+    user_id = session_mod.resolve_session_user_id(cookie)
+    if user_id is not None and user_id != session_mod.GUEST_USER_ID:
+        session_mod.bump_session_generation(user_id)
+
+
 @router.get("/logout")
 async def logout(request: Request) -> Response:
     # /logout stays on the public path list and self-authenticates via
@@ -371,11 +390,8 @@ async def logout(request: Request) -> Response:
     # deferred until the store answers again.
     cookie = request.cookies.get(session_mod.SESSION_COOKIE_NAME, "")
     try:
-        user_id = (
-            session_mod.resolve_session_user_id(cookie) if cookie else None
-        )
-        if user_id is not None and user_id != session_mod.GUEST_USER_ID:
-            session_mod.bump_session_generation(user_id)
+        if cookie:
+            await session_mod.in_session_thread(_end_session, cookie)
     except Exception:
         log.warning(
             "logout: session store unavailable; clearing the cookie "

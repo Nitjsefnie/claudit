@@ -6,6 +6,7 @@ import logging
 import mimetypes
 import re
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -265,7 +266,15 @@ app.middleware("http")(session.auth_middleware)
 app.add_middleware(_SecurityHeaders)
 app.include_router(login.router)
 app.include_router(api.router)
-app.get("/health")(health)
+
+# Threads of its own: /health answers while the routes' threads all wait.
+_HEALTH_THREADS = ThreadPoolExecutor(4, thread_name_prefix="health")
+
+
+@app.get("/health")
+async def health_route() -> Response:
+    return await asyncio.get_running_loop().run_in_executor(
+        _HEALTH_THREADS, health)
 
 
 @app.post("/admin/ingest")

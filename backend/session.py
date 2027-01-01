@@ -7,10 +7,15 @@ invalid until login. Guest secrets are process-local and die on restart.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import secrets
+import threading
 import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import TypeVar
 from urllib.parse import urlparse
 
 from starlette.requests import Request
@@ -33,6 +38,20 @@ _GUEST_SECRET = secrets.token_urlsafe(32)
 _USER_CONFIG_CACHE: dict[int, tuple[float, dict | None]] = {}
 _USER_CONFIG_CACHE_TTL_SECONDS = 60
 _USER_CONFIG_CACHE_MAX_KEYS = 1024
+_USER_CONFIG_LOCK = threading.Lock()
+
+# Session queries wait for the database here, so that neither the event loop
+# nor the threads that serve the routes wait with them.
+_SESSION_THREADS = ThreadPoolExecutor(40, thread_name_prefix="session")
+
+_Result = TypeVar("_Result")
+
+
+async def in_session_thread(
+    fn: Callable[..., _Result], *args: object
+) -> _Result:
+    return await asyncio.get_running_loop().run_in_executor(
+        _SESSION_THREADS, fn, *args)
 
 
 def set_session_cookie(response: Response, token: str) -> None:
@@ -218,6 +237,11 @@ def _prune_user_config_cache(now: float) -> None:
 
 
 def remember_user_config(user_id: int, config: dict | None) -> None:
+    with _USER_CONFIG_LOCK:
+        _store_user_config(user_id, config)
+
+
+def _store_user_config(user_id: int, config: dict | None) -> None:
     now = time.time()
     cached_config = dict(config) if config is not None else None
     _USER_CONFIG_CACHE[user_id] = (
@@ -227,15 +251,16 @@ def remember_user_config(user_id: int, config: dict | None) -> None:
 
 
 def _cached_user_config(user_id: int) -> dict | None:
-    now = time.time()
     cached = _USER_CONFIG_CACHE.get(user_id)
-    if cached is not None:
-        expires_at, config = cached
-        if expires_at > now:
-            return config
-        del _USER_CONFIG_CACHE[user_id]
+    if cached is not None and cached[0] > time.time():
+        return cached[1]
     config = load_user_config(user_id)
-    remember_user_config(user_id, config)
+    with _USER_CONFIG_LOCK:
+        # A login that stored its config during this read holds the newer one.
+        stored = _USER_CONFIG_CACHE.get(user_id)
+        if stored is not None and stored is not cached:
+            return stored[1]
+        _store_user_config(user_id, config)
     return config
 
 
@@ -359,6 +384,11 @@ def _guest_denied(request: Request) -> Response | None:
     return None
 
 
+def _needs_session_store(request: Request) -> bool:
+    parsed = parse_session_token(request.cookies.get(SESSION_COOKIE_NAME, ""))
+    return parsed is not None and parsed[0] != GUEST_USER_ID
+
+
 def _session_denied(request: Request) -> Response | None:
     if not check_origin(request):
         return Response("Forbidden (cross-origin)", status_code=403)
@@ -391,6 +421,8 @@ async def auth_middleware(request: Request, call_next):
         return await call_next(request)
     if path.startswith("/admin/"):
         denied = _admin_denied(request)
+    elif _needs_session_store(request):
+        denied = await in_session_thread(_session_denied, request)
     else:
         denied = _session_denied(request)
     if denied is not None:

@@ -20,6 +20,8 @@ _PROGRESS: dict = {"phase": "idle", "done": 0, "total": 0,
                    "run_id": None, "started_at": None}
 _PROGRESS_LOCK = threading.Lock()
 
+HEALTH_TIMEOUT_S = 3.0
+
 log = logging.getLogger("claudit.app")  # /health keeps its unit name
 
 
@@ -43,7 +45,7 @@ def _set_progress(**kw) -> None:
 def health() -> Response:
     last_ingest = None
     try:
-        with db.viz_conn() as c:
+        with db.viz_conn(timeout=HEALTH_TIMEOUT_S) as c:
             row = c.execute(
                 "SELECT id, started_at, finished_at, trigger, "
                 "r2_listed, reparsed, newer, error "

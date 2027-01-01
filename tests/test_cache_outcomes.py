@@ -262,7 +262,7 @@ def test_health_carries_the_cache_block(monkeypatch):
     endpoint(rng="all")            # miss_inline
     endpoint(rng="all")            # fresh_hit
 
-    monkeypatch.setattr(app_mod.db, "viz_conn", _FakeConn)
+    monkeypatch.setattr(app_mod.db, "viz_conn", lambda timeout: _FakeConn())
     monkeypatch.setattr(progress_mod, "progress_snapshot",
                         lambda: {"phase": "idle"})
     monkeypatch.setattr(app_mod.db, "viz_pool_statistics",
