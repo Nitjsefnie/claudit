@@ -60,7 +60,7 @@
   "notices": [
     "OpenRouter lists it, but no endpoint serves it; rows kept, not refreshed: claude-mythos-5 (anthropic/claude-mythos-5)",
     "OpenRouter lists it, but no endpoint serves it; skipped: anthropic/claude-mythos-5, anthropic/claude-mythos-5.1, anthropic/claude-mythos-5.2, openai/gpt-5.2-chat, openai/gpt-5.6-cyber, openai/gpt-6.2-cyber",
-    "alternating price: deepseek-v4-1-flash-1214 via Baidu: the listed rates equal the entry from 2026-12-29T04:20:31Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
+    "alternating price: deepseek-v4-pro via Baidu: the listed rates equal the entry from 2026-12-30T18:50:32Z: check for an unpublished time-of-day price; a genuine return to those rates is recorded by hand-appending an entry, which the next run then compares against",
     "claude-fable-5-2 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
     "claude-opus-5-5 via Anthropic: rule-resolved (service tier): took the standard endpoint 'anthropic' over service tiers 'anthropic/fast'",
@@ -279,6 +279,7 @@
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-5 via Claude Platform on AWS; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Anthropic; the host was sampled",
     "no in-force state of the listed-pricing log matches the listing for claude-sonnet-5-6 via Claude Platform on AWS; the host was sampled",
+    "no in-force state of the listed-pricing log matches the listing for deepseek-v4-1-flash-1214 via Morph; the host was sampled",
     "nvidia/switchyard: a router with no price of its own; skipped",
     "qwen-2-5-72b-instruct via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex'",
     "qwen3-14b via DeepInfra: rule-resolved (service tier): took the standard endpoint 'deepinfra/fp8' over service tiers 'deepinfra/fp8/flex', 'deepinfra/fp8/priority'",
@@ -355,7 +356,7 @@
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together, kimi-k3-1-pro via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-pro4 via Upstage",
     "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
-    "the listing lags the listed-pricing log for deepseek-v4-1-flash-1214 via Baidu; the host was sampled"
+    "the listing lags the listed-pricing log for deepseek-v4-pro via Baidu; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -483,11 +484,11 @@
     },
     "deepseek-v4-1-flash-1214": {
       "Alibaba": "endpoint schedule",
-      "Baidu": "listing lags log",
       "BaseTen": "2 endpoints at one current price",
       "DeepSeek": "endpoint schedule",
       "Doubleword": "2 endpoints at one current price",
       "InferenceNet": "2 endpoints at one current price",
+      "Morph": "no matching log state",
       "Pareto Inference": "log series schedule",
       "Relace": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
@@ -497,6 +498,9 @@
       "BaseTen": "2 endpoints selected",
       "Relace": "2 endpoints at one current price",
       "Sail Research": "2 endpoints at one current price"
+    },
+    "deepseek-v4-pro": {
+      "Baidu": "listing lags log"
     },
     "deepseek-v4-pro-0813": {
       "Alibaba": "endpoint schedule",
