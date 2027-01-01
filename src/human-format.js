@@ -39,5 +39,24 @@
 
   function currency(v) { return fmt(v, true); }
 
-  window.humanFormat = { fmt, currency };
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const yearOf = ts => new Date(ts).getUTCFullYear();
+
+  // A UTC date; `year` says whether a day carries its year, by default when that is not the current one.
+  function fmtDate(ts, { month, day, full, year = yearOf(ts) !== yearOf(Date.now()) } = {}) {
+    const d = new Date(ts), two = n => String(n).padStart(2, '0');
+    const name = MONTHS[d.getUTCMonth()], suffix = year ? `, ${d.getUTCFullYear()}` : '';
+    if (month) return `${name} ${d.getUTCFullYear()}`;
+    if (day) return `${name} ${d.getUTCDate()}${suffix}`;
+    if (full) return `${name} ${two(d.getUTCDate())}${suffix} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+    return d.toISOString();
+  }
+
+  // Both ends carry their year when the years differ, otherwise the last one alone, by fmtDate's rule.
+  function fmtDateRange(start, end, opts) {
+    const split = yearOf(start) !== yearOf(end);
+    return `${fmtDate(start, { ...opts, year: split })} – ${fmtDate(end, split ? { ...opts, year: true } : opts)}`;
+  }
+
+  Object.assign(window, { humanFormat: { fmt, currency }, fmtDate, fmtDateRange });
 })();
