@@ -57,10 +57,10 @@ def test_calls_that_failed_alike_are_one_group(serve):
         conn.execute("UPDATE tool_uses SET error_text = NULL WHERE error_text = 'stopped'")
         conn.commit()
     everything = [
-        ('Bash', "no file '… y", 2, 5), ('Bash', 'hook error: […]: wait N s', 2, 40), ('Edit', 'tool_error', 1, 4),
+        ('Bash', "no file '… y", 2, 5), ('Bash', 'hook error: […]: wait N s', 2, 40), ('Edit', 'failed', 1, 4),
         ('Bash', ('and/or N.N' + ' long' * 30)[:80].strip(), 1, 10), ('Read', 'hook error: […]: wait N s', 1, 30)]
     for rng in ('100h', '99h'):  # from the rollup's hours, then from the calls
-        for project, expected in ((None, everything), ('tf-q', [('Edit', 'tool_error', 1, 4), ('Bash', "no file '… y", 1, 5)]), ('nowhere', [])):
+        for project, expected in ((None, everything), ('tf-q', [('Edit', 'failed', 1, 4), ('Bash', "no file '… y", 1, 5)]), ('nowhere', [])):
             body = get(range=rng, **({'project': project} if project else {}))
             assert [(g['tool'], g['message'], g['n'], (NOW - datetime.fromisoformat(g['last_ts'])).seconds // 60)
                     for g in body['failures']] == expected, (rng, project)
