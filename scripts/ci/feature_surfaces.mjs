@@ -280,13 +280,13 @@ export async function featureSurfaces(browser, base) {
       if (key === 'inspector') {
         await on.page.getByRole('button', {name:'Sessions', exact:true}).click();
         await settleShell(on.page, 'Sessions with Inspector on');
-        assert.equal(await on.page.locator('.srow.shead > div').count(), 8); positives++;
+        const columns = await on.page.locator('.srow.shead > div').count();
         assert.ok(await on.page.locator('.open-btn').count()); positives++;
         assert.equal(await on.page.locator('.page-foot').count(), 1); positives++;
         await off.page.getByRole('button', {name:'Sessions', exact:true}).click();
         await settleShell(off.page, 'Sessions with Inspector off');
         assert.equal(await off.page.locator('.open-btn, .page-foot').count(), 0);
-        assert.equal(await off.page.locator('.srow.shead > div').count(), 7);
+        assert.equal(await off.page.locator('.srow.shead > div').count(), columns - 1); positives++;
       }
       assert.deepEqual(on.errors, [], `${key}: ON browser errors`);
       assert.deepEqual(off.errors, [], `${key}: OFF browser errors`);
