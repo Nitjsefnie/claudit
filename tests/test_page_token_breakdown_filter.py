@@ -28,7 +28,7 @@ def test_the_tokens_are_drawn_before_the_prices_arrive_and_the_costs_after():
       window.resolveModelRate = () => ({ rates: { fresh: 1, out: 1, c5: 1, c1h: 1, read: 1 } }); ANS.dash = { hourly: hourly('m-1') };
       const open = hold(); prices = open.promise; await boot(); const waiting = drawn(); open.release(); await settle(); const priced = drawn();
       for (const inst of live.values()) unmount(inst); live.clear(); (0, eval)('ratesLoaded = false'); window.loadPricing = () => Promise.reject(new Error('no prices')); await boot(); return [waiting, priced, drawn()];""",
-                                   loaded=[*SRC, str(ROOT / "src/token-breakdown.js")], ready=_READY)
+                                    loaded=[*SRC, str(ROOT / "src/token-breakdown.js")], ready=_READY)
     assert waiting == [1, False, ["loading prices…"]]
     assert priced == [1, True, None]
     assert refused == [1, False, ["no prices"]]
