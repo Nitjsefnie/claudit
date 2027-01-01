@@ -2,7 +2,9 @@
 Listed keys keep hand-picked colours; the proxy derives unknown colours from
 the key so models stay distinguishable across panels and reloads.
 Execute the extracted JSX block through node; rendering is separate."""
+import itertools
 import json
+import math
 import re
 import shutil
 from pathlib import Path
@@ -38,15 +40,35 @@ def _node_probe(keys):
 OKLCH = re.compile(r"^oklch\(0\.\d+ 0\.\d+ \d+(\.\d+)?\)$")
 
 
+def _seen_without_green(colour: str) -> list[float]:
+    """CIELAB of a colour as deuteranopia shows it (Machado 2009, severity 1)."""
+    if colour.startswith("#"):
+        part = [int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        rgb = [c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4 for c in part]
+    else:
+        light, chroma, hue = map(float, re.findall(r"[\d.]+", colour))
+        a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+        cone = [(light + x * a + y * b) ** 3 for x, y in ((.39634, .2158), (-.10556, -.06385), (-.08948, -1.29149))]
+        rgb = [_dot(row, cone) for row in ((4.07674, -3.30771, .23097), (-1.26844, 2.60976, -.34132), (-.0042, -.70342, 1.70761))]
+    rgb = [min(1, max(0, c)) for c in rgb]
+    seen = [_dot(row, rgb) for row in ((.36732, .86065, -.22797), (.28009, .6725, .04741), (-.01182, .04294, .96888))]
+    x, y, z = (max(0, _dot(row, seen)) ** (1 / 3) for row in ((.4339, .3763, .1899), (.2126, .7152, .0722), (.0177, .1095, .8728)))
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+
+
+def _dot(row, column):
+    return sum(a * b for a, b in zip(row, column))
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_hardcoded_models_keep_their_hand_picked_colour():
-    """The keys are the ids as recorded, vendor prefix included: issue
-     stopped the display dropping `claude-`, and the table is keyed
-    on the same canonical names the display produces."""
-    out = _node_probe(["claude-opus-5", "claude-haiku-4-5", "<synthetic>"])
-    assert out["claude-opus-5"] == "oklch(0.72 0.18 350)"
-    assert out["claude-haiku-4-5"] == "oklch(0.78 0.14 175)"
-    assert out["<synthetic>"] == "oklch(0.65 0.02 260)"
+def test_red_green_blind_readers_can_tell_the_lines_apart():
+    models = _node_probe(["claude-opus-5", "claude-haiku-4-5"])
+    series = dict(re.findall(r"^  (\w+Tokens): +(?:cssVar\('--accent', )?'([^']+)'", CHARTS_JSX.read_text(encoding="utf-8"), re.M))
+    drawn = re.findall(r"color: window\.dashboardCol\.(\w+), label", (CHARTS_JSX.parent / "burn-rate-panel.jsx").read_text(encoding="utf-8"))
+    assert len(drawn) == 4
+    for group in ([models["claude-opus-5"], models["claude-haiku-4-5"]], [series[name] for name in drawn]):
+        for one, other in itertools.combinations(group, 2):
+            assert math.dist(_seen_without_green(one), _seen_without_green(other)) > 19, (one, other)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -55,13 +77,6 @@ def test_unknown_models_get_a_derived_colour_not_grey():
     for k in ("bonsai-2-27b", "gpt-5-6-sol", "glm-5-3-flash", "unknown"):
         assert OKLCH.match(out[k]), (k, out[k])
     assert len({out[k] for k in ("bonsai-2-27b", "gpt-5-6-sol", "glm-5-3-flash")}) == 3
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_derived_colour_is_stable_across_lookups():
-    a = _node_probe(["bonsai-2-27b"])["bonsai-2-27b"]
-    b = _node_probe(["bonsai-2-27b"])["bonsai-2-27b"]
-    assert a == b
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

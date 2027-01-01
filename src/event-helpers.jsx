@@ -15,7 +15,7 @@ const TOOL_COLORS = {
 const TYPE_META = {
   user_message:   { label: 'USER',     color: 'oklch(0.85 0.12 75)',  glyph: '›' },
   assistant_text: { label: 'ASST',     color: 'oklch(0.92 0.02 80)',  glyph: '◆' },
-  thinking:       { label: 'THINK',    color: 'oklch(0.55 0.04 290)', glyph: '~' },
+  thinking:       { label: 'THINK',    color: 'oklch(0.66 0.04 290)', glyph: '~' },
   tool_call:      { label: 'TOOL',     color: 'oklch(0.78 0.13 60)',  glyph: '⏻' },
   tool_result:    { label: 'RESULT',   color: 'oklch(0.62 0.04 145)', glyph: '↩' },
   agent_spawn:    { label: 'AGENT',    color: 'oklch(0.78 0.15 25)',  glyph: '✦' },
