@@ -229,7 +229,8 @@ on a wait that ends as soon as the awaited event happens. Two CI legs
 check for this, and review covers what they cannot see, such as a thread's
 `join` or an `asyncio.wait_for`. `lint` (`scripts/ci/wall_clock_margins.py`)
 refuses, in a test module, two wall-clock readings subtracted, or compared
-by order in an assertion. It also refuses a bound under 30 s that it can
+by order in an assertion, and there a duration that a pattern such as
+`total=(\d+)ms` read from a log line. It also refuses a bound under 30 s that it can
 read off the file on a `subprocess` call, a `Popen`'s `wait`, a
 `communicate` or an asserted `wait`; only a process wait inside
 `pytest.raises(subprocess.TimeoutExpired)` may be shorter. `test-data`

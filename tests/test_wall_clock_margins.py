@@ -22,6 +22,14 @@ ELAPSED = {
     "compared, a margin taken off": "import time\nt = time.monotonic()\nu = time.monotonic()\nassert t > u - LIMIT",
     "compared as they are": "import time\nt = time.monotonic()\nu = time.monotonic()\nassert t <= u",
 }
+_LOGGED_MS = "import re\ndef ms(field):\n    m = re.search(rf'{field}=(\\d+)ms', line)\n    return int(m.group(1))\n"
+LOGGED = {
+    "a match": "import re\ngap = re.search(r'gap=([\\d.]+)ms', line)\nassert gap and float(gap.group(1)) <= max(100, total)",
+    "a tuple of matches": "import re\na, b = re.search(r'a=(\\d+)s', line), 1\nx, y = (int(m.group(1)) for m in (a, b))\nassert x < 5",
+    "a helper's answer": _LOGGED_MS + "assert ms('parse') + ms('persist') <= 100",
+    "two durations": _LOGGED_MS + "fetch = ms('fetch')\nassert fetch < ms('inflate')",
+    "each of them": "import re\nassert all(int(ms) < 100 for ms in re.findall(r'=(\\d+)ms', line))",
+}
 SHORT = {
     "a run": "import subprocess\nsubprocess.run(['x'], check=False, timeout=3)",
     "a run by another name": "from subprocess import check_output as out\nout(['x'], timeout=29.9)",
@@ -47,12 +55,14 @@ ALLOWED = {
     "a wait that must not end": "assert not started.wait(0.2)\nassert started.wait(5) is False",
     "a pause": "started.wait(0.3)",
     "bounds it cannot read": "import subprocess\nsubprocess.run(['x'], timeout=limit)\nassert started.wait(2 * n)\nn = 5\nn = 60\nassert started.wait(n)",
+    "a logged duration that was booked": _LOGGED_MS + "assert ms('parse') > 0 and ms('wait') == 0 and 0 <= ms('persist')",
+    "a logged count": "import re\nrows = int(re.search(r'rows=(\\d+)\\b', line).group(1))\nassert rows < 5",
     "another module's run": "import asyncio\nasyncio.run(main(), timeout=3)",
 }
 
 
-@pytest.mark.parametrize("source, rule", [(source, rule) for rule, sources in (("ELAPSED", ELAPSED), ("SHORT", SHORT)) for source in sources.values()],
-                         ids=[*ELAPSED, *SHORT])
+@pytest.mark.parametrize("source, rule", [(source, rule) for rule, sources in (("ELAPSED", ELAPSED), ("LOGGED", LOGGED), ("SHORT", SHORT)) for source in sources.values()],
+                         ids=[*ELAPSED, *LOGGED, *SHORT])
 def test_a_margin_is_refused_at_its_last_line(source, rule):
     assert checker.margins(source) == [(len(source.splitlines()), getattr(checker, rule))]
 

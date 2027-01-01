@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 import sys
 from collections.abc import Iterable, Iterator
 from pathlib import Path
@@ -18,6 +19,10 @@ ELAPSED = ("judges elapsed wall time, which measures the runner: judge by the or
            " or CPU time (time.process_time)")
 SHORT = (f"waits under {HANG_GUARD_S} s for a process or an asserted event, which a slow runner outlasts:"
          f" a real-time bound is only a hang guard, {HANG_GUARD_S} s or more")
+
+LOGGED = ("judges a duration read from a log line, which measures the runner: give the code a clock the test moves"
+          " and assert the exact figure")
+LOGGED_DURATION = re.compile(r"=\([^()]*\)m?s\b")
 
 
 def _imported(nodes: Iterable[ast.AST], module: str, names: tuple[str, ...]) -> Iterator[str]:
@@ -89,6 +94,31 @@ def _elapsed(nodes: list[ast.AST], bindings: list[tuple[ast.expr, ast.expr]]) ->
                     yield part.lineno
 
 
+def _logged(nodes: list[ast.AST], bindings: list[tuple[ast.expr, ast.expr]]) -> Iterator[int]:
+    """A duration a pattern such as `total=(\\d+)ms` captured, in an assertion by order; above 0 only says that it was booked."""
+    returns = {inner: node.name for node in nodes if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+               for inner in ast.walk(node) if isinstance(inner, ast.Return) and inner.value}  # the innermost function comes last
+    loops = [(node.target, node.iter) for node in nodes if isinstance(node, (ast.For, ast.comprehension))]
+    values, functions = set[str](), set[str]()
+
+    def logged(node: ast.AST) -> bool:
+        return any(isinstance(part, ast.Constant) and isinstance(part.value, str) and LOGGED_DURATION.search(part.value)
+                   or isinstance(part, ast.Name) and part.id in values
+                   or isinstance(part, ast.Call) and ast.unparse(part.func) in functions for part in ast.walk(node))
+
+    known = -1
+    while known < len(values) + len(functions):
+        known = len(values) + len(functions)
+        values |= {part.id for target, value in (*bindings, *loops) if logged(value) for part in ast.walk(target) if isinstance(part, ast.Name)}
+        functions |= {name for node, name in returns.items() if logged(node)}
+    for node in nodes:
+        for part in ast.walk(node.test) if isinstance(node, ast.Assert) else ():
+            if isinstance(part, ast.Compare) and any(isinstance(op, (ast.Lt, ast.LtE, ast.Gt, ast.GtE)) for op in part.ops):
+                sides = [part.left, *part.comparators]
+                if any(map(logged, sides)) and not any(isinstance(side, ast.Constant) and side.value == 0 for side in sides):
+                    yield part.lineno
+
+
 def _meant_to_expire(nodes: list[ast.AST]) -> set[ast.AST]:
     """Everything in a block that expects subprocess.TimeoutExpired."""
     raises, expired = set(_imported(nodes, "pytest", ("raises",))), set(_imported(nodes, "subprocess", ("TimeoutExpired",)))
@@ -121,7 +151,7 @@ def _short(nodes: list[ast.AST], bindings: list[tuple[ast.expr, ast.expr]]) -> I
 def margins(source: str) -> list[tuple[int, str]]:
     nodes = list(ast.walk(ast.parse(source)))
     bindings = list(_bindings(nodes))
-    return sorted({(line, rule) for rule, find in ((ELAPSED, _elapsed), (SHORT, _short)) for line in find(nodes, bindings)})
+    return sorted({(line, rule) for rule, find in ((ELAPSED, _elapsed), (LOGGED, _logged), (SHORT, _short)) for line in find(nodes, bindings)})
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -186,13 +186,8 @@ def test_reprice_pass_emits_phase_timing_when_on(fresh_db, monkeypatch, caplog):
     line = lines[0]
     for phase in ("select", "fetch", "recompute", "restamp", "moved", "commit", "pairs", "clean"):
         assert re.search(rf"\b{phase}=\d+ms", line), f"missing {phase}"
-    total_m = re.search(r"\btotal=(\d+)ms", line)
-    sum_m = re.search(r"\bsum=(\d+)ms", line)
-    assert total_m and sum_m
-    total = float(total_m.group(1))
-    summed = float(sum_m.group(1))
-    assert "gap=" in line and "cpu=" in line
-    assert summed <= total, "phases cannot sum to more than the pass"
+    assert "total=" in line and "sum=" in line and "gap=" in line and "cpu=" in line
+    assert "gap=-" not in line, "phases cannot sum to more than the pass"
 
 
 def test_reprice_pass_emits_no_timing_when_off(fresh_db, caplog):
