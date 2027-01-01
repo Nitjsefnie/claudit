@@ -14,7 +14,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture as ingest_fresh_db_fixture,
     _mini_r2_env_fixture as ingest_mini_r2_env,
 )
-from backend import api, cache, db, ingest, session, window
+from backend import api, api_errors, cache, db, ingest, session, window
 from backend.app import app as whole_app
 
 NOW = datetime(2026, 1, 31, 12, 34, 56, tzinfo=timezone.utc)
