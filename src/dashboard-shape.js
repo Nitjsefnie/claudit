@@ -94,6 +94,12 @@ function backendAggregateRange(events, bucketS) {
   return { start: first, end: last + 1 };
 }
 
+// What the figures cover: the two instants asked for, otherwise the span of the data. Under three days a day alone says too little.
+function windowText(asked, range) {
+  const [from, to] = window.viewRange.ends(asked) || [range.start, range.end], end = Math.min(to || Infinity, Date.now());
+  return end - from < 3 * 86_400_000 ? window.fmtDateRange(from, end, { full: true }) : window.fmtDateRange(from, end - 1, { day: true });
+}
+
 // Stored factors: an absent cache one is the input factor, an absent
 // pair the global defaults (as the fold reads a legacy row).
 function hourlyLcFactors(h) {
@@ -139,7 +145,7 @@ function backendDashToShape(b) {
   })).filter(e => !isNaN(e.ts));
   if (!events.length && !['sessions', 'response_sizes', 'cost_by_project', 'tokens_by_project']
       .some(key => (b[key] || []).length)) return null;
-  const range = backendAggregateRange(events, b.bucket_s);
+  const range = window.viewRange.clip(backendAggregateRange(events, b.bucket_s), b.range);
   const costByModel = (b.cost_by_model_provider || b.cost_by_model || []).reduce((acc, r) => {
     const key = modelProviderLabel(short(r.model), r.provider);
     acc[key] = (acc[key] || 0) + (r.cost_usd || 0);
@@ -185,7 +191,7 @@ function backendDashToShape(b) {
     };
   });
   return {
-    events, limitHits, range, costByModel, tokensByModel,
+    events, limitHits, range, spanText: windowText(b.range, range), costByModel, tokensByModel,
     estimates: (b.estimated_models || []).map(m => ({
       model: m.model, label: modelProviderLabel(short(m.model), m.provider), cost: m.cost_usd })),
     costByProject: b.cost_by_project || [],

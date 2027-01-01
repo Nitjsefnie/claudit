@@ -439,11 +439,11 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
 def test_the_list_names_every_project_with_its_usage_of_the_range_and_chooses_it():
     projects = [{"project_id": f"p-{name}", "display_name": name, "session_count": n, "total_cost": cost}
                 for name, n, cost in (("widgets", 9, 30), ("site", 1, 9.5), ("free", 2, 0), ("older", 0, 0))]
-    out = _run({}, f"""window.RANGE_LABELS = {{ '1d': '24h' }}; const chosen = [], draw = range => start(createElement(window.ProjectPicker,
+    out = _run({}, f"""const chosen = [], draw = range => start(createElement(window.ProjectPicker,
         {{ projects: {json.dumps(projects)}, active: 'p-site', range, onChange: id => chosen.push(id) }}));
       draw('1d'); const list = all(TREE).find(n => n.type === 'select'); list.props.onChange({{ target: {{ value: 'p-older' }} }}); list.props.onChange({{ target: {{ value: '' }} }});
       return {{ value: list.props.value, chosen, options: list.kids.map(text), titles: all(TREE).filter(n => n.props['data-project-id'] && n.props.title).map(n => n.props.title), all: (draw('all'), text(all(TREE).find(n => n.type === 'option'))) }};""",
-               loaded=[str(ROOT / "src/picker-measure.jsx"), str(PICKER)], ready="")
+               loaded=[str(ROOT / f"src/{name}") for name in ("view-range.js", "picker-measure.jsx", "picker.jsx")], ready="")
     usage = ["9 sessions · $30.00", "1 session · $9.50", "2 sessions · $0.00", "no usage in 24h"]
     assert out == {"value": "p-site", "chosen": ["p-older", ""], "titles": usage, "all": "All · all time · 12 sessions · $39.50",
                    "options": ["All · 24h · 12 sessions · $39.50", *(f"{p['display_name']} · {u}" for p, u in zip(projects, usage))]}

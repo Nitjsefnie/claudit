@@ -55,6 +55,8 @@ function errorSpan(body, bucketMs) {
   const times = body.buckets.map(b => Date.parse(b.ts));
   const first = Math.min(...times) - bucketMs / 2, last = Math.max(...times) + bucketMs / 2;
   const [, count, unit] = /^(\d+)([dh])$/.exec(body.range) || [];
+  const [from, to] = window.viewRange.ends(body.range) || [];
+  if (from) return [from, Math.min(to || Infinity, Math.max(last, body.at))];
   if (!count) return [first, last];
   return [Math.min(first, body.at - count * (unit === 'd' ? 24 : 1) * 3600_000), Math.max(last, body.at)];
 }
@@ -213,7 +215,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
         <div style={{ position: 'relative' }} onMouseMove={onMove} onMouseLeave={() => setTip(null)}>
           <svg role="img" aria-label={a11y.label} aria-describedby={a11y.descId}
             data-panel="API Errors" width={w} height={h} style={{ display: 'block' }}>
-            <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" />
+            <rect data-role="plot" data-times={`${tMin} ${tMax} ${bucketMs}`} x={padL} y={padT} width={plotW} height={plotH} fill="none" />
             {countTicks(yMax).map(v => (
               <line key={'g' + v} x1={padL} x2={w - padR} y1={ys(v)} y2={ys(v)} stroke={TH_X.grid} />
             ))}

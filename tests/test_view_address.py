@@ -28,16 +28,19 @@ def _node(script: str, *args):
     ("?page=sessions&range=30d&project=-a-b", {"claudit.range": "1d"}, {}, "?page=sessions&range=30d&project=-a-b"),
     ("?page=session&range=all&session=s1", {}, {}, "?page=session&range=all&session=s1"),
     ("?page=nowhere&range=2d", {}, {}, "?range=7d"),
+    ("?range=today", {"claudit.range": "1d"}, {}, "?range=today"),
+    ("?range=2026-05-04T14:00Z..", {"claudit.range": "1d"}, {}, "?range=2026-05-04T14%3A00Z.."),
+    ("?range=2026-05-04T14:00Z..2026-05-04T14:00Z", {"claudit.range": "1d"}, {}, "?range=1d"),
     ("", {}, {"claudit.signin.view": "?page=cache&range=all"}, "?page=cache&range=all"),
-], ids=["first-time", "last-chosen", "address", "transcript", "unknown", "after-sign-in"])
+], ids=["first-time", "last-chosen", "address", "transcript", "unknown", "today", "instants", "empty-stretch", "after-sign-in"])
 def test_the_view_comes_from_the_address_then_from_the_last_choice(search, local, session, shown):
-    script = "require('./src/view-address.js'); const a = window.viewAddress; console.log(JSON.stringify(a.search(a.read())));"
+    script = "require('./src/view-range.js'); require('./src/view-address.js'); const a = window.viewAddress; console.log(JSON.stringify(a.search(a.read())));"
     assert _node(script, search, local, session) == shown
 
 
 def test_a_browser_that_refuses_storage_gets_the_default():
     script = """Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused'); } });
-    require('./src/view-address.js'); console.log(JSON.stringify(window.viewAddress.read().range));"""
+    require('./src/view-range.js'); require('./src/view-address.js'); console.log(JSON.stringify(window.viewAddress.read().range));"""
     assert _node(script, "", {}, {}) == "7d"
 
 
@@ -45,10 +48,10 @@ def test_the_chosen_range_says_that_it_is_chosen():
     script = r"""
     const Babel = require('./public/vendor/babel.min.js');
     global.React = { useState: v => [v, () => {}], createElement: (type, props, ...kids) => ({ type, props, kids: kids.flat() }) };
-    (0, eval)(Babel.transform(require('fs').readFileSync('src/app-navigation.jsx', 'utf8'), { presets: ['react'] }).code);
+    require('./src/view-range.js'); (0, eval)(Babel.transform(require('fs').readFileSync('src/app-navigation.jsx', 'utf8'), { presets: ['react'] }).code);
     const buttons = window.RangePicker({ active: '1d' }).kids.filter(k => k.type === 'button');
     console.log(JSON.stringify(buttons.map(b => [b.kids[0], b.props['aria-pressed']])));"""
-    assert _node(script, "", {}, {}) == [["24h", True], ["7d", False], ["30d", False], ["90d", False], ["1y", False], ["all", False]]
+    assert _node(script, "", {}, {}) == [["24h", True], ["7d", False], ["30d", False], ["90d", False], ["1y", False], ["all", False], ["today", False], ["this week", False]]
 
 
 @needs_node

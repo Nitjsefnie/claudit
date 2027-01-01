@@ -37,7 +37,7 @@ def _line(minutes_ago: int | None, steps: str = "", **over) -> list:
             "newest_request": "2026-05-04T00:09:00Z", "next_read": "2026-05-04T01:15:00Z", "last_failed": False, **over}
     # The browser's clock is a day behind the server's, so May 3 is its today.
     return _run(body, f"""const line = () => {{ const n = all(TREE).find(k => k.type === 'span' && String(k.props.className).startsWith('freshness')); return [text(n), n.props.className.includes('late')]; }};
-      start(createElement(Page)); await settle(); {steps} return line();""", loaded=[str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "app-navigation.jsx")],
+      start(createElement(Page)); await settle(); {steps} return line();""", loaded=[str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "view-range.js", "app-navigation.jsx")],
                 ready=f"""Date.now = () => {int(NOW.timestamp() * 1000)} - 86400000; let tick; globalThis.setInterval = f => (tick = f, 1); globalThis.clearInterval = () => {{}};
       const Page = () => createElement(window.RangePicker, {{ active: 'all', freshness: window.useFreshness(true, 0) }});""")
 

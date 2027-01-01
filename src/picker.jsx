@@ -12,7 +12,7 @@ function ProjectPicker({ projects, active, onChange, range }) {
   const start = ends && safePage ? Math.abs(ends[safePage - 1]) : 0;
   const shown = ends ? list.slice(start, end) : list;
   const pinched = !!(ends && ends[safePage] < 0);
-  const span = range === 'all' ? 'all time' : window.RANGE_LABELS[range];
+  const span = range === 'all' ? 'all time' : window.viewRange.label(range);
   const usage = (sessions, cost) => (sessions || cost
     ? `${sessions} session${sessions === 1 ? '' : 's'} · $${cost.toFixed(2)}` : `no usage in ${span}`);
   const sum = key => list.reduce((n, p) => n + p[key], 0);

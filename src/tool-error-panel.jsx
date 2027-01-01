@@ -393,7 +393,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
               );
             })}</g>
 
-            <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" />
+            <rect data-role="plot" data-times={`${xMin} ${xMax} ${bucketMs}`} x={padL} y={padT} width={plotW} height={plotH} fill="none" />
 
             {/* Aggregate EMA per checked model, in the model's colour. */}
             {drawn.map(d => {

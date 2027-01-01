@@ -1,8 +1,6 @@
 var { useState, useEffect } = React;
 const BRAND = window.BRAND || {};
 
-window.RANGE_LABELS = { '1d': '24h', '7d': '7d', '30d': '30d', '90d': '90d', '365d': '1y', all: 'all' };
-
 // Up to when the stored data reaches, asked every minute and after each live refresh.
 function useFreshness(on, nonce) {
   const [held, setHeld] = useState(null);
@@ -35,17 +33,54 @@ function FreshnessLine({ freshness: f }) {
   return <span className={'freshness' + (late ? ' late' : '')}>{parts.filter(Boolean).join(' · ')}</span>;
 }
 
+// Two instants on the page's clock. A day without a time begins at midnight; as the end it is counted whole.
+function ChosenRange({ active, onChange }) {
+  const [from, to] = window.viewRange.ends(active) || [];
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const parts = ts => ts ? new Date(window.wall(ts)).toISOString().split('T') : ['', ''];
+  const submit = e => {
+    e.preventDefault();
+    const field = name => e.target.elements[name].value;
+    const at = (day, time) => window.fromWall(Date.parse(`${day}T${time || '00:00'}Z`));
+    const start = at(field('from'), field('from time'));
+    const end = !field('to') ? null : field('to time') ? at(field('to'), field('to time')) : window.bucketEnd(at(field('to')), 86_400_000);
+    if (start >= Math.min(end || Infinity, Date.now())) { setError(end && end <= start ? '"to" is not after "from"' : '"from" has not come yet'); return; }
+    onChange(window.viewRange.between(start, end));
+  };
+  const fields = (name, ts) => (
+    <span className="range-end">
+      <label htmlFor={`range-${name}`}>{name}</label>
+      <input id={`range-${name}`} name={name} type="date" required={name === 'from'} defaultValue={parts(ts)[0]} />
+      <input name={`${name} time`} type="time" aria-label={`${name}, time`} defaultValue={parts(ts)[1].slice(0, 5)} />
+    </span>
+  );
+  return (<>
+    <button className={'pp-btn ' + (from ? 'on' : '')} aria-expanded={open} aria-controls="range-form" onClick={() => setOpen(!open)}>
+      {from ? window.viewRange.label(active) : 'from … to'}</button>
+    {open && (
+      <form id="range-form" className="range-form" onSubmit={submit}>
+        {fields('from', from)}{fields('to', to)}
+        <button className="pp-btn">show</button>
+        <span role="alert">{error}</span>
+        <span>an empty "to" is now · longer than four days: whole hours</span>
+      </form>
+    )}
+  </>);
+}
+
 function RangePicker({ active, onChange, freshness }) {
   return (
     <div className="project-picker" data-perf-region="range_picker" style={{ borderTop: '1px solid #2a2a4a' }}>
       <span style={{ color: '#9090b0', fontFamily: 'monospace', fontSize: 11, marginRight: 8 }}>range:</span>
-      {Object.entries(window.RANGE_LABELS).map(([value, label]) => (
+      {Object.entries(window.viewRange.LABELS).map(([value, label]) => (
         <button
           key={value} aria-pressed={active === value}
           className={'pp-btn ' + (active === value ? 'on' : '')}
           onClick={() => onChange(value)}
         >{label}</button>
       ))}
+      <ChosenRange key={active} active={active} onChange={onChange} />
       <FreshnessLine freshness={freshness} />
     </div>
   );
@@ -72,7 +107,7 @@ function ExportButton({ range, project }) {
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = objUrl;
-      a.download = `${(BRAND.name || 'export')}_${project || 'all'}_${range}.png`;
+      a.download = `${(BRAND.name || 'export')}_${project || 'all'}_${range.replace(/[^\w.-]/g, '-')}.png`;
       document.body.appendChild(a);
       a.click();
       a.remove();

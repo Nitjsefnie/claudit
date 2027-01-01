@@ -223,7 +223,7 @@ function CacheTTLPanel({ events, range, binMs }) {
         </text>
 
         {/* Y grid */}
-        <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" />{yTicks.map((v, i) => (
+        <rect data-role="plot" data-times={`${useRange.start} ${useRange.end} ${useBin}`} x={padL} y={padT} width={plotW} height={plotH} fill="none" />{yTicks.map((v, i) => (
           <line key={'g'+i} x1={padL} x2={w - padR}
             y1={yBar(v)} y2={yBar(v)}
             stroke={TH_X.grid} strokeOpacity="0.3" />

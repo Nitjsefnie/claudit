@@ -424,7 +424,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
             stroke={color} strokeOpacity="0.4" strokeWidth="1" strokeDasharray="2,3" />
         )}
 
-        <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" /><g data-role="axis">{yTicksL.map((v, idx) => (
+        <rect data-role="plot" data-times={`${range.start} ${range.end} ${binMs}`} x={padL} y={padT} width={plotW} height={plotH} fill="none" /><g data-role="axis">{yTicksL.map((v, idx) => (
           <text data-yl-label="" key={'yl'+idx} x={padL - 6} y={yBar(v) + 4}
             fontSize="9" fill={TH.textDim} textAnchor="end" fontFamily="monospace">
             {humanFmt(v, isCurrency)}

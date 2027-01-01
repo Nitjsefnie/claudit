@@ -54,7 +54,7 @@ def _harness(pricing_dir: Path | None = None) -> str:
       require({str(ROOT / 'src' / 'panel-gating.js')!r});
       require({str(ROOT / 'src' / 'feature-flags.js')!r});
       require({str(ROOT / 'src' / 'human-format.js')!r});
-      require({str(ROOT / 'src' / 'dashboard-binning.js')!r});
+      require({str(ROOT / 'src' / 'dashboard-binning.js')!r}); require({str(ROOT / 'src' / 'view-range.js')!r});
       window.dashboardCol = {{}};
       eval({json.dumps(chr(10).join(parts))});
       window.shortModelName = shortModelName;
