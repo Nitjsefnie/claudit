@@ -12,7 +12,7 @@ from fastapi import APIRouter, Query
 from starlette.requests import Request
 
 from backend import db
-from backend.api_common import Phases, _bucket_seconds, _parse_range
+from backend.api_common import Phases, _bucket_seconds, _parse_range, model_filter_sql
 from backend.cache import cache_response
 from backend.constants import LATENCY_BUCKETS
 from backend.dashboard_queries import _dashboard_queries
@@ -29,18 +29,16 @@ __all__ = [
 router = APIRouter()
 
 
-def _rollup_source(use_rollup: bool, roll_proj: str, roll_model: str) -> str:
-    """The FROM+WHERE fragment for the pure-sums panels.
+def usage_source(use_rollup: bool, roll_proj: str = "", roll_model: str = "") -> str:
+    """The FROM+WHERE fragment for the pure-sums panels, its argument the start.
 
     Pre-aggregated source for everything that is a pure sum/count/min/max.
     `usage_rollup` is grain (session_id, hour, model) and is rebuilt at
     ingest, so the panels read numbers that are already summed instead of
     re-aggregating ~285k records on every request.
 
-    It is only usable when the display bucket is at least an hour wide —
-    the 24h view buckets at 5 minutes, which an hourly rollup cannot
-    express. For those the live subquery below is shaped with the SAME
-    column names, so every query after this point is written once.
+    An hourly rollup cannot express the 24h view's 5-minute buckets or its
+    edge, so the live subquery below has the SAME column names.
     """
     if use_rollup:
         # Project the dim TEXT back inside the source so both fragments
@@ -90,12 +88,12 @@ def _churn_source(project: str | None, model: str | None,
     """
     if use_rollup:
         proj_filter = "AND pj.project_id = %s" if project else ""
-        model_filter = "AND dm.value LIKE %s" if model else ""
+        model_filter = f"AND {model_filter_sql('dm.value')}" if model else ""
         args: list[Any] = [since]
         if project:
             args.append(project)
         if model:
-            args.append(f"%{model}%")
+            args.append(model)
         return {
             "sql": f"""
                 FROM tool_rollup tu JOIN dim_model dm ON dm.id = tu.model_id JOIN projects pj ON pj.proj_id = tu.proj_id
@@ -113,8 +111,8 @@ def _churn_source(project: str | None, model: str | None,
     if project:
         args.append(project)
     if model:
-        model_filter = "AND dm.value LIKE %s"
-        args.append(f"%{model}%")
+        model_filter = f"AND {model_filter_sql('dm.value')}"
+        args.append(model)
     return {
         "sql": f"""
             FROM tool_uses tu JOIN files f ON f.file_id = tu.file_id LEFT JOIN dim_model dm ON dm.id = tu.model_id
@@ -131,8 +129,8 @@ def _response_size_source(project: str | None, model: str | None,
                           use_rollup: bool) -> dict[str, Any]:
     """response_sizes' rows: the per-width rollup (percentiles do not
     compose; all projects at project_id ''), else the live pass."""
-    model_filter = "AND dmm.value LIKE %s" if model else ""
-    model_args = [f"%{model}%"] if model else []
+    model_filter = f"AND {model_filter_sql('dmm.value')}" if model else ""
+    model_args = [model] if model else []
     if use_rollup:
         # The first in-range bucket is served whole, like latency_from_rollup.
         return {"size_src": f"""
@@ -171,13 +169,13 @@ def _dashboard_sources(project: str | None, model: str | None,
         file_args.append(project)
 
     roll_proj = "AND u.project_id = %s" if project else ""
-    roll_model = "AND u.model LIKE %s" if model else ""
-    roll_src = _rollup_source(bucket_s >= 3600, roll_proj, roll_model)
+    roll_model = f"AND {model_filter_sql('u.model')}" if model else ""
+    roll_src = usage_source(bucket_s >= 3600, roll_proj, roll_model)
     roll_args: list[Any] = [since]
     if project:
         roll_args.append(project)
     if model:
-        roll_args.append(f"%{model}%")
+        roll_args.append(model)
 
     churn = _churn_source(project, model, since, bucket_s >= 3600)
 
@@ -230,8 +228,8 @@ def dashboard(
     Queries filter records.is_canonical (ingest.recompute_canonical).
     Legacy
     NULL-uuid rows are kept verbatim and always canonical.
-    `model=opus-4-7` filters the deduped body so every panel derived
-    from it is constrained to records matching the model substring.
+    `model=claude-opus-4-7` filters the deduped body so every panel derived
+    from it is constrained to that model's records.
     cost_by_project is folded from the same rollup source as
     cost_by_model, and tokens_by_project beside it measures the billed
     token partition per project; the route wrapper strips BOTH

@@ -78,7 +78,7 @@ def test_dashboard_hourly_carries_line_churn(app_with_fresh_data):
     assert churn(body_b) == (0, 0)
 
     # The rolled model dimension and the live path both read tu.model.
-    body_m = app_with_fresh_data.get("/api/dashboard?range=3650d&model=sonnet&fresh=1").json()
+    body_m = app_with_fresh_data.get("/api/dashboard?range=3650d&model=claude-sonnet-4-5&fresh=1").json()
     assert churn(body_m) == (10, 4)
     body_x = app_with_fresh_data.get("/api/dashboard?range=3650d&model=no-such-model&fresh=1").json()
     assert churn(body_x) == (0, 0)
