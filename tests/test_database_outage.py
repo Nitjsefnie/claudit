@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import socket
 import threading
@@ -15,11 +16,11 @@ import pytest
 from fastapi import FastAPI
 # The fixtures register on import; pylint only sees names nobody calls.
 from test_ingest import (  # pylint: disable=unused-import
-    _fresh_db_fixture,
+    _fresh_db_fixture, _mini_r2_env_fixture,
 )
 
 from backend import app as app_mod
-from backend import db, session
+from backend import db, ingest, ingest_progress, session
 from backend import login as login_mod
 
 _COOKIE = {"Cookie": f"session={session.make_session_token(7, 'secret', generation=0)}"}
@@ -122,3 +123,28 @@ def test_slow_config_read_keeps_what_a_login_stored_meanwhile(monkeypatch):
     for _ in range(2):
         assert session._cached_user_config(7) == {  # pylint: disable=protected-access
             "web_password_hash": "new"}
+
+
+def test_run_that_cannot_close_its_row_is_shown_as_failed(
+        fresh_db, mini_r2_env, monkeypatch, caplog):
+    def gone(*_args):
+        raise psycopg.OperationalError("connection refused")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ingest, "_close_run", gone)
+        with pytest.raises(psycopg.OperationalError):
+            ingest.run_ingest("manual")
+
+    health = json.loads(bytes(ingest_progress.health().body))
+    assert health["ingest_running"] is False
+    assert health["last_ingest"]["finished_at"] is not None
+    assert health["last_ingest"]["error"].startswith("OperationalError")
+
+    assert ingest.run_ingest("manual")["error"] is None
+    assert "graceful stop" not in caplog.text
+    with db.viz_conn() as conn:
+        row = conn.execute("SELECT finished_at, error, r2_listed FROM ingest_runs "
+                           "ORDER BY id LIMIT 1").fetchone()
+    assert row is not None and row[0] is not None and row[2] > 0
+    assert row[1].startswith("OperationalError")
+    assert not ingest_progress.UNCLOSED

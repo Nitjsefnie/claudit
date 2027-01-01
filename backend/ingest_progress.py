@@ -20,6 +20,11 @@ _PROGRESS: dict = {"phase": "idle", "done": 0, "total": 0,
                    "run_id": None, "started_at": None}
 _PROGRESS_LOCK = threading.Lock()
 
+# The final row values (`_close_run`'s arguments after the run id) of a run
+# that ended while the database was away: /health reads them until the next
+# run writes them.
+UNCLOSED: dict[int, tuple] = {}
+
 HEALTH_TIMEOUT_S = 3.0
 
 log = logging.getLogger("claudit.app")  # /health keeps its unit name
@@ -52,7 +57,10 @@ def health() -> Response:
                 "FROM ingest_runs ORDER BY id DESC LIMIT 1"
             ).fetchone()
             if row:
-                error = r2.redact(row[7])
+                finished_at, stored_error = row[2], row[7]
+                if finished_at is None and row[0] in UNCLOSED:
+                    finished_at, stored_error = UNCLOSED[row[0]][0], UNCLOSED[row[0]][-1]
+                error = r2.redact(stored_error)
                 if error:
                     # Sanitize persisted error text defensively; public health errors
                     # must stay count-only even when stored rows contain object keys.
@@ -61,7 +69,7 @@ def health() -> Response:
                 last_ingest = {
                     "id": row[0],
                     "started_at": row[1].isoformat() if row[1] else None,
-                    "finished_at": row[2].isoformat() if row[2] else None,
+                    "finished_at": finished_at.isoformat() if finished_at else None,
                     "trigger": row[3],
                     "r2_listed": row[4],
                     "reparsed": row[5],

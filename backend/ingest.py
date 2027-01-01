@@ -43,7 +43,7 @@ from backend.ingest_fetch import (  # noqa: F401  (re-export)
 from backend.ingest_persist import _persist  # noqa: F401  (re-export)
 from backend.ingest_runs import (  # noqa: F401  (re-export)  # pylint: disable=unused-import
     _ABORT_ERROR, _close_run, _open_run, _open_run_swept, close_open_run,
-    failed_public_keys, failure_summary, sweep_stale_runs,
+    failed_public_keys, failure_summary, kept_for_next_run, sweep_stale_runs,
 )
 # The listing scan (split for size; the tests reach these through ingest)
 # and the lock-loss guard the bounded steps consult.
@@ -397,6 +397,7 @@ def run_ingest_locked(trigger: str) -> dict:
         try:
             return _run_ingest_locked(trigger)
         finally:
+            _set_progress(phase="idle", done=0, total=0)
             finish_scope()
     phases = timing.Phases("ingest", logger=log, account=True)
     current = _RunTiming(phases)
@@ -408,6 +409,7 @@ def run_ingest_locked(trigger: str) -> dict:
         summary = _run_ingest_locked(trigger)
         return summary
     finally:
+        _set_progress(phase="idle", done=0, total=0)
         scope = finish_scope()
         if scope is not None:
             used_full_scope = (scope.rollups_full if scope.rollups_full is not None
@@ -532,8 +534,9 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
 
     with _timed_step("close_run"):
         finished = datetime.now(timezone.utc)
-        _close_run(run_id, finished, listed, reparsed, inserted, deleted,
-                   newer, err)
+        final = (finished, listed, reparsed, inserted, deleted, newer, err)
+        with kept_for_next_run(run_id, *final):
+            _close_run(run_id, *final)
         summary = {
             "id": run_id,
             "started_at": started.isoformat(),
@@ -564,11 +567,8 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
             _set_progress(phase="warming")
             warm_common()
     with _timed_step("finish"):
-        _set_progress(phase="idle", done=0, total=0)
-        # Authenticated triage only (/admin/ingest response). The broadcast
-        # above serializes eagerly (json.dumps inside broadcast_threadsafe),
-        # so these fields never reach the guest-visible SSE payload; ingest_runs.error is count-only at the
-        # source. Keep these assignments here to preserve that boundary.
+        # Authenticated triage only (/admin/ingest response): the broadcast
+        # above has serialized already, so guests never see these fields.
         summary["failed_keys"] = failed_public_keys(failed)
         if (vacuum_warning := ingest_vacuum.take_warning()) is not None:
             summary["vacuum_warning"] = vacuum_warning
