@@ -14,12 +14,12 @@ _LOADED = [*FILES, *(str(ROOT / "src" / name) for name in (
 _SESSION = {"session_id": "s-1", "model": "m-1", "start_ts": 1767261600, "end_ts": 1767261636, "requests": 2, "cost_usd": 7.24}
 
 
-def _page(steps: str):
-    return _run({}, steps, loaded=_LOADED, ready=READY)
+def _page(steps: str, first: tuple[str, ...] = ()):
+    return _run({}, steps, loaded=[*first, *_LOADED], ready=READY)
 
 
-def _tips(element: str, shape: dict) -> list[dict]:
-    tips = _page(f"const d = window.backendDashToShape({json.dumps(shape)}); start({element}); await settle(); return tips();")
+def _tips(element: str, shape: dict, first: tuple[str, ...] = ()) -> list[dict]:
+    tips = _page(f"const d = window.backendDashToShape({json.dumps(shape)}); start({element}); await settle(); return tips();", first)
     return [{"title": tip[0], **dict(zip(tip[1::2], tip[2::2]))} for tip in tips]
 
 
@@ -34,11 +34,16 @@ def test_the_cache_page_counts_requests_and_shows_times_on_the_pages_clock():
 
 
 @needs_node
-def test_a_ttl_bin_names_its_requests_and_both_its_ends():
+def test_a_ttl_bin_names_its_requests_and_both_its_ends(tmp_path):
     hourly = [{"hour": f"2026-01-01T00:{m}:30Z", "model": "m", "cache_5m_tokens": 5, "cache_1h_tokens": 5, "requests": 75} for m in ("02", "32")]
     tips = _tips("createElement(window.CacheTTLPanel, { events: d.events, range: d.range, binMs: 300000 })", {"bucket_s": 300, "hourly": hourly})
     assert {tip["requests"] for tip in tips} == {"0", "75"}
     assert any("00:00 – " in tip["title"] and tip["title"].endswith("00:05") for tip in tips), tips
+    # A server bucket of 06:00 to 12:00 in New York, by its middle.
+    (tmp_path / "zone.js").write_text("window.TIME_ZONE = 'America/New_York';", encoding="utf-8")
+    tips = _tips("createElement(window.CacheTTLPanel, { events: d.events, range: d.range, binMs: 21600000 })", {
+        "bucket_s": 21600, "hourly": [{**hourly[0], "hour": "2026-01-01T14:00:00Z"}]}, (str(tmp_path / "zone.js"),))
+    assert {(tip["title"][-22:], tip["requests"]) for tip in tips} == {("06:00 – Jan 01, 2026 12:00"[-22:], "75")}, tips
 
 
 @needs_node
