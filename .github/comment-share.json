@@ -108,8 +108,8 @@
     1302
   ],
   "backend/api.py": [
-    4518,
-    17347
+    4184,
+    16209
   ],
   "backend/api_cache.py": [
     1876,
@@ -124,8 +124,8 @@
     5169
   ],
   "backend/api_dashboard.py": [
-    2432,
-    8363
+    2390,
+    8820
   ],
   "backend/api_export.py": [
     3657,
@@ -144,8 +144,8 @@
     7034
   ],
   "backend/api_tool_panels.py": [
-    1437,
-    5074
+    1414,
+    5098
   ],
   "backend/api_web_metrics.py": [
     6036,
@@ -392,16 +392,16 @@
     7712
   ],
   "backend/pricing.py": [
-    5182,
-    13568
+    5175,
+    15048
   ],
   "backend/pricing_document.py": [
     981,
     5241
   ],
   "backend/pricing_load.py": [
-    4756,
-    16604
+    4642,
+    16375
   ],
   "backend/project_aliases.py": [
     4590,
@@ -856,8 +856,8 @@
     17941
   ],
   "src/rates.js": [
-    3676,
-    9067
+    3545,
+    8967
   ],
   "src/record-dedup.js": [
     3988,
@@ -904,8 +904,8 @@
     3170
   ],
   "tests/pricing_data_loader_helpers.py": [
-    2832,
-    10691
+    2818,
+    10737
   ],
   "tests/refresh_fixture_builders.py": [
     1644,
@@ -1204,8 +1204,8 @@
     3967
   ],
   "tests/test_model_group_wiring.py": [
-    5200,
-    12004
+    4120,
+    10811
   ],
   "tests/test_model_select_js.py": [
     2625,
@@ -1236,8 +1236,8 @@
     19695
   ],
   "tests/test_panel_wiring.py": [
-    9883,
-    27374
+    8733,
+    26224
   ],
   "tests/test_parse.py": [
     6216,
@@ -1552,12 +1552,12 @@
     3871
   ],
   "tests/test_web_metrics.py": [
-    7872,
-    22662
+    6561,
+    21382
   ],
   "tests/test_web_metrics_rollup.py": [
-    7568,
-    23682
+    5765,
+    21245
   ],
   "tests/test_workflow_ci_gate.py": [
     7652,
