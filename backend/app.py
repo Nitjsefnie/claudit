@@ -81,7 +81,7 @@ async def lifespan(fastapi_app: FastAPI):
                                 job_defaults={"misfire_grace_time": None})
     sched.add_job(
         lambda: ingest.run_ingest(trigger="cron"),
-        "cron", minute=15,
+        "cron", minute=15, id=constants.INGEST_JOB,
     )
     # Startup ingest: fire ASAP via a one-shot in the scheduler thread so
     # lifespan returns immediately and uvicorn starts serving. /health

@@ -42,13 +42,15 @@
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const yearOf = ts => new Date(ts).getUTCFullYear();
 
-  // A UTC date; `year` says whether a day carries its year, by default when that is not the current one.
-  function fmtDate(ts, { month, day, full, year = yearOf(ts) !== yearOf(Date.now()) } = {}) {
+  // A UTC date, with `time` the time alone on today's; `year` says whether a day carries its year, by default when that is not the current one.
+  function fmtDate(ts, { month, day, full, time, year = yearOf(ts) !== yearOf(Date.now()) } = {}) {
     const d = new Date(ts), two = n => String(n).padStart(2, '0');
     const name = MONTHS[d.getUTCMonth()], suffix = year ? `, ${d.getUTCFullYear()}` : '';
     if (month) return `${name} ${d.getUTCFullYear()}`;
     if (day) return `${name} ${d.getUTCDate()}${suffix}`;
-    if (full) return `${name} ${two(d.getUTCDate())}${suffix} ${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+    const clock = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
+    if (time && d.toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)) return clock;
+    if (full || time) return `${name} ${two(d.getUTCDate())}${suffix} ${clock}`;
     return d.toISOString();
   }
 
@@ -58,5 +60,11 @@
     return `${fmtDate(start, { ...opts, year: split })} – ${fmtDate(end, split ? { ...opts, year: true } : opts)}`;
   }
 
-  Object.assign(window, { humanFormat: { fmt, currency }, fmtDate, fmtDateRange });
+  function fmtAgo(ms) {
+    const minutes = Math.max(0, Math.round(ms / 60_000));
+    return minutes < 1 ? 'just now' : minutes < 60 ? `${minutes} min ago`
+      : minutes < 48 * 60 ? `${Math.round(minutes / 60)} h ago` : `${Math.round(minutes / 1440)} d ago`;
+  }
+
+  Object.assign(window, { humanFormat: { fmt, currency }, fmtDate, fmtDateRange, fmtAgo });
 })();

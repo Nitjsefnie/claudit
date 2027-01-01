@@ -83,6 +83,7 @@ function App() {
   window.viewAddress.useShown({ ...view, page: route, project: activeProject });
   // Bumped by the SSE listener on `ingest_done`.
   const [dashNonce, setDashNonce] = useState(0);
+  const freshness = window.useFreshness(backendOn, dashNonce);
   // refreshMsg is what the polite region announces; refreshRef holds the
   // what-changed line until the refetch it is about has landed.
   const [refreshMsg, setRefreshMsg] = useState('');
@@ -283,14 +284,14 @@ function App() {
           />
         )}
         {backendOn && (
-          <window.RangePicker active={activeRange} onChange={range => go({ range })} />
+          <window.RangePicker freshness={freshness} active={activeRange} onChange={range => go({ range })} />
         )}
         {/* Mounted as soon as the backend is known: Dashboard's four
             self-fetching panels must go out in parallel, not after. */}
-        {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} payloadStale={dashStale} onOpenSession={openSession} />}
+        {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} payloadStale={dashStale} onOpenSession={openSession} readAt={freshness && Date.parse(freshness.read_at)} />}
         {route === 'sessions' && (backendOn || dashData) && (
           <window.SessionsList
-            synth={dashData}
+            synth={dashData} projects={projects} freshness={freshness}
             backendOn={backendOn} project={activeProject} range={activeRange} nonce={dashNonce}
             onOpen={openSession}
           />

@@ -15,7 +15,7 @@ from backend import db
 from backend.api_common import Phases, _bucket_seconds, _parse_range, model_filter_sql
 from backend.cache import cache_response
 from backend.constants import LATENCY_BUCKETS
-from backend.dashboard_queries import SESSION_ORDER, SessionSort, _dashboard_queries
+from backend.dashboard_queries import SessionSort, _dashboard_queries
 from backend.dashboard_build import (
     _dashboard_build, _fold_tokens_by_project, TOKEN_TYPE_FIELDS,
     drop_zero_token_types, surviving_token_types,
@@ -186,7 +186,7 @@ def _dashboard_sources(project: str | None, model: str | None,
         "churn_args": churn["args"],
         "churn_ts": churn["ts"],
         "file_args": file_args,
-        "session_order": SESSION_ORDER[sort],
+        "sort": sort,
         **_response_size_source(project, model, since, bucket_s,
                                 bucket_s in LATENCY_BUCKETS),
     }
@@ -206,8 +206,8 @@ def dashboard_route(
     The cached body carries the enabled project-comparison fields
     (one cache entry shared by every caller, so `cache.warm(dashboard)`
     keeps working and a guest never triggers a second compute). Guests
-    get the same payload MINUS those two keys: per-project names/costs/
-    tokens are exactly what the guest gates on /api/projects and on
+    get the same payload MINUS those two keys and the sessions' projects:
+    per-project names/costs/tokens are exactly what the guest gates on /api/projects and on
     project= exist to withhold (see session.auth_middleware), and
     /api/dashboard is guest-accessible. Copy, never mutate: the cached
     object serves later non-guest hits."""
@@ -215,6 +215,8 @@ def dashboard_route(
     if bool(getattr(request.state, "is_guest", False)):
         payload = {k: v for k, v in payload.items()
                    if k not in ("cost_by_project", "tokens_by_project")}
+        if "sessions" in payload:
+            payload["sessions"] = [{k: v for k, v in row.items() if k != "project_id"} for row in payload["sessions"]]
     return payload
 
 

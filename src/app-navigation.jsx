@@ -1,9 +1,39 @@
-var { useState } = React;
+var { useState, useEffect } = React;
 const BRAND = window.BRAND || {};
 
 window.RANGE_LABELS = { '1d': '24h', '7d': '7d', '30d': '30d', '90d': '90d', '365d': '1y', all: 'all' };
 
-function RangePicker({ active, onChange }) {
+// Up to when the stored data reaches, asked every minute and after each live refresh.
+function useFreshness(on, nonce) {
+  const [held, setHeld] = useState(null);
+  useEffect(() => {
+    if (!on) return undefined;
+    let live = true;
+    const ask = () => window.dashboardFetch.getJson('/api/freshness').then(
+      b => { if (live) setHeld({ ...b, clockLag: Date.parse(b.now) - Date.now(), seen: Date.now() }); },
+      () => { if (live) setHeld(h => h && { ...h, seen: Date.now() }); });
+    ask();
+    const timer = setInterval(ask, 60_000);
+    return () => { live = false; clearInterval(timer); };
+  }, [on, nonce]);
+  return held;
+}
+
+function FreshnessLine({ freshness: f }) {
+  if (!f) return <span className="freshness">{'\u00a0'}</span>; // holds the line's place
+  const clock = iso => window.fmtDate(Date.parse(iso), { time: true });
+  const age = f.read_at ? f.seen + f.clockLag - Date.parse(f.read_at) : null;
+  const late = age === null ? f.last_failed : age > 2 * f.interval_s * 1000;
+  const parts = [
+    f.read_at ? `read ${window.fmtAgo(age)} (${clock(f.read_at)})` : 'nothing read yet',
+    late && f.last_failed && 'the last read failed',
+    f.newest_request && `newest request ${clock(f.newest_request)}`,
+    f.next_read && `next read about ${clock(f.next_read)}`,
+  ];
+  return <span className={'freshness' + (late ? ' late' : '')}>{parts.filter(Boolean).join(' · ')} UTC</span>;
+}
+
+function RangePicker({ active, onChange, freshness }) {
   return (
     <div className="project-picker" data-perf-region="range_picker" style={{ borderTop: '1px solid #2a2a4a' }}>
       <span style={{ color: '#9090b0', fontFamily: 'monospace', fontSize: 11, marginRight: 8 }}>range:</span>
@@ -14,6 +44,7 @@ function RangePicker({ active, onChange }) {
           onClick={() => onChange(value)}
         >{label}</button>
       ))}
+      <FreshnessLine freshness={freshness} />
     </div>
   );
 }
@@ -100,6 +131,7 @@ function TopBar({ route, setRoute, isGuest, backendOn, range, project }) {
 window.ExportButton = ExportButton;
 window.TopBar = TopBar;
 window.RangePicker = RangePicker;
+window.useFreshness = useFreshness;
 
 window.inspectorEmptyGuidance = () => window.featureOn('sessions')
   ? 'Pick a session from the Sessions list to inspect its timeline, tool calls, and context growth.'

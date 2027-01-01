@@ -180,6 +180,7 @@ function backendDashToShape(b) {
       model: short(s.model),
       models_used: (s.models_used || []).map(short),
       estimated: !!s.estimated,
+      project_id: s.project_id,
     };
   });
   return {

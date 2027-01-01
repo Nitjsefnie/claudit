@@ -315,13 +315,16 @@ code {
 }
 .srow {
   display: grid;
-  grid-template-columns: 90px 180px 90px 200px 110px 110px 100px 100px;
+  grid-template-columns: var(--srow-project,) 90px 100px 160px 75px 75px 190px 85px 85px 90px 90px;
+  column-gap: 8px;
   align-items: center;
   padding: 11px 18px;
   border-bottom: 1px solid var(--border);
   font-size: 14px;
   transition: background 120ms ease;
 }
+.with-project { --srow-project: 150px; }
+.more-models { padding: 0 5px; border: 1px solid var(--border-2); border-radius: 999px; background: none; color: var(--fg-2); font: 11px var(--mono); cursor: pointer; }
 .srow:last-child { border-bottom: 0; }
 .srow.shead {
   background: var(--bg-soft);
@@ -474,6 +477,8 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   padding: 10px 22px; background: var(--bg-soft);
   border-bottom: 1px solid var(--border);
 }
+.freshness { margin-left: auto; padding-left: 12px; align-self: center; white-space: nowrap; font: 11px var(--mono); color: var(--muted); }
+.freshness.late { color: var(--warn); }
 .pp-btn {
   background: var(--bg);
   color: var(--muted);
@@ -674,6 +679,8 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
     justify-items: start;
   }
   .topnav, .topbar-left, .topbar-right { flex-wrap: wrap; }
+  [data-perf-region="range_picker"] { flex-wrap: wrap; }
+  .freshness { flex: 1 0 100%; padding: 0; min-height: 32px; line-height: 16px; white-space: normal; }
 }
 
 /* A phone: no text below 11px. "Desktop site" lays the page out 980px wide

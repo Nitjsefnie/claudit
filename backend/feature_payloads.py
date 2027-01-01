@@ -66,12 +66,9 @@ def project_dashboard(payload: dict, config: Config) -> dict:
     out["hide_rate_limits"] = not config.features["rate_limits"]
     if not (config.features["sessions"] or config.features["burn_rate"]):
         out.pop("sessions", None)
-    else:
+    elif not config.features["sessions"]:
         for session in out.get("sessions", []):
-            if not config.features["burn_rate"]:
-                session.pop("ctx_at_end", None)
-            if not (config.features["context_growth"] or config.features["burn_rate"]):
-                session.pop("models_used", None)
+            session.pop("project_id", None)
     if not any(config.features[key] for key in (*TOKEN_CONSUMERS, "sessions")):
         out.pop("estimated_models", None)
     if not hourly_enabled(config):

@@ -213,7 +213,7 @@ def _fold_tokens_by_project(rows) -> list:
 
 
 def _session_entry(row, ctx_end: dict) -> dict:
-    (sid, st, et, reqs, inp, out, cc, cr, cost, dom, models_used) = row
+    (sid, st, et, reqs, inp, out, cc, cr, cost, dom, models_used, project) = row
     # null (not 0) when ctx_turns is empty so the UI can flag the dot
     # as "ctx unknown" instead of silently falling back to a synthetic
     # duration-based size encoding.
@@ -231,6 +231,7 @@ def _session_entry(row, ctx_end: dict) -> dict:
         "model": dom or "",
         "models_used": list(models_used or []),
         "ctx_at_end": ctx_at_end,
+        "project_id": project,
     }
 
 
