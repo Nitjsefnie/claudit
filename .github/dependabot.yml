@@ -104,8 +104,8 @@ updates:
         patterns:
           - "*"
 
-  # Owns every FROM: the root Dockerfile's Python base, Postgres in
-  # compose/postgres and the native reparse gate's compiler. The ignore holds
+  # Owns every FROM: the root Dockerfile's Python base, the servers in
+  # compose/postgres, native reparse gate's compiler. The ignore holds
   # Postgres in major 16: a major bump changes on-disk storage semantics,
   # so it is a deliberate migration, not a weekly PR. Dependabot names the
   # mirror.gcr.io image library/postgres — an ignore on `postgres` does not

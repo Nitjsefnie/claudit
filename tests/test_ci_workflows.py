@@ -10,7 +10,7 @@ from pathlib import Path, PurePosixPath
 import pytest
 import yaml
 
-from tests.workflow_checks import dockerfile_from_reference, exec_step, references
+from tests.workflow_checks import exec_step, references
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -169,9 +169,6 @@ def _service_images() -> list[tuple[str, str]]:
     return found
 
 
-POSTGRES_PRIMARY = "mirror.gcr.io/library/postgres:"
-
-
 def test_every_postgres_job_uses_the_cached_action() -> None:
     """A service/container bypass would pull before the cache can restore."""
     postgres = [(where, image) for where, image in _service_images() if "postgres" in image]
@@ -179,12 +176,6 @@ def test_every_postgres_job_uses_the_cached_action() -> None:
     docs = [(path.name, yaml.safe_load(path.read_text(encoding="utf-8")) or {}) for path in _workflow_files()]
     callers = [name for name, doc in docs for job in (doc.get("jobs") or {}).values() for step in job.get("steps", []) if step.get("uses") == "$/.github/actions/postgres"]
     assert sorted(callers) == sorted(["tests.yml", "tests.yml", "test-data.yml", "test-data-explore.yml", "smoke.yml", "refresh-pricing.yml"]), callers
-
-
-def test_postgres_action_uses_the_gcr_mirror_primary() -> None:
-    """The pinned primary reference is the Google mirror; public ECR falls back."""
-    reference = dockerfile_from_reference(REPO_ROOT / "compose/postgres/Dockerfile")
-    assert reference.startswith(POSTGRES_PRIMARY)
 
 
 def _dependabot_docker_files() -> list[Path]:
@@ -244,11 +235,11 @@ def _image_refs(path: Path) -> list[str]:
 
 
 def _public_ecr_refs(files: list[Path]) -> tuple[int, list[tuple[Path, str]]]:
-    """(references read, those refused: in YAML a public ECR lookup; in a Dockerfile public ECR, or unjudgeable for a `$` or `\\` in it)."""
+    """(references read, those refused: in YAML a public ECR lookup; in a Dockerfile public ECR, or unjudgeable for a `$` or `\\` in it, but for `${TARGETARCH}`, a stage of the same file)."""
     refs = [(path, ref) for path in files for ref in _image_refs(path)]
     return len(refs), [(path, ref) for path, ref in refs if (
         _PUBLIC_ECR.search(ref) if _YAML_NAME.search(path.name)
-        else "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws")]
+        else ref != "${TARGETARCH}" and "$" in ref or "\\" in ref or ref.split("/")[0].split(":")[0].lower() == "public.ecr.aws")]
 
 
 def test_no_dependabot_owned_image_names_public_ecr() -> None:

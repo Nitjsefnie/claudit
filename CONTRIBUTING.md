@@ -123,9 +123,10 @@ That builds the root `Dockerfile` (a build stage compiles `native/`
 with gcc; the final image installs the wheel and carries no compiler) and
 starts two services:
 
-- **db** — PostgreSQL 16, built locally from the one-line Dockerfile CI
-  pins (`compose/postgres/Dockerfile`; the same image CI's smoke leg
-  runs from its cache). On its first boot, against an
+- **db** — [pgrust](https://github.com/Nitjsefnie/pgrust), a PostgreSQL 18
+  compatible server, from the image CI pins (`compose/postgres/Dockerfile`);
+  PostgreSQL 16 on a machine that is not amd64, for which pgrust has no
+  image. On its first boot, against an
   empty data directory,
   `compose/postgres-init.sql` creates the `claudit` application database and
   the external `claudit_auth` database with its two-column `users` table —
@@ -158,6 +159,26 @@ volume along with the containers and the network, so the next
 init script. A plain `docker compose down` keeps the volume, and the
 databases (and the data already ingested into them) are still there next
 time.
+
+**A `pgdata` volume made by PostgreSQL 16** (v0.5 and older, on amd64) cannot
+be opened by pgrust, and the db container stops with an error naming the
+version. `docker compose down -v` starts empty: the transcripts are ingested
+again, and the accounts in `claudit_auth` are gone. To carry the data over,
+dump it with the old checkout, before updating:
+
+```bash
+docker compose up -d --wait db
+for name in claudit claudit_auth; do
+  docker compose exec -T db pg_dump -U postgres --clean --if-exists "$name" > "$name.sql"
+done
+docker compose down -v
+# update the checkout, then
+docker compose up -d --build --wait db
+for name in claudit claudit_auth; do
+  docker compose exec -T db psql -U postgres -qo /dev/null -v ON_ERROR_STOP=1 "$name" < "$name.sql"
+done
+docker compose up -d --build
+```
 
 **Storage defaults to the bundled fixtures.** `CLAUDIT_R2_ENDPOINT` points at the
 repository's `fixtures/r2_mini/`, mounted read-only into the container at
@@ -418,7 +439,7 @@ The rest need GitHub and run on their own:
 | `scorecard` | OpenSSF Scorecard: measures the repository's supply-chain posture (branch protection, signed releases, pinned actions, review history) and uploads the SARIF to code scanning. Weekly on Saturday at 02:41 UTC, off the :23 at which the pricing refresh runs every hour, and on manual dispatch. It is a **trend signal, not a gate** — it runs on no contribution event, so it is never a second verdict on a commit `ci-gate` already judges, and a red scorecard never blocks a release or a merge. Publishing (`publish_results`, over OIDC) happens only on the upstream default branch: a fork's run files into the fork's store, another branch's under this repository's name. The write permissions it needs (`security-events`, `id-token`) sit on the job, never on the workflow, because upstream refuses to publish from a workflow that declares write permissions above the job. |
 | `audit` | `Nitjsefnie-Actions/dependency-audit`: `pip-audit` over every requirements file, `backend/requirements.txt` as well as the root ones, resolving the full transitive tree, and `npm audit` over the CI toolchain's `package-lock.json` (`ecosystems: 'python npm'`). `install-retry: 'whole-command'` reruns the whole install after any failure for up to 300 seconds, where `'pip'` retries only the connection errors and responses pip itself retries. `requirements-pyyaml.txt` is passed as `sdist-wheels` because `uvicorn[standard]` in `backend/requirements.txt` pulls in PyYAML, which this repository installs from its pinned sdist. Also runs standalone on every push and pull request and daily on a cron — an advisory lands without a commit here to hang it on. |
 | `panel-layout` | The rendered-layout gate. Drives the real page in headless Chromium against the frozen payload set in `fixtures/layout/` at four viewport widths. The document must be no wider than the viewport, and every panel region's `getBoundingClientRect()` must sit inside its own panel and intersect no other. It exists because nothing else in the suite renders the dashboard, so a layout defect such as a legend drawn over its chart passes every other check. One generic check over every panel, not a suite per panel; no database and no bucket. The browser driver is a devDependency like every other CI tool here. |
-| `docker-smoke` | The container leg: builds the `Dockerfile` image and boots the compose stack (`compose.yaml` — Postgres built from the pinned one-line Dockerfile with its first-boot init, the app on the `file://` fixture mirror) on a bare runner that carries no `CLAUDIT_R2_*` or legacy `R2_*` variables. Asserts the RESOLVED compose config is file-backed and credential-free before `up`, probes `/health` until the startup ingest finishes against the mounted mirror, and tears the stack down under `if: always()`. Both registry images come from the Actions cache (below): every compose call adds `.github/docker-smoke.compose.yaml`, which runs `db` from the cached Postgres tag with `pull_policy: never`, and the build finds the cached base in the local image store because nothing passes `--pull`. A ci-gate leg on every change outside the docs-only, setup-only, bot-data-only and thresholds-only classes. |
+| `docker-smoke` | The container leg: builds the `Dockerfile` image and boots the compose stack (`compose.yaml` — the database built from the pinned `compose/postgres/Dockerfile` with its first-boot init, the app on the `file://` fixture mirror) on a bare runner that carries no `CLAUDIT_R2_*` or legacy `R2_*` variables. Asserts the RESOLVED compose config is file-backed and credential-free before `up`, probes `/health` until the startup ingest finishes against the mounted mirror, and tears the stack down under `if: always()`. Both registry images come from the Actions cache (below): every compose call adds `.github/docker-smoke.compose.yaml`, which runs `db` from the cached Postgres tag with `pull_policy: never`, and the build finds the cached base in the local image store because nothing passes `--pull`. A ci-gate leg on every change outside the docs-only, setup-only, bot-data-only and thresholds-only classes. |
 | `actionlint` | `actionlint` + `zizmor` over the workflow files themselves and the local composite actions. A broken workflow does not go red, it silently stops running. Runs as a ci-gate leg on every non-docs change; the conflict-marker and commit-subject checks sit in the aggregate job instead, so a documentation-only change meets them too. `actionlint` reads workflows only, so `scripts/ci/action_workflows.py` first writes each `.github/actions/*/action.yml` as a workflow under `.actionlint-actions/` (git-ignored, inside the checkout so that `$/` action references resolve), and a finding in one names the action; `zizmor` reads the actions themselves. |
 | `release` | Starts when `ci gate` completes on a successful `master` push, then releases only a commit that itself changed `VERSION`, after every other check on that commit has passed. The `v*` tag is what it creates, not what starts it, and once created the tag is protected against moving and deleting. The release attaches no built files, so there is nothing to build first or to replace. A dispatch releases the branch tip, or the commit its `sha` input names. Dev versions (`X.Y.Z-dev`) tag nothing. A failed release leaves a red `release` run. |
 | `release-dispatch` | Manual dispatch validates `X.Y.Z`, pushes its VERSION commit with the `master-push` deploy key, and ends there. On `release` completion, a keyless `decide` job attributes the run to the commit introducing master's current VERSION, then requires a successful release conclusion plus both tag and release probes before the keyed successor pushes the next patch `-dev`. A failed introducer's release leaves a red successor run and blocks that push; other commits' runs exit quietly. Dispatch and successor use separate concurrency groups. Each push is first retried through retry.sh; master movement retries up to three times; rejection on unchanged master fails. Not the `Nitjsefnie-Actions/release-dispatch` `verify`/`publish` actions: they tag the default branch's current head with no VERSION commit, while this repository's tag comes from `release` acting on the VERSION commit, followed by the `-dev` successor that `version-guard` and the tree's VERSION depend on, so no stage of the action can replace one of these. |
@@ -433,16 +454,15 @@ CI never depends on an anonymous registry image pull succeeding at that
 moment when the Actions cache has the image. One composite,
 `.github/actions/cached-image/action.yml`, restores an image archive by an
 exact key; on a miss it pulls the primary reference with three bounded attempts
-and backoff, then tries the same reference on the fallback registry with its own
-three bounded attempts. Only a successful pull from either source is
+and backoff, then tries the same reference on the fallback registry, where there is one, with
+three attempts of its own. Only a successful pull from either source is
 tagged and saved. Concurrent saves may lose the race without failing the
 job. A loaded archive carries a local tag, and callers use that tag, never
 a registry reference.
 
 The Postgres image's digest lives in `compose/postgres/Dockerfile`.
-`.github/actions/postgres-image/action.yml` derives the key (digest plus runner OS/architecture), the
-`public.ecr.aws/docker/library/postgres` fallback at the same digest, and the local
-tag `claudit-postgres:<digest>`. The five database workflows (`tests`,
+`.github/actions/postgres-image/action.yml` derives the key (digest plus runner OS/architecture) and the local
+tag `claudit-postgres:<digest>` from its amd64 line; the image is on `ghcr.io` alone, so it has no fallback. The five database workflows (`tests`,
 `test-data`, `test-data-explore`, `smoke`, `refresh-pricing`) start
 Postgres through `.github/actions/postgres/action.yml` after checkout,
 which gets that image, starts the tag with `--pull never`, and waits for

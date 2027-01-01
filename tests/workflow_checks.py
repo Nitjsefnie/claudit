@@ -326,12 +326,9 @@ def output_references(value: str, steps: list[dict]) -> set[tuple[str, str]]:
 
 
 def dockerfile_from_reference(path: Path) -> str:
-    """The FROM reference; raises unless exactly one line starts with FROM and it names a reference."""
-    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("FROM")]
-    assert len(lines) == 1, (path, lines)
-    match = re.match(r"FROM\s+([^\s#]+)", lines[0])
-    assert match, lines[0]
-    return match[1]
+    """The reference of its one amd64 stage."""
+    reference, = re.findall(r"(?m)^FROM\s+([^\s#]+) AS amd64$", path.read_text(encoding="utf-8"))
+    return reference
 
 
 def assert_apt_sanitizer(root: Path, step: dict) -> None:

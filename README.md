@@ -537,7 +537,9 @@ Then restart the service (`systemctl restart claudit`, or uvicorn by hand). All
 three installs matter: without the last one the service stops at start with
 `ModuleNotFoundError: No module named 'claudit_json'`. An environment whose
 Python is older than 3.14 is made anew first, as in the Quick start. With
-Docker Compose, `git pull && docker compose up --build -d` does all of it.
+Docker Compose, `git pull && docker compose up --build -d` does all of it, except
+that on amd64 a `pgdata` volume made by PostgreSQL 16 (v0.5 and older) is
+[carried over or dropped](CONTRIBUTING.md#running-with-docker) first.
 
 The start applies schema changes by itself. When an update changes how
 transcripts are read, the first ingest reads every one of them again and

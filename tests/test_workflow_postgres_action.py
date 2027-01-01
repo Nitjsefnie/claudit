@@ -165,22 +165,19 @@ def test_start_uses_the_saved_local_tag_without_a_pull():
     assert _docker_commands(acquire["run"], "load") == [["docker", "load", "--input", "$archive"]]
 
 
-def test_fallback_uses_the_primary_digest_and_is_tried_second():
+def test_the_image_has_no_fallback_and_another_one_is_tried_second():
     image = _step(IMAGE_ACTION, id="image")
     acquire = _step(CACHED_ACTION, id="acquire")
-    assert ('CLAUDIT_POSTGRES_FALLBACK_REPOSITORY="public.ecr.aws/docker/library/postgres"'
-            in image["run"])
     echoes = [shlex.split(line)[1] for line in image["run"].splitlines()
               if line.strip().startswith("echo ")]
     # The error echoes are not GITHUB_OUTPUT writes; only name=value ones are.
     outputs = dict(token.split("=", 1) for token in echoes
                    if re.match(r"\w+=", token))
     assert outputs["ref"] == "${CLAUDIT_POSTGRES_REPOSITORY}@${CLAUDIT_POSTGRES_DIGEST}"
-    assert outputs.get("fallback") == (
-        "${CLAUDIT_POSTGRES_FALLBACK_REPOSITORY}@${CLAUDIT_POSTGRES_DIGEST}")
+    assert "fallback" not in outputs and "fallback-ref" not in _cached_step()["with"]
     assert acquire["env"].get("CLAUDIT_IMAGE_FALLBACK_REF") == (
         "${{ inputs.fallback-ref }}")
-    assert ('for ref in "$CLAUDIT_IMAGE_REF" "$CLAUDIT_IMAGE_FALLBACK_REF"; do'
+    assert ('for ref in "$CLAUDIT_IMAGE_REF" ${CLAUDIT_IMAGE_FALLBACK_REF:+"$CLAUDIT_IMAGE_FALLBACK_REF"}; do'
             in acquire["run"])
 
 
@@ -188,8 +185,8 @@ def test_postgres_failure_message_is_unchanged():
     """The label threads into the shared error text, word for word."""
     acquire = _step(CACHED_ACTION, id="acquire")
     assert acquire["env"]["CLAUDIT_IMAGE_LABEL"] == "${{ inputs.label }}"
-    assert ('echo "::error::${CLAUDIT_IMAGE_LABEL} image cache had no entry; both '
-            'registries failed after three attempts each. Registry answers '
+    assert ('echo "::error::${CLAUDIT_IMAGE_LABEL} image cache had no entry; every '
+            'registry failed after three attempts. Registry answers '
             'follow:" >&2') in acquire["run"]
 
 
