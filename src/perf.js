@@ -2,7 +2,8 @@
 // stability and main-thread blocking, batched into POST /api/metrics.
 // Three journeys are timed, each as a total with a fetch/client split so
 // a slow server can be told apart from a slow browser (dashboard_open
-// splits its fetch into network, parse and main-thread wait), and two
+// splits its fetch into network, parse and main-thread wait, and a page's
+// first one counts from the navigation, its `start` part), and two
 // PerformanceObservers carry the observed metrics.
 // Plain JS on purpose -- no React, no JSX -- so node can execute it and
 // tests/test_perf_js.py drives the real thing against faked browser
@@ -59,6 +60,7 @@
 
   let phase = 'pre_paint';
   const open = {};
+  let pageOpened = false;
   let buffer = [];
   let timer = null;
 
@@ -152,7 +154,12 @@
 
   function openJourney(name) {
     if (JOURNEYS.indexOf(name) < 0) return;
-    open[name] = { t0: now(), fetch: null };
+    open[name] = { t0: now(), fetch: null, start: null };
+    if (name !== 'dashboard_open' || pageOpened) return;
+    pageOpened = true;
+    if (typeof performance !== 'undefined' && ok(performance.timeOrigin)) {
+      open[name].start = open[name].t0 - performance.timeOrigin;
+    }
   }
 
   function closeFetch(name, detail) {
@@ -182,7 +189,8 @@
     phase = 'post_usable';
     const total = now() - j.t0;
     if (!ok(total)) return;
-    const rows = [{ metric: name, part: 'total', value: total }];
+    const rows = [{ metric: name, part: 'total', value: total + (j.start || 0) }];
+    if (ok(j.start)) rows.push({ metric: name, part: 'start', value: j.start });
     if (j.fetch !== null) {
       // Keep the split: a total that
       // regressed while its client share did not is a different problem.
