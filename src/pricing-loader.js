@@ -5,8 +5,7 @@
 // URL the page names on this script tag (data-pricing, which the backend
 // cache-busts like every /src asset), else the file beside this script,
 // revalidating either way, and installs the tables over several tasks.
-// The first window.loadPricing() starts the download; its promise resolves
-// once the tables exist.
+// The first window.loadPricing() starts the download.
 // Exposes the derived token and web-search rate tables, dated boundaries,
 // provider schedules, and the weekly schedule lookup used by src/rates.js.
 
@@ -399,8 +398,7 @@ function* _installPricing(read, fetched) {
 
   // Every rate a free model carries: zero. Returned for any id _isFreeModel
   // (src/rates.js) matches.
-  // Deliberately NOT a window.modelRates row, so it is not enumerable as an
-  // exact key.
+  // NOT a window.modelRates row, so it is not enumerable as an exact key.
   window.FREE_RATES = Object.fromEntries(Object.keys(_RATE_FIELDS).map((k) => [k, 0]));
   window.scheduleRatesAt = _scheduledRates;
 
