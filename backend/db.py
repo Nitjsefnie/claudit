@@ -1,12 +1,5 @@
-"""Postgres connection pools.
-
-Two pools:
-- viz_pool   → claudit (this app's tables)
-- auth_pool  → external users DB (READ-ONLY from this application:
-               password hashes only; user session secrets live in
-               claudit's own user_session table)
-
-The pools never join across DBs.
+"""Postgres connection pools: viz_pool on claudit's own database, auth_pool on the external
+users database, read-only, for the password hashes. They never join.
 """
 from __future__ import annotations
 
@@ -23,11 +16,6 @@ from psycopg.pq import ExecStatus, TransactionStatus
 from psycopg_pool import ConnectionPool
 
 from backend import pool_reset_debug
-# The schema, as an ordered list of files applied under one content
-# stamp. Re-exported because `db.SCHEMA_PATH` and
-# `db.SCHEMA_PATHS` are the names the startup tests reach for, and
-# the list itself lives in schema_files so this module stays inside
-# the size-ratchet action's 500-line ceiling.
 # pylint: disable=unused-import
 from backend.env_config import load_dotenv, require_env
 from backend.schema_files import (  # noqa: F401
@@ -41,9 +29,7 @@ _VIZ: ConnectionPool | None = None
 _AUTH: ConnectionPool | None = None
 _POOL_LOCK = threading.Lock()
 
-# Connections currently checked out of the viz pool, so teardown can
-# cancel a statement that is stuck server-side. viz_conn is
-# the single checkout point for both API traffic and ingest phases.
+# Checked-out connections, whose statements teardown cancels. All traffic passes viz_conn.
 _VIZ_ACTIVE: set = set()
 _VIZ_ACTIVE_LOCK = threading.Lock()
 
@@ -59,31 +45,20 @@ def untrack_viz_conn(conn) -> None:
 
 
 def sql_text(query: str) -> LiteralString:
-    """Mark a programmatically assembled query as executable LiteralString.
+    """Mark an assembled query as executable.
 
-    Only owned SQL fragments and integer bucket widths are assembled;
-    user input reaches SQL solely as %s parameters. LiteralString
-    therefore preserves execute's literal-only guarantee by construction
-    and fits both psycopg Query and QueryNoTemplate without including
-    templatelib.Template's incompatible overload."""
+    Only for SQL built from our own fragments and integer bucket widths; user input
+    reaches SQL as %s parameters alone.
+    """
     return cast(LiteralString, query)
 
 
 def _probe_first_connection(dsn: str, env_var: str, label: str) -> None:
-    """Connect once, synchronously, before a pool opens.
+    """Connect once before a pool opens, so that a rejected DSN names its cause.
 
-    The pool starts its connection workers in the background: a DSN the
-    server rejects (wrong password, missing database) fails only inside
-    those workers, which log it on the psycopg pool logger at most, while
-    the first client sees a bare PoolTimeout with the cause suppressed
-    (`raise ... from None` in getconn). First boot then fails on a
-    timeout that names neither the database nor the reason.
-
-    One bounded direct connection surfaces the driver's diagnostics: on
-    failure the server's FATAL (or the dial error) reaches the log and
-    the boot abort chained to a RuntimeError naming the env var whose
-    DSN to check — the SV-SCHEMA-FAIL-FAST shape. On success the
-    connection is discarded; the pool's own workers fill from there.
+    The pool connects in background workers: a wrong password or a missing database would
+    reach the first client as a bare PoolTimeout without the reason. Here the server's error
+    aborts the boot, chained to the variable to check (SV-SCHEMA-FAIL-FAST).
     """
     try:
         with closing(psycopg.connect(dsn, connect_timeout=CONNECT_TIMEOUT_S)):
@@ -106,8 +81,9 @@ CHECK_TIMEOUT_S = 3.0
 def check_connection(conn: psycopg.Connection) -> None:
     """Raise unless the server answers an empty query within CHECK_TIMEOUT_S.
 
-    ConnectionPool.check_connection waits for a server that accepts the
-    query and never answers, and the pool's own timeout does not end it."""
+    ConnectionPool.check_connection waits without end for a server that accepts the query
+    and never answers, whatever the pool's own timeout.
+    """
     pgconn = conn.pgconn
     if pgconn.transaction_status != TransactionStatus.IDLE:
         raise psycopg.OperationalError("the connection is not idle")
@@ -132,13 +108,10 @@ def viz_pool() -> ConnectionPool:
             _probe_first_connection(dsn, "CLAUDIT_DATABASE_URL_VIZ", "viz")
             _VIZ = ConnectionPool(
                 dsn,
-                # Sync read endpoints run blocking psycopg in FastAPI's threadpool;
-                # a dashboard fans out concurrent queries, so the pool must accommodate
-                # that concurrency instead of serializing the request fan-out.
+                # A dashboard sends its queries at once, each on a thread of FastAPI's pool.
                 min_size=2, max_size=20, timeout=10,
                 kwargs={"autocommit": False, "connect_timeout": CONNECT_TIMEOUT_S},
-                # Explicit open: the implicit-open default is deprecated in
-                # psycopg_pool and flips to False in a future release.
+                # The implicit default is deprecated in psycopg_pool.
                 open=True,
                 **pool_reset_debug.pool_options(check_connection),
             )
@@ -146,9 +119,7 @@ def viz_pool() -> ConnectionPool:
 
 
 def reset_viz_pool() -> None:
-    """Close and drop the cached viz pool so the next viz_pool() call
-    re-reads CLAUDIT_DATABASE_URL_VIZ. Test suites need this between scratch-DB
-    configurations; production code never calls it."""
+    """For tests: the next viz_pool() reads CLAUDIT_DATABASE_URL_VIZ again."""
     global _VIZ
     with _POOL_LOCK:
         if _VIZ is not None:
@@ -160,9 +131,7 @@ def reset_viz_pool() -> None:
 
 
 def viz_pool_statistics() -> dict:
-    """Current viz-pool gauges for /health's cache readout:
-    requests_waiting is the acquire-queue depth; {} when no pool exists,
-    because its absence must not gain /health a failure mode."""
+    """Gauges for /health; {} without a pool, which must not fail it. requests_waiting is the queue."""
     try:
         stats = viz_pool().get_stats()
     except Exception:  # noqa: BLE001 - a readout must not fail the readout
@@ -181,23 +150,17 @@ def auth_pool() -> ConnectionPool:
                 dsn,
                 min_size=1, max_size=4, timeout=10,
                 kwargs={"autocommit": True, "connect_timeout": CONNECT_TIMEOUT_S,
-                        # claudit only READS the auth DB — enforce it at the
-                        # server on every connection the pool opens, so a
-                        # future write raises ReadOnlySqlTransaction instead
-                        # of committing. The option rides the
-                        # startup packet, so pool reconnects inherit it.
+                        # Enforced by the server, and sent with each connect, so reconnects have
+                        # it too: a write raises ReadOnlySqlTransaction.
                         "options": "-c default_transaction_read_only=on"},
                 check=check_connection,
-                # Same explicit open as the viz pool above.
                 open=True,
             )
         return _AUTH
 
 
 def reset_auth_pool() -> None:
-    """Close and drop the cached auth pool so the next auth_pool() call
-    re-reads CLAUDIT_DATABASE_URL_AUTH. Mirrors reset_viz_pool; test suites need
-    this between auth-DB configurations, production code never calls it."""
+    """For tests: the next auth_pool() reads CLAUDIT_DATABASE_URL_AUTH again."""
     global _AUTH
     with _POOL_LOCK:
         if _AUTH is not None:
@@ -221,14 +184,9 @@ def viz_conn(timeout: float | None = None):
 def cancel_viz_queries() -> None:
     """Cancel every statement in flight on a checked-out viz connection.
 
-    Called from lifespan teardown after the abort request:
-    the bounded steps cannot fire while a run sits inside one long
-    single-statement phase — the clean restamp, a rollup rebuild — so the
-    cancel is what stops the statement server-side; the driver raises
-    QueryCanceled, which the run classifies as the abort arriving.
-    Cancels API-traffic statements too: at teardown the process is
-    stopping and their requests are doomed with it. Best-effort — a
-    connection already gone, or a cancel refusal, must not break teardown.
+    For teardown, after the abort request: no bounded step fires inside one long statement,
+    such as a rollup rebuild. The driver raises QueryCanceled, which the run books as the
+    abort. Best effort: a connection already gone must not break teardown.
     """
     with _VIZ_ACTIVE_LOCK:
         active = list(_VIZ_ACTIVE)
@@ -246,26 +204,18 @@ def auth_conn():
         yield conn
 
 
-# Arbitrary but fixed key for the advisory lock the migration holds.
-# Two processes starting at once would otherwise run the same DDL
-# concurrently: IF NOT EXISTS makes each statement individually safe, but
-# two backends creating the same index still deadlock against each other.
+# Any fixed number. IF NOT EXISTS does not keep two processes that start together from
+# deadlocking on the same index.
 _SCHEMA_LOCK_KEY = 0x5356_4D49
 
-# How long the schema transaction waits for ANY single lock — the
-# advisory boot lock and every DDL lock — before giving up.
-# A current schema takes no lock on `records` at all (the DDL is skipped
-# by stamp); this bounds only the wait when a migration IS due and some
-# long-running transaction (a psql analysis, a pg_dump) holds a
-# conflicting lock. Without a bound, boot and readers behind it can wait indefinitely. The value lives in code, never the
-# environment, like every version constant here.
+# For each single lock of a migration. Without it a long transaction on `records` (a
+# pg_dump, an analysis in psql) blocks the boot, and every reader queued behind it. In
+# code, never in the environment, like each version constant here.
 _SCHEMA_LOCK_TIMEOUT = "5s"
 
 
 def _stamp_version(c) -> str | None:
-    """Schema content stamp, or None when DDL cannot be skipped.
-
-    A missing stamp table or a cleared row forces reapplication."""
+    """None, which forces the DDL, without the stamp table or its row."""
     row = c.execute(
         "SELECT to_regclass('public.schema_stamp')").fetchone()
     if row is None or row[0] is None:
@@ -275,34 +225,26 @@ def _stamp_version(c) -> str | None:
 
 
 def apply_schema() -> None:
-    """Converge static schema and collection index policy in one transaction.
+    """Bring schema and index policy to the script's state in one transaction.
 
-    The SHA256 of the complete effective script is the schema_stamp. A
-    matching stamp skips DDL and the migration lock; a changed script is
-    rechecked under the advisory lock, then applied and stamped atomically.
-    Lock waits are bounded by lock_timeout, not index-build duration.
-    Ordinary initial/reenable builds may block boot and writers; production
-    duration is unmeasured. Failed DDL rolls back before unlock, so a retry
-    converges without a partial schema or stamp.
+    schema_stamp holds the SHA256 of the whole effective script. An equal stamp skips the
+    DDL and its lock; otherwise it is read again under the advisory lock, then applied and
+    stamped at once. lock_timeout bounds the lock waits, not an index build, which can block
+    boot and writers. Failed DDL rolls back before the unlock, so a retry converges.
 
-    Additive columns, nullable relaxations, guarded key/type widenings and
-    nonconstraint index policy preserve older named-column writes. Older
-    ingest never reparses a newer parser_version. An older binary may
-    recreate removed indexes; its differing stamp makes the next forward
-    boot reconverge. Out-of-band catalog damage still requires clearing
-    schema_stamp: the stamp proves execution, not subsequent catalog state.
+    An older binary keeps working on a newer schema: columns are only added or widened, and
+    it never parses again what a newer parser wrote. It may create removed indexes again;
+    its other stamp makes the next newer boot drop them. The stamp proves that the script
+    ran, not the catalog's state since: clear it after damage from outside.
     """
     ddl = startup_schema(read_schema())
     stamp = hashlib.sha256(ddl.encode("utf-8")).hexdigest()
     with viz_conn() as c:
         if _stamp_version(c) == stamp:
-            # Current: the block exit ends the read transaction. No
-            # DDL, no exclusive lock anywhere.
+            # No DDL and no exclusive lock.
             c.commit()
             return
-        # A migration is due, or the stamp is missing. Bounded waits:
-        # lock_timeout is transaction-local and covers the advisory
-        # boot lock and every DDL lock.
+        # Local to the transaction; covers the advisory lock and every DDL lock.
         c.execute("SELECT set_config('lock_timeout', %s, true)",
                   (_SCHEMA_LOCK_TIMEOUT,))
         locked = False
@@ -311,9 +253,7 @@ def apply_schema() -> None:
             c.execute("SELECT pg_advisory_lock(%s)", (_SCHEMA_LOCK_KEY,))
             locked = True
             if _stamp_version(c) == stamp:
-                # A boot that queued beside us converged the schema
-                # first; its commit is visible here under READ
-                # COMMITTED.
+                # Another boot was first; READ COMMITTED shows its commit.
                 return
             c.execute(sql_text(ddl))
             c.execute(
@@ -338,8 +278,7 @@ def apply_schema() -> None:
             ) from exc
         finally:
             try:
-                # Roll back before unlocking so the unlock runs outside
-                # an aborted transaction and can actually succeed.
+                # An aborted transaction would refuse the unlock.
                 if not committed:
                     c.rollback()
                 if locked:
@@ -347,25 +286,15 @@ def apply_schema() -> None:
                               (_SCHEMA_LOCK_KEY,))
                     c.commit()
             except Exception as exc:  # noqa: BLE001
-                # The unlock (and the commit ending its
-                # transaction) must never mask the DDL's own error — the
-                # diagnosable one. Either failure leaves the lock free or
-                # the boot dead: a dead session's lock died with it, and
-                # an unlock blocked by the failed DDL's aborted
-                # transaction accompanies a migration error that aborts
-                # this boot, whose exit takes every pooled session —
-                # lock included — with it.
+                # Must not hide the DDL's own error. The lock cannot stay behind: it dies with
+                # its session, and a failed migration ends this process.
                 log.warning(
                     "schema advisory-lock unlock failed; the migration's "
                     "own error, if any, is preserved: %s", exc)
 
 
-# The auth-DB columns the application actually reads, with the types it
-# can use: `user_id` keys the login lookup (`session.load_user_config`'s
-# WHERE clause) and `config` is the payload it selects. Everything else
-# the login path needs (`web_password_hash`, `web_password_salt`, ...)
-# is a JSON key INSIDE config, never a column — do not widen this map
-# with one.
+# The columns the app reads. The rest the login needs (`web_password_hash`, ...) are keys
+# INSIDE config, never columns: do not add them here.
 AUTH_COLUMNS: dict[str, tuple[tuple[str, ...], str]] = {
     "user_id": (
         ("smallint", "integer", "bigint"),
@@ -376,19 +305,12 @@ AUTH_COLUMNS: dict[str, tuple[tuple[str, ...], str]] = {
 
 
 def schema_check() -> None:
-    """Fail fast at startup if either DB's required shape is missing.
+    """Raise RuntimeError at startup when a database lacks what the app reads: `files` in
+    claudit, AUTH_COLUMNS with a usable type in the auth database's `users`.
 
-    For claudit: 'files' table exists.
-    For the auth DB: 'users' carries every column the app reads
-    (AUTH_COLUMNS) with a usable type — user_id an integer, config
-    JSONB; checking names as well as types prevents UndefinedColumn on login. An information-
-    schema probe that does not show a column has three causes,
-    discriminated on the same connection before naming one: (a) no
-    'users' table visible — the database is wrong or empty; (b) the
-    role holds no SELECT on 'users' — an unprivileged table is invisible
-    in information_schema.columns; (c) the table is visible and readable
-    but the column is genuinely absent. Raises RuntimeError on any
-    mismatch.
+    A column that information_schema does not show has three causes, told apart before one
+    is named: no `users` table (wrong or empty database), no SELECT on it (which hides its
+    columns there), or the column is missing.
     """
     with viz_conn() as c:
         row = c.execute(
@@ -407,8 +329,6 @@ def schema_check() -> None:
         ).fetchall())
         missing = [name for name in AUTH_COLUMNS if name not in found]
         if missing:
-            # An unseen column has three causes —
-            # discriminate on this same connection before naming one.
             exists = c.execute(
                 "SELECT to_regclass('public.users')"
             ).fetchone()
