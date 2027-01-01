@@ -221,6 +221,10 @@ the rates in `src/pricing.json` (single source of truth — bump
 stored records; the reprice recomputes each record's `cost_usd` from its
 own stored columns, with no full reparse).
 
+Claude Code also makes requests that it writes into no transcript, such as
+the ones that run a web search or read a fetched page. No figure holds their
+tokens; of a web search, its fee and its count are held.
+
 ## Configuration
 
 All app configuration names start with `CLAUDIT_`. Names read by v0.4.0
