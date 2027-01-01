@@ -75,7 +75,7 @@ def api_errors(
              {"source": _LIVE, "ts": "e.ts", "count": "COUNT(*)", "counted": "e.is_canonical AND"})
     with db.viz_conn() as c:
         counts = c.execute(db.sql_text(_BUCKETS_SQL.format(
-            bucket=buckets.middle_sql(grain["ts"], bucket_s), inside=inside(grain["ts"], hourly), project_filter=where, **grain)), args).fetchall()
+            bucket=buckets.middle_sql(grain["ts"], bucket_s), inside=inside(db.sql_text(grain["ts"]), hourly), project_filter=where, **grain)), args).fetchall()
         groups = c.execute(db.sql_text(_UNKNOWN_SQL.format(
             source=_LIVE, limit=MAX_GROUPS, inside=inside("e.ts", hourly), project_filter=where)),
                            [*args, UNKNOWN]).fetchall()
