@@ -988,8 +988,8 @@
     10906
   ],
   "tests/test_cache_write_split.py": [
-    1480,
-    4092
+    1047,
+    3692
   ],
   "tests/test_canonical_model_attribution.py": [
     4075,
@@ -1012,8 +1012,8 @@
     18769
   ],
   "tests/test_ci_gate_output_wiring.py": [
-    7826,
-    19504
+    7001,
+    18811
   ],
   "tests/test_ci_thresholds_guard.py": [
     3635,
@@ -1532,8 +1532,8 @@
     12756
   ],
   "tests/test_vbar_label_geometry.py": [
-    1899,
-    6357
+    1152,
+    5610
   ],
   "tests/test_version.py": [
     1504,
