@@ -136,7 +136,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
   const yTicks = [];
   for (let p = Math.ceil(logYMin); p <= Math.floor(logYMax); p++) yTicks.push(Math.pow(10, p));
 
-  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicksUTC(tMin, tMax) : [];
+  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicksUTC(tMin, tMax, plotW) : [];
 
   function fmtSecs(s) {
     if (s < 1) return s.toFixed(2) + 's';
@@ -146,9 +146,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
   }
 
   function onMove(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, e.currentTarget);
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
@@ -245,7 +243,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
           <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
             Reply Latency over Time
           </div>
-          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
             user msg → first assistant event · per-(bucket, model) p10–p90 band, median line, top/bottom-1% outlier dots (bucket n ≥ 100) · log y
           </div>
         </div>

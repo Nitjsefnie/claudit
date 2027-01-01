@@ -38,10 +38,12 @@
   // fit would oscillate between jump-shown and jump-hidden states.
   // Fractional width — offsetWidth rounds per element and the rounding
   // drift accumulates into a few px of overflow across a whole strip.
-  const widthOf = (el) => el.getBoundingClientRect().width;
+  // In the strip's own lengths, whatever zoom the page is under.
+  const widthIn = (strip) => (el) => el ? el.getBoundingClientRect().width / (strip.currentCSSZoom || 1) : 0;
 
   function computeFit(strip) {
     if (!strip || !strip.clientWidth) return null;
+    const widthOf = widthIn(strip);
     const cs = window.getComputedStyle(strip);
     const padL = parseFloat(cs.paddingLeft) || 0;
     const padR = parseFloat(cs.paddingRight) || 0;
@@ -71,5 +73,5 @@
     return fitCount(room0, widths, gap, core + jumpW);
   }
 
-  global.pickerFit = { fitCount, computeFit };
+  global.pickerFit = { fitCount, computeFit, widthIn };
 })(typeof window !== 'undefined' ? window : globalThis);

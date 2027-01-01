@@ -95,7 +95,7 @@ function ResponseSizesPanel({ data, bucketS }) {
   // the rotated "visible chars (log)" caption, whose box ends near x=17.
   const padR = 30, padT = 16, padB = 30;
   const padL = Math.min(
-    Math.max(56, w * 0.15),
+    Math.max(72, w * 0.15),
     Math.max(56, Math.ceil(yLabelPx) + 32)
   );
   const h = 280;
@@ -107,15 +107,13 @@ function ResponseSizesPanel({ data, bucketS }) {
   const yTicks = [];
   for (let p = Math.ceil(logYMin); p <= Math.floor(logYMax); p++) yTicks.push(Math.pow(10, p));
 
-  const xTicks = window.timeTicksUTC(tMin, tMax);
+  const xTicks = window.timeTicksUTC(tMin, tMax, plotW);
 
   function onMove(e) {
     // Use the SVG's own bounding rect — the panel wraps the SVG in a
     // nested div, so the outer container ref would offset by header +
     // checkbox row heights and break the hit-test entirely.
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, e.currentTarget);
     if (mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
     }
@@ -187,7 +185,7 @@ function ResponseSizesPanel({ data, bucketS }) {
         <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
           Response Sizes by Model
         </div>
-        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
           median + p90 of visible response characters {window.perBucketLabel(bucketMs)} (text blocks; thinking excluded) · log y-axis · solid = median, dashed = p90
         </div>
       </div>

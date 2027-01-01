@@ -161,7 +161,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
   const xs = t => padL + (t - tMin) / (tMax - tMin) * plotW;
   const ys = v => padT + plotH - v / yMax * plotH;
   const bucketW = bucketMs / (tMax - tMin) * plotW;
-  const ticks = window.timeTicksUTC(tMin, tMax), every = Math.ceil(ticks.length * 50 / plotW);
+  const ticks = window.timeTicksUTC(tMin, tMax, plotW);
   const barW = Math.max(2, bucketW * 0.9), hitW = Math.max(2, bucketW);
 
   const a11y = window.useChartA11y(
@@ -170,8 +170,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
     kinds.length ? kinds.map(k => `${k.label}: ${k.n}`).join(', ') : null);
 
   function onMove(e) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+    const { x: mx, y: my } = window.pointerIn(e, e.currentTarget);
     const near = columns.filter(c => Math.abs(xs(c.t) - mx) <= Math.max(hitW / 2, 8));
     if (!near.length || mx < padL || mx > w - padR || my < padT || my > padT + plotH) {
       setTip(null); return;
@@ -200,7 +199,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
             {errorNoun(total, 'error')} · {errorNoun(lost, 'lost response')}
           </div>
         )}
-        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+        <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
           failed requests in Claude Code and kimi-code transcripts · a lost response broke off mid-answer, so the request is sent again
         </div>
       </div>
@@ -236,7 +235,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
             <text data-role="axis" x={14} y={padT + plotH / 2} fontSize="9" fill={TH_X.textDim}
               textAnchor="middle" fontFamily="monospace"
               transform={`rotate(-90 14 ${padT + plotH / 2})`}>errors per {window.binMsLabel(bucketMs)}</text>
-            <g data-role="axis">{ticks.filter((_, i) => i % every === 0).map(t => (
+            <g data-role="axis">{ticks.map(t => (
               <text key={'x' + t.ts} x={xs(t.ts)} y={h - padB + 14} fontSize="9" fill={TH_X.textDim}
                 textAnchor="middle" fontFamily="monospace">{t.label}</text>
             ))}</g>

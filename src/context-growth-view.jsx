@@ -122,8 +122,7 @@ function ContextChart({ rows, hoverIdx, setHoverIdx }) {
     ` L ${xScale(rows.length - 1)},${padT + plotH} Z`;
 
   function onMove(e) {
-    const rect = ref.current.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
+    const mx = window.pointerIn(e, ref.current).x;
     if (mx < padL || mx > w - padR) { setHoverIdx(null); return; }
     const frac = (mx - padL) / plotW;
     let idx = Math.round(frac * (rows.length - 1));

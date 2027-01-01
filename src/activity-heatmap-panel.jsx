@@ -101,10 +101,9 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   }
 
   function onCellEnter(e, dow, hour) {
-    const rect = ref.current.getBoundingClientRect();
     const c = byCell.get(dow * 100 + hour);
     setTip({
-      x: e.clientX - rect.left, y: e.clientY - rect.top,
+      ...window.pointerIn(e, ref.current),
       cell: dow * 100 + hour,
       title: `${_HEAT_DOW[dow - 1]} ${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00`,
       accent: mspec.color,
@@ -117,12 +116,11 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   }
 
   function onSumColEnter(e, dow) {
-    const rect = ref.current.getBoundingClientRect();
     const r = rowTotals[dow - 1];
     const v = r[activeMetric];
     const pct = grand[activeMetric] > 0 ? (v / grand[activeMetric] * 100).toFixed(1) : '0.0';
     setTip({
-      x: e.clientX - rect.left, y: e.clientY - rect.top,
+      ...window.pointerIn(e, ref.current),
       cell: 'sumcol-' + dow,
       title: `${_HEAT_DOW[dow - 1]} · all hours`,
       accent: mspec.color,
@@ -136,12 +134,11 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   }
 
   function onSumRowEnter(e, hour) {
-    const rect = ref.current.getBoundingClientRect();
     const c = colTotals[hour];
     const v = c[activeMetric];
     const pct = grand[activeMetric] > 0 ? (v / grand[activeMetric] * 100).toFixed(1) : '0.0';
     setTip({
-      x: e.clientX - rect.left, y: e.clientY - rect.top,
+      ...window.pointerIn(e, ref.current),
       cell: 'sumrow-' + hour,
       title: `${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00 · all days`,
       accent: mspec.color,
@@ -155,9 +152,8 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
   }
 
   function onCornerEnter(e) {
-    const rect = ref.current.getBoundingClientRect();
     setTip({
-      x: e.clientX - rect.left, y: e.clientY - rect.top,
+      ...window.pointerIn(e, ref.current),
       cell: 'corner',
       title: 'Total',
       accent: mspec.color,
@@ -186,7 +182,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
           <div style={{ color: TH_X.text, fontFamily: 'monospace', fontWeight: 700, fontSize: 14 }}>
             Activity Heatmap
           </div>
-          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 10, marginTop: 2 }}>
+          <div style={{ color: TH_X.textDim, fontFamily: 'monospace', fontSize: 11, marginTop: 2 }}>
             {mspec.label} by weekday × hour · Europe/Prague (CET/CEST, DST-aware)
           </div>
         </div>
@@ -325,7 +321,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
 
       <div style={{
         padding: '4px 14px 10px', display: 'flex', alignItems: 'center', gap: 8,
-        fontFamily: 'monospace', fontSize: 10, color: TH_X.textDim,
+        fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim,
       }}>
         <span>0</span>
         <svg aria-hidden="true" data-panel="Activity Heatmap — legend" data-static-panel=""

@@ -400,7 +400,7 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
     """The DOM reader uses the same pager reserve on every page, including
     the off-page jump replica when the selected project is not shown."""
     out = _pages_node("""
-      function el(w) { return { getBoundingClientRect: () => ({ width: w }) }; }
+      const el = w => ({ getBoundingClientRect: () => ({ width: w * zoom }) }); let zoom = 1;
       function read(jump) {
         const chips = Array.from({length: 6}, () => el(70));
         const layer = {
@@ -410,7 +410,7 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
         const navs = [el(26), el(26), el(48)];
         const pager = { querySelectorAll: () => navs };
         const strip = {
-          clientWidth: 400,
+          clientWidth: 400, currentCSSZoom: zoom,
           querySelector: (s) => s === '.pp-measure' ? layer
             : s === '.pp-pager' ? pager
               : s === '.pp-all' ? el(40) : null,
@@ -421,10 +421,10 @@ def test_compute_pages_reserves_the_hidden_jump_and_pager_gap():
         return window.pickerPages.computePages(strip);
       }
       console.log(JSON.stringify(window.pickerPages ? {
-        withJump: read(true), withoutJump: read(false),
+        withJump: read(true), withoutJump: read(false), zoomed: (zoom = 2.4, read(false)),
       } : null));
     """)
     assert out == {
         "withJump": [1, 2, 3, 4, 5, 6],
-        "withoutJump": [2, 4, 6],
+        "withoutJump": [2, 4, 6], "zoomed": [2, 4, 6],
     }

@@ -255,7 +255,7 @@ function RefRow({ kind, color, primary, details }) {
     <div style={{ fontFamily: 'var(--mono)', fontSize: 12, lineHeight: 1.55 }}>
       <div style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
         <span style={{
-          color, fontSize: 10, padding: '1px 7px', borderRadius: 3,
+          color, fontSize: 11, padding: '1px 7px', borderRadius: 3,
           border: `1px solid ${color}40`, background: `${color}10`,
           letterSpacing: 0.5,
         }}>{kind}</span>
