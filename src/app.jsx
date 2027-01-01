@@ -57,7 +57,7 @@ function makeTranscriptLoader({ fetchText, parse, onStart, onSuccess, onError })
 }
 
 function App() {
-  const [storedRoute, setRoute] = useState('dashboard');
+  const [view, go] = window.viewAddress.useView();
   const [tx, setTx] = useState(null);
   const [transcriptError, setTranscriptError] = useState('');
   const [, setFilename] = useState('');
@@ -69,8 +69,7 @@ function App() {
   const [dashFetch, setDashFetch] = useState(() => window.dashboardFeaturesOn()
     ? window.dashboardFetch.start() : window.dashboardFetch.loaded());
   const [projects, setProjects] = useState(null);
-  const [activeProject, setActiveProject] = useState('');
-  const [activeRange, setActiveRange] = useState('all');
+  const activeRange = view.range;
   const [models, setModels] = useState(null);
   // Server injects window.IS_GUEST into index.html so the very first
   // render already hides guest-restricted UI — no flash of the
@@ -78,16 +77,16 @@ function App() {
   const [isGuest, setIsGuest] = useState(!!window.IS_GUEST);
 
   const backendOn = !!(window.BACKEND_URL && window.BACKEND_URL.length > 0);
-  const route = window.featureRoute(storedRoute, isGuest, backendOn);
-  useEffect(() => { if (route !== storedRoute) setRoute(route); }, [route, storedRoute]);
-  // Bumped by the SSE listener on `ingest_done`; declared up here because
-  // the projects fetch below lists it as a dependency.
+  const route = window.featureRoute(view.page, isGuest, backendOn);
+  const activeProject = isGuest || !window.featureOn('project_picker')
+    || (projects && projects.length && !projects.some(p => p.project_id === view.project)) ? '' : view.project;
+  window.viewAddress.useShown({ ...view, page: route, project: activeProject });
+  // Bumped by the SSE listener on `ingest_done`.
   const [dashNonce, setDashNonce] = useState(0);
-  // Live region: refreshMsg is what the polite region
-  // announces; refreshRef holds the pending what-changed line the SSE
-  // handler stashed, consumed by the dashboard refetch that completes
-  // it. null = nothing pending.
+  // refreshMsg is what the polite region announces; refreshRef holds the
+  // what-changed line until the refetch it is about has landed.
   const [refreshMsg, setRefreshMsg] = useState('');
+  const [shownMsg, setShownMsg] = useState('');
   const refreshRef = useRef(null);
   const transcriptSessionIdRef = useRef('');
   const transcriptLoaderRef = useRef(null);
@@ -110,7 +109,6 @@ function App() {
         setTranscriptError('');
         setFilename(transcriptSessionIdRef.current);
         setUseSynth(false);
-        setRoute('session');
       },
       onError: (kind, err) => {
         const message = err && err.message ? err.message : String(err);
@@ -121,7 +119,6 @@ function App() {
           console.error('transcript fetch failed', err);
           setTranscriptError(`transcript fetch failed: ${message}`);
         }
-        setRoute('session');
       },
     });
   }
@@ -197,6 +194,10 @@ function App() {
       .then(b => {
         if (!run.isCurrent()) return;
         window.perf.closeFetch('dashboard_open', { url, parse });
+        if (dashUrlRef.current !== null && dashUrlRef.current !== url) {
+          const project = (projects || []).find(p => p.project_id === activeProject);
+          setShownMsg(`Showing ${project ? project.display_name : activeProject || 'all projects'}, range ${window.RANGE_LABELS[activeRange]}`);
+        }
         dashUrlRef.current = url;
         setBackendDash(b);
         setDashStale(false);
@@ -258,10 +259,18 @@ function App() {
     window.perf.openJourney('inspector_open');
     return transcriptLoaderRef.current(sessionId);
   }
+  // A transcript the address names: a reload, a bookmark or the Back button.
+  useEffect(() => {
+    if (backendOn && route === 'session' && view.session && view.session !== transcriptSessionIdRef.current) loadFromBackend(view.session);
+  }, [route, view.session]);
+  const openSession = sid => {
+    go(backendOn ? { page: 'session', session: sid } : { page: 'session' });
+    if (backendOn) loadFromBackend(sid);
+  };
 
   return (
     <div className="app-root">
-      <window.TopBar route={route} setRoute={setRoute} isGuest={isGuest} backendOn={backendOn} range={activeRange} project={activeProject} />
+      <window.TopBar route={route} setRoute={page => go({ page })} isGuest={isGuest} backendOn={backendOn} range={activeRange} project={activeProject} />
       {/* The page's one main landmark: the pickers and every route's
           content sit inside it; the topbar and the live region stay
           outside. */}
@@ -270,20 +279,20 @@ function App() {
           <window.ProjectPicker
             projects={projects}
             active={activeProject}
-            onChange={setActiveProject}
+            onChange={project => go({ project })}
           />
         )}
         {backendOn && (
-          <window.RangePicker active={activeRange} onChange={setActiveRange} />
+          <window.RangePicker active={activeRange} onChange={range => go({ range })} />
         )}
         {/* Mounted as soon as the backend is known: Dashboard's four
             self-fetching panels must go out in parallel, not after. */}
-        {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} payloadStale={dashStale} onOpenSession={loadFromBackend} />}
+        {route === 'dashboard' && <window.Dashboard Stat={Stat} synth={dashData} models={models} backendOn={backendOn} activeProject={activeProject} activeRange={activeRange} dashNonce={dashNonce} dashFetch={dashFetch} payloadStale={dashStale} onOpenSession={openSession} />}
         {route === 'sessions' && (backendOn || dashData) && (
           <window.SessionsList
             synth={dashData}
             backendOn={backendOn} project={activeProject} range={activeRange} nonce={dashNonce}
-            onOpen={(sid) => backendOn ? loadFromBackend(sid) : setRoute('session')}
+            onOpen={openSession}
           />
         )}
         {route === 'cache' && backendOn && (
@@ -292,15 +301,17 @@ function App() {
             <window.ContextGrowthAgg project={activeProject} range={activeRange} nonce={dashNonce} />
           </div>
         )}
-        {route === 'session' && (transcriptError
-          ? <><div className="page-head"><h1>Inspector</h1></div><div className="err">{transcriptError}</div></>
-          : <SessionView tx={tx} />)}
+        {route === 'session' && (view.session && (transcriptError || !tx)
+          ? <><div className="page-head"><h1>Inspector</h1></div>{transcriptError
+            ? <div className="err">{transcriptError}</div> : <div className="loading" role="status">loading…</div>}</>
+          : <SessionView tx={view.session ? tx : null} />)}
       </main>
       {/* Live region for the SSE ingest_done refresh.
           Mounted here, outside the panel tree, so no re-render can
           unmount it; polite + atomic so it never interrupts or steals
           focus; text set only after the refetch it announces lands. */}
       {window.featureOn('live_updates') && <div aria-live="polite" aria-atomic="true" className="sr-only">{refreshMsg}</div>}
+      <div role="status" className="sr-only">{shownMsg}</div>
     </div>
   );
 }
@@ -400,7 +411,7 @@ function SessionView({ tx }) {
         background: 'var(--bg-soft)',
       }}>
         {[['timeline', 'Timeline'], ['ctx', 'Context growth']].map(([k, lab]) => (
-          <button key={k} className={'fchip ' + (view === k ? 'on' : '')}
+          <button key={k} aria-pressed={view === k} className={'fchip ' + (view === k ? 'on' : '')}
             onClick={() => setView(k)}>{lab}</button>
         ))}
       </div>
@@ -414,11 +425,11 @@ function SessionView({ tx }) {
               {[
                 ['user','User'],['asst','Asst'],['think','Think'],['tool','Tools'],['result','Results']
               ].map(([k, lab]) => (
-                <button key={k} className={'fchip ' + (filter[k] ? 'on' : '')}
+                <button key={k} aria-pressed={filter[k]} className={'fchip ' + (filter[k] ? 'on' : '')}
                   onClick={() => setFilter(f => ({ ...f, [k]: !f[k] }))}>{lab}</button>
               ))}
               <span className="spacer"></span>
-              <button className={'fchip ' + (dense ? 'on' : '')} onClick={() => setDense(d => !d)}>dense</button>
+              <button aria-pressed={dense} className={'fchip ' + (dense ? 'on' : '')} onClick={() => setDense(d => !d)}>dense</button>
             </div>
           </div>
           <div className="timeline"

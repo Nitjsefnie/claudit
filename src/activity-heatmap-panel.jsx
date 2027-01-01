@@ -188,7 +188,7 @@ function ActivityHeatmapPanel({ models, project, range, nonce }) {
         </div>
         <div style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, fontFamily: 'monospace', fontSize: 11, color: TH_X.textDim }}>
           {metricOpts.map(m => (
-            <button key={m.key} type="button" onClick={() => setMetric(m.key)}
+            <button key={m.key} type="button" aria-pressed={activeMetric === m.key} onClick={() => setMetric(m.key)}
               style={{
                 background: 'transparent',
                 color: activeMetric === m.key ? TH_X.text : TH_X.textDim,

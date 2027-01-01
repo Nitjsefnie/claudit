@@ -149,7 +149,8 @@ and API Errors — originate here.
   `CLAUDIT_APP_DESCRIPTION` set the browser title, meta description, logo,
   sign-in page and export-PNG filename, so this codebase can serve as
   codexmeter or kimimeter by config alone.
-- **Time-range picker** (24h / 7d / 30d / 90d / 1y / all).
+- **Time-range picker** (24h / 7d / 30d / 90d / 1y / all). The address holds the page, range
+  and project, so a view can be reloaded, bookmarked and sent.
 - **Live updates**: server-sent `ingest_done` events trigger a
   data refetch — no page reload.
 - **Auth**: user-id + password against an external auth DB's
