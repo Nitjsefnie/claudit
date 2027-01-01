@@ -36,6 +36,7 @@ from backend import timing as _timing
 pytest_plugins = ("test_ingest",)
 
 _DECOMPRESS = lzma.decompress
+_CLOCK = [0.0]
 
 # Seeds every pool's server: each module that starts a pool imports this one.
 ingest_workers._PRELOAD_MODULES = ("tests.bounded_pricing", *ingest_workers._PRELOAD_MODULES)  # pylint: disable=protected-access
@@ -95,13 +96,13 @@ def fatal_fetch(key: str, sidecar_key: str | None, etag: str | None = None, size
 
 
 def _padded_decompress(data: bytes) -> bytes:
-    out = _DECOMPRESS(data)
-    time.sleep(0.05)
-    return out
+    _CLOCK[0] += 0.05
+    return _DECOMPRESS(data)
 
 
 def padded_inflate(key: str, sidecar_key: str | None, etag: str | None = None, size: int | None = None, *, collection: CollectionPolicy | None = None) -> dict:
-    with patch.object(lzma, "decompress", _padded_decompress):
+    """Parse on a clock that only inflate moves."""
+    with patch.object(lzma, "decompress", _padded_decompress), patch.object(time, "perf_counter", lambda: _CLOCK[0]):
         return ingest_fetch.fetch_and_parse(key, sidecar_key, ingest_fetch.fetch_with_retry, etag=etag, size=size, collection=collection)
 
 
@@ -436,12 +437,9 @@ def _timed_ingest(monkeypatch, caplog):
 @requires_forkserver
 def test_process_pool_timing_line_marks_disjoint_phases(fresh_db, mini_r2_env, monkeypatch, caplog):
     line, _ms = _timed_ingest(monkeypatch, caplog)
-    total, parse_ms, persist_ms = (_ms("total"), _ms("fetch_parse"), _ms("persist"))
-    assert parse_ms >= 0 and persist_ms >= 0
-    assert parse_ms + persist_ms <= total + 100, line
-    assert "parse_processes=2" in line
-    assert "persist_threads=2" in line
-    for part in ("child_fetch", "child_decompress", "child_parse", "child_sidecar", "persist_work", "wait_parse", "wait_persist"):
+    assert "gap=-" not in line, "phases that overlap add up to more than the run: " + line
+    assert "parse_processes=2" in line and "persist_threads=2" in line
+    for part in ("fetch_parse", "persist", "child_fetch", "child_decompress", "child_parse", "child_sidecar", "persist_work", "wait_parse", "wait_persist"):
         assert _ms(part) >= 0, line
     assert _ms("child_parse") > 0, line
     assert _ms("wait_parse") > 0, line
@@ -458,14 +456,11 @@ def test_pool_timing_parts_are_disjoint_slices(fresh_db, mini_r2_env, monkeypatc
                 shutil.rmtree(child)
             else:
                 child.unlink()
-    raw = (mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl").read_bytes()
-    payload = raw * (1024 * 1024 // len(raw))
-    (mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl.xz").write_bytes(lzma.compress(payload))
-    # Padding makes inflate dominate GET despite filesystem timing noise.
+    session = mini_r2_env / "projA" / "sess-A" / "sess-A.jsonl"
+    session.with_suffix(".jsonl.xz").write_bytes(lzma.compress(session.read_bytes()))
     monkeypatch.setattr(ingest, "_fetch_and_parse", padded_inflate)
     line, _ms = _timed_ingest(monkeypatch, caplog)
-    assert _ms("child_decompress") > 0, line
-    assert _ms("child_fetch") < _ms("child_decompress"), line
+    assert " child_fetch=0ms child_decompress=50ms " in line, line
     # One chunk puts the final persist drain outside wait_persist.
     assert _ms("wait_persist") == 0, line
 
