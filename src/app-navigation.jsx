@@ -19,7 +19,8 @@ function useFreshness(on, nonce) {
 
 function FreshnessLine({ freshness: f }) {
   const zone = `times in ${window.TIME_ZONE || 'UTC'}`;
-  if (!f) return <span className="freshness">{zone}</span>;
+  // Keyed, so the answered line is a new element and its longer text no layout shift.
+  if (!f) return <span key="zone" className="freshness">{zone}</span>;
   const clock = iso => window.fmtDate(Date.parse(iso), { time: true });
   const age = f.read_at ? f.seen + f.clockLag - Date.parse(f.read_at) : null;
   const late = age === null ? f.last_failed : age > 2 * f.interval_s * 1000;
