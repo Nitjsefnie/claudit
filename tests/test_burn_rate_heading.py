@@ -12,7 +12,7 @@ _RENDER = r"""
 const fs = require('fs'), Babel = require('./public/vendor/babel.min.js'), nop = () => {}; let label;
 global.React = { useRef: () => ({}), useState: v => [v, nop], useEffect: nop, useLayoutEffect: nop,
   createElement: (type, props, ...kids) => kids };
-global.window = { dashboardTheme: {}, dashboardCol: {}, modelColors: {}, humanFmt: String, fmtDate: String, fmtDateRange: () => '', timeTicksUTC: () => [],
+global.window = { dashboardTheme: {}, dashboardCol: {}, modelColors: {}, humanFmt: String, fmtDate: String, fmtDateRange: () => '', timeTicks: () => [],
   useChartA11y: (_, summary) => { label = summary; return {}; }, featureOn: () => true, panelLayout: { fitText: t => t } };
 require('./src/burn-rate-legend.js');
 (0, eval)(Babel.transform(fs.readFileSync('src/burn-rate-panel.jsx', 'utf8'), { presets: ['react'] }).code);
@@ -29,4 +29,4 @@ def test_the_heading_names_the_sessions_it_leaves_out(drawn, total, count):
     result = run_node(["node", "-e", _RENDER, json.dumps([drawn, total])], cwd=Path(__file__).resolve().parents[1],
                       capture_output=True, text=True, check=False)
     heading, label = json.loads(result.stdout or result.stderr)
-    assert f"UTC  |  {count}, 480,830 requests" in heading and label == f"scatter, {count}"
+    assert f"  |  {count}, 480,830 requests" in heading and label == f"scatter, {count}"

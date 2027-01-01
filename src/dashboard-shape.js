@@ -89,7 +89,7 @@ function backendAggregateRange(events, bucketS) {
   const last = events[events.length - 1].ts;
   const bucketMs = Number(bucketS) * 1000;
   if (Number.isFinite(bucketMs) && bucketMs > 0) {
-    return { start: first - bucketMs / 2, end: last + bucketMs / 2 };
+    return { start: first - bucketMs / 2, end: window.bucketEnd(last - bucketMs / 2, bucketMs) };
   }
   return { start: first, end: last + 1 };
 }

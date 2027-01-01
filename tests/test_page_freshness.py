@@ -35,7 +35,7 @@ def test_the_data_reaches_to_the_start_of_the_last_run_that_read_it(app_with_fre
 def _line(minutes_ago: int | None, steps: str = "", **over) -> list:
     body = {"now": NOW.isoformat(), "read_at": minutes_ago and (NOW - timedelta(minutes=minutes_ago)).isoformat(), "interval_s": 3600,
             "newest_request": "2026-05-04T00:09:00Z", "next_read": "2026-05-04T01:15:00Z", "last_failed": False, **over}
-    # The browser's clock is a day behind the server's.
+    # The browser's clock is a day behind the server's, so May 3 is its today.
     return _run(body, f"""const line = () => {{ const n = all(TREE).find(k => k.type === 'span' && String(k.props.className).startsWith('freshness')); return [text(n), n.props.className.includes('late')]; }};
       start(createElement(Page)); await settle(); {steps} return line();""", loaded=[str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "app-navigation.jsx")],
                 ready=f"""Date.now = () => {int(NOW.timestamp() * 1000)} - 86400000; let tick; globalThis.setInterval = f => (tick = f, 1); globalThis.clearInterval = () => {{}};
@@ -44,10 +44,10 @@ def _line(minutes_ago: int | None, steps: str = "", **over) -> list:
 
 @needs_node
 @pytest.mark.parametrize(("minutes", "over", "says", "late"), [
-    (44, {}, "read 44 min ago (May 04 00:16) · newest request May 04 00:09 · next read about May 04 01:15 UTC", False),
-    (119, {"last_failed": True, "next_read": None}, "read 2 h ago (May 03 23:01) · newest request May 04 00:09 UTC", False),
-    (121, {"last_failed": True, "next_read": None}, "read 2 h ago (May 03 22:59) · the last read failed · newest request May 04 00:09 UTC", True),
-    (None, {"newest_request": None}, "nothing read yet · next read about May 04 01:15 UTC", False)])
+    (44, {}, "read 44 min ago (May 04 00:16) · newest request May 04 00:09 · next read about May 04 01:15 · times in UTC", False),
+    (119, {"last_failed": True, "next_read": None}, "read 2 h ago (23:01) · newest request May 04 00:09 · times in UTC", False),
+    (121, {"last_failed": True, "next_read": None}, "read 2 h ago (22:59) · the last read failed · newest request May 04 00:09 · times in UTC", True),
+    (None, {"newest_request": None}, "nothing read yet · next read about May 04 01:15 · times in UTC", False)])
 def test_the_line_beside_the_ranges_says_it_and_warns_after_two_intervals(minutes, over, says, late):
     assert _line(minutes, **over) == [says, late]
 

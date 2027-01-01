@@ -120,7 +120,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce, p
             <div className="mono" title={r.id} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {r.id.length > 10 ? r.id.slice(0, 8) + '…' : r.id}
             </div>
-            <div title={`${window.fmtDate(r.end, { full: true })} UTC`}>{window.fmtAgo(now - r.end)}</div>
+            <div title={window.fmtDate(r.end, { full: true })}>{window.fmtAgo(now - r.end)}</div>
             <div>{window.fmtDate(r.start, { full: true })}{r.early && <div className="muted">before the range</div>}</div>
             <div className="mono">{r.durMin < 60 ? r.durMin.toFixed(0)+'m' : (r.durMin/60).toFixed(1)+'h'}</div>
             <div className="num mono">{r.ctx == null ? '–' : window.humanFmt(r.ctx)}</div>

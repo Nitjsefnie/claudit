@@ -63,7 +63,7 @@ def test_the_tooltip_lists_the_ticked_kinds_of_the_bucket():
       const over = [0.1, 0.9, 0.5].map(part => tipAt(x + width * part)); tipAt(x + 9); mouse().onMouseLeave(); flush(); const gone = tip();
       const [[left, , thin]] = (await draw([{ ts: new Date(Date.now() - 90 * DAY).toISOString(), kind: 'unknown', n: 1 }], { range: '365d' })).bars, mid = left + thin / 2;
       return [over, gone, thin < 4, [-9, -7, 7, 9].map(px => !!tipAt(mid + px))];""")
-    assert out[1:] == [None, True, [False, True, True, False]] and out[0] == [[["Jan 01 00:00 – Jan 02 00:00 UTC"], ["lost response", "3"], ["unknown", "2"], ["total ticked", "5"]], [["Jan 03 00:00 – Jan 04 00:00 UTC"], ["unknown", "1"], ["total ticked", "1"]], None]
+    assert out[1:] == [None, True, [False, True, True, False]] and out[0] == [[["Jan 01 00:00 – Jan 02 00:00"], ["lost response", "3"], ["unknown", "2"], ["total ticked", "5"]], [["Jan 03 00:00 – Jan 04 00:00"], ["unknown", "1"], ["total ticked", "1"]], None]
 
 
 @needs_node

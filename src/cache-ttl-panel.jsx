@@ -154,7 +154,7 @@ function CacheTTLPanel({ events, range, binMs }) {
   }
   const yTicks = niceTicks(maxBin);
 
-  const xTicks = window.timeTicksUTC(useRange.start, useRange.end, plotW);
+  const xTicks = window.timeTicks(useRange.start, useRange.end, plotW);
 
   const shareTop = padT + plotH + gap;
   const shareBot = shareTop + sharePctH;
@@ -186,7 +186,7 @@ function CacheTTLPanel({ events, range, binMs }) {
     const pct = tot > 0 ? (b.s5 / tot) * 100 : 0;
     setTip({
       x: mx, y: my, idx,
-      title: `${useBin < 86_400_000 ? window.fmtDateRange(b.start, b.end, {full:true}) : fmtDate_X(b.start, {day:true})} UTC`,
+      title: useBin < 86_400_000 ? window.fmtDateRange(b.start, b.end, {full:true}) : fmtDate_X(b.start, {day:true}),
       accent: COL_X.cacheCreateTokens,
       lines: [
         ['ephemeral 5m', humanFmt_X(b.s5)],

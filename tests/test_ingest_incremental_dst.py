@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from test_ingest import _fresh_db_fixture as ingest_fresh_db_fixture  # pylint: disable=unused-import
 from test_ingest_incremental import _derived_snapshot
 from test_ingest_incremental_review import _rebuild_rollups, _seed_rollups
-from backend import db, ingest_scope
+from backend import buckets, db, ingest_scope
 from tests import dims_seed
 
 
@@ -65,6 +66,7 @@ def _change_records_and_compare(times: tuple[str, str]) -> None:
 def test_dst_differential(fresh_db, monkeypatch, zone, times):
     """Incremental rollups equal full rebuilds on both sides of DST shifts."""
     _use_setting(monkeypatch, "TimeZone", zone)
+    monkeypatch.setattr(buckets, "ZONE", ZoneInfo(zone))
     _seed_rollups()
     _change_records_and_compare(times)
 
@@ -72,6 +74,7 @@ def test_dst_differential(fresh_db, monkeypatch, zone, times):
 def test_lord_howe_fallback_tool_rollup_differential(fresh_db, monkeypatch):
     """Overlapping Lord Howe ranges do not multiply tool rollup source rows."""
     _use_setting(monkeypatch, "TimeZone", "Australia/Lord_Howe")
+    monkeypatch.setattr(buckets, "ZONE", ZoneInfo("Australia/Lord_Howe"))
     _seed_rollups()
     with db.viz_conn() as conn:
         a_fid = dims_seed.file_id(conn, "a")

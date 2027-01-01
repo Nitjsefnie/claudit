@@ -24,13 +24,25 @@ def middle_sql(ts: str, width: int) -> str:
     return f"{start_sql(ts, width)} + interval '{width // 2} seconds'"
 
 
-def start_of(ts: datetime, width: int) -> datetime:
+def _edges(ts: datetime, width: int) -> tuple[datetime, datetime]:
+    """Where the bucket of `ts` starts: the first instant in it, and the one Postgres names it by.
+    They differ where a clock change repeats the edge: `AT TIME ZONE` takes the later reading."""
     zone = timezone.utc if width <= 3600 else ZONE
     local = ts.astimezone(zone).replace(tzinfo=None)
     floored = local - (local - datetime.min) % timedelta(seconds=width)
-    # A clock change at the edge: Postgres takes standard time, the later of the two readings.
-    return max(floored.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc) for fold in (0, 1))
+    readings = [floored.replace(tzinfo=zone, fold=fold).astimezone(timezone.utc) for fold in (0, 1)]
+    shown = [at for at in readings if at.astimezone(zone).replace(tzinfo=None) == floored]
+    return min(shown, default=max(readings)), max(readings)
+
+
+def start_of(ts: datetime, width: int) -> datetime:
+    return _edges(ts, width)[1]
 
 
 def start_after(start: datetime, width: int) -> datetime:
     return start_of(start + timedelta(seconds=width * 1.5), width)
+
+
+def first_of(start: datetime, width: int) -> datetime:
+    """The first instant that falls in the bucket of this start."""
+    return _edges(start, width)[0]

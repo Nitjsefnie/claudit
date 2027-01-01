@@ -99,8 +99,7 @@ and API Errors — originate here.
   or context turns; interrupt markers clear it. A reply after a failed
   attempt stores no latency unless a fresh user message re-anchors it.
 - **Activity Heatmap** — weekday × hour grid of request activity in
-  Czech local time (`Europe/Prague`, DST-aware via Postgres
-  `AT TIME ZONE`), with requests / output-tokens / cost metric toggle
+  the page's time zone (`CLAUDIT_TIME_ZONE`), with requests / output-tokens / cost metric toggle
   and a per-panel model filter, plus Σ margin totals per weekday and per hour.
 - **Cost by Context Size** — dollars spent at each 50k-wide
   context bucket, with a cumulative-share line answering "what
@@ -252,6 +251,11 @@ unreleased and have no fallback: use `CLAUDIT_GUEST_LOGIN`,
   can disclose the third-party hosts the app contacts: the sign-in page
   itself loads nothing off-site, while the dashboard behind it fetches
   fonts.googleapis.com and fonts.gstatic.com.
+- `CLAUDIT_TIME_ZONE` names the one time zone of the page, an IANA name such as
+  `America/New_York` (default `Europe/Prague`). Every time shown, the exported
+  PNG included, is in it, and buckets of more than an hour begin on its clock,
+  so a day is a local day. After a change the first ingest rebuilds the rollups.
+  Page Performance alone keeps its buckets aligned to UTC.
 - `CLAUDIT_EXPORT_PYTHON` names the interpreter the export-PNG subprocess runs
   under (default `/usr/bin/python3`). The plot script imports matplotlib
   and psycopg, and matplotlib ships in `requirements-dev.txt` — not

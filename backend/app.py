@@ -37,7 +37,7 @@ db.load_dotenv(str(_REPO_ROOT / ".env"))
 # while they are imported (for example, CLAUDIT_EXPORT_PYTHON and CLAUDIT_TIMING).
 # pylint: disable=wrong-import-position
 from backend import api, agent_types, api_export, constants, events, ingest, login, pricing, r2, session  # noqa: E402
-from backend import branding, flags  # noqa: E402
+from backend import branding, buckets, flags  # noqa: E402
 from backend.feature_payloads import features_script  # noqa: E402
 from backend.ingest_progress import health  # noqa: E402
 from backend.source_files import MinifiedStaticFiles  # noqa: E402
@@ -298,7 +298,8 @@ async def root_index(request: Request) -> Response:
     # Inject one brand source, window.BRAND {name, title, description},
     # from the CLAUDIT_APP_* settings and their defaults. script_json
     # JS-escapes </; title/meta take HTML escaping at their own contexts.
-    brand_js = f"window.BRAND = {branding.script_json(branding.brand())};"
+    brand_js = (f"window.BRAND = {branding.script_json(branding.brand())}; "
+                f"window.TIME_ZONE = {branding.script_json(buckets.ZONE.key)};")
     html = html.replace(
         "<script>window.BACKEND_URL = window.BACKEND_URL || '';</script>",
         f"<script>window.BACKEND_URL = '/'; window.IS_GUEST = "

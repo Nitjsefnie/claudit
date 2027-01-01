@@ -92,7 +92,7 @@ function UnknownErrors({ groups, omitted, narrow, onOpen }) {
       <table aria-label="Unknown API errors" style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse' }}>
         <thead>
           <tr style={{ color: TH_X.textDim }}>
-            {['last (UTC)', 'first (UTC)', 'count', 'error', 'session'].map((name, i) => (
+            {['last', 'first', 'count', 'error', 'session'].map((name, i) => (
               <th key={name} scope="col" style={{ ...cell, width: widths[i], borderTop: 0 }}>{name}</th>
             ))}
           </tr>
@@ -161,7 +161,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
   const xs = t => padL + (t - tMin) / (tMax - tMin) * plotW;
   const ys = v => padT + plotH - v / yMax * plotH;
   const bucketW = bucketMs / (tMax - tMin) * plotW;
-  const ticks = window.timeTicksUTC(tMin, tMax, plotW);
+  const ticks = window.timeTicks(tMin, tMax, plotW);
   const barW = Math.max(2, bucketW * 0.9), hitW = Math.max(2, bucketW);
 
   const a11y = window.useChartA11y(
@@ -178,7 +178,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
     const c = near.reduce((a, b) => Math.abs(xs(b.t) - mx) < Math.abs(xs(a.t) - mx) ? b : a);
     setTip({
       x: mx, y: my, t: c.t,
-      title: `${window.fmtDateRange(c.t - bucketMs / 2, c.t + bucketMs / 2, { full: true })} UTC`,
+      title: `${window.fmtDateRange(c.t - bucketMs / 2, window.bucketEnd(c.t - bucketMs / 2, bucketMs), { full: true })}`,
       accent: '#ddd',
       lines: [...c.parts.map(p => [p.label, p.n.toLocaleString('en-US')]),
         [kinds.some(k => off[k.id]) ? 'total ticked' : 'total', c.total.toLocaleString('en-US')]],

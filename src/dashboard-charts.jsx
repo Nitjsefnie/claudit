@@ -108,43 +108,31 @@ function humanCurrency(v) {
   return window.humanFormat.currency(v);
 }
 
-// Adaptive UTC x-axis ticks: months when the span is wide, day starts
+// Adaptive x-axis ticks on the page's clock: months when the span is wide, day starts
 // for medium spans, hours for narrow ones so short ranges keep labels.
 // Returns [{ts, label}], thinned until the labels stand apart on plotW pixels.
-function timeTicksUTC(start, end, plotW = Infinity) {
+function timeTicks(start, end, plotW = Infinity) {
   const HOUR = 3600_000, DAY = 24 * HOUR;
-  const span = Math.max(1, end - start);
+  const span = Math.max(1, end - start), from = window.wall(start);
   const ticks = [];
+  // An hour the clock skips falls on the next one, which has its tick already.
+  const add = (w, opts) => {
+    const ts = window.fromWall(w);
+    if (ts >= start && ts <= end && ts !== ticks.at(-1)?.ts) ticks.push({ ts, label: window.fmtDate(ts, opts) });
+    return ts <= end;
+  };
   if (span >= 80 * DAY) {
-    const all = [];
-    const d = new Date(start);
-    let m = d.getUTCMonth(), y = d.getUTCFullYear();
-    for (let it = 0; it < 60; it++) {
-      const t = Date.UTC(y, m, 1);
-      if (t > end) break;
-      if (t > start) all.push(t);
-      m++; if (m > 11) { m = 0; y++; }
-    }
-    const step = Math.max(1, Math.ceil(all.length / 12));
-    for (let i = 0; i < all.length; i += step) {
-      ticks.push({ ts: all[i], label: window.fmtDate(all[i], { month: true }) });
-    }
+    const d = new Date(from), y = d.getUTCFullYear(), m = d.getUTCMonth();
+    const months = [];
+    for (let i = 1; i < 60 && window.fromWall(Date.UTC(y, m + i, 1)) <= end; i++) months.push(Date.UTC(y, m + i, 1));
+    const step = Math.max(1, Math.ceil(months.length / 12));
+    for (let i = 0; i < months.length; i += step) add(months[i], { month: true });
   } else if (span >= 3 * DAY) {
     const stepDays = span > 50 * DAY ? 7 : span > 25 * DAY ? 4 : span > 12 * DAY ? 2 : 1;
-    const d0 = new Date(start);
-    let t = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate());
-    while (t <= end) {
-      if (t > start) ticks.push({ ts: t, label: window.fmtDate(t, { day: true, year: false }) });
-      t += stepDays * DAY;
-    }
+    for (let w = (Math.floor(from / DAY) + stepDays) * DAY; add(w, { day: true, year: false }); w += stepDays * DAY);
   } else {
     const stepH = span > 36 * HOUR ? 6 : span > 18 * HOUR ? 3 : span > 8 * HOUR ? 2 : 1;
-    let t = Math.ceil(start / (stepH * HOUR)) * (stepH * HOUR);
-    while (t <= end) {
-      const d = new Date(t);
-      ticks.push({ ts: t, label: `${String(d.getUTCHours()).padStart(2, '0')}:00` });
-      t += stepH * HOUR;
-    }
+    for (let w = Math.ceil(from / (stepH * HOUR)) * stepH * HOUR; add(w, { clock: true }); w += stepH * HOUR);
   }
   const closest = Math.min(...ticks.slice(1).map((t, i) => t.ts - ticks[i].ts)) / span * plotW;
   const every = Math.ceil((Math.max(0, ...ticks.map(t => t.label.length)) * window.monoAdvancePx(9) + 8) / closest);
@@ -218,8 +206,10 @@ function boundedTimeIntervals(range, binMs) {
     throw new TypeError('Invalid time-series range or bin width');
   }
   const bins = [];
-  for (let start = range.start; start < range.end; start += binMs) {
-    bins.push({ start, end: Math.min(start + binMs, range.end) });
+  for (let start = range.start; start < range.end;) {
+    const end = Math.min(binMs > 3600_000 ? window.bucketEnd(window.bucketStart(start, binMs), binMs) : start + binMs, range.end);
+    bins.push({ start, end });
+    start = end;
   }
   return bins;
 }
@@ -348,7 +338,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
   const yBar = v => padT + plotH - (v / maxBin) * plotH;
   const yCum = v => padT + plotH - (v / maxCum) * plotH;
 
-  const ticks = timeTicksUTC(range.start, range.end, plotW);
+  const ticks = timeTicks(range.start, range.end, plotW);
 
   function niceTicks(maxV, n = 4) {
     const step0 = maxV / n;
@@ -380,7 +370,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
     const bar = timeBarRect(b, range, padL, plotW);
     setTip({
       x: mx, y: my, idx, cx: bar.x + bar.width / 2,
-      title: `${window.fmtDateRange(b.start, b.end, {full:true})} UTC`,
+      title: `${window.fmtDateRange(b.start, b.end, {full:true})}`,
       accent: color,
       lines: [
         ...(unread(b) ? [['not complete', `read to ${window.fmtDate(range.readAt, { time: true })}`]] : []),
@@ -823,5 +813,5 @@ window.dashboardCol = COL;
 window.modelColors = MODEL_COLORS;
 window.humanFmt = humanFmt;
 window.humanCurrency = humanCurrency;
-window.timeTicksUTC = timeTicksUTC;
+window.timeTicks = timeTicks;
 window.pointerIn = pointerIn;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import psycopg
 
@@ -32,9 +32,9 @@ _FULL_SOURCE = f"records r{_JOIN_FILES}{_JOIN_PROJECTS}"
 
 
 def _overlapping_bucket_starts(hour: datetime, width: int) -> list[datetime]:
-    end = hour + timedelta(hours=2)
+    end = hour.astimezone(timezone.utc) + timedelta(hours=2)
     starts = [buckets.start_of(hour, width)]
-    while (after := buckets.start_after(starts[-1], width)) < end:
+    while buckets.first_of(after := buckets.start_after(starts[-1], width), width) < end:
         starts.append(after)
     return starts
 
@@ -50,7 +50,7 @@ def _bucket_params(scope: Scope, width: int) -> dict:
     return {
         "projects": [project_id for project_id, _ in pairs],
         "starts": [bucket for _, bucket in pairs],
-        **merged_ranges((bucket, buckets.start_after(bucket, width))
+        **merged_ranges((buckets.first_of(bucket, width), buckets.first_of(buckets.start_after(bucket, width), width))
                         for _, bucket in pairs),
     }
 

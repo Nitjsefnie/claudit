@@ -136,7 +136,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
   const yTicks = [];
   for (let p = Math.ceil(logYMin); p <= Math.floor(logYMax); p++) yTicks.push(Math.pow(10, p));
 
-  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicksUTC(tMin, tMax, plotW) : [];
+  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicks(tMin, tMax, plotW) : [];
 
   function fmtSecs(s) {
     if (s < 1) return s.toFixed(2) + 's';
@@ -174,7 +174,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
         accent: (window.modelColors && window.modelColors[bestO.key]) || '#888',
         lines: [
           ['latency', fmtSecs(bestO.latency_s)],
-          ['when',    new Date(bestO.tsMs).toISOString().slice(0, 19) + 'Z'],
+          ['when',    window.fmtDate(bestO.tsMs, { full: true })],
           ['file',    fileShort],
           ['line',    String(bestO.line || '')],
         ],
@@ -208,7 +208,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
       const py = yScale(p50);
       const d = Math.abs(py - my);
       if (d < bestD) {
-        bestD = d; bestKey = s.key; best = { ts, bi: i, ...window.bucketAt(pts, ts, bucketMs / 2) };
+        bestD = d; bestKey = s.key; best = { ts, bi: i, ...window.bucketAt(pts, ts, bucketMs) };
       }
     }
     if (!best || bestD > 32) { setTip(null); return; }

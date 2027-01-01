@@ -527,7 +527,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
   }, [grid, bands, showOther, liveIdx, plotW, plotH, tMin, tMax]);
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1.0];
-  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicksUTC(tMin, tMax, plotW) : [];
+  const xTicks = (isFinite(tMin) && isFinite(tMax)) ? window.timeTicks(tMin, tMax, plotW) : [];
 
   function onMove(e) {
     const { x: mx, y: my } = window.pointerIn(e, e.currentTarget);

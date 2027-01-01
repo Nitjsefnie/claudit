@@ -824,34 +824,34 @@
      {
       "cost_usd": "<<rate-derived>>",
       "dow": 1,
-      "hour": 15,
+      "hour": 13,
       "output_tokens": 144,
       "requests": 2
      },
      {
       "cost_usd": "<<rate-derived>>",
       "dow": 4,
-      "hour": 10,
+      "hour": 8,
       "output_tokens": 671,
       "requests": 1
      },
      {
       "cost_usd": "<<rate-derived>>",
       "dow": 4,
-      "hour": 12,
+      "hour": 10,
       "output_tokens": 725,
       "requests": 4
      },
      {
       "cost_usd": "<<rate-derived>>",
       "dow": 4,
-      "hour": 20,
+      "hour": 18,
       "output_tokens": 2,
       "requests": 1
      }
     ],
     "range": "all",
-    "tz": "Europe/Prague"
+    "tz": "UTC"
    },
    "status": 200
   },

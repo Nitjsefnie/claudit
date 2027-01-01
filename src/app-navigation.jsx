@@ -20,7 +20,8 @@ function useFreshness(on, nonce) {
 }
 
 function FreshnessLine({ freshness: f }) {
-  if (!f) return <span className="freshness">{'\u00a0'}</span>; // holds the line's place
+  const zone = `times in ${window.TIME_ZONE || 'UTC'}`;
+  if (!f) return <span className="freshness">{zone}</span>;
   const clock = iso => window.fmtDate(Date.parse(iso), { time: true });
   const age = f.read_at ? f.seen + f.clockLag - Date.parse(f.read_at) : null;
   const late = age === null ? f.last_failed : age > 2 * f.interval_s * 1000;
@@ -29,8 +30,9 @@ function FreshnessLine({ freshness: f }) {
     late && f.last_failed && 'the last read failed',
     f.newest_request && `newest request ${clock(f.newest_request)}`,
     f.next_read && `next read about ${clock(f.next_read)}`,
+    zone,
   ];
-  return <span className={'freshness' + (late ? ' late' : '')}>{parts.filter(Boolean).join(' · ')} UTC</span>;
+  return <span className={'freshness' + (late ? ' late' : '')}>{parts.filter(Boolean).join(' · ')}</span>;
 }
 
 function RangePicker({ active, onChange, freshness }) {
