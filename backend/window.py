@@ -58,4 +58,4 @@ def parse_window(rng: str, now: datetime | None = None) -> Window:
         raise HTTPException(400, f"bad range: {rng!r}") from None
     if start >= min(end, now):
         raise HTTPException(400, f"empty range: {rng!r}")
-    return Window(start, end, _bucket_seconds(min(end, now + timedelta(days=1)) - start))
+    return Window(start, end, _bucket_seconds(min(end, now) - start))

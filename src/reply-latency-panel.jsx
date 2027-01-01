@@ -288,7 +288,7 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
       <div style={{ position: 'relative' }} onMouseMove={onMove} onMouseLeave={() => setTip(null)}>
         <svg role="img" aria-label={a11y.label} aria-describedby={a11y.descId}
           data-panel="Reply Latency" width={w} height={h} style={{ display: 'block' }}>
-          <rect data-role="plot" x={padL} y={padT} width={plotW} height={plotH} fill="none" />{yTicks.map((v, i) => (
+          <rect data-role="plot" data-times={`${tMin} ${tMax} ${bucketMs}`} x={padL} y={padT} width={plotW} height={plotH} fill="none" />{yTicks.map((v, i) => (
             <line key={'g'+i} x1={padL} x2={w - padR}
               y1={yScale(v)} y2={yScale(v)}
               stroke={TH_X.grid} strokeOpacity="0.25" />

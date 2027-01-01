@@ -46,7 +46,7 @@ def test_backend_bucket_centers_expand_to_their_full_coverage():
 def test_backend_adapter_uses_complete_bucket_coverage():
     result = _node(r"""
       global.window = {shortModelName: model => model};
-      require('./src/feature-flags.js'); require('./src/human-format.js'); require('./src/dashboard-binning.js');
+      require('./src/feature-flags.js'); require('./src/human-format.js'); require('./src/dashboard-binning.js'); require('./src/view-range.js');
       const src = require('fs').readFileSync('src/dashboard-shape.js', 'utf8');
       const start = src.indexOf('function backendAggregateRange');
       if (start < 0) throw new Error('backendAggregateRange helper missing');

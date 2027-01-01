@@ -31,7 +31,7 @@ const compile = file => Babel.transform(require('fs').readFileSync(file, 'utf8')
 const mount = type => { const own = []; return props => { [slots, slot] = [own, 0]; return type(props); }; }; const all = node => node.kids ? [node, ...node.kids.flatMap(all)] : [];
 const text = node => node.kids ? node.kids.map(text).join('') : String(node); const panel = mount(window.ContextImpactPanel), hbar = mount(window.HBar);
 // start(element) mounts a whole tree the way React would: components keep their state and run their effects (children first) while they stay at their place in it.
-const DOM = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 400 }), offsetParent: null };
+const DOM = { addEventListener() {}, removeEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0, width: 1200, height: 400 }), offsetParent: null };
 const unmount = inst => inst.hooks.forEach(h => h && typeof h.stop === 'function' && h.stop());
 const expand = (el, path, seen, commit) => {
   if (Array.isArray(el)) return el.map((k, i) => expand(k, path + '.' + (k && k.props && k.props.key != null ? k.props.key : i), seen, commit));

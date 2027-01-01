@@ -69,8 +69,10 @@ function App() {
   const [dashFetch, setDashFetch] = useState(() => window.dashboardFeaturesOn()
     ? window.dashboardFetch.start() : window.dashboardFetch.loaded());
   const [projects, setProjects] = useState(null);
-  const activeRange = view.range;
+  const activeRange = window.viewRange.asked(view.range);
   const [models, setModels] = useState(null);
+  const mainRef = useRef(null);
+  useEffect(() => window.viewRange.onDrag(mainRef.current, range => go({ range })), []);
   // Server injects window.IS_GUEST into index.html so the very first
   // render already hides guest-restricted UI — no flash of the
   // Sessions/Inspector tabs before /api/me resolves.
@@ -187,7 +189,7 @@ function App() {
     if (!window.dashboardFeaturesOn()) return;
     const run = mintRunSignal();
     const q = activeProject ? `&project=${encodeURIComponent(activeProject)}` : '';
-    const url = `/api/dashboard?range=${activeRange}&sort=cost${q}`; // Burn Rate draws the costliest sessions
+    const url = `/api/dashboard?range=${encodeURIComponent(activeRange)}&sort=cost${q}`; // Burn Rate draws the costliest sessions
     let parse = null;
     setDashFetch(window.dashboardFetch.start());
     window.perf.openJourney('dashboard_open');
@@ -197,7 +199,7 @@ function App() {
         window.perf.closeFetch('dashboard_open', { url, parse });
         if (dashUrlRef.current !== null && dashUrlRef.current !== url) {
           const project = (projects || []).find(p => p.project_id === activeProject);
-          setShownMsg(`Showing ${project ? project.display_name : activeProject || 'all projects'}, range ${window.RANGE_LABELS[activeRange]}`);
+          setShownMsg(`Showing ${project ? project.display_name : activeProject || 'all projects'}, range ${window.viewRange.label(view.range)}`);
         }
         dashUrlRef.current = url;
         setBackendDash(b);
@@ -275,16 +277,16 @@ function App() {
       {/* The page's one main landmark: the pickers and every route's
           content sit inside it; the topbar and the live region stay
           outside. */}
-      <main id="main">
+      <main id="main" ref={mainRef}>
         {backendOn && !isGuest && window.featureOn('project_picker') && (
           <window.ProjectPicker
             projects={projects}
-            active={activeProject} range={activeRange}
+            active={activeProject} range={view.range}
             onChange={project => go({ project })}
           />
         )}
         {backendOn && (
-          <window.RangePicker freshness={freshness} active={activeRange} onChange={range => go({ range })} />
+          <window.RangePicker freshness={freshness} active={view.range} onChange={range => go({ range })} />
         )}
         {/* Mounted as soon as the backend is known: Dashboard's four
             self-fetching panels must go out in parallel, not after. */}

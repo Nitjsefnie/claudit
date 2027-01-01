@@ -1,7 +1,6 @@
 // The view as the address holds it: /?page=sessions&range=7d&project=widgets.
 (function (global) {
   const PAGES = ['dashboard', 'sessions', 'cache', 'session'];
-  const RANGES = ['1d', '7d', '30d', '90d', '365d', 'all'];
   const LAST_RANGE = 'claudit.range', BEFORE_SIGN_IN = 'claudit.signin.view';
 
   // Some browsers refuse storage.
@@ -17,9 +16,10 @@
     });
     const query = new URLSearchParams(search || held || '');
     const known = (value, all, otherwise) => all.includes(value) ? value : otherwise;
+    const range = query.get('range'), presets = Object.keys(global.viewRange.LABELS);
     return {
       page: known(query.get('page'), PAGES, 'dashboard'),
-      range: known(query.get('range'), RANGES, known(stored(w => w.localStorage.getItem(LAST_RANGE)), RANGES, '7d')),
+      range: global.viewRange.ends(range) ? range : known(range, presets, known(stored(w => w.localStorage.getItem(LAST_RANGE)), presets, '7d')),
       project: query.get('project') || '',
       session: query.get('session') || '',
     };
@@ -50,7 +50,7 @@
     }, []);
     const go = change => {
       const next = { ...latest.current, ...change };
-      if (change.range) stored(w => w.localStorage.setItem(LAST_RANGE, change.range));
+      if (global.viewRange.LABELS[change.range]) stored(w => w.localStorage.setItem(LAST_RANGE, change.range));
       if (search(next) !== search(latest.current)) global.history.pushState(null, '', search(next));
       show(next);
     };
