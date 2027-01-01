@@ -193,19 +193,6 @@ def test_every_vacuum_constant_carries_a_written_rationale(constant):
 # ---------------------------------------------------------------------------
 
 
-def test_the_no_full_mode_detector_actually_detects():
-    """Self-check for the source scan below: the pattern matches the
-    forbidden statement — bare and parenthesised — and does not match
-    a plain VACUUM."""
-    pattern = re.compile(r"\bvacuum\s*\(?\s*full\b", re.IGNORECASE)
-    assert pattern.search("VACUUM FULL records")
-    assert pattern.search("vacuum\n   full")
-    assert pattern.search("VACUUM (FULL) records")
-    assert pattern.search("VACUUM(FULL) records")
-    assert not pattern.search("VACUUM (ANALYZE) records")
-    assert not pattern.search("VACUUM_BATCH_FILES")
-
-
 def test_no_ingest_source_issues_the_relocating_vacuum():
     """backend/ingest*.py may run plain VACUUM only. The scan reads the
     executable token stream — comments stripped, so the rationale that

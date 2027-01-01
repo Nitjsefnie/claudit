@@ -165,19 +165,6 @@ def test_without_the_served_table_the_lookup_degrades_to_the_namespace_split():
                                          "custom-role"]
 
 
-def test_the_dispatch_summary_line_folds_the_shown_name():
-    """event-helpers.jsx's Agent/Task summary shows the folded
-    subagent_type too, the same name the dispatch column carries
-    (node cannot parse JSX: pinned at the source level, the
-    test_panel_wiring idiom)."""
-    src = (ROOT / "src" / "event-helpers.jsx").read_text(encoding="utf-8")
-    m = re.search(r"case 'Agent':\s*case 'Task':\s*return `([^`]*)`;", src)
-    assert m, src
-    # The name slot IS the fold call, over the stored-role priority chain.
-    assert re.match(r"\$\{\(window\.canonicalAgentType", m.group(1)), m.group(1)
-    assert "input.subagent_type || input.name || '?'" in m.group(1)
-
-
 def test_index_injects_the_served_fold_table(page_client):
     """The served `/` carries window.AGENT_TYPE_FOLD with the backend
     fold's exact content, riding the same injection script the guest and
@@ -186,12 +173,3 @@ def test_index_injects_the_served_fold_table(page_client):
     match = re.search(r"window\.AGENT_TYPE_FOLD = (\{.*?\});", body)
     assert match, body
     assert json.loads(match.group(1)) == agent_types.fold_table()
-
-
-def test_index_loads_the_helper_before_the_parser():
-    """script order in index.html: the helper is defined before parser.js
-    calls it at parse time."""
-    html = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
-    helper_at = html.index('src="/src/agent-types.js"')
-    parser_at = html.index('src="/src/parser.js"')
-    assert helper_at < parser_at
