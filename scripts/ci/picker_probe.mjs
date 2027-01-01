@@ -7,6 +7,18 @@ export function evaluatePicker(page, probe, input, timeoutMs = 60_000) {
   return withDeadline(() => page.evaluate(probe, input), label, timeoutMs);
 }
 
+// Runs in the page: drops the rules that hide the strip under a narrow picker's select.
+export function showPickerStrip() {
+  addEventListener('load', () => {
+    for (const sheet of document.styleSheets) {
+      if (sheet.href && new URL(sheet.href).origin !== location.origin) continue;
+      for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+        if (sheet.cssRules[i].selectorText?.includes('.pp-few')) sheet.deleteRule(i);
+      }
+    }
+  });
+}
+
 // Serialized into the page: collect every state without per-page protocol hops.
 export function pickerProbe(input) {
   const read = (sel) => {

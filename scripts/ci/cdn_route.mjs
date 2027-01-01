@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { setTimeout } from 'node:timers/promises';
+import { showPickerStrip } from './picker_probe.mjs';
 
 const html = readFileSync(new URL('../../public/index.html', import.meta.url), 'utf8');
 const urls = [...html.matchAll(/<script\b[^>]*\bsrc="(https:\/\/unpkg\.com\/[^\"]+)"/g)]
@@ -68,6 +69,7 @@ export async function createSweepContext(browser, options = {}, deps = {}) {
   // Prefetch before allocating a context so exhaustion rejects setup, outside a route callback.
   const [responses, fonts] = await prefetchSweepAssets(deps);
   const context = await browser.newContext(options);
+  await context.addInitScript(showPickerStrip);
   for (const [i, url] of urls.entries()) {
     await context.route(url, route => route.fulfill(responses[i]));
   }
