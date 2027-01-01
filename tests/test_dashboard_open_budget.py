@@ -173,12 +173,7 @@ def test_ctx_at_end_is_the_last_turn_not_the_first(app_with_fresh_data):
     _seed_ctx_turn_inputs(file_key, [11, 22, 333])
     cache.response_cache.clear()
     body = app_with_fresh_data.get("/api/dashboard?range=all").json()
-    entries = {s["session_id"]: s for s in body["sessions"]}
-    assert sid in entries, "the seeded session is absent from the payload"
-    assert entries[sid]["ctx_at_end"] == 333, (
-        "ctx_at_end is not the LAST ctx turn's input (333); the jsonb "
-        "projection may have become `-> 0`")
-    assert entries[sid]["ctx_at_end"] != 11, "ctx_at_end reported the FIRST ctx turn's input"
+    assert {s["session_id"]: s["ctx_at_end"] for s in body["sessions"]}[sid] == 333
 
 
 def _strip_comments(src: str) -> str:

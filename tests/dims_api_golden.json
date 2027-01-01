@@ -1712,6 +1712,7 @@
        "gpt-5.6-sol"
       ],
       "output_tokens": 671,
+      "project_id": "projL",
       "requests": 1,
       "session_id": "sess-L",
       "start_ts": 1789029859.0
@@ -1728,6 +1729,7 @@
        "kimi-k3"
       ],
       "output_tokens": 2,
+      "project_id": "projG",
       "requests": 1,
       "session_id": "sess-N",
       "start_ts": 1784226326.54288
@@ -1744,6 +1746,7 @@
        "kimi-k2-7-code"
       ],
       "output_tokens": 144,
+      "project_id": "projK",
       "requests": 2,
       "session_id": "sess-M",
       "start_ts": 1782740977.271
@@ -1760,6 +1763,7 @@
        "claude-opus-4-7"
       ],
       "output_tokens": 25,
+      "project_id": "projB",
       "requests": 1,
       "session_id": "sess-D",
       "start_ts": 1778148002.0
@@ -1776,6 +1780,7 @@
        "claude-sonnet-4-5"
       ],
       "output_tokens": 200,
+      "project_id": "projA",
       "requests": 1,
       "session_id": "sess-A",
       "start_ts": 1778148001.0
@@ -1792,6 +1797,7 @@
        "claude-sonnet-4-5"
       ],
       "output_tokens": 0,
+      "project_id": "projA",
       "requests": 1,
       "session_id": "sess-B",
       "start_ts": 1778148001.0
@@ -1808,6 +1814,7 @@
        "claude-opus-4-7"
       ],
       "output_tokens": 500,
+      "project_id": "projB",
       "requests": 1,
       "session_id": "sess-C",
       "start_ts": 1778148001.0
@@ -1938,6 +1945,7 @@
        "claude-sonnet-4-5"
       ],
       "output_tokens": 200,
+      "project_id": "projA",
       "requests": 1,
       "session_id": "sess-A",
       "start_ts": 1778148001.0
@@ -1954,6 +1962,7 @@
        "claude-sonnet-4-5"
       ],
       "output_tokens": 0,
+      "project_id": "projA",
       "requests": 1,
       "session_id": "sess-B",
       "start_ts": 1778148001.0

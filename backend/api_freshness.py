@@ -9,7 +9,7 @@ from backend import constants, db
 
 router = APIRouter()
 
-# A run that failed on single objects has read the others (ingest_runs.failure_summary).
+# A run that failed on single objects has read the others.
 _FRESHNESS_SQL = """
     WITH closed AS (
       SELECT id, started_at, error IS NULL OR error LIKE '% failed after retries' AS read
@@ -22,7 +22,7 @@ _FRESHNESS_SQL = """
 
 @router.get("/freshness")
 def freshness(request: Request) -> dict:
-    """A run's start, not its end: a transcript may have grown after it was read."""
+    """A run reaches to its start: a transcript may grow once read."""
     with db.viz_conn() as c:
         row = c.execute(_FRESHNESS_SQL).fetchone()
     assert row is not None

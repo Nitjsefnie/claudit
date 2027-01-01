@@ -601,7 +601,7 @@ def test_dashboard_response_is_byte_identical(cost_client):
             "requests": 3, "input_tokens": 301042, "output_tokens": 159,
             "cache_create_tokens": 507, "cache_read_tokens": 2013,
             "cost_usd": _EP_TOTAL_COST, "model": SEED_MODEL,
-            "models_used": [SEED_MODEL], "ctx_at_end": None,
+            "models_used": [SEED_MODEL], "ctx_at_end": None, "project_id": _EP_PROJECT,
         }],
         "total_sessions": 1, "main_w_usage": 1, "main_empty": 0,
         "subagent_files": 0, "subagent_only_sessions": 0,
