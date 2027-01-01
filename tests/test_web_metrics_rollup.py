@@ -1,15 +1,4 @@
-"""The web-metrics rollup and the readout it serves.
-
-Separate from `test_web_metrics.py` by subject, not by size: that module
-is what a BEACON MAY SAY, this one is what the fold DOES WITH what was
-said. The seam is real -- a vocabulary change and a fold change are
-different bugs, and a suite that mixes them makes a failure ambiguous.
-
-The shared fixtures and helpers come from the vocabulary module rather than
-being restated, for the reason `tests/conftest.py` already puts in
-`sys.path`: a fresh schema and a mini R2 mirror are expensive, and two
-copies of them are two things to keep in step.
-"""
+"""The web-metrics rollup and the readout it serves; what a beacon may say is test_web_metrics.py's."""
 from __future__ import annotations
 
 import logging
@@ -170,13 +159,8 @@ def test_an_unchanged_covered_bucket_is_not_rewritten(viz, short_horizon):
 
 
 def test_no_open_bucket_is_ever_stored(viz, short_horizon):
-    """Every stored row's whole span is behind the horizon that wrote it.
-
-    An open bucket is still accumulating, so a percentile over it is a number
-    that changes under the reader between one fold and the next. Asserted
-    across every width, because an open bucket can be stored at any of the
-    four.
-    """
+    """Every stored row's whole span is behind the horizon that wrote it, at every width: a
+    percentile over an open bucket changes between one fold and the next."""
     base = datetime(2026, 3, 2, 0, 0, 0, tzinfo=timezone.utc)
     for hour in range(8):
         _seed([float(hour)], ts=base + timedelta(hours=hour))
@@ -289,17 +273,9 @@ def test_readout_serves_the_rollup_past_the_retention_window(viz, pinned, client
 
 
 def test_a_range_the_raw_beacons_still_cover_is_exact():
-    """The live pass is the default, and the arithmetic behind it is pinned.
-
-    Every range the retention window can cover folds to a width finer than an
-    hour, which the rollup does not store — `_bucket_seconds` only reaches
-    the narrowest stored width (3600) at a span of 100 hours. So "the rollup
-    does not store this width" and "the raw rows still cover this range" are
-    the same statement today, and that identity is what makes the answer
-    exact without anyone having to choose. Pin it: if a stored width is ever
-    added below 3600, or the retention window pushed past a day, this fails
-    and the fork in `web_metrics_readout` has to be reconsidered.
-    """
+    """Every range the retention window covers folds to a width below the narrowest stored one
+    (3600, reached at a span of 100 hours), so the live pass answers it exactly. A stored width
+    below 3600 or a retention past a day breaks that and the fork in `web_metrics_readout`."""
     for hours in (1, 6, 12, 24, 36, 48):
         span = timedelta(hours=hours)
         assert span.total_seconds() <= web_metrics.RAW_KEEP_S
@@ -373,14 +349,8 @@ def test_readout_rejects_a_bad_range(viz, client):
 
 
 def test_sink_rows_reach_the_readout_end_to_end(viz, pinned, client):
-    """The whole path, through HTTP, with a population checked exactly.
-
-    `POST /api/metrics` stamps `ts` server-side, so a beacon it writes is
-    always recent -- and a recent beacon is correctly absent from the rollup,
-    which holds only closed buckets. So the path this proves is the LIVE
-    one, and asking for 24h is asking for exactly that. A rollup fed by the
-    sink is `test_rollup_folds_exact_percentiles_and_the_sum` plus this.
-    """
+    """The whole path through HTTP: `POST /api/metrics` stamps `ts` itself, so its beacons are in
+    no closed bucket and the 24h answer comes from the live pass."""
     for value in _VALUES:
         assert _post(client, _beacon(value=value)).status_code == 202
     body = client.get("/api/web-metrics?range=24h", headers=_ORIGIN).json()
@@ -530,14 +500,8 @@ def test_a_fold_with_an_earlier_clock_revises_no_pruned_bucket(
 def test_a_bucket_the_fold_cannot_read_whole_is_not_stored(viz,
                                                            closing_horizon,
                                                            caplog):
-    """The other half of the rule: absent, rather than a short row.
-
-    No stall is needed to arrange this one -- the working set simply no longer
-    holds the bucket's oldest beacons, which is what a fold that read a
-    narrower window than it stores would look like from the outside. A stored
-    `n = 18` row is the failure, because nothing can ever tell it from a whole
-    one: no later fold reads it whole and no marker distinguishes it.
-    """
+    """A bucket whose oldest beacons the working set no longer holds is absent, not a short row:
+    nothing could ever tell a stored `n = 18` from a whole one."""
     base = datetime(2026, 6, 21, 0, 0, 0, tzinfo=timezone.utc)
     for hour in range(24):
         _seed([float(hour)], ts=base + timedelta(hours=hour))
@@ -575,18 +539,9 @@ def test_a_bucket_the_fold_cannot_read_whole_is_not_stored(viz,
 
 
 def test_a_wider_range_never_serves_fewer_beacons(viz, pinned):
-    """Pinned as an inequality: a wider range never serves fewer beacons.
-
-    The rollup holds only closed buckets, so the newest beacons, and
-    everything since the last fold, are in no bucket at all. A reader that
-    serves wide ranges from the rollup ALONE gives not a slightly stale
-    number: a WIDER range reports FEWER beacons than a narrower one, and the
-    default `all` view serves a measured 42 of 240 on a ten-day corpus.
-
-    So the property is the whole assertion: fold hourly across a corpus, then
-    walk the ranges and require the count to be non-decreasing, and the widest
-    to reach every beacon.
-    """
+    """The rollup holds only closed buckets, so a reader of the rollup alone reports fewer beacons
+    for a wider range (a measured 42 of 240). Fold hourly across a corpus, then the counts of the
+    ranges must not decrease and the widest must reach every beacon."""
     base = PINNED_NOW - timedelta(hours=240)
     with db.viz_conn() as conn:
         for hour in range(240):

@@ -43,16 +43,8 @@ PINNED_NOW = datetime(2026, 5, 14, 9, 20, 0, tzinfo=timezone.utc)
 
 
 def _closed_ts() -> datetime:
-    """An instant whose bucket has CLOSED at EVERY stored width.
-
-    A bucket is closed once its span has passed (`web_metrics.rollup_horizon`
-    is `now`, because the sink stamps every beacon server-side), so the widest
-    width is the last to close and it sets the distance: a seed a full widest
-    bucket plus a margin back is closed at every width at once, which is what
-    lets one instant serve a test that folds at all four.
-
-    A live-path assertion wants the opposite, and says so with `_recent_ts`.
-    """
+    """An instant whose bucket has closed at every stored width: a full widest bucket plus a
+    margin back. A live-path assertion wants the opposite, `_recent_ts`."""
     return PINNED_NOW - timedelta(
         seconds=max(LATENCY_BUCKETS) + 1800)
 
@@ -77,19 +69,9 @@ def _viz_fixture(monkeypatch):
 
 @pytest.fixture(name="client")
 def _client_fixture(viz):
-    """TestClient on the api router, with identity and no real auth.
-
-    Mirrors `tests/test_api.py`'s router-only app: the endpoint's own
-    behaviour is what is under test here, and the middleware's gates get
-    their own clients below so they are not silently absent.
-
-    The readout requires identity, which a bare router cannot supply:
-    present this client as an operator. Exercise the gate and refusal
-    separately against real sessions below. `user_id = 0` and `is_guest` keep the sink's guest-shaped
-    behaviour exactly as a session-less client had it — the stored rows
-    below assert `user_id 0`, and the guest row cap is picked from the
-    same id.
-    """
+    """TestClient on the api router, as an operator and without the auth middleware, whose gates
+    have their own clients below. The readout requires an identity; `user_id = 0` and `is_guest`
+    keep the sink's guest-shaped behaviour, which the stored rows and the row cap assert."""
     app = FastAPI()
 
     @app.middleware("http")
@@ -139,16 +121,8 @@ def _rows(viz):
 
 
 def _seed(values, *, ts=None, **over):
-    """Insert one grain's population directly, bypassing the sink.
-
-    The values are what the rollup folds; a test that wants to assert a
-    percentile states its population here rather than through HTTP.
-
-    The default instant is a CLOSED bucket, not a recent one: a bucket is
-    stored by the fold that closes it, so a beacon five minutes old is
-    correctly absent from the rollup and lives in the live pass. Pass `ts`
-    explicitly for a test that is about the live path.
-    """
+    """Insert one grain's population directly, bypassing the sink. The default instant is in a
+    closed bucket, as only those are stored: a live-path test passes `ts` itself."""
     moment = ts or _closed_ts()
     with db.viz_conn() as conn:
         with conn.cursor() as cur:
@@ -327,14 +301,8 @@ def test_a_ceiling_fits_as_many_dashboard_opens_as_before_the_split(
                          ids=["live-pass", "rollup-pass"])
 def test_the_readout_discloses_the_guest_share(
         viz, pinned, client, caplog, rng, exact):
-    """Disclosure, not exclusion.
-
-    Guests are deliberately IN the panel's population — this host is
-    guest-heavy and a panel blind to its own traffic is the worse failure.
-    But a skewed panel has to look skewed, so the payload carries the count
-    the panel renders as "guests: N of M". Each pass counts it on the
-    connection it still holds, so the pool never has one to roll back.
-    """
+    """Guests are in the panel's population on purpose, so the payload carries the count that it
+    renders as "guests: N of M". Each pass counts on the connection it still holds."""
     _seed(_VALUES, ts=_recent_ts())
     body = client.get(f"/api/web-metrics?range={rng}", headers=_ORIGIN).json()
     assert body["exact"] is exact and (body["bucket_s"] in LATENCY_BUCKETS) is not exact
@@ -389,15 +357,9 @@ _CREDENTIAL_FP = session_mod.credential_fingerprint(_USER_CONFIG)
 
 
 def _signed_in(viz, user_id: int, config: dict | None) -> TestClient:
-    """A TestClient behind the REAL auth middleware, holding a valid
-    session cookie for `user_id` whose auth-DB config is `config`.
-
-    `remember_user_config` primes the very 60-second cache the resolver
-    reads, so no auth database is needed while the resolution under test
-    stays the real one: a real `user_session` row, a real fingerprint and
-    the real middleware. `user_id` is the caller's so no two clients share
-    a cached row.
-    """
+    """A TestClient behind the real auth middleware with a valid session cookie for `user_id`.
+    `remember_user_config` primes the resolver's own cache, so no auth database is needed. The
+    `user_id` is the caller's, so no two clients share a cached row."""
     secret, generation = session_mod.get_or_create_session_row(
         user_id, _CREDENTIAL_FP)
     session_mod.remember_user_config(user_id, config)
@@ -557,14 +519,8 @@ def _client_table(name: str) -> tuple[str, ...]:
 
 
 def test_the_client_and_the_sink_name_the_same_regions_and_phases():
-    """The behavioural check above cannot see a set that DIVERGED.
-
-    `perf.js` walks past a `data-perf-region` it does not recognise and
-    falls back to 'other', so widening its own table emits no beacon the
-    sink would refuse -- the check stays green while the two vocabularies
-    quietly stop meaning the same thing. Compare the declarations instead,
-    and read them out of the shipped files rather than restating them.
-    """
+    """The check above cannot see a diverged set: `perf.js` reports a region it does not know as
+    'other', which the sink accepts. So compare the two shipped declarations."""
     # The client declares the eight fixed regions as its REGIONS table;
     # its PANELS list carries the panel terms and is derived below.
     assert _client_table("REGIONS") == web_metrics.FIXED_REGIONS
