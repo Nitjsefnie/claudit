@@ -432,7 +432,7 @@ function SessionView({ tx }) {
             ))}
           </div>
         </aside>
-        <section className="session-detail" aria-label="Event detail">
+        <section key={activeIdx} className="session-detail" aria-label="Event detail">
           <window.EventDetail event={sel} dense={dense} />
         </section>
       </div>
