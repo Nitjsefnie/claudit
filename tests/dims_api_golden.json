@@ -1308,61 +1308,246 @@
    },
    "status": 200
   },
-  "/api/context-growth/traces?range=all": {
+  "/api/context-growth/traces?range=all&sessions=1": {
    "body": {
+    "models": [
+     {
+      "active": [
+       2,
+       2
+      ],
+      "count": 2,
+      "median": [
+       0,
+       1000
+      ],
+      "model": "claude-opus-4-7",
+      "p25": [
+       0,
+       50
+      ],
+      "p75": [
+       0,
+       1000
+      ],
+      "p90": [
+       0,
+       1000
+      ],
+      "peak": 1000,
+      "turns": [
+       0,
+       1
+      ]
+     },
+     {
+      "active": [
+       2,
+       2
+      ],
+      "count": 2,
+      "median": [
+       0,
+       18379
+      ],
+      "model": "kimi-k2-7-code",
+      "p25": [
+       0,
+       18379
+      ],
+      "p75": [
+       0,
+       18379
+      ],
+      "p90": [
+       0,
+       18379
+      ],
+      "peak": 18379,
+      "turns": [
+       0,
+       1
+      ]
+     },
+     {
+      "active": [
+       2,
+       2
+      ],
+      "count": 2,
+      "median": [
+       0,
+       2000000
+      ],
+      "model": "claude-sonnet-4-5",
+      "p25": [
+       0,
+       100
+      ],
+      "p75": [
+       0,
+       2000000
+      ],
+      "p90": [
+       0,
+       2000000
+      ],
+      "peak": 2000000,
+      "turns": [
+       0,
+       1
+      ]
+     },
+     {
+      "active": [
+       1,
+       1
+      ],
+      "count": 1,
+      "median": [
+       0,
+       1000
+      ],
+      "model": "unknown",
+      "p25": [
+       0,
+       1000
+      ],
+      "p75": [
+       0,
+       1000
+      ],
+      "p90": [
+       0,
+       1000
+      ],
+      "peak": 1000,
+      "turns": [
+       0,
+       1
+      ]
+     },
+     {
+      "active": [
+       1,
+       1
+      ],
+      "count": 1,
+      "median": [
+       0,
+       10
+      ],
+      "model": "kimi-k3",
+      "p25": [
+       0,
+       10
+      ],
+      "p75": [
+       0,
+       10
+      ],
+      "p90": [
+       0,
+       10
+      ],
+      "peak": 10,
+      "turns": [
+       0,
+       1
+      ]
+     },
+     {
+      "active": [
+       1,
+       1
+      ],
+      "count": 1,
+      "median": [
+       0,
+       76353
+      ],
+      "model": "gpt-5.6-sol",
+      "p25": [
+       0,
+       76353
+      ],
+      "p75": [
+       0,
+       76353
+      ],
+      "p90": [
+       0,
+       76353
+      ],
+      "peak": 76353,
+      "turns": [
+       0,
+       1
+      ]
+     }
+    ],
     "traces": [
      {
-      "model": "",
+      "model": "claude-opus-4-7",
+      "step": 1,
       "turns": [
        1000
       ]
      },
      {
       "model": "claude-opus-4-7",
-      "turns": [
-       1000
-      ]
-     },
-     {
-      "model": "claude-opus-4-7",
+      "step": 1,
       "turns": [
        50
       ]
      },
      {
       "model": "claude-sonnet-4-5",
+      "step": 1,
       "turns": [
        100
       ]
      },
      {
       "model": "claude-sonnet-4-5",
+      "step": 1,
       "turns": [
        2000000
       ]
      },
      {
       "model": "gpt-5.6-sol",
+      "step": 1,
       "turns": [
        76353
       ]
      },
      {
       "model": "kimi-k2-7-code",
+      "step": 1,
       "turns": [
        18379
       ]
      },
      {
       "model": "kimi-k2-7-code",
+      "step": 1,
       "turns": [
        18379
       ]
      },
      {
       "model": "kimi-k3",
+      "step": 1,
       "turns": [
        10
+      ]
+     },
+     {
+      "model": "unknown",
+      "step": 1,
+      "turns": [
+       1000
       ]
      }
     ]
