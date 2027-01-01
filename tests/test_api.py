@@ -308,7 +308,7 @@ def test_projects_range_scoped_ordering_and_zero_token_exclusion(app_with_fresh_
     assert "projFree" in by_id, \
         "a zero-cost lane with usage must be listed"
     assert by_id["projFree"]["total_cost"] == 0.0
-    assert by_id["projOldCost"]["total_cost"] == 0.0
+    assert (by_id["projOldCost"]["total_cost"], by_id["projOldCost"]["session_count"]) == (0.0, 0)
     assert by_id["projRecentCost"]["total_cost"] == 1.0
 
     pids_in_order = [p["project_id"] for p in body["projects"]]
@@ -328,7 +328,7 @@ def test_projects_range_scoped_ordering_and_zero_token_exclusion(app_with_fresh_
     assert r_wide.status_code == 200
     body_wide = r_wide.json()
     by_id_wide = {p["project_id"]: p for p in body_wide["projects"]}
-    assert by_id_wide["projOldCost"]["total_cost"] == 5.0
+    assert (by_id_wide["projOldCost"]["total_cost"], by_id_wide["projOldCost"]["session_count"]) == (5.0, 1)
     pids_wide = [p["project_id"] for p in body_wide["projects"]]
     assert pids_wide.index("projOldCost") < pids_wide.index("projRecentCost")
 
