@@ -87,7 +87,7 @@ _MAINS = [
     ("claude/m3/p/s3.jsonl", "s3", True, 0, 888, "probe-zeta"),
     ("claude/m2/p/s3.jsonl", "s3", True, 0, 555, "probe-zeta"),
     ("claude/m1/p/s3.jsonl", "s3", True, 0, 666, "probe-alpha"),
-    ("claude/p/s0.jsonl", "s0", False, 0, 777, "probe-zeta"),
+    ("claude/p/s0/s0.jsonl", "s0", False, 0, 777, "probe-zeta"),
     ("claude/p/s0/subagents/agent-s0.jsonl", "s0", None, 0, 9999, "probe-zeta"),  # after s0's main: a scan without is_main keeps it
     ("claude/e/x/p/e2.jsonl", "e2", False, 0, 999, "probe-zeta"),
     ("claude/e/p/e2.jsonl", "e2", None, 0, 30, "probe-zeta"),

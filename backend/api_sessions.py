@@ -10,7 +10,7 @@ from botocore.exceptions import ClientError
 from fastapi import APIRouter, HTTPException, Query
 from starlette.responses import Response
 
-from backend import cache, db, r2
+from backend import cache, db, key_layout, r2
 from backend.api_common import _iso, main_file_sql, unsplit_cache_sql
 
 router = APIRouter()
@@ -52,7 +52,8 @@ def get_sidecar(
     if row is None:
         raise HTTPException(404, "session not found")
     file_key = row[0]
-    session_prefix = file_key.rsplit("/", 1)[0] + "/"
+    bucket, object_key = r2.split_key(file_key)
+    session_prefix = f"{bucket}/{key_layout.session_dir(object_key, session_id)}"
     components = path.split("/")
     if (path.startswith("/") or ".." in components or "." in components
             or "\x00" in path):
