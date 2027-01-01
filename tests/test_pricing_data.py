@@ -180,7 +180,7 @@ def test_the_file_has_every_cutover_the_backend_prices_by():
         previous = None
         for entry in history:
             state = (tuple(entry.get(field, entry["fresh"]) for field in RATE_FIELDS), entry.get("web_search", 0), entry.get("schedule"))
-            if entry["from"]:
+            if entry["from"] and previous:
                 cutovers = (context_only_cutovers if state == previous else priced_cutovers)
                 cutovers.add(_at(entry["from"]))
             previous = state
@@ -255,22 +255,21 @@ def _install(monkeypatch, raw: dict) -> dict:
 
 
 def test_the_backend_prices_every_row_as_the_file_says():
-    """Each live row's loaded list price, windows, start and schedules are
+    """Each live row's loaded list price, windows and schedules are
     its own history's; the shapes sweeps prove resolve reads them right."""
     def steps(row: list) -> list:  # (start, rates, schedule), equal neighbours merged
         return [step for i, step in enumerate(row) if i == 0 or step[1:] != row[i - 1][1:]]
     for model, host, history in _histories(_doc()):
         got, label = pricing.resolve(model, None, host), f"{model} via {host}"
         if host is None and model in pricing.MODEL_RATES:
-            key, listed, windows, begins = model, pricing.MODEL_RATES[model], pricing.DATED_RATES.get(model, []), None
+            key, listed, windows = model, pricing.MODEL_RATES[model], pricing.DATED_RATES.get(model, [])
         else:
             key = model if host else pricing.VENDOR_BARE[model]
             row = key, host or pricing.VENDOR_HOSTS[key]
             listed, windows = pricing.PROVIDER_RATES[row], pricing.PROVIDER_DATED_RATES.get(row, [])
-            begins = pricing.PROVIDER_STARTS.get(row)
         assert (got.kind, got.key, got.rates) == ("exact", key, _in_force(model, history, None, host)), label
         schedules = pricing.PROVIDER_SCHEDULES.get((model, host or ""), {})  # only a host takes one
-        loaded = zip([begins, *(end for end, _ in windows)], [*(r for _, r in windows), listed],
+        loaded = zip([_when(history[0]["from"]), *(end for end, _ in windows)], [*(r for _, r in windows), listed],
                      [schedules.get(i) for i in range(len(windows) + 1)])
         assert steps([(_when(e["from"]), _rates(e), [
             (frozenset(w["days"]) if "days" in w else None, w.get("start"), w.get("end"), w["rates"])
@@ -285,12 +284,6 @@ def test_the_backend_prices_every_row_shape_at_its_cutovers(monkeypatch, factory
     for model, stamp, host in _cases(doc):
         got = pricing.resolve(model, _when(stamp), host)
         label = f"{model} via {host} @ {stamp}"
-        begins = histories[model, host][0]["from"]
-        if stamp is not None and begins is not None and _at(stamp) < _at(begins):
-            # A host first seen by a refresh: before its row begins, the
-            # record prices by the model alone.
-            assert got == pricing.resolve(model, _when(stamp)), label
-            continue
         assert got.kind == "exact", label
         assert got.rates == _in_force(model, histories[model, host], stamp, host), label
 

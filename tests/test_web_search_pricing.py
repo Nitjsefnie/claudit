@@ -37,7 +37,7 @@ def _provider_doc(entries: list[dict]) -> dict:
 def _install(monkeypatch, tables: RateTables) -> None:
     for name in (
         "MODEL_RATES", "DATED_RATES", "PROVIDER_RATES",
-        "PROVIDER_DATED_RATES", "PROVIDER_STARTS", "PROVIDER_SCHEDULES",
+        "PROVIDER_DATED_RATES", "PROVIDER_SCHEDULES",
         "VENDOR_BARE", "VENDOR_HOSTS", "VENDOR_PREFIXES",
     ):
         monkeypatch.setattr(pricing, name, tables[name])

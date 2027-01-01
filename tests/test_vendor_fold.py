@@ -96,12 +96,12 @@ def test_id_only_prefixed_key_keeps_its_provider_history(tmp_path, monkeypatch):
         _entry(R_OLD, start.isoformat()), _entry(R_NEW, STAMP)]}
     _install(monkeypatch, doc)
     stamps = [start - timedelta(seconds=1), start, CUT]
-    expected = [("default", None), ("exact", PKEY), ("exact", PKEY)]
+    expected = [("exact", PKEY)] * 3
     for spelling in (PKEY, BARE):
         results = [pricing.resolve(spelling, ts, ROUTER_HOST) for ts in stamps]
         assert [(r.kind, r.key) for r in results] == expected
-        assert [r.rates for r in results[1:]] == [R_OLD, R_NEW]
-        assert rate_boundaries(spelling, ROUTER_HOST) == [start, CUT]
+        assert [r.rates for r in results] == [R_OLD, R_OLD, R_NEW]
+        assert rate_boundaries(spelling, ROUTER_HOST) == [CUT]
         assert pricing.resolve(spelling).kind == "default"
     (tmp_path / "pricing.json").write_text(json.dumps(encode_pricing_doc(doc)))
     _copy_browser(tmp_path)
@@ -115,4 +115,4 @@ def test_id_only_prefixed_key_keeps_its_provider_history(tmp_path, monkeypatch):
     """)
     for results in got:
         assert [(r["kind"], r["key"]) for r in results] == expected
-        assert [r["rates"]["fresh"] for r in results[1:]] == [3, 4]
+        assert [r["rates"]["fresh"] for r in results] == [3, 3, 4]

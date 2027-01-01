@@ -21,7 +21,7 @@ from backend import (long_context, meter_tables, model_names, pricing,
 from backend.pricing_load import RATE_FIELDS
 
 # The digest's own version: bump when the structure's shape changes.
-_STRUCTURE_VERSION = 9
+_STRUCTURE_VERSION = 10
 
 # Delay parser/persistence imports to avoid cycles.
 _LOGIC_MODULES = (pricing, pricing_load, model_names, meter_tables,
@@ -61,6 +61,7 @@ def clear_fingerprint_cache() -> None:
     tables between calls, and a memo computed under a patch must never
     outlive it."""
     pricing.clear_tier_fallbacks()
+    pricing.clear_meter_keys()
     _FP_CACHE.clear()
 
 
@@ -70,12 +71,8 @@ def _rates(rates: dict | None) -> list[float] | None:
             + [rates.get("web_search", 0.0)])
 
 
-def _iso(stamp: datetime | None) -> str | None:
-    return None if stamp is None else stamp.isoformat()
-
-
 def _windows(windows: pricing_load.Windows | None) -> list[list]:
-    return [[_iso(end), _rates(rates)] for end, rates in windows or []]
+    return [[end.isoformat(), _rates(rates)] for end, rates in windows or []]
 
 
 def _schedule(
@@ -87,9 +84,7 @@ def _schedule(
 
 
 def _model_doc(norm: str) -> dict:
-    """The model-alone resolution branch: rows before a provider row's
-    start (or with no provider) resolve here, so both branches are
-    covered."""
+    """The model-alone resolution branch: a request with no provider row resolves here."""
     # This module mirrors resolve() member-for-member, so the
     # private resolvers it fingerprints are its direct interface.
     key = pricing._match_key(norm)  # pylint: disable=protected-access
@@ -116,24 +111,21 @@ def _tier(norm: str) -> list | None:
 
 
 def _provider_doc(norm: str, provider: str) -> dict:
-    """The provider-row branch: the folded key, its start, list price,
-    dated windows, and the schedule riding each window's history entry."""
-    fold = pricing._provider_key(norm, provider, None)  # pylint: disable=protected-access
+    """The provider-row branch: the folded key, its list price, dated
+    windows, and the schedule riding each window's history entry."""
+    fold = pricing._provider_key(norm, provider)  # pylint: disable=protected-access
     schedules: dict = {}
-    start = None
     list_rates = None
     windows: list[tuple[datetime, dict]] = []
     if fold is not None:
         schedules = pricing.PROVIDER_SCHEDULES.get(fold, {})
-        start = pricing.PROVIDER_STARTS.get(fold)
         list_rates = pricing.PROVIDER_RATES.get(fold)
         windows = pricing.PROVIDER_DATED_RATES.get(fold, [])
     return {
         "fold": None if fold is None else [fold[0], fold[1]],
-        "start": _iso(start),
         "list": _rates(list_rates),
         "windows": [
-            [_iso(end), _rates(rates), _schedule(schedules.get(index))]
+            [end.isoformat(), _rates(rates), _schedule(schedules.get(index))]
             for index, (end, rates) in enumerate(windows)
         ],
         # resolve() consults the schedule riding the NEWEST history
@@ -148,17 +140,16 @@ def _provider_doc(norm: str, provider: str) -> dict:
 
 def _vendor_doc(norm: str) -> dict:
     """The bare-id vendor branch: the tracked key the bare form matches,
-    and that row's list price, dated windows and start — the inputs the
+    and that row's list price and dated windows — the inputs the
     bare path consults (the provider-specific schedule is not applied)."""
     tracked = pricing._vendor_match(norm)  # pylint: disable=protected-access
     if tracked not in pricing.VENDOR_HOSTS:
-        return {"key": None, "list": None, "windows": [], "start": None}
+        return {"key": None, "list": None, "windows": []}
     row = (tracked, pricing.VENDOR_HOSTS[tracked])
     return {
         "key": [tracked, row[1]],
         "list": _rates(pricing.PROVIDER_RATES.get(row)),
         "windows": _windows(pricing.PROVIDER_DATED_RATES.get(row)),
-        "start": _iso(pricing.PROVIDER_STARTS.get(row)),
     }
 
 

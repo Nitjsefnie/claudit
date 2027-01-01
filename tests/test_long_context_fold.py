@@ -71,7 +71,6 @@ def _install_search_rate_tables(monkeypatch, token_rates: dict) -> None:
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {("gpt-5-6-sol", _SEARCH_HOST): after})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
         ("gpt-5-6-sol", _SEARCH_HOST): [(_SEARCH_CUTOVER, before)]})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [_SEARCH_CUTOVER])
 

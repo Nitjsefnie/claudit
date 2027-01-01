@@ -18,13 +18,11 @@ def _install_rate_table(monkeypatch, dated_fixture):
     model, main_host = dated_fixture.model, "BoundaryHost"
     times = {
         "model_after_start": datetime(2026, 11, 1, tzinfo=UTC),
-        "provider_start": datetime(2026, 10, 1, tzinfo=UTC),
         "provider_cutover": datetime(2026, 12, 1, tzinfo=UTC),
         "perma_cutover": datetime(2027, 1, 1, tzinfo=UTC),
         "variant_cutover": datetime(2027, 2, 1, tzinfo=UTC),
         "model_only_first": datetime(2027, 3, 1, tzinfo=UTC),
         "model_only_second": datetime(2027, 4, 1, tzinfo=UTC),
-        "free_start": datetime(2027, 5, 1, tzinfo=UTC),
         "free_cutover": datetime(2027, 6, 1, tzinfo=UTC),
         "exact_variant_cutover": datetime(2027, 2, 1, tzinfo=UTC),
         "bare_cutover": datetime(2027, 4, 1, tzinfo=UTC),
@@ -69,8 +67,6 @@ def _install_rate_table(monkeypatch, dated_fixture):
                              rates["main_provider_before"])],
         ("acme/snapshot-0731", main_host): [
             (times["perma_cutover"], rates["perma_before"])],
-        # The provider start and dated end coincide; the result must be one
-        # sorted boundary even though both sources name the same instant.
         ("acme/variant-9", main_host): [
             (times["variant_cutover"], rates["variant_before"])],
         ("acme/free-9", main_host): [
@@ -80,17 +76,11 @@ def _install_rate_table(monkeypatch, dated_fixture):
         ("acme/exact", main_host): [
             (times["bare_cutover"], rates["bare_before"])],
     }
-    provider_starts = {
-        (model, main_host): times["provider_start"],
-        ("acme/variant-9", main_host): times["variant_cutover"],
-        ("acme/free-9", main_host): times["free_start"],
-    }
 
     monkeypatch.setattr(pricing, "MODEL_RATES", model_rates)
     monkeypatch.setattr(pricing, "DATED_RATES", model_dated)
     monkeypatch.setattr(pricing, "PROVIDER_RATES", provider_rates)
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", provider_dated)
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", provider_starts)
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "DEFAULT_RATES", _rates(61))
     monkeypatch.setattr(
@@ -99,11 +89,7 @@ def _install_rate_table(monkeypatch, dated_fixture):
     )
     return {
         "main": (model, main_host),
-        "main_boundaries": [dated_fixture.cutover, times["provider_start"],
-                            times["provider_cutover"]],
-        "main_rates": [rates["model_before"], rates["model_middle"],
-                       rates["main_provider_before"],
-                       rates["main_provider_list"]],
+        "main_boundaries": [times["provider_cutover"]],
         "perma": ("acme/snapshot-20270731", main_host),
         "perma_boundaries": [times["perma_cutover"]],
         "variant": ("acme/variant-9:nitro", main_host),
@@ -186,7 +172,6 @@ def test_search_only_provider_move_is_a_rate_boundary(monkeypatch):
     after = {**token_rates, "web_search": 0.045}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {pair: after})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {pair: [(cutover, before)]})
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
 
     assert rate_boundaries(model, host) == [cutover]

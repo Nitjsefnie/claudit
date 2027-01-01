@@ -260,28 +260,17 @@ def test_a_new_provider_gets_a_row_that_begins_at_the_detection_time(tmp_path, c
     assert "Newcomer" in out
     cut = datetime.fromisoformat(STAMP)
     model = "z-ai/glm-5.3-flash"
-    # The pre-STAMP expectation comes from the tables the run wrote (the
-    # same algorithm over the same values at the same instant, SV-TEST-DATA)
-    # — never from the module's own tables, whose rows the perturbed tree
-    # appended history to.
     _install(monkeypatch, run.doc())
-    fallback = pricing.resolve(model, cut - timedelta(seconds=1))
-    assert pricing.resolve(model, cut - timedelta(seconds=1), "Newcomer") == fallback
-    # At STAMP the Newcomer row begins: the pair prices its own vector.
+    assert pricing.rate_for(model, cut - timedelta(seconds=1), "Newcomer") == NEWCOMER
     assert pricing.rate_for(model, cut, "Newcomer") == NEWCOMER
 
 
 @needs_node
-def test_a_new_provider_prices_from_the_detection_time_in_the_browser(tmp_path, capsys, monkeypatch):
+def test_a_new_provider_prices_by_its_first_price_in_the_browser(tmp_path, capsys):
     run = Run(tmp_path)
     run.endpoints(GLM).append(_endpoint("Newcomer", NEWCOMER))
     assert run(capsys)[0] == 0
-    model = "z-ai/glm-5.3-flash"
-    # The fallback the browser must price is the run doc's own (SV-TEST-DATA:
-    # same tables, same instant), not the module's perturbed rows.
-    _install(monkeypatch, run.doc())
-    fallback = pricing.rate_for(model, datetime.fromisoformat(STAMP) - timedelta(seconds=1))
-    assert _node_rates(run, tmp_path / "js", "Newcomer") == [fallback, NEWCOMER]
+    assert _node_rates(run, tmp_path / "js", "Newcomer") == [NEWCOMER, NEWCOMER]
 
 
 def _browser_pricing_script(run: Run, where: Path, body: str) -> str:

@@ -138,6 +138,7 @@ def _insert_sampled_entry(change: _LogChange, insert_at: int, stamp: str,
     """Insert sampled state and carry it through later states."""
     previous = change.history[insert_at - 1]
     sampled_entry = {**previous, "from": stamp}
+    sampled_entry.pop("published", None)
     _set_sampled_state(sampled_entry, new_sampled)
     change.history.insert(insert_at, sampled_entry)
     for entry in change.history[insert_at + 1:]:

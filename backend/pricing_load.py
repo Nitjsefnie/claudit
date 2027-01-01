@@ -50,8 +50,6 @@ class RateTables(TypedDict):
     PROVIDER_CONTEXT_LENGTHS: dict[tuple[str, str], int]
     TRACKED_MODELS: dict[str, dict]
     PROVIDER_DATED_RATES: dict[tuple[str, str], Windows]
-    # Provider-row start: earlier requests from that host use model rates.
-    PROVIDER_STARTS: dict[tuple[str, str], datetime]
     # Weekly UTC schedules, per provider row, by the index of the history entry
     # that carries one. A schedule's windows are not rate epochs: see
     # SV-RATE-DATA for how the read-time fold treats a scheduled row.
@@ -165,7 +163,10 @@ def _schedule(schedule: object, at: str) -> list[ScheduleWindow]:
 
 def _check_entry_fields(entry: dict, at: str, provider: bool = False) -> None:
     """An entry's field set and rate values, checked."""
-    fields = set(entry) - {"from", "note", "schedule", "context_length"}
+    fields = set(entry) - {"from", "note", "schedule", "context_length", "published"}
+    if "published" in entry and not (
+            provider and isinstance(entry["published"], str) and entry["published"]):
+        raise ValueError(f"{at}: 'published' is not a provider entry's price page")
     if "context_length" in entry:
         _check_context_length(entry, at)
         if not provider:
@@ -196,10 +197,8 @@ def _check_context_length(entry: dict, at: str) -> None:
 
 def _history(entries: list[dict], where: str, may_begin: bool = False,
              fetched: datetime | None = None
-             ) -> tuple[dict, Windows, datetime | None,
-                        dict[int, list[ScheduleWindow]]]:
-    """A row's append-only history as (list rates, dated windows, start,
-    schedules).
+             ) -> tuple[dict, Windows, dict[int, list[ScheduleWindow]]]:
+    """A row's append-only history as (list rates, dated windows, schedules).
 
     Entries run oldest first; every ``from`` after the first is strictly
     later than the one before. The newest entry is the list price, and
@@ -207,9 +206,8 @@ def _history(entries: list[dict], where: str, may_begin: bool = False,
     the shape DATED_RATES has always had, so appending an entry turns the
     previous list price into a window without editing it.
 
-    The first entry's ``from`` is null — the row covers all of time —
-    unless `may_begin`, where it may instead name the instant the row
-    begins; start is that instant, else None. `fetched` bounds every
+    The first entry covers all earlier time; only with `may_begin` may its
+    ``from`` name the instant the row was first seen. `fetched` bounds every
     dated entry; a predecessor-equal entry is refused.
     Mirrored by _checkHistory.
     """
@@ -251,12 +249,13 @@ def _history(entries: list[dict], where: str, may_begin: bool = False,
 
 
 def _priced_history(entries: list[dict], owners: list[int], schedules: dict, where: str
-                    ) -> tuple[dict, Windows, datetime | None, dict]:
-    """Keep context metadata moves outside rate windows and their schedules."""
+                    ) -> tuple[dict, Windows, dict]:
+    """Keep context and price-page moves outside rate windows and their schedules."""
     priced = []
     for i, entry in enumerate(entries):
         if i and owners[i] != owners[i - 1] and (
-                entry.get("context_length") != entries[i - 1].get("context_length")
+                any(entry.get(field) != entries[i - 1].get(field)
+                    for field in ("context_length", "published"))
                 and effective_rates(entry) == effective_rates(entries[i - 1])
                 and all(entry.get(field) == entries[i - 1].get(field)
                         for field in ("web_search", "note", "schedule"))):
@@ -269,7 +268,6 @@ def _priced_history(entries: list[dict], owners: list[int], schedules: dict, whe
               if entry.get("from") is not None]
     begin = entries[0].get("from") is not None
     return (rates[-1], list(zip(starts[begin:], rates[:-1])),
-            starts[0] if begin else None,
             {j: schedules[i] for j, (i, _) in enumerate(priced) if i in schedules})
 
 
@@ -367,27 +365,22 @@ def _default_rates(model_rates: dict, vendor_bare: dict[str, str],
     return rates
 
 
-def _provider_tables(doc: dict, fetched: datetime) -> tuple[dict, dict, dict, dict]:
-    """The provider-row tables (rates, dated windows, starts, schedules),
+def _provider_tables(doc: dict, fetched: datetime) -> tuple[dict, dict, dict]:
+    """The provider-row tables (rates, dated windows, schedules),
     one row per (model, host) the document names."""
     provider_rates: dict[tuple[str, str], dict] = {}
     provider_dated: dict[tuple[str, str], Windows] = {}
-    provider_starts: dict[tuple[str, str], datetime] = {}
     provider_schedules: dict[tuple[str, str], dict[int, list[ScheduleWindow]]] = {}
     for model, hosts in doc["providers"].items():
         for host, entries in hosts.items():
             where = f"{model} via {host}"
-            (provider_rates[model, host], windows, start,
-             schedules) = _history(entries, where, may_begin=True,
-                                   fetched=fetched)
+            provider_rates[model, host], windows, schedules = _history(
+                entries, where, may_begin=True, fetched=fetched)
             if schedules:
                 provider_schedules[model, host] = schedules
             if windows:
                 provider_dated[model, host] = windows
-            if start is not None:
-                provider_starts[model, host] = start
-    return (provider_rates, provider_dated, provider_starts,
-            provider_schedules)
+    return provider_rates, provider_dated, provider_schedules
 
 
 def _stored_document(raw: dict) -> dict:
@@ -409,12 +402,10 @@ def load_tables(doc: dict) -> RateTables:
         if not isinstance(key, str) or not key:
             raise ValueError(
                 f"pricing.json: models key {key!r} is not a non-empty string")
-        model_rates[key], windows, _, _ = _history(entries, key,
-                                                   fetched=fetched)
+        model_rates[key], windows, _ = _history(entries, key, fetched=fetched)
         if windows:
             dated_rates[key] = windows
-    (provider_rates, provider_dated, provider_starts,
-     provider_schedules) = _provider_tables(doc, fetched)
+    provider_rates, provider_dated, provider_schedules = _provider_tables(doc, fetched)
     vendor_bare, vendor_hosts = _vendor_tables(doc, model_rates)
     long_context_meters = _long_context_meters(doc)
     return {
@@ -430,7 +421,6 @@ def load_tables(doc: dict) -> RateTables:
             if "context_length" in newest},
         "TRACKED_MODELS": doc["openrouter"]["models"],
         "PROVIDER_DATED_RATES": provider_dated,
-        "PROVIDER_STARTS": provider_starts,
         "PROVIDER_SCHEDULES": provider_schedules,
         "PROVIDER_RATES_FETCHED": fetched,
         # Sorted boundaries where any rate changes. Read-time aggregation
@@ -439,7 +429,6 @@ def load_tables(doc: dict) -> RateTables:
         "RATE_EPOCHS": sorted(
             {end for windows in dated_rates.values() for end, _ in windows}
             | {end for windows in provider_dated.values() for end, _ in windows}
-            | set(provider_starts.values())
         ),
         "VENDOR_BARE": vendor_bare,
         "VENDOR_PREFIXES": list(doc["openrouter"]["vendor"]["prefixes"]),

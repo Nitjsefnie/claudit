@@ -173,7 +173,7 @@ def _node_long_context(plan_type: str | None) -> dict:  # live document: its cos
 def _node_long_context_shape(blob: str, meters: dict) -> list:
     """Codex long_context flags under injected per-model meters."""
     script = f"""
-      {_node_setup(*_CODEX_LANE, LOADER_JS, PARSER_JS, bounded=True)}
+      {_node_setup(*_CODEX_LANE, LOADER_JS, RATES_JS, PARSER_JS, bounded=True)}
       window.longContextMeters = {json.dumps(meters)};
       const {{ meta }} = window.parseTranscript({json.dumps(blob)});
       console.log(JSON.stringify(
@@ -185,7 +185,7 @@ def _node_long_context_shape(blob: str, meters: dict) -> list:
 
 def _node_sniff(blobs: list[bytes]) -> list[str]:
     script = f"""
-      {_node_setup(*_CODEX_LANE)}
+      {_node_setup(*_CODEX_LANE, LOADER_JS, RATES_JS, bounded=True)}
       const blobs = {json.dumps([b.decode('utf-8', 'surrogateescape') for b in blobs])};
       console.log(JSON.stringify(blobs.map(b => window.sniffTranscriptFormat(b))));
     """
@@ -301,7 +301,7 @@ class TestNodeDrivenLaneParsers:
         """An unattributed browser record keeps null, never 'unknown'."""
         text = (FIX_CODEX / "rollout_fork_prefix.jsonl").read_text(encoding="utf-8")
         script = f"""
-          {_node_setup(*_CODEX_LANE)}
+          {_node_setup(*_CODEX_LANE, LOADER_JS, RATES_JS, bounded=True)}
           const {{ meta }} = window.parseTranscriptLanes(
             {json.dumps(text)}, {{}});
           console.log(JSON.stringify(
@@ -368,7 +368,7 @@ class TestNodeDrivenLaneParsers:
 
     def test_browser_long_context_threshold_equals_backend(self):
         script = f"""
-          {_node_setup(*_CODEX_LANE)}
+          {_node_setup(*_CODEX_LANE, LOADER_JS, RATES_JS, bounded=True)}
           console.log(JSON.stringify(window.LONG_CONTEXT_THRESHOLD));
         """
         assert _node_json(script) == pricing.LONG_CONTEXT_THRESHOLD
@@ -521,7 +521,7 @@ class TestNodeDrivenLaneParsers:
     def test_browser_long_context_multipliers_equal_backend(self):
         """Global browser fallback factors mirror pricing."""
         script = f"""
-          {_node_setup(*_CODEX_LANE)}
+          {_node_setup(*_CODEX_LANE, LOADER_JS, RATES_JS, bounded=True)}
           console.log(JSON.stringify({{
             in: window.LONG_CONTEXT_INPUT_MULT,
             out: window.LONG_CONTEXT_OUTPUT_MULT,

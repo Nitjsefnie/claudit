@@ -356,9 +356,6 @@ def _install_shape_tables(monkeypatch, prov) -> None:
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
         (prov.model, prov.host): [(prov.cutover, prov.before)],
     })
-    monkeypatch.setattr(pricing, "PROVIDER_STARTS", {
-        (prov.model, prov.host): prov.start,
-    })
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {
         (prov.model, prov.host): {
             0: [(None, 300, 600, _SCHED_A_RATES)],

@@ -159,7 +159,6 @@ def test_rate_epochs_match_the_dated_windows():
     assert pricing.RATE_EPOCHS == sorted(
         {end for w in pricing.DATED_RATES.values() for end, _ in w}
         | {end for w in pricing.PROVIDER_DATED_RATES.values() for end, _ in w}
-        | set(pricing.PROVIDER_STARTS.values())
     )
 
 
@@ -242,15 +241,14 @@ def _synthetic_provider_doc(w):
     )
 
 
-def test_rate_epochs_include_provider_window_ends_and_row_starts(synthetic_provider_dated_rate):
+def test_rate_epochs_include_provider_window_ends(synthetic_provider_dated_rate):
     """RATE_EPOCHS is the union the read-time fold groups by, and the
-    provider half of the table contributes its window ends AND row starts
-    to it. The union is built once, at load, from the live file, so this
+    provider half of the table contributes its window ends to it. The union is built once, at load, from the live file, so this
     calls load_tables on a made-up doc: the synthetic instants can never
     appear in the module global, and patching RATE_EPOCHS would make the
     assertion true by construction."""
     tables = pricing.load_tables(_synthetic_provider_doc(synthetic_provider_dated_rate))
-    assert tables["RATE_EPOCHS"] == [synthetic_provider_dated_rate.start, synthetic_provider_dated_rate.cutover]
+    assert tables["RATE_EPOCHS"] == [synthetic_provider_dated_rate.cutover]
 
 
 def test_provider_window_applies_before_its_cutover(synthetic_provider_dated_rate):
@@ -328,14 +326,11 @@ def test_free_suffix_keeps_its_zero_price_and_its_own_key(synthetic_provider_dat
 
 def test_variant_suffix_prices_by_the_bare_row_dated_window(synthetic_provider_dated_rate):
     """The fold looks up the bare row, so the record prices by that row's
-    windows and start: inside the window before the cutover, list from the
-    cutover on, and by the model alone before the row begins."""
+    windows: inside the window before the cutover, list from the cutover on."""
     w = synthetic_provider_dated_rate
     model, host = f"{w.model}:nitro", w.host
     assert pricing.rate_for(model, ts=w.cutover - timedelta(seconds=1), provider=host) == w.before
     assert pricing.rate_for(model, ts=w.cutover, provider=host) == w.after
-    r = pricing.resolve(model, ts=w.start - timedelta(seconds=1), provider=host)
-    assert (r.kind, r.rates) == ("default", pricing.DEFAULT_RATES)
 
 
 def test_dated_snapshot_still_matches_its_generic_key(monkeypatch: pytest.MonkeyPatch) -> None:

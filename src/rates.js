@@ -133,25 +133,22 @@ function _inWindow(windows, ts, listRates) {
 // Exact match only, never _SNAPSHOT_SUFFIX: a permaslug is not the undated model.
 // Only ':free' changes price (zero), and resolveModelRate prices it
 // before this lookup — it never folds. The exact id is tried first, so a
-// table row spelled with the suffix still wins over the fold. A row that
-// begins at a time does not exist for a record before it. Mirrors
-// pricing._provider_key.
+// table row spelled with the suffix still wins over the fold. Mirrors
+// pricing._tracked_spellings.
 const _PERMASLUG_DATE = /-20\d{2}(\d{4})$/;
 const _VARIANT_SUFFIX = /:([^:]*)$/;
-function _providerModelKey(norm, provider, ts) {
-  const t = _toMillis(ts);
+function _trackedSpellings(norm) {
   const variant = _VARIANT_SUFFIX.exec(norm);
   const bare = variant && variant[1].toLowerCase() !== 'free'
     ? norm.slice(0, variant.index) : norm;
-  for (const candidate of [norm, norm.replace(_PERMASLUG_DATE, '-$1'), bare]) {
-    const m = Object.prototype.hasOwnProperty.call(window.vendorBare, candidate) ? window.vendorBare[candidate] : candidate;
-    const hosts = window.providerRates[m];
-    if (hosts && Object.prototype.hasOwnProperty.call(hosts, provider)) {
-      const start = (window.providerStarts[m] || {})[provider];
-      return start !== undefined && t != null && t < start ? null : m;
-    }
-  }
-  return null;
+  return [norm, norm.replace(_PERMASLUG_DATE, '-$1'), bare].map((candidate) => (
+    Object.prototype.hasOwnProperty.call(window.vendorBare, candidate) ? window.vendorBare[candidate] : candidate));
+}
+
+// Mirrors pricing._provider_key.
+function _providerModelKey(norm, provider) {
+  return _trackedSpellings(norm).find((m) => window.providerRates[m]
+    && Object.prototype.hasOwnProperty.call(window.providerRates[m], provider)) ?? null;
 }
 
 // Mirrors pricing._at_tier.
@@ -177,7 +174,7 @@ window.resolveModelRate = function resolveModelRate(model, ts, provider) {
     return { rates: window.FREE_RATES, kind: 'exact', key: norm };
   }
   norm = _foldVendorPrefix(norm);
-  const pkey = provider ? _providerModelKey(norm, provider, ts) : null;
+  const pkey = provider ? _providerModelKey(norm, provider) : null;
   if (pkey) {
     const windows = (window.providerDatedRates[pkey] || {})[provider];
     const rates = _inWindow(windows, ts, window.providerRates[pkey][provider]);
@@ -196,22 +193,16 @@ window.resolveModelRate = function resolveModelRate(model, ts, provider) {
   }
   // The vendor bare path: the tracked key the bare form names prices the
   // id from its own (tracked key, host) row's dated windows. A host's
-  // schedule remains host-specific; a bare id names no serving host. A row
-  // that begins at a time does not exist for a record before it: fall
-  // through, exactly as a rowless model does. Mirrors the vendor branch
-  // of pricing.resolve.
+  // schedule remains host-specific; a bare id names no serving host.
+  // Mirrors the vendor branch of pricing.resolve.
   const vkey = _matchVendorKey(norm);
   if (vkey) {
     const host = window.vendorHosts[vkey];
     const hosts = window.providerRates[vkey] || {};
     if (host !== undefined && Object.prototype.hasOwnProperty.call(hosts, host)) {
-      const start = (window.providerStarts[vkey] || {})[host];
-      const t = _toMillis(ts);
-      if (!(start !== undefined && t != null && t < start)) {
-        const windows = (window.providerDatedRates[vkey] || {})[host];
-        return { rates: _inWindow(windows, ts, hosts[host]),
-                 kind: 'exact', key: vkey };
-      }
+      const windows = (window.providerDatedRates[vkey] || {})[host];
+      return { rates: _inWindow(windows, ts, hosts[host]),
+               kind: 'exact', key: vkey };
     }
   }
   for (const [re, tierKey] of _tierFallbacks()) {
@@ -228,10 +219,15 @@ window.rateForModel = function rateForModel(model, ts, provider) {
 // Per-model membership and bands: pricing.json's long_context_meters, set
 // by pricing-loader.js; a member without bands keeps the meter's global
 // default (window.LONG_CONTEXT_THRESHOLD, parser-lanes.js, whose
-// longContextThresholdFor is the lane seam). Mirrors pricing.meter_flag,
-// normalising the way resolveModelRate normalises.
+// longContextThresholdFor is the lane seam). Mirrors pricing.meter_flag.
+// Mirrors pricing._meter_key.
+window.meterKeyFor = function meterKeyFor(model) {
+  const norm = _foldVendorPrefix(_normaliseModel(model));
+  const has = (table, key) => Object.prototype.hasOwnProperty.call(table, key);
+  return _trackedSpellings(norm).find((key) => has(window.modelRates, key) || has(window.trackedModels, key))
+    || _matchRateKey(norm) || _matchVendorKey(norm) || norm;
+};
 window.longContextFlagFor = function longContextFlagFor(model, usage) {
-  const key = _normaliseModel(model);
-  if (!(window.longContextModels || []).includes(key)) return null;
+  if (!(window.longContextModels || []).includes(window.meterKeyFor(model))) return null;
   return window.usageCtxInput(usage) > window.longContextThresholdFor(model);
 };

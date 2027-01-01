@@ -47,6 +47,7 @@ DAMAGE = [
     pytest.param(_set_rate(float("inf")), id="infinite-rate"),
     pytest.param(_set_rate(float("nan")), id="nan-rate"),
     pytest.param(lambda h: h[-1].update({"note": 5}), id="non-string-note"),
+    pytest.param(lambda h: h[-1].update({"published": "https://example.test"}), id="published-model-price"),
     # Well spelled but out of range: V8's Date.parse rolls most of these
     # over (24:00 to the next midnight, 02-30 to 03-02) where Python refuses,
     # and Python reads +14:60 as +15:00 where V8 refuses; both loaders must
@@ -266,8 +267,8 @@ def _newcomer_then_moved() -> dict:
 
 # --- the loaded rate epochs carry the provider terms -------------------------
 # RATE_EPOCHS is the union every read-time fold groups by (SV-DATED-RATES);
-# window.rateEpochs is its browser twin. A provider row's window ends and
-# its row start must survive into it — the mutant drops the provider terms
+# window.rateEpochs is its browser twin. A provider row's window ends
+# must survive into it — the mutant drops the provider terms
 # from the union in parser.js. The document carries ONLY the synthetic row,
 # so the instants are asserted straight out of the loaded window.rateEpochs,
 # never against a parallel derivation of the same union in the test.

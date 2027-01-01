@@ -323,20 +323,6 @@ def test_a_prefixed_tracked_id_without_a_host_row_uses_vendor_rates(
     assert (r.kind, r.key, r.rates) == ("exact", BARE, R_NEW)
 
 
-def test_a_vendor_row_before_its_start_falls_through(monkeypatch):
-    """Before the row begins the vendor path does not exist: the id prices
-    exactly as an unrecognised id of its family does — the opus tier
-    fallback here — and nothing vendor-priced before the start."""
-    start = CUT - timedelta(days=30)
-    _install(monkeypatch, _doc(start=start))
-    monkeypatch.setattr(pricing, "_TIER_FALLBACKS", (  # pylint: disable=protected-access
-        (re.compile(r"opus"), pricing._latest("opus")),))  # pylint: disable=protected-access
-    r = pricing.resolve(KEY, start - timedelta(seconds=1))
-    assert (r.kind, r.key, r.scheduled) == ("tier", None, False)
-    assert r.rates is pricing._latest("opus")  # pylint: disable=protected-access
-    assert pricing.resolve(KEY).rates == R_NEW, "list still answers"
-
-
 def test_the_bare_path_keeps_search_rate_but_not_host_schedule(monkeypatch):
     """Search is a provider-row rate for the tracked vendor model. The
     bare path uses its dated rate and ignores only the host's schedule."""

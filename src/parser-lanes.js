@@ -6,10 +6,7 @@ window.LONG_CONTEXT_THRESHOLD = 272000;
 window.LONG_CONTEXT_INPUT_MULT = 2.0;
 window.LONG_CONTEXT_OUTPUT_MULT = 1.5;
 function _longContextBandsFor(model) {
-  const norm = String(model || '').trim().toLowerCase();
-  const key = (norm.indexOf('claude') > 0
-    ? norm.slice(norm.indexOf('claude')) : norm).replace(/\./g, '-');
-  return (window.longContextMeters || {})[key]
+  return (window.longContextMeters || {})[window.meterKeyFor(model)]
     || [{ threshold: window.LONG_CONTEXT_THRESHOLD }];
 }
 

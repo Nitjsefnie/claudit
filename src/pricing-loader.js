@@ -191,7 +191,10 @@ function _scheduledRates(schedule, t) {
 }
 
 function _checkFields(entry, at, mayBegin) {
-  const fields = Object.keys(entry).filter((k) => !['from', 'note', 'schedule', 'context_length'].includes(k));
+  const fields = Object.keys(entry).filter((k) => !['from', 'note', 'schedule', 'context_length', 'published'].includes(k));
+  if ('published' in entry && !(mayBegin && typeof entry.published === 'string' && entry.published)) {
+    throw _pricingError(`${at}: 'published' is not a provider entry's price page`);
+  }
   if ('context_length' in entry && (!mayBegin
       || !Number.isSafeInteger(entry.context_length) || entry.context_length <= 0)) {
     throw _pricingError(`${at}: context_length is not a positive integer on a provider entry`);
@@ -264,7 +267,7 @@ function _checkHistory(entries, where, mayBegin, fetchedMs, owners) {
 
 // A row's append-only history, oldest first: the newest entry is the list
 // price, and each earlier one a window ending where its successor starts.
-// A provider row may begin at a time (start); before it, it does not exist.
+// The first entry covers all earlier time.
 // Mirrors pricing._history.
 function _history(entries, where, mayBegin = false, fetchedMs = NaN,
   flat = { entries, owners: entries.map((_, i) => i) }) {
@@ -275,7 +278,8 @@ function _history(entries, where, mayBegin = false, fetchedMs = NaN,
   const { owners } = flat;
   const priced = entries.map((_, i) => i).filter((i) => i === 0
     || owners[i] === owners[i - 1]
-    || entries[i].context_length === entries[i - 1].context_length
+    || (entries[i].context_length === entries[i - 1].context_length
+      && entries[i].published === entries[i - 1].published)
     || rateState(entries[i]) !== rateState(entries[i - 1]));
   const pricedSchedules = {};
   priced.forEach((i, index) => { if (schedules[i]) pricedSchedules[index] = schedules[i]; });
@@ -289,8 +293,6 @@ function _history(entries, where, mayBegin = false, fetchedMs = NaN,
     list: ratesAt(priced.at(-1)),
     windows: priced.slice(0, -1).map((i, index) => (
       { endExclusive: _instantMs(entries[priced[index + 1]].from), rates: ratesAt(i) })),
-    start: !Object.prototype.hasOwnProperty.call(entries[0], 'from')
-      || entries[0].from === null ? null : _instantMs(entries[0].from),
   };
 }
 
@@ -333,7 +335,6 @@ function* _installPricing(read, fetched) {
   window.providerRates = {};
   window.providerContextLengths = {};
   window.providerDatedRates = {};
-  window.providerStarts = {};
   window.providerSchedules = {};
   let work = _ENTRIES_PER_TASK;
   for (const [model, hosts] of Object.entries(_PRICING.providers)) {
@@ -348,7 +349,7 @@ function* _installPricing(read, fetched) {
       if ('context_length' in newest) {
         (window.providerContextLengths[model] = window.providerContextLengths[model] || {})[host] = newest.context_length;
       }
-      const { list, windows, start, schedules } = _history(
+      const { list, windows, schedules } = _history(
         entries, `${model} via ${host}`, true, _fetchedMs, flat);
       if (Object.keys(schedules).length) {
         (window.providerSchedules[model] = window.providerSchedules[model] || {})[host] = schedules;
@@ -357,19 +358,14 @@ function* _installPricing(read, fetched) {
       if (windows.length) {
         (window.providerDatedRates[model] = window.providerDatedRates[model] || {})[host] = windows;
       }
-      if (start !== null) {
-        (window.providerStarts[model] = window.providerStarts[model] || {})[host] = start;
-      }
     }
   }
   _instants.clear();
   yield;
-  window.rateEpochs = [...new Set([
-    ...[...Object.values(window.datedRates),
-        ...Object.values(window.providerDatedRates).flatMap(Object.values)]
-      .flat().map((w) => w.endExclusive),
-    ...Object.values(window.providerStarts).flatMap(Object.values),
-  ])].sort((a, b) => a - b);
+  window.rateEpochs = [...new Set(
+    [...Object.values(window.datedRates),
+      ...Object.values(window.providerDatedRates).flatMap(Object.values)]
+      .flat().map((w) => w.endExclusive))].sort((a, b) => a - b);
 
   window.vendorBare = {};
   window.vendorHosts = {};

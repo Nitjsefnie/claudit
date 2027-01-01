@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 from backend.pricing_rows import encode_pricing_doc
 from tests.test_pricing_vendor import (
@@ -10,12 +10,9 @@ from tests.test_pricing_vendor import (
     DATED_ROUTER_HOST,
     KEY,
     PREFIXED_BARE,
-    RATE_FIELDS,
     ROUTER_HOST,
     R_NEW,
     R_OLD,
-    R_THIRD,
-    UTC,
     _bare_id_doc,
     _copy_browser,
     _doc,
@@ -52,10 +49,11 @@ def test_the_browser_prefixed_id_uses_the_bare_provider_and_vendor_rows(
 
 
 def test_vendor_boundaries_for_a_bare_pair(monkeypatch):
-    _install(monkeypatch, _doc())
+    _install(monkeypatch, _doc(start=CUT - timedelta(days=30)))
     from backend.rate_boundaries import rate_boundaries  # pylint: disable=import-outside-toplevel
     assert rate_boundaries(KEY, None) == [CUT]
     assert rate_boundaries(KEY, "") == [CUT], "an empty provider is bare"
+    assert rate_boundaries(f"{KEY}-20261001", None) == [CUT]
 
 
 def test_vendor_boundaries_for_a_prefixed_bare_form(monkeypatch):
@@ -72,12 +70,6 @@ def test_vendor_boundaries_for_a_prefixed_provider_pair(monkeypatch):
     assert prefixed == rate_boundaries(BARE, DATED_ROUTER_HOST)
 
 
-def test_vendor_boundaries_honor_a_start(monkeypatch):
-    _install(monkeypatch, _doc(start=CUT - timedelta(days=30)))
-    from backend.rate_boundaries import rate_boundaries  # pylint: disable=import-outside-toplevel
-    assert rate_boundaries(KEY, None) == [CUT - timedelta(days=30), CUT]
-
-
 def test_vendor_boundaries_absent_without_a_row(monkeypatch):
     """A tracked vendor entry with no providers row prices nothing: no
     boundaries either (the resolve path falls through the same way)."""
@@ -86,19 +78,3 @@ def test_vendor_boundaries_absent_without_a_row(monkeypatch):
     _install(monkeypatch, doc)
     from backend.rate_boundaries import rate_boundaries  # pylint: disable=import-outside-toplevel
     assert rate_boundaries(KEY, None) == []
-
-
-def test_the_pre_start_fold_uses_the_vendor_windows(monkeypatch):
-    """Before a provider row's start, a record prices by the model alone —
-    which for a vendor key is the vendor row's windows, so the fold's
-    boundaries carry them."""
-    vendor_start = CUT - timedelta(days=30)
-    doc = _doc(start=vendor_start)
-    provider_start = datetime(2027, 1, 1, tzinfo=UTC)
-    doc["providers"][KEY]["OtherHost"] = [
-        {"from": provider_start.isoformat().replace("+00:00", "Z"),
-         **{f: R_THIRD[f] for f in RATE_FIELDS}}]
-    _install(monkeypatch, doc)
-    from backend.rate_boundaries import rate_boundaries  # pylint: disable=import-outside-toplevel
-    assert rate_boundaries(KEY, "OtherHost") == [
-        vendor_start, CUT, provider_start]
