@@ -200,6 +200,17 @@ function Tooltip({ tip }) {
   );
 }
 
+function niceTicks(maxV, n = 4) {
+  if (maxV <= 0) return [0];
+  const step0 = maxV / n;
+  const exp = Math.pow(10, Math.floor(Math.log10(step0)));
+  const norm = step0 / exp;
+  const niceStep = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * exp;
+  const arr = [];
+  for (let v = 0; v <= maxV; v += niceStep) arr.push(v);
+  return arr;
+}
+
 function boundedTimeIntervals(range, binMs) {
   if (!Number.isFinite(range.start) || !Number.isFinite(range.end)
       || range.end <= range.start || !Number.isFinite(binMs) || binMs <= 0) {
@@ -340,15 +351,6 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
 
   const ticks = timeTicks(range.start, range.end, plotW);
 
-  function niceTicks(maxV, n = 4) {
-    const step0 = maxV / n;
-    const exp = Math.pow(10, Math.floor(Math.log10(step0)));
-    const norm = step0 / exp;
-    const niceStep = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * exp;
-    const arr = [];
-    for (let v = 0; v <= maxV; v += niceStep) arr.push(v);
-    return arr;
-  }
   const yTicksL = niceTicks(maxBin);
   const yTicksR = niceTicks(maxCum);
   const peakSum = Math.max(...bins.map(b => b.sum));
@@ -707,11 +709,17 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
     return () => ro.disconnect();
   }, []);
 
-  const padT = 44, padL = 12, padR = 12;
+  const padL = 12, padR = 12;
   const plotH = 210;
   const plotW = Math.max(10, w - padL - padR);
   const n = Math.max(1, rows.length);
   const slot = plotW / n;
+  const total = rows.reduce((a, r) => a + r.value, 0);
+  const marks = rows.map(r => [fmt ? fmt(r) : humanFmt(r.value), `(${total > 0 ? (r.value / total * 100).toFixed(1) : '0.0'}%)`]);
+  // Value and share stand above the bar, upright where the slots are too narrow.
+  const markPx = Math.max(0, ...marks.flat().map(t => t.length)) * window.monoAdvancePx(11);
+  const upright = markPx > slot;
+  const padT = upright ? Math.max(44, Math.max(...marks.map(m => m.join(' ').length)) * window.monoAdvancePx(11) + 2) : 44;
   // padB fits the tallest wrapped axis label (helpers above): long rotated
   // names are never clipped and short ones leave no empty gutter.
   const charPx = window.monoAdvancePx(VBAR_LABEL_FS);
@@ -725,7 +733,6 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
   const max = Math.max(1, ...rows.map(r => r.value));
   // Headroom for the two-line value label sitting above the tallest bar.
   const yMax = max * 1.18;
-  const total = rows.reduce((a, r) => a + r.value, 0);
   const a11y = useChartA11y(
     title,
     `vertical bars, ${rows.length} rows`,
@@ -765,7 +772,6 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
           const y = padT + plotH - barH;
           const c = (fixedColors && fixedColors[r.label]) || r.color || COL.inputTokens;
           const isHover = hover === idx;
-          const pct = total > 0 ? (r.value / total * 100).toFixed(1) : '0.0';
           return (
             <g key={idx}
               onMouseEnter={() => setHover(idx)}
@@ -774,16 +780,14 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
                 fill="transparent" />
               <rect data-hover-target="" x={cx - barW / 2} y={y} width={barW}
                 height={barH} fill={c} fillOpacity={isHover ? 0.85 : 0.3} stroke={c} />
-              {/* Cost and share stacked, so both fit above a narrow bar
-                  instead of one long line overrunning its neighbour. */}
-              <text x={cx} y={y - 16} fontSize="11" fontWeight="bold" fill={TH.text}
-                textAnchor="middle" fontFamily="monospace">
-                {fmt ? fmt(r) : humanFmt(r.value)}
-              </text>
-              <text x={cx} y={y - 4} fontSize="10" fill={TH.text}
-                textAnchor="middle" fontFamily="monospace">
-                ({pct}%)
-              </text>
+              {upright ? (
+                <text fontSize="11" fontWeight="bold" fill={TH.text} fontFamily="monospace" transform={`translate(${cx + 4} ${y - 4}) rotate(-90)`}>{marks[idx].join(' ')}</text>
+              ) : (<>
+                <text x={cx} y={y - 16} fontSize="11" fontWeight="bold" fill={TH.text}
+                  textAnchor="middle" fontFamily="monospace">{marks[idx][0]}</text>
+                <text x={cx} y={y - 4} fontSize="10" fill={TH.text}
+                  textAnchor="middle" fontFamily="monospace">{marks[idx][1]}</text>
+              </>)}
               <text x={cx} y={padT + plotH + VBAR_LABEL_Y} fontSize={VBAR_LABEL_FS}
                 fill={TH.text} textAnchor="end" fontFamily="monospace"
                 transform={`rotate(-${VBAR_LABEL_ANGLE} ${cx} ${padT + plotH + VBAR_LABEL_Y})`}>
@@ -806,6 +810,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
 window.TimeSeriesPanel = TimeSeriesPanel;
 window.HBar = HBar;
 window.VBar = VBar;
+window.niceTicks = niceTicks;
 window.Tooltip = Tooltip;
 window.useChartA11y = useChartA11y;
 window.dashboardTheme = TH;

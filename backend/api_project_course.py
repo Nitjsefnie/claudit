@@ -1,7 +1,7 @@
 """Cost or tokens by project over time: the largest projects' columns, and how often each project led."""
 from __future__ import annotations
 
-from collections import Counter, deque
+from collections import Counter, defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from typing import Any, Literal
 
@@ -12,7 +12,7 @@ from backend.api_common import _iso
 from backend.api_dashboard import usage_source
 from backend.cache import cache_response
 from backend.constants import WEEK_S
-from backend.window import parse_window
+from backend.window import parse_window, Window
 
 router = APIRouter()
 
@@ -50,13 +50,31 @@ def _columns(columns: dict[datetime, dict[str, float]], largest: list[str]) -> d
         used = {project: value for project, value in parts.items() if value > 0}
         if not used:
             continue
-        led[min(used, key=lambda project: (-used[project], project))] += 1
+        led[min(used.items(), key=lambda row: (-row[1], row[0]))[0]] += 1
         rest = used.keys() - set(largest)
         others |= rest
         out.append({"ts": _iso(at), "parts": [used.get(project, 0) for project in largest],
                     "other": sum(used[project] for project in rest)})
     return {"projects": largest, "others": len(others), "columns": out,
             "led": [{"project": project, "n": n} for project, n in sorted(led.items(), key=lambda row: (-row[1], row[0]))]}
+
+
+def _read(window: Window, width: int, since: datetime, measured: str) -> tuple[dict[datetime, dict[str, float]], dict[str, float]]:
+    """Each column's projects from `since` on, and the projects' sums inside the window."""
+    in_range = "u.hour >= %s" if window.live else "u.hour >= date_trunc('hour', %s::timestamptz)"
+    with db.viz_conn() as c:
+        rows = c.execute(db.sql_text(f"""
+            SELECT {buckets.middle_sql("u.hour", width)} AS at, u.project_id, SUM({measured}) AS value,
+                   SUM({measured}) FILTER (WHERE {in_range}) AS in_range
+            {usage_source(not window.live)}
+            GROUP BY 1, 2
+            """), [window.since, since, window.until]).fetchall()
+    columns: dict[datetime, dict[str, float]] = {}
+    totals: defaultdict[str, float] = defaultdict(float)
+    for at, project, value, inside in rows:
+        columns.setdefault(at.astimezone(timezone.utc), {})[project] = float(value or 0)
+        totals[project] += float(inside or 0)
+    return columns, totals
 
 
 @router.get("/project-course")
@@ -72,25 +90,13 @@ def project_course(
     now = datetime.now(timezone.utc)
     window = parse_window(rng)
     end = min(window.until, now)
-    width = WEEK_S if window.bucket_s == WEEK_S else 3600 if end - window.since <= timedelta(days=2) else DAY_S
+    width = WEEK_S if window.bucket_s == WEEK_S else 3600 if window.bucket_s < 1800 else DAY_S
     rolling = rolling and width == DAY_S
     since = window.since
     if rolling:
         since = buckets.start_of(since, DAY_S) - timedelta(days=ROLLING_DAYS - 1.5)
         since = buckets.start_of(since, DAY_S)
-    in_range = "u.hour >= %s" if window.live else "u.hour >= date_trunc('hour', %s::timestamptz)"
-    with db.viz_conn() as c:
-        rows = c.execute(db.sql_text(f"""
-            SELECT {buckets.middle_sql("u.hour", width)} AS at, u.project_id, SUM({_MEASURE_SQL[measure]}) AS value,
-                   SUM({_MEASURE_SQL[measure]}) FILTER (WHERE {in_range}) AS in_range
-            {usage_source(not window.live)}
-            GROUP BY 1, 2
-            """), [window.since, since, window.until]).fetchall()
-    columns: dict[datetime, dict[str, float]] = {}
-    totals: Counter[str] = Counter()
-    for at, project, value, inside in rows:
-        columns.setdefault(at.astimezone(timezone.utc), {})[project] = float(value or 0)
-        totals[project] += float(inside or 0)
+    columns, totals = _read(window, width, since, _MEASURE_SQL[measure])
     if rolling and columns:
         first = buckets.start_of(max(window.since, min(columns) - timedelta(seconds=DAY_S // 2)), DAY_S)
         columns = _rolled(columns, first, end)

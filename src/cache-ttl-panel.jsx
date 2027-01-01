@@ -141,17 +141,7 @@ function CacheTTLPanel({ events, range, binMs }) {
   const yBar = v => padT + plotH - (v / maxBin) * plotH;
   const barW = Math.max(2, (plotW / Math.max(1, bins.length)) * 0.9);
 
-  function niceTicks(maxV, n = 4) {
-    if (maxV <= 0) return [0];
-    const step0 = maxV / n;
-    const exp = Math.pow(10, Math.floor(Math.log10(step0)));
-    const norm = step0 / exp;
-    const niceStep = (norm < 1.5 ? 1 : norm < 3 ? 2 : norm < 7 ? 5 : 10) * exp;
-    const arr = [];
-    for (let v = 0; v <= maxV; v += niceStep) arr.push(v);
-    return arr;
-  }
-  const yTicks = niceTicks(maxBin);
+  const yTicks = window.niceTicks(maxBin);
 
   const xTicks = window.timeTicks(useRange.start, useRange.end, plotW);
 

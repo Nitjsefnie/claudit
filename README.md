@@ -89,6 +89,9 @@ and API Errors — originate here.
   Below it, how many calls failed and their most frequent messages;
   messages that differ in numbers and paths only count as one. Guests do
   not see the messages.
+- **Cost and Tokens by Project** — the range's totals, or stacked columns
+  per day (hours in a range of up to two days, weeks beyond 1000 days)
+  or per rolling 7 days, and how often each project was first.
 - **API Errors** — failed requests over time, stacked by kind, each kind
   toggleable, with the count of lost responses (answers that broke off
   mid-way) beside the total. Errors of a kind claudit does not recognise
@@ -195,7 +198,7 @@ FastAPI  →  /api/dashboard, /api/cache,
             /api/sessions*, /api/context-growth/*,
             /api/me, /api/projects, /api/models,
             /api/tool-usage, /api/tool-error-rate, /api/api-errors,
-            /api/activity-heatmap, /api/cost-by-context,
+            /api/activity-heatmap, /api/cost-by-context, /api/project-course,
             /api/cost-by-agent, /api/context-impact, /api/reply-latency,
             /api/events SSE, /api/export
   ↓
