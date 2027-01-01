@@ -49,7 +49,7 @@ function ContextGrowthView({ tx }) {
               <th className="num">cache_rd</th>
               <th className="num">output</th>
               <th className="num">ctx</th>
-              <th className="num">Δ</th>
+              <th className="num" style={{ textTransform: 'none' }}>Δ</th>
             </tr>
           </thead>
           <tbody>
@@ -83,7 +83,7 @@ function SummaryStat({ label, value }) {
   return (
     <div className="stat">
       <div className="stat-label">{label}</div>
-      <div className="stat-value">{value}</div>
+      <div className="stat-value" style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{value}</div>
     </div>
   );
 }

@@ -581,7 +581,7 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   border-top: 1px solid var(--border);
 }
 .loading { padding: 24px; color: var(--muted); font-family: monospace; }
-.err { padding: 24px; color: var(--err); font-family: monospace; }
+.err:not(.trow) { padding: 24px; color: var(--err); font-family: monospace; }
 
 /* Context Growth view */
 .ctx-agg, .ctx-session-detail, .ctx-growth {
@@ -671,7 +671,6 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
   }
 }
 
-/* The topbar's columns no longer fit side by side: stack and wrap. */
 @media (max-width: 800px) {
   .topbar {
     grid-template-columns: 1fr;
