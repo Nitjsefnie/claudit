@@ -1,9 +1,12 @@
-"""Importing the app must preserve the suite's non-production DSN.
-A configured deployment dotenv must also differ from the test DSN.
-"""
+"""What the suite's conftest sets up: a non-production DSN, a short collection."""
 import importlib
 import os
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from tests import conftest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,26 +31,23 @@ def _dotenv_value(path: Path, key: str) -> str | None:
 
 
 def test_conftest_default_wins_the_race_against_production_dotenv():
-    """Reproduce the exact trigger a future unguarded test would hit —
-    importing backend.app — and confirm CLAUDIT_DATABASE_URL_VIZ still isn't
-    production afterward.
-
-    Checks the *current* env value rather than asserting anything about
-    what set it, so this holds whether conftest's setdefault won the race
-    (nothing else claims the var, e.g. running this suite locally) or the
-    environment already had a non-production DSN before conftest ran (e.g.
-    CI setting it externally) — either is a pass; only production is a
-    failure.
-    """
+    """Importing backend.app loads the deployment's .env: the DSN in effect
+    afterwards, whoever set it, must not be production's."""
     importlib.import_module("backend.app")  # triggers db.load_dotenv(".env")
 
     dsn = os.environ["CLAUDIT_DATABASE_URL_VIZ"]
-    assert _dbname(dsn) != PRODUCTION_DB, (
-        f"the suite is pointed at the production database: {dsn}"
-    )
+    assert _dbname(dsn) != PRODUCTION_DB, f"the suite is pointed at the production database: {dsn}"
 
     configured = _dotenv_value(_REPO_ROOT / ".env", "CLAUDIT_DATABASE_URL_VIZ")
     if configured is not None:
-        assert dsn != configured, (
-            f"the suite is pointed at the DSN .env deploys against: {dsn}"
-        )
+        assert dsn != configured, f"the suite is pointed at the DSN .env deploys against: {dsn}"
+
+
+@pytest.mark.parametrize("args, skipped", [
+    (["tests/test_a.py::test_x", "tests/test_b.py"], True), (["tests"], None), (["tests/test_a.py", "tests/ci"], None),
+])
+def test_a_run_of_named_files_skips_only_the_other_test_files(args, skipped):
+    config = SimpleNamespace(args=args)
+    assert conftest.pytest_ignore_collect(Path("/r/tests/test_c.py"), config) is skipped
+    for kept in ("test_a.py", "test_b.py", "ci"):
+        assert conftest.pytest_ignore_collect(Path("/r/tests", kept), config) is None

@@ -1,12 +1,8 @@
-# Ordering is load-bearing: the CLAUDIT_DATABASE_URL_VIZ setdefault below MUST run
-# before an import reaches backend.app (directly, or transitively via
-# backend.api/db/etc.). backend.app loads the repository-root .env after
-# importing backend.db and before its other backend modules; that .env pins
-# CLAUDIT_DATABASE_URL_VIZ at the live production `claudit` database. Since
-# db.load_dotenv only ever os.environ.setdefault()s (never overwrites), the
-# test value wins when it is set first. backend.cache and backend.pricing are
-# safe to import above it: both are stdlib-only and never touch the env; so is
-# tests.scratch_db, which imports no backend module at load.
+# The CLAUDIT_DATABASE_URL_VIZ setdefault below MUST run before an import
+# reaches backend.app: that loads the repository-root .env, whose DSN is the
+# live production database, and never overwrites a value set first. None of
+# the imports above it reaches backend.app or backend.db.
+import functools
 import os
 import sys
 from datetime import datetime, timezone
@@ -34,9 +30,7 @@ os.environ.setdefault("CLAUDIT_R2_BUCKET", "claude")
 os.environ.setdefault("R2_ACCOUNT_ID", "")
 os.environ.setdefault("CLAUDIT_R2_ACCESS_KEY_ID", "")
 os.environ.setdefault("CLAUDIT_R2_SECRET_ACCESS_KEY", "")
-# The blob cache's off default must not rest on the host env happening
-# to leave it unset: a developer's exported cache
-# directory would otherwise answer every fetch's consult.
+# A developer's exported cache directory would answer every fetch.
 os.environ.pop("CLAUDIT_R2_BLOB_CACHE", None)
 os.environ.setdefault("CLAUDIT_ADMIN_TOKEN", "test-admin")
 # Keep settings captured during app imports deterministic in the test suite.
@@ -49,9 +43,8 @@ os.environ["CLAUDIT_INGEST_PARSE_PROCESSES"] = "1"
 os.environ["CLAUDIT_INGEST_PERSIST_THREADS"] = "1"
 # TestClient runs over plain HTTP — Secure-flag cookies would never come back.
 os.environ.setdefault("CLAUDIT_COOKIE_SECURE", "0")
-# No background cache warming under test: a warm queued by run_ingest
-# outlives the fixture that created its DB, and its queries then race the
-# teardown that drops it — producing failures in unrelated tests.
+# A warm queued by run_ingest outlives the fixture that created its DB and
+# races the teardown that drops it, failing unrelated tests.
 os.environ["CLAUDIT_WARM_CACHE"] = "0"
 
 # The seam's own env name, spelled once here.
@@ -206,16 +199,10 @@ def _isolate_transcript_cache(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_match_key_cache():
-    """pricing._match_key memoizes per normalised id against the loaded
-    rate table, and rate_fingerprint memoizes
-    per pair against the same tables. Tests patch the
-    tables with synthetic rows; a cached entry computed under a patch
-    must never outlive it.
-    A test that patches the tables MID-TEST (after an ingest
-    has already stamped fingerprints) must clear the fingerprint memo
-    itself at the mutation site — without it the pass reads pre-patch
-    fps and fails conservative-but-confusing (see the parity and
-    cache-gate tests)."""
+    """pricing._match_key and rate_fingerprint memoize against the loaded
+    rate tables, which tests patch: no cached entry may outlive its patch.
+    A test that patches the tables after an ingest has stamped fingerprints
+    clears the fingerprint memo itself, or the pass reads pre-patch ones."""
     pricing._MATCH_KEY_CACHE.clear()  # pylint: disable=protected-access
     pricing._VENDOR_MATCH_CACHE.clear()  # pylint: disable=protected-access
     rate_fingerprint.clear_fingerprint_cache()
@@ -223,6 +210,19 @@ def _fresh_match_key_cache():
     pricing._MATCH_KEY_CACHE.clear()  # pylint: disable=protected-access
     pricing._VENDOR_MATCH_CACHE.clear()  # pylint: disable=protected-access
     rate_fingerprint.clear_fingerprint_cache()
+
+
+@functools.cache
+def _named_files(args):
+    """The test files a run names, or () when it names a directory too."""
+    paths = [arg.partition("::")[0] for arg in args]
+    return [os.path.basename(p) for p in paths] if all(p.endswith(".py") for p in paths) else ()
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Naming one file has pytest build a node for every file beside it.
+    named = _named_files(tuple(config.args))
+    return True if named and collection_path.suffix == ".py" and collection_path.name not in named else None
 
 
 def pytest_collection_modifyitems(config, items):
