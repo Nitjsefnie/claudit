@@ -240,8 +240,8 @@
     725
   ],
   "backend/ingest.py": [
-    8284,
-    20486
+    8225,
+    20427
   ],
   "backend/ingest_abort.py": [
     387,
@@ -312,8 +312,8 @@
     3498
   ],
   "backend/ingest_warm.py": [
-    821,
-    2558
+    775,
+    2512
   ],
   "backend/ingest_workers.py": [
     2818,
@@ -984,12 +984,12 @@
     10025
   ],
   "tests/test_cache.py": [
-    6448,
-    16333
+    3319,
+    13250
   ],
   "tests/test_cache_outcomes.py": [
-    2905,
-    10911
+    2812,
+    10906
   ],
   "tests/test_cache_write_split.py": [
     1480,
