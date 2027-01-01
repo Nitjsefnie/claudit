@@ -13,7 +13,7 @@ from tests.node_run import run_node
 from tests.test_context_panels_selection import needs_node
 from tests.test_api import _app_with_data_fixture  # pylint: disable=unused-import
 from backend import buckets, db
-from backend.constants import LATENCY_BUCKETS
+from backend.constants import LATENCY_BUCKETS, WEEK_S
 
 _ZONES = ("UTC", "Europe/Prague", "America/New_York", "Asia/Kolkata", "Australia/Lord_Howe", "Pacific/Chatham",
           "America/Sao_Paulo")
@@ -65,7 +65,7 @@ def test_python_and_postgres_name_the_same_bucket(app_with_data, monkeypatch, zo
     monkeypatch.setattr(buckets, "ZONE", ZoneInfo(zone))
     stamps = [datetime.fromisoformat(f"{day}T00:00Z") + timedelta(minutes=15 * i) for day in _DAYS for i in range(-96, 192)]
     with db.viz_conn() as conn:
-        for width in LATENCY_BUCKETS:
+        for width in (*LATENCY_BUCKETS, WEEK_S):
             rows = conn.execute(db.sql_text(
                 f"SELECT ts, {buckets.start_sql('ts', width)} FROM unnest(%s::timestamptz[]) t(ts)"), (stamps,)).fetchall()
             wrong = [(str(ts), str(start), str(own)) for ts, start in rows
@@ -80,8 +80,8 @@ def test_the_page_draws_the_backend_s_buckets():
     for zone in _ZONES:
         with pytest.MonkeyPatch.context() as patch:
             patch.setattr(buckets, "ZONE", ZoneInfo(zone))
-            expected = [[int(buckets.start_of(ts, width).timestamp()) * 1000 for ts in stamps] for width in LATENCY_BUCKETS]
-        got = _js(zone, f"{[int(ts.timestamp()) * 1000 for ts in stamps]}", f"{list(LATENCY_BUCKETS)}.map(s => $.map(ts => window.bucketStart(ts, s * 1000)))")
+            expected = [[int(buckets.start_of(ts, width).timestamp()) * 1000 for ts in stamps] for width in (*LATENCY_BUCKETS, WEEK_S)]
+        got = _js(zone, f"{[int(ts.timestamp()) * 1000 for ts in stamps]}", f"{[*LATENCY_BUCKETS, WEEK_S]}.map(s => $.map(ts => window.bucketStart(ts, s * 1000)))")
         assert got == expected, zone
 
 

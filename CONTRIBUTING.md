@@ -559,7 +559,7 @@ backend/          — FastAPI application
                     sub-routers below
   api_common.py   — shared endpoint helpers: dated-rate fold,
                     _parse_range/_bucket_seconds/_iso,
-                    main_file_sql/copy_sql/counted_files/unsplit_cache_sql
+                    main_file_sql/counted_files/unsplit_cache_sql
                     (the one resolver of a session's main file and file
                     copies, the files each session counts in summaries
                     and distributions, and the one unsplit cache-write

@@ -14,6 +14,19 @@ from backend.api_common import _iso, model_filter_sql
 from backend.window import Window
 
 
+# Dots in one answer, give or take one at each end of every bucket and model.
+MAX_OUTLIERS = 8000
+
+
+def outlier_cap(groups: int) -> int:
+    """How many of its slowest, and of its fastest, replies a bucket and model may show."""
+    return max(1, MAX_OUTLIERS // (2 * max(1, groups)))
+
+
+def ends(items: list, cap: int) -> list:
+    return items if len(items) <= 2 * cap else items[:cap] + items[-cap:]
+
+
 def latency_from_rollup(rng: str, project: str | None, model: str | None,
                         window: Window) -> dict:
     """Percentiles cannot be summed across buckets, so unlike the other
@@ -47,6 +60,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
             """),
             roll_args,
         ).fetchall()
+    cap = outlier_cap(len(rows))
     return {
         "range": rng,
         "project": project,
@@ -59,6 +73,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
             }
             for (b, m, n, p10, p50, p90, *_o) in rows
         ],
+        "outlier_cap": cap if any(len(row[6]) > 2 * cap for row in rows) else None,
         "outliers": [
             {
                 "ts": ts, "model": m,
@@ -67,7 +82,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
                 "line": int(line or 0),
             }
             for (_b, m, _n, _a, _c2, _d, times, latencies, keys, lines) in rows
-            for ts, latency, file_key, line in zip(
-                times, latencies or [], keys, lines or [], strict=True)
+            for ts, latency, file_key, line in ends(list(zip(
+                times, latencies or [], keys, lines or [], strict=True)), cap)
         ],
     }

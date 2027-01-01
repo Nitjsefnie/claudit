@@ -12,6 +12,10 @@ from pathlib import Path
 # per 5 minutes of all history to serve one day is not worth it, and that
 # range stays on the live path.
 LATENCY_BUCKETS = (3600, 21600, 43200, 86400)
+# Above this many days a range is drawn in weeks, so that no answer outgrows the
+# charts. Their percentiles are stored once the history is nearly that long.
+WEEK_S = 604800
+MAX_DAYS = 1000
 
 # Fixed context-width buckets preserve detail across high-input spend.
 # Use fresh + cache_creation + cache_read; inputs at or above CTX_BUCKET_MAX
@@ -81,7 +85,7 @@ PRICING_VERSION = "2343"
 
 # Stored rollup semantics version. Bump whenever any rollup SQL semantics
 # change; it forces one complete rebuild without reparsing files.
-DERIVED_STATE_VERSION = "13"
+DERIVED_STATE_VERSION = "14"
 
 #: How ingest._fetch_marker turns a project.json body into a path. Each
 #: lane_markers row records the version it was read under, and a row from

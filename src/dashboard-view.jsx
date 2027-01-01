@@ -102,7 +102,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
     }
   }, [hasData, dashFetch]);
   const {
-    events = [], limitHits: rawLimitHits = [], range: dataRange, costByModel: backendByModel,
+    events = [], limitHits: rawLimitHits = [], limitTotal, range: dataRange, costByModel: backendByModel,
     tokensByModel: backendTokensByModel,
     costByProject: backendByProject = [],
     tokensByProject: backendTokensByProject = [],
@@ -216,7 +216,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
           </span>
         } />}
         {totals.cost > 0 && <Stat label="total cost" value={totalCostStr} highlight />}
-        {!hideRateLimits && <Stat label="rate-limit hits" value={String(limitHits.length)} warn={limitHits.length > 0} />}
+        {!hideRateLimits && <Stat label="rate-limit hits" value={(limitTotal || limitHits.length).toLocaleString()} warn={limitHits.length > 0} />}
       </div>
       )}
 

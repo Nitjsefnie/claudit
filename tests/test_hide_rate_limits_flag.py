@@ -59,5 +59,5 @@ def test_hide_rate_limits_true_omits_hits_and_keeps_unrelated_fields(
         assert row is not None and row[0] == stored
     rest_on = {k: v for k, v in body.items() if k != "hide_rate_limits"}
     rest_off = {k: v for k, v in baseline.items()
-                if k not in ("hide_rate_limits", "rate_limit_hits")}
+                if k not in ("hide_rate_limits", "rate_limit_hits", "rate_limit_total")}
     assert rest_on == rest_off

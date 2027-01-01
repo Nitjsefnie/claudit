@@ -13,7 +13,6 @@ from starlette.requests import Request
 from backend import buckets, db
 from backend.api_common import Phases, model_filter_sql
 from backend.cache import cache_response
-from backend.constants import LATENCY_BUCKETS
 from backend.window import inside, parse_window, Window
 from backend.dashboard_queries import SessionSort, _dashboard_queries
 from backend.dashboard_build import (
@@ -175,7 +174,7 @@ def _dashboard_sources(project: str | None, model: str | None,
         "window": window,
         "project": project,
         "sort": sort,
-        **_response_size_source(project, model, window, window.bucket_s in LATENCY_BUCKETS),
+        **_response_size_source(project, model, window, window.stored),
     }
 
 

@@ -1,6 +1,7 @@
 """Tool usage and error-rate panels, retaining the cached callable seams."""
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 from fastapi import APIRouter, Query
@@ -13,6 +14,8 @@ from backend.tool_failures import failed_calls, SIGNED_IN_ONLY
 from backend.window import inside, parse_window, Window
 
 router = APIRouter()
+TOP_TOOLS = 5
+OTHER_TOOL = "__OTHER__"
 
 
 def _tool_usage_source(window: Window, project: str | None, model: str | None) -> tuple:
@@ -158,6 +161,21 @@ def _tool_error_rate_sql(window: Window, project: str | None, model: str | None,
         """
 
 
+def _fold_tools(rows: list) -> tuple[dict, int]:
+    """(n_total, n_error) per bucket, model and tool, the tools outside the
+    TOP_TOOLS with the most calls as one, and their number."""
+    calls: Counter[str] = Counter()
+    for _, _, tool, n_total, _ in rows:
+        calls[tool] += n_total
+    top = {tool for tool, _ in sorted(calls.items(), key=lambda item: (-item[1], item[0]))[:TOP_TOOLS]}
+    sums: dict[tuple, tuple[int, int]] = {}
+    for bucket, model, tool, n_total, n_error in rows:
+        key = (bucket, model, tool if tool in top else OTHER_TOOL)
+        total, error = sums.get(key, (0, 0))
+        sums[key] = (total + int(n_total), error + int(n_error))
+    return sums, len(calls) - len(top)
+
+
 @router.get("/tool-error-rate")
 def tool_error_rate_route(
     request: Request,
@@ -190,15 +208,16 @@ def tool_error_rate(
     with db.viz_conn() as c:
         rows = c.execute(db.sql_text(sql), args).fetchall()
         failed = failed_calls(c, window, project, model)
+    sums, other_tools = _fold_tools(rows)
 
     return {
         **failed,
         "range": rng,
         "project": project,
         "bucket_s": bucket_s,
+        "other_tools": other_tools,
         "buckets": [
-            {"ts": _iso(b), "model": m, "tool": t,
-             "n_total": int(nt or 0), "n_error": int(ne or 0)}
-            for (b, m, t, nt, ne) in rows
+            {"ts": _iso(b), "model": m, "tool": t, "n_total": n_total, "n_error": n_error}
+            for (b, m, t), (n_total, n_error) in sums.items()
         ],
     }

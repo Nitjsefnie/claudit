@@ -20,7 +20,7 @@ EXCLUSIVE_FIELDS = {
     "model_comparison": ("cost_by_model", "cost_by_model_provider"),
     "project_comparison": ("cost_by_project", "tokens_by_project"),
     "response_sizes": ("response_sizes",),
-    "rate_limits": ("rate_limit_hits",),
+    "rate_limits": ("rate_limit_hits", "rate_limit_total"),
     "summary": SUMMARY_FIELDS,
 }
 

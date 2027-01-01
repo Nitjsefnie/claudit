@@ -183,7 +183,7 @@ def _legacy_rollup(rng, project, model, span):
     return {"range": rng, "project": project, "model": model, "bucket_s": bucket_s,
             "bands": [{"ts": _iso(b), "model": m, "n": int(n or 0),
                        "p10": float(a or 0), "p50": float(c or 0), "p90": float(d or 0)}
-                      for b, m, n, a, c, d, _ in rows],
+                      for b, m, n, a, c, d, _ in rows], "outlier_cap": None,
             "outliers": [{"ts": o.get("ts"), "model": m,
                           "latency_s": float(o.get("latency_s") or 0),
                           "file_key": r2.public_key(o.get("file_key")),

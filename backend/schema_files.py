@@ -40,7 +40,8 @@ SCHEMA_PATHS = (SCHEMA_PATH, _HERE / "schema_web_metrics.sql",
                 _HERE / "schema_response_sizes.sql",
                 _HERE / "schema_rollup_pair.sql",
                 _HERE / "schema_meter_components.sql",
-                _HERE / "schema_api_errors.sql")
+                _HERE / "schema_api_errors.sql",
+                _HERE / "schema_scale.sql")
 
 
 def read_schema() -> str:
