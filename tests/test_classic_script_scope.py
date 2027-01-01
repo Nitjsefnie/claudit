@@ -1,28 +1,10 @@
 """Every application classic script in public/index.html runs in one shared realm.
 
-A <script src> without type="text/babel" is a classic script: the browser
-instantiates its top level into the page's one shared global scope. A
-top-level const/let/class there is a one-way door: the next classic
-script that declares the same name - or declares it over the
-non-configurable global property another file's top-level function
-declaration created - dies with a SyntaxError before its first statement.
-
-Node's require()-based tests cannot see this - each required file gets
-its own module scope - so this drives the REAL scripts through node's
-vm in index.html tag order: vm.runInContext gives each script the
-browser's classic-script instantiation over one shared context, the same
-semantics the page has, so the same collisions throw here as there.
-The tag list is parsed from index.html at test time, at load order, so a
-newly added classic script is guarded by construction. /vendor/ and CDN
-scripts are skipped: this checks our globals, not third-party browser runtimes.
-
-The seams' typeof alone cannot catch a miswired seam: a rename in
-parser-lanes.js leaves every seam a function bound to undefined helpers,
-and typeof cannot see inside a closure. So the guard also runs the real
-Codex fixture fixtures/parser/codex_min.jsonl and both Kimi wires'
-fixtures (kimi_code_min.jsonl, kimi_legacy_min.jsonl) through
-window.parseTranscriptLanes after the load and requires usage records
-out of each - the seams must not merely exist, they must work.
+A top-level const/let/class that another classic script also declares kills the later script with a
+SyntaxError before its first statement. Node's require() gives each file its own scope and cannot show
+that, so the real scripts run in index.html's tag order over one vm context; vendor and CDN scripts are
+skipped. typeof cannot tell a function bound to undefined helpers, so the Codex and both Kimi fixtures
+also go through window.parseTranscriptLanes and must give usage records.
 """
 from __future__ import annotations
 
