@@ -46,7 +46,7 @@ def test_a_part_that_was_never_measured_renders_an_em_dash():
 
 
 _SERIES = [{"metric": "dashboard_open", "part": part, "n": 4, "p50": v, "p75": v + 1}
-           for part, v in (("total", 900), ("fetch", 400), ("client", 500),
+           for part, v in (("total", 900), ("start", 600), ("fetch", 400), ("client", 500),
                            ("network", 300), ("parse", 30), ("wait", 70))]
 _SERIES.append({"metric": "inspector_open", "part": "total", "n": 2, "p50": 800, "p75": 801})
 
@@ -78,8 +78,8 @@ def test_the_table_and_its_tooltip_render_the_payload():
     assert out["rows"]["dashboard_open"] == ["4"] + [cell for v in (900, 400, 500) for cell in (f"{v} ms / {v + 1} ms", f"{v + 1} ms")], out
     assert out["rows"]["inspector_open"] == ["2", "800 ms / 801 ms", "801 ms"] + [EM_DASH] * 4, out
     assert out["rows"]["signin"] == [EM_DASH] * 7, out
-    parts = ["total", "fetch", "client", "network", "parse", "wait"]
-    assert out["tips"]["dashboard_open"] == [[[part, f"4 \u00b7 p50 {v} ms / p75 {v + 1} ms"] for part, v in zip(parts, (900, 400, 500, 300, 30, 70))]], out
+    parts = ["total", "start", "fetch", "client", "network", "parse", "wait"]
+    assert out["tips"]["dashboard_open"] == [[[part, f"4 \u00b7 p50 {v} ms / p75 {v + 1} ms"] for part, v in zip(parts, (900, 600, 400, 500, 300, 30, 70))]], out
     assert out["tips"]["inspector_open"] == [[["total", "2 \u00b7 p50 800 ms / p75 801 ms"]] + [[part, EM_DASH] for part in parts[1:]]], out
 
 

@@ -146,7 +146,7 @@ def test_normalise_accepts_every_documented_pair():
             assert web_metrics.normalise(raw)[:2] == (metric, part)
 
 
-@pytest.mark.parametrize("part", ["network", "parse", "wait"])
+@pytest.mark.parametrize("part", ["start", "network", "parse", "wait"])
 def test_only_dashboard_open_carries_the_fetch_split(part):
     beacon = {"metric": "dashboard_open", "part": part, "value": 5.0}
     assert web_metrics.normalise(beacon) == ("dashboard_open", part, "", "", 5.0)
