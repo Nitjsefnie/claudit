@@ -1,7 +1,7 @@
 """The stretch of time an answer covers: `7d`, `12h`, `all`, or two instants as `<from>..<to>`."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import LiteralString, NamedTuple
 
 from fastapi import HTTPException
