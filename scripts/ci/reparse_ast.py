@@ -1,38 +1,15 @@
 #!/usr/bin/env python3
 """Which functions a reparse pass can reach, read off the source AST.
 
-- THE SURFACE IS AN AST WALK, NOT A LIST. Roots are ``parse.parse_file``,
-  ``parse_lanes.sniff_format`` and ``agent_sidecar.apply_agent_sidecar``,
-  which make up the pass, and ``bash_churn._python_scan``, called from C;
-  the walk follows every call it can resolve into ``PARSE_SURFACE_MODULES``.
+From ROOTS the walk follows every call it can resolve into
+PARSE_SURFACE_MODULES. Its unit is the function: one the corpus never reaches is
+the finding, and a nested ``def`` belongs to the function around it.
 
-- A FUNCTION IS THE UNIT, not a line. A function the corpus reaches is
-  covered in whatever proportion its own lines are; one it never reaches is
-  covered at zero, and zero is the whole claim the gate makes. A nested
-  ``def`` belongs to the function it is written inside, so an unexercised
-  nested helper cannot fail on its own.
-
-- FAIL CLOSED. An unreadable module, a root the walk cannot find, or a
-  call expression it cannot resolve raises rather than returning a short
-  list: a surface with a hole in it is a surface that passes.
-
-- WHAT THE WALK STILL DOES NOT SEE, said here rather than implied. A
-  method call on a receiver the module did not import — a foreign
-  object's, or a local instance reached through something other than
-  ``self`` — is not resolved, because the answer is a type question this
-  walk does not ask. Adding that would mean resolving types; until then
-  this sentence is the bound.
-
-- EVERY OTHER FORM IS REFUSED, not dropped. ``reparse_bindings.unresolved``
-  names a callee the reader cannot resolve and the walk raises rather than
-  returning a shorter surface: an unbound bare name, a name that is a
-  function PARAMETER (the target is whatever the caller passed), a call of
-  a call's result, and a subscript whose base is neither a Name nor an
-  Attribute. Those four are the forms a reader can recognise as
-  unresolvable. The receiver-shape form above is the one it cannot, so it
-  is written down here instead — a hole the walk knows it has is a bound,
-  and one it does not know about is the failure mode this gate exists to
-  prevent.
+It fails closed: an unreadable module, a missing root or a call it cannot
+resolve raises (``reparse_bindings.unresolved``: an unbound bare name, a
+parameter, a call of a call's result, a subscript of neither a Name nor an
+Attribute). The known hole: a method call on a receiver other than ``self`` or an
+imported module is not seen, since that needs types.
 """
 from __future__ import annotations
 
@@ -51,17 +28,8 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# The modules the walk may enter. Anything reachable from a root OUTSIDE
-# this set is outside the surface by construction: the walk stops at the
-# boundary rather than guessing past it, so the gate's scope is one list a
-# reviewer can read rather than the whole backend.
-#
-# bash_churn is here because the passes reach it (the mirror's
-# Bash and Codex calls do); what the walk then finds reachable in it is
-# what the corpus has to exercise. pricing,
-# turn_flags, tool_errors, prompt_gate and json_shape are deliberately NOT
-# here: they are helpers the pass calls, not parse paths, and admitting
-# them would make the surface the backend rather than the parse.
+# The walk stops at this set. The helpers the pass calls (pricing, turn_flags,
+# tool_errors, prompt_gate, json_shape) are left out on purpose: they are not parse paths.
 PARSE_SURFACE_MODULES = (
     'agent_sidecar',
     'bash_churn',
@@ -78,11 +46,8 @@ PARSE_SURFACE_MODULES = (
     'parse_lanes',
 )
 
-# The first three make up the pass (reparse_phases' partition names them);
-# claudit_shell calls the last. Each is named in the
-# module that DEFINES it, not the one that re-exports it: parse.py imports
-# sniff_format from parse_lanes, and the code object the pass executes is
-# the defining module's either way.
+# The first three make up the pass (reparse_phases' partition); claudit_shell calls
+# the last. Each is named in the module that defines it, whose code object the pass runs.
 ROOTS = (
     ('parse', 'parse_file'),
     ('parse_lanes', 'sniff_format'),
@@ -96,17 +61,10 @@ def _qualname(prefix: str, name: str) -> str:
 
 
 def _is_def(node: ast.AST) -> TypeGuard[ast.FunctionDef | ast.AsyncFunctionDef]:
-    """Whether `node` is a function definition.
-
-    A TypeGuard so a caller that has just asked reaches a NARROWED node:
-    `ast.AST` carries no `.name`, and every use here is a definition's.
-    """
     return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
 
 
 def _trees(root: Path) -> dict:
-    """Every surface module's parsed AST. A missing or unreadable module
-    raises here: a surface with a hole in it is a surface that passes."""
     if not PARSE_SURFACE_MODULES:
         raise ValueError('the surface module list is empty')
     trees = {}
@@ -120,14 +78,7 @@ def _trees(root: Path) -> dict:
 
 
 def _defines(tree: ast.Module) -> set:
-    """The top-level names this module defines: its functions, its classes,
-    and `Class.method` for each method.
-
-    A nested `def` is not listed, because it runs or does not with the
-    function it is written inside. A class IS listed: instantiating one
-    reaches its whole body, so a class the pass never instantiates is a
-    parse path the corpus never exercises.
-    """
+    """Functions, classes and `Class.method`: a class never instantiated is a parse path the corpus never exercises."""
     names = set()
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
@@ -147,7 +98,7 @@ def _methods(tree: ast.Module) -> dict:
 
 
 def _module_aliases(tree: ast.Module) -> dict:
-    """Local name -> surface module, for the imports that bind a MODULE."""
+    """Local name -> surface module, for the imports that bind a module."""
     aliases = {}
     for node in tree.body:
         if isinstance(node, ast.ImportFrom) and node.module == 'backend':
@@ -175,13 +126,7 @@ def _reference(node: ast.AST, aliases: dict):
 
 def _item_reference(item: ast.AST, aliases: dict, module: str,
                     defined: set):
-    """(module, qualname) for one entry of a function table.
-
-    A table holds its entries two ways: `other.mod.func` (a cross-module
-    reference, resolved through the module aliases) and a bare `func` (this
-    module's own). Reading only the first makes a same-module table look
-    like no table at all, and the call it routes silently vanishes.
-    """
+    """(module, qualname) for one entry of a function table: `other.mod.func` or this module's own `func`."""
     if isinstance(item, ast.Name) and item.id in defined:
         return (module, item.id)
     return _reference(item, aliases)
@@ -189,18 +134,10 @@ def _item_reference(item: ast.AST, aliases: dict, module: str,
 
 def _containers(tree: ast.Module, aliases: dict, module: str,
                 defined: dict) -> dict:
-    """Local name -> the function references it holds, for a container of
-    them.
+    """Local name -> the functions a table of them holds: ``parse.LANE_PARSERS[fmt](...)`` calls all three lane parsers.
 
-    ``parse.LANE_PARSERS[fmt](...)`` is a real call into all three lane
-    parsers that no attribute expression names, so its edges have to come
-    from the constant's own definition.
-
-    The whole tree is scanned, not only the module body, so a table built
-    INSIDE a function is read too. That over-approximates — two functions
-    each with a `TABLES` contribute both tables under one name — and the
-    direction is the safe one for a coverage gate: it can add a function
-    to the surface, never drop one.
+    Tables built inside a function count too, and two of one name are merged: that
+    can add a function to the surface, never drop one.
     """
     found = {}
     for node in ast.walk(tree):
@@ -223,14 +160,7 @@ def _containers(tree: ast.Module, aliases: dict, module: str,
 
 
 def _imports(tree: ast.Module) -> dict:
-    """Local name -> (surface module, qualname), for the names this module
-    imports OUT of another surface module.
-
-    Which of those names is a function and which is a container of them is
-    resolved against the source module, not here: `parse.py` imports both
-    `bash_churn` (a function) and `LANE_PARSERS` (a constant holding three)
-    from the same line shape.
-    """
+    """Local name -> (surface module, qualname) for names imported out of another surface module, functions and tables alike."""
     imported = {}
     for node in tree.body:
         if not isinstance(node, ast.ImportFrom):
@@ -257,8 +187,6 @@ class _Facts:
         self.containers = dict(containers[module])
         self.imported = _imports(tree)
         for name, (owner, qualname) in self.imported.items():
-            # A container imported from another surface module is the same
-            # edges, reached from here.
             if qualname in containers[owner]:
                 self.containers[name] = containers[owner][qualname]
         self.edges = self._calls(tree)
@@ -277,11 +205,6 @@ class _Facts:
 
     def _body(self, edges: dict, owner: str, name: str,
               node: ast.AST) -> None:
-        """Every call inside one function, attributed to that function.
-
-        A nested `def` inside it is walked too: its calls run or do not
-        with the function it is written inside.
-        """
         for child in ast.walk(node):
             if not isinstance(child, ast.Call):
                 continue
@@ -289,15 +212,6 @@ class _Facts:
                 edges.setdefault(_qualname(owner, name), set()).add(target)
 
     def _resolve_table(self, func: ast.Subscript):
-        """The functions a lookup of a KNOWN table holds.
-
-        `LANE_PARSERS[fmt](...)` and `mod.TABLE[fmt](...)` are real calls
-        into every function the table names, and no attribute expression
-        spells them out, so the edges come from the table's own
-        definition. The base is a Name or an Attribute — the two forms a
-        lookup of a known constant is written in; a base that is neither
-        is refused rather than dropped (see `reparse_bindings.unresolved`).
-        """
         base = func.value
         if isinstance(base, ast.Name):
             yield from self.containers.get(base.id, ())
@@ -330,8 +244,6 @@ class _Facts:
             if target is not None:
                 yield target
                 return
-            # `self.method(...)`: the class is the enclosing one, which the
-            # caller knows and this expression does not.
             if func.value.id in ('self', 'cls') and owner:
                 yield (self.module, _qualname(owner, func.attr))
 
@@ -351,20 +263,13 @@ def _facts(root: Path) -> dict:
 
 
 def _defined(facts: dict, module: str, qualname: str) -> bool:
-    """Does `module` define `qualname`? A call into a name that is not a
-    function there — a re-export, a class, an attribute — is not a function
-    the pass can fail to exercise."""
+    """False for a re-export, a class attribute or anything else the pass cannot fail to exercise."""
     facts_for = facts.get(module)
     return facts_for is not None and qualname in facts_for.functions
 
 
 def reachable_surface(root: Path = ROOT) -> dict:
-    """`{"module.qualname": "module"}` for every function the walk reaches.
-
-    Raises rather than returning a partial surface: a module that cannot be
-    read, or a root that is not there, means the walk cannot say what the
-    pass can reach, and a short list is a silent pass.
-    """
+    """`{"module.qualname": "module"}` for every function the walk reaches; raises rather than return a partial surface."""
     facts = _facts(root)
     missed = [item for one in facts.values() for item in one.unresolved]
     if missed:
@@ -384,35 +289,20 @@ def reachable_surface(root: Path = ROOT) -> dict:
                 continue
             seen.add(target)
             queue.append(target)
-            # A reached class is reached in every method it defines: the
-            # pass instantiated it, so each method is a path the corpus has
-            # to have walked at least once — and each one's own edges
-            # count, which is why they are queued rather than only marked.
-            # The methods come from the callee's OWN module: a class is
-            # routinely constructed from another module's code, and reading
-            # the methods off the module whose function made the call would
-            # expand it to nothing.
+            # A reached class is reached in every method it defines, read from the module
+            # that defines it, not from the one whose function instantiates it.
             owner, klass = target
             for name in facts[owner].methods.get(klass, ()):
                 if (owner, name) not in seen:
                     seen.add((owner, name))
                     queue.append((owner, name))
-    # A class is a reachability step, not a finding: it has no code object
-    # of its own, so leaving it in the surface would name a function that
-    # can never be exercised.
+    # A class has no code object of its own, so it could never be exercised.
     return {f'{module}.{name}': module for module, name in sorted(seen)
             if name not in facts[module].classes}
 
 
 def _code_of(target):
-    """The code object a module attribute really executes, or None.
-
-    A decorated function is not itself a code object: `functools.lru_cache`
-    leaves a wrapper whose `__wrapped__` is the function, and
-    `functools.cached_property` leaves a descriptor whose `func` is. Both
-    are the same parse path, so the surface names them under the name the
-    module gives them and this unwraps them.
-    """
+    """The code object a module attribute executes, or None; unwraps `functools.lru_cache` and `cached_property`."""
     for candidate in (target, getattr(target, 'func', None),
                       getattr(target, '__wrapped__', None)):
         code = getattr(candidate, '__code__', None)
