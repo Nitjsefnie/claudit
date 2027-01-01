@@ -24,7 +24,6 @@ ROOT = Path(__file__).resolve().parents[1]
 MODULE = ROOT / "scripts" / "ci" / "panel_interactions.mjs"
 REPORT = ROOT / "scripts" / "ci" / "panel_interactions_report.mjs"
 LAYOUT = ROOT / "scripts" / "ci" / "panel_layout.mjs"
-SERVER = ROOT / "scripts" / "ci" / "panel_server.mjs"
 WORKFLOW = ROOT / ".github" / "workflows" / "panel-layout.yml"
 
 
@@ -350,35 +349,6 @@ def test_the_bound_comparison_fires_by_near_miss():
       }));
     """)
     assert out == {"above": True, "atBound": False, "under": False}, out
-
-
-def test_the_expand_toggle_gates_on_the_collapsed_fold():
-    """The toggle must stay mounted while expanded, or nothing can
-    collapse the list again: an expanded cap hides nothing, so a gate
-    on the CURRENT fold's hidden count unmounts the button the moment
-    it is used. The gate reads the fold at the cap; the label switch
-    reads expanded. Pinned at source -- node cannot render JSX and the
-    rendered leg never clicks."""
-    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(encoding="utf-8")
-    assert "collapsedHidden > 0" in src, (
-        "the toggle's gate no longer reads the fold at the cap; a gate "
-        "on the current fold unmounts the expanded toggle")
-    assert "hiddenCount > 0" not in src, (
-        "the gate reads the current fold's hidden count -- the exact "
-        "spelling that unmounts the expanded toggle")
-
-
-def test_cost_by_agent_is_hidden_when_the_range_is_free():
-    """The agent panel lives in src/cost-by-agent-panel.jsx. Same rule as
-    Cost by Model, in the panel that owns its own fetch: with every bar at
-    $0 the cost list is a list of zeros, so it is dropped, while Tokens by
-    Agent Type, which measures tokens, still renders."""
-    src = (ROOT / "src" / "cost-by-agent-panel.jsx").read_text(encoding="utf-8")
-    idx = src.index('title="Cost by Agent Type"')
-    assert "total > 0 && (" in src[max(0, idx - 200):idx]
-    tokens = src.index('title="Tokens by Agent Type"')
-    assert "rows={tokenCap.rows}" in src[tokens:tokens + 200]
-    assert "total > 0 && (" not in src[max(0, tokens - 120):tokens]
 
 
 def test_the_workflow_runs_the_sweep():

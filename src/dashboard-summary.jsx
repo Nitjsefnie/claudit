@@ -29,7 +29,6 @@ function OverviewStatus({ summary, activeRange, Stat }) {
   );
 }
 
-// Names what the "~" before a cost means, and how much of the total it covers.
 function EstimateNote({ estimates, total }) {
   if (!estimates || !estimates.length) return null;
   const cost = estimates.reduce((sum, e) => sum + e.cost, 0);
