@@ -5,6 +5,8 @@ ingest re-exports _open_run and _close_run for existing callers.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from backend import db, ingest_progress, r2
@@ -76,6 +78,24 @@ def _close_run(run_id: int, finished: datetime, listed: int, reparsed: int,
         c.commit()
 
 
+@contextmanager
+def kept_for_next_run(run_id: int, *final) -> Iterator[None]:
+    """Keep the final values of a run whose row cannot be written."""
+    try:
+        yield
+    except Exception as exc:
+        *values, err = final
+        ingest_progress.UNCLOSED[run_id] = (
+            *values, err or f"{type(exc).__name__}: details are in the server log")
+        raise
+
+
+def _close_unclosed() -> None:
+    for run_id, final in list(ingest_progress.UNCLOSED.items()):
+        _close_run(run_id, *final)
+        ingest_progress.UNCLOSED.pop(run_id, None)
+
+
 def close_open_run(err: str = _ABORT_ERROR) -> bool:
     """Close a still-open run as aborted after teardown's bounded wait.
 
@@ -130,6 +150,7 @@ def _open_run_swept(trigger: str) -> tuple[datetime, int]:
     taken AFTER the sweep, so the booked row starts when the run itself
     does, and the sweep provably landed before the booking.
     """
+    _close_unclosed()
     closed = sweep_stale_runs()
     if closed:
         log.warning(
