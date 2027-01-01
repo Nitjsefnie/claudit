@@ -98,34 +98,17 @@ else:
 Measurement = reparse_report.Measurement
 
 ROOT = Path(__file__).resolve().parents[2]
-# Run as `python3 scripts/ci/reparse_bench.py` from anywhere: sys.path[0]
-# is scripts/ci, and the measured code under test is the backend package.
 sys.path.insert(0, str(ROOT))
 MIRROR = ROOT / 'fixtures' / 'r2_mini'
 BUCKET = 'claude'
-# The parse-surface gate, run beside the measurement it
-# qualifies: one counted pass over the corpus in a fresh child, no
-# amplification, so it is bounded by the corpus rather than by a budget.
 SURFACE_GATE = Path(__file__).resolve().with_name('reparse_surface.py')
 SURFACE_TIMEOUT_S = 300
-# The unit the recorded per-phase numbers are in: percent of the pass's
-# own CPU. It lives with the loader that validates the document carrying
-# it, so the number's meaning has one source of truth.
+# Percent of the pass's own CPU.
 UNIT = thresholds.REPARSE_UNIT
-# Every phase of the pass, and the partition they make: the three wrapped
-# callables' work plus the residual, which is whatever they do not
-# account for. The names come from the loader, which validates the
-# document carrying them, so a phase cannot be measured under one name
-# and recorded under another.
 PHASES = thresholds.REPARSE_PHASES
 COUNT_PASSES = reparse_phases.COUNT_PASSES
-# perf prices a whole process, so its cross-check runs a short pass of its
-# own rather than the amplified timed one.
 PERF_PASSES = 200
-# Fixed amplification steadies the share and ms/file TELEMETRY; it
-# cannot affect whether a run passes. The gate's exact instruction count
-# needs no amplification. A share describes the run's distribution of CPU
-# work without treating a machine-dependent total as a gate.
+# Steadies the share and ms/file telemetry; the gate's instruction count needs no amplification.
 PASSES = 60000
 WARMUP_PASSES = 600
 PERF_TIMEOUT_S = 120
@@ -140,11 +123,7 @@ def _pin_corpus_env():
     process that changed the environment after importing the bench still
     measures the fixture.
     """
-    # `as_uri()`, never an f-string. On Windows a path is `C:\\mirror`, and
-    # f'file://{path}' then reads as the URL `file://C:\mirror` — a HOST named
-    # C: with an EMPTY path, which r2._is_file_mode() hands the walk as the
-    # bucket root and it refuses ("bucket root '' is not a directory").
-    # as_uri() produces the required Windows file URL (file:///C:/mirror/).
+    # `as_uri()`, never an f-string: on Windows f'file://{path}' names a host `C:` with an empty path.
     os.environ['CLAUDIT_R2_ENDPOINT'] = MIRROR.as_uri()
     os.environ['CLAUDIT_R2_BUCKET'] = BUCKET
 
@@ -166,12 +145,9 @@ def corpus() -> list[Entry]:
     """The fixed corpus: every transcript the ingest's own listing walk
     finds in the mini mirror, sorted by key, bytes read once."""
     _pin_corpus_env()
-    # Every instrumented pass starts here: none may price the rate load.
+    # no instrumented pass may price the rate load
     pricing.bind_tables()
-    # _scan_objects is the ingest's listing walk, private because ingest
-    # is its only caller. Calling it is the point: the alternative is a
-    # second implementation of the listing rules, which is exactly the
-    # drift this bench must not have.
+    # Private, but a second copy of the listing rules would drift from the ingest's.
     # pylint: disable-next=protected-access
     wires, _markers = ingest_scan._scan_objects()
     entries = []
@@ -440,9 +416,7 @@ def main(argv=None):
         if args.check is not None:
             return reparse_report.check(args.check, args.thresholds)
         if args.report is not None and args.write is None:
-            # Printing a measurement already on disk, measuring nothing:
-            # re-measuring here would print a different run's numbers
-            # than the ones a later --check reads.
+            # Measuring again would print other numbers than a later --check reads.
             print(reparse_report.report(
                 reparse_report.measurement_from_file(args.report)))
             return 0
@@ -452,10 +426,7 @@ def main(argv=None):
             reparse_report.write_measurement(args.write, measurement)
         print(reparse_report.machine_line(measurement) if args.machine
               else reparse_report.report(measurement))
-        # The measured number and the surface gate are one verdict: a
-        # corpus that stopped exercising a parse path is a worse
-        # measurement than no measurement, because the number it produced
-        # no longer means what the bench says it means.
+        # A number measured over a corpus that stopped exercising a parse path does not mean what the bench says.
         return check_surface()
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(str(error), file=sys.stderr)

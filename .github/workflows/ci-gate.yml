@@ -1,60 +1,22 @@
 name: ci gate
 
-# WHY ONE WORKFLOW. Eleven independent check names could not be
-# required: a ruleset requires one context per name, and a gate
-# workflow narrowed by paths-ignore starts no run on a documentation-only
-# change, so its check name goes MISSING rather than reporting, and a
-# ruleset requiring it could never go green on such a change. This
-# workflow starts on every push and pull request
-# (trigger-level ignores for all four ratchet data files, below),
-# classifies the changed paths, and either runs every gate leg or
-# narrows: a docs-only run skips every leg; a setup-only run executes
-# only setup-docs, with the guard covered by tests on full runs. A bot-data-only run
-# (the bot's data commit — the refresh job already ran the full suite
-# against the new rates before pushing) runs only the cheap legs lint
-# and smoke, and a comment-only run (every changed source file's
-# comment-stripped token stream identical at base and head) skips the
-# legs a comment cannot affect — test-data, panel-layout and codeql —
-# plus the portable pytest matrix inside tests.yml, passed down as the
-# `comment_only` input. The aggregate still reports either way. The
-# classifier and its over-run fallbacks live in
-# scripts/ci/classify_changes.py.
+# One workflow, because a ruleset requires a check by name, and a gate workflow
+# narrowed by paths starts no run on a documentation change: its check goes
+# missing and the ruleset never turns green. Here every push and pull request
+# runs, and scripts/ci/classify_changes.py says which legs: none on docs_only,
+# setup-docs alone on setup_only, lint and smoke on data_only (the refresh job
+# ran the suite before it pushed); comment_only skips test-data, panel-layout
+# and the portable pytest matrix.
 #
-# SUPERSESSION AND CANCELLATION. The concurrency group is one per pull
-# request, or per commit SHA on a push: cancelling an older push can
-# leave a red aggregate that release.yml must refuse.
-# The legs keep their own groups, and the long
-# one — test-data — is per-SHA on a push: each
-# commit carries its own run, so no push cancels or pending-supersedes
-# another's. The remaining legs keep
-# per-ref groups (the caller's ref), where concurrent master runs
-# queue — and
-# GitHub keeps at most one PENDING run per group, so a third concurrent
-# master push can still cancel a merely-queued short leg, and that
-# middle run's aggregate folds red. The window is each leg's own
-# duration (minutes for every per-ref leg), it fails
-# closed, and the next push re-verifies it (below). With the group itself not cancelling on a push, a
-# run-level cancel is always DELIBERATE: it leaves that run's aggregate
-# cancelled — folded as a failure by aggregate_gate.py, so a
-# required-check ruleset reads it never-green — and the next push's
-# classifier re-verifies whatever any cancelled run left unverified, by
-# walking back to the newest master commit whose gate legs actually
-# executed (scripts/ci/classify_changes.py).
+# A push's concurrency group is its SHA: cancelling an older push would leave a
+# red aggregate, which release.yml refuses. The short legs' own groups are per
+# ref and GitHub keeps one pending run per group, so a third concurrent master
+# push can cancel a queued leg; its aggregate is red, and the next push's
+# classifier verifies what was left, back to the newest commit whose legs ran.
 #
-# TRIGGER OWNERSHIP. The eleven gate workflows below are called as
-# reusable workflows; they keep `workflow_call`, their crons (audit
-# daily, codeql weekly) and `workflow_dispatch`. This file owns `push`
-# and `pull_request`, which only audit.yml (dependency-audit's) also
-# takes. Each callee keeps its `permissions:` blocks and its
-# concurrency group, which governs its standalone runs.
-# release.yml, refresh-pricing.yml, secrets.yml, version-guard.yml,
-# pr-gate.yml and claim.yml stay outside the aggregate.
-#
-# A FORK'S CODE RUNS IN THE LEGS: the legs
-# run on the merge ref with the caller's permissions. The suite-cost
-# bench lives in the tests canary and, like the suite
-# itself, executes pull-request code on the pull_request trust model —
-# no secrets, read-only token.
+# The legs run a fork's code on the merge ref: no secrets, read-only token.
+# release.yml, refresh-pricing.yml, secrets.yml, version-guard.yml, pr-gate.yml
+# and claim.yml stay outside the aggregate.
 
 on:
   pull_request:
@@ -62,18 +24,15 @@ on:
   push:
     branches: [master]
     paths-ignore:
-      # The ratchet bot's data-only master commit must not restart the suite.
+      # the ratchet bot's data
       - '.github/ci-thresholds.json'
       - '.github/comment-share.json'
       - '.github/size-baseline.json'
       - '.github/test-times.json'
   workflow_dispatch:
 
-# Read-only except where a leg says otherwise. Tests execute the proposed
-# tree and must hold no write token. The top-level ratchet-push.yml and the
-# report job own pushing: an environment secret is unavailable to a
-# workflow_call callee, and GITHUB_TOKEN cannot bypass the required
-# aggregate check.
+# The tests execute the proposed tree, so they hold no write token. Pushing is the
+# report job's and ratchet-push.yml's: a workflow_call callee gets no environment secret.
 permissions:
   contents: read
 
@@ -87,11 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # contents: read pays for the checkout; pull-requests: read is
-      # what the pulls/<n>/files read needs on a pull-request event;
-      # actions: read is what the workflow-runs and run-jobs reads need
-      # on a push, where the classifier walks back to the newest master
-      # commit whose gate legs executed.
+      # pull-requests: the pull request's file list; actions: on a push, the walk back to the newest commit whose legs ran
       contents: read
       pull-requests: read
       actions: read
@@ -105,20 +60,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Only the report job pushes, with its own deploy key; no
-          # token left in .git/config is reusable by later steps.
           persist-credentials: false
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # tests.yml's and eslint.yml's node: espree parses under the node
-          # the JS gates ran on.
+          # the node of tests.yml and eslint.yml
           node-version: "24.24.0"
 
       - name: Install the JS tokenizer
-        # The comment-only class strips JS/JSX comments with espree. It
-        # installs into an isolated prefix at the LOCKFILE's espree
-        # version — no repo node_modules, no lockfile churn (--no-save).
         # zizmor: ignore[adhoc-packages] espree is pinned to the lockfile's version read below, into an isolated prefix, never the repo's node_modules
         run: |
           v="$(node -p "require('./package-lock.json').packages['node_modules/espree'].version")"
@@ -131,42 +80,25 @@ jobs:
           CLAUDIT_PR_NUMBER: ${{ github.event.pull_request.number }}
           CLAUDIT_BEFORE_SHA: ${{ github.event.before }}
           CLAUDIT_ESPREE_DIR: ${{ runner.temp }}/espree/node_modules
-        # Emits each class as true|false plus a reason; every read failure over-runs to a full gate set
-        # (scripts/ci/classify_changes.py).
+        # a failed read runs every leg
         run: python3 scripts/ci/classify_changes.py
 
-  # One leg per gate workflow. `skipped` is reserved for the
-  # classification narrowing (docs-only skips every leg; data-only
-  # skips every leg but lint and smoke): any leg skipped without it
-  # fails the aggregate, as does a cancelled or failed leg, a leg
-  # missing from the needs document, or a classifier crash (whose empty
-  # output reads as not-docs and leaves every leg skipped —
-  # fail-closed, visibly red).
-  # setup-docs runs only for setup_only; every other class skips it.
+  # The aggregate fails on a leg that failed, was cancelled, is missing, or was
+  # skipped for another reason than its class. A crashed classifier prints no class: every leg is skipped, and that is red.
 
   tests:
     needs: classify
     if: needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.data_only != 'true' && needs.classify.outputs.setup_only != 'true'
     uses: $/.github/workflows/tests.yml
     with:
-      # The comment-only class narrows the portable matrix inside the
-      # callee; the canary itself still runs.
       comment_only: ${{ needs.classify.outputs.comment_only }}
       thresholds_only: ${{ needs.classify.outputs.thresholds_only }}
     permissions:
-      # The caller's grant CAPS what the callee can use, so this is
-      # read-only: contents: read for the suite, which checks out and
-      # RUNS the proposed tree. The callee pushes nothing and comments
-      # nothing: the report job below does both; no secret is forwarded.
+      # caps the callee, which runs the proposed tree
       contents: read
 
   report:
-    # test-ratchet's report: merges the tests leg's coverage artifacts,
-    # gates the canary cell's floors, comments on the pull request and,
-    # on a master push, commits the raised records. A job of this
-    # top-level workflow, since an environment secret reads empty inside
-    # a workflow_call callee; it runs nothing from the proposed tree.
-    # Skipped on the classes that skip the tests leg's suite.
+    # Here and not in tests.yml: an environment secret reads empty inside a workflow_call callee. Runs nothing from the proposed tree.
     needs: [classify, tests]
     if: ${{ !cancelled() && needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.data_only != 'true' && needs.classify.outputs.thresholds_only != 'true' && needs.classify.outputs.setup_only != 'true' }}
     runs-on: ubuntu-latest
@@ -184,15 +116,13 @@ jobs:
       - uses: Nitjsefnie-Actions/test-ratchet/report@e42b93c734dfaf310bbfb64501b517878cc06dc7 # v2.7.2
         with:
           github-token: ${{ github.token }}
-          # Named by the canary's exact pin; ubuntu-latest-3.15 is the floating cell.
+          # the canary; ubuntu-latest-3.15 is the floating cell
           cell: ubuntu-latest-3.15.2
           times: .github/test-times.json
           push-key: ${{ secrets.MASTER_PUSH_DEPLOY_KEY }}
 
   test-data:
-    # SV-TEST-DATA's enforcement: the full suite, with late starts, on a tree
-    # whose rate rows and version constants a refresh-style perturbation
-    # moved. The verdict is its pass/fail; no coverage, no ratchet.
+    # SV-TEST-DATA: the suite on a tree whose rate rows and version constants were moved.
     needs: classify
     if: needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.data_only != 'true' && needs.classify.outputs.comment_only != 'true' && needs.classify.outputs.thresholds_only != 'true' && needs.classify.outputs.setup_only != 'true'
     uses: $/.github/workflows/test-data.yml
@@ -241,15 +171,11 @@ jobs:
     uses: $/.github/workflows/actionlint.yml
 
   codeql:
-    # NOT narrowed by comment_only: `// codeql[...]` / `// lgtm[...]` are
-    # comment-keyed alert suppressions, so a comment-only diff CAN change
-    # CodeQL's verdict.
+    # runs on comment_only too: `// codeql[...]` and `// lgtm[...]` comments suppress alerts
     needs: classify
     if: needs.classify.outputs.docs_only != 'true' && needs.classify.outputs.data_only != 'true' && needs.classify.outputs.thresholds_only != 'true' && needs.classify.outputs.setup_only != 'true'
     uses: $/.github/workflows/codeql.yml
     permissions:
-      # Writing the analysis is the whole point of the callee; the rest
-      # stays read-only, as codeql.yml itself declares per job.
       security-events: write
       actions: read
       contents: read
@@ -303,8 +229,7 @@ jobs:
           persist-credentials: false
 
       - name: Check no tracked file carries a merge-conflict marker
-        # A conflict marker can look like Markdown prose to other gates. This
-        # check runs even on docs-only changes, which skip every gate leg.
+        # Here, because a docs-only change skips every leg.
         run: |
           # git grep exits 1 for "no match" and above 1 for an error it could
           # not run, and a guard that reads its own error as a clean tree is
@@ -321,14 +246,10 @@ jobs:
           fi
 
       - name: Refuse a commit subject outside the Conventional Commits format or pairing a workflow scope with a non-ci type
-        # CONTRIBUTING's subject rule, as a gate. Here, not a new job: a
-        # new job is a new required context, a ruleset edit. Before the
-        # fold: a head failing it never folds a verdict. Not the shared
-        # commit-scopes action, which lacks the format check.
+        # A step, since a new job is a new required check. The shared commit-scopes action does not check the format.
         run: python3 scripts/ci/commit_scopes.py
 
       - name: Require the head to carry every master commit touching a file a required check reads
-        # In this job for the reason the step above gives.
         if: github.event_name == 'pull_request' || github.ref_name == github.event.repository.default_branch
         uses: Nitjsefnie-Actions/freshness@bdf5152dd12b0c116a179ef59598d0ba7defd00e # v1.4.0
         with:
@@ -341,8 +262,4 @@ jobs:
       - name: Fold the leg results into one verdict
         env:
           CLAUDIT_NEEDS_JSON: ${{ toJSON(needs) }}
-        # scripts/ci/aggregate_gate.py owns the verdict: success passes,
-        # a skip passes only when the classification narrowed it, and
-        # any other result fails — with the legs that decided named in
-        # the verdict and in the step summary the script writes.
         run: python3 scripts/ci/aggregate_gate.py
