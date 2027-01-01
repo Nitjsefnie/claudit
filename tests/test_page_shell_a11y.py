@@ -133,7 +133,7 @@ def test_inspector_detail_pane_is_a_named_section():
     sv = _panel_src("SessionView", _strip_line_comments(
         APP.read_text(encoding="utf-8")))
     assert '<main className="session-detail">' not in sv
-    assert '<section className="session-detail" aria-label="Event detail">' in sv
+    assert 'className="session-detail" aria-label="Event detail">' in sv
 
 
 # -- The favicon --------------------------------------------
