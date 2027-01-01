@@ -189,20 +189,26 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                 SELECT m.session_id FROM files m WHERE m.session_id = s.session_id AND m.is_main LIMIT 1
               ) sm ON true
               WHERE sm.session_id IS NULL
+            ),
+            -- A file counts at the time of its own prompts and requests, not of its last writing.
+            active AS (
+              SELECT *, prompts > 0 OR turns > 0 OR (
+                SELECT r.ts IS NULL OR r.ts >= %s FROM records r WHERE r.file_id = counted.file_id
+                ORDER BY r.line_num DESC LIMIT 1) AS here
+              FROM counted
             )
             SELECT
-              COUNT(*) FILTER (WHERE is_main AND main_used) AS main_w_usage,
-              -- At the time of its own prompt, not of its file: one without a prompt is in no range.
-              COUNT(*) FILTER (WHERE is_main AND NOT main_used AND prompts > 0) AS main_empty,
-              COUNT(*) FILTER (WHERE NOT is_main) AS subagent_files,
-              (SELECT COUNT(DISTINCT c.session_id) FROM mainless JOIN counted c USING (session_id)
-               CROSS JOIN LATERAL (SELECT FROM records r WHERE r.file_id = c.file_id LIMIT 1) fr
+              COUNT(*) FILTER (WHERE is_main AND main_used AND here) AS main_w_usage,
+              COUNT(*) FILTER (WHERE is_main AND NOT main_used AND here) AS main_empty,
+              COUNT(*) FILTER (WHERE NOT is_main AND here) AS subagent_files,
+              (SELECT COUNT(DISTINCT c.session_id) FROM mainless JOIN active c USING (session_id)
+               CROSS JOIN LATERAL (SELECT FROM records r WHERE r.file_id = c.file_id LIMIT 1) fr WHERE c.here
               ) AS subagent_only_sessions,
               COALESCE(SUM(prompts), 0) AS total_prompts,
               COALESCE(SUM(turns), 0) AS total_turns
-            FROM counted
+            FROM active
             """,
-            [counted.rollouts, *[src["file_args"][0]] * 2, *counted.args, counted.rollouts],
+            [counted.rollouts, *[src["file_args"][0]] * 2, *counted.args, counted.rollouts, src["file_args"][0]],
         ).fetchone()
 
     # The session fold's context-at-end needs only each session's last
