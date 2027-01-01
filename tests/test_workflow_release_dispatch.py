@@ -184,7 +184,7 @@ def test_dispatch_shape():
     assert jobs["successor"]["needs"] == ["validate", "bump", "decide"]
     for name in ("validate", "bump"):
         assert jobs[name]["if"] == "github.event_name == 'workflow_dispatch'"
-    assert jobs["successor"]["if"] == "always() && github.event_name == 'workflow_run' && needs.decide.result == 'success'"
+    assert jobs["successor"]["if"] == "always() && github.event_name == 'workflow_run' && needs.decide.result == 'success' && needs.decide.outputs.successor != ''"
     assert jobs["decide"]["if"] == "always() && github.event_name == 'workflow_run'"
     assert "needs" not in jobs["decide"]
     assert "environment" not in jobs["decide"]

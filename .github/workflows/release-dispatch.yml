@@ -282,6 +282,7 @@ jobs:
     needs: [validate, bump, decide]
     if: >-
       always() && github.event_name == 'workflow_run' && needs.decide.result == 'success'
+      && needs.decide.outputs.successor != ''
     environment: master-push
     runs-on: ubuntu-latest
     timeout-minutes: 15
