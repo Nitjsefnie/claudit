@@ -61,10 +61,8 @@ def _pick_bin(span_h: float):
 
 
 def _timeline_ctx(events, tz) -> dict:
-    if tz:
-        timestamps = [e["timestamp"].astimezone(tz) for e in events]
-    else:
-        timestamps = [e["timestamp"] for e in events]
+    display_tz = tz or timezone.utc
+    timestamps = [e["timestamp"].astimezone(display_tz) for e in events]
     span_h = (
         (timestamps[-1] - timestamps[0]).total_seconds() / 3600
         if len(timestamps) > 1
@@ -77,7 +75,7 @@ def _timeline_ctx(events, tz) -> dict:
         "span_h": span_h,
         "bin_delta": bin_delta,
         "bin_label": bin_label,
-        "fmt_tz": tz if tz else timezone.utc,
+        "fmt_tz": display_tz,
     }
 
 
@@ -116,18 +114,7 @@ def _feature_figure(disabled: Collection[str]) -> tuple:
 
 
 def _timeline_header(fig, events, ctx, tz, highlight, show_summary=True):
-    display_tz = tz if tz else timezone.utc
-    timestamps = ctx["timestamps"]
-    first_ts = (
-        timestamps[0]
-        if timestamps[0].tzinfo
-        else timestamps[0].replace(tzinfo=display_tz)
-    )
-    last_ts = (
-        timestamps[-1]
-        if timestamps[-1].tzinfo
-        else timestamps[-1].replace(tzinfo=display_tz)
-    )
+    first_ts, last_ts = ctx["timestamps"][0], ctx["timestamps"][-1]
     date_range_str = f"{first_ts.strftime('%b %d %H:%M')} – {last_ts.strftime('%b %d %H:%M')} {ctx['tz_label']}"
 
     plan_name, claude_version = get_claude_info()
