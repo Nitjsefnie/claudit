@@ -593,15 +593,13 @@ def _burn_style_axes(ax, ctx):
 
 
 def _burn_title(ax, ctx, window_boundaries):
-    visible = ctx["visible"]
-    start, end = (at.astimezone(ctx["tz"]) for at in (visible[0]["start"], visible[-1]["end"]))
+    visible, tz = ctx["visible"], ctx["tz"]
+    start, end = visible[0]["start"].astimezone(tz), visible[-1]["end"].astimezone(tz)
     t0, t1 = start.strftime("%b %d" + ", %Y" * (start.year != end.year)), end.strftime("%b %d, %Y")
     total_reqs = sum(s["reqs"] for s in visible)
-    n_windows = sum(
-        1 for wb in window_boundaries if ctx["xlim_start"] <= wb <= ctx["xlim_end"]
-    ) + 1
+    n_windows = sum(1 for wb in window_boundaries if ctx["xlim_start"] <= wb <= ctx["xlim_end"]) + 1
     ax.set_title(
-        f"Session Burn Rate  |  {t0} – {t1} {ctx['tz']}"
+        f"Session Burn Rate  |  {t0} – {t1} {tz}"
         f"  |  {len(visible)} active blocks, all sessions together, {n_windows} windows, {total_reqs:,} requests",
         fontsize=13, fontweight="bold", color=TEXT, pad=70,
     )
