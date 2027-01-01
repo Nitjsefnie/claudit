@@ -651,6 +651,7 @@ button:focus-visible, .navbtn:focus-visible, .chip:focus-visible, .fchip:focus-v
 }
 @media (max-width: 860px), (max-device-width: 600px) {
   .dash-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-summary .stat { padding-inline: 10px; }
   .dash-summary .stat:nth-child(2n) { border-right: 0; }
   .dash-summary .stat:nth-child(4n+1):last-child { grid-column: auto; }
   .dash-summary .stat:nth-child(2n+1):last-child { grid-column: 1 / -1; }
