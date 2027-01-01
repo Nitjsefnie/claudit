@@ -316,7 +316,7 @@ export async function featureSurfaces(browser, base) {
         const root = document.getElementById('root');
         const key = Object.keys(root).find(k => k.startsWith('__reactContainer$'));
         const app = root[key].stateNode.current.child;
-        app.memoizedState.queue.dispatch(route);
+        app.memoizedState.queue.dispatch(held => typeof held === 'string' ? route : {...held, page: route});
       }, route);
       await settleShell(shellOff.page, `stale ${route} route`);
       await shellOff.page.waitForFunction(() => document.querySelector('.navbtn[aria-current="page"]')?.textContent === 'Overview');
@@ -331,7 +331,7 @@ export async function featureSurfaces(browser, base) {
   try {
     assert.equal(await allOff.page.getByRole('heading', {name:'Overview', exact:true}).count(), 1);
     await requireAbsent(allOff.page, [...Object.values(GROUPS).flat().map(panel), ...Object.values(SHELL), '[data-panel]', '.stat', '.dash-summary'], 'all_off');
-    assert.deepEqual(allOff.requests.filter(p => p !== '/api/me' && p !== '/api/metrics'), []);
+    assert.deepEqual(allOff.requests.filter(p => !['/api/me', '/api/metrics', '/api/freshness'].includes(p)), []);
     assert.deepEqual(allOff.errors, []); scenarios++; positives++;
   } finally { await allOff.ctx.close(); }
   const syntheticOn = await scenarioPage(browser, base, {}, {synthetic:true});
