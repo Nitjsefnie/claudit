@@ -160,13 +160,6 @@ function timeTicksUTC(start, end) {
   return ticks;
 }
 
-function binMsLabel(ms) {
-  if (ms < HOUR_MS) return (ms / 60_000) + 'm';
-  if (ms < 24 * HOUR_MS) return (ms / HOUR_MS) + 'h';
-  return (ms / (24 * HOUR_MS)) + 'd';
-}
-const HOUR_MS = 3600_000;
-
 // --- Tooltip primitive (positioned in container, follows the cursor) ---
 // Flips left/up when it would overflow the viewport right/bottom edges;
 // moves by `transform: translate`, never left/top — a transform move is
@@ -241,7 +234,7 @@ function buildTimeSeriesData(events, range, binMs, valueOf) {
     let count = 0;
     while (eventIndex < events.length && events[eventIndex].ts < interval.end) {
       sum += valueOf(events[eventIndex]);
-      count++;
+      count += events[eventIndex].requests ?? 1;
       eventIndex++;
     }
     bins.push({ ...interval, sum, count });
@@ -376,7 +369,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
   const a11y = useChartA11y(
     title,
     `time series, ${bins.length} bins, total ${humanFmt(total, isCurrency)}`,
-    `One bar per ${binMsLabel(binMs)} bucket, the line is the running `
+    `One bar per ${window.binMsLabel(binMs)} bucket, the line is the running `
     + `total. Peak bucket ${humanFmt(peakSum, isCurrency)}.`);
 
   // Mouse tracking — hit-test in the <svg>'s frame: padT/plotH are svg
@@ -478,7 +471,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
             get on the other side of it. */}
         <text data-role="axis" x={17} y={padT + plotH/2} fontSize="9" fill={TH.textDim}
           textAnchor="middle" fontFamily="monospace"
-          transform={`rotate(-90 17 ${padT + plotH/2})`}>per {binMsLabel(binMs)}</text>
+          transform={`rotate(-90 17 ${padT + plotH/2})`}>per {window.binMsLabel(binMs)}</text>
         <text data-role="axis" x={w - 12} y={padT + plotH/2} fontSize="9" fill={TH.textDim}
           textAnchor="middle" fontFamily="monospace"
           transform={`rotate(-90 ${w - 12} ${padT + plotH/2})`}>cumulative</text>

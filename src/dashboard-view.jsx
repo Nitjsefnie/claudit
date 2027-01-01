@@ -12,9 +12,11 @@ function TokenBreakdownPanel({ events }) {
     return Object.entries(byModel).sort((a, b) => b[1] - a[1]).map(([k]) => k);
   }, [events]);
 
+  // A chosen model without usage in this range is no option: All applies.
+  const model = modelOpts.includes(activeModel) ? activeModel : '';
   const filtered = useMemo(
-    () => (activeModel ? events.filter(e => e.model === activeModel) : events),
-    [events, activeModel]);
+    () => (model ? events.filter(e => e.model === model) : events),
+    [events, model]);
   const { rows, costRows, tokenTotal, costTotal } = useMemo(
     () => window.computeTokenBreakdown(filtered), [filtered]);
   // A free lane (bonsai-2-27b at $0) gives each row cost 0, and
@@ -36,7 +38,7 @@ function TokenBreakdownPanel({ events }) {
         <span>model:</span>
         <select
           aria-label="Token Breakdown model filter"
-          value={activeModel}
+          value={model}
           onChange={e => setActiveModel(e.target.value)}
           style={{
             background: 'var(--panel-2)', color: 'var(--fg)',
@@ -182,7 +184,7 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
         : summary.kind !== 'data' && <div role="status">{summary.text}</div>}
       {window.featureOn('summary') && summary.kind === 'data' && (
       <div className="dash-summary" data-perf-region="summary_strip">
-        <Stat label="window" value={<span style={{ whiteSpace: 'normal' }}>{`${window.fmtDate(range.start, {day:true})} – ${window.fmtDate(range.end, {day:true})}`}</span>} />
+        <Stat label="window" value={<span style={{ whiteSpace: 'normal' }}>{`${window.fmtDate(range.start, {day:true})} – ${window.fmtDate(range.end - 1, {day:true})}`}</span>} />
         <Stat label="main sessions with usage" value={window.humanFmt(mainWUsage != null ? mainWUsage : (totalSessions != null ? totalSessions : (events.reduce((s, e) => s + (e.session_count || 0), 0) || sessions.length)))} />
         {mainEmpty != null && <Stat label="main empty sessions" value={window.humanFmt(mainEmpty)} />}
         {subagentFiles != null && <Stat label="subagent sessions" value={window.humanFmt(subagentFiles)} />}

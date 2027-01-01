@@ -4,7 +4,7 @@
   },
   "schema_version": 1,
   "baseline": {
-    "backend/api.py": 567,
+    "backend/api.py": 560,
     "backend/bash_churn.py": 699,
     "backend/ingest.py": 589,
     "backend/schema.sql": 753,
@@ -13,6 +13,6 @@
     "scripts/ci/panel_layout_rules.mjs": 2256,
     "scripts/plots/ccusage_plot_render.py": 624,
     "src/dashboard-charts-extra.jsx": 1135,
-    "src/dashboard-charts.jsx": 846
+    "src/dashboard-charts.jsx": 839
   }
 }

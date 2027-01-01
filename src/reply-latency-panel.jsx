@@ -206,28 +206,26 @@ function ReplyLatencyPanel({ project, range, nonce, models }) {
         const lb = Math.log10(Math.max(yMin, bv));
         return Math.pow(10, la + t * (lb - la));
       };
-      const p10 = lerpLog(a.p10, b.p10);
       const p50 = lerpLog(a.p50, b.p50);
-      const p90 = lerpLog(a.p90, b.p90);
-      const n   = Math.round(a.n + t * (b.n - a.n));
       const py = yScale(p50);
       const d = Math.abs(py - my);
       if (d < bestD) {
-        bestD = d; bestKey = s.key; best = { ts, p10, p50, p90, n, bi: i };
+        bestD = d; bestKey = s.key; best = { ts, bi: i, ...window.bucketAt(pts, ts, bucketMs / 2) };
       }
     }
     if (!best || bestD > 32) { setTip(null); return; }
+    const own = best.point;
     setTip({
       x: mx, y: my, cx: xScale(best.ts),
       model: bestKey, bi: best.bi,
-      title: bestKey + ' · ' + new Date(best.ts).toISOString().slice(0, 10),
+      title: `${bestKey} · ${window.bucketLabel(best.start, bucketMs)}${own ? '' : ' · no replies'}`,
       accent: (window.modelColors && window.modelColors[bestKey]) || '#888',
-      lines: [
-        ['replies', best.n.toLocaleString()],
-        ['p10',     fmtSecs(best.p10)],
-        ['median',  fmtSecs(best.p50)],
-        ['p90',     fmtSecs(best.p90)],
-      ],
+      lines: own ? [
+        ['replies', own.n.toLocaleString()],
+        ['p10',     fmtSecs(own.p10)],
+        ['median',  fmtSecs(own.p50)],
+        ['p90',     fmtSecs(own.p90)],
+      ] : [],
     });
   }
 
