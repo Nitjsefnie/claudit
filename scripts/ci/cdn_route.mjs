@@ -69,7 +69,7 @@ export async function createSweepContext(browser, options = {}, deps = {}) {
   // Prefetch before allocating a context so exhaustion rejects setup, outside a route callback.
   const [responses, fonts] = await prefetchSweepAssets(deps);
   const context = await browser.newContext(options);
-  await context.addInitScript(showPickerStrip);
+  if (deps.strip !== false) await context.addInitScript(showPickerStrip);
   for (const [i, url] of urls.entries()) {
     await context.route(url, route => route.fulfill(responses[i]));
   }

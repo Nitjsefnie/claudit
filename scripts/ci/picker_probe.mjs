@@ -19,6 +19,15 @@ export function showPickerStrip() {
   });
 }
 
+// Runs in the page.
+export function readPickerList(el) {
+  const box = el.getBoundingClientRect(), strip = el.closest('.project-picker').getBoundingClientRect();
+  const style = getComputedStyle(el);
+  const hit = document.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2);
+  return {seen: style.visibility === 'visible' && style.opacity === '1' && hit === el,
+    spare: [strip.width - box.width, strip.height - box.height], values: [...el.options].map(o => o.value), value: el.value};
+}
+
 // Serialized into the page: collect every state without per-page protocol hops.
 export function pickerProbe(input) {
   const read = (sel) => {
