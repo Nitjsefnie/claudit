@@ -489,8 +489,7 @@ def _warm_key(fn, rng: str | None) -> str:
 
 
 def test_ingest_marks_response_cache_stale(fresh_db, mini_r2_env):
-    """Ingest marks responses stale while leaving previous numbers servable.
-    Refresh off the request path so readers do not all enter the uncached path."""
+    """Ingest marks responses stale and keeps them for when a recompute fails."""
     cache.response_cache.put("stale-key", {"v": "old"})
     entry = cache.response_cache.get_entry("stale-key")
     assert entry == ({"v": "old"}, False), "fresh before ingest"

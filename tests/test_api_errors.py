@@ -144,7 +144,7 @@ def test_a_guest_never_gets_the_list(serve, monkeypatch):
 
     check([guest, user, guest])
     store.invalidate()
-    check([guest, user, guest])  # stale, then refreshed
+    check([guest, user, guest])  # recomputed
     store.clear()
     cache.warm(api_errors.api_errors, rng='7d')
     assert store.outcomes()['warm_run'] >= 1

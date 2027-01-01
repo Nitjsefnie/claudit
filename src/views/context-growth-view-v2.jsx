@@ -1,14 +1,15 @@
-window.ContextGrowthAgg = function ContextGrowthAgg({ project, range }) {
+window.ContextGrowthAgg = function ContextGrowthAgg({ project, range, nonce }) {
   const [data, setData] = React.useState(null);
   const [err, setErr] = React.useState(null);
 
+  // Not on `nonce`: a live refresh keeps the figures until the new ones arrive.
+  React.useEffect(() => { setData(null); }, [project, range]);
   React.useEffect(() => {
-    setData(null);
     setErr(null);
     const q = new URLSearchParams({ range });
     if (project) q.set('project', project);
     return window.dashboardFetch.ifCurrent(window.dashboardFetch.getJson(`/api/context-growth/agg?${q}`), setData, e => setErr(e.message));
-  }, [project, range]);
+  }, [project, range, nonce]);
 
   if (err) return <div className="err">context-growth/agg fetch failed: {err}</div>;
   if (!data) return <div className="loading">loading…</div>;

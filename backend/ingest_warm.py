@@ -42,8 +42,7 @@ def warm_common() -> None:
     """Warm default response-cache views at startup and after each ingest.
 
     Ingest rewrites leave database buffers cold; restart also empties the
-    response cache. Warming keeps the first visitor from paying both;
-    stale-while-revalidate cannot cover an empty cache.
+    response cache. Warming keeps the first visitor from paying both.
 
     Warm only unfiltered defaults: endpoint × range × project × model is
     too large to precompute and would evict itself. Use the background

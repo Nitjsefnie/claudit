@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import sys
 import threading
-import time
 
 import pytest
 from fastapi import HTTPException
@@ -36,44 +35,28 @@ def test_cache_response_decorator_caches_and_bypasses():
     assert bypass["n"] == 2
 
 
-def test_invalidate_serves_stale_then_refreshes():
-    """Ingest marks entries stale; a stale hit is served immediately and
-    the value is recomputed off the request path."""
+def test_the_first_request_after_an_ingest_recomputes_once_and_falls_back_to_the_old_answer():
+    """A page asks once when the ingest is announced: what it gets is what it shows."""
     calls = []
 
     @cache_response
     def endpoint(rng: str = "30d", fresh: int = 0) -> dict:
         calls.append(rng)
+        if len(calls) == 3:
+            raise RuntimeError("no database")
         return {"n": len(calls)}
 
     assert endpoint(rng="30d", fresh=0) == {"n": 1}
-
     cache_mod.response_cache.invalidate()
-
-    # The stale value comes back straight away — NOT a recomputed one.
-    assert endpoint(rng="30d", fresh=0) == {"n": 1}
-
-    # The refresh lands in the background. Poll the cache, not the
-    # endpoint's call log: `calls` grows before the value is put, and
-    # serving stale until then is the contract working.
-    deadline = time.time() + 30
-    while time.time() < deadline and endpoint(rng="30d", fresh=0) != {"n": 2}:
-        time.sleep(0.02)
-    assert endpoint(rng="30d", fresh=0) == {"n": 2}, \
-        "background refresh never landed"
+    assert [endpoint(rng="30d", fresh=0) for _ in range(2)] == [{"n": 2}] * 2
+    cache_mod.response_cache.invalidate()
+    assert endpoint(rng="30d", fresh=0) == {"n": 2}, "a failed recompute answers with the entry it has"
+    assert endpoint(rng="30d", fresh=0) == {"n": 4}
 
 
 def test_idle_lru_thread_safety():
-    """Concurrent get/put must not raise 'OrderedDict mutated during
-    iteration'.
-
-    Deterministic, not sleep-based: one barrier releases every thread at
-    once so the accesses genuinely overlap, a shrunken interpreter switch
-    interval makes GIL preemption frequent, and every exception is
-    collected into a shared list instead of killing its thread silently.
-    The cache is sized so the idle-eviction scan iterates a few hundred
-    live entries on every put — that iteration is the race window.
-    """
+    """Concurrent get/put must not raise 'OrderedDict mutated during iteration'.
+    The race window is the idle-eviction scan over a few hundred live entries on every put."""
     lru = _IdleLRU(max_bytes=65536, idle_seconds=1200)
     errors: list[BaseException] = []
     n_threads = 8
@@ -91,10 +74,7 @@ def test_idle_lru_thread_safety():
         except BaseException as exc:  # the test IS the handler here
             errors.append(exc)
 
-    threads = [
-        threading.Thread(target=worker, args=(tid,), name=f"idle-lru-{tid}")
-        for tid in range(n_threads)
-    ]
+    threads = [threading.Thread(target=worker, args=(tid,), name=f"idle-lru-{tid}") for tid in range(n_threads)]
     old_interval = sys.getswitchinterval()
     sys.setswitchinterval(1e-6)
     try:
@@ -124,10 +104,6 @@ def test_idle_lru_refuses_oversized_entry():
     assert lru._size == len(b"small")  # pylint: disable=protected-access
 
 
-# --------------------------------------------------------------------------
-# the orphan sweep must be able to drop one cached transcript
-# explicitly, so deleted source bytes do not stay served from the cache.
-
 def test_idle_lru_evict_drops_entry_and_byte_count():
     """evict() pops one key and fixes the size accounting; a missing key
     is a no-op, and the surviving entry keeps its bytes counted."""
@@ -148,11 +124,7 @@ def test_idle_lru_evict_drops_entry_and_byte_count():
 
 
 def test_ttl_cache_cap_evicts_expired_then_oldest(monkeypatch):
-    """Over cap, expired entries go first, then the oldest by timestamp.
-
-    Time is controlled deterministically by pinning time.time to a clock
-    the test advances.
-    """
+    """Over cap, expired entries go first, then the oldest by timestamp."""
     clock = {"t": 1000.0}
     monkeypatch.setattr(cache_mod.time, "time", lambda: clock["t"])
     c = _TTLCache(ttl_seconds=60, max_entries=3)
@@ -240,32 +212,23 @@ def test_ttl_cache_keeps_held_lock_through_eviction(monkeypatch):
     held2.release()
 
 
-def test_response_cache_keys_bounded_under_free_text_churn():
+def test_response_cache_keys_bounded_under_free_text_churn(monkeypatch):
     """model= is free text a guest can mint freely (POST /login/guest), so
     keys minted from it must not grow the response cache without bound."""
-    saved = cache_mod.response_cache
-    cache_mod.response_cache = _TTLCache(ttl_seconds=3600, max_entries=8)
-    try:
+    monkeypatch.setattr(cache_mod, "response_cache", _TTLCache(ttl_seconds=3600, max_entries=8))
 
-        @cache_response
-        def endpoint(model: str = "", fresh: int = 0) -> dict:
-            return {"model": model}
+    @cache_response
+    def endpoint(model: str = "", fresh: int = 0) -> dict:
+        return {"model": model}
 
-        for i in range(32):
-            endpoint(model=f"guest-model-{i}")
-        assert len(cache_mod.response_cache._items) <= 8  # pylint: disable=protected-access
-    finally:
-        cache_mod.response_cache = saved
+    for i in range(32):
+        endpoint(model=f"guest-model-{i}")
+    assert len(cache_mod.response_cache._items) <= 8  # pylint: disable=protected-access
 
 
 def test_response_cache_is_capped():
     """The shipped response cache itself carries the cap."""
     assert cache_mod.response_cache.max_entries is not None
-
-
-# --------------------------------------------------------------------------
-# failed response-cache computes leave no entry to trigger the
-# existing per-key lock reclamation paths.
 
 
 @pytest.mark.parametrize("keys", [
@@ -291,28 +254,21 @@ def test_failing_requests_reclaim_locks(monkeypatch, keys):
     assert len(c._items) == 1  # pylint: disable=protected-access
 
 
-# --------------------------------------------------------------------------
-# an entry whose compute straddles an invalidate() must be
-# STORED stale, so the next read refreshes it instead of serving
-# pre-ingest data as current until the TTL expires.
-
 def test_inline_miss_across_an_invalidate_is_stored_stale(monkeypatch):
     """A compute that starts before the ingest's invalidate() and returns
     after it must not be stored fresh: the wrapper captures the
     generation before calling the endpoint and stamps the entry with it."""
     c = _TTLCache(ttl_seconds=3600)
     monkeypatch.setattr(cache_mod, "response_cache", c)
-    calls = []
 
     @cache_response
     def endpoint() -> dict:
-        calls.append(1)
         c.invalidate()  # the ingest finishes mid-compute
         return {"v": "old"}
 
     assert endpoint() == {"v": "old"}
     key = endpoint.__qualname__ + ":[]"
-    assert c.get_entry(key) == ({"v": "old"}, True), (
+    assert c.get_entry(key) == ({"v": "old"}, True) and c.outdated(key), (
         "an entry computed across the invalidation is born stale")
 
 
@@ -324,7 +280,7 @@ def test_background_refresh_across_an_invalidate_is_stored_stale(monkeypatch):
         def submit(self, fn, *args, **kwargs):
             fn(*args, **kwargs)
 
-    c = _TTLCache(ttl_seconds=3600)
+    c = _TTLCache(ttl_seconds=-1)  # every entry is past its TTL
     monkeypatch.setattr(cache_mod, "response_cache", c)
     monkeypatch.setattr(cache_mod, "_refresh_pool", _InlinePool())
     calls = []
@@ -337,12 +293,11 @@ def test_background_refresh_across_an_invalidate_is_stored_stale(monkeypatch):
         return {"n": len(calls)}
 
     assert endpoint(rng="30d", fresh=0) == {"n": 1}
-    c.invalidate()
     assert endpoint(rng="30d", fresh=0) == {"n": 1}, (
         "the stale value is still served while the refresh runs")
     key = endpoint.__qualname__ + ":" + repr(
         sorted({"rng": "30d", "fresh": 0}.items()))
-    assert c.get_entry(key) == ({"n": 2}, True), (
+    assert c.get_entry(key) == ({"n": 2}, True) and c.outdated(key), (
         "a refresh that computed across the invalidation is born stale")
 
 
@@ -373,24 +328,9 @@ def _key_for(fn, kwargs):
 
 
 def test_warm_recomputes_a_stale_entry_in_one_hop(monkeypatch):
-    """`warm()` must itself populate the entry, in one pool task.
-
-    A call through the DECORATED endpoint would return a stale entry
-    immediately and defer the recompute to `_schedule_refresh` -- the
-    entry would stay stale, and warming a stale key would spend two slots
-    on the two-worker refresh pool instead of one, with the real work
-    pushed one hop further back in a queue that user refreshes share.
-    Every ingest ends in `warm_common()`, so this path runs every hour for
-    every warmed view.
-
-    Each assertion below catches its own direction, and the placement is
-    load-bearing. The freshness checks run after exactly ONE task, because
-    after a full drain the deferred refresh has caught up and the broken
-    path converges to the fixed path's observable state. `submitted == 1`
-    reads the count only after that one task has run: read before any task
-    runs, the broken path has not queued its second slot yet and the count
-    still reads 1, so the assertion passes on the code it exists to catch.
-    """
+    """One pool task must do the recompute: a call through the decorated
+    endpoint would defer it to a second. Checked after exactly one task, since
+    a full drain hides the difference."""
     calls = []
 
     @cache_response
@@ -430,14 +370,8 @@ def test_warm_recomputes_a_stale_entry_in_one_hop(monkeypatch):
 
 
 def test_warm_reclaims_the_lock_of_a_failing_endpoint(monkeypatch):
-    """A warm whose endpoint raises must not leak its single-flight lock.
-
-    A failed compute stores no entry, so neither reclamation path that
-    rides `_items` (expiry in `get_entry`, `_evict_over_cap`) ever runs, and
-    `max_entries` bounds `_items`, not `_key_locks`. The warm runs right
-    after the ingest's `invalidate()`, where a database blip is likeliest,
-    so each failing key would leak a lock every hour.
-    """
+    """A failed compute stores no entry, so nothing that drops entries would
+    reclaim its lock: each failing key would leak one at every ingest."""
     class _Boom(RuntimeError):
         pass
 
@@ -458,21 +392,14 @@ def test_warm_reclaims_the_lock_of_a_failing_endpoint(monkeypatch):
         f"a failing warm counted "
         f"{outcomes['warm_error'] - err_before} warm_error outcome(s)")
 
-    # Read the privates directly: neither has a public accessor, and the
-    # properties they hold here are otherwise unobservable.
     cache = cache_mod.response_cache
     locks = cache._key_locks  # pylint: disable=protected-access
     claims = cache_mod._refreshing  # pylint: disable=protected-access
     assert not locks, (
         f"failing warms leaked {len(locks)} single-flight lock(s): "
         f"{sorted(locks)[:3]}")
-    # The claim must be released on the RAISE path too. A warm that keeps
-    # it would suppress every later refresh of that key forever, so the
-    # entry would serve pre-ingest data indefinitely — and nothing else
-    # in the suite reads `_refreshing`, so this is the only control.
-    # Scoped to THIS test's keys: `_refreshing` is process-global, and an
-    # earlier test that schedules a refresh it never runs leaves a claim
-    # behind that is none of this test's business.
+    # A claim kept on the raise path would suppress every later refresh of its key.
+    # Only this test's keys: `_refreshing` is process-global.
     mine = {_key_for(endpoint, {"rng": f"r{i}"}) for i in range(50)}
     assert not (claims & mine), (
         f"failing warms leaked {len(claims & mine)} refresh claim(s); every "
@@ -504,25 +431,9 @@ def test_warm_skips_a_key_that_is_already_fresh(monkeypatch):
 
 
 def test_warm_claims_the_key_while_it_computes(monkeypatch):
-    """A warm's inline compute must claim the key in `_refreshing`.
-
-    While the warm runs, the entry is still stale, so a request arriving
-    in that window is served the old value and calls `_schedule_refresh`
-    on the same key. `_refreshing` is the only thing that makes those two
-    exclude each other; without the claim the key computes twice.
-
-    Pinned on the claim the endpoint body observes rather than on a racy
-    thread interleaving: the body runs exactly once per compute, so what it
-    saw is the state a concurrent `_schedule_refresh` would have read.
-
-    Scope, stated honestly: this is red on any tree where the claim is
-    deleted. It is GREEN on a tree where the compute runs inside the
-    deferred `_schedule_refresh`, which claims the key itself on the way
-    in — the same observable, a different caller. It pins the property
-    that matters, that the compute is deduped, not which caller holds the
-    claim; `test_warm_recomputes_a_stale_entry_in_one_hop` is what catches
-    the revert to the decorated call.
-    """
+    """A request that finds an expired entry while it is warmed schedules a
+    refresh; only the claim in `_refreshing` keeps the key from computing twice.
+    The body sees what a concurrent `_schedule_refresh` would read."""
     pool = _CountingPool()
     monkeypatch.setattr(cache_mod, "_refresh_pool", pool)
     cache_mod.response_cache.clear()
@@ -531,8 +442,6 @@ def test_warm_claims_the_key_while_it_computes(monkeypatch):
 
     @cache_response
     def endpoint(rng: str = "all") -> dict:
-        # `_refreshing` is the dedup set a concurrent `_schedule_refresh`
-        # reads; it has no accessor and the property is unobservable.
         claimed = cache_mod._refreshing  # pylint: disable=protected-access
         observed.append(key in claimed)
         return {"n": len(observed)}

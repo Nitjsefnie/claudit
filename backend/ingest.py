@@ -550,9 +550,8 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
             "error": err,
         }
 
-    # On data change, mark cache entries stale and notify SSE clients to
-    # refetch; invalidate keeps servable values and refreshes them in the
-    # background. Derived-only changes count too (reprice, purge, alias folds),
+    # On data change, outdate the cache entries, then notify SSE clients to
+    # refetch. Derived-only changes count too (reprice, purge, alias folds),
     # as does the rebuild of rollups left unfinished or derived otherwise.
     if fatal is None and not aborted and (scope.rollups_outdated or any((inserted, reparsed, deleted, changed))):
         with _timed_step("notify"):
