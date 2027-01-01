@@ -81,7 +81,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce })
         <div className="sort-row">
           <span className="muted">sort:</span>
           {['recent', 'cost', 'tokens'].map(k =>
-            <button key={k} className={'chip ' + (sort === k ? 'on' : '')} onClick={() => setSort(k)}>{k}</button>
+            <button key={k} aria-pressed={sort === k} className={'chip ' + (sort === k ? 'on' : '')} onClick={() => setSort(k)}>{k}</button>
           )}
           <span className="muted right">{ready && `showing ${count}`}</span>
         </div>

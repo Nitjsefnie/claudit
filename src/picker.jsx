@@ -40,12 +40,14 @@ function ProjectPicker({ projects, active, onChange }) {
       style={{ overflowX: 'hidden', position: 'relative' }}
     >
       <button
+        aria-pressed={active === ''}
         className={'pp-btn pp-all' + (active === '' ? ' on' : '')}
         onClick={() => onChange('')}
       >All</button>
       {shown.map(p => (
         <button
           key={p.project_id} data-project-id={p.project_id}
+          aria-pressed={active === p.project_id}
           className={'pp-btn pp-proj' + (active === p.project_id ? ' on' : '')}
           style={pinched ? {
             flex: '1 1 auto', minWidth: 0, minHeight: 26, padding: '4px 0',

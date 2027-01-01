@@ -1,24 +1,18 @@
 var { useState } = React;
 const BRAND = window.BRAND || {};
 
+window.RANGE_LABELS = { '1d': '24h', '7d': '7d', '30d': '30d', '90d': '90d', '365d': '1y', all: 'all' };
+
 function RangePicker({ active, onChange }) {
-  const presets = [
-    { label: '24h',  value: '1d'   },
-    { label: '7d',   value: '7d'   },
-    { label: '30d',  value: '30d'  },
-    { label: '90d',  value: '90d'  },
-    { label: '1y',   value: '365d' },
-    { label: 'all',  value: 'all'  },
-  ];
   return (
     <div className="project-picker" data-perf-region="range_picker" style={{ borderTop: '1px solid #2a2a4a' }}>
       <span style={{ color: '#9090b0', fontFamily: 'monospace', fontSize: 11, marginRight: 8 }}>range:</span>
-      {presets.map(p => (
+      {Object.entries(window.RANGE_LABELS).map(([value, label]) => (
         <button
-          key={p.value}
-          className={'pp-btn ' + (active === p.value ? 'on' : '')}
-          onClick={() => onChange(p.value)}
-        >{p.label}</button>
+          key={value} aria-pressed={active === value}
+          className={'pp-btn ' + (active === value ? 'on' : '')}
+          onClick={() => onChange(value)}
+        >{label}</button>
       ))}
     </div>
   );
