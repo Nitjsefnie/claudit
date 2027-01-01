@@ -107,7 +107,7 @@ def _node(tmp_path, doc, browser=False):
       (async () => {{
         try {{
           const loader = require({str(tmp_path / 'pricing-loader.js')!r});
-          await window.pricingReady;
+          await window.loadPricing?.();
           decoded = loader.decodePricingDoc({json.dumps(doc)});
         }} catch (e) {{ error = e.message; }}
         console.log(JSON.stringify({{error, decoded, tables: window}}));

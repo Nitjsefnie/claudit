@@ -95,7 +95,6 @@ if (babelScripts.length) {
   const sources = Object.fromEntries(babelScripts);
   const tasks = [];
   ctx.Babel.transform = (code, options) => Babel.transform(code, options);
-  ctx.pricingReady = Promise.resolve();
   ctx.fetch = async (url) => ({status: 200, text: async () => sources[url]});
   ctx.MessageChannel = class {
     constructor() {
@@ -349,17 +348,13 @@ const ctx = load(browser, (start) => {
 });
 const early = [...reads];
 // The real src/babel-loader.js boots over one app script standing in for
-// every text/babel script; it records whether the tables existed when it ran.
-const root = {};
+// every text/babel script; it runs before the tables are asked for.
 browser.Babel.transform = (code) => ({code});
 browser.document = {
   querySelectorAll: () => [{src: '', innerHTML: 'window.appSaw = window.longContextModels !== undefined;'}],
   createElement: () => ({}),
-  getElementById: (id) => (id === 'root' ? root : null),
   head: {appendChild(script) { vm.runInContext(script.text, ctx); }},
 };
-const unhandled = [];
-process.on('unhandledRejection', (e) => unhandled.push(String(e)));
 const turns = async () => {
   for (let idle = 0, ran = 0; idle < 20;) {
     await new Promise((r) => setImmediate(r));
@@ -372,11 +367,14 @@ const turns = async () => {
 (async () => {
   boot();
   await turns();
-  const heldRun = 'appSaw' in browser;
+  const asked = respond !== undefined;
+  let error = null;
+  const loads = [browser.loadPricing(), browser.loadPricing()];
+  loads[0].catch((e) => { error = e.message; });
   respond();
   await turns();
-  console.log(JSON.stringify({names, early, heldRun, appSaw: browser.appSaw ?? null, unhandled,
-    rootText: root.textContent ?? null, seeded: Object.keys(nodePath.modelRates).join() === 'claude-opus-4-7',
+  console.log(JSON.stringify({names, early, asked, appSaw: browser.appSaw ?? null, error,
+    once: loads[0] === loads[1], seeded: Object.keys(nodePath.modelRates).join() === 'claude-opus-4-7',
     installed: names.filter((name) => Object.getOwnPropertyDescriptor(browser, name).get === undefined),
     tier: scenario === 'refused' ? null
       : vm.runInContext("window.resolveModelRate('claude-opus-99-unlisted', null, null).kind", ctx)}));
@@ -397,7 +395,7 @@ const tags = [
     innerHTML: "events.push((function () { return this === undefined; })() ? 'inline-strict' : 'inline-sloppy')"},
 ];
 const requests = {}, tasks = [], errors = [], calls = [], events = [];
-let ready, held, disabled = false, tick = 0, kind = null;
+let ready, failed, disabled = false, tick = 0, kind = null;
 const context = vm.createContext({
   events,
   Babel: {
@@ -421,14 +419,9 @@ const context = vm.createContext({
   },
 });
 context.window = context;
-let settlePricing;
-if (!scenario.startsWith('pricing-')) context.pricingReady = Promise.resolve();
-else if (scenario !== 'pricing-absent') {
-  context.pricingReady = new Promise((resolve, reject) => { settlePricing = {resolve, reject}; });
-}
-const root = {};
+const root = {textContent: 'loading', querySelector: (at) => (at === '.app-root' && scenario === 'late-error' ? {} : null)};
 process.on('unhandledRejection', (e) => errors.push('unhandled: ' + String(e)));
-context.addEventListener = (type, fn) => { if (type === 'DOMContentLoaded') ready = fn; };
+context.addEventListener = (type, fn) => { if (type === 'DOMContentLoaded') ready = fn; else if (type === 'error') failed = fn; };
 context.document = {
   querySelectorAll(selector) {
     if (selector !== 'script[type="text/babel"]') throw Error('unexpected selector: ' + selector);
@@ -495,14 +488,8 @@ function respond(url, status, text) {
     await settle();
     await drain();
     respond(urls[1], 200, "events.push('b')");
-  } else if (scenario.startsWith('pricing-')) {
-    respond(urls[0], 200, "events.push('a')");
-    respond(urls[1], 200, "events.push('b')");
-    await settle();
-    await drain();
-    held = events.slice(2);
-    if (scenario === 'pricing-resolved') settlePricing.resolve();
-    else if (scenario === 'pricing-rejected') settlePricing.reject(new Error('refused: HTTP 404'));
+  } else if (scenario.endsWith('-error') && failed) {
+    failed({message: 'Uncaught Error: no start'});
   } else if (scenario === 'compile-error-all-loaded') {
     respond(urls[1], 200, "events.push('b')");
     await settle();
@@ -511,8 +498,8 @@ function respond(url, status, text) {
   await settle();
   await drain();
   await new Promise((resolve) => setImmediate(resolve));
-  console.log(JSON.stringify({disabled, ready: true, beforeReady, started, held, events, errors, calls,
-    rootText: root.textContent ?? null,
+  console.log(JSON.stringify({disabled, ready: true, beforeReady, started, events, errors, calls,
+    rootText: root.textContent,
     fetchOptions: urls.map(url => requests[url].options)}));
 })().catch(e => { console.error(e.stack); process.exitCode = 1; });
 """
@@ -583,24 +570,10 @@ def test_babel_loader_stops_after_compile_error_without_another_fetch() -> None:
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_babel_scripts_wait_for_the_pricing_tables() -> None:
-    out = _boot_probe("pricing-resolved")
-    assert out["held"] == []
-    assert out["events"][2:] == [
-        "nonce:nonce-a", "a", "nonce:nonce-b", "b", "nonce:nonce-inline", "inline-strict"]
-    assert out["errors"] == [] and out["rootText"] is None
-
-
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-@pytest.mark.parametrize("scenario, message", [
-    ("pricing-rejected", "refused: HTTP 404"),
-    ("pricing-absent", "pricing.json: the rate loader never ran"),
-])
-def test_babel_scripts_never_run_over_refused_pricing(scenario: str, message: str) -> None:
-    out = _boot_probe(scenario)
-    assert out["held"] == [] and out["events"][2:] == []
-    assert out["rootText"] == message
-    assert out["errors"] == ["unhandled: Error: " + message]
+@pytest.mark.parametrize("scenario, shown", [
+    ("early-error", "The page could not start: Uncaught Error: no start"), ("late-error", "loading")])
+def test_an_error_replaces_the_loading_line_only_until_the_app_is_drawn(scenario: str, shown: str) -> None:
+    assert _boot_probe(scenario)["rootText"] == shown
 
 
 def _early_read_probe(scenario: str) -> dict:
@@ -621,17 +594,15 @@ def test_no_classic_script_reads_a_pricing_table_before_the_fetch_installs_it() 
     assert out["early"] == []
     assert out["installed"] == out["names"]
     assert out["tier"] == "tier" and out["seeded"]
-    assert not out["heldRun"] and out["appSaw"] is True
-    assert out["rootText"] is None and out["unhandled"] == []
+    assert out["appSaw"] is False and not out["asked"] and out["once"]
+    assert out["error"] is None
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_a_refused_pricing_fetch_shows_its_error_and_runs_no_app_script() -> None:
+def test_a_refused_pricing_fetch_rejects_what_asked_for_it_and_stops_no_app_script() -> None:
     out = _early_read_probe("refused")
-    message = "pricing.json: HTTP 404 from https://claudit.test/src/pricing.json"
-    assert not out["heldRun"] and out["appSaw"] is None
-    assert out["rootText"] == message
-    assert out["unhandled"] == ["Error: " + message]
+    assert out["appSaw"] is False
+    assert out["error"] == "pricing.json: HTTP 404 from https://claudit.test/src/pricing.json"
 
 
 def test_babel_loader_tag_follows_babel() -> None:

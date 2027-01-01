@@ -1,7 +1,16 @@
 var { useState, useMemo, useEffect } = React;
 
+let ratesLoaded = false;
+
 function TokenBreakdownPanel({ events }) {
   const [activeModel, setActiveModel] = useState('');
+  const [rates, setRates] = useState({ loaded: ratesLoaded, error: '' });
+  useEffect(() => {
+    let mounted = true;
+    window.loadPricing().then(() => { ratesLoaded = true; return ''; }, err => err.message)
+      .then(error => { if (mounted) setRates({ loaded: !error, error }); });
+    return () => { mounted = false; };
+  }, []);
 
   const modelOpts = useMemo(() => {
     const byModel = {};
@@ -18,7 +27,7 @@ function TokenBreakdownPanel({ events }) {
     () => (model ? events.filter(e => e.model === model) : events),
     [events, model]);
   const { rows, costRows, tokenTotal, costTotal } = useMemo(
-    () => window.computeTokenBreakdown(filtered), [filtered]);
+    () => window.computeTokenBreakdown(filtered, rates.loaded), [filtered, rates]);
   // A free lane (bonsai-2-27b at $0) gives each row cost 0, and
   // computeTokenBreakdown floors costTotal at 1 to keep the division
   // finite, so the bars would all read "$0 (0.0%)". Drop the cost
@@ -54,7 +63,9 @@ function TokenBreakdownPanel({ events }) {
         title="Token Breakdown — by tokens"
         rows={[...rows].sort((a, b) => b.value - a.value)}
         fmt={r => `${window.humanFmt(r.value)} (${(r.value / tokenTotal * 100).toFixed(1)}%)`} />
-      {hasCost && (
+      {rates.error ? <div className="err">{rates.error}</div>
+        // As high as the bars that take its place, so nothing below moves.
+        : !rates.loaded ? <div className="loading" role="status" style={{ height: 50 + 36 * costRows.length }}>loading prices…</div> : hasCost && (
       <window.HBar embedded listPanel
         title="Token Breakdown — by cost"
         rows={[...costRows].map(r => ({ ...r, value: r.cost })).sort((a, b) => b.value - a.value)}

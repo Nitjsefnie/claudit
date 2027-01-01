@@ -2,8 +2,9 @@
 // dashboard events, priced per record exactly as pricing.compute_cost
 // stores it — long-context meter and per-search cost included — so the panel's bars always sum to the stored totals they
 // decompose. Mirrors backend/api_common.py's fold. Plain JS on window,
-// loaded before app.jsx.
-window.computeTokenBreakdown = function computeTokenBreakdown(events) {
+// loaded before app.jsx. With `priced` false every cost is 0: the rate
+// tables have not arrived yet.
+window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = true) {
   const t = { input: 0, output: 0, cc: 0, cr: 0, eph5: 0, eph1h: 0 };
   for (const e of events) {
     t.input += e.input_tokens; t.output += e.output_tokens;
@@ -17,7 +18,7 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events) {
   let searchRequests = 0;
   let searchCost = 0;
   let tokenCost = 0;
-  if (window.rateForModel) {
+  if (priced) {
     for (const e of events) {
       // An event without its raw id is priced by the name it still carries (a Claude short name resolves to its family tier — an estimate); one without either lands on the default row.
       const res = window.resolveModelRate(e.model_id || e.model, e.ts, e.provider);

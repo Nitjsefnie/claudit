@@ -145,7 +145,7 @@ def _run(tmp_path: Path, text: str, browser: bool = False) -> dict:
       try {{
         if ({json.dumps(browser)}) require({json.dumps(str(where / "pricing-fetch.js"))});
         require({json.dumps(str(where / "pricing-loader.js"))});
-        await window.pricingReady;
+        await window.loadPricing?.();
       }} catch (e) {{ error = String(e.message); }}
       if (error === null) {{
         try {{ require({json.dumps(str(where / "rates.js"))}); }}
@@ -473,10 +473,11 @@ def test_the_browser_installs_the_tables_across_short_tasks(tmp_path):
       (async () => {{
         require({json.dumps(str(tmp_path / 'pricing-fetch.js'))});
         require({json.dumps(str(tmp_path / 'pricing-loader.js'))});
+        const loaded = window.loadPricing();
         for (let i = 0; i < 10; i++) await Promise.resolve();
         const states = [state()];
         while (tasks.length) {{ tasks.shift()(); states.push(state()); }}
-        await window.pricingReady;
+        await loaded;
         console.log(JSON.stringify(states));
       }})();
     """

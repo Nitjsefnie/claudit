@@ -103,10 +103,11 @@ it — the backend through `backend/pricing_load.py`, whose tables
 `pricing.py` binds on first use (importing the backend loads no rate data;
 service startup, before the database, and the parse forkserver's preload
 bind them eagerly, so a broken document fails at startup and workers share
-one load), the browser asynchronously, installing the
-tables behind `window.pricingReady`: `src/babel-loader.js` runs no
-text/babel script before it resolves, and classic scripts read the tables
-only when called, never while they load (node reads it beside the module,
+one load), the browser asynchronously, on the first
+`window.loadPricing()`, whose promise resolves once the tables are
+installed: the page is drawn without them, a view that prices in the browser
+(Token Breakdown, the Inspector) awaits that promise first, and no script
+reads the tables while it loads (node reads it beside the module,
 synchronously). Nothing the deployed app reads may
 redirect which document the backend loads; the suite-cost bench's
 bounded document is injected on the bench side only (SV-CI-RATCHETS). The browser fetches the URL in the
@@ -228,9 +229,9 @@ log's to rewrite. A rewrite that reprices stored usage bumps
 corrections remain an additional path with the same bump requirement.
 Both loaders refuse a rule-breaking file,
 naming the row; in the browser a failed request or body read, a non-200
-or redirected response, or a refused file rejects `window.pricingReady`
-with an error naming `pricing.json`, and the page shows that message
-instead of mounting the app.
+or redirected response, or a refused file rejects `window.loadPricing()`
+with an error naming `pricing.json`, and the view that asked shows that
+message in place of its costs.
 
 A price taken from the provider's own page carries that page's URL in
 `published`, a provider-entry field that is no rate: it prices nothing and

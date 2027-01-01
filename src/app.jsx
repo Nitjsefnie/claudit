@@ -46,7 +46,7 @@ function makeTranscriptLoader({ fetchText, parse, onStart, onSuccess, onError })
 
     let tx;
     try {
-      tx = parse(text);
+      tx = await parse(text);
     } catch (err) {
       if (request !== latestRequest) return;
       onError('parse', err);
@@ -94,8 +94,9 @@ function App() {
   if (!transcriptLoaderRef.current) {
     transcriptLoaderRef.current = makeTranscriptLoader({
       fetchText: fetchTranscriptText,
-      parse: text => {
+      parse: async text => {
         window.perf.closeFetch('inspector_open');
+        await window.loadPricing();
         const { events, meta } = window.parseTranscript(text);
         const stats = window.computeSessionStats(events, meta);
         return { events, meta, stats };
