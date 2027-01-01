@@ -87,19 +87,9 @@ def _panel_src(name: str) -> str:
 
 
 def test_cost_by_context_replicates_the_reference_mark_treatment():
-    """Cost by Context is the same shape as TimeSeriesPanel's Cost (USD)
-    -- cost bars with a cumulative line over them -- so it uses that
-    panel's treatment rather than a hand-rolled one.
-
-    The mechanism matters, not just the look. A cumulative line in a
-    CONTRASTING hue has to out-lighten the bars and stay visible on the
-    dark surface at the same time, and nothing does both: a contrasting
-    hue measured 1.07:1 against the bars and was invisible. The
-    reference solves it without a second colour -- a dim field (bars at
-    0.3, lifted to 0.85 on hover) under a same-hue line ringed in white
-    at 0.15 opacity. Pin all three; dropping the halo or brightening the
-    bars makes the line invisible.
-    """
+    """Cost by Context draws as TimeSeriesPanel's Cost (USD) does: bars at 0.3 (0.85 on hover)
+    under a same-hue line with a white halo at 0.15. A contrasting hue measured 1.07:1 against
+    the bars, and without the halo or with brighter bars the line is invisible."""
     ref = _strip_line_comments(CHARTS.read_text(encoding="utf-8"))
     src = _panel_src("CostByContextPanel")
 
@@ -353,13 +343,8 @@ def test_browser_prices_an_undeclared_ttl_at_the_1h_rate():
 
 
 def test_panel_totals_render_in_the_top_left_corner():
-    """Every panel that shows a Total badge anchors it at the plot's
-    TOP-LEFT corner (`padL + 6`). Both render sites are pinned, located
-    through the badge's data-total-badge marker so a variable rename fails
-    loudly instead of silently unguarding: TimeSeriesPanel (one shared block
-    behind every per-bin time series) and CostByContextPanel (Cost/Tokens
-    by Context Size).
-    """
+    """Both Total badges (TimeSeriesPanel, CostByContextPanel) sit at the plot's top left,
+    `padL + 6`; they are found by data-total-badge, so a renamed variable fails loudly."""
     charts = _strip_line_comments(CHARTS.read_text(encoding="utf-8"))
     start = charts.index("function TimeSeriesPanel(")
     end = charts.index("function HBar(", start)
@@ -409,18 +394,9 @@ def test_tokens_by_project_mirrors_the_cost_panel_treatment():
 
 
 def test_vbar_fmt_is_value_only():
-    """VBar prints each bar's share itself — the `({pct}%)` line under the
-    value — so a call site whose fmt ALSO appends a percent renders the
-    share twice ("35B (18.0%)" above "(18.0%)"), which shipped on Tokens
-    by Project. Every `window.VBar` call site's fmt must therefore be
-    value-only. HBar shows no share of its own, so its fmts are free to
-    append one (Cost by Model and friends do); the guard is scoped to
-    VBar on purpose.
-
-    Premise pinned first: if VBar's own share line is ever removed, a
-    percent-appending fmt becomes legitimate again and this guard needs
-    rewriting, not suppressing.
-    """
+    """VBar prints each bar's share itself, so a `window.VBar` fmt that appends a percent shows
+    it twice; HBar prints none, so its fmts may. The premise is pinned first: without VBar's
+    own share line this guard needs rewriting."""
     charts = _strip_line_comments(CHARTS.read_text(encoding="utf-8"))
     start = charts.index("function VBar(")
     end = charts.index("window.TimeSeriesPanel = TimeSeriesPanel;", start)
@@ -477,13 +453,8 @@ def _dashboard_effect(src: str) -> str:
 
 
 def test_dashboard_fetch_state_is_written_at_every_outcome():
-    """Each of the three outcomes has its OWN write, in order, in the run
-    that produced it.
-
-    A count of the module's call sites satisfies any four of them: a
-    discarded `failed(...)`, a `loaded()` where the run opens, or no
-    reset at all each leave every other assertion in this file green.
-    """
+    """Each of the three outcomes has its own write, in order, in the run that produced it:
+    a count of call sites would accept any four of them."""
     body = _dashboard_effect(_app())
     opening = body.index("window.dashboardFetch.load(url")
     reset = body.find("setDashFetch(window.dashboardFetch.start());")
@@ -586,15 +557,8 @@ COMPARISON = ROOT / "src" / "context-growth-comparison.jsx"
 
 
 def test_the_comparison_svg_is_sized_by_its_legend_not_by_a_prop():
-    """The svg height must come from the packed legend's row count.
-
-    The browser guard (scripts/ci/panel_layout.mjs) catches the consequence
-    only once the legend actually WRAPS: with two models the packed
-    clusters fit on one row at every width this guard drives, so reverting
-    the height to the prop is invisible to it. A third compared model
-    would wrap the legend and the fixed height would clip the second row
-    off the bottom of the svg.
-    """
+    """The svg height comes from the packed legend's row count. The browser guard sees a fixed
+    height only once the legend wraps, which two models never do at the widths it drives."""
     src = _strip_line_comments(COMPARISON.read_text(encoding="utf-8"))
     height = re.search(r"<svg[^>]*\bheight=\{(\w+)\}", src, re.S)
     assert height, "the comparison svg declares no height at all"

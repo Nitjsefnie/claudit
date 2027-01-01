@@ -151,14 +151,9 @@ def _mount(title: str) -> tuple[str, str]:
 ])
 def test_both_panels_mount_the_grouped_rows_with_one_panel_control(
         title, rows_name, map_name, part_fmt):
-    """Both mounts pass the grouped rows, ask for the grouping treatment,
-    and hand HBar the value formatter the host lines need — the cost
-    panel in dollars, the token panel in humanFmt. Dropping partFmt from
-    either mount would render the cost panel's host values as bare token
-    counts (928.03M where the bar says $11.5M); spelling it as a ROW
-    formatter (r => …(r.value)) instead is the bug the browser probe
-    caught: hostLines hands it a value, so humanCurrency received
-    undefined and the cost panel's hover threw TypeError on toFixed."""
+    """Both mounts pass the grouped rows, ask for the grouping and hand HBar a VALUE formatter for
+    the host lines. Without it the cost panel's hosts read as token counts; a row formatter
+    (r => …(r.value)) throws a TypeError on hover."""
     window, before = _mount(title)
     assert "<window.HBar" in before
     assert f"rows={{{rows_name}}}" in window
@@ -183,14 +178,8 @@ def test_the_group_module_loads_before_the_panels_that_call_it():
 
 
 def _hbar_body() -> str:
-    """Just HBar's body: its declaration to the next top-level
-    `function`/`window.` (the slice test_panel_wiring._panel_src uses).
-
-    Scoping is the point of both pins below: a count over the whole
-    module trips on an unrelated component's own checkbox and reports
-    HBar's as the culprit, while a slice that runs past HBar (to the
-    `window.HBar = HBar;` export, say) swallows VBar on the way.
-    """
+    """HBar's own body, up to the next top-level `function`/`window.`: a wider slice would count
+    another component's checkbox or swallow VBar."""
     src = _strip(CHARTS.read_text(encoding="utf-8"))
     start = src.index("function HBar(")
     nxt = re.search(r"^(?:function |window\.)", src[start + 1:], re.M)
@@ -236,23 +225,10 @@ _ROW_USE = re.compile(
 
 
 def test_every_hbar_row_consumer_reads_the_rendered_rows():
-    """The mount hands HBar GROUPED rows; `shown` is what it draws — the
-    same list collapsed, the per-host rows once the box is checked. A
-    consumer reverted to `rows` draws the ungrouped list while every
-    other pin stays green: the svg height, the bar scale, the a11y
-    summary, the row map and the hover would all disagree with the
-    checkbox's state, which is exactly the shape a bad merge reverts
-    silently.
-
-    One deliberate `rows.` reader is NOT in this pattern, and must not
-    be "fixed" into one: the checkbox gate's `rows.some(r => r.parts)`
-    reads the GROUPED input on purpose — `shown` carries no `parts` once
-    expanded, so a gate on it would unmount the control and strand the
-    panel open with no way back.
-
-    Pinned as a single pattern over HBar's own body, so a revert
-    anywhere in the component trips it and the failure names the exact
-    expression that still reads `rows`."""
+    """`shown` is what HBar draws: the grouped rows, or the per-host ones once the box is checked.
+    A consumer reverted to `rows` disagrees with the checkbox while every other pin stays green.
+    The gate's `rows.some(r => r.parts)` reads the grouped input on purpose: `shown` has no
+    `parts` once expanded, so a gate on it would unmount the control."""
     body = _hbar_body()
     hits = [m.group(0) for m in _ROW_USE.finditer(body)]
     assert len(hits) >= 6, (
@@ -266,14 +242,8 @@ def test_every_hbar_row_consumer_reads_the_rendered_rows():
 
 
 def test_the_collapsed_rows_hover_lines_come_from_the_module():
-    """rowTip is shared by every HBar mount, so the host lines are an
-    additive spread the module returns EMPTY for rows without hosts —
-    not a rewrite of the tip the other panels rely on.
-
-    The formatter argument is load-bearing: hostLines calls it per host
-    (valueFmt is not optional), so a call that drops it renders
-    `hostLines(r)` → TypeError on the first hover of a collapsed row and
-    takes the whole tooltip with it."""
+    """rowTip is shared by every HBar mount, so the host lines are a spread that is empty for rows
+    without hosts. hostLines calls the formatter per host: without it the first hover throws."""
     charts = _strip(CHARTS.read_text(encoding="utf-8"))
     start = charts.index("function HBar(")
     end = charts.index("window.HBar = HBar;", start)
