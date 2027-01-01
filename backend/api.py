@@ -503,7 +503,7 @@ def list_models() -> dict:
 @router.get("/projects")
 @cache_response
 def list_projects(rng: str = Query("30d", alias="range")) -> dict:
-    """Per-project session count and range-scoped usage from files+usage_rollup.
+    """Per-project range-scoped sessions and usage from usage_rollup.
 
     Order by range-scoped cost, then tokens, then project_id. Token ties
     keep free-lane usage ranked; project_id makes the result deterministic.
@@ -511,10 +511,8 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
     outside the range stays listed at zero range cost: the all-time
     exclusion and range ordering must remain separate aggregates.
 
-    Compute file counts and usage in separate subqueries: joining files
-    and records first multiplies file counts by record count. Read usage
-    from usage_rollup to avoid that record fan-out on every page load; the
-    24h cost reads that day's records, as /api/activity-heatmap does."""
+    Read usage from usage_rollup, not from every record on each page load;
+    the 24h cost reads that day's records, as /api/activity-heatmap does."""
     delta = _parse_range(rng)
     since = datetime.now(timezone.utc) - delta
     with db.viz_conn() as c:
@@ -522,14 +520,9 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
             db.sql_text(f"""
             SELECT p.project_id,
                    p.display_name,
-                   COALESCE(fc.session_count, 0) AS session_count,
+                   COALESCE(rc.session_count, 0) AS session_count,
                    COALESCE(rc.range_cost, 0)    AS range_cost
             FROM projects p
-            LEFT JOIN (
-              SELECT project_id,
-                     COUNT(DISTINCT session_id) AS session_count
-              FROM files GROUP BY project_id
-            ) fc ON fc.project_id = p.project_id
             JOIN (
               SELECT pj.project_id,
                      SUM(u.fresh_tokens + u.output_tokens
@@ -541,7 +534,7 @@ def list_projects(rng: str = Query("30d", alias="range")) -> dict:
                          + u.cache_read_tokens) <> 0
             ) uc ON uc.project_id = p.project_id
             LEFT JOIN (
-              SELECT u.project_id,
+              SELECT u.project_id, COUNT(DISTINCT u.session_id) AS session_count,
                      SUM(u.cost_usd) AS range_cost,
                      SUM(u.fresh_tokens + u.output_tokens
                          + u.cache_creation_tokens
