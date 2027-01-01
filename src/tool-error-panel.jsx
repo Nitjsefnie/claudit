@@ -66,7 +66,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
   const byModel = React.useMemo(() => {
     const out = {};
     for (const r of (data || [])) {
-      const t = Date.parse(r.ts);
+      const t = Date.parse(r.ts) - bucketMs / 2; // the API gives the middle
       if (isNaN(t)) continue;
       const key = window.shortModelName
         ? window.shortModelName(r.model) : r.model;
@@ -90,7 +90,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
       delete out[k].bucketSet;
     }
     return out;
-  }, [data]);
+  }, [data, bucketMs]);
 
   const models = React.useMemo(() => {
     return Object.entries(byModel)
@@ -286,7 +286,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
     }
     setTip({
       x: mx, y: my, cx: xs(ts + bucketMs / 2), bi,
-      title: new Date(ts).toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
+      title: window.bucketLabel(ts, bucketMs),
       accent: '#ddd',
       lines,
     });
