@@ -54,8 +54,7 @@ def usage_source(use_rollup: bool, roll_proj: str = "", roll_model: str = "") ->
                  u.output_tokens, u.cache_creation_tokens, u.cache_read_tokens,
                  u.eph5_tokens, u.eph1h_tokens, u.thinking_tokens, u.cost_usd
             FROM usage_rollup u JOIN sessions se ON se.ses_id = u.ses_id JOIN dim_model dm ON dm.id = u.model_id JOIN dim_provider dp ON dp.id = u.provider_id JOIN projects pj ON pj.proj_id = u.proj_id) u"""
-        # date_trunc so the partial hour containing `since` is included
-        # rather than silently dropped.
+        # date_trunc keeps the partial hour containing `since`.
         roll_since = "u.hour >= date_trunc('hour', %s::timestamptz)"
     else:
         roll_from = """(SELECT f.session_id, f.project_id, f.is_main,

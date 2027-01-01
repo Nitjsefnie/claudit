@@ -18,8 +18,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
                         bucket_s: int, since: datetime) -> dict:
     """Percentiles cannot be summed across buckets, so unlike the other
     rollups this one is precomputed PER display bucket width — the
-    widths are aligned by backend/buckets.py and there are only a handful
-    (constants.LATENCY_BUCKETS). A range filter then just selects
+    widths are few (constants.LATENCY_BUCKETS). A range filter then just selects
     buckets. project_id='' is the stored all-projects row: a project
     filter changes the population inside each (bucket, model) group,
     so it cannot be derived from the per-project rows."""
