@@ -283,6 +283,13 @@ def test_direct_burn_renderer_filters_supplied_hits(monkeypatch, plot, events):
             plt.close(fig)
 
 
+@pytest.mark.parametrize('count', [1, 2, 7, 20])
+def test_every_model_of_a_picture_has_its_own_colour(plot, count):  # pylint: disable=unused-argument
+    drawn = sys.modules['ccusage_plot_markers'].model_colors(f'model-{i}' for i in range(count))
+    assert len(set(drawn.values())) == count
+    assert all(max(rgb) - min(rgb) > 0.4 for rgb in drawn.values()), 'grey is the size key'
+
+
 @requires_matplotlib
 def test_surviving_panel_serializes_real_png(plot, events, tmp_path):
     path = tmp_path / 'usage.png'
