@@ -594,8 +594,8 @@ def _burn_style_axes(ax, ctx):
 
 def _burn_title(ax, ctx, window_boundaries):
     visible = ctx["visible"]
-    t0 = visible[0]["start"].strftime("%b %d")
-    t1 = visible[-1]["end"].strftime("%b %d, %Y")
+    start, end = visible[0]["start"], visible[-1]["end"]
+    t0, t1 = start.strftime("%b %d" + ", %Y" * (start.year != end.year)), end.strftime("%b %d, %Y")
     total_reqs = sum(s["reqs"] for s in visible)
     n_windows = sum(
         1 for wb in window_boundaries if ctx["xlim_start"] <= wb <= ctx["xlim_end"]

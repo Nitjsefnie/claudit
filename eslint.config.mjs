@@ -85,7 +85,6 @@ const CROSS_FILE_GLOBALS = {
   datedRates: 'readonly',
   eventOneLine: 'readonly',
   extendBucketSeries: 'readonly',
-  fmtDate: 'readonly',
   formatCell: 'readonly',
   generateSyntheticData: 'readonly',
   humanCurrency: 'readonly',

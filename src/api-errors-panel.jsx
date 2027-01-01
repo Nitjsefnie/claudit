@@ -176,10 +176,9 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
       setTip(null); return;
     }
     const c = near.reduce((a, b) => Math.abs(xs(b.t) - mx) < Math.abs(xs(a.t) - mx) ? b : a);
-    const at = t => window.fmtDate(t, { full: true });
     setTip({
       x: mx, y: my, t: c.t,
-      title: `${at(c.t - bucketMs / 2)} – ${at(c.t + bucketMs / 2)} UTC`,
+      title: `${window.fmtDateRange(c.t - bucketMs / 2, c.t + bucketMs / 2, { full: true })} UTC`,
       accent: '#ddd',
       lines: [...c.parts.map(p => [p.label, p.n.toLocaleString('en-US')]),
         [kinds.some(k => off[k.id]) ? 'total ticked' : 'total', c.total.toLocaleString('en-US')]],

@@ -45,7 +45,7 @@ EXPECTED_RULES = {
     "react/jsx-uses-react": "error",
 }
 
-EXPECTED_CROSS_FILE_GLOBALS = 95
+EXPECTED_CROSS_FILE_GLOBALS = 94
 
 # `.jsx` is not a default flat-config lint target; unlisted, the gate's own `src/**/*.jsx` argument matches nothing and eslint exits 2.
 EXPECTED_LINT_GLOBS = ["**/*.js", "**/*.jsx"]

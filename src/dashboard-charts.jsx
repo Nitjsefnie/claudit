@@ -104,19 +104,8 @@ function humanFmt(v, isCurrency) {
   return window.humanFormat.fmt(v, isCurrency);
 }
 
-// Schwabish: 3 significant digits, trailing zeros kept — $11357.99 → $11.4K;
-// $789.62 → $790; $1200 → $1.20K.
 function humanCurrency(v) {
   return window.humanFormat.currency(v);
-}
-
-function fmtDate(ts, opts = {}) {
-  const d = new Date(ts);
-  const M = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  if (opts.month) return M[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
-  if (opts.day) return M[d.getUTCMonth()] + ' ' + d.getUTCDate();
-  if (opts.full) return `${M[d.getUTCMonth()]} ${String(d.getUTCDate()).padStart(2,'0')} ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
-  return d.toISOString();
 }
 
 // Adaptive UTC x-axis ticks: months when the span is wide, day starts
@@ -138,14 +127,14 @@ function timeTicksUTC(start, end, plotW = Infinity) {
     }
     const step = Math.max(1, Math.ceil(all.length / 12));
     for (let i = 0; i < all.length; i += step) {
-      ticks.push({ ts: all[i], label: fmtDate(all[i], { month: true }) });
+      ticks.push({ ts: all[i], label: window.fmtDate(all[i], { month: true }) });
     }
   } else if (span >= 3 * DAY) {
     const stepDays = span > 50 * DAY ? 7 : span > 25 * DAY ? 4 : span > 12 * DAY ? 2 : 1;
     const d0 = new Date(start);
     let t = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate());
     while (t <= end) {
-      if (t > start) ticks.push({ ts: t, label: fmtDate(t, { day: true }) });
+      if (t > start) ticks.push({ ts: t, label: window.fmtDate(t, { day: true, year: false }) });
       t += stepDays * DAY;
     }
   } else {
@@ -393,7 +382,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
     const bar = timeBarRect(b, range, padL, plotW);
     setTip({
       x: mx, y: my, idx, cx: bar.x + bar.width / 2,
-      title: `${fmtDate(b.start, {full:true})} – ${fmtDate(b.end, {full:true})} UTC`,
+      title: `${window.fmtDateRange(b.start, b.end, {full:true})} UTC`,
       accent: color,
       lines: [
         ['period',     humanFmt(b.sum, isCurrency)],
@@ -834,6 +823,5 @@ window.dashboardCol = COL;
 window.modelColors = MODEL_COLORS;
 window.humanFmt = humanFmt;
 window.humanCurrency = humanCurrency;
-window.fmtDate = fmtDate;
 window.timeTicksUTC = timeTicksUTC;
 window.pointerIn = pointerIn;

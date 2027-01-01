@@ -159,7 +159,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
   const count = totalSessions > sessions.length
     ? `${sessions.length.toLocaleString()} costliest of ${totalSessions.toLocaleString()}`
     : sessions.length.toLocaleString();
-  const burnSub = `${fmtDate_B(range.start, {day:true})} – ${fmtDate_B(range.end - 1, {day:true})}, ${new Date(range.end - 1).getUTCFullYear()} UTC  |  `
+  const burnSub = `${window.fmtDateRange(range.start, range.end - 1, {day:true, year:true})} UTC  |  `
     + `${count} sessions, ${events.reduce((s,e)=>s+(e.requests==null?1:e.requests),0).toLocaleString()} requests`;
 
   // Densify each EMA line: linearly interpolate between session midpoints

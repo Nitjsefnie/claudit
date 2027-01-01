@@ -115,7 +115,8 @@ def _feature_figure(disabled: Collection[str]) -> tuple:
 
 def _timeline_header(fig, events, ctx, tz, highlight, show_summary=True):
     first_ts, last_ts = ctx["timestamps"][0], ctx["timestamps"][-1]
-    date_range_str = f"{first_ts.strftime('%b %d %H:%M')} – {last_ts.strftime('%b %d %H:%M')} {ctx['tz_label']}"
+    first_year = ", %Y" * (first_ts.year != last_ts.year)
+    date_range_str = f"{first_ts.strftime(f'%b %d{first_year} %H:%M')} – {last_ts.strftime('%b %d, %Y %H:%M')} {ctx['tz_label']}"
 
     plan_name, claude_version = get_claude_info()
 
