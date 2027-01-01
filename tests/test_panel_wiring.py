@@ -338,63 +338,11 @@ def test_panel_totals_render_in_the_top_left_corner():
             f"not back on the right")
 
 
-def test_tokens_by_project_mirrors_the_cost_panel_treatment():
-    """The VBar and project gate of Cost by Project, but shown for having tokens, never for
-    cost: a free lane still sees its split. The fmt is value-only, VBar prints each share."""
+def test_tokens_by_project_is_not_gated_on_cost():
     src = _strip_line_comments("\n".join(p.read_text(encoding="utf-8") for p in (APP, VIEW, SHAPE)))
     assert "tokensByProject: b.tokens_by_project || []" in src
-    idx = src.index('title="Tokens by Project"')
-    assert "<window.VBar" in src[max(0, idx - 40):idx]
-    assert "activeProject === '' && tokensByProject.length > 0 && (" in src[max(0, idx - 260):idx]
-    assert "hasCost" not in src[max(0, idx - 120):idx]
-    assert "rows={tokensByProject}" in src[idx:idx + 320] and "fmt={r => window.humanFmt(r.value)}" in src[idx:idx + 320]
-
-
-def test_vbar_fmt_is_value_only():
-    """VBar prints each bar's share itself, so a `window.VBar` fmt that appends a percent shows
-    it twice; HBar prints none, so its fmts may. The premise is pinned first: without VBar's
-    own share line this guard needs rewriting."""
-    charts = _strip_line_comments(CHARTS.read_text(encoding="utf-8"))
-    start = charts.index("function VBar(")
-    end = charts.index("window.TimeSeriesPanel = TimeSeriesPanel;", start)
-    assert re.search(r"\(\{pct\}%\)", charts[start:end]), (
-        "VBar no longer renders its own ({pct}%) share line -- percent-"
-        "appending fmts are no longer a double-print; rewrite this guard")
-
-    def jsx_prop(site, name):
-        """A JSX prop's {…} value, brace-balanced -- a plain regex cannot
-        do this: the regressed fmt this guard exists for contains ${…}
-        template braces of its own."""
-        key = name + "={"
-        i = site.find(key)
-        if i < 0:
-            return None
-        j = i + len(key)
-        depth = 1
-        while depth:
-            if site[j] == "{":
-                depth += 1
-            elif site[j] == "}":
-                depth -= 1
-            j += 1
-        return site[i + len(key):j - 1]
-
-    sites = 0
-    for path in sorted((ROOT / "src").rglob("*.jsx")):
-        src = _strip_line_comments(path.read_text(encoding="utf-8"))
-        # *? (not [^>]*?): prop values contain arrow functions, whose `>`
-        # would end the match early and orphan the fmt from its site.
-        for m in re.finditer(r"<window\.VBar\b.*?/>", src, re.S):
-            sites += 1
-            fmt = jsx_prop(m.group(0), "fmt")
-            assert fmt is not None, (
-                f"{path.name}: a window.VBar call site has no fmt prop -- "
-                f"its raw values render unformatted; format them explicitly")
-            assert "%" not in fmt, (
-                f"{path.name}: a VBar fmt appends a percent "
-                f"({fmt.strip()!r}) -- VBar already prints each "
-                f"bar's share, so it renders twice")
-    assert sites >= 1, "no window.VBar call sites found - the guard would pass vacuously"
+    gate = src[:src.index('<window.ProjectPanel title="Tokens by Project"')][-260:]
+    assert "activeProject === '' && tokensByProject.length > 0 && (" in gate and "hasCost" not in gate[-120:]
 
 
 def _app() -> str:

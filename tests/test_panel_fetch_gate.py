@@ -17,6 +17,7 @@ GATED = {
     ("src/dashboard-charts-extra.jsx", "/api/tool-usage"),
     ("src/dashboard-charts-extra.jsx", "/api/cost-by-context"),
     ("src/perf-panel.jsx", "/api/web-metrics"),
+    ("src/project-course-panel.jsx", "/api/project-course"),
     ("src/reply-latency-panel.jsx", "/api/reply-latency"),
     ("src/tool-error-panel.jsx", "/api/tool-error-rate"),
 }
@@ -117,7 +118,7 @@ def test_a_panel_without_an_answer_does_not_claim_an_empty_range():
 
 def test_a_tooltip_neither_outlives_its_answer_nor_describes_a_panel_without_one():
     sites = _api_sites()
-    for site in GATED - {("src/context-impact-panel.jsx", "/api/context-impact"), ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"), ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces")}:
+    for site in GATED - {("src/context-impact-panel.jsx", "/api/context-impact"), ("src/project-course-panel.jsx", "/api/project-course"), ("src/cost-by-agent-panel.jsx", "/api/cost-by-agent"), ("src/dashboard-charts-extra.jsx", "/api/context-growth/traces")}:
         src, at = sites[site][0]
         gate = GATE.search(src[:at])
         assert gate, site

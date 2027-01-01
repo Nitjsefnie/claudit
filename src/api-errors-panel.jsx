@@ -51,8 +51,8 @@ function errorColumns(buckets, kinds) {
 }
 
 // A bounded range is drawn whole, so a lone burst sits at its time; `all` starts at its first error.
-function errorSpan(body, bucketMs) {
-  const times = body.buckets.map(b => Date.parse(b.ts));
+function bucketSpan(rows, body, bucketMs) {
+  const times = rows.map(b => Date.parse(b.ts));
   const first = Math.min(...times) - bucketMs / 2, last = Math.max(...times) + bucketMs / 2;
   const [, count, unit] = /^(\d+)([dh])$/.exec(body.range) || [];
   const [from, to] = window.viewRange.ends(body.range) || [];
@@ -158,7 +158,7 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
   const h = 240, padL = 56, padR = 24, padT = 12, padB = 26;
   const plotW = Math.max(10, w - padL - padR), plotH = h - padT - padB;
   const bucketMs = body ? body.bucket_s * 1000 : 1;
-  const [tMin, tMax] = buckets.length ? errorSpan(body, bucketMs) : [0, 1];
+  const [tMin, tMax] = buckets.length ? bucketSpan(buckets, body, bucketMs) : [0, 1];
   const yMax = Math.max(1, ...columns.map(c => c.total));
   const xs = t => padL + (t - tMin) / (tMax - tMin) * plotW;
   const ys = v => padT + plotH - v / yMax * plotH;
@@ -272,4 +272,4 @@ function ApiErrorsPanel({ project, range, nonce, onOpen }) {
   );
 }
 
-window.ApiErrorsPanel = ApiErrorsPanel;
+Object.assign(window, { ApiErrorsPanel, bucketSpan });

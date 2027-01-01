@@ -165,24 +165,12 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
   const tokensByModel = window.modelGroup.group(totals.tokensByModel);
   const tokensByModelTotal = tokensByModel.reduce((a, r) => a + r.value, 0);
 
-  // One colour for every bar: this is a magnitude comparison, identity is
-  // carried by the row label, so NO fixedColors and the same palette
-  // colour (the Cost (USD) gold) on each row. The backend already sorted
-  // desc, dropped zero-cost rows, and folded the tail into "Other (N
-  // projects)". Guests get no cost_by_project key at all (server-side),
-  // so the empty list hides the panel for them without an isGuest check.
-  const costByProject = backendByProject
-    .map(r => ({ label: r.project, value: r.cost_usd, estimated: r.estimated, color: window.dashboardCol.costUSD }));
-  // Tokens by Project: the Cost by Project treatment on the tokens
-  // measure — a VBar whose fmt is value-ONLY, because VBar prints each
-  // bar's share itself and a fmt that appends one renders it twice
-  // ("35B (18.0%)" above "(18.0%)"). It is NOT gated on cost (a free
-  // lane priced $0 is invisible on Cost by Project and visible here),
-  // only on having tokens; guests get no tokens_by_project key at all
-  // (server-side, like cost_by_project), so the empty list hides the
-  // panel for them without an isGuest check.
-  const tokensByProject = backendTokensByProject
-    .map(r => ({ label: r.project, value: r.total_tokens, color: window.dashboardCol.totalTokens }));
+  // The backend already sorted them, dropped the empty ones and folded the tail into "Other
+  // (N projects)". Guests get neither key, so the empty lists hide the panels for them.
+  // Tokens are not gated on cost: a free lane is invisible on Cost by Project and visible here.
+  const projectColors = window.projectColors(backendByProject, backendTokensByProject);
+  const costByProject = backendByProject.map(r => ({ label: r.project, value: r.cost_usd, estimated: r.estimated }));
+  const tokensByProject = backendTokensByProject.map(r => ({ label: r.project, value: r.total_tokens }));
 
   const totalCostStr = (guessed.size ? '~' : '') + window.humanFmt(totals.cost, true);
   const hasCost = totals.cost > 0;
@@ -279,19 +267,15 @@ function Dashboard({ synth, models, backendOn, activeProject, activeRange, dashN
           selected project would make this a one-bar chart. */}
       {window.featureOn('project_comparison') && activeProject === '' && costByProject.length > 0 && (
         <div className="dash-resp">
-          <window.VBar
-            title="Cost by Project"
-            rows={costByProject}
-            fmt={r => (r.estimated ? '~' : '') + window.humanCurrency(r.value)} />
+          <window.ProjectPanel title="Cost by Project" measure="cost" rows={costByProject} colors={projectColors}
+            show={window.humanCurrency} range={activeRange} bucketS={bucketS} nonce={dashNonce} />
         </div>
       )}
 
       {window.featureOn('project_comparison') && activeProject === '' && tokensByProject.length > 0 && (
         <div className="dash-resp">
-          <window.VBar
-            title="Tokens by Project"
-            rows={tokensByProject}
-            fmt={r => window.humanFmt(r.value)} />
+          <window.ProjectPanel title="Tokens by Project" measure="tokens" rows={tokensByProject} colors={projectColors}
+            show={v => window.humanFmt(v)} range={activeRange} bucketS={bucketS} nonce={dashNonce} />
         </div>
       )}
 

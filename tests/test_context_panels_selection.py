@@ -10,12 +10,12 @@ from tests.test_context_impact_panel import ROOT, _run
 
 _FILES = (
     "dashboard-fetch.js human-format.js model-group.js dashboard-shape.js dashboard-summary.jsx ctx-axis.js model-select.js per-turn-stats.js panel-layout.js panel-gating.js cost-by-context.js "
-    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx rate-series.js reply-latency-panel.jsx tool-error-panel.jsx api-errors-panel.jsx dashboard-view.jsx view-range.js view-address.js app.jsx")
+    "dashboard-binning.js dashboard-charts.jsx dashboard-charts-extra.jsx context-growth-comparison.jsx rate-series.js reply-latency-panel.jsx tool-error-panel.jsx api-errors-panel.jsx project-course-panel.jsx dashboard-view.jsx view-range.js view-address.js app.jsx")
 SRC = [str(ROOT / "src" / name) for name in _FILES.split()]
 # The page's own App with its pickers, summary and perf hooks stubbed; ANS holds each endpoint's answer (null = HTTP 500, a promise = still in flight).
 _APP = """
 const POP = [], ON = new Set(['sessions', 'context_growth', 'context_comparison', 'live_updates']), ANS = {}, PICK = {}, SSE = [], hourly = model => [{ hour: '2026-01-0' + (1 + model.length) + 'T00:00:00Z', model, input_tokens: 5, cost_usd: 1 }];
-PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : url.startsWith('/api/tool') || url.startsWith('/api/reply') || url.startsWith('/api/api-errors') ? ANS.panel : {};
+PAYLOAD = url => url.startsWith('/api/dashboard') ? ANS.dash : url.startsWith('/api/context-growth/traces') ? ANS.traces : url.startsWith('/api/cost-by-context') ? ANS.cost : url.startsWith('/api/tool') || url.startsWith('/api/reply') || url.startsWith('/api/api-errors') || url.startsWith('/api/project-course') ? ANS.panel : {};
 const visit = (_, __, search) => { window.location = { search }; }; visit(0, 0, '?range=all');
 Object.assign(window, { history: { pushState: visit, replaceState: visit }, addEventListener: (name, f) => name === 'popstate' && POP.push(f), removeEventListener() {}, BACKEND_URL: '/b', IS_GUEST: false, featureOn: k => ON.has(k), perf: new Proxy({}, { get: () => () => {} }), useFreshness: () => null, ingestChangeSummary: () => '', TopBar: () => null,
   RangePicker: p => (PICK.range = p.onChange, null), ProjectPicker: () => null, OverviewStatus: () => null, EventSource: class { addEventListener(_, f) { SSE.push(f); } removeEventListener() {} close() {} } });
