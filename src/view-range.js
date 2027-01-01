@@ -62,5 +62,12 @@
     return () => { drop(); calls.forEach(([on, name, call]) => on.removeEventListener(name, call)); };
   }
 
-  global.viewRange = { LABELS, between, ends, asked, label, clip, onDrag };
+  // The ref of the element whose charts can be dragged over.
+  function useDrag(choose) {
+    const root = React.useRef(null);
+    React.useEffect(() => onDrag(root.current, choose), []);
+    return root;
+  }
+
+  global.viewRange = { LABELS, between, ends, asked, label, clip, onDrag, useDrag };
 })(window);
