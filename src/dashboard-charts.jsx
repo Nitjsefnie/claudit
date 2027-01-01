@@ -47,7 +47,7 @@ const MODEL_COLOR_TABLE = {
   'claude-sonnet-5':    'oklch(0.75 0.15 275)',
   'claude-sonnet-4-6':  'oklch(0.78 0.14 245)',
   'claude-sonnet-4-5':  'oklch(0.72 0.16 305)',
-  'claude-haiku-4-5':   'oklch(0.78 0.14 175)',
+  'claude-haiku-4-5':   'oklch(0.90 0.10 175)',
   '<synthetic>':        'oklch(0.65 0.02 260)',
 };
 
@@ -414,7 +414,7 @@ function TimeSeriesPanel({ title, events, valueKey, color, isCurrency, range, bi
           return (
             <rect data-time-bar="" data-hover-target="" key={idx} x={x} y={y}
               width={width} height={Math.max(0, padT + plotH - y)}
-              fill={unread(b) ? `url(#${a11y.descId}-part)` : color} fillOpacity={isHover ? 0.85 : 0.3} />
+              fill={unread(b) ? `url(#${a11y.descId}-part)` : color} fillOpacity={isHover ? 0.85 : 0.3} stroke={b.sum > 0 ? color : 'none'} />
           );
         })}
         <polygon points={
@@ -594,7 +594,7 @@ function HBar({ title, rows, totalForPct, fmt, partFmt, fixedColors, embedded, l
                 textAnchor="end" fontFamily="monospace">{clip(r)}<title>{r.label}</title></text>
               {(r.segments?.length ? r.segments : [{ value: r.value, color: c }]).map((s, i, a) => (
                 <rect key={i} data-hover-target="" x={a.slice(0, i).reduce((x, p) => x + drawnPx(p.value), padL)}
-                  y={y + 4} width={drawnPx(s.value)} height={26} fill={s.color} fillOpacity={isHover ? 0.85 : 0.3} />
+                  y={y + 4} width={drawnPx(s.value)} height={26} fill={s.color} fillOpacity={isHover ? 0.85 : 0.3} stroke={s.color} />
               ))}
               <text x={padL + r.value * perUnit + 8} y={y + 22} fontSize="11" fontWeight="bold"
                 fill={TH.text} fontFamily="monospace">
@@ -783,7 +783,7 @@ function VBar({ title, rows, fmt, fixedColors, embedded }) {
               <rect x={cx - slot / 2} y={padT} width={slot} height={plotH + padB}
                 fill="transparent" />
               <rect data-hover-target="" x={cx - barW / 2} y={y} width={barW}
-                height={barH} fill={c} fillOpacity={isHover ? 0.85 : 0.3} />
+                height={barH} fill={c} fillOpacity={isHover ? 0.85 : 0.3} stroke={c} />
               {/* Cost and share stacked, so both fit above a narrow bar
                   instead of one long line overrunning its neighbour. */}
               <text x={cx} y={y - 16} fontSize="11" fontWeight="bold" fill={TH.text}

@@ -248,11 +248,11 @@ function CacheTTLPanel({ events, range, binMs }) {
             <g key={'bar'+idx}>
               <rect data-hover-target="" x={x} y={y1} width={barW}
                 height={Math.max(0, h1)}
-                fill={COL_X.cacheCreateTokens}
+                fill={COL_X.cacheCreateTokens} stroke={h1 > 0 ? COL_X.cacheCreateTokens : 'none'}
                 fillOpacity={isHover ? 0.85 : 0.3} />
               <rect data-hover-target="" x={x} y={y5} width={barW}
                 height={Math.max(0, h5)}
-                fill={COL_X.inputTokens}
+                fill={COL_X.inputTokens} stroke={h5 > 0 ? COL_X.inputTokens : 'none'}
                 fillOpacity={isHover ? 0.85 : 0.3} />
             </g>
           );

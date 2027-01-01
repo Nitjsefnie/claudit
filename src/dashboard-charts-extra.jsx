@@ -998,7 +998,7 @@ function CostByContextPanel({ models, project, range, nonce, measure }) {
                 x={padL + i * bw + 1} y={yCost(b.cost)}
                 width={Math.max(1, bw - 2)}
                 height={Math.max(0, plotH + padT - yCost(b.cost))}
-                fill={BAR_COLOR}
+                fill={BAR_COLOR} stroke={BAR_COLOR}
                 fillOpacity={tip && tip.idx === i
                   ? BAR_OPACITY_HOVER : BAR_OPACITY} />
         ))}

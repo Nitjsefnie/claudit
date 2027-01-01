@@ -135,10 +135,10 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
   }
 
   const series = {
-    output: { color: '#ee4444', label: 'Output', vals: ema(sessionData.map(s => s.out_per_h)) },
-    input:  { color: '#44dd66', label: 'Input',  vals: ema(sessionData.map(s => s.input_per_h)) },
-    cc:     { color: '#dd66aa', label: 'Cache Create', vals: ema(sessionData.map(s => s.cc_per_h)) },
-    cr:     { color: '#44bbbb', label: 'Cache Read',   vals: ema(sessionData.map(s => s.cr_per_h)) },
+    output: { color: window.dashboardCol.outputTokens, label: 'Output', vals: ema(sessionData.map(s => s.out_per_h)) },
+    input:  { color: window.dashboardCol.inputTokens, label: 'Input',  vals: ema(sessionData.map(s => s.input_per_h)) },
+    cc:     { color: window.dashboardCol.cacheCreateTokens, label: 'Cache Create', vals: ema(sessionData.map(s => s.cc_per_h)) },
+    cr:     { color: window.dashboardCol.cacheReadTokens, label: 'Cache Read',   vals: ema(sessionData.map(s => s.cr_per_h)) },
   };
 
   // The legend is packed BEFORE the plot box is sized: padB below
