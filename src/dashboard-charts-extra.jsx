@@ -119,17 +119,19 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
     return () => ro.disconnect();
   }, []);
 
-  const url = `/api/context-growth/traces?range=${range || 'all'}${project ? `&project=${encodeURIComponent(project)}` : ''}`;
-  React.useEffect(() => window.dashboardFetch.loadPanel(shown, url, b => setCurves((b && b.models) || [])), [url, nonce]);
+  const q = `?range=${range || 'all'}${project ? `&project=${encodeURIComponent(project)}` : ''}`;
+  React.useEffect(() => {
+    return window.dashboardFetch.loadPanel(shown, `/api/context-growth/traces${q}`, b => setCurves((b && b.models) || []));
+  }, [q, nonce]);
   React.useEffect(() => {
     if (!showSessions) return undefined;
     // Deferred, so that drawing thousands of lines stays off the frame the answer arrived on; inside
     // `get`, so a superseded one is inert.
     const deferred = u => window.dashboardFetch.getJson(u)
       .then(b => new Promise(resolve => window.deferred.run(b.traces || [], resolve)));
-    return window.dashboardFetch.loadPanel(traced, url + '&sessions=1',
+    return window.dashboardFetch.loadPanel(traced, `/api/context-growth/traces${q}&sessions=1`,
       t => setTraces(Array.isArray(t) ? t : []), deferred);
-  }, [url, nonce, showSessions]);
+  }, [q, nonce, showSessions]);
 
   // The backend's curves when present; otherwise the same curves from
   // the synth/live events. The pseudo-model "<synthetic>" is dropped:
@@ -139,7 +141,7 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
       const held = Object.fromEntries(curves.map(c => [c.model, {
         count: c.count, peak: c.peak, stats: { ...c, count: c.active, maxT: c.turns[c.turns.length - 1] }, sessions: [] }]));
       // Another selection's are not drawn behind these curves.
-      for (const t of traced.current === url + '&sessions=1' ? traces : []) {
+      for (const t of String(traced.current).endsWith(q + '&sessions=1') ? traces : []) {
         if (held[t.model]) held[t.model].sessions.push({ seq: [{ t: 0, ctx: 0 }, ...t.turns.map((ctx, i) => ({ t: (i + 1) * t.step, ctx }))] });
       }
       return held;
@@ -167,7 +169,7 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
     }
     return Object.fromEntries(Object.entries(out).filter(([key]) => key !== '<synthetic>' && key !== 'synthetic').map(([key, sessions]) =>
       [key, { count: sessions.length, peak: window.ctxAxis.ctxPeak(sessions), stats: window.perTurnStats(sessions), sessions }]));
-  }, [events, realSessions, curves, traces, url, payloadStale]);
+  }, [events, realSessions, curves, traces, q, payloadStale]);
 
   const models = React.useMemo(() =>
     Object.entries(byModel)

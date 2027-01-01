@@ -55,7 +55,7 @@ function ComparisonRow({ models, byModel, w, h, showSessions }) {
   // a taller one sits lower, and that is the comparison working.
   const yMax = window.ctxAxis.ctxAxisTop(Math.max(0, ...series.map(s => s.peak)));
   const xMax = Math.max(1, ...series.map(s => s.stats.maxT || 0));
-  // The turns of the longest curve: the others are drawn at the same ones, or at more.
+  // The longest curve's turns: every other curve has them too.
   const hitTurns = (series.find(s => s.stats.maxT === xMax) || { stats: { turns: [0, 1] } }).stats.turns;
   const xScale = t => padL + (t / xMax) * plotW;
   const yScale = v => padT + plotH - (v / yMax) * plotH;
