@@ -20,7 +20,7 @@ OBJECTS, BROKEN = "2 objects failed after retries", "OSError: details are in the
     ([], None, False), ([None, None], 1, False), ([None, OBJECTS], 1, False), ([None, BROKEN], 0, True), ([BROKEN, None, ...], 1, False)])
 def test_the_data_reaches_to_the_start_of_the_last_run_that_read_it(app_with_fresh_data, errors, read, failed):
     with db.viz_conn() as c:
-        newest = c.execute("SELECT max(ts) FROM records").fetchone()[0]
+        [(newest,)] = c.execute("SELECT max(ts) FROM records").fetchall()
         c.execute("DELETE FROM ingest_runs")
         for hour, error in enumerate(errors):  # ... is a run still going
             start = NOW + timedelta(hours=hour)
