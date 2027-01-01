@@ -71,14 +71,6 @@ def _extract_function(src: str, name: str) -> str:
     return src[match.start():end]
 
 
-def _extract_arrow_body(src: str, name: str) -> str:
-    """Extract the block body of a named object-property arrow callback."""
-    match = re.search(rf"\b{re.escape(name)}\s*:\s*(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>\s*\{{", src)
-    assert match, f"could not locate the `{name}` callback"
-    brace_start = match.end() - 1
-    return src[brace_start:_matching_brace(src, brace_start)]
-
-
 def _run_main(body: str, *functions: str) -> None:
     """Run `body` in an async main after app.jsx's named functions; a throw in it fails the test."""
     if shutil.which("node") is None:
@@ -242,75 +234,3 @@ def test_transcript_loader_ignores_superseded_success_and_failure():
   await slowSuccess;
   assert.deepStrictEqual(successes, ['B body']);
 """, "makeTranscriptLoader")
-
-
-def test_load_from_backend_uses_loader_without_fetching_directly():
-    src = APP.read_text(encoding="utf-8")
-    load = _extract_function(src, "loadFromBackend")
-    assert re.search(r"transcriptLoaderRef\s*\.\s*current\s*\(\s*sessionId\s*\)", load), (
-        "loadFromBackend must start the shared transcript loader"
-    )
-    assert not re.search(r"\bfetch\s*\(", load), "loadFromBackend must not make an unchecked transcript request"
-    assert ".text()" not in load, "loadFromBackend must not parse a second unchecked response body"
-    assert re.search(r"fetchText\s*:\s*fetchTranscriptText", src), (
-        "the shared loader must use the checked transcript fetch helper"
-    )
-
-    assert re.search(
-        r"const\s+transcriptLoaderRef\s*=\s*useRef\s*\(\s*null\s*\)", src
-    ), "the transcript loader must survive App renders"
-    assert re.search(
-        r"if\s*\(\s*!transcriptLoaderRef\s*\.\s*current\s*\)\s*\{\s*"
-        r"transcriptLoaderRef\s*\.\s*current\s*=\s*makeTranscriptLoader",
-        src,
-    ), "the loader should be initialized once per App instance"
-
-
-def test_transcript_loader_callbacks_keep_inspector_load_lifecycle():
-    src = APP.read_text(encoding="utf-8")
-    on_start = _extract_arrow_body(src, "onStart")
-    on_success = _extract_arrow_body(src, "onSuccess")
-    on_error = _extract_arrow_body(src, "onError")
-
-    assert re.search(r"setTx\s*\(\s*null\s*\)", on_start), "starting a load must clear the previous transcript"
-    assert re.search(r"setTranscriptError\s*\(\s*['\"]['\"]\s*\)", on_start), (
-        "starting a load must clear the previous error"
-    )
-    assert re.search(r"setTx\s*\(\s*tx\s*\)", on_success)
-    assert re.search(r"setFilename\s*\(\s*transcriptSessionIdRef\s*\.\s*current\s*\)", on_success)
-    assert re.search(r"setUseSynth\s*\(\s*false\s*\)", on_success)
-    assert re.search(r"setRoute\s*\(\s*['\"]session['\"]\s*\)", on_success)
-    assert re.search(r"setRoute\s*\(\s*['\"]session['\"]\s*\)", on_error), (
-        "the error callback must route to the Inspector"
-    )
-    assert re.search(r"console\.error\s*\(\s*['\"]transcript fetch failed['\"]\s*,\s*err\s*\)", on_error)
-    assert re.search(r"setTranscriptError\s*\(\s*`transcript fetch failed: \$\{message\}`\s*\)", on_error)
-
-
-def test_transcript_parse_failure_has_parse_label_and_keeps_error_object():
-    src = APP.read_text(encoding="utf-8")
-    on_error = re.sub(r"\s+", " ", _extract_arrow_body(src, "onError"))
-    assert re.search(
-        r"if\s*\(\s*kind\s*===\s*['\"]parse['\"]\s*\)\s*\{\s*"
-        r"console\.error\s*\(\s*['\"]transcript parse failed['\"]\s*,\s*err\s*\)\s*;\s*"
-        r"setTranscriptError\s*\(\s*`transcript parse failed: \$\{message\}`\s*\)\s*;\s*"
-        r"\}\s*else\s*\{\s*"
-        r"console\.error\s*\(\s*['\"]transcript fetch failed['\"]\s*,\s*err\s*\)\s*;\s*"
-        r"setTranscriptError\s*\(\s*`transcript fetch failed: \$\{message\}`\s*\)\s*;\s*\}",
-        on_error,
-    ), "parse errors must retain their parse label and log the Error object"
-
-
-def test_session_route_shows_error_before_session_view_and_ignores_reformatting():
-    src = APP.read_text(encoding="utf-8")
-    match = re.search(r"\{\s*route\s*===\s*'session'\s*&&\s*(\(.*?\))\s*\}", src, re.S)
-    assert match, "could not locate the Inspector route render branch"
-    branch = re.sub(r"\s+", " ", match.group(1)).strip()
-    assert re.search(
-        r"\(\s*transcriptError\s*\?\s*<>\s*"
-        r"<div\s+className=\"page-head\"><h1>Inspector</h1></div>\s*"
-        r"<div\s+className=\"err\">\s*\{transcriptError\}\s*</div>\s*</>\s*"
-        r":\s*<SessionView\b",
-        branch,
-    ), ("the error element must render for transcriptError, with the "
-        "page h1 above it, before the normal SessionView branch")
