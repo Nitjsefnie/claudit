@@ -432,7 +432,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
 
     return {
         "records": records,
-        "others": others,
+        "advisors": others,
         "ctx_turns": ctx_turns,
         "turn_count": len(ctx_turns) if walk.collect.file_extras else None,
         # Substantive user prompts (instrumentation and interrupt markers
@@ -470,7 +470,7 @@ def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL
     if "cache_write_tokens" not in collection.disabled:
         resolve_cache_writes(parsed["records"])
     # Only now: another model's context is no step between two of the session's.
-    for rec in parsed.pop("others", ()):
+    for rec in parsed.pop("advisors", ()):
         resolve_cache_writes([rec])
         parsed["records"].append(rec)
     parse_lanes.refuse_unattributed(parsed, fmt, file_key)
