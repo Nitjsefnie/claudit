@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from backend import db, r2
+from backend import buckets, db, r2
 from backend.api_common import _iso, model_filter_sql
 
 
@@ -18,7 +18,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
                         bucket_s: int, since: datetime) -> dict:
     """Percentiles cannot be summed across buckets, so unlike the other
     rollups this one is precomputed PER display bucket width — the
-    widths are epoch-aligned and there are only a handful
+    widths are aligned by backend/buckets.py and there are only a handful
     (constants.LATENCY_BUCKETS). A range filter then just selects
     buckets. project_id='' is the stored all-projects row: a project
     filter changes the population inside each (bucket, model) group,
@@ -41,9 +41,7 @@ def latency_from_rollup(rng: str, project: str | None, model: str | None,
             FROM latency_rollup l JOIN dim_model dm ON dm.id = l.model_id JOIN projects pj ON pj.proj_id = l.proj_id
             WHERE bucket_s = %s
               AND pj.project_id = %s
-              AND bucket >= to_timestamp(
-                    floor(EXTRACT(EPOCH FROM %s::timestamptz) / {bucket_s})
-                    * {bucket_s} + {bucket_s} / 2.0)
+              AND bucket >= {buckets.middle_sql("%s::timestamptz", bucket_s)}
               {roll_model}
             ORDER BY bucket, dm.value
             """),

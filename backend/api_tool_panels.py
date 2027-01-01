@@ -6,7 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Query
 
-from backend import db
+from backend import buckets, db
 from backend.api_common import _bucket_seconds, _iso, _parse_range, model_filter_sql
 from backend.cache import cache_response
 
@@ -78,9 +78,7 @@ def tool_usage(
     with db.viz_conn() as c:
         rows = c.execute(
             db.sql_text(f"""
-            SELECT to_timestamp(
-                     floor(EXTRACT(EPOCH FROM {ts_col}) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-                   ) AS bucket,
+            SELECT {buckets.middle_sql(ts_col, bucket_s)} AS bucket,
                    tn.value  AS tool,
                    {cnt}        AS n
             FROM {tu_from}
@@ -121,9 +119,7 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
             model_filter = f"AND {model_filter_sql('dm.value')}"
             args.append(model)
         return f"""
-            SELECT to_timestamp(
-                     floor(EXTRACT(EPOCH FROM hour) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-                   ) AS bucket,
+            SELECT {buckets.middle_sql("hour", bucket_s)} AS bucket,
                    dm.value AS model, tn.value AS tool,
                    SUM(n_rated) AS n_total,
                    SUM(n_error) AS n_error
@@ -148,9 +144,7 @@ def _tool_error_rate_sql(bucket_s: int, project: str | None,
         model_filter = f"AND {model_filter_sql('dm.value')}"
         args.append(model)
     return f"""
-            SELECT to_timestamp(
-                     floor(EXTRACT(EPOCH FROM tu.ts) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-                   ) AS bucket,
+            SELECT {buckets.middle_sql("tu.ts", bucket_s)} AS bucket,
                    dm.value     AS model,
                    tn.value     AS tool,
                    COUNT(*)                              AS n_total,

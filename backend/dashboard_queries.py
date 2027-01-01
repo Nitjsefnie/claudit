@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from backend import api_ctx_growth, flags
+from backend import api_ctx_growth, buckets, flags
 from backend.api_common import counted_files, Phases, unsplit_cache_sql
 from backend.dashboard_estimates import query_estimates
 from backend.feature_payloads import hourly_enabled
@@ -54,9 +54,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     if hourly_enabled(flags.CONFIG):
         hourly_rows = ph.execute(
             "hourly", c, f"""
-            SELECT to_timestamp(
-                     floor(EXTRACT(EPOCH FROM u.hour) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-                   ) AS hour,
+            SELECT {buckets.middle_sql("u.hour", bucket_s)} AS hour,
                    u.model,
                    COALESCE(u.long_context, FALSE) AS long_context,
                    u.provider, u.long_context_input_mult, u.long_context_output_mult,
@@ -97,9 +95,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     if flags.CONFIG.features["line_churn"]:
         churn_rows = ph.execute(
             "churn", c, f"""
-            SELECT to_timestamp(
-                     floor(EXTRACT(EPOCH FROM {src["churn_ts"]}) / {bucket_s}) * {bucket_s} + {bucket_s} / 2
-                   ) AS hour,
+            SELECT {buckets.middle_sql(src["churn_ts"], bucket_s)} AS hour,
                    SUM(tu.lines_added)   AS lines_added,
                    SUM(tu.lines_deleted) AS lines_deleted
             {src["churn_src"]}

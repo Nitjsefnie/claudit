@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 
-from backend import constants, db, flags, parser_version, uuid_split
+from backend import buckets, constants, db, flags, parser_version, uuid_split
 from backend.ingest_rate_state import newer_pricing_versions
 
 # records.uuid is the split column set: the affected
@@ -136,6 +136,7 @@ def _fingerprint(conn: psycopg.Connection) -> str:
         # stored version stops being newer, so a deferred model adoption gets its full run.
         "newer_pricing": sorted(newer_pricing_versions(conn).values()),
         "latency_buckets": constants.LATENCY_BUCKETS,
+        "time_zone": buckets.ZONE.key,
         "ctx_bucket_width": constants.CTX_BUCKET_WIDTH,
         "ctx_bucket_max": constants.CTX_BUCKET_MAX,
         "default_agent_type": constants.DEFAULT_AGENT_TYPE,

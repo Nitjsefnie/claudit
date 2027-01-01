@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
-from math import floor
+from datetime import datetime, timedelta
 
 import psycopg
 
-from backend import db
+from backend import buckets, db
 from backend.constants import LATENCY_BUCKETS
 from backend.ingest_rollup_ranges import (
     merged_ranges, pair_rows_sql, range_rows_sql,
@@ -32,27 +31,12 @@ _JOIN_PROJECTS = " JOIN projects p ON p.project_id = f.project_id"
 _FULL_SOURCE = f"records r{_JOIN_FILES}{_JOIN_PROJECTS}"
 
 
-def _bucket_start_sql(width: int) -> str:
-    """Epoch-aligned start of a row's bucket; EXTRACT is slow.
-    Older servers misplace edges before the origin."""
-    return f"date_bin(interval '{width} seconds', r.ts, timestamptz '0001-01-01 00:00:00+00')"
-
-
-def _bucket_middle_sql(start: str, width: int) -> str:
-    """The stored `bucket` of the bucket that starts at `start`."""
-    return f"{start} + interval '{width // 2} seconds'"
-
-
 def _overlapping_bucket_starts(hour: datetime, width: int) -> list[datetime]:
-    start = hour.astimezone(timezone.utc)
-    end = start + timedelta(hours=2)
-    bucket_s = floor(start.timestamp() / width) * width
-    end_s = end.timestamp()
-    buckets = []
-    while bucket_s < end_s:
-        buckets.append(datetime.fromtimestamp(bucket_s, timezone.utc))
-        bucket_s += width
-    return buckets
+    end = hour + timedelta(hours=2)
+    starts = [buckets.start_of(hour, width)]
+    while (after := buckets.start_after(starts[-1], width)) < end:
+        starts.append(after)
+    return starts
 
 
 def _bucket_params(scope: Scope, width: int) -> dict:
@@ -66,14 +50,14 @@ def _bucket_params(scope: Scope, width: int) -> dict:
     return {
         "projects": [project_id for project_id, _ in pairs],
         "starts": [bucket for _, bucket in pairs],
-        **merged_ranges((bucket, bucket + timedelta(seconds=width))
+        **merged_ranges((bucket, buckets.start_after(bucket, width))
                         for _, bucket in pairs),
     }
 
 
 def _delete_affected_buckets(conn, table: str, bucket_width: int,
                              params: dict) -> None:
-    bucket = _bucket_middle_sql("d.bucket_start", bucket_width)
+    bucket = f"d.bucket_start + interval '{bucket_width // 2} seconds'"
     conn.execute(
         db.sql_text(f"""
         DELETE FROM {table} l
@@ -106,7 +90,7 @@ def _scoped_sources(bucket_width: int, population: str
     """The proj_id expression and FROM list of the per-project insert, then
     of the all-projects one."""
     by_project = pair_rows_sql(
-        "records", "r", _bucket_start_sql(bucket_width), population)
+        "records", "r", buckets.start_sql("r.ts", bucket_width), population)
     every_project = range_rows_sql("records", "r", population) + _JOIN_FILES
     return (("p.proj_id", by_project + _JOIN_PROJECTS), ("0", every_project))
 
@@ -167,7 +151,7 @@ def _latency_insert(bucket_width: int, project_expr: str, source: str,
                     where: str = f"WHERE {_LATENCY_WHERE}") -> str:
     return f"""
         WITH src AS (
-          SELECT {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)} AS bucket,
+          SELECT {buckets.middle_sql("r.ts", bucket_width)} AS bucket,
                  {project_expr} AS proj_id,
                  r.model_id AS model_id,
                  r.ts, {file_key}, r.file_id, r.line_num,
@@ -228,7 +212,7 @@ def _response_size_insert(bucket_width: int, project_expr: str,
         INSERT INTO response_size_rollup
           {_SIZE_COLUMNS}
         SELECT {bucket_width},
-               {_bucket_middle_sql(_bucket_start_sql(bucket_width), bucket_width)},
+               {buckets.middle_sql("r.ts", bucket_width)},
                {project_expr}, r.model_id, {_SIZE_AGGREGATES}
           FROM {source}
          WHERE {_SIZE_WHERE}
@@ -257,9 +241,7 @@ def _fill_all_response_sizes(conn: psycopg.Connection) -> int:
     columns = [f"b{width}" for width in LATENCY_BUCKETS]
     widths = " ".join(f"WHEN GROUPING(b{width}) = 0 THEN {width}"
                       for width in LATENCY_BUCKETS)
-    buckets = ", ".join(
-        f"{_bucket_middle_sql(_bucket_start_sql(width), width)} AS b{width}"
-        for width in LATENCY_BUCKETS)
+    middles = ", ".join(f"{buckets.middle_sql('r.ts', width)} AS b{width}" for width in LATENCY_BUCKETS)
     sets = ", ".join(f"({column}, model_id, proj_id), ({column}, model_id)"
                      for column in columns)
     return conn.execute(db.sql_text(f"""
@@ -268,7 +250,7 @@ def _fill_all_response_sizes(conn: psycopg.Connection) -> int:
         SELECT CASE {widths} END,
                COALESCE({", ".join(columns)}), COALESCE(proj_id, 0),
                model_id, {_SIZE_AGGREGATES}
-          FROM (SELECT {buckets}, p.proj_id, r.model_id, r.text_chars
+          FROM (SELECT {middles}, p.proj_id, r.model_id, r.text_chars
                   FROM {_FULL_SOURCE}
                  WHERE {_SIZE_WHERE}) r
          GROUP BY GROUPING SETS ({sets})
