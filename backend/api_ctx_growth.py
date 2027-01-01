@@ -119,7 +119,7 @@ def project_traces(rows: list, sessions: bool) -> dict:
         if (name := _name(model)) not in ("<synthetic>", "synthetic"):
             by_model.setdefault(name, []).append([int(value or 0) for value in turns])
     curves = [_curve(name, traces) for name, traces in by_model.items()]
-    curves.sort(key=lambda curve: curve["count"], reverse=True)
+    curves.sort(key=lambda curve: (-curve["count"], curve["model"]))
     if not sessions:
         return {"models": curves}
     return {"models": curves, "traces": [
