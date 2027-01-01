@@ -76,8 +76,9 @@ function LimitCourse({ title, rows, colors }) {
 
   function onMove(e) {
     const { x, y } = window.pointerIn(e, e.currentTarget), away = p => Math.hypot(xs(p.t) - x, ys(p.used) - y);
-    const near = points.reduce((a, b) => away(b) < away(a) ? b : a);
-    if (away(near) > 24) { setTip(null); return; }
+    const least = Math.min(...points.map(away));
+    if (least > 24) { setTip(null); return; }
+    const near = points.findLast(p => away(p) <= least + 1);  // of points on one spot, the one drawn on top
     setTip({ x, y, at: near, accent: colors[near.account] || LIMIT_REST, title: near.account,
       lines: [['used', limitPercent(near.used)], ['when', window.fmtDate(near.t, { full: true })]] });
   }
@@ -109,7 +110,7 @@ function LimitCourse({ title, rows, colors }) {
   );
 }
 
-function LimitsPanel({ range, nonce }) {
+function LimitsPanel({ range, nonce, onKnown }) {
   const [limits, setLimits] = React.useState(null);
   const [tick, setTick] = React.useState(0);
   const shown = React.useRef(null);
@@ -118,7 +119,7 @@ function LimitsPanel({ range, nonce }) {
     return () => clearInterval(timer);
   }, []);
   React.useEffect(() => {
-    return window.dashboardFetch.loadPanel(shown, `/api/limits?range=${range || 'all'}`, b => setLimits(b.limits || null));
+    return window.dashboardFetch.loadPanel(shown, `/api/limits?range=${range || 'all'}`, b => { setLimits(b.limits || null); onKnown(); });
   }, [range, nonce, tick]);
 
   if (!limits) return null;
