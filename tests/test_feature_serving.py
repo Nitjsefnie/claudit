@@ -437,4 +437,4 @@ def test_queries_skip_exclusive_disabled_work(policy, app_with_rl_data, monkeypa
     policy(*HOURLY_CONSUMERS, "response_sizes", "sessions", "rate_limits")
     off = client.get("/api/dashboard?range=all").json()
     assert off["cost_by_project"] and off["tokens_by_project"]
-    assert set(executed) == {"cost_by_project", "tokens_by_project"}
+    assert set(executed) == {"model_costs", "cost_by_project", "tokens_by_project"}
