@@ -49,6 +49,7 @@ def _normalise_id(m: str) -> str:
     return m.replace(".", "-")
 
 
+@lru_cache(maxsize=1024)
 def _is_free(model: str | None, norm: str) -> bool:
     """True for a zero-priced model: an id ending in ``:free`` or starting
     with ``stealth/`` or ``local/``, in any case.
