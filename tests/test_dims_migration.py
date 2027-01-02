@@ -39,9 +39,7 @@ def _pk_def(conn, table: str) -> str:
 
 
 def _index_names(conn) -> set[str]:
-    return {r[0] for r in conn.execute(
-        "SELECT indexname FROM pg_indexes WHERE schemaname = 'public'"
-    ).fetchall()}
+    return {r[0] for r in conn.execute("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'").fetchall()}
 
 
 def _seed_old_shape(conn) -> None:
@@ -137,14 +135,11 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
 
             # Facts rebuilt empty (refilled by the forced full reparse),
             # in the NEW shape.
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM records").fetchone() or (-1,))[0] == 0
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM tool_uses").fetchone() or (-1,))[0] == 0
+            assert (conn.execute("SELECT COUNT(*) FROM records").fetchone() or (-1,))[0] == 0
+            assert (conn.execute("SELECT COUNT(*) FROM tool_uses").fetchone() or (-1,))[0] == 0
             rec_cols = _columns(conn, "records")
             assert "file_key" not in rec_cols
-            assert {"file_id", "model_id", "provider_id", "stop_reason_id",
-                    "effort_id"} <= rec_cols
+            assert {"file_id", "model_id", "provider_id", "stop_reason_id", "effort_id"} <= rec_cols
             # The staleness markers ride the records_price sidecar (
             # R4), nullable beside the fact table's own nullable ids.
             assert {"file_id", "line_num", "pricing_version_id",
@@ -155,8 +150,7 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
             assert "file_key" not in tu_cols and "tool_name" not in tu_cols
             assert {"file_id", "tool_name_id", "model_id", "error_kind_id",
                     "agent_type_id", "agent_model_id"} <= tu_cols
-            assert "PRIMARY KEY (file_id, line_num, idx)" in _pk_def(
-                conn, "tool_uses")
+            assert "PRIMARY KEY (file_id, line_num, idx)" in _pk_def(conn, "tool_uses")
 
             # Rollups recreated with dim-id grains (same semantic columns).
             assert "PRIMARY KEY (ses_id, hour, model_id, provider_id, is_main, long_context, " \
@@ -192,9 +186,7 @@ def test_reserved_rows_stand_for_the_empty_grain_keys(monkeypatch):
     try:
         db.apply_schema()
         with psycopg.connect(f"postgresql:///{name}") as conn:
-            zero_project = conn.execute(
-                "SELECT project_id FROM projects WHERE proj_id = 0"
-            ).fetchone()
+            zero_project = conn.execute("SELECT project_id FROM projects WHERE proj_id = 0").fetchone()
             assert zero_project is not None and zero_project[0] == ""
         # The reserved project row survives the real orphan sweep: no
         # file ever references it, and that sweep is what deletes
@@ -202,8 +194,7 @@ def test_reserved_rows_stand_for_the_empty_grain_keys(monkeypatch):
         from backend import ingest_orphans  # pylint: disable=import-outside-toplevel
         ingest_orphans._delete_orphan_projects()  # pylint: disable=protected-access
         with psycopg.connect(f"postgresql:///{name}") as conn:
-            still = conn.execute(
-                "SELECT 1 FROM projects WHERE proj_id = 0").fetchone()
+            still = conn.execute("SELECT 1 FROM projects WHERE proj_id = 0").fetchone()
             assert still is not None
             for table in ("dim_model", "dim_provider", "dim_agent_type",
                           "dim_agent_model"):
@@ -317,11 +308,8 @@ def test_reapplying_the_schema_preserves_rows_and_leaves_no_strays(
         db.apply_schema()
 
         with psycopg.connect(f"postgresql:///{name}") as conn:
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM records WHERE line_num = 7"
-            ).fetchone() or (-1,))[0] == 1
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM files").fetchone() or (-1,))[0] == 1
+            assert (conn.execute("SELECT COUNT(*) FROM records WHERE line_num = 7").fetchone() or (-1,))[0] == 1
+            assert (conn.execute("SELECT COUNT(*) FROM files").fetchone() or (-1,))[0] == 1
             # No retired TEXT dimension column survived the re-apply.
             assert "provider" not in _columns(conn, "records")
             assert "stop_reason" not in _columns(conn, "records")
@@ -525,16 +513,12 @@ def test_a_database_stamped_at_the_earlier_widths_converges(monkeypatch):
             assert (conn.execute(
                 "SELECT COUNT(*) FROM projects WHERE project_id = %s",
                 (project,)).fetchone() or (0,))[0] == 1
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM dim_model WHERE value = 'm'"
-            ).fetchone() or (0,))[0] == 1
+            assert (conn.execute("SELECT COUNT(*) FROM dim_model WHERE value = 'm'").fetchone() or (0,))[0] == 1
             # ..the derived facts rebuild empty (the PARSER_VERSION
             # bump's reparse refills them), never carrying the old row
             # or the TEXT cli_version across.
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM records").fetchone() or (-1,))[0] == 0
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM tool_uses").fetchone() or (-1,))[0] == 0
+            assert (conn.execute("SELECT COUNT(*) FROM records").fetchone() or (-1,))[0] == 0
+            assert (conn.execute("SELECT COUNT(*) FROM tool_uses").fetchone() or (-1,))[0] == 0
     finally:
         db.reset_viz_pool()
         scratch_db.drop_database(name)

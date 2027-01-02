@@ -60,8 +60,7 @@ def test_rows_sharing_a_model_collapse_to_their_summed_value():
     # fixedColors entry of its own (window.modelColors is keyed by model).
     m_a = rows[0]
     assert m_a["color"] == "#aaa"
-    assert [(p["provider"], p["value"]) for p in m_a["parts"]] == [
-        ("DeepInfra", 75), ("StreamLake", 15)]
+    assert [(p["provider"], p["value"]) for p in m_a["parts"]] == [("DeepInfra", 75), ("StreamLake", 15)]
     # Single-entry rows render exactly as today: the original label (a
     # bare id stays bare, a host-split label stays split), no parts, no
     # per-row affordance of any kind.
@@ -76,9 +75,7 @@ def test_zero_valued_rows_drop_before_the_grouping():
     """Today's panels drop zero rows first; dropping them AFTER grouping
     would leave a zero-value model in the chart, and a surviving host
     would be relabelled as if the model had only that one host."""
-    rows = _call(
-        "window.modelGroup.group({'m-a · DeepInfra': 5,"
-        "'m-a · StreamLake': 0, 'm-a · Zed': -2})")
+    rows = _call("window.modelGroup.group({'m-a · DeepInfra': 5,'m-a · StreamLake': 0, 'm-a · Zed': -2})")
     assert len(rows) == 1
     assert rows[0]["label"] == "m-a · DeepInfra"
     assert rows[0]["value"] == 5
@@ -93,15 +90,11 @@ def test_checked_is_todays_per_host_rows_in_todays_order():
     their collapsed row, which would read as a different sort to anyone
     comparing against a saved screenshot. Descending-sort semantics,
     with stable ties."""
-    grouped = (
-        "window.modelGroup.group({"
-        "'m-a · DeepInfra': 75, 'm-a · StreamLake': 15,"
-        "'m-b': 40})")
+    grouped = "window.modelGroup.group({'m-a · DeepInfra': 75, 'm-a · StreamLake': 15,'m-b': 40})"
     collapsed = _call(grouped)
     assert _call(f"window.modelGroup.shown({grouped}, false)") == collapsed
     flat = _call(f"window.modelGroup.shown({grouped}, true)")
-    assert [(r["label"], r["value"]) for r in flat] == [
-        ("m-a · DeepInfra", 75), ("m-b", 40), ("m-a · StreamLake", 15)]
+    assert [(r["label"], r["value"]) for r in flat] == [("m-a · DeepInfra", 75), ("m-b", 40), ("m-a · StreamLake", 15)]
     # Expanding keeps the collapsed row's model colour on its hosts.
     assert [r["color"] for r in flat] == ["#aaa", "#bbb", "#aaa"]
 
@@ -118,8 +111,7 @@ def test_the_hover_lists_each_hosts_share_of_the_MODEL_total():
         "{value: 100, parts: ["
         "{provider: 'DeepInfra', value: 75},"
         "{provider: 'StreamLake', value: 25}]}, v => v + 'u')")
-    assert lines == [["DeepInfra", "75u (75.0%)"],
-                     ["StreamLake", "25u (25.0%)"]]
+    assert lines == [["DeepInfra", "75u (75.0%)"], ["StreamLake", "25u (25.0%)"]]
     assert _call("window.modelGroup.hostLines({value: 10}, v => 'x')") == []
     # A host nobody named keeps the bare model label — the row is the
     # lane's own row, with no invented host name (modelProviderLabel).
@@ -157,12 +149,10 @@ def test_both_panels_mount_the_grouped_rows_with_one_panel_control(
     assert "<window.HBar" in before
     assert f"rows={{{rows_name}}}" in window
     assert "groupByModel" in window, f"{title} does not opt into grouping"
-    assert part_fmt in window, (
-        f"{title} does not pass partFmt as a VALUE formatter ({part_fmt})")
+    assert part_fmt in window, (f"{title} does not pass partFmt as a VALUE formatter ({part_fmt})")
     # The rows themselves are the module's, sorted and summed there —
     # one implementation behind both panels, not a copy per mount.
-    assert f"window.modelGroup.group(totals.{map_name})" in _strip(
-        APP.read_text(encoding="utf-8"))
+    assert f"window.modelGroup.group(totals.{map_name})" in _strip(APP.read_text(encoding="utf-8"))
 
 
 def test_the_group_module_loads_before_the_panels_that_call_it():
@@ -171,8 +161,7 @@ def test_the_group_module_loads_before_the_panels_that_call_it():
     window.modelGroup at render time, so a dropped tag throws on the
     first Overview paint rather than failing any test."""
     html = INDEX.read_text(encoding="utf-8")
-    assert html.index("/src/model-group.js") < html.index(
-        "/src/dashboard-charts.jsx")
+    assert html.index("/src/model-group.js") < html.index("/src/dashboard-charts.jsx")
     assert html.index("/src/model-group.js") < html.index("/src/app.jsx")
 
 
@@ -194,12 +183,8 @@ def test_the_panel_carries_exactly_one_checkbox_outside_the_row_loop():
     assert body.count('type="checkbox"') == 1, (
         "HBar renders more than one checkbox -- the control belongs to "
         "the panel as a whole, not to its rows")
-    gate = re.search(
-        r"groupByModel && rows\.some\(r => r\.parts\) && \(\s*"
-        r"<label data-model-group-toggle", body)
-    assert gate, (
-        "the toggle is not gated on groupByModel AND on there being a "
-        "model worth splitting")
+    gate = re.search(r"groupByModel && rows\.some\(r => r\.parts\) && \(\s*<label data-model-group-toggle", body)
+    assert gate, ("the toggle is not gated on groupByModel AND on there being a model worth splitting")
     # Declared once, OUTSIDE the svg: everything between the row map
     # (the `shown.map(` that follows the plot rect) and the closing
     # </svg> is per-row markup.
@@ -218,9 +203,7 @@ def test_the_panel_carries_exactly_one_checkbox_outside_the_row_loop():
 # HBar's readers of a row LIST. `rows` is the mount's grouped input;
 # only `shown` (the list the checkbox controls) may be read for geometry,
 # scale, a11y, the row map or the hover's tip.
-_ROW_USE = re.compile(
-    r"\b(rows|shown)\.(?:length|map|reduce|slice)\b"
-    r"|\browTip\(\s*(rows|shown)\[hover\]")
+_ROW_USE = re.compile(r"\b(rows|shown)\.(?:length|map|reduce|slice)\b|\browTip\(\s*(rows|shown)\[hover\]")
 
 
 def test_every_hbar_row_consumer_reads_the_rendered_rows():
@@ -233,8 +216,7 @@ def test_every_hbar_row_consumer_reads_the_rendered_rows():
     assert len(hits) >= 6, (
         f"found only {len(hits)} row consumers in HBar ({hits}) -- too "
         f"few to mean anything; the pin would pass vacuously")
-    wrong = [h for h in hits
-             if h.startswith("rows.") or h.startswith("rowTip(rows")]
+    wrong = [h for h in hits if h.startswith("rows.") or h.startswith("rowTip(rows")]
     assert not wrong, (
         f"HBar reads the raw grouped rows here: {wrong} -- these must "
         f"read `shown`, the list the panel's checkbox actually controls")

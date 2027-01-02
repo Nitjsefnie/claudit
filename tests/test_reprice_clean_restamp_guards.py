@@ -34,10 +34,8 @@ _GUARD_PAIR = (_GUARD_MODEL, _GUARD_HOST)
 
 # Unlike any real price; the provider card is 4x the model card, so a
 # repriced cost differs from the seeded one by construction.
-_MODEL_RATES = {"fresh": 1.5, "create_5m": 1.875, "create_1h": 3.0,
-                "read": 0.15, "output": 7.5}
-_PROVIDER_RATES = {"fresh": 6.0, "create_5m": 7.5, "create_1h": 12.0,
-                   "read": 0.6, "output": 30.0}
+_MODEL_RATES = {"fresh": 1.5, "create_5m": 1.875, "create_1h": 3.0, "read": 0.15, "output": 7.5}
+_PROVIDER_RATES = {"fresh": 6.0, "create_5m": 7.5, "create_1h": 12.0, "read": 0.6, "output": 30.0}
 
 # fresh, cache_creation, cache_read, output, eph5, eph1h: unsplit 1250.
 _SEED_TS = datetime(2026, 5, 7, 10, 0, tzinfo=UTC)
@@ -114,31 +112,23 @@ def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch, ca
     Y's triple and is restamped at the OLD cost: the X assertion fails.
     """
     monkeypatch.setattr(timing, "TIMING_ON", True)
-    monkeypatch.setattr(
-        pricing, "MODEL_RATES",
-        {**pricing.MODEL_RATES, _GUARD_MODEL: dict(_MODEL_RATES)})
+    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, _GUARD_MODEL: dict(_MODEL_RATES)})
     seed_fp = rate_fingerprint.pair_fingerprint(_GUARD_MODEL, None)
     seed_cost = _hand_cost(_MODEL_RATES)
     assert seed_cost != _hand_cost(_PROVIDER_RATES), (
         "the provider card must price the tally differently, or the "
         "repriced-vs-restamped distinction below proves nothing")
     with db.viz_conn() as c:
-        _seed_guard_row(c, 1, provider=_GUARD_HOST, fingerprint=seed_fp,
-                        cost=seed_cost)
-        _seed_guard_row(c, 2, provider=None, fingerprint=seed_fp,
-                        cost=seed_cost)
+        _seed_guard_row(c, 1, provider=_GUARD_HOST, fingerprint=seed_fp, cost=seed_cost)
+        _seed_guard_row(c, 2, provider=None, fingerprint=seed_fp, cost=seed_cost)
         c.commit()
 
     # The move: a provider row for the 'xh' shape ONLY, dict-additive
     # with whole-row replacement (no other key's content is touched, so
     # the perturbed-data leg's appended entries stay in place).
-    monkeypatch.setattr(
-        pricing, "PROVIDER_RATES",
-        {**pricing.PROVIDER_RATES, _GUARD_PAIR: dict(_PROVIDER_RATES)})
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, _GUARD_PAIR: dict(_PROVIDER_RATES)})
     rate_fingerprint.clear_fingerprint_cache()
-    monkeypatch.setattr(
-        constants, "PRICING_VERSION",
-        str(int(constants.PRICING_VERSION) + 1))
+    monkeypatch.setattr(constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
 
     with caplog.at_level("INFO", logger="claudit.ingest"):
         changed = ingest_reprice.reprice_stale()
@@ -150,11 +140,9 @@ def test_clean_restamp_keeps_the_provider_shapes_apart(fresh_db, monkeypatch, ca
     assert float(x_cost) == _hand_cost(_PROVIDER_RATES), (
         "row X must be REPRICED at the provider card, not restamped at "
         "its old cost")
-    assert x_fp == rate_fingerprint.pair_fingerprint(
-        _GUARD_MODEL, _GUARD_HOST), "row X carries its pair's current fp"
+    assert x_fp == rate_fingerprint.pair_fingerprint(_GUARD_MODEL, _GUARD_HOST), "row X carries its pair's current fp"
     assert y_provider is None
-    assert float(y_cost) == seed_cost, (
-        "row Y's pair's inputs did not move: restamped only, cost kept")
+    assert float(y_cost) == seed_cost, ("row Y's pair's inputs did not move: restamped only, cost kept")
     assert y_fp == seed_fp, "row Y's fingerprint is unchanged"
     assert x_version == constants.PRICING_VERSION
     assert y_version == constants.PRICING_VERSION
@@ -168,9 +156,7 @@ def test_clean_restamp_skips_a_row_whose_meter_flag_disagrees(
     """The two long-context guards of _SQL_CLEAN_RESTAMP, one case each: only
     the guard under test keeps this row out of the restamp, so the keyset path
     clears its flag (6,000 tokens is below any threshold) and counts it."""
-    monkeypatch.setattr(
-        pricing, "MODEL_RATES",
-        {**pricing.MODEL_RATES, _GUARD_MODEL: dict(_MODEL_RATES)})
+    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, _GUARD_MODEL: dict(_MODEL_RATES)})
     rate_fingerprint.clear_fingerprint_cache()
     with db.viz_conn() as c:
         _seed_guard_row(c, 1, provider=None, cost=_hand_cost(_MODEL_RATES),
@@ -178,8 +164,7 @@ def test_clean_restamp_skips_a_row_whose_meter_flag_disagrees(
         c.execute("UPDATE records_price SET long_context = %s, "
                   "long_context_input_mult = %s, long_context_output_mult = %s", meter)
         c.commit()
-    monkeypatch.setattr(
-        constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
+    monkeypatch.setattr(constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
     changed = ingest_reprice.reprice_stale()
     with db.viz_conn() as c:
         row = c.execute(
@@ -198,9 +183,7 @@ def test_schedule_weekday_order_is_normalised(monkeypatch):
     (0: the pair has no dated window). Drop sorted() and the two orders
     serialize differently: the equality assertion fails.
     """
-    monkeypatch.setattr(
-        pricing, "PROVIDER_RATES",
-        {**pricing.PROVIDER_RATES, _GUARD_PAIR: dict(_PROVIDER_RATES)})
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, _GUARD_PAIR: dict(_PROVIDER_RATES)})
 
     def set_schedule(days: list[str]) -> None:
         monkeypatch.setattr(
@@ -213,10 +196,8 @@ def test_schedule_weekday_order_is_normalised(monkeypatch):
     fp_ordered = rate_fingerprint.pair_fingerprint(_GUARD_MODEL, _GUARD_HOST)
     set_schedule(["tuesday", "monday"])
     fp_swapped = rate_fingerprint.pair_fingerprint(_GUARD_MODEL, _GUARD_HOST)
-    assert fp_swapped == fp_ordered, (
-        "the same window's weekday order must not reach the digest")
+    assert fp_swapped == fp_ordered, ("the same window's weekday order must not reach the digest")
     set_schedule(["monday"])
     fp_single = rate_fingerprint.pair_fingerprint(_GUARD_MODEL, _GUARD_HOST)
-    assert fp_single != fp_ordered, (
-        "a different day set must still move the fingerprint")
+    assert fp_single != fp_ordered, ("a different day set must still move the fingerprint")
     rate_fingerprint.clear_fingerprint_cache()
