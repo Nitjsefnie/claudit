@@ -77,8 +77,7 @@ def test_expired_entry_serves_stale_instead_of_a_cold_miss(monkeypatch):
     pool.run_all()
     assert calls == [1, 1], "the deferred refresh never ran"
     entry = c.get_entry(_key_for(endpoint, {"rng": "all"}))
-    assert entry is not None and entry[1] is False, (
-        "the refresh did not heal the entry back to fresh")
+    assert entry is not None and entry[1] is False, ("the refresh did not heal the entry back to fresh")
 
 
 def test_expired_entry_schedules_exactly_one_refresh(monkeypatch):
@@ -97,8 +96,7 @@ def test_expired_entry_schedules_exactly_one_refresh(monkeypatch):
     del calls[:]                 # outcome asserts read only the new calls
 
     pool.run_all()
-    assert calls == [1], (
-        f"the expired entry scheduled {len(calls)} refresh compute(s)")
+    assert calls == [1], (f"the expired entry scheduled {len(calls)} refresh compute(s)")
     entry = c.get_entry(_key_for(endpoint, {"rng": "all"}))
     assert entry is not None, "the refresh dropped the entry outright"
     assert entry[1] is False, "the refresh never healed the entry"
@@ -175,10 +173,7 @@ def test_invalidate_logs_the_outcome_window(monkeypatch, caplog):
         endpoint(rng="all")        # miss_inline
         endpoint(rng="all")        # fresh_hit
         c.invalidate()
-        window = [
-            r for r in caplog.records
-            if r.name == "claudit.cache" and "fresh_hit" in r.getMessage()
-        ]
+        window = [r for r in caplog.records if r.name == "claudit.cache" and "fresh_hit" in r.getMessage()]
         assert window, "the invalidate logged no outcome window"
 
         # The window resets: the next invalidate reports only what
@@ -211,9 +206,7 @@ def test_scheduled_refresh_skips_when_the_entry_is_already_fresh(monkeypatch):
     c.put(_key_for(endpoint, {"rng": "all"}), {"n": 99})
     pool.run_all()
 
-    assert calls == [1], (
-        f"the queued refresh recomputed a fresh entry "
-        f"({len(calls) - 1} wasted compute(s))")
+    assert calls == [1], (f"the queued refresh recomputed a fresh entry ({len(calls) - 1} wasted compute(s))")
     assert c.outcomes()["refresh_skip_fresh"] == 1
 
 
@@ -263,8 +256,7 @@ def test_health_carries_the_cache_block(monkeypatch):
     endpoint(rng="all")            # fresh_hit
 
     monkeypatch.setattr(app_mod.db, "viz_conn", lambda timeout: _FakeConn())
-    monkeypatch.setattr(progress_mod, "progress_snapshot",
-                        lambda: {"phase": "idle"})
+    monkeypatch.setattr(progress_mod, "progress_snapshot", lambda: {"phase": "idle"})
     monkeypatch.setattr(app_mod.db, "viz_pool_statistics",
                         lambda: {"pool_available": 3, "pool_max": 20,
                                  "pool_size": 5, "requests_waiting": 0})
@@ -317,10 +309,8 @@ def test_warm_skips_a_key_already_claimed_by_a_refresh(monkeypatch):
         cache_mod.warm(endpoint, rng="all")
         pool.run_all()
         outcomes = c.outcomes()
-        assert outcomes["warm_skip_inflight"] == 1, (
-            "the warm ran into a held claim and counted nothing")
-        assert outcomes["warm_run"] - run_before == 0, (
-            "the warm computed despite the held claim")
+        assert outcomes["warm_skip_inflight"] == 1, ("the warm ran into a held claim and counted nothing")
+        assert outcomes["warm_run"] - run_before == 0, ("the warm computed despite the held claim")
         assert calls == [1], "the warm computed despite the held claim"
     finally:
         claim.discard(key)
@@ -343,15 +333,12 @@ def test_failed_refresh_counts_refresh_error(monkeypatch):
     # schedules a refresh of the broken compute.
     c.put(_key_for(broken, {"rng": "all"}), {"n": 1})
     _expire(c)
-    assert broken(rng="all") == {"n": 1}, (
-        "the stale serve did not return the seeded value")
+    assert broken(rng="all") == {"n": 1}, ("the stale serve did not return the seeded value")
 
     pool.run_all()
-    assert c.outcomes()["refresh_error"] == 1, (
-        "the failed refresh counted no refresh_error outcome")
+    assert c.outcomes()["refresh_error"] == 1, ("the failed refresh counted no refresh_error outcome")
     entry = c.get_entry(_key_for(broken, {"rng": "all"}))
-    assert entry == ({"n": 1}, True), (
-        "the failed refresh did not leave the stale entry in place")
+    assert entry == ({"n": 1}, True), ("the failed refresh did not leave the stale entry in place")
 
 
 def test_failed_cold_compute_counts_miss_error(monkeypatch):
