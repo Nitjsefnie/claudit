@@ -315,6 +315,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
             ['cost / hour',   window.humanCurrency(best.cost_per_h_x100 / 100) + '/h'],
           ]),
           ['est. cost',     window.humanCurrency(best.sums.cost)],
+          ['requests, cost', 'include subagents'],
           ['dot radius',    sizeNote],
         ],
       });
