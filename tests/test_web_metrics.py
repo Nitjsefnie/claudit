@@ -5,6 +5,7 @@ No ingest runs here — `web_metrics` is written by the sink and read by the
 rollup, and neither touches `records`, so a fresh schema is the whole fixture.
 """
 # pylint: disable=too-many-lines
+import asyncio
 import math
 import os
 import re
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import psycopg
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
 # The shipped client's own driver, reused: it already fakes every browser
@@ -24,7 +25,7 @@ from fastapi.testclient import TestClient
 # third-party, hence its position above the first-party block.
 from test_perf_js import _run
 
-from backend import api, cache, db, session as session_mod, web_metrics
+from backend import api, api_web_metrics, cache, db, session as session_mod, web_metrics
 from backend.constants import LATENCY_BUCKETS
 from tests import scratch_db
 
@@ -259,6 +260,14 @@ def test_sink_refuses_a_non_json_body(viz, client):
     r = client.post("/api/metrics", content=b"not json", headers=_ORIGIN)
     assert r.status_code == 400
     assert _rows(viz) == []
+
+
+def test_a_page_that_closes_during_its_beacon_is_no_server_error():
+    async def closed():
+        return {"type": "http.disconnect"}
+    with pytest.raises(HTTPException) as refused:
+        asyncio.run(api_web_metrics.post_metrics(Request({"type": "http", "headers": []}, closed)))
+    assert refused.value.status_code == 400
 
 
 @pytest.mark.parametrize("client_fixture", ["client", "gated_client"],

@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from starlette.concurrency import run_in_threadpool
+from starlette.requests import ClientDisconnect
 
 from backend import db, web_metrics
 from backend.api_common import _iso
@@ -40,6 +41,8 @@ async def post_metrics(request: Request) -> dict:
         payload = await request.json()
     except ValueError:
         raise HTTPException(400, "body must be JSON") from None
+    except ClientDisconnect:  # a page that closes can take its beacon with it
+        raise HTTPException(400, "body must be whole") from None
     try:
         beacons = web_metrics.parse_batch(payload)
     except web_metrics.BeaconError as error:
