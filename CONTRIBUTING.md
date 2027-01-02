@@ -108,6 +108,19 @@ CLAUDIT_R2_ENDPOINT=file:///path/to/transcripts/
 `fixtures/r2_mini/` is a tiny mirror you can point at to get a working
 instance in seconds.
 
+### Looking at a changed page
+
+```bash
+python scripts/local_app.py                     # this checkout over sample sessions; Ctrl-C ends it
+node scripts/local_look.mjs /cache pictures     # in another shell: pictures/desk.png and phone.png
+```
+
+The first command makes its own databases, sessions and user in a temporary directory, prints the address
+and how to sign in, and removes them when it ends. It needs the Python above and PostgreSQL's own programs
+(`initdb`, `pg_ctl`). The second needs `npm ci` and Chromium (`npx playwright install chromium`), and
+fails when the page reports an error. Where other programs change the machine's network interfaces, Chromium
+drops requests with `ERR_NETWORK_CHANGED`; running both under `unshare -n`, with the loopback up, avoids it.
+
 ## Running with Docker
 
 Prerequisite: **Docker Engine with the Compose plugin** — the

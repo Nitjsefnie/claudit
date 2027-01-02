@@ -210,6 +210,8 @@
 !/scripts/*.sh
 !/scripts/bench_parser.py
 !/scripts/uuid_gate.py
+!/scripts/local_app.py
+!/scripts/local_look.mjs
 !/scripts/pre-push
 !/scripts/ci/
 /scripts/ci/*
