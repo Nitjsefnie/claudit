@@ -70,7 +70,6 @@ const CROSS_FILE_GLOBALS = {
   _matchRateKey: 'readonly',
   _normaliseModel: 'readonly',
   _toMillis: 'readonly',
-  _toolColor: 'readonly',
   axisLabelDepthPx: 'readonly',
   axisLabelMaxChars: 'readonly',
   backendDashToShape: 'readonly',

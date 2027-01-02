@@ -1,5 +1,4 @@
-// window.modelColors: a colour for every model, keyed on the canonical name
-// shortModelName produces (vendor prefix included).
+// A colour for every model, as shortModelName names it, tool and agent type.
 (function () {
   'use strict';
   const LISTED = {
@@ -53,7 +52,6 @@
       }
     }
   }
-  const given = Object.values(LISTED).map(c => seen(c.match(/[\d.]+/g).map(Number)));
 
   // FNV-1a: spreads adjacent ids ("opus-4-7" / "opus-4-8") far apart.
   function hash(key) {
@@ -62,27 +60,36 @@
     return h;
   }
 
-  // The first choice from the name's own on that stands apart from every colour given so
-  // far, or the farthest once none does.
-  function derive(key) {
-    const start = hash(key) % choices.length;
-    let best = null, far = -1;
-    for (let i = 0; i < choices.length && far < APART; i++) {
-      const choice = choices[(start + i) % choices.length];
-      const near = Math.min(...given.map(g => Math.hypot(...g.map((v, k) => v - choice.seen[k]))));
-      if (near > far) { best = choice; far = near; }
+  // A name that is not listed takes the first choice from its own on that stands apart from
+  // every colour given so far, or the farthest once none does; each of `names` the farthest.
+  function palette(listed, names = []) {
+    const given = Object.values(listed).map(c => seen(c.match(/[\d.]+/g).map(Number)));
+    const derived = new Map();
+    function derive(key, apart = APART) {
+      const start = hash(key) % choices.length;
+      let best = null, far = -1;
+      for (let i = 0; i < choices.length && far < apart; i++) {
+        const choice = choices[(start + i) % choices.length];
+        const near = Math.min(...given.map(g => Math.hypot(...g.map((v, k) => v - choice.seen[k]))));
+        if (near > far) { best = choice; far = near; }
+      }
+      given.push(best.seen);
+      derived.set(key, best.colour);
     }
-    given.push(best.seen);
-    return best.colour;
+    names.forEach(name => derive(name, Infinity));
+    // Non-string keys, e.g. Symbol.iterator from spread/JSON, pass through.
+    return new Proxy(listed, {
+      get(table, key) {
+        if (typeof key !== 'string' || Object.prototype.hasOwnProperty.call(table, key)) return table[key];
+        if (!derived.has(key)) derive(key);
+        return derived.get(key);
+      },
+    });
   }
 
-  // Non-string keys, e.g. Symbol.iterator from spread/JSON, pass through.
-  const derived = new Map();
-  window.modelColors = new Proxy(LISTED, {
-    get(table, key) {
-      if (typeof key !== 'string' || Object.prototype.hasOwnProperty.call(table, key)) return table[key];
-      if (!derived.has(key)) derived.set(key, derive(key));
-      return derived.get(key);
-    },
-  });
+  window.modelColors = palette(LISTED);
+  // Common names first: they keep their colours.
+  window.toolColors = palette({}, ['Bash', 'Read', 'Edit', 'Write', 'Agent', 'Grep', 'Glob', 'Skill', 'SendMessage',
+    'Monitor', 'TaskStop', 'ToolSearch', 'WebSearch', 'WebFetch', 'exec_command', 'apply_patch']);
+  window.agentColors = palette({}, ['main session', 'general-purpose', 'Explore', 'Plan']);
 })();

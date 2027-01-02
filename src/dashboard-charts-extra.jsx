@@ -255,15 +255,6 @@ function ContextGrowthPanel({ events, realSessions, payloadStale, project, range
 // per-bin breakdown of the unpromoted tools.
 // ──────────────────────────────────────────────────────────────────────
 
-// Stable color picker — hash a tool name to a hue. Avoids manually
-// curating a palette for ~80 tools while keeping each tool's color
-// stable across reloads and panels.
-function _toolColor(name) {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  const hue = ((h % 360) + 360) % 360;
-  return `hsl(${hue}, 60%, 55%)`;
-}
 var _OTHER_COLOR = '#5a627a';
 
 // Tool error rate (per-model sub-panels mirroring ContextGrowthPanel
@@ -492,7 +483,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
     const out = [];
     if (!liveIdx.length) return out;
     const cum = new Array(grid.ts.length).fill(0);
-    const layers = [...bands.map(t => ({ tool: t, color: _toolColor(t), shares: grid.shares.get(t) }))];
+    const layers = [...bands.map(t => ({ tool: t, color: window.toolColors[t], shares: grid.shares.get(t) }))];
     if (showOther) layers.push({ tool: '__OTHER__', color: _OTHER_COLOR, shares: grid.other });
     for (const layer of layers) {
       const top = [], bot = [];
@@ -576,7 +567,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
         x: mx, y: my, cx: xScale(grid.ts[bIdx]),
         band: hovered, bi: bIdx,
         title: `${hovered} · ${dateStr}`,
-        accent: _toolColor(hovered),
+        accent: window.toolColors[hovered],
         lines: [
           ['share',     (n / shownDenom * 100).toFixed(1) + '% of shown'],
           ['absolute',  (n / Math.max(1, totalCalls) * 100).toFixed(1) + '% of bucket'],
@@ -664,7 +655,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
       }}>
         <span>show:</span>
         {promotedList.map(tool => {
-          const c = _toolColor(tool);
+          const c = window.toolColors[tool];
           const checked = sel.has(tool);
           return (
             <LegendCheckboxRow key={tool} id={tool} color={c} checked={checked}
@@ -719,7 +710,7 @@ function ToolUsagePanel({ models, project, range, nonce }) {
                   x={left}
                   y={padT + (1 - cum - sh) * plotH}
                   width={colW} height={sh * plotH}
-                  fill={t === '__OTHER__' ? _OTHER_COLOR : _toolColor(t)}
+                  fill={t === '__OTHER__' ? _OTHER_COLOR : window.toolColors[t]}
                   fillOpacity={tip && tip.band === t && tip.bi === bi
                     ? 0.85 : 0}
                   stroke="none" />
@@ -1053,7 +1044,6 @@ window.DashTooltip = window.Tooltip;
 window.shortModelName = shortModelName;
 window.LegendCheckboxRow = LegendCheckboxRow;
 window.ToggleChip = ToggleChip;
-window.toolColor = _toolColor;
 window.ToolUsagePanel = ToolUsagePanel;
 window.extendBucketSeries = extendBucketSeries;
 window.CostByContextPanel = CostByContextPanel;
