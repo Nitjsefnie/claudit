@@ -585,11 +585,3 @@ def test_a_refused_pricing_fetch_rejects_what_asked_for_it_and_stops_no_app_scri
     out = _early_read_probe("refused")
     assert out["appSaw"] is False
     assert out["error"] == "pricing.json: HTTP 404 from https://claudit.test/src/pricing.json"
-
-
-def test_babel_loader_tag_follows_babel() -> None:
-    collector = _ScriptTagCollector()
-    collector.feed(INDEX_HTML.read_text(encoding="utf-8"))
-    sources = [dict(attrs).get("src") for attrs, _ in collector.scripts]
-    assert "/src/babel-loader.js" in sources
-    assert sources.index("/src/babel-loader.js") == sources.index("/vendor/babel.min.js") + 1

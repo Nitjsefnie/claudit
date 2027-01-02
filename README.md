@@ -398,7 +398,9 @@ The frontend loads React, ReactDOM and Babel standalone for in-browser JSX
 transpilation from this server's `/vendor/` paths. The pinned builds ship in
 `public/vendor/` with comments and source-map references removed; their
 upstream licence notices are in `public/vendor/LICENSES.txt`. The SRI hashes
-in `public/index.html` pin the served bytes. Script dependencies require no
+in `public/index.html` pin the served bytes. The browser keeps what it compiled
+in its Cache Storage and loads Babel only when a script changed; over plain http,
+where that storage is missing, it compiles at every opening. Script dependencies require no
 client-side internet access. Google Fonts (fonts.googleapis.com /
 fonts.gstatic.com) is cosmetic only; if unreachable, the UI falls back
 to the system font stacks already declared in `public/app.css`.
