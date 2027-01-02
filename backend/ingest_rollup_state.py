@@ -12,6 +12,7 @@ from backend import db, uuid_split
 from backend.constants import DEFAULT_AGENT_TYPE
 from backend.ingest_api_errors import settle_canonical
 from backend.ingest_model_adoption import adopt_original_models
+from backend.ingest_repeated import settle_repeated
 from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
@@ -44,10 +45,10 @@ def _replay_last(fact_alias: str) -> str:
 def _winner_order(fact_alias: str) -> str:
     """The tie-break chain. It ends in file_key's text, not the fact's file_id: that is
     first-seen order, and the browser's record-dedup.js has arrival order stand in for
-    file_key.
+    the files' ranks. A subagent's key can sort before its session's.
     """
     return (f"{_replay_last(fact_alias)}, {_UNATTRIBUTED_SQL}, "
-            f"f.file_key, {fact_alias}.line_num")
+            f"NOT f.is_main, f.file_key, {fact_alias}.line_num")
 
 
 def _record_winners_sql(where: str = "TRUE") -> str:
@@ -339,6 +340,7 @@ def recompute_canonical(
             or incremental_scope.dirty_files):
         return 0
     changed = 0
+    files = None
     with db.viz_conn() as conn:
         conn.execute("SET LOCAL work_mem = '64MB'")
         if not incremental:
@@ -371,6 +373,7 @@ def recompute_canonical(
         else:
             assert incremental_scope is not None
             identities = _record_identities(conn, incremental_scope)
+            files = identities["files"]
             if identities["uuid_cols"] or identities["uuid_fallbacks"]:
                 # A uuid's copy in a session the run left alone stands without the rest of its request.
                 rows = conn.execute(db.sql_text(f"""
@@ -448,6 +451,7 @@ def recompute_canonical(
                 ).fetchall()
                 _updated_tool_hours(incremental_scope, rows)
                 changed += len(rows)
+        settle_repeated(conn, files)
         changed += settle_canonical(conn, incremental_scope)
         conn.commit()
     if changed:

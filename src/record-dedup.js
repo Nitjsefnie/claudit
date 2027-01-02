@@ -1,8 +1,8 @@
 // The browser's half of SV-CANONICAL-FLAG, for files parsed through one `seenUuids`.
 //
 // `seen` maps a uuid to its standing copy's rank, LOWER WINS, as recompute_canonical
-// orders by <replay-last>, <unattributed-last>, file_key, line_num. Arrival order
-// stands in for file_key, so a tie keeps the standing copy. A copy whose rank loses
+// orders by <replay-last>, <unattributed-last>, <subagent-last>, file_key, line_num.
+// Arrival order stands in for the files' ranks, so a tie keeps the standing copy. A copy whose rank loses
 // to the final verdict is masked: `retract` drops those of its own parse, and a
 // caller that joins several files' outputs calls `dropMasked` for the rest.
 (function () {

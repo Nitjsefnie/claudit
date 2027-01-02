@@ -25,7 +25,7 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
 - Cross-file UUID dedup, resolved at ingest into `records.is_canonical`
   (SV-CANONICAL-FLAG): the winner is what
   `DISTINCT ON (uuid) ORDER BY uuid, <replay-last>, <unattributed-last>,
-  file_key` picks. No persisted Phase 2 rollup.
+  <subagent-last>, file_key` picks. No persisted Phase 2 rollup.
 - `<task-notification>` ref detection for sub-agent jsonls.
 - Text Claude Code writes as a user record is no prompt and splits no turn: a
   record with `isMeta` that no typed command precedes, one with
