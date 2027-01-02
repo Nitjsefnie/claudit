@@ -15,18 +15,18 @@ def settle_repeated(conn: psycopg.Connection, files: list[int] | None) -> None:
     can also repeat an unanswered prompt, which the main file has at the same time.
     """
     scope = "" if files is None else "AND f.file_id = ANY(%(files)s)"
+    fence = "" if files is None else "OFFSET 0"  # one index probe a file
     conn.execute(db.sql_text(f"""
         WITH behind AS MATERIALIZED (
-          SELECT DISTINCT f.project_id, f.session_id
-            FROM files f JOIN records r ON r.file_id = f.file_id
-           WHERE NOT f.is_main AND f.transcript_format = 'claude' AND NOT r.is_canonical {scope}
+          SELECT DISTINCT f.project_id, f.session_id FROM files f
+           WHERE NOT f.is_main AND f.transcript_format = 'claude' {scope} AND EXISTS (
+             SELECT FROM records r WHERE r.file_id = f.file_id AND NOT r.is_canonical {fence})
         ), copies AS (
           SELECT f.file_id, f.copy, r.line_num, r.ts, r.is_canonical,
                  max(f.copy) FILTER (WHERE r.is_canonical) OVER (
                    PARTITION BY f.project_id, f.session_id, {_UUID_PARTITION}) AS counted
-            FROM behind JOIN files f USING (project_id, session_id)
-            JOIN records r ON r.file_id = f.file_id
-           WHERE {_UUID_PRESENT}
+            FROM behind JOIN files f USING (project_id, session_id) CROSS JOIN LATERAL (
+              SELECT * FROM records r WHERE r.file_id = f.file_id AND {_UUID_PRESENT} {fence}) AS r
         ), history AS (
           SELECT DISTINCT ON (file_id) file_id, line_num, ts FROM copies
            WHERE copy <> '' AND NOT is_canonical AND counted <> copy
