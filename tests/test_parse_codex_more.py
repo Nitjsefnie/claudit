@@ -102,7 +102,7 @@ def test_a_command_that_exits_with_an_error_fails_its_call_which_keeps_its_lines
     assert [(t["is_error"], t["error_kind"], t["error_text"], t["lines_added"]) for t in out["tool_uses"]] == [
         (True, "tool_error", "Exit code 1\n1 failed", 2), (False, None, None, 0),
         (None, None, None, 0), (True, "tool_error", "Exit code 2\nno rule", 0)]
-    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5, 0]  # of its own reply, not of the turn so far
+    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5, 0]
 
 
 def test_patch_churn_lands_on_the_call_that_applied_it():
@@ -309,7 +309,7 @@ def test_monitor_command_text_is_not_scanned_as_a_second_argv():
 def test_malformed_command_json_does_not_hide_a_later_write(api, field, malformed, argv):
     shell = "cat > notes.txt <<'EOF'\nfirst\nsecond\nEOF\n"
     value = ["bash", "-lc", shell] if argv else shell
-    program = (f"await tools.{api}({{{field}: {malformed}}});\n" f"await tools.{api}({{{field}: {json.dumps(value)}}});")
+    program = f"await tools.{api}({{{field}: {malformed}}});\nawait tools.{api}({{{field}: {json.dumps(value)}}});"
 
     out = _parse_shell_program(program)
 

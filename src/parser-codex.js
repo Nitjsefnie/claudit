@@ -141,8 +141,7 @@ function parseLaneCodex(blob, opts) {
         events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(payload.message || '') });
       } else if (ptype === 'thread_settings_applied') {
         // a model switch without a turn_context (backend _codex_rare_event)
-        const settings = laneIsPlainObject(payload.thread_settings)
-          ? payload.thread_settings : {};
+        const settings = laneIsPlainObject(payload.thread_settings) ? payload.thread_settings : {};
         const tier = laneCodexString(settings.service_tier);
         st.serviceTier = tier && tier !== 'default' ? tier : null;
         laneCodexDeclaredModel(st, lineNum, settings.model);
@@ -150,7 +149,7 @@ function parseLaneCodex(blob, opts) {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
         // backend _codex_command
         if (item.type === 'CommandExecution' && item.exit_code && st.openCalls.size === 1) {
-          for (const id of st.openCalls) st.failedCalls.add(id);
+          st.openCalls.forEach(id => st.failedCalls.add(id));
         } else if (item.type === 'AgentMessage') {
           events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: laneCodexContentText(item.content) });
         } else if (item.type === 'UserMessage') {
@@ -167,8 +166,7 @@ function parseLaneCodex(blob, opts) {
         laneCodexSearch(st, lineNum, payload.id, payload.action);
       }
       if (ptype === 'custom_tool_call' || ptype === 'function_call') {
-        let name;
-        let toolInput;
+        let name, toolInput;
         if (ptype === 'custom_tool_call') {
           const program = String(payload.input || '');
           LANE_CODEX_API_RE.lastIndex = 0;
@@ -179,11 +177,8 @@ function parseLaneCodex(blob, opts) {
           toolInput = { _raw: program };
         } else {
           name = String(payload.name || '');
-          if (payload.call_id && payload.namespace === 'web' && name === 'run') {
-            st.webRunCalls.add(String(payload.call_id));
-          }
-          toolInput = laneIsPlainObject(payload.input) ? payload.input
-            : (payload.input == null ? {} : { _raw: payload.input });
+          if (payload.call_id && payload.namespace === 'web' && name === 'run') st.webRunCalls.add(String(payload.call_id));
+          toolInput = laneIsPlainObject(payload.input) ? payload.input : (payload.input == null ? {} : { _raw: payload.input });
         }
         st.openCalls.add(String(payload.call_id || ''));
         events.push({
@@ -193,9 +188,8 @@ function parseLaneCodex(blob, opts) {
           tool_use_id: String(payload.call_id || ''),
         });
       } else if (ptype === 'custom_tool_call_output' || ptype === 'function_call_output') {
-        const text = laneCodexOutputText(payload);
+        const text = laneCodexOutputText(payload), callId = String(payload.call_id || '');
         const head = text ? text.split('\n', 1)[0] : '';
-        const callId = String(payload.call_id || '');
         st.openCalls.delete(callId);
         events.push({
           line: lineNum, type: 'tool_result', ts: tsIso,
