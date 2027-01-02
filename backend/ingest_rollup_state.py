@@ -16,31 +16,25 @@ from backend.ingest_scope import Scope, current_scope
 
 log = logging.getLogger("claudit.ingest")
 
-# Read split uuid storage through shared fragments (SV-CANONICAL-FLAG):
-# _UUID_PROBE reaches a run's partitions through the identity indexes;
-# _UUID_PARTITION groups parts, equal iff texts are equal by schema CHECKs;
-# _UUID_ABSENT keeps NULL uuids always canonical.
+# _UUID_PROBE reaches a run's partitions through the identity indexes, and the parts of
+# _UUID_PARTITION are equal iff the texts are (schema CHECKs). A NULL uuid is always
+# canonical.
 _UUID_PROBE = uuid_split.uuid_probe_sql("r")
 _UUID_PARTITION = uuid_split.uuid_partition_sql("r")
 _UUID_ABSENT = uuid_split.uuid_absent_sql("r")
+_UUID_PRESENT = uuid_split.uuid_present_sql("r")
 
 # Not <>: the planner expects that to flip every row, and scans the table for them.
 _FLIPS = "w.canon = (NOT w.is_canonical)"
 
-# Canonical ranking prefers attributed models over placeholders and
-# NULL. Refused model-less parses do not produce placeholders, but stored
-# placeholders remain unattributed. <synthetic> is a harness stub, not a
-# model. Keep this predicate in lockstep with browser isAttributed.
-# Read model text through joined dim_model alias dm; tool_uses.model_id
-# is nullable, so COALESCE preserves NULL-is-unattributed semantics.
+# In lockstep with the browser's isAttributed (SV-CANONICAL-FLAG). Stored placeholders
+# outlive the parsers that wrote them; <synthetic> is a harness stub. `dm` is the
+# joined dim_model; tool_uses.model_id is nullable.
 _UNATTRIBUTED_SQL = ("(COALESCE(dm.value, '')"
                      " IN ('', 'unknown', '(unknown)', '<synthetic>'))")
 
-# An original beats a replayed copy of the same identity regardless
-# of file-key order (SV-CANONICAL-FLAG): fork prefixes re-journal parent
-# requests under a declared model. Without replay rank,
-# both attributed copies tie and a subagent key can beat its parent.
-# NULL replay markers rank as originals.
+# A fork's prefix repeats its parent's requests under a declared model: without this
+# rank both tie and a subagent's key can win. NULL is_replay ranks as an original.
 
 
 def _replay_last(fact_alias: str) -> str:
@@ -48,22 +42,46 @@ def _replay_last(fact_alias: str) -> str:
 
 
 def _winner_order(fact_alias: str) -> str:
-    """The tie-break chain, ending in file_key TEXT order (R2).
-
-    files.file_key is JOINED, never the fact's file_id: file_id is
-    first-seen order, which would flip ties the browser's
-    record-dedup.js — whose arrival order stands in for file_key —
-    resolves the other way (SV-CANONICAL-FLAG lockstep).
+    """The tie-break chain. It ends in file_key's text, not the fact's file_id: that is
+    first-seen order, and the browser's record-dedup.js has arrival order stand in for
+    file_key.
     """
     return (f"{_replay_last(fact_alias)}, {_UNATTRIBUTED_SQL}, "
             f"f.file_key, {fact_alias}.line_num")
 
 
+def _record_winners_sql(where: str = "TRUE") -> str:
+    """Canonical is the row that wins its uuid and then its request within the session: a
+    fork agent's file repeats the answer that launched it under a new uuid. Uuid winners
+    rank first there, so a request with one never loses every row.
+    """
+    return f"""
+        SELECT u.file_id, u.line_num, u.project_id, u.is_canonical,
+               u.won AND (u.request IS NULL OR ROW_NUMBER() OVER (
+                 PARTITION BY u.request, u.session_id, u.project_id, u.seq
+                 ORDER BY u.won DESC, u.replay, u.unanswered, u.ts, u.file_key, u.line_num
+               ) = 1) AS canon
+          FROM (
+            SELECT r.file_id, r.line_num, r.seq, r.ts, r.is_canonical,
+                   f.project_id, f.session_id, f.file_key,
+                   CASE WHEN {_UUID_PRESENT} THEN NULLIF(r.request_id, '') END AS request,
+                   {_replay_last('r')} AS replay, r.output_tokens = 0 AS unanswered,
+                   {_UUID_ABSENT} OR ROW_NUMBER() OVER (
+                     PARTITION BY {_UUID_PARTITION} ORDER BY {_winner_order('r')}
+                   ) = 1 AS won
+              FROM records r
+              JOIN files f ON f.file_id = r.file_id
+              JOIN dim_model dm ON dm.id = r.model_id
+             WHERE {where}
+          ) u
+        """
+
+
 def _patch_winners_sql(scoped: bool) -> str:
-    """Flag each id-less row carrying patch ids canonical iff it wins every
-    patch id it carries: a row with a tool_use_id outranks any id-less row,
-    then _winner_order. Scoped to rows carrying %(patch_ids)s, ranked
-    against every row sharing one of their ids."""
+    """An id-less row with patch ids is canonical iff it wins each of them: a row with a
+    tool_use_id outranks it, then _winner_order. Scoped, the rows carrying %(patch_ids)s
+    are ranked against every row that shares one.
+    """
     cand = "AND t.patch_ids && %(patch_ids)s::text[]" if scoped else ""
     shared = ("AND t.patch_ids && (SELECT array_agg(DISTINCT x.id) FROM cand,"
               " unnest(cand.patch_ids) AS x(id))") if scoped else ""
@@ -114,8 +132,6 @@ def purge_suppressed(scope: Scope | None = None) -> int:
         if not row or not row[0]:
             return 0
         deleted = 0
-        # Read model text through dim_model for ILIKE; scope files through
-        # files.file_key -> file_id.
         filter_sql = (" AND tu.file_id IN (SELECT file_id FROM files "
                       "WHERE file_key = ANY(%(file_keys)s))") if incremental else ""
         params = {"file_keys": file_keys} if incremental else None
@@ -165,9 +181,10 @@ def purge_suppressed(scope: Scope | None = None) -> int:
 
 
 def _teammate_roles_sql(scoped: bool) -> str:
-    """Give each teammate the role its session's last fitting dispatch names.
-    Scoped, the %(mates)s files and the dispatches in the %(files)s of their
-    sessions are read once each, however many share a session or a name."""
+    """A teammate's role is the one its session's last fitting dispatch names. Scoped, the
+    %(mates)s files and the dispatches in their sessions' %(files)s are read once each,
+    however many share a session or a name.
+    """
     ctes, teammates, lead = "", "files", "p"
     source = """JOIN files p ON p.project_id = f.project_id
                             AND p.session_id = f.session_id
@@ -274,15 +291,41 @@ def _updated_tool_hours(
         scope.add_hour(project_id, hour)
 
 
+def _record_identities(conn: psycopg.Connection, scope: Scope) -> dict[str, list]:
+    """The uuids to rank: the run's, and in the sessions they reach those of every request with
+    several rows or a row that lost to one now gone. No index has request_id, so the sessions'
+    `files` are read.
+    """
+    probe = uuid_split.uuid_probe_params(scope.affected_uuids)
+    sessions = sorted(scope.request_sessions)
+    row = conn.execute(db.sql_text(f"""
+        WITH reached AS MATERIALIZED (
+          SELECT DISTINCT r.file_id FROM records r WHERE {_UUID_PROBE} AND r.request_id <> ''
+        )
+        SELECT array_agg(file_id) FROM files WHERE (project_id, session_id) IN (
+          SELECT f.project_id, f.session_id FROM files f JOIN reached USING (file_id)
+           UNION SELECT * FROM unnest(%(projects)s::text[], %(sessions)s::text[]))
+        """), {**probe, "projects": [project_id for project_id, _ in sessions],
+               "sessions": [session_id for _, session_id in sessions]}).fetchone()
+    files = (row[0] if row else None) or []
+    shared = conn.execute(db.sql_text(f"""
+        SELECT uuid FROM (
+          SELECT {uuid_split.uuid_text_sql("r")} AS uuid, r.is_canonical, count(*) OVER (
+                   PARTITION BY r.request_id, f.session_id, f.project_id, r.seq) AS copies
+            FROM records r JOIN files f ON f.file_id = r.file_id
+           WHERE r.file_id = ANY(%s) AND r.request_id <> '' AND {_UUID_PRESENT}
+        ) AS asked WHERE copies > 1 OR NOT is_canonical
+        """), (files,)).fetchall() if files else []
+    return {"files": files, **uuid_split.uuid_probe_params(
+        scope.affected_uuids.union(uuid for uuid, in shared))}
+
+
 def recompute_canonical(
         scope: Scope | None = None,
         should_stop: Callable[[], bool | None] | None = None) -> int:
-    """Set canonical flags globally, or only for identities a run touched.
-
-    The pass's tail is the winner rule's model half: once
-    the flags have settled, every losing replayed copy adopts its
-    original's model (adopt_original_models), so the return value counts
-    reflagged rows and adopted rows together.
+    """Set canonical flags, in a scope only for the identities the run touched; then each
+    losing replayed copy adopts its original's model. Returns reflagged and adopted rows
+    together.
     """
     scope = _phase_scope(scope)
     incremental_scope = (
@@ -292,6 +335,7 @@ def recompute_canonical(
             incremental_scope.affected_uuids
             or incremental_scope.affected_tool_use_ids
             or incremental_scope.affected_patch_ids
+            or incremental_scope.request_sessions
             or incremental_scope.dirty_files):
         return 0
     changed = 0
@@ -300,16 +344,7 @@ def recompute_canonical(
         if not incremental:
             cur = conn.execute(db.sql_text(f"""
                 UPDATE records r SET is_canonical = w.canon
-                  FROM (
-                    SELECT r.file_id, r.line_num,
-                           ({_UUID_ABSENT} OR ROW_NUMBER() OVER (
-                              PARTITION BY {_UUID_PARTITION}
-                              ORDER BY {_winner_order('r')}
-                            ) = 1) AS canon
-                      FROM records r
-                      JOIN files f ON f.file_id = r.file_id
-                      JOIN dim_model dm ON dm.id = r.model_id
-                  ) w
+                  FROM ({_record_winners_sql()}) w
                  WHERE r.file_id = w.file_id AND r.line_num = w.line_num
                    AND r.is_canonical IS DISTINCT FROM w.canon
                 """))
@@ -335,18 +370,12 @@ def recompute_canonical(
             changed += len(conn.execute(db.sql_text(_patch_winners_sql(False))).fetchall())
         else:
             assert incremental_scope is not None
-            if incremental_scope.affected_uuids:
+            identities = _record_identities(conn, incremental_scope)
+            if identities["uuid_cols"] or identities["uuid_fallbacks"]:
+                # A uuid's copy in a session the run left alone stands without the rest of its request.
                 rows = conn.execute(db.sql_text(f"""
-                    WITH winners AS (
-                      SELECT r.file_id, r.line_num, f.project_id, r.is_canonical,
-                             ROW_NUMBER() OVER (
-                               PARTITION BY {_UUID_PARTITION}
-                               ORDER BY {_winner_order('r')}
-                             ) = 1 AS canon
-                        FROM records r
-                        JOIN files f ON f.file_id = r.file_id
-                        JOIN dim_model dm ON dm.id = r.model_id
-                       WHERE {_UUID_PROBE}
+                    WITH winners AS ({_record_winners_sql(_UUID_PROBE)}
+                       WHERE u.request IS NULL OR u.file_id = ANY(%(files)s)
                     ), changed AS (
                       UPDATE records r SET is_canonical = w.canon
                         FROM winners w
@@ -354,7 +383,7 @@ def recompute_canonical(
                          AND {_FLIPS}
                       RETURNING w.project_id, date_trunc('hour', r.ts) AS hour, r.file_id
                     ) SELECT project_id, hour, file_id FROM changed
-                    """), uuid_split.uuid_probe_params(incremental_scope.affected_uuids),
+                    """), identities,
                 ).fetchall()
                 _updated_record_rows(incremental_scope, rows)
                 changed += len(rows)
@@ -423,6 +452,4 @@ def recompute_canonical(
         conn.commit()
     if changed:
         log.info("recompute_canonical: %d rows reflagged", changed)
-    # The winner rule's model half: now that the rank has
-    # settled, a losing replayed copy adopts its original's model.
     return changed + adopt_original_models(scope, should_stop=should_stop)

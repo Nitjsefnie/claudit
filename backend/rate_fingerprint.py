@@ -1,13 +1,10 @@
-"""Per-(model, provider) price-derivation fingerprint.
+"""Fingerprint of what prices a (model, provider) pair.
 
-Equal fingerprints imply equal rate state for identical stored inputs
-(model, tokens/searches, timestamp, provider, incoming meter flag). Hash rate
-data and source for loading, resolution, price assembly, meters and persistence.
-Token/model extraction belongs to the parser version. Clear the stored
-fingerprint after out-of-band input edits (SV-REPRICE).
-
-Bump _STRUCTURE_VERSION when the digest structure changes. Read pricing
-attributes at call time so table patches affect resolution and hashing alike.
+Equal fingerprints mean equal prices for the same stored inputs. It covers the rate
+data and the source of every module that loads, resolves, assembles, meters or stores
+a price; what is parsed belongs to PARSER_VERSION. Clear the stored fingerprint after
+editing stored inputs by hand (SV-REPRICE). Pricing attributes are read at call time,
+so a patched table moves both the price and the hash.
 """
 from __future__ import annotations
 
@@ -20,19 +17,19 @@ from backend import (long_context, meter_tables, model_names, pricing,
                      pricing_document, pricing_load, pricing_rows)
 from backend.pricing_load import RATE_FIELDS
 
-# The digest's own version: bump when the structure's shape changes.
+# Bump when the digest's structure changes.
 _STRUCTURE_VERSION = 10
 
-# Delay parser/persistence imports to avoid cycles.
+# The rest would import in a cycle: hashed_modules adds them.
 _LOGIC_MODULES = (pricing, pricing_load, model_names, meter_tables,
                   long_context, pricing_document, pricing_rows)
 
-# Compute after imports settle so getsource can read every module.
+# Filled at the first use, once every module is imported.
 _LOGIC_CACHE: list[str] = []
 
 
 def hashed_modules() -> tuple:
-    """Hash rate loading, price assembly, meters and persistence; defer cyclic imports."""
+    """The modules of _LOGIC_MODULES and those that would import in a cycle."""
     # pylint: disable=import-outside-toplevel,cyclic-import
     from backend import (ingest_persist, ingest_rate_state, ingest_reprice, ingest_rows,
                          parse, parse_codex, parse_common, parse_projection)
@@ -48,18 +45,13 @@ def _logic() -> str:
     return _LOGIC_CACHE[0]
 
 
-# Memo per (raw model, provider). The rate tables load once
-# and are immutable at runtime, so the memo cannot rot in production;
-# tests patch tables between calls and go through
-# clear_fingerprint_cache().
+# By (raw model, provider). The tables never change at runtime; a test that patches
+# them calls clear_fingerprint_cache().
 _FP_CACHE: dict[tuple[str, str | None], str] = {}
 
 
 def clear_fingerprint_cache() -> None:
-    """Empty every memo derived from the loaded tables, including the
-    tier fallbacks' (pricing.clear_tier_fallbacks): tests patch the
-    tables between calls, and a memo computed under a patch must never
-    outlive it."""
+    """Also pricing's own memos: none may outlive the patch it was computed under."""
     pricing.clear_tier_fallbacks()
     pricing.clear_meter_keys()
     _FP_CACHE.clear()
@@ -84,9 +76,8 @@ def _schedule(
 
 
 def _model_doc(norm: str) -> dict:
-    """The model-alone resolution branch: a request with no provider row resolves here."""
-    # This module mirrors resolve() member-for-member, so the
-    # private resolvers it fingerprints are its direct interface.
+    """How a request without a provider row resolves."""
+    # The private resolvers are this module's interface: it mirrors resolve().
     key = pricing._match_key(norm)  # pylint: disable=protected-access
     if key is None:
         return {"key": None, "list": None, "windows": []}
@@ -99,8 +90,7 @@ def _model_doc(norm: str) -> dict:
 
 
 def _tier(norm: str) -> list | None:
-    """The FIRST matching family fallback's index and rates, when the
-    id matches no table key."""
+    """The first family fallback that matches, for an id that matches no table key."""
     if pricing._match_key(norm) is not None:  # pylint: disable=protected-access
         return None
     for index, (pattern, rates) in enumerate(
@@ -111,8 +101,7 @@ def _tier(norm: str) -> list | None:
 
 
 def _provider_doc(norm: str, provider: str) -> dict:
-    """The provider-row branch: the folded key, its list price, dated
-    windows, and the schedule riding each window's history entry."""
+    """How a request with a provider row resolves."""
     fold = pricing._provider_key(norm, provider)  # pylint: disable=protected-access
     schedules: dict = {}
     list_rates = None
@@ -128,20 +117,14 @@ def _provider_doc(norm: str, provider: str) -> dict:
             [end.isoformat(), _rates(rates), _schedule(schedules.get(index))]
             for index, (end, rates) in enumerate(windows)
         ],
-        # resolve() consults the schedule riding the NEWEST history
-        # entry (index == len(windows)) once every dated window has
-        # ended — on a row with a schedule on the tail entry, the tail
-        # is where it rides. The per-window entries above cannot carry
-        # it, so the fp names it here: a whole-week schedule on a
-        # one-entry row must move the fp.
+        # resolve() takes the newest entry's schedule once every dated window has ended;
+        # the windows above cannot hold it.
         "tail": _schedule(schedules.get(len(windows))),
     }
 
 
 def _vendor_doc(norm: str) -> dict:
-    """The bare-id vendor branch: the tracked key the bare form matches,
-    and that row's list price and dated windows — the inputs the
-    bare path consults (the provider-specific schedule is not applied)."""
+    """The tracked row a bare id matches. Its schedule is left out: the bare path ignores it."""
     tracked = pricing._vendor_match(norm)  # pylint: disable=protected-access
     if tracked not in pricing.VENDOR_HOSTS:
         return {"key": None, "list": None, "windows": []}
@@ -154,31 +137,26 @@ def _vendor_doc(norm: str) -> dict:
 
 
 def _document(model: str, provider: str | None) -> dict:
-    """The fingerprinted structure, exactly the inputs resolve()
-    consults for this pair."""
+    """Exactly what resolve() reads for this pair."""
     norm = pricing._normalise(model)  # pylint: disable=protected-access
     doc: dict = {
         "v": _STRUCTURE_VERSION,
         "logic": _logic(),
         "norm": norm,
         "free": pricing._is_free(model, norm),  # pylint: disable=protected-access
-        # The reprice pass's meter re-derivation consults membership and
-        # every member's bands, so a data-only edit to
-        # any threshold or factor moves every pair's fingerprint.
+        # The reprice pass derives the meter again from these, so an edit of any band
+        # moves every pair.
         "metered": sorted(pricing.LONG_CONTEXT_MODELS),
         "meter_entries": sorted(pricing.LONG_CONTEXT_METERS.items()),
     }
     if doc["free"]:
-        # A free id prices at zero without consulting any table, so its
-        # fingerprint names no table data at all.
+        # zero, without a table
         return doc
-    # Use resolve()'s domain and ordering: free ids never fold, while a
-    # tracked prefix redirects provider/model/vendor lookups to the bare id.
+    # In resolve()'s order: a free id is never folded, a tracked prefix is, before every
+    # lookup.
     norm = pricing._fold_vendor_prefix(norm)  # pylint: disable=protected-access
     doc["resolution_norm"] = norm
-    # The selected vendor key and row also cover fallback when a named
-    # provider has no applicable row. The fold result records its namespace
-    # and bare-form membership dependencies without hashing unrelated rows.
+    # Also the fallback of a named provider without an applicable row.
     doc["vendor"] = _vendor_doc(norm)
     if provider:
         doc["provider"] = _provider_doc(norm, provider)
@@ -190,12 +168,6 @@ def _document(model: str, provider: str | None) -> dict:
 
 
 def pair_fingerprint(model: str, provider: str | None) -> str:
-    """The current rate fingerprint of one (model, provider) pair.
-
-    A stable sha256 hex digest over the canonical JSON of exactly the
-    rate data pricing.resolve() consults for the pair (see the module
-    docstring for the soundness contract). Memoized per pair.
-    """
     cache_key = (model, provider)
     try:
         return _FP_CACHE[cache_key]

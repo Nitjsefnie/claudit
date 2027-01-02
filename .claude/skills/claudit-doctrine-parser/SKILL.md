@@ -27,6 +27,10 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `DISTINCT ON (uuid) ORDER BY uuid, <replay-last>, <unattributed-last>,
   file_key` picks. No persisted Phase 2 rollup.
 - `<task-notification>` ref detection for sub-agent jsonls.
+- Text Claude Code writes as a user record is no prompt and splits no turn: a
+  record with `isMeta` that no typed command precedes, one with
+  `isCompactSummary`, a text that opens with an XML tag, and the
+  `[Workflow harness — user request]` an agent gets before its task.
 - Sidecar `data/subagents/agent-*.jsonl` resolution.
 - Context turns: backend and browser `computeTurnStats` use line order, take a
   turn's last usage and drop a turn whose context is zero or above
@@ -36,6 +40,15 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   Codex prompt is one `task_started`: the browser emits one `user_message`
   there, whose text is what was typed in the turn, else the first message sent
   to it that is not injected context, else a placeholder, never blank.
+- Claude forks: a session started by `/branch` or `--fork-session` opens with a
+  copy of the one it continues, uuids and times included. A copied line has
+  `forkedFrom` or, an answer since about version 2.1.335, the `requestSessionId`
+  of the session that made it; no session's own line has either
+  (`parse.is_copied`). Every line up to the last one so marked is a copy.
+- Copies in a fork, Claude's or Codex's: the rows of its copied lines are marked
+  `is_replay`, and its prompts, context turns and rate-limit hits are its own
+  only. One whose original is not stored is counted nowhere, while its requests
+  then count for the fork.
 - Codex forks: a forked rollout opens with a `session_meta` per thread, its own
   first, then its parent's and so on, each with the `timestamp` the thread was
   created at, and repeats its ancestors' history, model declarations included.
@@ -70,13 +83,13 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   alone and books whole: if it equals its own `last_token_usage`, a counter left
   out being zero, or if that usage counts nothing, as after a response that
   ended incomplete, and the total is the lower one in any counter or equals the
-  usage of the last `token_usage_record` that no compaction took. Any other
+  usage of the last `token_usage_record` no request is booked for. Any other
   total below the one before it is taken for no request. A rollout's first
   `token_count` books the request its `last_token_usage` holds, since the total
   may go on from another rollout: nothing if that holds `total_tokens` alone, an
   estimate of the context after a compaction. If that usage counts nothing, as
   after a first response that ended incomplete, it books the usage of the last
-  `token_usage_record` before it that no compaction took, or nothing without
+  `token_usage_record` before it no request is booked for, or nothing without
   one. In the rollout a revert or a fork starts, whose first `session_meta`
   names a `history_base` it does not repeat, `last_token_usage` can be that of
   the other rollout's last request: Codex repeats it when a request is refused,
@@ -94,13 +107,23 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   answer of nothing but an item type that version did not know. Known limits:
   without that history, an interrupted request, or an incomplete response
   without an id, that left output in the turn books the other rollout's last
-  request again, and an answer whose turn was cut before its `token_count` is
-  not booked; without it, or in a rollout that names none, a first response that
+  request again, and an answer cut before its `token_count` is not booked where
+  its version writes no `token_usage_record`; without it, or in a rollout that names none, a first response that
   ends incomplete without an id is not booked, since only the total holds its
   tokens; of one without an id at which the counter started again, at a total
   not below the one before it in any counter, only what exceeds that one books;
   a request after the counter started again, at a total its thread had already
   reached before, has that request's uuid and counts as it.
+- Codex usage records: each answered request writes a `token_usage_record` and
+  then the `token_count` that books it, or for a compaction a `compacted` on the
+  next line, which books the record. A record with neither when the next one, the
+  turn's end, a `task_started` or the end of the file comes books by itself, under
+  `<owner>:<response_id>`, at its own line, time, model and tier, with the
+  searches pending then. Like a compaction's, it is no reply and takes none of
+  the turn's text. One that counts nothing books nothing. Later totals leave it
+  out if Codex was killed, and include it if only the turn ended: where the next
+  total's advance less the usage of such records is the request's own, or is
+  nothing and no newer record waits, it books only what is left.
 - Codex service tier: a request takes the `service_tier` of the last
   `thread_settings_applied` before it, stored as its `provider`
   (SV-PROVIDER-RATES); `default` or none stores NULL.
@@ -110,7 +133,9 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   it, since the request that ran the search is in no transcript; Codex counts
   each `response_item/web_search_call` once, plus each standalone `web.run`
   `web_search_end` (an `exec-` call id, or a booked `web.run` call's); any
-  other `web_search_end` counts nothing. Codex searches join the request the next
+  other `web_search_end` counts nothing, and neither does either of them whose
+  `action.type` is there and is not `search` (`open_page`, `find_in_page`), which
+  costs no search fee. Codex searches join the request the next
   `token_count` books. Each search pending at one that does not advance the
   counter books a record of its own, at the search's line, in every rollout:
   zero tokens, no reply and no context, its uuid that request's plus the
@@ -552,7 +577,13 @@ what a dispatch asked for:
   carry no `write_targets` and no churn. Lane wires have no status
   field, so the lane classifier reads the failure text: errored and not
   a recognizable rejection →
-  `tool_error`; errored with no readable text → `failed`.
+  `tool_error`; errored with no readable text → `failed`. A Codex call
+  also fails when a command in it exits with an error, which its output
+  need not say: a `CommandExecution` item with an `exit_code` other than 0
+  marks the one call of the turn still without an output, as `tool_error`
+  with `Exit code N` and the command's output as its text, and the call
+  keeps its churn. A background command that ends between two calls fails
+  none. Known limit: Codex 0.146 writes no such item.
 - `error_text` — the first `parse.ERROR_TEXT_MAX` chars of the failed
   result. Grouping on it separates hook denials from real failures, so
   the parser needs no hook vocabulary.

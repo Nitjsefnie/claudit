@@ -1,7 +1,4 @@
-"""Bounded object fetch, per-file parsing and fetch/persist pipelines.
-
-Keep worker machinery leaf-ward of ingest, which re-exports its established seams.
-"""
+"""Object fetch, per-file parsing and the fetch/persist pipelines. Imports nothing of ingest, which re-exports it."""
 from __future__ import annotations
 
 import logging
@@ -36,25 +33,17 @@ log = logging.getLogger("claudit.ingest")
 TRANSIENT_FETCH_ERRORS = (OSError, BotoCoreError, ClientError)
 CORRUPT_PAYLOAD_ERRORS = (lzma.LZMAError, EOFError)
 
-# The pool child's per-file stage accumulator: parse_wire
-# plants a dict here before calling the parse unit, and fetch_and_parse
-# writes this file's child work into it — the channel is per-thread, so
-# the parse_call seam stays a picklable module-level callable. Each
-# worker resolves it from the forkserver's preloaded modules. The
-# parent's pipeline_pool sums the returned stages into _RunTiming.
+# A pool child's stage times for one file: parse_wire puts a dict here and
+# fetch_and_parse fills it. Per thread, so that parse_call stays picklable.
 _STAGES = threading.local()
 
 
 def fetch_with_retry(key: str, etag: str | None = None,
                      size: int | None = None) -> bytes:
-    """Retry transient object-store failures; never retry bad payloads.
+    """Retry transient object-store failures, never a bad payload.
 
-    `etag`/`size`, when given, switch this GET to the deploy's disk blob
-    cache (CLAUDIT_R2_BLOB_CACHE): r2.get_object answers a hit without the round
-    trip and stores a miss after it. The unit passes them only when the
-    cache is enabled, so a patched fetch callable keeping the original
-    (key) shape keeps working with the cache off — the bench's memory
-    reader included.
+    `etag` and `size` are passed only with the disk blob cache on, so a fetch
+    callable that takes the key alone works without it.
     """
     for attempt in range(1, FETCH_ATTEMPTS + 1):
         try:
@@ -81,7 +70,6 @@ def fetch_with_retry(key: str, etag: str | None = None,
 
 
 def _stored_rollouts(key: str, fetch: Callable, thread_id: str) -> Iterator[bytes]:
-    """Fetch what is stored for another thread of key's project."""
     bucket, object_key = r2.split_key(key)
     for candidate in key_layout.lane_thread_keys(object_key, thread_id):
         try:
@@ -97,29 +85,17 @@ def fetch_and_parse(key: str, sidecar_key: str | None,
                     etag: str | None = None,
                     size: int | None = None, *,
                     collection: CollectionPolicy | None = None) -> dict:
-    """Fetch and parse one object without opening a database connection.
+    """Fetch and parse one object; opens no database connection.
 
-    `stages` books this file's child work: the main fetch
-    wall, the xz inflate it paid (popped from r2's per-thread stamp), the
-    parse, and the sidecar fetch when one runs. It is inert when None —
-    every caller but the timed pool child, which plants the accumulator
-    on _STAGES because the `parse_call` seam's fixed shape cannot carry
-    the dict through.
-
-    `etag`/`size` carry the listing identity for the deploy's disk blob
-    cache: when the cache is enabled they are forwarded to
-    the fetch callable, whose cache-aware shape is fetch(key, etag, size)
-    — r2.get_object answers a hit without the GET. Without them, or with
-    the cache off, use fetch(key). The sidecar
-    fetch stays etag-less either way: it rides one joined etag with its
-    transcript, and refetching a tiny sidecar costs the round trip alone.
+    `stages` takes this file's times; a pool child plants it on _STAGES, since
+    parse_call's signature cannot carry it. The sidecar is fetched without an etag:
+    it shares one joined etag with its transcript.
     """
     if stages is None:
         stages = getattr(_STAGES, "stages", None)
     fetch_started = None
     if stages is not None:
-        # Drop any stamp left by an earlier fetch on this thread, so
-        # this file's decompress booking is only its own work.
+        # an earlier fetch on this thread may have left a stamp
         r2.pop_decompress_seconds()
         fetch_started = time.perf_counter()
     data = (fetch(key, etag, size)
@@ -127,17 +103,14 @@ def fetch_and_parse(key: str, sidecar_key: str | None,
     parse_started = None
     if stages is not None and fetch_started is not None:
         parse_started = time.perf_counter()
-        # The GET span carries the .xz inflate get_object ran
-        # in-call (stamped on this thread); pop it first and book the GET
-        # as span minus inflate, so child_fetch and child_decompress are
-        # disjoint slices. A base rollout's fetch falls to the parse.
+        # the GET without the inflate that get_object ran inside it
         stages["child_decompress"] = r2.pop_decompress_seconds()
         stages["child_fetch"] = ((parse_started - fetch_started)
                                  - stages["child_decompress"])
     parse_file = parse.parse_file if parse_file is None else parse_file
     head = data[:data.find(b"\n")]
     if b'"history_base"' in head or b'"forked_from_id"' in head:
-        # A Codex rollout may need the one it goes on from or repeats.
+        # it may need the rollout it goes on from or repeats
         parse_file = partial(parse_file, read_rollout=partial(_stored_rollouts, key, fetch))
     if collection is None:
         parsed = parse_file(key, data)
@@ -170,10 +143,7 @@ def pipeline_threads(todo: list[tuple], parser_version: str,
                      parse_call: Callable, persist_call: Callable,
                      check_shutdown: Callable) -> tuple[int, int, int]:
     # pylint: disable=too-many-arguments,too-many-positional-arguments
-    """The in-process pipeline: thread-pool fetch+parse in bounded chunks,
-    persist inline on the calling thread (one file per transaction).
-    Behaviour and phase accounting are exactly the pre-pool behaviour.
-    """
+    """Fetch and parse in a thread pool, a bounded chunk at a time; persist on the calling thread."""
     # pylint: disable=too-many-locals,too-many-branches
     inserted = 0
     reparsed = 0
@@ -186,8 +156,7 @@ def pipeline_threads(todo: list[tuple], parser_version: str,
     for start in range(0, len(todo), chunk):
         check_shutdown()
         if start:
-            # Between persist batches: a full reparse reclaims its
-            # per-file dead rows before the next batch inserts.
+            # a full reparse reclaims its dead rows before the next batch inserts
             batch_vacuum.maybe(reparsed)
         for (obj, proj, stored), parsed, exc in resolve(
             todo[start:start + chunk],
@@ -224,24 +193,11 @@ def fetch_parse_persist(todo: list[tuple], parser_version: str,
                         seen_keys: set[str],
                         parse_call: Callable, persist_call: Callable,
                         check_shutdown: Callable) -> tuple[int, int, int]:
-    """Fetch+parse the queued files and persist as results arrive.
+    """Fetch, parse and persist the queued files; returns (inserted, reparsed, vanished).
 
-    Two pipelines, chosen by parse_process_count(): 1 = the in-process
-    thread pipeline (the GIL serialises the pure-Python parse; the test
-    suite pins this), >1 = the process pool (the parse is real CPU work,
-    so process workers can execute in parallel). Both share the
-    unit of work, the failure booking, and the per-file transaction
-    boundary; the equality test pins their DB state together. Chunking
-    bounds memory; each chunk's persist drain runs while the next
-    chunk's parses execute.
-
-    `parse_call`/`persist_call`/`check_shutdown` are this module's host's
-    seams, passed in so the mechanics stay leaf-ward of `ingest`.
-
-    A VanishedObject is discarded from `seen_keys` so the orphan sweep
-    treats the key as one the listing never showed.
-
-    Returns (inserted, reparsed, vanished).
+    One process runs the thread pipeline, more the process pool, since a parse is
+    CPU work under the GIL; a test pins that both leave the same database. A vanished
+    object leaves `seen_keys`, so the orphan sweep treats it as never listed.
     """
     # pylint: disable=too-many-locals
     inserted = 0
@@ -273,8 +229,7 @@ def fetch_parse_persist(todo: list[tuple], parser_version: str,
             if current.last_parse_done is not None:
                 parse_wall = current.last_parse_done - fetch_parse_started
                 current.phases.mark("fetch_parse", parse_wall)
-                # The pool wall's parts, emitted as breakdown
-                # figures so the sum/gap accounting stays wall-only.
+                # parts of the wall, outside the sum
                 _emit_fetch_parse_parts(current.phases, current)
                 current.phases.mark(
                     "persist", time.perf_counter() - current.last_parse_done)
@@ -292,16 +247,9 @@ def fetch_parse_persist(todo: list[tuple], parser_version: str,
 
 def parse_wire(item: tuple, parse_call: Callable,
                timed: bool = False) -> dict | tuple[dict, dict[str, float]]:
-    """The unit submitted to the parse process pool: fetch and parse one
-    wire (and its sidecar) in a forkserver child. `parse_call` is pickled with
-    the item (a module-level attr of an importable module); the child
-    inherits preloaded modules and touches no database state.
+    """One file's work in a forkserver child, `parse_call` pickled with it.
 
-    With `timed` (the run carries a timing context), the unit
-    plants the stage accumulator the parse unit's fetch_and_parse writes
-    into, returns (parsed, stages) — the per-file child work — and always
-    clears the accumulator. Without it, the bare parsed dict, the shape
-    persist submission expects.
+    `timed` returns (parsed, stage times), else the parsed dict alone.
     """
     obj, _proj, _stored = item
     if not timed:
@@ -323,27 +271,15 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
                   parse_call: Callable, persist_call: Callable,
                   check_shutdown: Callable) -> tuple[int, int, int]:
     # pylint: disable=too-many-arguments,too-many-positional-arguments
-    """The process-pool pipeline: forkserver children fetch+parse, a bounded
-    pool of threads persists. Chunks still bound memory; each chunk's
-    persist drain runs while the NEXT chunk's parses execute, so neither
-    stage idles on the other and no thread is a serial floor.
+    """Fetch and parse in forkserver children, persist in a bounded thread pool.
 
-    Per-file failure isolation is per stage: a parse error or a persist
-    error books its file via record_failure and the run continues.
-    BrokenProcessPool and FatalFetchError mean the fetch path itself is
-    broken, so they belong to the run and escape.
+    A chunk persists while the next one parses, so neither stage waits for the other.
+    A file's parse or persist error is booked and the run goes on; BrokenProcessPool
+    and FatalFetchError mean the fetch path is broken, and end it.
 
-    Phase accounting: fetch_parse is the wall until the last parse
-    completion, persist the drain after it — disjoint, so the TIMING
-    line's sum never exceeds its total. With a timing context in force,
-    the wall's parts are also accumulated onto the run:
-    the child work parse_wire's stage dicts report, summed across the
-    children; the persist work persist_seconds already sums; and this
-    thread's two blocking points — waiting on parse results and draining
-    persists while the next chunk parses (the post-loop drain
-    runs after the wall closes, so it is booked to persist instead) — so
-    one reparse's line says where its time went. The parts
-    are breakdown figures (mark_part), never phases in the sum.
+    fetch_parse is the wall up to the last parse, persist the drain after it: they
+    do not overlap. What is booked inside the wall (child work, waits) is a
+    breakdown, no part of the sum.
     """
     # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     inserted = 0
@@ -359,9 +295,7 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
     def drain(persist_futures: dict, stored_by_key: dict,
               in_wall: bool = True) -> None:
         nonlocal inserted, reparsed
-        # In-wall drains only: the post-loop drain runs after
-        # last_parse_done closes the fetch_parse wall, so its blocking is
-        # persist-phase time and must not enter wait_persist.
+        # the drain after the loop is persist time: the fetch_parse wall is closed
         drain_started = (time.perf_counter()
                          if current is not None and in_wall else None)
         try:
@@ -385,17 +319,13 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
 
     with parse_pool(processes, os.getpid()) as pool, \
             ThreadPoolExecutor(max_workers=persist_workers) as persist_pool:
-        # The previous chunk's (persist futures, stored map), drained while
-        # this chunk's parses run — the drain costs no parse throughput.
+        # the previous chunk's persists, drained while this one parses
         pending: tuple[dict, dict] | None = None
         timed = current is not None
         try:
             for start in range(0, len(todo), chunk):
-                # Checked BEFORE the previous chunk's drain: on abort the
-                # in-flight persists still execute during the with-block
-                # shutdown and land in the DB, but their counts are never
-                # booked — the run closes aborted with partial counts, which
-                # is the documented abort contract; the next run converges.
+                # Before the drain: on an abort the persists in flight still land, uncounted;
+                # the run closes aborted and the next one converges.
                 check_shutdown()
                 items = todo[start:start + chunk]
                 stored_by_key = {o.key: stored for o, _p, stored in items}
@@ -405,10 +335,7 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
                     for it in items}
                 if pending is not None:
                     drain(*pending)
-                    # Between persist batches: a full reparse reclaims
-                    # its per-file dead rows before the next drain
-                    # inserts into them; the new chunk's
-                    # parses are already running underneath.
+                    # a full reparse reclaims its dead rows before the next drain inserts
                     batch_vacuum.maybe(reparsed)
                 pending = None
                 wait_started = (time.perf_counter()
@@ -440,20 +367,14 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
                     persist_futures[persist_pool.submit(
                         persist_call, obj, proj, parsed, parser_version,
                         current)] = obj
-                # No finally: a fatal escape (FatalFetchError /
-                # BrokenProcessPool) abandons the run, so the chunk's
-                # partial wait is not worth a nesting level the
-                # suppression baseline refuses.
+                # no finally: a fatal error abandons the run, and with it this wait
                 if current is not None and wait_started is not None:
                     current.wait_parse += time.perf_counter() - wait_started
                 pending = (persist_futures, stored_by_key)
             if pending is not None:
                 drain(*pending, in_wall=False)
         except IngestAborted:
-            # Abort mid-chunk: drop the queued parses and let the pools
-            # stop behind their current items. The workers themselves die
-            # on the service's stop (parse_worker_init); the run closes
-            # aborted and the next run converges.
+            # The workers die with the service's stop (parse_worker_init).
             pool.shutdown(wait=False, cancel_futures=True)
             persist_pool.shutdown(wait=False, cancel_futures=True)
             raise

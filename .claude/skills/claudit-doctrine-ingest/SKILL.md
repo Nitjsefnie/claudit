@@ -225,15 +225,24 @@ declarations it repeats, else the file's first), so a bare
 attribution-then-key rank would let the fork's copy win and count the
 parent's history as the fork's —
 `records.is_replay`/`tool_uses.is_replay`, set by
-`codex_fork.mark_replay` on the rows before the fork's own history begins
-(SV-PARSER-SPEC), rank those copies last. Then the copy whose
+`codex_fork.mark_replay` on the rows before the fork's own history begins, of a
+Codex rollout or a forked Claude session (SV-PARSER-SPEC), rank those copies last. Then the copy whose
 model is attributed beats an unattributed one — the lane fallback
 `unknown`, the Claude fallback `(unknown)`, the empty string and NULL
 all count unattributed, as does `<synthetic>` (Claude's
 harness-fabricated stub model: it names no model at all) — then
-`files.file_key`; `line_num` breaks ties within a file. NULL (every
-non-Codex row and every row parsed before the replay flag existed) ranks
+`files.file_key`; `line_num` breaks ties within a file. NULL (every row of a file
+that is no fork and every row parsed before the replay flag existed) ranks
 as an original. NULL-`uuid` rows (legacy) are always canonical.
+
+Within a session one request counts once too: the file of a fork agent repeats
+the answer that launched it under a new uuid. Of the rows of one project and
+session with the same non-empty `request_id` and `seq` (which keeps an advisor
+call apart from its request), one is canonical: a winner of its uuid first, so
+that a request never loses every row, then an original before a replay, a row
+with output before one without, the earliest `ts`, `files.file_key` and
+`line_num`. Copies in different sessions are found by uuid alone. The browser has
+no such rank: it parses one transcript at a time.
 
 Reads must filter `WHERE is_canonical` and must not reintroduce
 `DISTINCT ON (uuid)`: that re-sorts the whole table per read.
@@ -244,7 +253,9 @@ tool-use ids and patch ids contributed by dirty files before or after
 mutation, so deleting a former winner still promotes the next row. It
 reaches the UUIDs through `records_uuid_idx` and `records_fallback_idx`:
 `uuid_split.uuid_probe_sql` returns a UUID with every counter of it, whole
-partitions that rank as in a full rebuild. Dirty files' NULL-identity rows
+partitions that rank as in a full rebuild. `request_id` has no index, so the
+run also ranks, in the sessions those UUIDs or its dirty files belong to, each
+request with several rows and each row that is not canonical. Dirty files' NULL-identity rows
 (a tool row also without patch ids) are set canonical. The UPDATE touches
 only rows whose flag flips, and each flip adds its project-hour to the
 rollup scope via the UTC-instant normalizer, so both folds of a repeated

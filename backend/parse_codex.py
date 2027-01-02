@@ -1,16 +1,14 @@
-"""Parse Codex rollout JSONL into the shared per-file records/turns shape.
+"""Parse Codex rollout JSONL into the shared per-file records/turns shape (SV-PARSER-SPEC).
 
-parse_file detects the lane. Read flat events and item_completed envelopes;
-FileChange/AgentMessage carry churn/text, while CommandExecution duplicates
-response_item tool calls and must not count twice.
+Flat events and item_completed envelopes are both read. A CommandExecution item
+repeats a response_item tool call and must not count twice.
 
-Difference cumulative token snapshots. Recover the first baseline as
-total - last so fork-inherited usage is excluded; difference from zero where
-the counter starts again; skip non-advancing duplicates. Cached input and cache
-writes are subsets of input, not addends.
-Token events carry no model: use turn_context/thread_settings_applied and
-attribute what precedes the first declaration to its model. Cross-file request
-identity must survive replay; ingest handles canonical dedup (SV-PARSER-SPEC)."""
+Token snapshots are cumulative: each is differenced from the one before. The
+first baseline is total - last, which leaves out a fork's inherited usage; a
+counter that starts again is differenced from zero. Cached input and cache
+writes are subsets of input. A token event names no model: it takes the last
+declared one, and the first one where it precedes every declaration.
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -21,8 +19,8 @@ from backend.line_decoders import JSONDecodeError, codex_loads
 
 from backend import pricing
 from backend.codex_fork import (
-    RolloutReader, begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread)
-from backend.parse_common import (_append_usage_record,
+    RolloutReader, begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread, own_turns)
+from backend.parse_common import (_append_usage_record, _close_turn,
                                   _end_turn, _finish_parse,
                                   _mark_assistant_event, _nonempty_str,
                                   _note_agent_role,
@@ -32,7 +30,7 @@ from backend.json_shape import as_dict, as_list
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.codex_tool_rows import (  # pylint: disable=unused-import
     _codex_model, _codex_output_text, _diff_churn, _change_churn,
-    _codex_dispatch_args, _codex_tool_call, _codex_tool_result, _codex_patch)
+    _codex_command, _codex_dispatch_args, _codex_tool_call, _codex_tool_result, _codex_patch)
 
 if TYPE_CHECKING:
     from backend.lane_state import _CodexState
@@ -67,7 +65,6 @@ def _codex_record_uuid(st: _CodexState, request: object, line_num: int) -> str:
 
 
 def _codex_usage(raw: dict) -> dict:
-    """A usage with every counter; one the rollout leaves out is zero."""
     return {k: int(raw.get(k) or 0) for k in _CODEX_USAGE_KEYS}
 
 
@@ -87,9 +84,20 @@ def _codex_counter_restarted(st: _CodexState, before: dict, total: dict, last: d
             and _codex_usage(as_dict(st.usage_record[2].get("usage"))) == total)
 
 
+def _codex_less_cut(st: _CodexState, delta: dict, last: dict) -> dict:
+    """The snapshot's own usage: a Codex that was not killed counts the cut requests too."""
+    own = _codex_usage(last if st.usage_record is None else as_dict(st.usage_record[2].get("usage")))
+    rest = delta
+    for usage in reversed(st.cut):
+        rest = {k: rest[k] - usage[k] for k in _CODEX_USAGE_KEYS}
+        if rest == own or (st.usage_record is None and not any(rest.values())):
+            return rest
+    return delta
+
+
 def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                        payload: dict) -> None:
-    """Book ONE billing record per real request (traps 1-4)."""
+    """Book one billing record per real request."""
     info = as_dict(payload.get("info"))
     total = as_dict(info.get("total_token_usage"))
     if not total:
@@ -97,9 +105,7 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     cumulative = _codex_usage(total)
     last = as_dict(info.get("last_token_usage"))
     if st.prev_usage is None:
-        # Trap 1. This file's inherited baseline is its first cumulative
-        # snapshot minus the request that produced it, so the first delta is
-        # that request alone and the parent's millions never enter a sum.
+        # The first snapshot minus its own request is what the file inherited.
         if st.base is not None or not any(last.values()):
             last = first_usage(st, line_num, cumulative, last)
         st.prev_usage = (_CODEX_ZERO_USAGE if total == last else
@@ -111,7 +117,9 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
-    # Trap 2: a duplicate or non-advancing snapshot.
+    if st.cut:
+        delta = _codex_less_cut(st, delta, as_dict(info.get("last_token_usage")))
+    # a duplicate or a snapshot that does not advance
     repeated = delta["input_tokens"] <= 0 and max(list(delta.values())[:-1]) <= 0
     searches = st.searches
     if repeated and not searches:
@@ -120,6 +128,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     if repeated:
         _codex_bill_searches(st, line_num, ts, uuid, delta)
     else:
+        st.usage_record = None
+        st.cut.clear()
         _codex_book(st, line_num, ts, uuid, delta, len(searches) if searches else None,
                     st.lane_generation.bind() if st.lane_generation is not None else None)
     if searches:
@@ -153,7 +163,9 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
             _codex_book(st, line_num, ts, uuid, usage, 1)
 
 
-def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
+def _codex_search(st: _CodexState, line_num: int, search_id: object, action: object) -> None:
+    if as_dict(action).get("type") not in (None, "search"):
+        return  # opening a page and finding in one cost no search fee
     if not search_id and 0 < st.fork_line < line_num:
         search_id = f"{st.thread_id or ''}:{line_num}"
     st.searches.append((line_num, str(search_id or "")))
@@ -172,22 +184,16 @@ def _codex_fold_searches(rec: dict, count: int) -> None:
 def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
                 usage: dict, web_search_requests: int | None = None,
                 generation_s: float | None = None) -> None:
-    # Cached and cache-write input are subsets of input_tokens. Keep
-    # cache writes in their own billed bucket: folding into fresh underbills
-    # writes, while folding into cached uses the wrong rate. The field is
-    # billable even when a transcript reports zero writes.
+    # Cached and cache-write input are subsets of input_tokens, each billed at its own rate.
     total_in = max(0, usage["input_tokens"])
     read = max(0, usage["cached_input_tokens"])
     create = max(0, usage["cache_write_input_tokens"])
     fresh = max(0, total_in - read - create)
-    # Subset of output, not an addend — carried, never added to cost.
+    # a subset of output, never added to the cost
     reasoning = max(0, usage["reasoning_output_tokens"])
-    # Trap 4: the payload names no model; the surrounding turn_context does.
 
-    # The long-context meter is a property of the model's rate card, not of
-    # the plan that served the request — every record is billed as if it
-    # were an API call, so a subscription rollout above the
-    # threshold bills the meter exactly as an API-key one does.
+    # The long-context meter belongs to the model's rate card: a subscription's
+    # rollout is billed as an API call too.
     _append_usage_record(
         st, line_num, ts,
         uuid,
@@ -202,18 +208,15 @@ def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
 def _codex_book_aside(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
                       usage: dict, web_search_requests: int | None = None) -> None:
     """Book a record that is no reply: the turn keeps its anchor and text."""
-    anchor = st.pending_turn_begin_ts, st.first_assistant_event_ts
+    kept = st.pending_turn_begin_ts, st.first_assistant_event_ts, st.reply_chars
     _codex_book(st, line_num, ts, uuid, usage, web_search_requests)
-    st.pending_turn_begin_ts, st.first_assistant_event_ts = anchor
+    st.pending_turn_begin_ts, st.first_assistant_event_ts, st.reply_chars = kept
     st.records[-1] |= {"reply_latency_s": None, "text_chars": 0}
 
 
 def _codex_rate_limit(st: _CodexState, line_num: int, ts: datetime | None,
                       payload: dict) -> None:
-    """Book any non-null reported rate-limit condition, collapsing repeats.
-
-    The field values are not constrained to a known hit vocabulary, so
-    retain str(value) for display rather than guessing its encoding."""
+    """Book each reported rate-limit condition once; its values are no fixed vocabulary, so they are kept as text."""
     rl = as_dict(payload.get("rate_limits"))
     kind = rl.get("rate_limit_reached_type")
     if not kind and not rl.get("spend_control_reached"):
@@ -236,12 +239,7 @@ def _codex_rate_limit(st: _CodexState, line_num: int, ts: datetime | None,
 
 
 def _codex_session_role(payload: dict) -> str | None:
-    """The agent role one session_meta names, if any.
-
-    A subagent's rollout carries it at `agent_role`, mirrored under
-    `source.subagent.thread_spawn`; a main rollout carries neither.
-    Anything but a non-empty string, at either place, is no role.
-    """
+    """A subagent's role: `agent_role`, or `source.subagent.thread_spawn`'s; a main rollout has neither."""
     role = _nonempty_str(payload.get("agent_role"))
     if role:
         return role
@@ -255,39 +253,32 @@ def _codex_session_role(payload: dict) -> str | None:
 
 def _codex_item_completed(st: _CodexState, line_num: int,
                           ts: datetime | None, payload: dict) -> None:
-    """Route item_completed by item.type alongside flat event spellings.
+    """Route item_completed by item.type.
 
-    Flat and enveloped spellings are disjoint per file, so reading both
-    does not duplicate FileChange churn or AgentMessage text.
-    Read FileChange/AgentMessage quantities and Reasoning output, which
-    can end reply latency without counting usage. CommandExecution repeats
-    a response_item tool call, so counting it doubles tool rows.
-    UserMessage, SubAgentActivity, ContextCompaction, Extension, ImageView
-    and CollabAgentToolCall have no flat-event counterpart and count
-    nothing in either spelling."""
+    A file uses either the flat or the enveloped spelling, so reading both counts
+    nothing twice. CommandExecution adds only a failure to its tool call. UserMessage,
+    SubAgentActivity, ContextCompaction, Extension, ImageView and
+    CollabAgentToolCall count nothing in either spelling.
+    """
     item = as_dict(payload.get("item"))
     itype = item.get("type")
     clock = st.lane_generation
     if clock is not None and itype in ("AgentMessage", "Reasoning"):
         clock.response_line(ts)
     if itype == "FileChange":
-        # FileChange status expresses success as completed, not a boolean.
         _codex_patch(st, line_num, ts, item.get("status") == "completed",
                      item.get("changes"), payload.get("turn_id"), item.get("id"))
     elif itype == "AgentMessage":
-        st.text_chars_since_turn += len(_codex_item_text(item))
+        st.reply_chars += len(_codex_item_text(item))
         _mark_assistant_event(st, ts)
+    elif itype == "CommandExecution":
+        _codex_command(st, item)
     elif itype == "Reasoning":
         _mark_assistant_event(st, ts)
 
 
 def _codex_item_text(item: dict) -> str:
-    """Flatten an item's `content` list into one string.
-
-    Unlike a response_item's content chunks, whose discriminator is the
-    lowercase "text", an item's are typed "Text" — matching on the
-    discriminator rather than reading the field would silently return "".
-    """
+    """An item's content chunks are typed "Text", a response_item's "text": the field is read, not the type."""
     parts = []
     content = as_list(item.get("content") or [])
     for chunk in content:
@@ -302,23 +293,24 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_rate_limit(st, line_num, ts, payload)
         _codex_token_count(st, line_num, ts, payload)
     elif ptype == "task_started":
+        _codex_book_cut(st)  # before the owner and the turn change
+        st.open_calls.clear()
         if st.lineage and note_task(st, line_num, payload.get("started_at")):
             _codex_settle_inherited_searches(st)
         _turn_boundary(st, line_num, ts)
     elif ptype in ("task_complete", "turn_aborted"):
+        _codex_book_cut(st)
         _end_turn(st, line_num, ts)
     elif ptype == "agent_message":
         if st.lane_generation is not None:
             st.lane_generation.response_line(ts)
-        # event_msg/agent_message includes response_item/message assistant
-        # text. Count only this side to avoid duplicate output.
-        st.text_chars_since_turn += len(str(payload.get("message") or ""))
+        # repeats response_item/message's assistant text, which is not counted
+        st.reply_chars += len(str(payload.get("message") or ""))
         _mark_assistant_event(st, ts)
     elif ptype == "agent_reasoning":
         if st.lane_generation is not None:
             st.lane_generation.response_line(ts)
-        # The flat event_msg spelling of reasoning, as older rollouts write
-        # it: model output, so it can be where the reply began.
+        # older rollouts' spelling of reasoning
         _mark_assistant_event(st, ts)
     elif ptype == "patch_apply_end":
         _codex_patch(st, line_num, ts, bool(payload.get("success")),
@@ -337,7 +329,6 @@ def _codex_declared_model(st: _CodexState, line_num: int, model: object) -> None
 
 
 def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict) -> None:
-    """The event_msg types that are neither per-turn nor per-reply."""
     if ptype == "thread_settings_applied":
         settings = as_dict(payload.get("thread_settings"))
         tier = _nonempty_str(settings.get("service_tier"))
@@ -348,26 +339,43 @@ def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict)
         # hosted web_search_call writes none, so any other id adds nothing.
         call_id = str(payload.get("call_id") or "")
         if call_id.startswith("exec-") or call_id in st.web_run_calls:
-            _codex_search(st, line_num, call_id)
+            _codex_search(st, line_num, call_id, payload.get("action"))
 
 
 def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
                       ts: datetime | None, payload: dict) -> None:
     """No token_count reports a compaction: book its token_usage_record."""
     if rtype == "token_usage_record":
-        st.usage_record = (line_num, ts, payload)
+        _codex_book_cut(st)
+        st.usage_record = (line_num, ts, payload, (st.model, st.service_tier))
+    elif st.usage_record is not None and st.usage_record[0] == line_num - 1:
+        _codex_book_usage_record(st)
+
+
+def _codex_book_usage_record(st: _CodexState, searches: int | None = None) -> None:
+    """Book the pending token_usage_record by itself, at the model and tier of its line."""
+    if st.usage_record is None:
         return
-    if st.usage_record is None or st.usage_record[0] != line_num - 1:
-        return
-    rec_line, rec_ts, rec = st.usage_record
+    rec_line, rec_ts, rec, rates = st.usage_record
     st.usage_record = None
-    usage = as_dict(rec.get("usage"))
-    if usage:
-        response_id = rec.get("response_id")
-        _codex_book_aside(st, rec_line, rec_ts,
-                          _codex_record_uuid(st, response_id, rec_line) if response_id
-                          else f"{st.file_key}:{rec_line}",
-                          _codex_usage(usage))
+    usage = _codex_usage(as_dict(rec.get("usage")))
+    if not any(usage.values()):
+        return
+    response_id = rec.get("response_id")
+    current = st.model, st.service_tier
+    st.model, st.service_tier = rates
+    _codex_book_aside(st, rec_line, rec_ts,
+                      _codex_record_uuid(st, response_id, rec_line) if response_id
+                      else f"{st.file_key}:{rec_line}", usage, searches)
+    st.model, st.service_tier = current
+
+
+def _codex_book_cut(st: _CodexState) -> None:
+    """Book a request without a token_count: later totals leave it out if Codex was killed."""
+    if st.usage_record is not None:
+        st.cut.append(_codex_usage(as_dict(st.usage_record[2].get("usage"))))
+        _codex_book_usage_record(st, len(st.searches) or None)
+        st.searches.clear()
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
@@ -381,13 +389,12 @@ def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
     elif ptype == "web_search_call":
         if clock is not None:
             clock.response_line(ts)
-        _codex_search(st, line_num, payload.get("id"))
+        _codex_search(st, line_num, payload.get("id"), payload.get("action"))
         _mark_assistant_event(st, ts)
     elif ptype in ("reasoning", "local_shell_call"):
         if clock is not None:
             clock.response_line(ts)
-        # Model output that is not a tool_uses row here: it can still be
-        # where the reply began.
+        # no tool row, but the reply can begin here
         _mark_assistant_event(st, ts)
     elif ptype in ("custom_tool_call_output", "function_call_output"):
         if clock is not None:
@@ -423,16 +430,12 @@ def _codex_dispatch(st: _CodexState, rtype: str, line_num: int,
             _note_agent_role(st, _codex_session_role(payload))
     elif rtype in ("token_usage_record", "compacted"):
         _codex_compaction(st, rtype, line_num, ts, payload)
-    # world_state / inter_agent_communication_metadata: no consequence.
-    #
-    # mcp_tool_call_end is deliberately NOT a tool_uses row: it shares no
-    # call_id with the tool calls but is the server side of the same call, and
-    # a row each would count it twice.
+    # world_state and inter_agent_communication_metadata have no consequence.
+    # mcp_tool_call_end is the server side of a tool call already counted, under another call_id.
 
 
 def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON,
           read_rollout: RolloutReader | None = None) -> dict:
-    """Parse one Codex rollout JSONL. Same return shape as _parse_legacy."""
     from backend.lane_state import _CodexState  # pylint: disable=import-outside-toplevel
     lines = blob.splitlines()
     st = _CodexState(file_key, collection=collection, lines=lines, read_rollout=read_rollout)
@@ -456,6 +459,10 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
 
         _codex_dispatch(st, str(obj.get("type") or ""), line_num, ts_dt, payload)
 
+    _codex_book_cut(st)
+    if st.fork_line:
+        _close_turn(st, len(lines), None)
+        st.turns = own_turns(st.turns, st.fork_line)
     out = _finish_parse(st, len(lines))
     mark_replay(out, st.fork_line)
     return out

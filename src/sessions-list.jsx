@@ -133,7 +133,7 @@ function SessionsList({ synth: demo, onOpen, backendOn, project, range, nonce, p
         ))}
       </div>
       {window.featureOn('inspector') && <div className="page-foot muted">{backendOn
-        ? <>Last active is the last stored request, context the size of the main transcript's last one. Requests, tokens and cost are those in the range. Click <em>open</em> to read a transcript in the Inspector.</>
+        ? <>Last active is the last stored request, context the size of the main transcript's last one. Models, requests, tokens and cost include the session's subagents and are those in the range. Click <em>open</em> to read a transcript in the Inspector.</>
         : 'Sessions of the sample data, split where 30 minutes pass without a request.'}</div>}
       </>}
     </div>

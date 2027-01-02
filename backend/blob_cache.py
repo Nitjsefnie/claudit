@@ -1,13 +1,9 @@
-"""Best-effort disk blob cache for unchanged R2 objects.
+"""Disk cache of R2 objects, so that a reparse fetches nothing that did not change.
 
-A parser change does not change objects: reuse their bytes across
-reparses to avoid repeated GETs. CLAUDIT_R2_BLOB_CACHE selects the
-directory. Bucket-qualified keys and listing etags define identity
-(SV-FILES-RECORDS). Store raw compressed bytes so cache hits still pay
-and stamp inflate work exactly as GETs do.
-
-Read failures are misses, failed stores are dropped, and nothing here
-raises. An unusable cache must cost only one hash per fetch."""
+CLAUDIT_R2_BLOB_CACHE names the directory. Key and etag identify an entry
+(SV-FILES-RECORDS). The bytes are stored compressed: a hit pays the same inflate as a
+GET. Nothing here raises: a cache that fails costs one hash a fetch.
+"""
 from __future__ import annotations
 
 
@@ -21,16 +17,13 @@ from backend.env_config import getenv, require_env
 
 log = logging.getLogger("claudit.blob_cache")
 
-#: The cache directory; unset or blank disables the cache entirely.
 _ENV = "CLAUDIT_R2_BLOB_CACHE"
-#: Size cap prune() enforces; invalid values fall back to the default.
 _CAP_ENV = "CLAUDIT_R2_BLOB_CACHE_MAX_BYTES"
-#: The cap holds a compressed bucket across reparses, avoiding prune
-#: churn when the whole corpus fits.
+# Enough for a whole compressed bucket: below it a full reparse evicts what it needs next.
 DEFAULT_CAP_BYTES = 4 * 1024 ** 3
 
 _fetched_lock = threading.Lock()
-#: Bytes fetched since the last in-run prune.
+# bytes since the last prune of this run
 _fetched = 0
 _pruning = False
 
@@ -44,8 +37,7 @@ def _root() -> str:
 
 
 def _log_safe(value: object) -> str:
-    """`value` with control characters (C0, DEL, C1) dropped, so a key
-    from a query param cannot forge log lines."""
+    """Without control characters: a key from a query param could forge log lines."""
     return "".join(
         "" if ord(ch) < 0x20 or ord(ch) == 0x7F or 0x80 <= ord(ch) <= 0x9F
         else ch
@@ -53,18 +45,13 @@ def _log_safe(value: object) -> str:
 
 
 def _entry_path(key: str, etag: str) -> str:
-    """The entry file for (key, etag): a 2-hex fan-out under the root.
-    The digest, never the object key, is the path component.
-    """
+    """A digest, never the object key, names the file."""
     digest = hashlib.sha256(f"{key}\0{etag}".encode()).hexdigest()
     return os.path.join(_root(), digest[:2], digest)
 
 
 def lookup(key: str, etag: str, size: int | None) -> bytes | None:
-    """The cached raw bytes for (key, etag), or None; a hit counts as a
-    use for prune(). `size`, when given, is the listing's byte length: an
-    entry whose length disagrees reads as a miss.
-    """
+    """An entry whose length is not `size`, the listing's, is a miss. A hit counts as a use for prune()."""
     if not enabled():
         return None
     try:
@@ -83,9 +70,7 @@ def lookup(key: str, etag: str, size: int | None) -> bytes | None:
 
 
 def store(key: str, etag: str, data: bytes) -> bool:
-    """Write one entry atomically (temp in the entry's fan-out dir,
-    then replace), best-effort: False on any failure, never a raise.
-    """
+    """False on any failure."""
     if not enabled():
         return False
     try:
@@ -111,9 +96,7 @@ def store(key: str, etag: str, data: bytes) -> bool:
 
 
 def note_fetched(nbytes: int) -> None:
-    """Count a fetched object's bytes (the stores happen in parse
-    children) and prune per step of them, bounding the cache during a run.
-    """
+    """Prunes as they add up, which bounds the cache within a run. The parse children store."""
     global _fetched, _pruning
     if not enabled():
         return
@@ -134,7 +117,7 @@ def note_fetched(nbytes: int) -> None:
 
 
 def evict(key: str, etag: str) -> None:
-    """Remove one entry. A failure is logged: the bytes stay."""
+    """A failure is logged: the bytes stay."""
     if not enabled():
         return
     try:
@@ -147,13 +130,10 @@ def evict(key: str, etag: str) -> None:
 
 
 def prune(cap_bytes: int | None = None) -> int:
-    """Drop the oldest entries (mtime) until the cache fits the cap.
+    """Drop the least recently used entries until the cache fits; return the bytes removed.
 
-    `cap_bytes` defaults to CLAUDIT_R2_BLOB_CACHE_MAX_BYTES, then to
-    DEFAULT_CAP_BYTES. In-flight temps count as entries: a crashed
-    writer's temp is the oldest thing in the cache, so it leaves
-    first, and a live writer whose temp is taken has its store fail.
-    Returns the bytes removed; 0 when disabled or on any failure.
+    A temporary file counts too: a crashed writer's is the oldest and goes first, and a
+    live writer that loses its own has its store fail.
     """
     if not enabled():
         return 0
@@ -193,5 +173,4 @@ def _cap() -> int:
         value = int(getenv(_CAP_ENV, ""))
     except ValueError:
         return DEFAULT_CAP_BYTES
-    # A negative or garbage cap falls back to the default, not thrashing.
     return value if value >= 0 else DEFAULT_CAP_BYTES

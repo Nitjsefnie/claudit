@@ -105,6 +105,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
             return {{ fresh: s.fresh, create: s.create, read: s.read,
                      output: s.output, write: s.write, cost: s.cost, user_msgs: s.userMsgs }};
           }})(),
+          failed: events.filter(e => e.is_error).map(e => e.tool_use_id),
           prompts: events.filter(e => e.type === 'user_message')
             .map(e => [e.line, e.detail]),
         }};
@@ -252,6 +253,9 @@ class TestNodeDrivenLaneParsers:
         ]
         assert [25, "Actually, hold on."] in _browser_lane_output()["rollout_model_switch.jsonl"]["prompts"]
 
+    def test_a_codex_call_whose_command_exits_with_an_error_shows_as_failed(self):
+        assert _browser_lane_output()["rollout_failed_command.jsonl"]["failed"] == ["call_1", "call_4"]
+
     def test_dashboard_counts_every_request_of_a_typed_turn(self):  # live document: expected costs use the live rates
         got = _browser_lane_output()["rollout_model_switch.jsonl"]
         events = got["dashboard"]
@@ -284,10 +288,7 @@ class TestNodeDrivenLaneParsers:
             e.input_tokens, e.output_tokens, e.web_search_requests, e.cost_usd])));
         """
         got = _node_json(script)
-        assert [event[:5] for event in got] == [
-            ["a", 0, 10, 0, None], ["b", 0, 10, 0, None],
-            ["a", 1, 0, 5, None], ["b", 1, 0, 0, 1],
-        ]
+        assert [event[:5] for event in got] == [["a", 0, 10, 0, None], ["b", 0, 10, 0, None], ["a", 1, 0, 5, None], ["b", 1, 0, 0, 1]]
         assert [event[5] for event in got] == pytest.approx([0.00001, 0.00001, 0.00001, 0.01])
 
     def test_a_settings_only_model_switch_labels_the_following_request(self):
@@ -481,10 +482,7 @@ class TestNodeDrivenLaneParsers:
             unsplit_create=0, read=0, ts=ts,
             adjustments=pricing.CostAdjustments(long_context=True),
         )
-        expected_flat = pricing.compute_cost(
-            "gpt-5-6-sol", fresh=flat_fresh, output=flat_out, eph5=0, eph1h=0,
-            unsplit_create=0, read=0, ts=ts,
-        )
+        expected_flat = pricing.compute_cost("gpt-5-6-sol", fresh=flat_fresh, output=flat_out, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=ts)
         script = f"""
           {_node_setup(*_CODEX_PARSER)}
           window.dashboardCol = {{}};

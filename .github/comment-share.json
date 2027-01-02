@@ -144,20 +144,16 @@
     11288
   ],
   "backend/app.py": [
-    7259,
-    13800
+    3152,
+    10239
   ],
   "backend/auth.py": [
     2757,
     5904
   ],
-  "backend/bash_churn.py": [
-    3642,
-    22137
-  ],
   "backend/blob_cache.py": [
-    1805,
-    4036
+    1023,
+    3583
   ],
   "backend/branding.py": [
     4290,
@@ -176,16 +172,16 @@
     2976
   ],
   "backend/codex_tool_rows.py": [
-    2753,
-    6668
+    1686,
+    6577
   ],
   "backend/collection_rollups.py": [
     139,
     906
   ],
   "backend/constants.py": [
-    3834,
-    4752
+    1928,
+    2945
   ],
   "backend/ctx_input.py": [
     498,
@@ -200,8 +196,8 @@
     8810
   ],
   "backend/db.py": [
-    6550,
-    12337
+    3316,
+    10000
   ],
   "backend/dims.py": [
     945,
@@ -232,16 +228,16 @@
     725
   ],
   "backend/ingest.py": [
-    7937,
-    20404
+    5075,
+    17542
   ],
   "backend/ingest_abort.py": [
     387,
     448
   ],
   "backend/ingest_fetch.py": [
-    5728,
-    14524
+    2439,
+    11676
   ],
   "backend/ingest_forkserver.py": [
     227,
@@ -260,24 +256,20 @@
     2340
   ],
   "backend/ingest_persist.py": [
-    3551,
-    12793
+    1609,
+    9707
   ],
   "backend/ingest_progress.py": [
     1487,
     3508
   ],
   "backend/ingest_reprice.py": [
-    5594,
-    13904
+    1828,
+    8060
   ],
   "backend/ingest_resolve.py": [
     1607,
     3140
-  ],
-  "backend/ingest_rollup_state.py": [
-    1732,
-    9576
   ],
   "backend/ingest_rollup_web_metrics.py": [
     3471,
@@ -316,8 +308,8 @@
     333
   ],
   "backend/key_layout.py": [
-    4178,
-    6526
+    2227,
+    5193
   ],
   "backend/kimi_tool_rows.py": [
     1009,
@@ -328,8 +320,8 @@
     1935
   ],
   "backend/lane_projects.py": [
-    2179,
-    4350
+    1376,
+    6304
   ],
   "backend/login.py": [
     3918,
@@ -344,48 +336,48 @@
     1355
   ],
   "backend/long_context.py": [
-    687,
-    803
+    338,
+    454
   ],
   "backend/model_names.py": [
     1560,
     2346
   ],
   "backend/parse.py": [
-    5369,
-    17265
+    3790,
+    17152
   ],
   "backend/parse_codex.py": [
-    4420,
-    14800
+    3377,
+    15928
   ],
   "backend/parse_collection.py": [
     452,
     1850
   ],
   "backend/parse_common.py": [
-    6923,
-    14078
+    2737,
+    10024
   ],
   "backend/parse_kimi.py": [
-    5318,
-    14605
+    2098,
+    11265
   ],
   "backend/parse_lanes.py": [
-    4830,
-    8117
+    1480,
+    4874
   ],
   "backend/parse_projection.py": [
     450,
     2348
   ],
   "backend/parse_tool_rows.py": [
-    2590,
-    7712
+    1214,
+    6435
   ],
   "backend/pricing.py": [
-    5175,
-    15048
+    3386,
+    13259
   ],
   "backend/pricing_document.py": [
     981,
@@ -396,24 +388,24 @@
     16375
   ],
   "backend/project_aliases.py": [
-    4590,
-    7529
+    1918,
+    5161
   ],
   "backend/prompt_gate.py": [
     632,
     1236
   ],
   "backend/r2.py": [
-    7355,
-    13923
+    2318,
+    8674
   ],
   "backend/rate_boundaries.py": [
     709,
     2261
   ],
   "backend/rate_fingerprint.py": [
-    3084,
-    6867
+    1729,
+    5413
   ],
   "backend/reply_timing.py": [
     1623,
@@ -444,8 +436,8 @@
     17386
   ],
   "backend/schema_files.py": [
-    1237,
-    1824
+    693,
+    1428
   ],
   "backend/schema_indexes.py": [
     613,
@@ -504,8 +496,8 @@
     8427
   ],
   "backend/uuid_split.py": [
-    3065,
-    4534
+    1218,
+    3145
   ],
   "backend/web_metrics.py": [
     6674,
@@ -804,16 +796,16 @@
     1326
   ],
   "src/parser-codex.js": [
-    4236,
-    15501
+    2855,
+    17477
   ],
   "src/parser-kimi.js": [
     2038,
     10406
   ],
   "src/parser-lanes.js": [
-    1906,
-    5896
+    873,
+    4741
   ],
   "src/parser.js": [
     4036,
@@ -840,12 +832,12 @@
     18479
   ],
   "src/rates.js": [
-    3545,
-    8967
+    3540,
+    8962
   ],
   "src/record-dedup.js": [
-    3988,
-    6505
+    1286,
+    3803
   ],
   "src/response-sizes-panel.jsx": [
     1864,
@@ -904,8 +896,8 @@
     410
   ],
   "tests/scratch_db.py": [
-    3067,
-    9090
+    1946,
+    8435
   ],
   "tests/test_a11y_wiring.py": [
     3258,
@@ -978,10 +970,6 @@
   "tests/test_cache_write_split.py": [
     1047,
     3692
-  ],
-  "tests/test_canonical_model_attribution.py": [
-    4075,
-    19105
   ],
   "tests/test_ci_classify_comment_only.py": [
     3059,
@@ -1220,8 +1208,8 @@
     24316
   ],
   "tests/test_parse_codex_more.py": [
-    2332,
-    13189
+    2317,
+    13206
   ],
   "tests/test_parse_codex_pricing.py": [
     1328,
@@ -1236,8 +1224,8 @@
     4683
   ],
   "tests/test_parse_more.py": [
-    3365,
-    20857
+    3297,
+    21431
   ],
   "tests/test_parse_user_prompt.py": [
     605,
@@ -1248,8 +1236,8 @@
     10271
   ],
   "tests/test_parser_js_mirror.py": [
-    4875,
-    21538
+    4573,
+    20399
   ],
   "tests/test_parser_js_user_prompt.py": [
     421,

@@ -40,10 +40,7 @@ def _user_messages(name):
         toolResults: stats.toolResults,
       }}));
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -57,6 +54,8 @@ def _user_messages(name):
     pytest.param("prompt_is_meta_injected.jsonl", ["fix the bug"], 1, None, id="is-meta-injected"),
     pytest.param("prompt_is_meta_scheduled_wake.jsonl", ["watch the build"], 1, None, id="is-meta-scheduled-wake"),
     pytest.param("prompt_is_meta_typed_command.jsonl", ["Base directory for this skill: /x\n\nDo the thing.\n\nARGUMENTS: hello"], 1, None, id="is-meta-typed-command"),
+    pytest.param("prompt_compact_summary.jsonl", ["fix the bug"], 1, None, id="compact-summary"),
+    pytest.param("prompt_workflow_agent.jsonl", ["[Workflow harness \u2014 computed task] review the parser"], 1, None, id="workflow-agent"),
 ])
 def test_browser_prompt_image_only_record_counts_once(fixture, details, user_msgs, tool_results):
     """Human blocks count once per record; tool-result images never count."""

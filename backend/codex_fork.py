@@ -24,16 +24,14 @@ from backend.parse_common import _nonempty_str, _to_dt
 if TYPE_CHECKING:
     from backend.lane_state import _CodexState
 
-# Gives what is stored for a thread; a parse fetches nothing itself.
+# what is stored for a thread; a parse fetches nothing itself
 RolloutReader = Callable[[str], Iterable[bytes]]
 
 
 def head_scan(blob: bytes) -> str | None:
-    """The file's first declared model, or None when it declares none.
+    """The file's first declared model, for the records before the first declaration.
 
-    It attributes the records before the first declaration. Finding the
-    needles and decoding only their lines costs a common file a few C
-    searches and one decode; the reparse bench gates that work (SV-CI-RATCHETS).
+    Only the lines that hold a needle are decoded; the reparse bench gates that work (SV-CI-RATCHETS).
     """
     ti = blob.find(b'"turn_context"')
     si = blob.find(b'"thread_settings_applied"')
@@ -133,7 +131,6 @@ def _line(raw: bytes) -> dict:
 
 
 def _record(raw: bytes) -> tuple[object, dict]:
-    """A line's type and payload."""
     obj = _line(raw)
     return obj.get("type"), as_dict(obj.get("payload"))
 
@@ -220,13 +217,15 @@ def first_usage(st: _CodexState, line_num: int, total: dict, last: dict) -> dict
     return {key: total[key] - before[key] for key in total}
 
 
-def mark_replay(parsed: dict, fork_line: int) -> None:
-    """Flag each record and tool row of a fork: is it before the fork's own history?
+def own_turns(turns: list[dict], fork_line: int) -> list[dict]:
+    """Without those that ended before the fork's own history: the thread that had them counts them."""
+    return [turn for turn in turns if turn["begin_line"] >= fork_line or turn["end_line"] > fork_line]
 
-    Rows of a file that is not a fork (fork_line 0) keep no flag, and
-    to_claudit stores NULL, which ranks as an original.
-    """
+
+def mark_replay(parsed: dict, fork_line: int) -> None:
+    """Without a fork (fork_line 0) rows keep no flag, stored as NULL, which ranks as an original."""
     if not fork_line:
         return
     for row in parsed["records"] + parsed["tool_uses"]:
         row["is_replay"] = bool(row["line_num"] < fork_line)
+    parsed["rate_limit_hits"] = [hit for hit in parsed["rate_limit_hits"] if hit["line"] >= fork_line]

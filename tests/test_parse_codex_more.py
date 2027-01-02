@@ -43,10 +43,7 @@ def test_every_codex_label_lives_in_the_browser_mirrored_table():
     browser's vendorBare carries beside the models table — and the keys
     are written in the normalised (dashed) form the codex parser stores.
     """
-    assert {
-        "kimi-k3", "kimi-k2-7-code", "kimi-k2-6",
-        "gpt-6-astra", "gpt-5-6-sol", "gpt-5-6-terra", "gpt-5-6-luna",
-    } <= set(pricing.VENDOR_BARE)
+    assert {"kimi-k3", "kimi-k2-7-code", "kimi-k2-6", "gpt-6-astra", "gpt-5-6-sol", "gpt-5-6-terra", "gpt-5-6-luna"} <= set(pricing.VENDOR_BARE)
 
 
 def test_the_long_context_meter_doubles_input_and_multiplies_output_by_1_5(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -96,11 +93,16 @@ def test_exec_calls_are_named_by_the_api_they_invoke():
     every shell command, patch and plan update into one bucket."""
     out = _parse("rollout_patch_linked.jsonl")
     names = [t["tool_name"] for t in out["tool_uses"]]
-    assert names == [
-        "exec_command", "exec_command", "exec_command",
-        "apply_patch", "exec_command", "apply_patch", "exec_command",
-    ]
+    assert names == ["exec_command", "exec_command", "exec_command", "apply_patch", "exec_command", "apply_patch", "exec_command"]
     assert all(t["is_error"] is False for t in out["tool_uses"])  # each completed
+
+
+def test_a_command_that_exits_with_an_error_fails_its_call_which_keeps_its_lines():
+    out = _parse("rollout_failed_command.jsonl")
+    assert [(t["is_error"], t["error_kind"], t["error_text"], t["lines_added"]) for t in out["tool_uses"]] == [
+        (True, "tool_error", "Exit code 1\n1 failed", 2), (False, None, None, 0),
+        (None, None, None, 0), (True, "tool_error", "Exit code 2\nno rule", 0)]
+    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5, 0]
 
 
 def test_patch_churn_lands_on_the_call_that_applied_it():
@@ -158,8 +160,7 @@ def test_a_patch_event_whose_id_is_a_booked_calls_id_merges_into_its_row(flat, o
     item = rows[4]["payload"]["item"]
     item["status"] = "completed" if ok else "failed"
     if flat:
-        rows[4]["payload"] = {"type": "patch_apply_end", "call_id": "call-1", "turn_id": "u1",
-                              "success": ok, "changes": item["changes"]}
+        rows[4]["payload"] = {"type": "patch_apply_end", "call_id": "call-1", "turn_id": "u1", "success": ok, "changes": item["changes"]}
     blob = "\n".join(map(json.dumps, rows)).encode()
     tools = _parse_file_norefusal("codex/call_id.jsonl", blob)["tool_uses"]
     assert [(t["tool_name"], t["tool_use_id"], t["lines_added"], t["is_error"], t["error_kind"], t["patch_ids"])
@@ -167,10 +168,8 @@ def test_a_patch_event_whose_id_is_a_booked_calls_id_merges_into_its_row(flat, o
 
 
 def test_a_forks_replayed_patch_row_carries_its_parents_patch_id():
-    rows = [t for name in ("rollout_patch_fork_parent.jsonl", "rollout_patch_fork.jsonl")
-            for t in _parse(name)["tool_uses"]]
-    assert [(t["tool_use_id"], t["is_replay"], t["patch_ids"]) for t in rows] == [
-        ("call-p", None, ["exec-p"]), (None, True, ["exec-p"])]
+    rows = [t for name in ("rollout_patch_fork_parent.jsonl", "rollout_patch_fork.jsonl") for t in _parse(name)["tool_uses"]]
+    assert [(t["tool_use_id"], t["is_replay"], t["patch_ids"]) for t in rows] == [("call-p", None, ["exec-p"]), (None, True, ["exec-p"])]
 
 
 def test_an_agentmessage_item_is_counted_as_assistant_text():
@@ -300,8 +299,7 @@ def test_monitor_command_text_is_not_scanned_as_a_second_argv():
 
     out = _parse_shell_program(program)
 
-    assert [(tool["tool_name"], tool["lines_added"], tool["lines_deleted"])
-            for tool in out["tool_uses"]] == [("monitor", 2, 0)]
+    assert [(tool["tool_name"], tool["lines_added"], tool["lines_deleted"]) for tool in out["tool_uses"]] == [("monitor", 2, 0)]
 
 
 @pytest.mark.parametrize(("api", "field", "malformed", "argv"), [
@@ -311,8 +309,7 @@ def test_monitor_command_text_is_not_scanned_as_a_second_argv():
 def test_malformed_command_json_does_not_hide_a_later_write(api, field, malformed, argv):
     shell = "cat > notes.txt <<'EOF'\nfirst\nsecond\nEOF\n"
     value = ["bash", "-lc", shell] if argv else shell
-    program = (f"await tools.{api}({{{field}: {malformed}}});\n"
-               f"await tools.{api}({{{field}: {json.dumps(value)}}});")
+    program = f"await tools.{api}({{{field}: {malformed}}});\nawait tools.{api}({{{field}: {json.dumps(value)}}});"
 
     out = _parse_shell_program(program)
 

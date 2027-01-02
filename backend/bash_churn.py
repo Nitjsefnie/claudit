@@ -1,10 +1,8 @@
 """Line churn of inline Python scripts, read with `ast`, and of an Edit.
 
-`claudit_shell` counts a Bash command's lines from its text and calls
-`_python_scan` for each script the command carries inline. Python
-replacements count one occurrence, old diffed against new (`replace_churn`),
-without discovering match counts. Write intent can be explicit even when the
-target path is unknown; only recoverable paths are returned.
+`claudit_shell` counts a Bash command's lines and calls `_python_scan` for each
+script it carries inline. A replacement counts as one occurrence: the text does not
+say how many match. A write whose path is unknown counts, but names no path.
 """
 from __future__ import annotations
 
@@ -19,32 +17,26 @@ import claudit_shell
 MAX_LITERAL_CHARS = claudit_shell.MAX_LITERAL_CHARS
 NULL_SINKS = claudit_shell.NULL_SINKS
 
-# Attribute writes that put bytes on disk. `sys.stdout.write` is excluded
-# by name below — it is the one common `.write` that is not a file.
+# sys.stdout.write is excluded below, by name.
 _WRITE_ATTRS = ("write_text", "write_bytes", "writelines", "write")
 _STD_STREAMS = ("stdout", "stderr")
 
 
 def count_lines(s: str) -> int:
-    """Lines in a payload string, git-style: "a\\nb\\n" and "a\\nb" are
-    both 2 lines; "" is 0. Mirrors parse._line_count."""
+    """As git counts: "a\\nb\\n" and "a\\nb" are both 2 lines. Mirrors parse_tool_rows._line_count."""
     if not s:
         return 0
     return s.count("\n") + (0 if s.endswith("\n") else 1)
 
 
 def replace_churn(old: str, new: str) -> tuple[int, int]:
-    """(added, deleted) for replacing ONE occurrence of `old` with `new`,
-    counted the way git would count the resulting file change.
+    """(added, deleted) for replacing one occurrence, as git counts the file's change.
 
-    Lines repeated on both sides — an anchor re-emitted after an
-    insertion, context kept to make an Edit match unique — are not
-    churn, so the payloads are diffed rather than counted whole. The
-    rest of the match's last line follows both payloads identically;
-    appending the same stand-in to each makes a payload that ends
-    mid-line change that whole line, as it does on disk. The match is
-    assumed to start a line. An empty `old` (an Edit creating a file)
-    is all additions."""
+    The two are diffed: a line on both sides (an anchor, context that makes the match
+    unique) is no churn. The stand-in appended to each is the rest of the match's last
+    line, so a payload that ends mid-line changes that whole line. The match is assumed
+    to start a line.
+    """
     if not old:
         return count_lines(new), 0
     a = (old + "\0").split("\n")
@@ -65,8 +57,7 @@ def _const_str(node: ast.expr) -> str | None:
 
 
 def _path_literal(node: ast.expr) -> str | None:
-    """A string literal, or `Path('lit')` / `pathlib.Path('lit')` —
-    the two spellings of a path that is written down in the text."""
+    """Of a string literal, `Path('lit')` or `pathlib.Path('lit')`."""
     literal = _const_str(node)
     if literal is not None:
         return literal
@@ -133,7 +124,7 @@ def _stored_names(node: ast.AST) -> set[str]:
 
 
 def _statement_nodes(stmt: ast.AST) -> list[ast.AST]:
-    """Walk executed statement syntax without entering deferred scopes."""
+    """Leaves out the bodies of functions and classes, which run later."""
     nodes: list[ast.AST] = []
     pending = [stmt]
     while pending:
@@ -148,13 +139,12 @@ def _statement_nodes(stmt: ast.AST) -> list[ast.AST]:
 
 
 def _loop_exit(stmt: ast.stmt) -> str | None:
-    """Direct exits stop traversal; nested exits require refusing state carry."""
+    """An exit inside a compound statement makes what the loop carries on unknown."""
     if isinstance(stmt, ast.Continue):
         return "continue"
     if isinstance(stmt, ast.Break):
         return "break"
-    # Nested for loops handle their own exits. For other compound statements
-    # execution order and finally/exception handling are outside this parser.
+    # A nested `for` handles its own exits. The order inside any other is not modelled.
     if not isinstance(stmt, ast.For) and any(
             isinstance(node, (ast.Continue, ast.Break, ast.Return, ast.Raise))
             for node in _statement_nodes(stmt)):
@@ -164,11 +154,11 @@ def _loop_exit(stmt: ast.stmt) -> str | None:
 
 def _loop_paths(loop: ast.For, consts: dict[str, str],
                 helpers: dict[str, _Helper]) -> list[str]:
-    """Candidate writes through bounded literal loops, without churn scaling.
+    """Paths that literal loops may write; they scale no churn.
 
-    Iteration and branch execution can depend on file state. Enumerate paths
-    only; carry bindings in order within each candidate, invalidate them after
-    uncertain control flow and stop expansion before combinatorial growth.
+    What iterates and which branch runs can depend on files, so bindings are carried in
+    order within a candidate and dropped after uncertain control flow. Expansion stops
+    before it grows combinatorially.
     """
     paths: list[str] = []
     budget = 512
@@ -200,8 +190,7 @@ def _loop_paths(loop: ast.For, consts: dict[str, str],
             if isinstance(stmt, ast.For):
                 visit_loop(stmt, bindings, depth)
             elif isinstance(stmt, ast.If):
-                # A condition's assignment expressions run before either
-                # branch; short-circuit evaluation prevents assuming values.
+                # `:=` in the condition runs before either branch, but may be short-circuited.
                 condition_stores = _stored_names(stmt.test)
                 condition_bindings = {k: v for k, v in bindings.items()
                                       if k not in condition_stores}
@@ -221,7 +210,6 @@ def _loop_paths(loop: ast.For, consts: dict[str, str],
 
 
 def _is_std_stream_write(func: ast.Attribute) -> bool:
-    """`sys.stdout.write(...)` / `sys.stderr.write(...)` — not a file."""
     value = func.value
     if isinstance(value, ast.Attribute) and value.attr in _STD_STREAMS:
         return True
@@ -229,7 +217,6 @@ def _is_std_stream_write(func: ast.Attribute) -> bool:
 
 
 def _opens_for_writing(node: ast.Call) -> bool:
-    """`open(path, 'w')` / `open(path, mode='a')` with a literal mode."""
     func = node.func
     if not (isinstance(func, ast.Name) and func.id == "open"):
         return False
@@ -240,15 +227,13 @@ def _opens_for_writing(node: ast.Call) -> bool:
 
 
 def _is_file_write_attr(func: ast.expr) -> bool:
-    """`x.write_text(...)`, `x.write(...)` and kin, minus the std streams."""
     if not (isinstance(func, ast.Attribute) and func.attr in _WRITE_ATTRS):
         return False
     return not (func.attr == "write" and _is_std_stream_write(func))
 
 
 def _script_writes_a_file(calls: list[ast.Call]) -> bool:
-    """Does this script put bytes on disk at all? A reader that
-    `.replace()`s on its way to stdout changes nothing."""
+    """A reader that `.replace()`s on its way to stdout changes nothing."""
     return any(_is_file_write_attr(n.func) or _opens_for_writing(n)
                for n in calls)
 
@@ -279,12 +264,11 @@ class _Helper:
 
 
 def _payload_snapshot(expr: ast.expr, bindings: dict[str, ast.expr], depth: int = 0) -> ast.expr:
-    """Capture bounded literal provenance without mutating the source AST."""
+    """The expression with its names' values put in; the source AST stays as it is."""
     if depth > 32:
         return ast.Constant(None)
     if isinstance(expr, ast.Name):
-        # Return the previous snapshot as-is: do not reinterpret its symbolic
-        # caller parameter through a later local rebinding of that same name.
+        # As it is: the caller's name in it may since have been bound anew here.
         return bindings.get(expr.id, ast.Constant(None))
     if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
         return ast.BinOp(_payload_snapshot(expr.left, bindings, depth + 1), ast.Add(),
@@ -387,11 +371,10 @@ def _helper_args(node: ast.Call, spec: _Helper) -> dict[str, ast.expr]:
 
 
 def _payload_provenance(payload: ast.expr) -> tuple[list[ast.Call], list[ast.expr]] | None:
-    """Edits on the written value's lineage, plus unedited value fragments.
+    """Edits of the written value, and its unedited fragments.
 
-    A replacement's pattern/replacement arguments do not edit its input file.
-    Follow its subject instead. Shared snapshots are visited once, and the
-    budget bounds long chains and alias/concatenation graphs.
+    A replacement's arguments do not edit the file, so its subject is followed. Shared
+    snapshots are visited once; the budget bounds long chains.
     """
     pending = [(payload, False)]
     seen: set[tuple[int, bool]] = set()
@@ -477,10 +460,9 @@ def _helper_churn(spec: _Helper, bound: dict[str, ast.expr],
 def _call_effects(node: ast.Call, consts: dict[str, str],
                   helpers: dict[str, _Helper]
                   ) -> tuple[int, int, list[str]]:
-    """(added, deleted, written paths) from ONE call, counted only when
-    its strings are known from the text: a literal, a name whose
-    binding in force is a literal, or a same-script helper called
-    with either."""
+    """(added, deleted, written paths) of one call. Strings count when the text gives them:
+    a literal, a name bound to one, or a helper of the script called with either.
+    """
     func = node.func
     if isinstance(func, ast.Name) and func.id in helpers:
         spec = helpers[func.id]
@@ -513,7 +495,7 @@ class _WriteTarget:
 
 
 class _PythonWrites:
-    """Track explicit file receivers and unknown output without inventing paths."""
+    """Which names hold an open file, and which writes have an unknown size."""
 
     def __init__(self) -> None:
         self.targets: dict[str, _WriteTarget] = {}
@@ -589,7 +571,6 @@ class _PythonWrites:
                         self.known_payloads.add(name.id)
 
     def observe(self, stmt: ast.stmt, consts: dict[str, str], helpers: dict[str, _Helper]) -> set[int]:
-        # Compound stores never establish bindings for later statements.
         saved, saved_payloads = self.targets.copy(), self.known_payloads.copy()
         allowed: set[int] = set()
         if isinstance(stmt, (ast.For, ast.If)):
@@ -613,21 +594,14 @@ class _PythonWrites:
 
 @functools.lru_cache(maxsize=512)
 def _python_scan(src: str) -> tuple[int, int, tuple[str, ...], bool]:
-    """(added, deleted, written paths, unknown addition size) from Python text.
+    """(added, deleted, written paths, unknown addition size) of a Python script.
 
-    Module-level statements are walked IN ORDER with the bindings in
-    force: `old = ...` above a replace is the literal that replace
-    used, and a later `old = ...` rebinds it for the statements below.
-    A name bound to anything but a literal, or bound inside a compound
-    statement (a loop target, a `with ... as`), is unknown from there on.
-    Literal list/tuple loops enumerate candidate paths under ordered local
-    bindings; unresolved loop sizes use the per-call fallback. Function bodies
-    count once per CALL through the helper table. A script that calls `chdir`
-    gives only its absolute paths.
+    Module-level statements are walked in order with the bindings in force. A name bound
+    to anything but a literal, or inside a compound statement, is unknown from there on.
+    A function body counts once per call. After a `chdir` only absolute paths count.
     """
     try:
-        # Compiling arbitrary transcript scripts raises SyntaxWarning (a
-        # stray `\$`): thousands of journald lines per ingest run.
+        # a stray `\$` raises SyntaxWarning: thousands of journald lines per ingest run
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             tree = ast.parse(src)
@@ -660,8 +634,7 @@ def _python_scan(src: str) -> tuple[int, int, tuple[str, ...], bool]:
 def _statement_effects(stmt: ast.stmt, consts: dict[str, str],
                        helpers: dict[str, _Helper], allowed_writes: set[int] | None = None
                        ) -> tuple[int, int, list[str]]:
-    """Effects of one module-level statement under the bindings in
-    force, then the statement's own effect on those bindings."""
+    """The statement's effects, then its own changes to the bindings."""
     if isinstance(stmt, ast.For):
         paths = _loop_paths(stmt, consts, helpers)
         for name in _stored_names(stmt):

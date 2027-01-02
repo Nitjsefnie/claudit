@@ -1,10 +1,4 @@
-"""Parse legacy and kimi-code wires with per-record model attribution.
-
-parse_lanes detects formats; parse_common owns shared state/builders.
-This module owns Kimi wire fields and its model fallback ladder.
-Precompute cost through pricing to avoid read-time rate joins.
-Parser-semantic changes invalidate PARSER_VERSION; rate changes use
-PRICING_VERSION and repricing."""
+"""Parse legacy kimi-cli and kimi-code wires, with the fallback ladder for a record's model."""
 from __future__ import annotations
 
 from bisect import bisect_right
@@ -31,46 +25,25 @@ if TYPE_CHECKING:
     from backend.lane_state import _KimiCodeState, _ParseState
 
 
-# Model attribution, oldest first. Each constant is a frozen UTC epoch, NOT a
-# live expression.
-#
-# The wire is the primary source: a kimi-code usage.record carries the provider
-# id (e.g. "kimi-code/k3") on the record that becomes a billing row, so it is
-# authoritative when it names a model unambiguously.
-#
-# Dates are the fallback, needed for two real cases the wire cannot express:
-#   - Legacy-format transcripts carry NO model string at all (and are still
-#     being produced).
-#   - "kimi-for-coding" spans BOTH k2.6 and k2.7-code — the branding did not
-#     change at that transition — so only a date can separate those two.
-#
-# MODEL_CUTOFF applies to any record the wire did not settle; K3_CUTOFF applies
-# ONLY to records with no wire model string at all. A model string that is
-# present but unrecognized is not the "no model string" case, so it never
-# reaches the k3 rung — see _model_for.
-#
-# Boundaries are strictly-before / inclusive-at, so each cutoff instant
-# belongs to the NEWER model.
+# The wire's model id decides where it names one model. The dates are for what it
+# cannot say: legacy transcripts carry no model at all, and "kimi-for-coding" was
+# both k2.6 and k2.7-code. An instant at a cutoff belongs to the newer model.
 
-# Fallback transition from k2-6 to k2-7-code.
 MODEL_CUTOFF_EPOCH = 1781217035
-# K3 fallback boundary; applies only to records without a wire model.
+# only for records without a model id, see _model_for
 K3_CUTOFF_EPOCH = 1784213155
 MODEL_CUTOFF_DT = datetime.fromtimestamp(MODEL_CUTOFF_EPOCH, tz=timezone.utc)
 K3_CUTOFF_DT = datetime.fromtimestamp(K3_CUTOFF_EPOCH, tz=timezone.utc)
 
-# Raw provider id -> canonical pricing label. Only ids that identify a pricing
-# model on their own belong here; "kimi-for-coding" deliberately does not.
+# Only ids that name one pricing model: "kimi-for-coding" does not.
 _WIRE_MODEL_MAP = {"k3": "kimi-k3"}
 
 
 def _canonical_model(wire_model: str | None) -> str | None:
-    """Raw provider id -> canonical pricing label, or None if the wire cannot
-    settle it alone (ambiguous id, unrecognized id, or no id at all).
+    """None where the id alone cannot settle it.
 
-    Only canonical labels and $0 local/ ids may reach pricing.compute_cost:
-    rate_for matches keys anchored at the start of the id, so a raw "kimi-code/k3"
-    would match no key and bill at the cheaper generic fallback.
+    pricing.rate_for matches keys from the start of an id: a raw "kimi-code/k3"
+    would match none and bill at the generic fallback.
     """
     if not wire_model:
         return None
@@ -80,19 +53,11 @@ def _canonical_model(wire_model: str | None) -> str | None:
 
 
 def _model_for(wire_model: str | None, ts: datetime | None) -> str:
-    """Pricing model for ONE billing record.
+    """The pricing model of one record: a session can switch models.
 
-    The wire wins when it names a model unambiguously; dates decide only what
-    the wire cannot express. Resolved per-record, not per-session: a session
-    can switch model mid-flight.
-
-    Unknowns resolve conservatively, never to the newest label, because K3's
-    rates are ~3x higher and a wrong undercount beats a wrong overcount:
-      - No usable timestamp -> kimi-k2-7-code. An unstamped record is
-        already-ingested history, so it cannot postdate the K3 cutoff.
-      - A model string that is present but unrecognized -> the k2 rungs only.
-        It is not the "transcript carries no model string" case that justifies
-        the date ladder's k3 rung, so the date must not promote it to k3.
+    What is unknown never resolves to k3, whose rates are about three times as high:
+    a record without a time is old history, and an unknown id says only that the
+    model is not k3.
     """
     canonical = _canonical_model(wire_model)
     if canonical is not None:
@@ -104,9 +69,6 @@ def _model_for(wire_model: str | None, ts: datetime | None) -> str:
     if ts < MODEL_CUTOFF_DT:
         return "kimi-k2-6"
 
-    # The wire named a model and it is not k3 (else _canonical_model caught
-    # it), so the date may only separate the k2 generations — never promote
-    # to k3.
     if wire_model:
         return "kimi-k2-7-code"
 
@@ -123,8 +85,7 @@ def _model_for(wire_model: str | None, ts: datetime | None) -> str:
 def _legacy_content_part(st: _ParseState, ts: datetime | None,
                          payload: dict) -> None:
     if payload.get("type", "") == "text":
-        st.text_chars_since_turn += len(str(payload.get("text", "")))
-    # Any ContentPart or ToolCall counts as an assistant event
+        st.reply_chars += len(str(payload.get("text", "")))
     _mark_assistant_event(st, ts)
 
 
@@ -139,9 +100,6 @@ def _legacy_status_update(st: _ParseState, line_num: int,
         int(tu.get("input_cache_read", 0) or 0),
         int(tu.get("output", 0) or 0),
     )
-    # Legacy StatusUpdate carries usage but no model string. Use each
-    # record's timestamp for the fallback ladder so a session can cross a
-    # cutoff; first_event_ts is only a missing-record-timestamp fallback.
     _append_usage_record(
         st, line_num, ts, payload.get("message_id") or None,
         _model_for(None, ts or st.first_event_ts), toks,
@@ -177,16 +135,6 @@ def _legacy_dispatch(st: _ParseState, msg_type: str, line_num: int,
 
 
 def parse_legacy(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
-    """Parse one legacy kimi-cli wire.jsonl.
-
-    records: list of dicts with keys
-      file_key, line_num, uuid, ts, model,
-      fresh_tokens, cache_creation_tokens, cache_read_tokens,
-      output_tokens, text_chars, reply_latency_s, cost_usd
-
-    ctx_turns: list of dicts with keys
-      idx, ts, line, input, output, delta
-    """
     from backend.lane_state import _ParseState  # pylint: disable=import-outside-toplevel
     st = _ParseState(file_key, collection=collection)
     for line_num, raw in enumerate(blob.splitlines(), 1):
@@ -214,14 +162,9 @@ def parse_legacy(file_key: str, blob: bytes, *, collection: CollectionPolicy = A
 
 
 def _attribute_tool_models(st: _ParseState) -> None:
-    """Give every tool call the model of the usage record billing its step.
-
-    Both Kimi wires write a step's tool calls BEFORE the usage record that
-    closes the step, and the model is
-    resolved per record by _model_for. So a call's model is that of the
-    first record after its line; a call after the last record (the file
-    ends inside a step) takes the last record's, and a file with no record
-    resolves the way a record naming no model would.
+    """Both wires write a step's calls before the usage record that closes it: a call
+    takes the model of the first record after it, or the last record's where the file
+    ends inside a step.
     """
     record_lines = [r["line_num"] for r in st.records]
     for tu in st.tool_uses:
@@ -255,7 +198,7 @@ def _kc_append_message(st: _KimiCodeState, line_num: int,
         if clock is not None:
             clock.response_line(ts)
         content = as_list(msg.get("content") or [])
-        st.text_chars_since_turn += _count_content_text(
+        st.reply_chars += _count_content_text(
             content
         )
         for tc in dict_list(msg.get("toolCalls") or []):
@@ -276,13 +219,11 @@ def _kc_append_message(st: _KimiCodeState, line_num: int,
             _settle_lane_tool_result(st, tcid, is_err, text)
     elif role == "user":
         _kc_deliver_steer(st, ts, msg.get("content"))
-    # role == system: no parser-side action
 
 
 def _kc_input(st: _KimiCodeState, line_num: int, ts: datetime | None,
               obj: dict) -> None:
-    """Only a user input or a subagent task opens a turn and counts;
-    the next step.begin adopts its turnId if a turn is open."""
+    """Only a user input or a subagent task opens a turn; the next step.begin gives an open one its turnId."""
     origin = as_dict(obj.get("origin"))
     kind = origin.get("kind")
     if kind is None or kind == "user" or (
@@ -297,10 +238,8 @@ def _kc_steer(st: _KimiCodeState, line_num: int, ts: datetime | None,
               obj: dict) -> None:
     """Queue a steer until it is delivered into context.
 
-    It does NOT arm the reply-latency anchor on arrival: a steer that
-    arrives mid-step reaches the model only after that step ends -- which
-    can be minutes later, when the step is waiting on the user -- and the
-    step's billing record is the EARLIER request's, not the steer's reply.
+    It arms no reply-latency anchor yet: the step in flight, whose record answers
+    the earlier request, can still run for minutes.
     """
     _kc_input(st, line_num, ts, obj)
     steer_input = obj.get("input")
@@ -310,12 +249,11 @@ def _kc_steer(st: _KimiCodeState, line_num: int, ts: datetime | None,
 
 def _kc_deliver_steer(st: _KimiCodeState, ts: datetime | None,
                       content: object) -> None:
-    """Anchor reply latency when a queued steer is delivered as user content.
+    """Anchor reply latency where a queued steer arrives in context, first in, first out.
 
-    Deliveries are FIFO. Prompt messages and Skill-injected instructions
-    are not steer deliveries; arming on them would let the in-flight step
-    consume the anchor. Re-arm for every delivery so a batch is timed from
-    its last message, when the next request can start."""
+    Other user content (prompts, a Skill's instructions) is none. Each delivery arms
+    again, so a batch is timed from its last message.
+    """
     for i, pending in enumerate(st.pending_steers):
         if content == pending:
             del st.pending_steers[:i + 1]
@@ -350,7 +288,7 @@ def _kc_loop_event(st: _KimiCodeState, line_num: int, ts: datetime | None,
             clock.response_line(ts)
         part = ev.get("part")
         if isinstance(part, dict) and part.get("type") == "text":
-            st.text_chars_since_turn += len(str(part.get("text", "")))
+            st.reply_chars += len(str(part.get("text", "")))
         _mark_assistant_event(st, ts)
     elif et == "tool.call":
         if clock is not None:
@@ -372,7 +310,7 @@ def _kc_loop_event(st: _KimiCodeState, line_num: int, ts: datetime | None,
             text = (_flatten_result_text(res.get("output"))
                     if is_err else "")
             _settle_lane_tool_result(st, tcid, is_err, text)
-    # et == "step.end": informational; the turn stays open.
+    # step.end leaves the turn open
 
 
 def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
@@ -384,8 +322,6 @@ def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
         int(usage.get("inputCacheRead") or 0),
         int(usage.get("output") or 0),
     )
-    # Honor usage.record's model; timestamps decide only what its wire
-    # label cannot settle.
     _append_usage_record(
         st, line_num, ts, f"{st.file_key}:{line_num}",
         _model_for(_nonempty_str(obj.get("model")), ts or st.first_event_ts), toks,
@@ -395,19 +331,11 @@ def _kc_usage_record(st: _ParseState, line_num: int, ts: datetime | None,
 
 def _kc_llm_error(st: _KimiCodeState, line_num: int, ts: datetime | None,
                   obj: dict) -> None:
-    """Book a failed provider request as an API-error row, and a hard
-    quota stop also as a rate-limit hit.
+    """Book a failed provider request as an API error, and a hard quota stop also as a rate-limit hit.
 
-    kimi-code journals every non-aborted provider failure as an `llm.error`
-    op (Nitjsefnie-OSC/kimi-code@e7bb820) and carries its own classification
-    in `kind`, so a hard quota stop is told apart from an ordinary
-    per-minute 429 by a field rather than by matching message text.
-
-    Only `quota_exhausted` is a hit. `rate_limit` is the provider shaping
-    traffic; it clears itself, and the Claude path excludes it too.
-
-    Content is re-capped at 500 even though the producer already truncates
-    there: the cap belongs to whatever writes the column.
+    kimi-code writes every failure that was no abort as `llm.error` with its own
+    `kind` (Nitjsefnie-OSC/kimi-code@e7bb820). `rate_limit` is the provider shaping
+    traffic and clears itself: no hit, as on the Claude path.
     """
     if st.lane_generation is not None:
         st.lane_generation.fail()
@@ -424,8 +352,6 @@ def _kc_llm_error(st: _KimiCodeState, line_num: int, ts: datetime | None,
 
 def _kc_dispatch(st: _KimiCodeState, typ: object, line_num: int,
                  ts: datetime | None, obj: dict) -> None:
-    # Turn boundaries. A prompt reaches the model at once; a steer may wait
-    # behind an in-flight step (see _kc_steer).
     if typ == "turn.prompt":
         if st.lane_generation is not None:
             st.lane_generation.anchor_line(ts)
@@ -442,17 +368,11 @@ def _kc_dispatch(st: _KimiCodeState, typ: object, line_num: int,
     elif typ == "llm.error":
         _kc_llm_error(st, line_num, ts, obj)
     elif typ == "config.update":
-        # The role profile this session ran under; the first non-empty
-        # profileName wins. The default profile is named `agent`, which
-        # parse_lanes.to_claudit normalises.
+        # the default profile, `agent`, is normalised by parse_lanes.to_claudit
         _note_agent_role(st, obj.get("profileName"))
 
 
 def parse_kimi_code(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
-    """Parse one kimi-code wire.jsonl.
-
-    Returns the same shape as _parse_legacy.
-    """
     from backend.lane_state import _KimiCodeState  # pylint: disable=import-outside-toplevel
     st = _KimiCodeState(file_key, collection=collection)
     for line_num, raw in enumerate(blob.splitlines(), 1):

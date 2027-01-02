@@ -1,13 +1,9 @@
-// Browser parser for the Codex rollout lane (backend/parse_codex.py), split
-// out of src/parser-lanes.js, in SV-PARSER-SPEC lockstep. It emits the lane
-// shapes parser-lanes.js documents, plus isReplay: true on what a fork
-// repeats, which src/record-dedup.js ranks below the parent's originals.
+// Browser parser for Codex rollouts, in lockstep with backend/parse_codex.py
+// (SV-PARSER-SPEC). isReplay marks what a fork repeats; src/record-dedup.js ranks
+// it below the parent's originals.
 
-// The shared lane helpers, bound off window (parser-lanes.js loads first).
-// Top-level var, NOT const: classic scripts share one global scope, where a
-// const/let named like parser-lanes.js's function declarations is a
-// SyntaxError that kills this file before its first statement runs.
-// Guarded by tests/test_classic_script_scope.py.
+// var, not const: classic scripts share one scope, where a const named like a
+// function of parser-lanes.js, which loads first, is a SyntaxError.
 var laneIsPlainObject = window.laneIsPlainObject;
 var laneInt = window.laneInt;
 var laneToIso = window.laneToIso;
@@ -16,7 +12,7 @@ var lanePairToolEvents = window.lanePairToolEvents;
 
 // `exec` is the only custom tool; the api it calls is the useful name.
 const LANE_CODEX_API_RE = /tools\.([A-Za-z_][A-Za-z_0-9]*)\s*\(/g;
-// The cumulative counter's fields, total_tokens last (backend _CODEX_USAGE_KEYS).
+// total_tokens last (backend _CODEX_USAGE_KEYS)
 const LANE_CODEX_USAGE_KEYS = [
   'input_tokens', 'cached_input_tokens', 'cache_write_input_tokens',
   'output_tokens', 'reasoning_output_tokens', 'total_tokens',
@@ -25,19 +21,15 @@ const LANE_CODEX_FAILURE_HEADS = ['Script failed', 'collab spawn failed'];
 // Injected context, not a prompt: a tagged block or AGENTS.md.
 const LANE_CODEX_INJECTED_RE = /^\s*(?:<[A-Za-z][\w-]*[\s/>]|# AGENTS\.md instructions)/;
 
-// A record keeps the model id the transcript names — the
-// relabelling map and flagship fallback are gone (backend _codex_model):
-// the only rewrites are spelling: lower case and the missing separator
-// (gpt5.6-sol -> gpt-5.6-sol); an unpriced id surfaces as estimated_rate.
-// A transcript naming no model keeps null — the backend refuses such a
-// file outright; the browser has no ingest to fail loudly.
+// Only the spelling changes (gpt5.6-sol -> gpt-5.6-sol), as in the backend's
+// _codex_model. Without a model it is null; the backend refuses such a file.
 function laneCodexModel(raw) {
   const lowered = String(raw || '').trim().toLowerCase();
   if (!lowered) return null;
   return lowered.replace(/^gpt(?=[0-9.])/, 'gpt-');
 }
 
-// Flatten a *_call_output payload into one string (backend _codex_output_text).
+// Backend _codex_output_text.
 function laneCodexOutputText(payload) {
   const out = payload.output;
   if (typeof out === 'string') return out;
@@ -52,15 +44,13 @@ function laneCodexOutputText(payload) {
   return '';
 }
 
-// The text of a message's or item's `content` chunks.
 function laneCodexContentText(content) {
   return (Array.isArray(content) ? content : [])
     .filter(chunk => laneIsPlainObject(chunk) && chunk.text)
     .map(chunk => String(chunk.text)).join('\n');
 }
 
-// Fill in the open turn's prompt: all its typed text, else the first
-// response_item text that is not injected context.
+// The prompt is all typed text, else the first response_item text that is not injected.
 function laneCodexPromptText(turn, text, typed) {
   if (!turn || !text.trim()) return;
   if (typed) turn.typed.push(text);
@@ -75,8 +65,7 @@ function parseLaneCodex(blob, opts) {
   const meta = [];
   const fileKey = (opts && opts.fileKey) || '';
 
-  // The model of the records before the first declaration (backend
-  // codex_fork.head_scan); a file declaring none keeps null.
+  // Records before the first declaration take its model (backend codex_fork.head_scan).
   let firstDeclaredModel = null;
   for (const line of lines) {
     if (!line.includes('"turn_context"') && !line.includes('"thread_settings_applied"')) continue;
@@ -106,12 +95,14 @@ function parseLaneCodex(blob, opts) {
     forkLine: 0, // a fork's first own line, Infinity until it comes
     undated: !text.includes('"started_at"'),
     webRunCalls: new Set(), // call_ids of booked web.run function calls
-    // Model in force: the latest declaration wins.
+    openCalls: new Set(), // the turn's calls without an output yet
+    failedCalls: new Set(), // calls in which a command exited with an error
     model: firstDeclaredModel,
     serviceTier: null, // null at the standard rate
     sessionId: null,
     lastRlKind: null,
     usageRecord: null,
+    cut: [], // usages booked without a token_count since the last one
     lastRecord: null,
     turnSeq: 0,
     openTurn: null,
@@ -134,45 +125,48 @@ function parseLaneCodex(blob, opts) {
         laneCodexRateLimit(st, meta, lineNum, tsIso, payload);
         laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines);
       } else if (ptype === 'task_started') {
+        laneCodexBookCut(st, meta, fileKey);
         laneCodexNoteTask(st, lineNum, payload.started_at);
+        st.openCalls.clear();
         // Never blank: the turn views skip a blank prompt.
         const event = { line: lineNum, type: 'user_message', ts: tsIso, detail: '(no prompt text)' };
         events.push(event);
         st.openTurn = { seq: ++st.turnSeq, event, typed: [], opener: '' };
       } else if (ptype === 'task_complete' || ptype === 'turn_aborted') {
+        laneCodexBookCut(st, meta, fileKey);
         st.openTurn = null;
       } else if (ptype === 'user_message') {
         laneCodexPromptText(st.openTurn, String(payload.message || ''), true);
       } else if (ptype === 'agent_message') {
         events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: String(payload.message || '') });
       } else if (ptype === 'thread_settings_applied') {
-        // A settings-only model switch (backend _codex_rare_event).
-        const settings = laneIsPlainObject(payload.thread_settings)
-          ? payload.thread_settings : {};
+        // a model switch without a turn_context (backend _codex_rare_event)
+        const settings = laneIsPlainObject(payload.thread_settings) ? payload.thread_settings : {};
         const tier = laneCodexString(settings.service_tier);
         st.serviceTier = tier && tier !== 'default' ? tier : null;
         laneCodexDeclaredModel(st, lineNum, settings.model);
       } else if (ptype === 'item_completed') {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
-        if (item.type === 'AgentMessage') {
+        // backend _codex_command
+        if (item.type === 'CommandExecution' && item.exit_code && st.openCalls.size === 1) {
+          st.openCalls.forEach(id => st.failedCalls.add(id));
+        } else if (item.type === 'AgentMessage') {
           events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: laneCodexContentText(item.content) });
         } else if (item.type === 'UserMessage') {
           laneCodexPromptText(st.openTurn, laneCodexContentText(item.content), true);
         }
       } else if (ptype === 'web_search_end') {
-        // A standalone web.run search: counted when its id is a code-mode
-        // exec- id or a booked web.run call's (backend _codex_rare_event).
+        // A standalone web.run search has a code-mode exec- id or a booked web.run call's.
         const callId = String(payload.call_id || '');
-        if (callId.startsWith('exec-') || st.webRunCalls.has(callId)) laneCodexSearch(st, lineNum, callId);
+        if (callId.startsWith('exec-') || st.webRunCalls.has(callId)) laneCodexSearch(st, lineNum, callId, payload.action);
       }
     } else if (rtype === 'response_item') {
       const ptype = payload.type || '';
       if (ptype === 'web_search_call') {
-        laneCodexSearch(st, lineNum, payload.id);
+        laneCodexSearch(st, lineNum, payload.id, payload.action);
       }
       if (ptype === 'custom_tool_call' || ptype === 'function_call') {
-        let name;
-        let toolInput;
+        let name, toolInput;
         if (ptype === 'custom_tool_call') {
           const program = String(payload.input || '');
           LANE_CODEX_API_RE.lastIndex = 0;
@@ -183,12 +177,10 @@ function parseLaneCodex(blob, opts) {
           toolInput = { _raw: program };
         } else {
           name = String(payload.name || '');
-          if (payload.call_id && payload.namespace === 'web' && name === 'run') {
-            st.webRunCalls.add(String(payload.call_id));
-          }
-          toolInput = laneIsPlainObject(payload.input) ? payload.input
-            : (payload.input == null ? {} : { _raw: payload.input });
+          if (payload.call_id && payload.namespace === 'web' && name === 'run') st.webRunCalls.add(String(payload.call_id));
+          toolInput = laneIsPlainObject(payload.input) ? payload.input : (payload.input == null ? {} : { _raw: payload.input });
         }
+        st.openCalls.add(String(payload.call_id || ''));
         events.push({
           line: lineNum, type: 'tool_call', ts: tsIso,
           tool_name: name,
@@ -196,13 +188,14 @@ function parseLaneCodex(blob, opts) {
           tool_use_id: String(payload.call_id || ''),
         });
       } else if (ptype === 'custom_tool_call_output' || ptype === 'function_call_output') {
-        const text = laneCodexOutputText(payload);
+        const text = laneCodexOutputText(payload), callId = String(payload.call_id || '');
         const head = text ? text.split('\n', 1)[0] : '';
+        st.openCalls.delete(callId);
         events.push({
           line: lineNum, type: 'tool_result', ts: tsIso,
-          tool_use_id: String(payload.call_id || ''),
-          // No status field: failure is announced in the output's first line.
-          is_error: LANE_CODEX_FAILURE_HEADS.some(h => head.startsWith(h)),
+          tool_use_id: callId,
+          // No status field: a failure is in the output's first line or a command's item.
+          is_error: st.failedCalls.has(callId) || LANE_CODEX_FAILURE_HEADS.some(h => head.startsWith(h)),
           detail: text,
         });
       } else if (ptype === 'agent_message' || (ptype === 'message' && payload.role === 'user')) {
@@ -215,33 +208,25 @@ function parseLaneCodex(blob, opts) {
       if (st.sessionId === null && payload.session_id) st.sessionId = String(payload.session_id);
       laneCodexNoteThread(st, payload);
     } else if (rtype === 'token_usage_record') {
-      st.usageRecord = { lineNum, tsIso, payload };
+      laneCodexBookCut(st, meta, fileKey);
+      st.usageRecord = { lineNum, tsIso, payload, model: st.model, serviceTier: st.serviceTier };
     } else if (rtype === 'compacted' && st.usageRecord && st.usageRecord.lineNum === lineNum - 1) {
-      laneCodexCompaction(st, meta, fileKey);
+      laneCodexBookUsageRecord(st, meta, fileKey, null);
     }
   }
+  laneCodexBookCut(st, meta, fileKey);
 
   // Backend codex_fork.mark_replay: record-dedup.js ranks these copies last.
   if (st.forkLine) {
     for (const e of meta) e.isReplay = e.line < st.forkLine;
-    for (const e of events) e.isReplay = e.line < st.forkLine;
+    for (const e of events) e.isReplay = e.line < st.forkLine && e !== st.ownPrompt;
   }
 
-  // The provider-neutral cache-write split, over this file's
-  // assistant_usage entries in order — mirrors the backend's
-  // resolve_cache_writes (SV-PARSER-SPEC). Applied BEFORE the cross-file
-  // dedup below, since the backend derives per file.
+  // Before the dedup below: the backend splits cache writes per file.
   if (window.resolveCacheWrites) window.resolveCacheWrites(meta);
 
-  // Cross-file record dedup: the lane's derived record
-  // identities join the shared seenUuids map the way parser.js feeds the
-  // Claude path's line uuids — decide per assistant_usage entry, then
-  // this call's retraction drops the copies a standing winner outranks.
-  // Without it a parent and its fork loaded together keep BOTH copies of
-  // every replayed record and the Inspector double-counts replayed
-  // history. The winner's model adoption itself stays DB-side: a lone
-  // fork file has no parent to read, so its records keep the
-  // models they were parsed with.
+  // Without it a parent and its fork loaded together count the replayed history
+  // twice. A fork loaded alone keeps the models it was parsed with.
   const seenUuids = (opts && opts.seenUuids) || null;
   if (seenUuids && window.recordDedup) {
     const stamps = new Map();
@@ -254,13 +239,7 @@ function parseLaneCodex(blob, opts) {
     window.recordDedup.retract(events, meta, stamps, seenUuids);
   }
 
-  // Tool-call dedup: the replayed prefix replays the
-  // parent's call_ids, so the same winner rule joins a shared seenToolIds
-  // map keyed on tool_use_id — decide per tool_call (the call owns the
-  // identity; results settle onto it in the DB), then this call's drop
-  // splices the copies the standing winner outranks, tool_call and
-  // tool_result events together, before lanePairToolEvents pairs the
-  // survivors.
+  // The replayed prefix repeats the parent's call_ids. This runs before the pairing.
   const seenToolIds = (opts && opts.seenToolIds) || null;
   if (seenToolIds && window.recordDedup) {
     for (const e of events) {
@@ -275,7 +254,7 @@ function parseLaneCodex(blob, opts) {
 
 const laneCodexString = v => (typeof v === 'string' ? v : '');
 
-// Read a session_meta (backend codex_fork.note_thread).
+// Backend codex_fork.note_thread.
 function laneCodexNoteThread(st, payload) {
   const id = laneCodexString(payload.id);
   if (!st.threadSeen) {
@@ -296,7 +275,7 @@ function laneCodexNoteThread(st, payload) {
   }
 }
 
-// Start each thread created by the time a turn did (backend codex_fork.note_task).
+// Backend codex_fork.note_task: each thread created by the time a turn started has begun.
 function laneCodexNoteTask(st, lineNum, startedAt) {
   const started = laneToIso(startedAt).slice(0, 19);
   while (st.lineage.length && st.lineage.at(-1).created <= started) {
@@ -313,6 +292,7 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   if (st.undated && st.lineage.length) { // backend codex_fork.begin_own_history
     st.lineage = [];
     st.forkLine = lineNum;
+    st.ownPrompt = st.openTurn?.event; // the open turn is the fork's (backend own_turns)
     laneCodexSettleInheritedSearches(st);
   }
 }
@@ -353,7 +333,7 @@ function laneCodexUsage(raw) {
   return Object.fromEntries(LANE_CODEX_USAGE_KEYS.map(k => [k, laneInt(usage[k])]));
 }
 
-// Did the counter start again from zero at this request (backend _codex_counter_restarted)?
+// Backend _codex_counter_restarted.
 function laneCodexCounterRestarted(st, total, last) {
   const equals = usage => LANE_CODEX_USAGE_KEYS.every(k => usage[k] === total[k]);
   if (!total.input_tokens || equals(st.prevUsage)) return false;
@@ -362,16 +342,28 @@ function laneCodexCounterRestarted(st, total, last) {
     || (st.usageRecord !== null && equals(laneCodexUsage(st.usageRecord.payload.usage)));
 }
 
-// Book ONE billing record per real request (backend _codex_token_count,
-// traps 1-4).
+// Backend _codex_less_cut.
+function laneCodexLessCut(st, delta, last) {
+  const own = st.usageRecord ? laneCodexUsage(st.usageRecord.payload.usage) : last;
+  let rest = delta;
+  for (const usage of [...st.cut].reverse()) {
+    const before = rest;
+    rest = Object.fromEntries(LANE_CODEX_USAGE_KEYS.map(k => [k, before[k] - usage[k]]));
+    if (LANE_CODEX_USAGE_KEYS.every(k => rest[k] === own[k])
+      || (!st.usageRecord && LANE_CODEX_USAGE_KEYS.every(k => !rest[k]))) return rest;
+  }
+  return delta;
+}
+
+// One record per real request (backend _codex_token_count, traps 1-4).
 function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) {
   const info = laneIsPlainObject(payload.info) ? payload.info : {};
   const total = laneIsPlainObject(info.total_token_usage) ? info.total_token_usage : {};
   if (Object.keys(total).length === 0) return;
   const cumulative = laneCodexUsage(total);
   if (st.prevUsage === null) {
-    // Trap 1: the inherited baseline is the first snapshot minus the
-    // request that produced it, so the parent's millions never enter.
+    // Trap 1: the counter starts at the parent's millions, so the baseline is the first
+    // snapshot less its own request.
     let last = laneIsPlainObject(info.last_token_usage) ? info.last_token_usage : {};
     if (st.based || LANE_CODEX_USAGE_KEYS.every(k => !laneInt(last[k]))) {
       last = laneCodexFirstUsage(st, lines, lineNum, last);
@@ -383,26 +375,30 @@ function laneCodexTokenCount(st, meta, fileKey, lineNum, tsIso, payload, lines) 
   } else if (laneCodexCounterRestarted(st, cumulative, laneCodexUsage(info.last_token_usage))) {
     st.prevUsage = laneCodexUsage(null);
   }
-  const delta = {};
+  let delta = {};
   for (const k of LANE_CODEX_USAGE_KEYS) delta[k] = cumulative[k] - st.prevUsage[k];
   st.prevUsage = cumulative;
+  delta = laneCodexLessCut(st, delta, laneCodexUsage(info.last_token_usage));
   const repeated = LANE_CODEX_USAGE_KEYS.slice(0, -1).every(k => delta[k] <= 0);
   if (repeated && !st.searches.length) return;
   const uuid = laneCodexUuid(st, fileKey, cumulative.total_tokens, lineNum);
   if (repeated) {
     laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, delta);
   } else {
+    st.usageRecord = null;
+    st.cut = [];
     laneCodexBook(st, meta, lineNum, tsIso, uuid, delta, st.searches.length || null);
   }
   st.searches = [];
 }
 
-// A request's identity (backend _codex_record_uuid).
+// Backend _codex_record_uuid.
 function laneCodexUuid(st, fileKey, request, lineNum) {
   return st.sessionId ? `${st.owner || st.sessionId}:${request}` : `${fileKey}:${lineNum}`;
 }
 
-function laneCodexSearch(st, line, searchId) {
+function laneCodexSearch(st, line, searchId, action) {
+  if (laneIsPlainObject(action) && action.type != null && action.type !== 'search') return;
   const own = st.forkLine && line > st.forkLine ? `${st.threadId}:${line}` : '';
   st.searches.push({ line, id: String(searchId || own) });
 }
@@ -417,7 +413,7 @@ function laneCodexFoldSearches(record, count) {
   record.web_search_requests = (record.web_search_requests || 0) + count;
 }
 
-// Bill searches no request followed (backend _codex_bill_searches).
+// Searches that no request followed (backend _codex_bill_searches).
 function laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, usage) {
   for (const { line, id } of st.searches) {
     if (id) {
@@ -431,17 +427,27 @@ function laneCodexBillSearches(st, meta, lineNum, tsIso, uuid, usage) {
   }
 }
 
-// A compaction's own request (backend _codex_compaction).
-function laneCodexCompaction(st, meta, fileKey) {
-  const { lineNum, tsIso, payload } = st.usageRecord;
+// Backend _codex_book_usage_record.
+function laneCodexBookUsageRecord(st, meta, fileKey, searches) {
+  const { lineNum, tsIso, payload, model, serviceTier } = st.usageRecord;
   st.usageRecord = null;
-  const raw = laneIsPlainObject(payload.usage) ? payload.usage : {};
-  if (Object.keys(raw).length === 0) return;
-  const usage = laneCodexUsage(raw);
+  const usage = laneCodexUsage(payload.usage);
+  if (LANE_CODEX_USAGE_KEYS.every(k => !usage[k])) return;
   const responseId = payload.response_id;
+  const current = { model: st.model, serviceTier: st.serviceTier };
+  Object.assign(st, { model, serviceTier });
   laneCodexBook(st, meta, lineNum, tsIso,
     responseId ? laneCodexUuid(st, fileKey, responseId, lineNum) : `${fileKey}:${lineNum}`,
-    usage, null);
+    usage, searches);
+  Object.assign(st, current);
+}
+
+// Backend _codex_book_cut.
+function laneCodexBookCut(st, meta, fileKey) {
+  if (!st.usageRecord) return;
+  st.cut.push(laneCodexUsage(st.usageRecord.payload.usage));
+  laneCodexBookUsageRecord(st, meta, fileKey, st.searches.length || null);
+  st.searches = [];
 }
 
 function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests) {
@@ -453,10 +459,8 @@ function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests)
   const output = Math.max(0, usage.output_tokens);
   const reasoning = Math.max(0, usage.reasoning_output_tokens);
 
-  // The long-context meter is a property of the model's rate card, not of
-  // the plan that served the request — every record is billed as if it
-  // were an API call, so a subscription rollout above the
-  // threshold bills the meter exactly as an API-key one does.
+  // A subscription's requests take the long-context meter too: every record is priced
+  // as an API call.
   const record = laneUsageMeta(
     lineNum, tsIso, uuid,
     laneCodexModel(st.model),
@@ -471,9 +475,8 @@ function laneCodexBook(st, meta, lineNum, tsIso, uuid, usage, webSearchRequests)
   st.lastRecord = record;
 }
 
-// Book a rate-limit hit, if this token_count reports one (backend
-// _codex_rate_limit). A condition spans many token_count events; only the
-// first of a run books one.
+// Backend _codex_rate_limit: a condition spans many token_count events, and only the
+// first books a hit.
 function laneCodexRateLimit(st, meta, lineNum, tsIso, payload) {
   const rl = laneIsPlainObject(payload.rate_limits) ? payload.rate_limits : {};
   const kind = rl.rate_limit_reached_type;

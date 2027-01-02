@@ -30,13 +30,14 @@ const PROMPT_DATA_TAG_RE = new RegExp(
   '^<([A-Za-z][A-Za-z0-9._:-]*)(?:[' + PROMPT_WS_CLASS + '][^<>]*)?>',
 );
 const PROMPT_HUMAN_TAGS = new Set(['pasted_content']);
+const WORKFLOW_REQUEST = '[Workflow harness \u2014 user request]'; // the task follows
 const INTERRUPT_MARKER = '[Request interrupted by user';
 
 function isPromptText(text) {
   const stripped = String(text ?? '').replace(PROMPT_WS_RE, '');
   if (!stripped) return false;
   const m = PROMPT_DATA_TAG_RE.exec(stripped);
-  if (!m) return true;
+  if (!m) return !stripped.startsWith(WORKFLOW_REQUEST);
   return PROMPT_HUMAN_TAGS.has(m[1]);
 }
 
@@ -44,6 +45,17 @@ function shouldPushUserText(text) {
   const s = String(text ?? '');
   const stripped = s.replace(PROMPT_WS_RE, '');
   return isPromptText(s) && !stripped.startsWith(INTERRUPT_MARKER);
+}
+
+// How many lines /branch or --fork-session copied from another session (backend is_copied).
+function copiedLines(lines, text) {
+  if (!text.includes('"requestSessionId"') && !text.includes('"forkedFrom"')) return 0;
+  return lines.findLastIndex(line => {
+    let obj;
+    try { obj = JSON.parse(line); } catch { return false; }
+    return !!obj && typeof obj === 'object' && (!!obj.forkedFrom
+      || (!!obj.requestSessionId && obj.requestSessionId !== obj.sessionId));
+  }) + 1;
 }
 
 window.parseTranscript = function parseTranscript(text, opts) {
@@ -70,6 +82,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   const seenUuids = (opts && opts.seenUuids) || null;
   const dedupStamps = new Map();
   let afterCommand = false;
+  const copiedTo = copiedLines(lines, text);
 
   function detectRefs(text) {
     if (!text || typeof text !== 'string') return [];
@@ -199,7 +212,8 @@ window.parseTranscript = function parseTranscript(text, opts) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
 
     if (seenUuids && typeof obj.uuid === 'string' && obj.uuid
-        && window.recordDedup.decide(seenUuids, obj, i + 1, dedupStamps) === 'skip') {
+        && window.recordDedup.decide(seenUuids, i < copiedTo ? { ...obj, isReplay: true } : obj,
+          i + 1, dedupStamps) === 'skip') {
       continue;
     }
 
@@ -239,8 +253,9 @@ window.parseTranscript = function parseTranscript(text, opts) {
 
     if (role === 'user') {
       // isMeta text is a prompt only as a typed command's expansion (parse.py).
-      const isMeta = obj.isMeta === true;
-      pushUserContent(content, obj.toolUseResult, i + 1, ts, afterCommand || !isMeta, obj.sessionId || '');
+      const summary = obj.isCompactSummary === true;
+      const isMeta = summary || obj.isMeta === true;
+      pushUserContent(content, obj.toolUseResult, i + 1, ts, !summary && (afterCommand || !isMeta), obj.sessionId || '');
       afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
       const { usage, others: calls } = window.parserUsage.ownUsage(m.usage, m.model);
@@ -256,8 +271,9 @@ window.parseTranscript = function parseTranscript(text, opts) {
         const ev = {
           line: i + 1, type: 'assistant_usage', ts,
           model: m.model || null, // model-less: null, the backend refuses the file
-          // The serving host (OpenRouter only). Mirrors parse._provider.
-          provider: (typeof m.provider === 'string' && m.provider.trim()) || null,
+          // Mirrors parse._provider.
+          provider: (typeof m.provider === 'string' && m.provider.trim())
+            || (m.usage.speed === 'fast' ? 'fast' : null),
           requestId: reqId,
           uuid: obj.uuid || '',
           sessionId: obj.sessionId || '',
@@ -293,6 +309,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   }
 
   window.parserUsage.addSearches(searchCalls, events);
+  for (const e of copiedTo ? [...events, ...meta] : []) e.isReplay = e.line <= copiedTo;
 
   // The provider-neutral cache-write split, over this file's
   // assistant_usage entries in order — mirrors the backend's
@@ -379,7 +396,7 @@ window.computeSessionStats = function (events, meta) {
     } else if (e.type === 'agent_spawn') {
       stats.toolCalls++;
       stats.toolCounts['Agent'] = (stats.toolCounts['Agent'] || 0) + 1;
-    } else if (e.type === 'user_message') stats.userMsgs++;
+    } else if (e.type === 'user_message' && !e.isReplay) stats.userMsgs++;
     else if (e.type === 'assistant_text') stats.asstMsgs++;
     else if (e.type === 'tool_result') {
       stats.toolResults++;

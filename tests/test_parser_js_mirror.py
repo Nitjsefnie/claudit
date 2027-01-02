@@ -157,10 +157,7 @@ def _node_dedup_survivor(*files):
 
 # The winner view every order must agree on: one tool call, the winner's;
 # one text, the winner's; one usage entry, the winner's.
-_WINNER_VIEW = {
-    "toolCalls": 1, "toolNames": ["Write"], "texts": ["attributed copy"],
-    "usage": [{"model": "claude-sonnet-4-5", "output": 300}],
-}
+_WINNER_VIEW = {"toolCalls": 1, "toolNames": ["Write"], "texts": ["attributed copy"], "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
 
 
 # (model id, ISO timestamp or None, provider or None)
@@ -204,14 +201,10 @@ _UNSET = object()
 def _provider_blob(raw=_UNSET) -> str:
     """One assistant line whose message.provider is `raw`; without one the
     key is absent. Alone on its requestId, so nothing merges."""
-    message = {"role": "assistant", "model": "deepseek/deepseek-v4.1-flash",
-               "content": [],
-               "usage": {"input_tokens": 10, "output_tokens": 1}}
+    message = {"role": "assistant", "model": "deepseek/deepseek-v4.1-flash", "content": [], "usage": {"input_tokens": 10, "output_tokens": 1}}
     if raw is not _UNSET:
         message["provider"] = raw
-    return json.dumps({"type": "assistant", "requestId": "r-0",
-                       "timestamp": "2026-09-21T10:00:00Z",
-                       "message": message})
+    return json.dumps({"type": "assistant", "requestId": "r-0", "timestamp": "2026-09-21T10:00:00Z", "message": message})
 
 
 def _parsed_provider(raw=_UNSET) -> list:
@@ -277,8 +270,7 @@ class TestNodeDrivenBrowserMirror:
                 assert got["rates"][js_key] == pytest.approx(want.rates[py_key]), f"{label}: {py_key}"
 
     def test_parser_js_exposes_the_same_rate_epochs(self):
-        js_epochs = [datetime.fromtimestamp(ms / 1000, tz=UTC) for ms in _node_json(
-            "console.log(JSON.stringify(window.rateEpochs));", live=True)]
+        js_epochs = [datetime.fromtimestamp(ms / 1000, tz=UTC) for ms in _node_json("console.log(JSON.stringify(window.rateEpochs));", live=True)]
         assert js_epochs == pricing.RATE_EPOCHS
 
     def test_per_record_cost_rounds_exact_ties_half_even_like_python(self):
@@ -341,9 +333,7 @@ class TestNodeDrivenBrowserMirror:
         text = (_claude_line("u-1", None, "loser copy", 200, tool="Read", request_id="req-1")
                 + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300, tool="Write", request_id="req-2"))
         got = _node_dedup_survivor(text)
-        assert got == {"toolCalls": 1, "toolNames": ["Write"],
-                       "texts": ["winner copy"],
-                       "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
+        assert got == {"toolCalls": 1, "toolNames": ["Write"], "texts": ["winner copy"], "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
 
     def test_dedup_keeps_the_first_of_two_attributed_copies(self):
         """Attribution only breaks unknown-vs-known ties; two attributed
@@ -395,8 +385,7 @@ class TestNodeDrivenBrowserMirror:
         synthetic = _claude_line("u-1", "<synthetic>", "synthetic copy", 200)
         unknown = _claude_line("u-1", None, "copy with no model", 300)
         first = {"toolCalls": 0, "toolNames": [], "texts": ["synthetic copy"], "usage": []}
-        second = {"toolCalls": 0, "toolNames": [], "texts": ["copy with no model"],
-                  "usage": [{"model": None, "output": 300}]}
+        second = {"toolCalls": 0, "toolNames": [], "texts": ["copy with no model"], "usage": [{"model": None, "output": 300}]}
         assert _node_dedup_survivor(synthetic, unknown) == first
         assert _node_dedup_survivor(unknown, synthetic) == second
 
@@ -405,10 +394,10 @@ class TestNodeDrivenBrowserProviderParsing:
     # Every test below drives node; the class mark is the file's node skip.
     pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 
-    def test_parser_js_prices_a_provider_record_at_the_stored_cost(self):
-        """The Inspector's cost for a transcript whose records name a host is
-        the sum of what ingest stored for them."""
-        path = ROOT / "fixtures" / "parser" / "openrouter_provider.jsonl"
+    @pytest.mark.parametrize("name", ["openrouter_provider.jsonl", "fast_mode.jsonl"])
+    def test_parser_js_prices_a_provider_record_at_the_stored_cost(self, name):
+        """The Inspector's cost for a transcript is the sum of what ingest stored."""
+        path = ROOT / "fixtures" / "parser" / name
         stored = parse.parse_file("k/s/s.jsonl", path.read_bytes())["records"]
         got = _node_json(f"""
           const {{ events, meta }} = window.parseTranscript(
@@ -423,10 +412,7 @@ class TestNodeDrivenBrowserProviderParsing:
         assert got["cost"] == pytest.approx(sum(r["cost_usd"] for r in stored), abs=1e-9)
 
     def test_parser_js_merges_provider_across_streaming_chunks(self):
-        """One requestId, several assistant lines: the record's provider is
-        the FIRST non-null chunk's, and a later provider-less chunk does not
-        wipe it — the same first-non-null-wins rule the requestId max-merge
-        applies in parse.py, pinned against the backend on the same fixture."""
+        """The record's provider is the first non-null chunk's, as in parse.py."""
         name = "provider_merge.jsonl"
         path = ROOT / "fixtures" / "parser" / name
         stored = parse.parse_file(f"k/s/{name}", path.read_bytes())["records"]
@@ -441,9 +427,7 @@ class TestNodeDrivenBrowserProviderParsing:
         """)
         want = [(r["provider"], r["fresh_tokens"], r["output_tokens"]) for r in stored]
         assert [(g["provider"], g["fresh"], g["output"]) for g in got] == want
-        # The fixture carries both orders — provider arriving on the SECOND
-        # chunk (req-1) and a provider-less chunk after it (req-2) — so neither
-        # mutant (never carrying, always overwriting) can pass it by luck.
+        # req-1: the provider arrives on the second chunk; req-2: a provider-less chunk follows.
         assert want == [("Novita", 1000, 200), ("Novita", 1000, 300)]
 
     @pytest.mark.parametrize("raw, want", [
@@ -487,16 +471,10 @@ class TestNodeDrivenBrowserProviderParsing:
           console.log(JSON.stringify(out));
         """)
         for name, (prompt_lines, _injection_lines) in PROMPT_GATE_FIXTURES.items():
-            backend = parse.parse_file(
-                f"k/s/{name}",
-                (ROOT / "fixtures" / "parser" / name).read_bytes(),
-            )["prompt_count"]
+            backend = parse.parse_file(f"k/s/{name}", (ROOT / "fixtures" / "parser" / name).read_bytes())["prompt_count"]
             assert got[name]["userMsgs"] == backend, name
             assert got[name]["lines"] == prompt_lines, name
-        interrupt = parse.parse_file(
-            "k/s/interrupt_list_content.jsonl",
-            (ROOT / "fixtures" / "parser" / "interrupt_list_content.jsonl").read_bytes(),
-        )
+        interrupt = parse.parse_file("k/s/interrupt_list_content.jsonl", (ROOT / "fixtures" / "parser" / "interrupt_list_content.jsonl").read_bytes())
         assert got["interrupt_list_content.jsonl"]["userMsgs"] == interrupt["prompt_count"]
         assert got["interrupt_list_content.jsonl"]["lines"] == [1]
 
@@ -536,9 +514,6 @@ class TestNodeDrivenBrowserProviderParsing:
         proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, env=env, check=False)
         assert proc.returncode == 0, proc.stderr
         got = json.loads(proc.stdout)
-        assert got["usageTs"] == "2026-09-10 00:30:00Z", (
-            "the capture must stamp the naive string UTC, spelling preserved")
+        assert got["usageTs"] == "2026-09-10 00:30:00Z", ("the capture must stamp the naive string UTC, spelling preserved")
         assert got["firstEventTs"] == "2026-09-10T00:29:00Z", "every event rides the stamped ts, display included"
-        assert got["cost"] == got["zCost"], (
-            "the naive text must price as its UTC reading, not the viewer's "
-            "local one")
+        assert got["cost"] == got["zCost"], ("the naive text must price as its UTC reading, not the viewer's " "local one")

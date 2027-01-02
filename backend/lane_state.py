@@ -26,12 +26,13 @@ class _ParseState:
     tool_result_is_error: dict[str, bool] = field(default_factory=dict)
     tool_result_error_info: dict[str, tuple[str, str | None]] = field(
         default_factory=dict)
+    exited_calls: set[str] = field(default_factory=set)  # failed by a command
     turns: list[dict] = field(default_factory=list)
     current_turn: dict | None = None
     current_turn_id: str | None = None
     pending_turn_begin_ts: datetime | None = None
     first_assistant_event_ts: datetime | None = None
-    text_chars_since_turn: int = 0
+    reply_chars: int = 0
     first_event_ts: datetime | None = None
     agent_role: str | None = None
     service_tier: str | None = None
@@ -55,6 +56,7 @@ class _CodexState(_ParseState):
     undated: bool = False  # no line carries started_at
     repeated_to: int | None = None  # None until read
     web_run_calls: set[str] = field(default_factory=set)
+    open_calls: set[str] = field(default_factory=set)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None
     last_rl_kind: str | None = None
@@ -63,8 +65,9 @@ class _CodexState(_ParseState):
     thread_seen: bool = False
     base: object = None  # where in another rollout, which it does not repeat, it goes on
     read_rollout: RolloutReader | None = None
-    records_usage: bool = False  # its Codex writes token_usage_records
-    usage_record: tuple[int, datetime | None, dict] | None = None
+    records_usage: bool = False  # has token_usage_records
+    usage_record: tuple[int, datetime | None, dict, tuple[str | None, str | None]] | None = None
+    cut: list[dict] = field(default_factory=list)  # usages no token_count books
 
 
 @dataclass

@@ -1,16 +1,12 @@
-"""Resolve per-record USD rates from shared pricing data (SV-RATE-DATA).
+"""Resolve per-record USD rates from src/pricing.json (SV-RATE-DATA).
 
-Free, stealth and local ids price at zero before all table matches and count as exact:
-zero is intentional, never an estimate.
-A serving-provider pair wins; otherwise match model keys or bare vendor forms, then estimated Claude tier
-rates, then an estimated default. Longest model-key matches permit snapshot
-and bracket suffixes, never unknown model versions that would silently
-inherit a different generation's price.
-
-Use each request's timestamp for dated rates and provider schedules. Cache
-writes with declared TTLs use their rate columns; unsplit writes use the
-1h rate (SV-COST-SPLIT). Meter membership and bands are pricing data.
-Bump PRICING_VERSION when a change reprices stored rows."""
+Free, stealth and local ids are zero, and exact. Then a row of the serving
+provider wins, then the longest model key, where a snapshot or bracket suffix
+matches and another version never does (it would inherit another generation's
+price), then an estimated Claude tier, then an estimated default. A dated rate
+goes by the request's own time. A cache write without a TTL bills at the 1h rate
+(SV-COST-SPLIT). Bump PRICING_VERSION when a change reprices stored rows.
+"""
 from __future__ import annotations
 
 import re
@@ -102,16 +98,15 @@ def bind_tables() -> None:
         getattr(_PRICING, name)
 
 
-# Every rate a free model carries: zero (see _is_free).
 FREE_RATES = dict.fromkeys(RATE_FIELDS, 0.00)
 
 
 def _vendor_row(key: str) -> tuple[str, str] | None:
-    """The (tracked key, vendor host) row a bare key's rates live at, or
-    None when the key names no tracked vendor row — or names one whose
-    providers row does not exist yet (a model auto-added to the tracked
-    table before its first provider row: the bare path falls through the
-    same way)."""
+    """The (tracked key, vendor host) row a bare key's rates live at.
+
+    None without a tracked vendor row, or while it has no provider row yet (a model
+    just added by the tracker).
+    """
     tracked = _PRICING.VENDOR_BARE.get(key)
     if tracked not in _PRICING.VENDOR_HOSTS:
         return None
@@ -120,8 +115,7 @@ def _vendor_row(key: str) -> tuple[str, str] | None:
 
 
 def _list_rates(key: str) -> dict:
-    """A key's list rates in the merged view: the models-table row when
-    the key names one, else its tracked vendor row's."""
+    """The models table's row, else the tracked vendor row."""
     if key in _PRICING.MODEL_RATES:
         return _PRICING.MODEL_RATES[key]
     row = _vendor_row(key)
@@ -131,9 +125,7 @@ def _list_rates(key: str) -> dict:
 
 
 def _key_windows(key: str) -> Windows | None:
-    """The dated windows that move a bare key's rates in the merged
-    view: the models-table row's when the key names one, else its tracked
-    vendor row's."""
+    """The models table's row, else the tracked vendor row's."""
     if key in _PRICING.MODEL_RATES:
         return _PRICING.DATED_RATES.get(key)
     row = _vendor_row(key)
@@ -141,16 +133,10 @@ def _key_windows(key: str) -> Windows | None:
 
 
 def _latest(*families: str) -> dict | None:
-    """Rates of the highest-versioned key of `families` in the merged
-    view (models-table keys and tracked vendor bare keys), or None when
-    no family member carries a row — a family with no rates contributes
-    no fallback instead of refusing every resolve (the bench's bounded
-    document and any patched-tables test name none of the families).
+    """List rates of the families' highest version, models table and vendor keys together.
 
-    A tracked key with no provider row yet — the auto-add's pickup delay,
-    which the loaders admit — names no rates and is skipped, exactly as
-    resolve()'s bare path falls through it. Ties keep table order (max
-    returns the first).
+    None when no member has a row: then there is no fallback, instead of a refusal
+    of every resolve (the bench's document, a test's patched tables).
     """
     versions = [
         (tuple(int(p) for p in m.group(2).split("-")), key)
@@ -163,12 +149,8 @@ def _latest(*families: str) -> dict | None:
     return _list_rates(max(versions, key=lambda v: v[0])[1])
 
 
-# Family fallbacks for unrecognised Claude models — current-generation
-# rates for the tier, at LIST price (never a dated promotion). Derived
-# from the table, so adding a newer model moves its family's fallback.
-# Derived on first use: the bench's bounded document need not
-# carry every family's row, and a family with no row at all must not
-# refuse the LOAD for a fallback no unrecognised id has hit yet.
+# For unknown Claude models: the tier's newest list price. Derived on first use,
+# since a document without a family must still load.
 _TIER_FALLBACKS: tuple[tuple[re.Pattern, dict], ...] | None = None
 
 
@@ -187,10 +169,7 @@ def _tier_fallbacks() -> tuple[tuple[re.Pattern, dict], ...]:
 
 
 def clear_tier_fallbacks() -> None:
-    """Forget the derived tier table. Tests patch the tables between
-    calls and go through rate_fingerprint.clear_fingerprint_cache(), the
-    same contract the match-key memo honors: a tier
-    entry derived under a patch must never outlive it."""
+    """For tests that patch the tables, through rate_fingerprint.clear_fingerprint_cache()."""
     global _TIER_FALLBACKS
     _TIER_FALLBACKS = None
 
@@ -199,12 +178,7 @@ _MATCH_KEY_CACHE: dict[str, str | None] = {}
 
 
 def _match_key(norm: str) -> str | None:
-    """Longest model-table key matching norm, independent of table order.
-
-    Allow snapshot suffixes without folding a different model version.
-    Memoize per normalized id: reprice calls per row, while the loaded
-    immutable table makes the match a process constant, avoiding an
-    O(number of model keys) scan on each call."""
+    """Longest model key; a snapshot suffix matches, another version does not. Memoized: repricing asks for each row."""
     try:
         return _MATCH_KEY_CACHE[norm]
     except KeyError:
@@ -304,12 +278,10 @@ def _tracked_spellings(norm: str) -> tuple[str, ...]:
 
 
 def _provider_key(norm: str, provider: str) -> tuple[str, str] | None:
-    """The PROVIDER_RATES key for a record, or None.
+    """The exact id first, so a row spelled with a variant suffix wins over the fold.
 
-    The exact id is tried first, so a table row spelled with a variant
-    suffix still wins over the fold. Never MODEL_RATES' snapshot-suffix
-    tolerance: that would read the permaslug as the UNDATED model, a
-    different row at a different price.
+    No snapshot suffix is tolerated here: that reads a permaslug as the undated
+    model, another row at another price.
     """
     for model in _tracked_spellings(norm):
         if (model, provider) in _PRICING.PROVIDER_RATES:
@@ -328,13 +300,10 @@ def _at_tier(res: Resolution, factors: dict[str, float]) -> Resolution:
 
 def resolve(model: str | None, ts: datetime | None = None,
             provider: str | None = None) -> Resolution:
-    """Resolve a model id to rates, reporting how confident the match is.
+    """Resolve a model id to rates, with how sure the match is.
 
-    `provider` is the record's serving host, or a Codex request's service
-    tier, a factor on the model's rates. A (model, provider) row wins;
-    with no row, or no provider, the model alone decides — a bare
-    first-party id through its tracked vendor row (SV-RATE-DATA), at that
-    row's web-search rate and without a provider-specific schedule.
+    `provider` is the serving host, or a request's service tier, which is a
+    factor on the model's rates. Without a row for the pair the model alone decides.
     """
     if provider and provider in _PRICING.SERVICE_TIERS:
         return _at_tier(resolve(model, ts), _PRICING.SERVICE_TIERS[provider])
@@ -388,7 +357,6 @@ def is_long_context_model(model: str) -> bool:
     return _meter_key(model) in _PRICING.LONG_CONTEXT_MODELS
 
 
-# A bandless model: one band of the global defaults.
 _NO_BANDS: tuple[dict, ...] = ({},)
 
 
@@ -436,12 +404,11 @@ def long_context_components(
 
 
 def meter_flag(model: str | None, window: int) -> bool | None:
-    """Meter decision for a request's largest single context.
+    """Is a request over the model's lowest threshold? None for a model without a meter.
 
-    Members bill above their lowest threshold; non-members keep NULL. Store
-    the decision in the parse path so repricing derives only what a
-    reparse stores. Codex instead applies its threshold test to every
-    model directly."""
+    Decided in the parse, so that repricing derives only what a reparse stores.
+    Codex applies its threshold to every model itself.
+    """
     if _meter_key(model) not in _PRICING.LONG_CONTEXT_MODELS:
         return None
     return window > long_context_threshold(model)
@@ -449,7 +416,7 @@ def meter_flag(model: str | None, window: int) -> bool | None:
 
 def rate_for(model: str | None, ts: datetime | None = None,
              provider: str | None = None) -> dict:
-    """Rates for a model at a point in time. Omitting ts yields list price."""
+    """Without ts: the list price."""
     return resolve(model, ts, provider).rates
 
 
@@ -474,14 +441,13 @@ def compute_cost(
     res: "Resolution | None" = None,
     adjustments: CostAdjustments = CostAdjustments(),
 ) -> float:
-    """USD cost for one request's tokens, dated at its own timestamp.
+    """USD cost of one request.
 
-    Callers compute unsplit_create = max(0, cache_creation - eph5 - eph1h).
-    Unsplit writes bill at 1h (SV-COST-SPLIT): main sessions predominantly
-    use 1h, while 5m writes chiefly belong to subagents. adjustments carries the
-    meter flag, its band's window (else its tokens) and search fee.
-    Codex sets long_context above threshold; Kimi has no such tier. Hot
-    paths pass res to share one rate resolution."""
+    unsplit_create is max(0, cache_creation - eph5 - eph1h) and bills at 1h: main
+    sessions mostly use 1h, subagents 5m (SV-COST-SPLIT). `adjustments` carries the
+    meter flag, its band's window (else these tokens) and the web searches. Hot paths
+    pass `res`.
+    """
     if res is None:
         res = resolve(model, ts)
     r = res.rates

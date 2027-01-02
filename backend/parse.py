@@ -1,17 +1,17 @@
 """Parse one JSONL into records and context turns.
 
-Max-merge within-file requests by requestId, falling back to message.id.
-Ingest resolves cross-file uuid dedup. Precompute costs through pricing;
-parser-semantic changes require PARSER_VERSION invalidation, rate changes
-use PRICING_VERSION. _LineWalk collects state for projection helpers."""
+Lines of one request are max-merged within the file; ingest settles uuids across files.
+A change of parser semantics needs PARSER_VERSION, one of rates PRICING_VERSION.
+"""
 from __future__ import annotations
 
+from bisect import bisect
 from collections import Counter
 
 from backend.line_decoders import JSONDecodeError, claude_loads
 
 from backend import parse_collection, parse_lanes, parse_tool_rows
-from backend.codex_fork import RolloutReader
+from backend.codex_fork import RolloutReader, mark_replay
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.parse_tool_rows import (  # pylint: disable=unused-import
     _content_metrics, _tool_use_row, _tool_churn, _tool_access,
@@ -54,13 +54,12 @@ def _merge_usage_max(existing, incoming):
 
 
 def _merge_key(obj: dict, msg: dict) -> str:
-    """The Phase 1 merge key of one assistant line; '' leaves it unmerged.
+    """The merge key of an assistant line; '' leaves it unmerged.
 
-    Claude Code writes one line per content block, and every line of one
-    API message shares its requestId. A transcript served by another
-    endpoint (Z.ai) writes no requestId, so the message.id those lines
-    still share is the key instead. Namespaced so a message id can never
-    collide with a requestId."""
+    Claude Code writes a line per content block, and the lines of one message share its
+    requestId. Other endpoints (Z.ai) write none, so their shared message.id serves,
+    prefixed so that it cannot equal a requestId.
+    """
     req_id = obj.get("requestId", "") or ""
     if req_id:
         return req_id
@@ -69,7 +68,6 @@ def _merge_key(obj: dict, msg: dict) -> str:
 
 
 class _LineWalk:
-    """Mutable per-file state for the line-by-line pass."""
 
     def __init__(self, file_key: str, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> None:
         self.collect = parse_collection.parse_collection(collection)
@@ -89,11 +87,10 @@ class _LineWalk:
         self.api_errors: list[dict] = []
         self.tool_uses: list[dict] = []
         self.seen_tool_ids: set[str] = set()
-        # Tool results settle the pending tool calls after the line walk.
+        # The next three are by tool call id and settle the calls after the line walk.
         self.tool_result_is_error: dict[str, bool] = {}
-        # Failed-result text for error_kind and error_text.
         self.tool_result_text: dict[str, str] = {}
-        # Optional result sizes include failures: their text also fills context.
+        # Failures included: their text also fills context.
         self.tool_result_chars: dict[str, int] = {}
         self.tool_result_patch: dict[str, list] = {}
         # WebSearch call id -> the request that made it, and the searches its result names.
@@ -109,7 +106,6 @@ class _LineWalk:
         self.agent_setting: str | None = None
 
     def observe_metadata(self, obj: dict, kind: str) -> None:
-        """Track optional request windows and mandatory per-file role identity."""
         if self.window is not None:
             self.window.observe(obj)
         if kind == "agent-setting":
@@ -124,9 +120,7 @@ class _LineWalk:
     def handle_user_text(
         self, text: str, line_num: int, ts_str: str, mutate_anchor: bool = True
     ) -> None:
-        """Interrupt, anchor and prompt logic for one user text string, as
-        _handle_user_blocks does per text block. A replay
-        (``mutate_anchor=False``) still counts but never moves the anchor."""
+        """A replay (``mutate_anchor=False``) counts as a prompt but never moves the anchor."""
         if not text.strip():
             return
         stripped = text.lstrip()
@@ -138,14 +132,11 @@ class _LineWalk:
             if mutate_anchor:
                 self.reply_timing.anchor(_to_dt(ts_str))
             return
-        # Keep prompt_count and prompt_ts index-aligned.
         self._count_prompt(line_num, ts_str, mutate_anchor)
 
     def _count_prompt(self, line_num: int, ts_str: str,
                       mutate_anchor: bool) -> None:
-        """Anchor reply latency; book ONE prompt (count line and
-        timestamp together) only when ``counts_prompt`` holds.
-        Injected text anchors separately without booking a prompt."""
+        """Injected text, for which ``counts_prompt`` is false, moves the anchor but is no prompt."""
         ts_dt = _to_dt(ts_str)
         if self.counts_prompt:
             self.user_text_lines.append(line_num)
@@ -153,15 +144,18 @@ class _LineWalk:
         if mutate_anchor:
             self.reply_timing.anchor(ts_dt)
 
-    def handle_rate_limit(self, obj: dict, line_num: int) -> bool:
-        """Book an assistant API error's row and, for an account cap, a
-        rate-limit hit. Returns True when the record was consumed: a
-        rate-limit error record carries no usage, so there is nothing else
-        to do with it. Any other error record is booked and read on as a
-        message line.
+    def leave_copies(self, records: list[dict], copied_to: int) -> list[dict]:
+        """The fork's own records. A copied prompt counts for the session it was typed in."""
+        copied = bisect(self.user_text_lines, copied_to)
+        del self.user_text_lines[:copied], self.user_text_ts[:copied]
+        return [rec for rec in records if rec["line_num"] > copied_to]
 
-        error="rate_limit" IS the signal of a hit; is_account_cap reads the
-        text only to drop the transient per-minute 429, which is a retry.
+    def handle_rate_limit(self, obj: dict, line_num: int) -> bool:
+        """Book an API error, and a rate-limit hit when it is an account cap.
+
+        True when the record is done with: a rate-limit error carries no usage. Any other error
+        is read on as a message line. error="rate_limit" IS the signal of a hit; is_account_cap
+        reads the text only to drop the 429 per minute, which is retried.
         """
         if obj.get("isApiErrorMessage") is not True or obj.get("type", "") != "assistant":
             return False
@@ -178,15 +172,13 @@ class _LineWalk:
                 "ts": ts.isoformat().replace("+00:00", "Z") if ts is not None else "",
                 "content": joined[:500],
             })
-        # Still the assistant responding, so it terminates any open
-        # reply-latency window (see ReplyTiming.consume).
+        # An error is an answer too: it ends an open latency window.
         self.reply_timing.consume(obj)
         if self.generation_timing:
             self.generation_timing.observe(obj, message)
         return True
 
     def handle_message_line(self, obj: dict, msg: dict, line_num: int) -> None:
-        """Role dispatch, after the line walk has observed generation by type."""
         role = msg.get("role")
         if role == "user":
             self.handle_user_line(obj, msg, line_num)
@@ -194,7 +186,6 @@ class _LineWalk:
             self.handle_assistant_line(obj, msg, line_num)
 
     def handle_user_line(self, obj: dict, msg: dict, line_num: int) -> None:
-        """One user-role record: replay detection, then content bookkeeping."""
         uuid = obj.get("uuid") or ""
         is_replay = False
         if uuid:
@@ -207,8 +198,9 @@ class _LineWalk:
 
         content = msg.get("content")
         ts_str = obj.get("timestamp", "") or ""
-        is_meta = obj.get("isMeta") is True
-        self.counts_prompt = self.after_command or not is_meta
+        summary = obj.get("isCompactSummary") is True
+        is_meta = summary or obj.get("isMeta") is True
+        self.counts_prompt = not summary and (self.after_command or not is_meta)
         # Claude Code writes a typed command's record as string content.
         self.after_command = not is_meta and isinstance(content, str) and "<command-name>" in content
         if isinstance(content, str) and content.strip():
@@ -220,11 +212,10 @@ class _LineWalk:
 
     def _handle_user_blocks(self, blocks, line_num: int, ts_str: str,
                             mutate_anchor: bool, result: object) -> None:
-        """List-content records: tool-result bookkeeping per block, then
-        ONE prompt decision per record: a gate-passing text block or an
-        image block counts it once; a tool_result image never does. An
-        interrupt marker clears the latency anchor; injected text anchors
-        without counting."""
+        """A record is ONE prompt at most, by a text block that passes the gate or an image
+        block; an image inside a tool_result never counts. An interrupt marker clears the
+        latency anchor.
+        """
         saw_human = False
         saw_text = False
         for blk in map(as_dict, blocks):
@@ -248,8 +239,6 @@ class _LineWalk:
             self.reply_timing.anchor(_to_dt(ts_str))
 
     def _note_tool_result(self, blk, result: object) -> None:
-        """Book one tool_result block: settle the call's error flag,
-        result size and (for failures) the error text."""
         parse_tool_rows.note_tool_result(
             blk, self.tool_result_is_error, self.tool_result_text,
             self.tool_result_chars, self.collect.context_intake,
@@ -259,31 +248,23 @@ class _LineWalk:
 
     def handle_assistant_line(self, obj: dict, msg: dict,
                               line_num: int) -> None:
-        """Close reply latency, then usage-bearing metrics, Phase 1 merge and tool calls."""
         usage = msg.get("usage")
-        # Terminate the reply-latency window FIRST, before any of the
-        # early returns below. Canonical semantics count every
-        # assistant-side content block as "the assistant has started
-        # responding", including records this table has no row for.
+        # Before any early return: each block of the assistant ends the latency window, also in
+        # a record that gets no row.
         reply_latency_s = self.reply_timing.consume(obj)
         generation = self.generation_timing.observe(obj, msg) if self.generation_timing else None
         if not isinstance(usage, dict) or not usage:
             return
         usage, others = own_usage(usage, msg.get("model"))
-        # Skip synthetic stubs: Claude Code emits these after `/exit`
-        # (text='No response requested.') and for interrupted partial
-        # responses. They have all-zero usage and no requestId, but
-        # they sit at the end of the file — without this filter, the
-        # ctx_turns walk picks them as the trailing `last_usage`,
-        # then the post-walk input>0 filter drops them, leaving
-        # ctx_turns empty even when real records preceded them.
+        # Claude Code writes these stubs after `/exit` and for interrupted answers, with zero
+        # usage and no requestId. At the end of a file one would become the last usage of the
+        # ctx_turns walk, whose input>0 filter then leaves ctx_turns empty.
         if (msg.get("model") or "") == "<synthetic>":
             return
 
         text_chars, msg_tool_uses = _content_metrics(
             msg, str(obj.get("cwd", "") or ""), self.collect
         )
-        # Reuse the request identity, timestamp and merge lookup across this line.
         req_id = obj.get("requestId", "") or ""
         merge_key = req_id or _merge_key(obj, msg)
         ts_str = obj.get("timestamp", "") or ""
@@ -301,7 +282,7 @@ class _LineWalk:
             # Only a reply's CLOSING line carries stop_reason; NULL = never closed.
             "stop_reason": None,
             "effort": None,
-            # The serving host (OpenRouter only); NULL on every other lane.
+            # The serving host (OpenRouter), or the fast tier.
             "provider": _provider(msg),
         }
         if self.collect.request_metadata:
@@ -315,8 +296,7 @@ class _LineWalk:
                 existing["stop_reason"] = ev["stop_reason"]
             if existing["provider"] is None:
                 existing["provider"] = ev["provider"]
-            # Same Phase 1 max-merge for text_chars: streaming responses
-            # log incrementally; the largest sample is the final size.
+            # A streamed response is logged as it grows: the largest sample is its size.
             if text_chars > existing.get("text_chars", 0):
                 existing["text_chars"] = text_chars
         else:
@@ -326,7 +306,7 @@ class _LineWalk:
 
         if others:
             note_others(self.others, merge_key or line_num, ev, others, msg.get("content"))
-        # Attribute tool calls to their own line's model, not the merged record.
+        # With the line's own model, not the merged record's.
         self._record_tool_uses(
             msg_tool_uses, existing or ev, line_num, ts_str,
             ev["model"],
@@ -334,8 +314,7 @@ class _LineWalk:
 
     def _record_tool_uses(self, msg_tool_uses: list, request: dict,
                           line_num: int, ts_str: str, model: str) -> None:
-        # Dedupe on tool_use.id, including later blocks of the same request.
-        # Idless blocks fall back to (req, line, idx).
+        # Deduped on the block's id, without one on (req, line, idx).
         for tu in msg_tool_uses:
             tu_key = tu["tool_use_id"] or f"{request['request_id']}:{line_num}:{tu['idx']}"
             if tu_key in self.seen_tool_ids:
@@ -343,8 +322,8 @@ class _LineWalk:
             self.seen_tool_ids.add(tu_key)
             if tu["tool_name"] == "WebSearch":
                 self.search_calls[tu_key] = request
-            # Same ordered literal in small batches; avoid CPython's
-            # per-field MAP_ADD path for dictionaries above 15 fields.
+            # In small batches: CPython builds a dict of more than 15 fields one MAP_ADD
+            # at a time.
             self.tool_uses.append({
                 "file_key": self.file_key,
                 "line_num": line_num,
@@ -374,29 +353,61 @@ class _LineWalk:
 
 
 def _provider(msg: dict) -> str | None:
-    """message.provider, the host an OpenRouter request was served by."""
+    """The host an OpenRouter request names, else "fast" for one Claude ran in fast mode."""
     value = msg.get("provider")
-    return (value.strip() or None) if isinstance(value, str) else None
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    return "fast" if as_dict(msg.get("usage")).get("speed") == "fast" else None
+
+
+def is_copied(obj: dict) -> bool:
+    """Is the line one that /branch or --fork-session copied from the session it continues?
+
+    An answer names the session that made it from about version 2.1.335 on; before, /branch
+    marked its copies alone. All lines up to the last one so marked are copies."""
+    maker = obj.get("requestSessionId")
+    return bool(obj.get("forkedFrom")) or bool(maker) and maker != obj.get("sessionId")
+
+
+def _copied_to(blob: bytes) -> int:
+    """The last copied line's number, or 0. Apart from the line walk, whose cost every file pays."""
+    for line_num, raw in reversed(list(enumerate(iter_lines(blob), 1))):
+        if b'"requestSessionId"' in raw or b'"forkedFrom"' in raw:
+            try:
+                obj = claude_loads(raw)
+            except JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and is_copied(obj):
+                return line_num
+    return 0
 
 
 def resolve_agent_type(walk: _LineWalk) -> str:
-    """Per-file agent role, never None.
+    """The file's agent role, never None.
 
-    Prefer the mode of assistant attributionAgent values, then the
-    agent-setting profile selected with --agent, else DEFAULT_AGENT_TYPE.
-    Role profiles do not identify who selected them, so the fallback can
-    mix leads and unattributed subagents. Attribution is per file rather
-    than per record; sidechain and lead conversations have separate files."""
+    The most frequent attributionAgent, else the profile selected with --agent, else
+    DEFAULT_AGENT_TYPE, which therefore holds leads and unattributed subagents alike. Per
+    file, since leads and subagents have separate files.
+    """
     if walk.attribution_agents:
         return canonical_agent_type(walk.attribution_agents.most_common(1)[0][0])
     return canonical_agent_type(walk.agent_setting) if walk.agent_setting else DEFAULT_AGENT_TYPE
 
 
+def _mark_copies(parsed: dict, copied_to: int) -> dict:
+    """Flag the rows of a fork's copied lines, its first `copied_to`."""
+    mark_replay(parsed, copied_to + 1)
+    # Another model's call can stand on a later line than the request it belongs to.
+    copies = {rec["uuid"] for rec in parsed["records"] if rec["is_replay"]}
+    for rec in parsed["advisors"]:
+        rec["is_replay"] = (rec["uuid"] or "").rpartition(":")[0] in copies
+    return parsed
+
+
 def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
-    """Parse Claude JSONL, max-merging requestIds and retaining idless records.
-    Account-cap detection follows _LineWalk.handle_rate_limit."""
     walk = _LineWalk(file_key, collection)
     files = InstructionFiles() if walk.collect.context_intake else None
+    copied_to = _copied_to(blob) if b'"requestSessionId"' in blob or b'"forkedFrom"' in blob else 0
     for line_num, raw in enumerate(iter_lines(blob), 1):
         if not raw:
             continue
@@ -420,7 +431,6 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         if walk.handle_rate_limit(obj, line_num):
             continue
 
-        # Reuse the decoded type; role dispatch stays independent of collection.
         if kind == "user" and walk.generation_timing:
             walk.generation_timing.observe_user(obj, line_num)
         walk.handle_message_line(obj, as_dict(obj.get("message")), line_num)
@@ -432,23 +442,21 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         resolve_rereads(walk.tool_uses)
     add_searches(walk.search_calls, walk.search_counts)
     records = project_records(file_key, walk.records_in_order)
-    ctx_turns = _build_ctx_turns(records, walk.user_text_lines)
+    ctx_turns = _build_ctx_turns(walk.leave_copies(records, copied_to) if copied_to else records, walk.user_text_lines)
     others = project_records(file_key, other_events(
         walk.others, {rec["line_num"] for rec in records})) if walk.others else []
 
-    return {
+    parsed = {
         "records": records,
         "advisors": others,
         "ctx_turns": ctx_turns,
         "turn_count": len(ctx_turns) if walk.collect.file_extras else None,
-        # Substantive user prompts (instrumentation and interrupt markers
-        # excluded), whether or not a usage-bearing reply followed.
+        # Without injected text and interrupt markers, answered or not.
         "prompt_count": len(walk.user_text_lines) if walk.collect.file_extras else None,
-        # Per-prompt ts, stored on files; ingest-side only —
-        # the browser parser has no range concept and needs no counterpart.
+        # Has no counterpart in the browser parser, which knows no ranges.
         "prompt_ts": walk.user_text_ts,
-        # Every model that answered in this file, BEFORE ingest purges
-        # suppressed ones: the only trace that a session changed lanes.
+        # With suppressed models, which ingest purges later: the only trace that a session
+        # changed lanes.
         "models": parse_collection.collected_models(records + others) if walk.collect.file_extras else None,
         "rate_limit_hits": walk.rate_limit_hits,
         "api_errors": walk.api_errors,
@@ -457,17 +465,16 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         "agent_type_in_band": bool(walk.attribution_agents
                                    or walk.agent_setting),
     } | context_fields(blob, files)
+    return _mark_copies(parsed, copied_to) if copied_to else parsed
 
 
 def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON,
                read_rollout: RolloutReader | None = None) -> dict:
-    """Parse supported JSONL formats into the shared per-file result shape.
+    """Parse a transcript of any supported format into the shared per-file result.
 
-    sniff_format chooses _parse_claude or the Codex/Kimi lane parser;
-    parse_lanes.to_claudit projects lane rows. Return records, ctx_turns,
-    turn_count, prompt_count, models, rate_limit_hits, api_errors, tool_uses,
-    transcript_format, agent_type and agent_type_in_band (for agent_sidecar).
-    Claude requests max-merge by requestId. read_rollout: codex_fork."""
+    The Codex and Kimi lanes get there through parse_lanes.to_claudit. agent_type_in_band is
+    for agent_sidecar, read_rollout for codex_fork.
+    """
     fmt = sniff_format(blob)
     codex = {"read_rollout": read_rollout} if read_rollout and fmt == "codex" else {}
     parsed = (_parse_claude(file_key, blob, collection) if fmt == "claude" else

@@ -31,8 +31,10 @@ def _read(name):
     ("prompt_is_meta_injected.jsonl", 1, ["2026-12-01T10:00:00+00:00"], 3, [2.0, 2.0, 2.0]),
     ("prompt_is_meta_scheduled_wake.jsonl", 1, ["2026-12-01T12:00:00+00:00"], 2, [2.0, 2.0]),
     ("prompt_is_meta_typed_command.jsonl", 1, ["2026-12-01T11:00:00+00:00"], 1, [2.0]),
+    ("prompt_compact_summary.jsonl", 1, ["2026-12-01T13:00:00+00:00"], 3, [2.0, 2.0, 2.0]),
+    ("prompt_workflow_agent.jsonl", 1, ["2026-12-01T13:00:00+00:00"], 1, [2.0]),
 ], ids=["image-only", "image-with-injected-text", "multiple-text-blocks",
-        "is-meta-injected", "is-meta-scheduled-wake", "is-meta-typed-command"])
+        "is-meta-injected", "is-meta-scheduled-wake", "is-meta-typed-command", "compact-summary", "workflow-agent"])
 def test_human_blocks_count_once_per_user_record(
         name, count, timestamps, record_count, latencies):
     out = parse.parse_file(f"k/sess-prompt/{name}", _read(name))
@@ -49,13 +51,8 @@ def test_human_blocks_count_once_per_user_record(
 def test_prompt_image_inside_tool_result_never_counts():
     """An image arriving inside a tool_result block is result payload:
     it fills result_chars but is no prompt and anchors no latency."""
-    out = parse.parse_file(
-        "k/sess-imgtr/sess-imgtr.jsonl",
-        _read("prompt_image_in_tool_result.jsonl"),
-    )
+    out = parse.parse_file("k/sess-imgtr/sess-imgtr.jsonl", _read("prompt_image_in_tool_result.jsonl"))
     assert out["prompt_count"] == 0
     assert out["prompt_ts"] == []
     assert [r["reply_latency_s"] for r in out["records"]] == [None, None]
-    assert out["tool_uses"][0]["result_chars"] == (
-        len("cGljdHVyZQ==") + len("the screenshot")
-    )
+    assert out["tool_uses"][0]["result_chars"] == (len("cGljdHVyZQ==") + len("the screenshot"))

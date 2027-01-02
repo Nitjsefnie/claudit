@@ -1,19 +1,13 @@
-"""Dependency-free default long-context threshold and multipliers.
-
-pricing re-exports these constants; consumers read through pricing so
-patched thresholds reach parser imports. Import no backend module here."""
+"""The default long-context meter. Read it through pricing, which re-exports it, so that
+a patched threshold reaches every reader. Imports no backend module.
+"""
 from __future__ import annotations
 
-# The default Codex meter: a request above this prompt size bills the WHOLE
-# request at 2x input and 1.5x output. Applied per record by the caller,
-# which is the only place that knows the request's prompt size. A model's
-# bands, thresholds with optional factors, override these in pricing.json.
+# A request with a longer prompt bills all its tokens at these multiples. A model's
+# bands in pricing.json override them.
 LONG_CONTEXT_THRESHOLD = 272_000
 LONG_CONTEXT_INPUT_MULT = 2.0
 LONG_CONTEXT_OUTPUT_MULT = 1.5
 
-# WHICH models carry the meter — the keys in pricing.json's grouped
-# long_context_meters — is data, loaded by pricing_load and
-# bound by pricing as LONG_CONTEXT_MODELS: a new model is a data edit, never
-# a code change, and the reprice pass consults it through
-# pricing.is_long_context_model().
+# Which models have a meter is data: pricing.json's long_context_meters, bound as
+# pricing.LONG_CONTEXT_MODELS.

@@ -1,12 +1,12 @@
 {
   "trees": {
-    "tests/": 97815
+    "tests/": 97755
   },
   "schema_version": 1,
   "baseline": {
     "backend/api.py": 557,
-    "backend/bash_churn.py": 699,
-    "backend/ingest.py": 586,
+    "backend/bash_churn.py": 672,
+    "backend/ingest.py": 517,
     "backend/schema.sql": 753,
     "public/app.css": 682,
     "scripts/ci/panel_interactions.mjs": 860,

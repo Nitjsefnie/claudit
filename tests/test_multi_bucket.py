@@ -89,10 +89,7 @@ def test_buckets_rejects_invalid_name(monkeypatch):
 
 
 def test_split_key_separates_bucket_from_object_key():
-    assert r2.split_key("claude/proj/sess/file.jsonl") == (
-        "claude",
-        "proj/sess/file.jsonl",
-    )
+    assert r2.split_key("claude/proj/sess/file.jsonl") == ("claude", "proj/sess/file.jsonl")
     with pytest.raises(ValueError, match="no bucket segment"):
         r2.split_key("noslash")
     with pytest.raises(ValueError, match="no bucket segment"):
@@ -132,9 +129,7 @@ def test_same_key_in_two_buckets_two_rows_one_project(
             "SELECT file_key, project_id, session_id, is_main FROM files "
             "ORDER BY file_key"
         ).fetchall()
-        n_projects = c.execute(
-            "SELECT COUNT(*) FROM projects "
-            "WHERE project_id <> ''").fetchone()
+        n_projects = c.execute("SELECT COUNT(*) FROM projects WHERE project_id <> ''").fetchone()
     assert rows == [
         (f"alpha/{_OBJ_KEY}", "projS", "sessS", True),
         (f"beta/{_OBJ_KEY}", "projS", "sessS", True),
@@ -176,12 +171,10 @@ def test_missing_bucket_mirror_directory_aborts_the_run_before_the_sweep(
 
     result = ingest.run_ingest(trigger="manual")
 
-    assert result["error"] is not None, (
-        "a missing listing directory must abort the run, not list empty")
+    assert result["error"] is not None, ("a missing listing directory must abort the run, not list empty")
     assert result["deleted"] == 0, "a failed listing must never sweep"
     with db.viz_conn() as c:
-        keys = [r[0] for r in c.execute(
-            "SELECT file_key FROM files ORDER BY file_key")]
+        keys = [r[0] for r in c.execute("SELECT file_key FROM files ORDER BY file_key")]
     assert keys == expected_keys
 
 
@@ -192,8 +185,7 @@ def test_listing_failure_aborts_the_run_before_the_orphan_sweep(
     a fatal error instead."""
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
-        before = c.execute(
-            "SELECT file_key FROM files ORDER BY file_key").fetchall()
+        before = c.execute("SELECT file_key FROM files ORDER BY file_key").fetchall()
 
     real_list = r2.list_keys
 
@@ -215,8 +207,7 @@ def test_listing_failure_aborts_the_run_before_the_orphan_sweep(
     assert "RuntimeError" in result["error"]
     assert result["deleted"] == 0, "a failed listing must never sweep"
     with db.viz_conn() as c:
-        after = c.execute(
-            "SELECT file_key FROM files ORDER BY file_key").fetchall()
+        after = c.execute("SELECT file_key FROM files ORDER BY file_key").fetchall()
     assert after == before, "both buckets' rows survive"
 
 
@@ -327,8 +318,7 @@ def test_lane_and_claude_projects_of_one_directory_merge_by_slug(
     (claude / "sessC.jsonl").write_text(_TX_A, newline="\n")
     lane = tmp_path / "beta" / "sessions" / "8805b8ac99ad" / "sessD"
     lane.mkdir(parents=True)
-    shutil.copy(_FIX_ROOT / "parser" / "codex_min.jsonl",
-                lane / "wire.jsonl")
+    shutil.copy(_FIX_ROOT / "parser" / "codex_min.jsonl", lane / "wire.jsonl")
     (tmp_path / "beta" / "sessions" / "8805b8ac99ad"
      / "project.json").write_text(json.dumps({"path": "/x/repo"}),
                                   newline="\n")
@@ -338,13 +328,9 @@ def test_lane_and_claude_projects_of_one_directory_merge_by_slug(
     assert result["inserted"] == 2
 
     with db.viz_conn() as c:
-        pids = sorted(r[0] for r in c.execute(
-            "SELECT DISTINCT project_id FROM files"))
-        display = c.execute(
-            "SELECT display_name FROM projects WHERE project_id = '-x-repo'"
-        ).fetchone()
-    assert pids == ["-x-repo"], (
-        "one directory is ONE project across buckets")
+        pids = sorted(r[0] for r in c.execute("SELECT DISTINCT project_id FROM files"))
+        display = c.execute("SELECT display_name FROM projects WHERE project_id = '-x-repo'").fetchone()
+    assert pids == ["-x-repo"], ("one directory is ONE project across buckets")
     assert display is not None and display[0] == "/x/repo"
 
 
@@ -370,5 +356,4 @@ def test_the_scan_splits_each_configured_bucket_at_every_nth_stored_key(
     monkeypatch.setattr(r2_list, "list_keys", lambda names, factory, splits, timer: seen.append(
         {b: sorted(keys) for b, keys in splits.items()}) or [])
     _scan_objects()
-    assert seen == [{b: sorted(sorted(stored[b], key=str.encode)[1::2])
-                     for b in ("alpha", "beta")}]
+    assert seen == [{b: sorted(sorted(stored[b], key=str.encode)[1::2]) for b in ("alpha", "beta")}]

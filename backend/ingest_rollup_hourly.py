@@ -39,9 +39,7 @@ def _delete_scope(conn, table: str, scoped: bool, params: dict) -> None:
     if not scoped:
         conn.execute(f"DELETE FROM {table}")
         return
-    # Scope keys stay TEXT project ids (the scope's own vocabulary);
-    # the rollups store proj_id, so the pairs resolve through
-    # projects here — one join over a handful of pairs.
+    # The scope holds text project ids, the rollups proj_id.
     conn.execute(
         f"""DELETE FROM {table} t
               USING unnest(%(projects)s::text[], %(starts)s::timestamptz[])
@@ -105,17 +103,12 @@ def _run_hourly(table: str, insert_sql: str, source_alias: str,
 
 
 def ensure_sessions(conn: psycopg.Connection) -> None:
-    """Insert every stored file's (project, session) into `sessions`.
+    """Give every stored file's (project, session) its row in `sessions`, which usage_rollup
+    refers to by ses_id.
 
-    usage_rollup's grain is ses_id, so the rows must exist
-    before any rollup row can reference one. `files` is small, so the
-    DISTINCT pass beats threading a per-file upsert through persist.
-
-    The NOT EXISTS anti-join is what keeps a rebuild from spending a
-    ses_id per session it merely re-observes: the INSERT's tuple — and
-    with it the DEFAULT nextval — is formed before ON CONFLICT sees the
-    conflict, so rows already stored must never reach the INSERT at all.
-    DO NOTHING stays for the race against a concurrent rebuild.
+    An INSERT draws its DEFAULT nextval before ON CONFLICT sees the conflict, so the
+    anti-join keeps stored sessions away from it: a rebuild would spend an id on each.
+    DO NOTHING is for a concurrent rebuild.
     """
     conn.execute(
         """
@@ -133,11 +126,7 @@ def ensure_sessions(conn: psycopg.Connection) -> None:
 
 
 def ensure_agent_type_dims(conn: psycopg.Connection) -> None:
-    """Insert the stored files' reported types before joining their dim ids.
-
-    The anti-join keeps existing values away from INSERT, so DEFAULT
-    nextval spends no id on a conflict. DO NOTHING protects the concurrent
-    race without locking every existing row as DO UPDATE would."""
+    """The anti-join and DO NOTHING are as in ensure_sessions; DO UPDATE would lock every row."""
     conn.execute(
         db.sql_text(f"""
         INSERT INTO dim_agent_type (value)

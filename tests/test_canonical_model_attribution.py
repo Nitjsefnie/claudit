@@ -1,19 +1,12 @@
-"""A replayed copy loses to its original, whatever the key order.
-A forked Codex rollout replays its parent's leading history under a declared
-model, so both copies may be attributed. Replay rank must precede attribution
-and file_key: the fork's subagents key sorts before its parent's wire.jsonl,
-but must not win.
-Rows before the fork's own history are marked is_replay. An original
-wins the same uuid, retaining the parent's model at that request, so
-replayed history counts once as part of the main session.
-With no parent, the fork's only copy remains canonical under the model it was
-parsed with, never an unknown placeholder. With the parent present,
-the losing copy adopts the original's model, because a declaration after a
-replayed request does not describe it.
-The winner rule (SV-CANONICAL-FLAG) orders original before replay,
-attributed before unattributed, then file_key and line_num. Parsers refuse
-model-less files, so unattributed rank members occur only as stored
-historical rows, covered by the lockstep shapes in test_ingest."""
+"""A replayed copy loses to its original, whatever the key order (SV-CANONICAL-FLAG).
+
+A forked Codex rollout replays its parent's first requests under a declared model,
+so both copies can be attributed, and the fork's subagents key sorts before its
+parent's wire.jsonl. The loser adopts the original's model: a declaration after a
+replayed request does not describe it. Without a parent the fork's copy stays
+canonical under the model it was parsed with. Parsers refuse model-less files, so
+unattributed copies exist only as stored rows (the lockstep shapes in test_ingest).
+"""
 from __future__ import annotations
 
 import json
@@ -40,7 +33,7 @@ REPLAY_UUIDS = (f"{S}:100500", f"{S}:110920")
 
 
 def _token_count(ts, cumulative, last):
-    """One token_count event. (input, cached, output, reasoning) order."""
+    """`cumulative` and `last` are (input, cached, output, reasoning)."""
     total, latest = ({"input_tokens": fresh, "cached_input_tokens": cached, "cache_write_input_tokens": 0, "output_tokens": out,
                       "reasoning_output_tokens": reasoning, "total_tokens": fresh + out} for fresh, cached, out, reasoning in (cumulative, last))
     return {"timestamp": ts, "type": "event_msg",
@@ -48,9 +41,7 @@ def _token_count(ts, cumulative, last):
 
 
 def _parent_rollout() -> bytes:
-    """The parent the fork's replayed prefix replays: two requests on
-    gpt-5.6-sol, at exactly the cumulative totals the fork fixtures'
-    leading token_count events reproduce."""
+    """Two requests at the cumulative totals of the fork fixtures' first token_count events."""
     lines = [
         {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
          "payload": {"session_id": S, "id": S, "cwd": "/workspace/toy-project", "originator": "codex-tui", "cli_version": "1.0.0"}},
@@ -75,11 +66,9 @@ def _advancing_parent_rollout() -> bytes:
 
 
 def _switching_parent_rollout() -> bytes:
-    """The parent of the different-model fork fixture, switching models
-    mid-history: request 1 runs on gpt-5.6-sol, request 2 on
-    gpt-5.6-terra. The fork (cut after the switch) declares terra — the
-    model at the fork point — so its replayed copy of request 1 is wrong
-    at parse time, and only the parent's copy knows sol."""
+    """Request 1 runs on sol, request 2 on terra. The fork declares terra, so its copy of
+    request 1 is wrong at parse time and only the parent's knows sol.
+    """
     lines = [
         {"timestamp": "2026-06-14T11:00:01.000Z", "type": "session_meta",
          "payload": {"session_id": S, "id": S, "cwd": "/workspace/toy-project", "originator": "codex-tui", "cli_version": "1.0.0"}},
@@ -97,8 +86,6 @@ def _fresh_db_fixture(monkeypatch):
 
 
 def _mirror(monkeypatch, tmp_path, fixture: Path, parent_bytes: bytes | None):
-    """A lane mirror holding `fixture` as the fork and, when given, the
-    parent rollout beside it. Yields the mirror root."""
     root = tmp_path / "mirror"
     fork_dir = root / "mini/sessions/toyproj/sessA/subagents/forkthread"
     fork_dir.mkdir(parents=True)
@@ -117,7 +104,6 @@ def _fork_mirror_fixture(monkeypatch, tmp_path):
 
 
 def _replay_rows():
-    """Both copies of every replayed uuid, ordered by file_key."""
     with db.viz_conn() as c:
         uuid_text = uuid_split.uuid_text_sql("r")
         return c.execute(
@@ -205,11 +191,6 @@ def test_each_search_of_a_parent_and_its_forks_is_canonical_once(fresh_db, monke
 
 
 def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypatch, tmp_path):
-    """The adoption is an ingest pass, so it also fires when the parent
-    ARRIVES after the fork was stored: the fork's first ingest keeps the
-     fallback (its own first declaration), the second — the parent's
-    uuids joining the scope — adopts the parent's models into the fork's
-    stored rows."""
     root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, None)
     assert ingest.run_ingest(trigger="manual")["error"] is None
     rows = {(u, fk.split("toyproj/")[1]): m for u, fk, m, _ in _replay_rows()}
@@ -223,10 +204,7 @@ def test_a_parent_arriving_later_adopts_into_the_stored_fork(fresh_db, monkeypat
 
 
 def test_a_promoted_replay_keeps_the_adopted_models(fresh_db, monkeypatch, tmp_path):
-    """When the parent rollout later leaves the mirror, the canonical
-    pass promotes the fork's replayed copies — which keep the models
-    they adopted while the parent was present, so the promotion surfaces
-    the parent's model in force, not the fork's first declaration."""
+    """The fork's copies become canonical when the parent leaves the mirror."""
     root = _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout())
     assert ingest.run_ingest(trigger="manual")["error"] is None
 
@@ -242,9 +220,7 @@ def test_a_promoted_replay_keeps_the_adopted_models(fresh_db, monkeypatch, tmp_p
 
 
 def test_adoption_extends_files_models(fresh_db, monkeypatch, tmp_path):
-    """files.models lists every model that answered in the file; the fork
-    journals its parent's requests, so once the originals are present the
-    fork's list carries the parent's models too."""
+    """files.models names every model that answered in the file."""
     _mirror(monkeypatch, tmp_path, DIFFERENT_MODEL_FORK_FIXTURE, _switching_parent_rollout())
     assert ingest.run_ingest(trigger="manual")["error"] is None
 
@@ -258,9 +234,6 @@ def test_adoption_extends_files_models(fresh_db, monkeypatch, tmp_path):
 
 
 def test_a_fork_alone_attributes_its_replay_to_the_first_declared_model(fresh_db, fork_mirror):
-    """With the parent file absent, the fork's replayed prefix has no
-    competitor: it takes the file's first declared model and
-    stays canonical — no `unknown` placeholder is stored."""
     assert ingest.run_ingest(trigger="manual")["error"] is None
 
     rows = _replay_rows()
@@ -269,14 +242,11 @@ def test_a_fork_alone_attributes_its_replay_to_the_first_declared_model(fresh_db
 
 
 def test_the_replay_rank_applies_to_tool_uses_too(fresh_db):
-    """The winner rule ranks a replayed copy below an original in the
-    tool_uses partition as well: a replayed fork call (same call_id as
-    the parent's) loses to the parent's copy whatever the key order."""
+    """A fork's call repeats its parent's call_id."""
     with db.viz_conn() as c:
         dims_seed.seed_file(c, "main")
         dims_seed.seed_file(c, "zzz-subagent", is_main=False)
-        # The parent's original call and the fork's replay, the fork's
-        # key FIRST — the order the old file_key rule would have picked.
+        # The fork's key first: file_key alone would pick it.
         for fk, replay in (("zzz-subagent", True), ("main", False)):
             fid = dims_seed.file_id(c, fk)
             tid = dims_seed.dim_id(c, "dim_tool_name", "exec")
@@ -297,14 +267,9 @@ def test_the_replay_rank_applies_to_tool_uses_too(fresh_db):
 
 
 def test_a_replayed_tool_call_adopts_the_originals_model(fresh_db):
-    """The adoption is keyed on tool_use_id too: a replayed
-    fork call stored with the fork's first declaration takes the
-    original's model, like its record does."""
     with db.viz_conn() as c:
         dims_seed.seed_file(c, "main")
         dims_seed.seed_file(c, "zzz-subagent", is_main=False)
-        # The parent's original call and the fork's replay under the
-        # fork's first declared model — the shape the pass corrects.
         for fk, replay, model in (("zzz-subagent", True, "gpt-5.6-terra"),
                                   ("main", False, "gpt-5.6-sol")):
             fid = dims_seed.file_id(c, fk)
@@ -327,10 +292,7 @@ def test_a_replayed_tool_call_adopts_the_originals_model(fresh_db):
 
 
 def test_a_null_original_model_is_never_adopted(fresh_db):
-    """A winner model of NULL is not a model in force — the replayed copy
-    keeps its own attribution instead of losing it (the adoption's
-    `model IS NOT NULL` limb; records.model is NOT NULL, so the limb is
-    reachable on tool_uses only)."""
+    """Only tool_uses can hold one: records.model is NOT NULL."""
     with db.viz_conn() as c:
         for fk, is_main in (("main", True), ("zzz-subagent", False)):
             dims_seed.seed_file(c, fk, is_main=is_main)
@@ -358,8 +320,7 @@ def test_a_null_original_model_is_never_adopted(fresh_db):
 
 
 def _claude_copy(model: str | None, output_tokens: int) -> str:
-    """One Claude assistant line: model omitted entirely when None, which
-    the refusal rejects at parse_file."""
+    """None leaves the model out."""
     message = {"role": "assistant", "usage": {
         "input_tokens": 100, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": output_tokens}}
     if model is not None:
@@ -371,8 +332,7 @@ def _claude_copy(model: str | None, output_tokens: int) -> str:
 
 
 def test_a_claude_modelless_copy_is_refused(fresh_db, monkeypatch, tmp_path):
-    """A model-less Claude file is refused at parse and stores no rows.
-    An attributed copy of the same uuid in the same run stores and stays canonical."""
+    """An attributed copy of its uuid in the same run is stored and canonical."""
     root = tmp_path / "mirror"
     for proj, model, out in (
             ("aaa-proj", None, 200),                    # -> refused
@@ -406,8 +366,6 @@ def test_a_claude_modelless_copy_is_refused(fresh_db, monkeypatch, tmp_path):
 
 
 def _seed_two_identities() -> None:
-    """Two original/replay pairs on different uuids, canonical flags as a
-    real ingest leaves them: the originals win, the replays lose."""
     with db.viz_conn() as c:
         for fk, is_main in (("main1", True), ("fork1", False),
                             ("main2", True), ("fork2", False)):
@@ -429,9 +387,7 @@ def _seed_two_identities() -> None:
 
 
 def test_an_incremental_scope_adopts_only_its_own_uuids(fresh_db):
-    """The adoption's incremental limb: a scoped run adopts
-    only the uuids the run touched — the out-of-scope replayed copy keeps
-    the fallback until a run touches its identity."""
+    """A copy outside the run's uuids waits for a run that touches its identity."""
     _seed_two_identities()
     scope = Scope(False, "test", 2000)
     scope.affected_uuids = {"u1"}
@@ -447,7 +403,6 @@ def test_an_incremental_scope_adopts_only_its_own_uuids(fresh_db):
             f"AND r.is_replay IS TRUE").fetchall())
     assert rows == {"fork1": "gpt-5.6-sol", "fork2": "gpt-5.6-terra"}
 
-    # The full pass picks up what the scoped run left.
     ingest.recompute_canonical()
     with db.viz_conn() as c:
         rows = dict(c.execute(
@@ -460,13 +415,10 @@ def test_an_incremental_scope_adopts_only_its_own_uuids(fresh_db):
 
 
 def test_two_replays_without_an_original_keep_their_declarations(fresh_db):
-    """Every copy of the uuid is a replay (the parent was never ingested):
-    no original means no model in force to adopt, so the loser keeps its
-    own first declaration instead of adopting the winner-replay's."""
+    """The parent was never ingested, so no model in force is known."""
     with db.viz_conn() as c:
         for fk, is_main in (("aaa-fork", True), ("zzz-fork", False)):
             dims_seed.seed_file(c, fk, is_main=is_main)
-        # Both copies replayed; the winner rule made the aaa copy canonical.
         sol = dims_seed.dim_id(c, "dim_model", "gpt-5.6-sol")
         terra = dims_seed.dim_id(c, "dim_model", "gpt-5.6-terra")
         c.execute(

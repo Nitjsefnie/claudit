@@ -1,12 +1,11 @@
-"""Format-independent per-file state, turns and record/tool builders.
+"""Turns and the record/tool builders every lane parser shares.
 
-Lane parsers supply field mappings and produce the same billing rows.
-Keep format decisions in their lane modules to avoid an import cycle
-between the entry-point parser and shared machinery."""
+Format decisions stay in the lane modules, which parse.py imports: here they would make an import cycle.
+"""
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from datetime import MAXYEAR, MINYEAR, datetime, timezone
 from io import BytesIO
 from itertools import pairwise, repeat
@@ -25,10 +24,7 @@ _EDGE_YEARS = frozenset({MINYEAR, MAXYEAR})
 
 
 def iter_lines(blob: bytes) -> Iterator[bytes]:
-    """Yield lines lazily with splitlines CR/LF/CRLF semantics.
-
-    Treat CRLF as one separator and lone CR as a separator; yield a trailing
-    fragment only if non-empty. Avoid an eager list copy for CRLF files."""
+    """splitlines() for CR, LF and CRLF alone, without the list: a trailing fragment only if it is not empty."""
     if b"\r" not in blob or blob.count(b"\r") == blob.count(b"\r\n"):
         yield from map(bytes.rstrip, BytesIO(blob), repeat(b"\r\n"))
         return
@@ -36,7 +32,6 @@ def iter_lines(blob: bytes) -> Iterator[bytes]:
     nl = blob.find(b"\n")
     cr = blob.find(b"\r")
     while start < len(blob):
-        # Keep -1 exhausted; refresh only a delimiter already consumed.
         if nl != -1 and nl < start:
             nl = blob.find(b"\n", start)
         if cr != -1 and cr < start:
@@ -91,52 +86,38 @@ def _start_turn(st: _ParseState, line_num: int, ts: datetime | None) -> None:
         "end_ts": None,
         "status_lines": [],
     }
-    st.text_chars_since_turn = 0
+    st.reply_chars = 0
 
 
 def _turn_boundary(st: _ParseState, line_num: int, ts: datetime | None) -> None:
-    """Close any open turn, open the next, and arm the reply-latency anchor."""
     _close_turn(st, line_num, ts)
     _start_turn(st, line_num, ts)
     _arm_reply_anchor(st, ts)
 
 
 def _arm_reply_anchor(st: _ParseState, ts: datetime | None) -> None:
-    """Open a reply-latency window at `ts` (None disarms it)."""
     st.pending_turn_begin_ts = ts
     st.first_assistant_event_ts = None
 
 
 def _end_turn(st: _ParseState, line_num: int, ts: datetime | None) -> None:
-    """Close an open turn at an explicit end marker, disarming the
-    reply-latency anchor: a turn that produced no billing record never
-    gets one attributed to the next turn's first request."""
+    """Disarms the reply-latency anchor: a turn without a billing record must not hand it to the next turn's request."""
     if st.current_turn is not None:
         _close_turn(st, line_num, ts)
         _arm_reply_anchor(st, None)
 
 
 def _mark_assistant_event(st: _ParseState, ts: datetime | None) -> None:
-    """Note model output at `ts`: the first stamped one while the anchor
-    is armed is where the turn's reply latency ends."""
     if (st.pending_turn_begin_ts is not None
             and st.first_assistant_event_ts is None):
         st.first_assistant_event_ts = ts
 
 
 def _consume_reply_latency(st: _ParseState, ts: datetime | None) -> float | None:
-    """Gap from the turn's anchor to its first assistant output, if the
-    anchor is open and the record stamped.
+    """Seconds from the turn's anchor to its first assistant output, once per turn; None for a negative gap.
 
-    The window ends at the first assistant event since the anchor was
-    armed -- the same end the Claude path uses, its first assistant
-    line -- and at this record's own ts only when the turn produced no
-    assistant event before it. A turn's first billing record can land far
-    later than its first output (a cumulative counter that stays flat
-    while the model works), so ending there would time the whole response.
-
-    The anchor is always consumed: one latency per turn, on its first
-    billing record. A negative gap is dropped.
+    Not to the billing record, which can land far later (a cumulative counter stays
+    flat while the model works); its own ts counts only without an assistant event before it.
     """
     latency = None
     if st.pending_turn_begin_ts is not None and ts is not None:
@@ -163,11 +144,8 @@ def _append_tool_use(st: _ParseState, line_num: int, ts: datetime | None,
                      churn: tuple[int, int] = (0, 0), *,
                      model: str | None,
                      dispatch: tuple | None = None) -> None:
-    """Append one tool call row.
-
-    `model` is required; the Kimi callers pass None for
-    _attribute_tool_models to overwrite. `dispatch` is a dispatching
-    call's (agent_type, agent_model, prompt_chars, brief_ref); None otherwise.
+    """The Kimi callers pass model=None, which _attribute_tool_models overwrites.
+    `dispatch` is a dispatching call's (agent_type, agent_model, prompt_chars, brief_ref).
     """
     added, deleted = churn
     row = {
@@ -183,9 +161,6 @@ def _append_tool_use(st: _ParseState, line_num: int, ts: datetime | None,
         "lines_deleted": deleted,
     }
     if dispatch is not None:
-        # The asked type takes its canonical name (agent_types) — the same
-        # fold the stored side takes — here, so the fold costs dispatch
-        # rows only and never the per-row path.
         (a_type, row["agent_model"], row["dispatch_prompt_chars"],
          row["dispatch_brief_ref"]) = dispatch
         row["agent_type"] = canonical_agent_type(a_type) if a_type else None
@@ -193,54 +168,26 @@ def _append_tool_use(st: _ParseState, line_num: int, ts: datetime | None,
 
 
 def _nonempty_str(value: object) -> str | None:
-    """`value` when it is a non-empty string, else None."""
     return value if isinstance(value, str) and value else None
 
 
 def _note_agent_role(st: _ParseState, role: object) -> None:
-    """Record the role a transcript declares, if it names one.
-
-    The FIRST non-empty value wins: a file can declare its role on more
-    than one line, and a line naming none must not shadow one that does.
-    """
+    """The first non-empty role wins: a file can declare it on several lines."""
     if st.agent_role is None:
         st.agent_role = _nonempty_str(role)
 
 
-# How far into a dispatch prompt to look for a brief reference. A prompt
-# that delegates to a written brief says so in its opening directive
-# ("Read <path> IN FULL and execute it exactly"); one that mentions a
-# path incidentally does so further down, after the instructions it
-# actually carries.
+# A prompt that delegates to a written brief names it in its opening; a path further down is incidental.
 BRIEF_REF_SCAN = 400
 
-# An absolute POSIX or Windows path to a Markdown file. Markdown because
-# that is what a brief is written as; a path to a source file being
-# edited is not a brief and must not count as one.
+# An absolute POSIX or Windows path to a Markdown file, which is what a brief is written as.
 BRIEF_REF_RE = re.compile(r"(?:/|[A-Za-z]:\\)[^\s`'\"]+\.md\b")
 
 
 def _dispatch_prompt_shape(args: dict) -> tuple:
-    """(prompt_chars, brief_ref) for a dispatching call's prompt.
+    """(prompt_chars, brief_ref): how much brief the call carries, and whether its opening names a written one.
 
-    Two questions about HOW a dispatch was briefed, neither of which
-    needs the prompt text itself kept:
-
-    `prompt_chars` -- how much brief was written into this call.
-    `brief_ref`    -- whether the opening directive points at a written
-                      brief file instead of carrying the brief inline.
-
-    Together they separate a dispatch that reuses a brief someone
-    committed from one that re-authors the same instructions from
-    scratch, which is the difference between a brief that survives the
-    session and one that dies with its scratch directory.
-
-    The prompt text is deliberately NOT stored: it is unbounded, it is
-    the most sensitive thing in a transcript, and neither question
-    needs it.
-
-    Lives here rather than in parse.py so the lane parsers, which
-    parse.py imports, can share it without an import cycle.
+    The prompt itself is not stored: it is unbounded and the most sensitive text in a transcript.
     """
     prompt = args.get("prompt")
     if not isinstance(prompt, str) or not prompt:
@@ -256,32 +203,16 @@ def _append_usage_record(st: _ParseState, line_num: int,
                          long_context: bool = False,
                          web_search_requests: int | None = None,
                          generation_s: float | None = None) -> None:
-    """Build one billing record from its token counts and append it.
+    """Append one billing record.
 
-    `toks` is the BILLED PARTITION of the request — (fresh, create, read,
-    output) sum to everything charged, exactly once each. Every provider
-    lands here, whatever its own field names.
-
-    `reasoning` is different in kind: a SUBSET of `output`, reported by
-    formats that break the response down and 0 for those that do not. It is
-    carried rather than dropped because token types are not required to
-    match across providers — a format that counts something gets it stored,
-    and a format that does not gets a truthful zero instead of an invented
-    value. It is never added to the cost: `output` already includes it.
-
-    `model` is an ALREADY-RESOLVED canonical pricing label, because how a
-    model is attributed is the one part of a billing row that is entirely
-    format-specific: the Kimi formats run a wire-id-then-date ladder, Codex
-    reads the surrounding turn_context. Resolving it here would drag one
-    format's rules into every other format's records.
-
-    `long_context` bills the whole record on the long-context meter. Only
-    Codex has such a tier; the Kimi formats never pass it.
+    `toks` is the billed partition (fresh, create, read, output), each token once.
+    `reasoning` is a subset of `output`, stored and never added to the cost; 0 where
+    a format does not report it. `model` is a canonical pricing label: how a model is
+    attributed differs by format. `long_context` bills the whole record on that
+    meter, which only Codex has.
     """
     fresh, create, read, output = toks
-    # A lane has no TTL split: the whole write rides unsplit_create (the
-    # split columns stay 0), which compute_cost bills at the resolved
-    # row's create_1h.
+    # A lane has no TTL split: the write is billed as unsplit, at the row's create_1h.
     cost = pricing.compute_cost(
         model,
         fresh=fresh, output=output,
@@ -291,14 +222,10 @@ def _append_usage_record(st: _ParseState, line_num: int,
             long_context=long_context,
             web_search_requests=web_search_requests,
         ) if long_context or web_search_requests else _NO_ADJUSTMENTS,
-        # The record's OWN timestamp, so a rate that changed mid-corpus
-        # bills each request at what it cost when it ran. An unstamped
-        # record falls back to current list price, which is the only
-        # answer available for one.
+        # The record's own time: a request costs what it cost when it ran. Without one, today's price.
         res=pricing.resolve(model, ts, st.service_tier),
     )
-    # Split the ordered literal into small constant-key maps: CPython
-    # otherwise emits per-field MAP_ADD instructions above 15 fields.
+    # Two maps, since CPython emits a MAP_ADD per field above 15 fields.
     st.records.append({
         "file_key": st.file_key,
         "line_num": line_num,
@@ -311,12 +238,11 @@ def _append_usage_record(st: _ParseState, line_num: int,
         "cache_read_tokens": read,
         "output_tokens": output,
         "reasoning_output_tokens": reasoning,
-        # Kept on records_price so a re-derived cost breakdown applies
-        # the meter exactly as compute_cost did (SV-DATED-RATES).
+        # on records_price, for a cost breakdown derived later (SV-DATED-RATES)
         "long_context": long_context,
         "web_search_requests": web_search_requests,
         "cost_usd": round(cost, 6),
-        "text_chars": st.text_chars_since_turn,
+        "text_chars": st.reply_chars,
     } | {
         "reply_latency_s": _consume_reply_latency(st, ts),
         "generation_s": generation_s,
@@ -324,26 +250,20 @@ def _append_usage_record(st: _ParseState, line_num: int,
                                 if generation_s and isinstance(output, (int, float)) else None),
         "ctx_input": fresh + create + read,
     })
+    st.reply_chars = 0
     if st.current_turn is not None:
         st.current_turn["status_lines"].append(line_num)
 
 
 def _settle_lane_tool_result(st: _ParseState, tc_id: object,
                              is_error: bool, text: str) -> None:
-    """Record one lane tool_result's outcome against its call id.
-
-    `text` is the readable failure text (empty for a successful or
-    textless result); for an errored result it is classified into the
-    harness-generic error_kind and its leading ERROR_TEXT_MAX characters
-    kept for drill-down, exactly as the Claude path stores them.
-    """
+    """`text` is the readable failure text, empty for a success or a result without text."""
     st.tool_result_is_error[str(tc_id)] = bool(is_error)
     if not is_error:
         return
     st.tool_result_error_info[str(tc_id)] = (
         classify_lane_error(text),
-        # A textless failure carries a kind but no text: NULL keeps the
-        # column honest for the GROUP BY drill-down.
+        # NULL, not '': the drill-down groups by it
         (_pg_text(text)[:ERROR_TEXT_MAX] or None) if st.collect.error_text else None,
     )
 
@@ -351,23 +271,19 @@ def _settle_lane_tool_result(st: _ParseState, tc_id: object,
 def _resolve_tool_errors(tool_uses: list[dict],
                          tool_result_is_error: dict[str, bool],
                          error_info: dict[str, tuple[str, str | None]] | None
-                         = None) -> None:
-    """Resolve tool_result.is_error onto each tool_uses entry, and zero the
-    line churn of calls that failed — a rejected edit changed no lines.
+                         = None, exited: Container[str] = ()) -> None:
+    """Settle each call's outcome. A failed call changed no lines, so its churn is zeroed,
+    unless only a command in it failed (`exited`).
 
-    A settled failure also carries its (error_kind, error_text) pair from
-    `error_info`, so lane failures count in the error-kind breakdowns and
-    not only in the is_error rate. Calls that never ran lose their write
-    targets; a lane tool_error ran and keeps them."""
+    A call that never ran loses its write targets too; a lane tool_error ran and keeps them.
+    """
     for tu in tool_uses:
-        # The id stays on the row: parse_lanes.to_claudit renames it to
-        # claudit's tool_use_id, and ingest keys is_canonical on it.
         tc_id = str(tu.get("tool_call_id") or "")
         if tc_id and tc_id in tool_result_is_error:
             tu["is_error"] = tool_result_is_error[tc_id]
             if tu["is_error"]:
-                tu["lines_added"] = 0
-                tu["lines_deleted"] = 0
+                if tc_id not in exited:
+                    tu["lines_added"] = tu["lines_deleted"] = 0
                 if error_info and tc_id in error_info:
                     tu["error_kind"], tu["error_text"] = error_info[tc_id]
                 if "write_targets" in tu and tu.get("error_kind") != ERROR_KIND_TOOL_ERROR:
@@ -376,14 +292,12 @@ def _resolve_tool_errors(tool_uses: list[dict],
 
 def _finish_parse(st: _ParseState, end_line: int | None = None,
                   prompt_ts: list[datetime | None] | None = None) -> dict:
-    """Shared tail for both formats: close any dangling turn, settle the
-    tool-call is_error flags, and build ctx_turns from the turns."""
     if end_line is not None:
         _close_turn(st, end_line, None)
     elif st.current_turn is not None:
         st.turns.append(st.current_turn)
     _resolve_tool_errors(st.tool_uses, st.tool_result_is_error,
-                         st.tool_result_error_info)
+                         st.tool_result_error_info, st.exited_calls)
     ctx_turns = _ctx_turns_from_turns(st.turns, st.records)
     if prompt_ts is None:
         prompt_ts = [t["begin_ts"] for t in st.turns]
@@ -391,13 +305,9 @@ def _finish_parse(st: _ParseState, end_line: int | None = None,
         "records": st.records,
         "ctx_turns": ctx_turns,
         "turn_count": len(ctx_turns) if st.collect.file_extras else None,
-        # Prompts recorded, whether or not a usage-bearing reply
-        # followed — claudit's files.prompt_count for a lane transcript.
+        # with or without a reply that reports usage
         "prompt_count": len(prompt_ts) if st.collect.file_extras else None,
-        # Each one's own begin timestamp, index-aligned with prompt_count
-        # — stored on files so /api/dashboard counts a range's prompts
-        # per own timestamp. Ingest-side only: the browser
-        # parser has no range concept and needs no counterpart.
+        # index-aligned with prompt_count, for counting a range's prompts; the browser parser has no counterpart
         "prompt_ts": [ts.isoformat() if ts else None for ts in prompt_ts],
         "rate_limit_hits": st.rate_limit_hits,
         "api_errors": st.api_errors,
@@ -407,27 +317,12 @@ def _finish_parse(st: _ParseState, end_line: int | None = None,
 
 
 def resolve_cache_writes(records: list[dict]) -> None:
-    """Set each record's provider-neutral cache-write count.
+    """Set each record's cache_write_tokens, which no price reads.
 
-    A request's input splits into three neutral categories on every lane:
-    read from cache (``cache_read_tokens``), written to cache
-    (``cache_write_tokens``), and the uncached tail
-    (``fresh_tokens + cache_creation_tokens - cache_write_tokens``).
-
-    The billed partition keeps an automatic-caching lane's implicit
-    writes inside ``fresh_tokens`` (they bill at the fresh rate), so the
-    neutral count lands in its own column that is NOT a pricing input --
-    ``compute_cost`` never sees it, and billing is byte-identical.
-
-    An explicit-caching lane reports its write: ``cache_creation_tokens >
-    0`` is trusted verbatim. Otherwise the write is derived from the NEXT
-    record IN FILE ORDER -- the growth in ``cache_read_tokens`` is what
-    this request wrote and the next request then read -- capped by this
-    record's fresh input. The last record of a file has no successor, so
-    its fresh input is treated as uncached and the count is 0.
-
-    Applied once by parse_file over the final records list, so both the
-    Claude path and the lane path get it identically.
+    On every lane input = cache_read + cache_write + the uncached rest. A lane that
+    caches by itself bills its writes as fresh input and does not report them: they
+    are the growth of cache_read_tokens in the next record of the file, at most this
+    record's fresh input. A file's last record has no next one: 0.
     """
     for rec, nxt in pairwise(records):
         if rec["cache_creation_tokens"] > 0:

@@ -1,23 +1,17 @@
 """R2 → Postgres ingest.
 
-Per-file granularity: every object key `key_layout.classify()` accepts —
-across EVERY configured bucket (CLAUDIT_R2_BUCKET names one or more, joined by
-'+') → one row in `files`, keyed by the bucket-qualified
-`<bucket>/<object-key>`, + N rows in `records` (per Phase-1-deduped
-record). Cross-file uuid dedup resolves at ingest into records.is_canonical; reads filter the flag.
+Each transcript key that `key_layout.classify()` accepts, in any bucket of
+CLAUDIT_R2_BUCKET, is one row in `files`, keyed `<bucket>/<object-key>`, with its rows
+in `records`. A uuid in several files is settled into records.is_canonical, which reads
+filter on.
 
-Reparse trigger per FILE: missing row, changed etag or policy, or a version
-below its format's floor — never a NEWER stored parser_version: an older
-binary's ingest rewrites each file's rows with its own column list, which
-would NULL every column it does not know. Orphan files (R2 key gone) are
-deleted. CASCADE drops their rows.
+A file is parsed again when its row is missing, its etag or policy changed, or its
+version is below its format's floor. Never when the stored parser_version is NEWER: an
+older binary writes its own column list and would NULL each column it does not know.
+A file whose key is gone is deleted, its rows by CASCADE.
 
-Per-session work spans TWO transactions:
-  1. One file's `files` UPSERT and the rewrite of its fact rows, so a
-     crash leaves either the old state or the new one.
-  2. (Implicit) The orphan delete + projects upserts also commit in
-     their own scopes; partial progress is fine because the sessions
-     row's etag is only updated when the per-file txn lands.
+A file's row and its fact rows are written in one transaction, so a crash leaves the old
+state or the new. Orphan deletes and project rows commit on their own.
 """
 from __future__ import annotations
 
@@ -46,8 +40,6 @@ from backend.ingest_runs import (  # noqa: F401  (re-export)  # pylint: disable=
     _ABORT_ERROR, _close_run, _open_run, _open_run_swept, close_open_run,
     failed_public_keys, failure_summary, kept_for_next_run, sweep_stale_runs,
 )
-# The listing scan (split for size; the tests reach these through ingest)
-# and the lock-loss guard the bounded steps consult.
 from backend.ingest_scan import (  # noqa: F401  (re-export)  # pylint: disable=unused-import
     _Wire, _fetch_marker, _resolve_project_paths, _scan_objects,
 )
@@ -62,7 +54,6 @@ from backend.ingest_timing import (  # noqa: F401  (re-export)
 from backend.ingest_walk import (  # noqa: F401  (re-export)  # pylint: disable=unused-import
     _stored_version_is_newer, _track_project, _track_walked_project,
 )
-# Re-export canonical helpers for ingest callers and test patch seams.
 from backend.ingest_rollups import (  # noqa: F401  (re-export)
     purge_suppressed, rebuild_agent_rollup, rebuild_api_error_rollup,
     rebuild_context_impact_rollup, rebuild_ctx_cost_rollup,
@@ -75,49 +66,39 @@ from backend.ingest_scope import (  # noqa: F401  (re-export)
     begin_scope, current_scope, finish_scope, mark_rebuilt,
 )
 from backend.project_aliases import fold_tracked, rekey_folded_projects
-# These imports preserve the existing `backend.ingest` call surface.
 from backend.ingest_warm import WARM_RANGES, warm_common  # noqa: F401  (re-export)  # pylint: disable=unused-import
 from backend.ingest_progress import _set_progress, progress_snapshot  # noqa: F401  (re-export)  # pylint: disable=unused-import
-# Orphan sweeps: callers resolve and tests patch them on this module.
+# Callers resolve these on this module, and tests patch them here.
 from backend.ingest_orphans import (  # noqa: F401  (re-export)
     _delete_orphan_projects, _delete_orphans,
 )
 
 log = logging.getLogger("claudit.ingest")
 
-# Permit one ingest at a time: hourly ticks can overlap startup or a
-# full reparse, duplicating GETs, parses, writes and rollup rebuilds.
-# A second run's todo can also predate the first run's commits. Acquire
-# non-blockingly: skipping is correct, and the next tick resumes work.
+# One ingest at a time: an hourly tick can fall into the startup run or a full reparse,
+# and its todo would predate that run's commits. Skipping is right, since the next tick
+# resumes the work.
 _RUN_LOCK = threading.Lock()
 
-# Lifespan teardown requests cooperative abort. Bounded steps raise
-# IngestAborted instead of waiting for SIGKILL. Atomic per-file writes
-# leave derived state convergent: the next successful run rebuilds it.
+# Set at teardown: bounded steps then raise IngestAborted instead of waiting for
+# SIGKILL, and the next successful run rebuilds the derived state.
 _SHUTDOWN = threading.Event()
 
 
 def request_shutdown() -> None:
-    """Ask any in-flight run to stop at its next bounded step, and every
-    later run to skip. Called from lifespan teardown."""
+    """Stop the run in flight at its next bounded step; later runs skip."""
     _SHUTDOWN.set()
 
 
 def clear_shutdown() -> None:
-    """Revoke a shutdown request once it can no longer serve a purpose.
-
-    Lifespan teardown calls this AFTER the bounded wait, when nothing can
-    start a run in this process any more: a shutdown request must not
-    outlive the teardown it belongs to, or it poisons whatever else
-    shares this interpreter.
+    """Only after teardown's bounded wait, when nothing can start a run any more: a
+    request that outlives its teardown would stop runs of others in this interpreter.
     """
     _SHUTDOWN.clear()
 
 
 def _check_shutdown() -> None:
-    """Raise IngestAborted on requested shutdown or lost db-wide lock.
-
-    Consult only at bounded steps."""
+    """Raise IngestAborted on a requested shutdown or a lost database lock. For bounded steps only."""
     if _SHUTDOWN.is_set():
         raise IngestAborted("shutdown requested")
     ingest_lockwatch.check_lock_alive()
@@ -147,12 +128,7 @@ BotoCoreError = ingest_fetch.BotoCoreError
 
 @contextmanager
 def _run_lock_nonblocking():
-    """Acquire _RUN_LOCK without blocking, as a context manager.
-
-    Yields False when another run holds the lock — a skipped run is
-    correct behaviour, not an error; the next hourly tick picks up
-    whatever is left.
-    """
+    """Yields False when another run holds the lock, which is no error."""
     acquired = _RUN_LOCK.acquire(blocking=False)
     try:
         yield acquired
@@ -189,11 +165,8 @@ def run_ingest(trigger: str) -> dict:
 
 
 def wait_for_run(timeout: float) -> bool:
-    """Bounded wait for an in-flight run to release _RUN_LOCK.
-
-    True when the lock is free (idle, or the run finished inside the
-    timeout), False when one still holds it. The timeout keeps lifespan
-    teardown inside the unit's stop window.
+    """True once no run holds the lock, False at the timeout, which keeps teardown inside
+    the unit's stop window.
     """
     # A timeout'd acquire has no `with` form; this release IS its finally.
     if _RUN_LOCK.acquire(timeout=timeout):  # pylint: disable=consider-using-with
@@ -208,24 +181,15 @@ def _existing_files() -> dict:
 
 def _collect_todo(existing: dict, parser_version_value: str,
                   failed: list[tuple[str, str]]) -> tuple:
-    """Walk the bucket: count objects, remember live keys, and queue the
-    files whose source/code/collection policy needs (re)parsing.
+    """List the buckets and queue the files that need parsing.
 
-    Returns (listed, todo, seen_keys, newer, moved). todo holds (obj, proj,
-    stored) per file needing work, fetched+parsed later on a pool. newer
-    counts the files NOT queued because their stored parser_version is
-    newer than this binary's own — a rollback's older binary must not
-    rewrite rows it cannot write whole (see _stored_version_is_newer).
-    What a key maps to lives in key_layout: the walk keeps only the keys
-    classify() accepts as transcripts; session/is_main come out of the
-    same classify() in _persist, and the PROJECT id is resolved once,
-    here —
-    marker slug, stored mapping, or bare hash (lane_projects.resolve_lane_project) —
-    so the walk and every _persist of the run agree on it.
+    Returns (listed, todo, seen_keys, newer, moved); todo holds (obj, proj, stored). newer
+    counts the files left alone because their stored parser_version is newer than this
+    binary's (_stored_version_is_newer).
 
-    Marker bodies are fetched before the todo loop so a lane project's
-    display_name is settled by the time _track_project runs — the same
-    scan → resolve → plan shape codexmeter's ingest uses.
+    The project id is resolved here only (lane_projects.resolve_lane_project), so the walk
+    and every _persist of the run agree on it. Marker bodies are fetched before the loop:
+    _track_project needs a lane project's display_name.
     """
     # pylint: disable=too-many-locals
     wire_objs, marker_items = _scan_objects()
@@ -254,10 +218,7 @@ def _collect_todo(existing: dict, parser_version_value: str,
 def _fetch_parse_persist(todo: list[tuple], parser_version_value: str,
                          failed: list[tuple[str, str]],
                          seen_keys: set[str]) -> tuple[int, int, int]:
-    """Dispatch the chosen pipeline with this module's seams. The
-    mechanics live in ingest_fetch (size-ratchet split); the seams stay
-    here so tests patching `ingest.*` keep working.
-    """
+    """Passes this module's names on, so that tests can patch them on `ingest`."""
     return ingest_fetch.fetch_parse_persist(
         todo, parser_version_value, failed, seen_keys,
         parse_call=partial(_fetch_and_parse, collection=flags.CONFIG.collection),
@@ -267,11 +228,7 @@ def _fetch_parse_persist(todo: list[tuple], parser_version_value: str,
 
 def _persist_one(obj, proj, parsed, parser_version_value,
                  current: _RunTiming | None):
-    """The unit submitted to the persist pool: one `_persist` (one file,
-    one transaction), timed into the run phases. Runs on a pool thread;
-    `ingest._persist` resolves from module globals at call time, so the
-    test seam keeps working.
-    """
+    """One file on a pool thread. `_persist` is looked up at call time, so tests can patch it."""
     blob_cache.note_fetched(obj.size or 0)
     started = time.perf_counter()
     try:
@@ -286,13 +243,12 @@ def _persist_one(obj, proj, parsed, parser_version_value,
 def _rebuild_derived_state() -> int:
     """Canonical flags and teammate roles, then the rollups that read them.
 
-    Each bounded phase checks for shutdown; an abort skips later phases and
-    the next run rebuilds. Returns rows changed by mutating phases.
+    Returns the rows its phases changed. An abort skips the later phases, and the next run
+    rebuilds.
     """
-    # Order matters: suppression removes rows the canonical pass would
-    # otherwise rank, the alias fold re-keys identity first, and the rollups
-    # read is_canonical and agent_type. The names resolve through this
-    # module's globals, so a test can monkeypatch any phase on `ingest`.
+    # The order matters: suppression removes rows the canonical pass would rank, the alias
+    # fold re-keys identity first, and the rollups read is_canonical and agent_type. The
+    # names are this module's globals, so tests can patch each phase.
     reprice = partial(reprice_stale, should_stop=_check_shutdown)
     phases: tuple[tuple[str, Callable[[], int]], ...] = (
         ("suppressed", purge_suppressed),
@@ -334,9 +290,8 @@ def _rebuild_derived_state() -> int:
             current.changed = changed
     if scope is not None:
         scope.check_dirty_threshold(scope.dirty_files)
-    # Outside every transaction and before the run closes, so finished_at
-    # still marks the run's work as complete. A failure is booked as a
-    # summary warning, never as the run's error.
+    # Outside every transaction, and before the run closes: finished_at marks all of the
+    # run's work as complete. A failure is a warning in the summary, not the run's error.
     with _timed_step("vacuum"):
         ingest_vacuum.vacuum_after_run(check_shutdown=_check_shutdown)
     return changed
@@ -345,12 +300,10 @@ def _rebuild_derived_state() -> int:
 def _walk_and_persist(parser_version_value: str,
                       failed: list[tuple[str, str]]
                       ) -> tuple[int, int, int, int, int, int, int]:
-    """The fallible body of a run: list, fetch+parse+persist, orphan sweep.
+    """List, fetch, parse, persist, sweep orphans.
 
-    Returns the six walk counts plus the lane re-key's moved-file count.
-    Exceptions propagate to run_ingest_locked, which books them as the
-    run-level `fatal` — except IngestAborted, which closes the run as
-    aborted.
+    Returns the six walk counts and the number of files the lane re-key moved. An exception
+    is the run's `fatal`, except IngestAborted, which closes it as aborted.
     """
     existing_started = time.perf_counter()
     existing = _existing_files()
@@ -380,16 +333,9 @@ def _walk_and_persist(parser_version_value: str,
 def run_ingest_locked(trigger: str) -> dict:
     """Run ingest under one phase-timing context.
 
-    The context-local holder preserves every helper's existing signature;
-    tests and downstream instrumentation call and patch those helpers.
-    The delegate owns the original run lifecycle, including cache warming
-    and the progress reset, while this wrapper emits the aggregate only
-    after that lifecycle returns or raises.
-
-    Partial counts survive abort and fatal walk paths. The outcome defaults
-    to fatal until the normal path sets a more specific result, so a failure
-    before summary construction still emits a useful terminal line. With
-    `CLAUDIT_TIMING` off, the delegate runs without a timing context.
+    The context-local holder leaves each helper's signature as tests patch it. The outcome
+    is fatal until the normal path sets another, so a failure before the summary exists
+    still emits a last line. Without `CLAUDIT_TIMING` there is no context.
     """
     if not timing.TIMING_ON:
         try:
@@ -438,17 +384,13 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
         _set_progress(phase="listing", done=0, total=0, run_id=run_id, started_at=started.isoformat())
         ingest_vacuum.begin_run()
         listed = inserted = reparsed = deleted = vanished = newer = changed = lane_moved = 0
-        # Per-object failures (qualified key, message). Counted in `error`,
-        # whose public /health surface cannot carry keys.
-        # Retained for `_record_failure` logs and the authenticated
-        # `failed_keys` response field after SSE serialization. They do not
-        # gate the run: an object failure is a pending retry, not a failed run.
+        # (qualified key, message) per object, for the log and the authenticated
+        # `failed_keys`. /health is public and gets their count only. They do not fail
+        # the run: each is retried by the next one.
         failed: list[tuple[str, str]] = []
-        # A whole-run exception, which DOES gate the post-passes below.
+        # An exception of the whole run; it skips the passes below.
         fatal = None
-        # A shutdown request honoured mid-run. Like `fatal`, it
-        # gates the post-passes; unlike it, the row closes saying "aborted".
-        # The cause rides the IngestAborted message.
+        # Stopped by a shutdown or a lost lock: skips them too, and the row says "aborted".
         aborted = False
         abort_msg = "shutdown requested"
 
@@ -470,9 +412,8 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
                 trigger, type(e).__name__)
             aborted = True
         else:
-            # Log full exception details, but store only a static type-bearing
-            # message for public /health. Object keys in exceptions must not cross
-            # that boundary; logs retain the original message and cause chain.
+            # /health is public: it gets the exception's type, and the log its message,
+            # which can hold object keys.
             log.exception("ingest (%s): fatal, run aborted", trigger)
             fatal = f"{type(e).__name__}: details are in the server log"
 
@@ -481,9 +422,7 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
             "ingest (%s): skipped reparse of %d file(s) whose stored "
             "parser_version is newer than this binary's own", trigger, newer)
 
-    # `error` reports whole-run trouble plus abort and controls post-passes.
-    # Per-object trouble becomes a count because /health is public; key
-    # details remain in logs and the admin response.
+    # Trouble with single objects becomes a count, since /health is public.
     err: str | None
     if aborted:
         err = f"aborted: {abort_msg}"
@@ -492,18 +431,11 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
     else:
         err = failure_summary(failed)
 
-    # The rebuild runs BEFORE the run is closed: finished_at is
-    # the signal that the rollups and canonical flags now describe what
-    # THIS run persisted, so a reader that waits on it never lands on the
-    # previous run's aggregates. Gated on `fatal` and `aborted`, NOT on
-    # `err`: the derived state describes whatever `records` now holds, so
-    # skipping it because one object out of a thousand could not be
-    # fetched would leave the rollups describing the PREVIOUS dataset. An
-    # aborted run skips it too — the walk it interrupted is incomplete, so
-    # a rebuild would describe a half-written dataset. A rebuild failure
-    # is more severe than any per-object failure summary, so it books
-    # itself as the run's error — and the run still closes, so the next
-    # run can start.
+    # Before the run closes: a reader that waits for finished_at must find rollups and
+    # canonical flags of THIS run. Failed objects do not skip it, since the derived state
+    # describes what `records` holds; a fatal or aborted run does, since its walk is
+    # incomplete. A failed rebuild becomes the run's error, above any count of failed
+    # objects, and the run still closes so that the next can start.
     if fatal is None and not aborted:
         try:
             changed = _rebuild_derived_state()
@@ -551,9 +483,8 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
             "error": err,
         }
 
-    # On data change, outdate the cache entries, then notify SSE clients to
-    # refetch. Derived-only changes count too (reprice, purge, alias folds),
-    # as does the rebuild of rollups left unfinished or derived otherwise.
+    # Cache entries first, then the SSE clients, which refetch. Changes of derived state
+    # alone count too, as does the rebuild of rollups left unfinished.
     if fatal is None and not aborted and (scope.rollups_outdated or any((inserted, reparsed, deleted, changed))):
         with _timed_step("notify"):
             cache.response_cache.invalidate()
@@ -565,8 +496,8 @@ def _run_ingest_locked(trigger: str) -> dict:  # pylint: disable=too-many-locals
             _set_progress(phase="warming")
             warm_common()
     with _timed_step("finish"):
-        # Authenticated triage only (/admin/ingest response): the broadcast
-        # above has serialized already, so guests never see these fields.
+        # For the authenticated /admin/ingest answer only: the broadcast above is already
+        # serialized, so guests never see it.
         summary["failed_keys"] = failed_public_keys(failed)
         if (vacuum_warning := ingest_vacuum.take_warning()) is not None:
             summary["vacuum_warning"] = vacuum_warning

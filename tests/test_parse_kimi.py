@@ -36,15 +36,17 @@ def _status_update_at(epoch: float) -> bytes:
     ).encode()
 
 
+def test_a_request_has_the_text_of_its_own_reply():
+    out = parse.parse_file("kimi/p/s/wire.jsonl", _read("kimi_code_replies.jsonl"))
+    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5]
+
+
 def test_single_turn_emits_one_record_one_turn():
     out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
     (r,) = out["records"]
     assert (r["uuid"], r["model"]) == ("a1", "kimi-k2-7-code")
     assert [r[key] for key in ("fresh_tokens", "cache_creation_tokens", "cache_read_tokens", "output_tokens", "ctx_input")] == [100, 0, 0, 200, 100]
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-7-code", ts=r["ts"],
-        fresh=100, output=200, eph5=0, eph1h=0, unsplit_create=0, read=0,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-7-code", ts=r["ts"], fresh=100, output=200, eph5=0, eph1h=0, unsplit_create=0, read=0)
     assert r["cost_usd"] == round(expected_cost, 6)
     assert r["text_chars"] == len("hello world")
     # TurnBegin 12:00:00 -> first ContentPart 12:00:01, not the 12:00:03
@@ -79,10 +81,7 @@ def test_cache_creation_and_read_are_flat_rate_billed():
     assert r["cache_creation_tokens"] == 100
     assert r["cache_read_tokens"] == 200
     assert r["output_tokens"] == 50
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-7-code", ts=r["ts"],
-        fresh=400, output=50, eph5=0, eph1h=0, unsplit_create=100, read=200,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-7-code", ts=r["ts"], fresh=400, output=50, eph5=0, eph1h=0, unsplit_create=100, read=200)
     assert r["cost_usd"] == round(expected_cost, 6)
 
 
@@ -93,10 +92,7 @@ def test_pre_cutoff_timestamp_labels_k2_6():
     out = parse.parse_file("sessions/projA/sess-D/wire.jsonl", _read("kimi_ttl_split.jsonl"))
     r = out["records"][0]
     assert r["model"] == "kimi-k2-6"
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-6", ts=r["ts"],
-        fresh=1000, output=1000, eph5=0, eph1h=0, unsplit_create=0, read=1000,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-6", ts=r["ts"], fresh=1000, output=1000, eph5=0, eph1h=0, unsplit_create=0, read=1000)
     assert r["cost_usd"] == round(expected_cost, 6)
 
 
@@ -113,10 +109,7 @@ def test_post_k3_cutoff_cost_uses_k3_rates():
     out = parse.parse_file("sessions/projA/sess-k3b/wire.jsonl", _status_update_at(parse_kimi.K3_CUTOFF_EPOCH + 3600))
     r = out["records"][0]
     assert r["model"] == "kimi-k3"
-    expected_cost = pricing.compute_cost(
-        "kimi-k3", ts=r["ts"],
-        fresh=400, output=50, eph5=0, eph1h=0, unsplit_create=100, read=200,
-    )
+    expected_cost = pricing.compute_cost("kimi-k3", ts=r["ts"], fresh=400, output=50, eph5=0, eph1h=0, unsplit_create=100, read=200)
     assert r["cost_usd"] == round(expected_cost, 6)
 
 
@@ -205,10 +198,7 @@ def test_kimi_code_post_k3_cutoff_kimi_for_coding_stays_k2_7_code():
     out = parse.parse_file("sessions/projKC/sess-k3/wire.jsonl", blob)
     r = out["records"][0]
     assert r["model"] == "kimi-k2-7-code"
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-7-code", ts=r["ts"],
-        fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-7-code", ts=r["ts"], fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100)
     assert r["cost_usd"] == round(expected_cost, 6)
 
 
@@ -245,10 +235,7 @@ def test_kimi_code_usage_record_drives_record_and_turn():
     # turn.prompt at +1 s -> first content.part at +3 s (the usage.record
     # at +5 s is not where the reply began).
     assert r["reply_latency_s"] == pytest.approx(2.0, rel=1e-9)
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-7-code", ts=r["ts"],
-        fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-7-code", ts=r["ts"], fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100)
     assert r["cost_usd"] == round(expected_cost, 6)
 
     assert len(out["ctx_turns"]) == 1
@@ -265,10 +252,7 @@ def test_kimi_code_ambiguous_wire_id_falls_through_to_the_date():
     assert len(out["records"]) == 1
     r = out["records"][0]
     assert r["model"] == "kimi-k2-7-code"
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-7-code", ts=r["ts"],
-        fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-7-code", ts=r["ts"], fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100)
     assert r["cost_usd"] == round(expected_cost, 6)
 
 
@@ -286,10 +270,7 @@ def test_kimi_code_pre_cutoff_ambiguous_wire_id_resolves_to_k2_6():
     assert len(out["records"]) == 1
     r = out["records"][0]
     assert r["model"] == "kimi-k2-6"
-    expected_cost = pricing.compute_cost(
-        "kimi-k2-6", ts=r["ts"],
-        fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100,
-    )
+    expected_cost = pricing.compute_cost("kimi-k2-6", ts=r["ts"], fresh=1000, output=200, eph5=0, eph1h=0, unsplit_create=50, read=100)
     assert r["cost_usd"] == round(expected_cost, 6)
 
 
@@ -350,15 +331,10 @@ def test_kimi_code_k3_record_is_priced_at_k3_rates(monkeypatch: pytest.MonkeyPat
     rows.update({"kimi-k3": k3_rates, "kimi-k2-6": k26_rates})
     monkeypatch.setattr(pricing, "MODEL_RATES", rows)
     monkeypatch.setattr(pricing, "DATED_RATES", {})
-    out = parse.parse_file(
-        "sessions/projKC/sess-k3p/wire.jsonl",
-        _kc_blob([(parse_kimi.K3_CUTOFF_EPOCH - 3600, "kimi-code/k3")]),
-    )
+    out = parse.parse_file("sessions/projKC/sess-k3p/wire.jsonl", _kc_blob([(parse_kimi.K3_CUTOFF_EPOCH - 3600, "kimi-code/k3")]))
     r = out["records"][0]
-    k3 = pricing.compute_cost("kimi-k3", fresh=1000, output=200, ts=r["ts"],
-                              eph5=0, eph1h=0, unsplit_create=50, read=100)
-    k26 = pricing.compute_cost("kimi-k2-6", fresh=1000, output=200, ts=r["ts"],
-                               eph5=0, eph1h=0, unsplit_create=50, read=100)
+    k3 = pricing.compute_cost("kimi-k3", fresh=1000, output=200, ts=r["ts"], eph5=0, eph1h=0, unsplit_create=50, read=100)
+    k26 = pricing.compute_cost("kimi-k2-6", fresh=1000, output=200, ts=r["ts"], eph5=0, eph1h=0, unsplit_create=50, read=100)
     assert r["cost_usd"] == pytest.approx(k3, rel=1e-9)
     assert r["cost_usd"] != pytest.approx(k26, rel=1e-9), "billed at DEFAULT_RATES"
 

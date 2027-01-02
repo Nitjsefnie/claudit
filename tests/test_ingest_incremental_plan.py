@@ -53,9 +53,9 @@ def _seed_corpus() -> None:
                  FROM generate_series(1, %(sessions)s) s, generate_series(0, 4) k""",
             "INSERT INTO sessions (proj_id, session_id)"
             " SELECT proj_id, session_id FROM files JOIN projects USING (project_id) WHERE is_main",
-            """INSERT INTO records (file_id, line_num, uuid_col, seq, fallback, ts, model_id,
+            """INSERT INTO records (file_id, line_num, request_id, uuid_col, seq, fallback, ts, model_id,
                  is_replay, text_chars, reply_latency_s)
-               SELECT file_id, n,
+               SELECT file_id, n, file_id || '/' || n,
                       CASE k WHEN 3 THEN NULL WHEN 2 THEN md5(s::text)::uuid
                              ELSE md5(s || '/' || k %% 4 || '/' || n)::uuid END,
                       CASE WHEN k = 2 THEN n END, CASE WHEN k = 3 THEN file_key || ':' || n END,

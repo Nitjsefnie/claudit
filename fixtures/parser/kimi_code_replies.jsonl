@@ -1,0 +1,10 @@
+{"type":"metadata","protocol_version":"1.4","created_at":1786000000000}
+{"type":"turn.prompt","time":1786000000000,"input":[{"type":"text","text":"go"}],"origin":{"kind":"user"}}
+{"type":"context.append_loop_event","time":1786000001000,"event":{"type":"step.begin","turnId":"0"}}
+{"type":"context.append_loop_event","time":1786000002000,"event":{"type":"content.part","part":{"type":"text","text":"I read the file."}}}
+{"type":"usage.record","time":1786000003000,"model":"kimi-code/k3","usage":{"inputOther":100,"output":5}}
+{"type":"context.append_loop_event","time":1786000004000,"event":{"type":"step.begin","turnId":"0"}}
+{"type":"usage.record","time":1786000005000,"model":"kimi-code/k3","usage":{"inputOther":100,"output":5}}
+{"type":"context.append_loop_event","time":1786000006000,"event":{"type":"step.begin","turnId":"0"}}
+{"type":"context.append_loop_event","time":1786000007000,"event":{"type":"content.part","part":{"type":"text","text":"Done."}}}
+{"type":"usage.record","time":1786000008000,"model":"kimi-code/k3","usage":{"inputOther":100,"output":5}}

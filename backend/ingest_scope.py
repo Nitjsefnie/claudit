@@ -13,9 +13,7 @@ import psycopg
 from backend import buckets, constants, db, flags, parser_version, uuid_split
 from backend.ingest_rate_state import newer_pricing_versions
 
-# records.uuid is the split column set: the affected
-# identities a run captures are the REBUILT texts, which
-# uuid_split.uuid_probe_params splits again for the probes downstream.
+# The uuid rebuilt from its split columns; uuid_split.uuid_probe_params splits it again.
 _UUID_TEXT = uuid_split.uuid_text_sql("r")
 
 
@@ -33,6 +31,8 @@ class Scope:
     affected_patch_ids: set[str] = field(default_factory=set)
     # (project_id, session_id) whose tool_uses rows the run wrote, deleted, moved or reflagged.
     tool_sessions: set[tuple[str, str]] = field(default_factory=set)
+    # (project_id, session_id) that held or hold a request of a dirty file.
+    request_sessions: set[tuple[str, str]] = field(default_factory=set)
     flipped_files: set[int] = field(default_factory=set)
     reason: str = "incremental"
     rollups_full: bool | None = None
@@ -44,12 +44,11 @@ class Scope:
         self.reason = reason
 
     def start_rollups(self) -> None:
-        """Record which scope the hour-keyed rollups are about to apply."""
         self.rollups_full = self.full
 
     @staticmethod
     def _normalize_hour(hour: datetime | None) -> datetime | None:
-        """Represent a dirty hour by its instant, preserving repeated hours."""
+        """As an instant, which keeps the repeated hour of a clock change apart."""
         return hour.astimezone(timezone.utc) if hour is not None else None
 
     def add_hour(self, project_id: str, hour: datetime | None) -> None:
@@ -58,7 +57,6 @@ class Scope:
     def add_contribution_hour(self, contribution: Contribution,
                               project_id: str,
                               hour: datetime | None) -> None:
-        """Keep captured hours distinct by instant before set insertion."""
         contribution.hours.add((project_id, self._normalize_hour(hour)))
 
     def add_hours(self, project_id: str,
@@ -80,6 +78,7 @@ class Scope:
             self.affected_tool_use_ids.update(contribution.tool_use_ids)
             self.affected_patch_ids.update(contribution.patch_ids)
             self.tool_sessions.update(contribution.tool_sessions)
+            self.request_sessions.update(contribution.request_sessions)
 
     def check_dirty_threshold(self, file_keys: set[str]) -> None:
         if not self.full and len(file_keys) > self.dirty_limit:
@@ -95,6 +94,7 @@ class Contribution:
     tool_use_ids: set[str] = field(default_factory=set)
     patch_ids: set[str] = field(default_factory=set)
     tool_sessions: set[tuple[str, str]] = field(default_factory=set)
+    request_sessions: set[tuple[str, str]] = field(default_factory=set)
 
 
 # The stored fingerprint from the start of a run until its rollups are rebuilt.
@@ -120,7 +120,6 @@ def finish_scope() -> Scope | None:
 
 
 def _fingerprint(conn: psycopg.Connection) -> str:
-    """Hash every code and operator input that changes derived rows."""
     suppressed = conn.execute(
         "SELECT pattern FROM suppressed_models ORDER BY pattern"
     ).fetchall()
@@ -220,9 +219,9 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
     contributions = {file_key: Contribution() for file_key in file_keys}
     if not file_keys:
         return contributions
-    for file_key, project_id, hour, record_uuid in conn.execute(
+    for file_key, project_id, session_id, asked, hour, record_uuid in conn.execute(
         f"""
-        SELECT f.file_key, f.project_id, date_trunc('hour', r.ts),
+        SELECT f.file_key, f.project_id, f.session_id, r.request_id <> '', date_trunc('hour', r.ts),
                {_UUID_TEXT} AS uuid
           FROM records r JOIN files f ON f.file_id = r.file_id
          WHERE f.file_key = ANY(%s)
@@ -232,6 +231,8 @@ def capture_contributions(scope: Scope, conn: psycopg.Connection,
         scope.add_contribution_hour(contribution, project_id, hour)
         if record_uuid is not None:
             contribution.uuids.add(record_uuid)
+        if asked:
+            contribution.request_sessions.add((project_id, session_id))
     for file_key, project_id, session_id, hour, tool_use_id, patch_ids in conn.execute(
         """
         SELECT f.file_key, f.project_id, f.session_id, date_trunc('hour', tu.ts),
