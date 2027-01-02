@@ -19,6 +19,9 @@ description: Use before adding or changing a dashboard panel, a chart, a record 
   `tests/test_panel_wiring.py` pins these at source level on purpose: node
   cannot parse JSX and nothing renders React, so a panel can pass the suite
   and still draw a black rectangle.
+- **A new panel's figures join `tests/test_figures_recount.py`**: it counts every
+  panel's totals a second time from the written transcript lines, so two parts
+  that are right alone and wrong together show there.
 - **`records` carries `stop_reason`, `effort`, `thinking_tokens`,
   `cli_version`, `turn_flags` and `turn_tool_results`** beside the token
   columns. `stop_reason` comes only from a reply's closing line, so NULL
