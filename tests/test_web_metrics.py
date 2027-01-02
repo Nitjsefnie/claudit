@@ -46,8 +46,7 @@ PINNED_NOW = datetime(2026, 5, 14, 9, 20, 0, tzinfo=timezone.utc)
 def _closed_ts() -> datetime:
     """An instant whose bucket has closed at every stored width: a full widest bucket plus a
     margin back. A live-path assertion wants the opposite, `_recent_ts`."""
-    return PINNED_NOW - timedelta(
-        seconds=max(LATENCY_BUCKETS) + 1800)
+    return PINNED_NOW - timedelta(seconds=max(LATENCY_BUCKETS) + 1800)
 
 
 @pytest.fixture(name="pinned")
@@ -98,8 +97,7 @@ def _gated_client_fixture(viz):
     app.middleware("http")(session_mod.auth_middleware)
     app.include_router(api.router)
     client = TestClient(app)
-    client.cookies.set(session_mod.SESSION_COOKIE_NAME,
-                       session_mod.make_guest_session_token())
+    client.cookies.set(session_mod.SESSION_COOKIE_NAME, session_mod.make_guest_session_token())
     yield client
 
 
@@ -110,15 +108,12 @@ def _beacon(**over):
 
 
 def _post(client, *beacons, headers=None):
-    return client.post("/api/metrics", json={"beacons": list(beacons)},
-                       headers=headers or _ORIGIN)
+    return client.post("/api/metrics", json={"beacons": list(beacons)}, headers=headers or _ORIGIN)
 
 
 def _rows(viz):
     with db.viz_conn() as conn:
-        return conn.execute(
-            "SELECT user_id, metric, part, region, phase, value "
-            "FROM web_metrics ORDER BY id").fetchall()
+        return conn.execute("SELECT user_id, metric, part, region, phase, value FROM web_metrics ORDER BY id").fetchall()
 
 
 def _seed(values, *, ts=None, **over):
@@ -194,25 +189,20 @@ def test_normalise_refuses_a_journey_carrying_observer_tags(over, message):
 
 def test_normalise_requires_the_tag_each_observed_metric_carries():
     with pytest.raises(web_metrics.BeaconError, match="requires a region"):
-        web_metrics.normalise(
-            {"metric": "layout_shift", "part": "shift", "value": 0.1})
+        web_metrics.normalise({"metric": "layout_shift", "part": "shift", "value": 0.1})
     with pytest.raises(web_metrics.BeaconError, match="carries no region"):
-        web_metrics.normalise({"metric": "longtask", "part": "block",
-                               "region": "panel_grid", "value": 1.0})
+        web_metrics.normalise({"metric": "longtask", "part": "block", "region": "panel_grid", "value": 1.0})
     with pytest.raises(web_metrics.BeaconError, match="requires a phase"):
-        web_metrics.normalise(
-            {"metric": "longtask", "part": "block", "value": 1.0})
+        web_metrics.normalise({"metric": "longtask", "part": "block", "value": 1.0})
 
 
 @pytest.mark.parametrize("region", ["sidebar", "panel_not_a_panel"],
                          ids=["unknown-observer", "unknown-panel"])
 def test_normalise_refuses_an_unknown_observer_term(region):
     with pytest.raises(web_metrics.BeaconError, match="unknown region"):
-        web_metrics.normalise({"metric": "layout_shift", "part": "shift",
-                               "region": region, "value": 0.1})
+        web_metrics.normalise({"metric": "layout_shift", "part": "shift", "region": region, "value": 0.1})
     with pytest.raises(web_metrics.BeaconError, match="unknown phase"):
-        web_metrics.normalise({"metric": "longtask", "part": "block",
-                               "phase": "during-sse", "value": 1.0})
+        web_metrics.normalise({"metric": "longtask", "part": "block", "phase": "during-sse", "value": 1.0})
 
 
 def test_parse_batch_bounds_the_batch():
@@ -221,8 +211,7 @@ def test_parse_batch_bounds_the_batch():
     with pytest.raises(web_metrics.BeaconError, match="must not be empty"):
         web_metrics.parse_batch({"beacons": []})
     with pytest.raises(web_metrics.BeaconError, match="at most"):
-        web_metrics.parse_batch(
-            {"beacons": [_beacon()] * (web_metrics.MAX_BEACONS + 1)})
+        web_metrics.parse_batch({"beacons": [_beacon()] * (web_metrics.MAX_BEACONS + 1)})
     assert len(web_metrics.parse_batch({"beacons": [_beacon()]})) == 1
 
 
@@ -242,15 +231,11 @@ def test_sink_stores_the_batch(viz, user_id):
                "region": "panel_grid", "phase": "pre_paint", "value": 0.0312})
     assert r.status_code == 202, r.text
     assert r.json() == {"ok": True, "stored": 2}
-    assert _rows(viz) == [
-        (user_id, "dashboard_open", "total", "", "", 1500.0),
-        (user_id, "layout_shift", "shift", "panel_grid", "pre_paint", 0.0312),
-    ]
+    assert _rows(viz) == [(user_id, "dashboard_open", "total", "", "", 1500.0), (user_id, "layout_shift", "shift", "panel_grid", "pre_paint", 0.0312)]
 
 
 def test_sink_refuses_an_unknown_term_and_stores_nothing(viz, client):
-    r = _post(client, _beacon(), _beacon(metric="dashboard_open",
-                                         part="shift"))
+    r = _post(client, _beacon(), _beacon(metric="dashboard_open", part="shift"))
     assert r.status_code == 400
     assert "unknown part" in r.text
     assert _rows(viz) == []
@@ -324,21 +309,18 @@ def test_the_readout_discloses_the_guest_share(
     # return the FIRST one's payload and the disclosure would look broken.
     cache.response_cache.clear()
     after = client.get(f"/api/web-metrics?range={rng}", headers=_ORIGIN).json()
-    assert after["guests"] == after["beacons"], (
-        "every row is anonymous and the payload does not say so")
+    assert after["guests"] == after["beacons"], ("every row is anonymous and the payload does not say so")
     with ExitStack() as stack:  # the pool hands out FIFO: hold them all
         for _ in range(db.viz_pool().get_stats()["pool_size"]):
             stack.enter_context(db.viz_conn())
-    assert not [r for r in caplog.records if r.name == "psycopg.pool"
-                and r.getMessage().startswith("rolling back returned")]
+    assert not [r for r in caplog.records if r.name == "psycopg.pool" and r.getMessage().startswith("rolling back returned")]
 
 
 # --- the middleware gates (the sink's own route has no gate of its own) ---
 
 
 def test_a_cross_origin_beacon_is_403(viz, gated_client):
-    r = gated_client.post("/api/metrics", json={"beacons": [_beacon()]},
-                          headers={"Origin": "https://attacker.example"})
+    r = gated_client.post("/api/metrics", json={"beacons": [_beacon()]}, headers={"Origin": "https://attacker.example"})
     assert r.status_code == 403
     assert "cross-origin" in r.text
     assert _rows(viz) == []
@@ -358,10 +340,7 @@ def test_a_beacon_without_a_session_is_401(viz):
 # A real user's auth-DB `users.config`, and the fingerprint their
 # `user_session` row must carry for `resolve_session_user_id` to accept
 # the token at all — so every client below resolves for REAL.
-_USER_CONFIG = {
-    "web_password_hash": "stored-hash",
-    "web_password_salt": "stored-salt",
-}
+_USER_CONFIG = {"web_password_hash": "stored-hash", "web_password_salt": "stored-salt"}
 _CREDENTIAL_FP = session_mod.credential_fingerprint(_USER_CONFIG)
 
 
@@ -369,16 +348,13 @@ def _signed_in(viz, user_id: int, config: dict | None) -> TestClient:
     """A TestClient behind the real auth middleware with a valid session cookie for `user_id`.
     `remember_user_config` primes the resolver's own cache, so no auth database is needed. The
     `user_id` is the caller's, so no two clients share a cached row."""
-    secret, generation = session_mod.get_or_create_session_row(
-        user_id, _CREDENTIAL_FP)
+    secret, generation = session_mod.get_or_create_session_row(user_id, _CREDENTIAL_FP)
     session_mod.remember_user_config(user_id, config)
     app = FastAPI()
     app.middleware("http")(session_mod.auth_middleware)
     app.include_router(api.router)
     client = TestClient(app)
-    client.cookies.set(
-        session_mod.SESSION_COOKIE_NAME,
-        session_mod.make_session_token(user_id, secret, generation))
+    client.cookies.set(session_mod.SESSION_COOKIE_NAME, session_mod.make_session_token(user_id, secret, generation))
     return client
 
 
@@ -395,8 +371,7 @@ def test_the_readout_is_403_for_a_signed_in_non_operator(viz, pinned):
 
 def test_the_readout_is_200_for_an_operator(viz, pinned):
     _seed(_VALUES, ts=_recent_ts())
-    c = _signed_in(viz, 4102,
-                   {**_USER_CONFIG, session_mod.OPERATOR_KEY: True})
+    c = _signed_in(viz, 4102, {**_USER_CONFIG, session_mod.OPERATOR_KEY: True})
     r = c.get("/api/web-metrics?range=1d", headers=_ORIGIN)
     assert r.status_code == 200, r.text
     body = r.json()
@@ -440,8 +415,7 @@ def test_a_user_id_wider_than_int4_round_trips(viz):
     beacon = web_metrics.normalise(_beacon(value=12.0))
     with psycopg.connect(os.environ["CLAUDIT_DATABASE_URL_VIZ"]) as conn:
         assert web_metrics.store(conn, wide, [beacon]) == 1
-        got = conn.execute(
-            "SELECT user_id FROM web_metrics ORDER BY id").fetchall()
+        got = conn.execute("SELECT user_id FROM web_metrics ORDER BY id").fetchall()
     assert got == [(wide,)]
 
     # And the width is the schema's, not the driver's: a column that
@@ -501,16 +475,12 @@ def test_every_beacon_the_client_can_emit_is_inside_the_sink_contract():
     rows = out["beacons"]
     assert rows, "the driver emitted nothing, so this proves nothing"
     # Every metric the client can name, and every part of each.
-    assert {r["metric"] for r in rows} == {
-        "dashboard_open", "inspector_open", "signin",
-        "layout_shift", "longtask"}
+    assert {r["metric"] for r in rows} == {"dashboard_open", "inspector_open", "signin", "layout_shift", "longtask"}
     for row in rows:
         try:
             web_metrics.normalise(row)
         except web_metrics.BeaconError as error:
-            pytest.fail(
-                f"the shipped client emits a beacon the sink refuses: "
-                f"{row!r} -- {error}")
+            pytest.fail(f"the shipped client emits a beacon the sink refuses: " f"{row!r} -- {error}")
     # The sink accepts terms the client never emits, which is fine and
     # expected, so this is a floor on coverage and not an equality.
     assert len(rows) == 3 * 3 + 4 + 2 + 1
@@ -536,14 +506,12 @@ def test_the_client_and_the_sink_name_the_same_regions_and_phases():
     # The client declares no PHASES table -- it assigns the three literals
     # directly -- so they are collected from the assignment sites.
     perf = (_ROOT / "src" / "perf.js").read_text(encoding="utf-8")
-    assert set(re.findall(r"phase = '([^']+)'", perf)) == set(web_metrics.PHASES), (
-        "the phases src/perf.js can enter do not match the sink's")
+    assert set(re.findall(r"phase = '([^']+)'", perf)) == set(web_metrics.PHASES), ("the phases src/perf.js can enter do not match the sink's")
     # Journeys are call-site arguments rather than a table, so they are read
     # off the file's own use of them.
     app = (_ROOT / "src" / "app.jsx").read_text(encoding="utf-8")
     opened = set(re.findall(r"openJourney\('([^']+)'\)", app))
-    assert opened <= set(web_metrics.JOURNEYS), (
-        "app.jsx opens a journey the sink does not accept")
+    assert opened <= set(web_metrics.JOURNEYS), ("app.jsx opens a journey the sink does not accept")
     # `signin` is the one the app.jsx does NOT open: it is ADOPTED inside
     # perf.js from the marker the sign-in page left in sessionStorage,
     # because it starts on a document that no longer exists by the time the
@@ -580,8 +548,7 @@ def _panel_titles() -> set[str]:
             titles |= set(re.findall(r"'([^']+)'", brace))
     for name in _PANEL_MOUNT_FILES:
         src = (_ROOT / name).read_text(encoding="utf-8")
-        titles |= set(re.findall(
-            rf"<window\.{_PANEL_CHARTS}\b[^>]*?title=\"([^\"]+)\"", src))
+        titles |= set(re.findall(rf"<window\.{_PANEL_CHARTS}\b[^>]*?title=\"([^\"]+)\"", src))
     return titles
 
 
@@ -597,8 +564,7 @@ def test_the_panel_terms_are_derived_from_the_panel_sources():
     three places the vocabulary lives (the sink tuple, the client table,
     the sources), so a rename on any one side fails here instead of as a
     refused batch in production."""
-    panel = {r for r in web_metrics.REGIONS
-             if r.startswith("panel_") and r not in web_metrics.FIXED_REGIONS}
+    panel = {r for r in web_metrics.REGIONS if r.startswith("panel_") and r not in web_metrics.FIXED_REGIONS}
     # The runtime contract is RAW-STRING: the client clamps on the exact
     # title (PANELS.indexOf), so a drift the slug fold hides -- a case or
     # punctuation change -- would pass the term equality below and

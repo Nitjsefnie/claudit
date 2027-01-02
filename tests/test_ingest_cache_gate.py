@@ -24,16 +24,14 @@ from test_ingest import (  # pylint: disable=unused-import
     _FIX_ROOT, _fresh_db_fixture, _mini_r2_env_fixture, _scalar,
 )
 
-from backend import (cache, constants, db, ingest, pricing,
-                     rate_fingerprint)
+from backend import (cache, constants, db, ingest, pricing, rate_fingerprint)
 from tests import dims_seed
 
 # Synthetic rates, deliberately unlike any real price (SV-TEST-DATA):
 # the simulated pricing bump the reprice-gate tests apply before their
 # second ingest. Mutating BOTH tables replaces the whole row whatever
 # the tree's data, so the move survives the perturbed-data CI leg.
-_BUMP_RATES = {"fresh": 9.0, "create_5m": 9.5, "create_1h": 9.75,
-               "read": 0.9, "output": 19.0}
+_BUMP_RATES = {"fresh": 9.0, "create_5m": 9.5, "create_1h": 9.75, "read": 0.9, "output": 19.0}
 UTC = timezone.utc
 
 
@@ -42,19 +40,16 @@ def _refreshes(monkeypatch: pytest.MonkeyPatch, *, error: str | None = None,
     """Run an ingest that changes no file; whether it refreshed the dashboards."""
     cache.response_cache.put("gate-key", {"v": "old"})
     broadcasts = []
-    monkeypatch.setattr(ingest.events, "broadcast_threadsafe",
-                        lambda *args: broadcasts.append(args))
+    monkeypatch.setattr(ingest.events, "broadcast_threadsafe", lambda *args: broadcasts.append(args))
     if raises is not None:
         with pytest.raises(RuntimeError, match=raises):
             ingest.run_ingest_locked("manual")
     else:
         summary = ingest.run_ingest_locked("manual")
         assert summary["error"] == error
-        assert (summary["inserted"], summary["reparsed"],
-                summary["deleted"]) == (0, 0, 0)
+        assert (summary["inserted"], summary["reparsed"], summary["deleted"]) == (0, 0, 0)
     entry = cache.response_cache.get_entry("gate-key")
-    assert entry == ({"v": "old"}, bool(broadcasts)), (
-        "a run marks responses stale exactly when it broadcasts")
+    assert entry == ({"v": "old"}, bool(broadcasts)), ("a run marks responses stale exactly when it broadcasts")
     assert [args[0] for args in broadcasts] in ([], ["ingest_done"])
     return bool(broadcasts)
 
@@ -76,10 +71,7 @@ def test_a_reprice_only_ingest_invalidates_and_broadcasts(
     # tables is what makes the move perturbation-proof (the perturbed tree
     # appends dated entries to every row).
     opus_row = ("claude-opus-4-7", pricing.VENDOR_HOSTS["claude-opus-4-7"])
-    monkeypatch.setattr(pricing, "PROVIDER_RATES", {
-        **pricing.PROVIDER_RATES,
-        opus_row: _BUMP_RATES,
-    })
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, opus_row: _BUMP_RATES})
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
         **pricing.PROVIDER_DATED_RATES,
         opus_row: [(datetime(2099, 1, 1, tzinfo=UTC), _BUMP_RATES)],
@@ -90,8 +82,7 @@ def test_a_reprice_only_ingest_invalidates_and_broadcasts(
     # in-test pattern is an explicit clear at the mutation site, as in
     # the parity test).
     rate_fingerprint.clear_fingerprint_cache()
-    monkeypatch.setattr(constants, "PRICING_VERSION",
-                        str(int(constants.PRICING_VERSION) + 1))
+    monkeypatch.setattr(constants, "PRICING_VERSION", str(int(constants.PRICING_VERSION) + 1))
     assert _refreshes(monkeypatch)
 
 
@@ -105,8 +96,7 @@ def test_a_purge_only_ingest_invalidates_and_broadcasts(
     with db.viz_conn() as c:
         if tool_only:
             model = "tool-only-cache-gate-model"
-            row = c.execute(
-                "SELECT file_key FROM files ORDER BY file_key LIMIT 1").fetchone()
+            row = c.execute("SELECT file_key FROM files ORDER BY file_key LIMIT 1").fetchone()
             assert row is not None, "initial ingest must create a files parent"
             line_num = 2_147_483_000
             assert _scalar(
@@ -129,9 +119,7 @@ def test_a_purge_only_ingest_invalidates_and_broadcasts(
                    "JOIN dim_model dm ON dm.id = r.model_id "
                    "WHERE dm.value ILIKE 'claude-sonnet%'") > 0, (
                 "the mini mirror must carry records the pattern matches")
-        c.execute(
-            "INSERT INTO suppressed_models(pattern, note) "
-            "VALUES (%s, 'suppression gate')", (model,))
+        c.execute("INSERT INTO suppressed_models(pattern, note) VALUES (%s, 'suppression gate')", (model,))
         c.commit()
     assert _refreshes(monkeypatch)
     if tool_only:
@@ -152,8 +140,7 @@ def test_an_alias_fold_only_ingest_invalidates_and_broadcasts(
     assert ingest.run_ingest_locked("manual")["error"] is None
     with db.viz_conn() as c:
         if relabel_only:
-            c.execute("UPDATE projects SET display_name = 'Drifted label' "
-                      "WHERE project_id = 'projA'")
+            c.execute("UPDATE projects SET display_name = 'Drifted label' WHERE project_id = 'projA'")
             pattern, target = "relabel-370-no-match-%", "projA"
             assert _scalar(
                 c, "SELECT COUNT(*) FROM projects WHERE project_id = 'projA' "
@@ -161,17 +148,12 @@ def test_an_alias_fold_only_ingest_invalidates_and_broadcasts(
                 "the seeded target must carry a drifted display_name")
         else:
             pattern, target = "projA%", "projB"
-            assert _scalar(
-                c, "SELECT COUNT(*) FROM files "
-                   "WHERE project_id = 'projA'") > 0, (
-                "the mini mirror must carry files the alias moves")
+            assert _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = 'projA'") > 0, ("the mini mirror must carry files the alias moves")
             assert _scalar(
                 c, "SELECT COUNT(*) FROM files WHERE project_id = 'projB' "
                    "AND session_id = 'sess-A'") == 0, (
                 "the mirror must not already carry sess-A under projB")
-        c.execute(
-            "INSERT INTO project_aliases(pattern, project_id, note) "
-            "VALUES (%s, %s, 'alias gate')", (pattern, target))
+        c.execute("INSERT INTO project_aliases(pattern, project_id, note) VALUES (%s, %s, 'alias gate')", (pattern, target))
         c.commit()
     assert _refreshes(monkeypatch)
     with db.viz_conn() as c:
@@ -185,10 +167,7 @@ def test_an_alias_fold_only_ingest_invalidates_and_broadcasts(
                 c, "SELECT COUNT(*) FROM files WHERE project_id = 'projB' "
                    "AND session_id = 'sess-A'") > 0, (
                 "the fold must move sess-A's files to projB")
-            assert _scalar(
-                c, "SELECT COUNT(*) FROM files "
-                   "WHERE project_id = 'projA'") == 0, (
-                "the fold must empty the source project projA")
+            assert _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = 'projA'") == 0, ("the fold must empty the source project projA")
 
 
 def _crash(*_args: object) -> int:
@@ -212,16 +191,13 @@ def test_only_the_repair_of_an_unfinished_rebuild_refreshes(
     elif trouble == "warm":
         monkeypatch.setattr(ingest, "warm_common", _crash)
         raises = "gate crash"
-    assert [_refreshes(monkeypatch, error=error, raises=raises)
-            for _ in range(2)] == [False, False]
+    assert [_refreshes(monkeypatch, error=error, raises=raises) for _ in range(2)] == [False, False]
 
     with monkeypatch.context() as patch:
         patch.setattr(ingest, "rebuild_tool_rollup", _crash)
-        assert not _refreshes(
-            patch, error="RuntimeError: details are in the server log")
+        assert not _refreshes(patch, error="RuntimeError: details are in the server log")
 
-    assert [_refreshes(monkeypatch, error=error, raises=raises)
-            for _ in range(2)] == [True, False]
+    assert [_refreshes(monkeypatch, error=error, raises=raises) for _ in range(2)] == [True, False]
 
 
 # --------------------------------------------------------------------------
@@ -240,25 +216,17 @@ def test_a_lane_marker_rekey_only_ingest_invalidates_and_broadcasts(
     bucket = tmp_path / "r2" / "claude"
     lane = bucket / "sessions" / proj / "01a0-uuid"
     lane.mkdir(parents=True)
-    (lane / "wire.jsonl.xz").write_bytes(
-        lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
+    (lane / "wire.jsonl.xz").write_bytes(lzma.compress((_FIX_ROOT / "parser" / "codex_min.jsonl").read_bytes()))
     monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{tmp_path}/r2/")
 
     # Run 1: no marker — the lane project keys by its bare hash.
     assert ingest.run_ingest_locked("manual")["error"] is None
     with db.viz_conn() as c:
-        assert _scalar(
-            c, "SELECT COUNT(*) FROM files WHERE project_id = %s",
-            (proj,)) > 0
+        assert _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (proj,)) > 0
 
     # The marker lands; NO etag changes, so nothing reparses.
-    (bucket / "sessions" / proj / "project.json").write_text(
-        json.dumps({"path": "/home/me/lanework"}))
+    (bucket / "sessions" / proj / "project.json").write_text(json.dumps({"path": "/home/me/lanework"}))
     assert _refreshes(monkeypatch)
     with db.viz_conn() as c:
-        assert _scalar(
-            c, "SELECT COUNT(*) FROM files WHERE project_id = %s",
-            (slug,)) > 0, "the marker slug now holds the files"
-        assert _scalar(
-            c, "SELECT COUNT(*) FROM files WHERE project_id = %s",
-            (proj,)) == 0, "the hash holds nothing after the re-key"
+        assert _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (slug,)) > 0, "the marker slug now holds the files"
+        assert _scalar(c, "SELECT COUNT(*) FROM files WHERE project_id = %s", (proj,)) == 0, "the hash holds nothing after the re-key"
