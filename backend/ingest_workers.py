@@ -9,7 +9,9 @@ import importlib
 import os
 import signal
 import multiprocessing
-from concurrent.futures import ProcessPoolExecutor
+from collections.abc import Callable
+from concurrent.futures import Future, ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 
 from backend.env_config import getenv
 
@@ -43,6 +45,17 @@ def parse_pool(max_workers: int, service_pid: int) -> ProcessPoolExecutor:
         initializer=parse_worker_init,
         initargs=(getattr(forkserver._forkserver, "_forkserver_pid"), service_pid,
                   _worker_environment()))
+
+
+def submit_parse(pool: ProcessPoolExecutor, call: Callable, *args) -> Future:
+    """`pool.submit`, which also starts the workers: one that a dead fork server refuses is a broken pool.
+
+    A fetch's own connection error comes with the future's result instead.
+    """
+    try:
+        return pool.submit(call, *args)
+    except (ConnectionError, EOFError) as exc:
+        raise BrokenProcessPool("the fork server ended while a worker was starting") from exc
 
 
 def worker_count() -> int:

@@ -1,14 +1,17 @@
 from __future__ import annotations
 
 from functools import partial
+from multiprocessing import forkserver
+import threading
 
+import pytest
 from test_ingest import (  # pylint: disable=unused-import
     _fresh_db_fixture,
     _mini_r2_env_fixture,
 )
 from test_ingest import _FLAKY_KEY, _scalar, _snapshot
 
-from backend import db, ingest, pricing, pricing_load
+from backend import constants, db, ingest, pricing, pricing_load
 from backend.ingest_fetch import VanishedObject
 
 from tests import mini_mirror
@@ -179,3 +182,22 @@ def test_persist_thread_count_defaults_and_clamps(monkeypatch):
     assert ingest.persist_thread_count() == 1
     monkeypatch.setenv("CLAUDIT_INGEST_PERSIST_THREADS", "3")
     assert ingest.persist_thread_count() == 3
+
+
+@requires_forkserver
+@pytest.mark.parametrize("error", [ConnectionResetError, EOFError])
+@pytest.mark.parametrize("stopped", [True, False])
+def test_a_stop_while_the_workers_start_closes_the_run_as_aborted(fresh_db, mini_r2_env, monkeypatch, error, stopped):
+    stop = threading.Event()
+
+    def refused_by_the_fork_server(*_):
+        if stopped:
+            stop.set()
+        raise error
+
+    monkeypatch.setenv("CLAUDIT_INGEST_PARSE_PROCESSES", "2")
+    monkeypatch.setattr(constants, "SHUTDOWN_GRACEFUL_S", -1)
+    monkeypatch.setattr(ingest, "_SHUTDOWN", stop)
+    monkeypatch.setattr(forkserver, "connect_to_new_process", refused_by_the_fork_server)
+    summary = ingest.run_ingest_locked("manual")
+    assert (summary["aborted"], summary["error"].split(":")[0]) == (stopped, "aborted" if stopped else "BrokenProcessPool")
