@@ -49,7 +49,7 @@ VERSION = _read_version()
 # Version of the rate data and of the flags stored with a price. A bump prices the stored
 # rows again: cost, long_context, meter factors and web-search cost at the row's rate, with
 # request_fee_usd back to NULL. It fetches nothing; PARSER_VERSION is for the parser.
-PRICING_VERSION = "2350"
+PRICING_VERSION = "2351"
 
 # Bump when a rollup's SQL changes meaning: it forces one complete rebuild, no reparse.
 DERIVED_STATE_VERSION = "15"
