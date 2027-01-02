@@ -56,6 +56,13 @@ def _rate_limit_hits(c, ph: Phases, counted, window: Window) -> list:
     ).fetchall()
 
 
+def _here(window: Window) -> str:
+    """Whether a counted file has anything of its own in the range; a closed range counts by these times already."""
+    return "TRUE" if window.closed else f"""prompts > 0 OR turns > 0 OR (
+                SELECT r.ts IS NULL OR {inside("r.ts")} FROM records r WHERE r.file_id = counted.file_id
+                ORDER BY r.line_num DESC LIMIT 1)"""
+
+
 def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
     hourly_rows = None
     if hourly_enabled(flags.CONFIG):
@@ -195,10 +202,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
             ),
             -- A file counts at the time of its own prompts and requests, not of its last writing.
             active AS (
-              SELECT *, prompts > 0 OR turns > 0 OR (
-                SELECT r.ts IS NULL OR {inside("r.ts")} FROM records r WHERE r.file_id = counted.file_id
-                ORDER BY r.line_num DESC LIMIT 1) AS here
-              FROM counted
+              SELECT *, {_here(src["window"])} AS here FROM counted
             )
             SELECT
               COUNT(*) FILTER (WHERE is_main AND main_used AND here) AS main_w_usage,
@@ -211,7 +215,7 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
               COALESCE(SUM(turns), 0) AS total_turns
             FROM active
             """,
-            [counted.rollouts, *src["window"].ends * 2, *counted.args, counted.rollouts, *src["window"].ends],
+            [counted.rollouts, *src["window"].ends * 2, *counted.args, counted.rollouts, *([] if src["window"].closed else src["window"].ends)],
         ).fetchone()
 
     # The session fold's context-at-end needs only each session's last

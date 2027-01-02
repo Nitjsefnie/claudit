@@ -89,13 +89,26 @@ def _other_rollouts(files: list, first: set[int]) -> list:
     return list(others.values())
 
 
+def _working_through(c: Any, window: Window, project: str | None) -> list[int]:
+    """Files with a request in a closed range but no prompt or turn's end. The hourly
+    rollup names the sessions at work in it: all its records are too many for a month."""
+    return [fid for (fid,) in c.execute(f"""
+        SELECT f.file_id FROM files f
+        WHERE f.session_id IN (SELECT se.session_id FROM usage_rollup u JOIN sessions se USING (ses_id)
+                               WHERE u.hour >= date_trunc('hour', %s::timestamptz) AND u.hour < %s)
+          AND f.r2_last_modified >= %s {"AND f.project_id = %s" if project else ""}
+          AND NOT EXISTS (SELECT FROM unnest(f.ctx_ts || f.prompt_ts) AS t WHERE t >= %s AND t < %s)
+          AND EXISTS (SELECT FROM records r WHERE r.file_id = f.file_id AND r.is_canonical AND r.ts >= %s AND r.ts < %s)
+        """, [*window.ends, window.since, *([project] if project else []), *window.ends * 2]).fetchall()]
+
+
 def counted_files(c: Any, window: Window, project: str | None = None) -> CountedFiles:
     """In-range files, but one per files.copy with a file in range:
     main_file_sql's, wherever it is, plus _other_rollouts. JIT is off for
     main_file_sql: it bills its subplan per row."""
     in_range: LiteralString = ("f.r2_last_modified >= %s" + (" AND f.project_id = %s" if project else "") + (
-        " AND EXISTS (SELECT FROM unnest(f.ctx_ts || f.prompt_ts) AS t WHERE t >= %s AND t < %s)" if window.closed else ""))
-    scope = [window.since, *([project] if project else []), *(window.ends if window.closed else [])]
+        " AND (EXISTS (SELECT FROM unnest(f.ctx_ts || f.prompt_ts) AS t WHERE t >= %s AND t < %s) OR f.file_id = ANY(%s::int[]))" if window.closed else ""))
+    scope = [window.since, *([project] if project else []), *([*window.ends, _working_through(c, window, project)] if window.closed else [])]
     files = c.execute(f"""
         WITH reached AS MATERIALIZED (SELECT DISTINCT f.session_id FROM files f WHERE {in_range}),
         shared AS MATERIALIZED (  -- from files_copy_idx alone
