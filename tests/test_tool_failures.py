@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from backend import api, db, ingest, tool_failures
 from tests.test_api_errors_ingest import _put
+from tests.plan_capture import explain, walk, watch_statements
 from tests.test_ingest import (  # noqa: F401  # pylint: disable=unused-import
     _fresh_db_fixture, _mini_r2_env_fixture,
 )
@@ -76,3 +77,17 @@ def test_the_rest_is_counted_and_a_guest_gets_no_message(serve, monkeypatch):
     assert ([g['message'] for g in body['failures']], body['failures_omitted']) == (['one'], 2)
     served = serve(guest=True)(range='30d')
     assert served == {k: v for k, v in body.items() if not k.startswith('failures')}
+
+
+def test_only_the_failed_calls_of_the_range_are_read(serve, monkeypatch):
+    get = serve(p_s=_calls('s', *[('Bash', None, 9)] * 20, ('Bash', 'one', 8), ('Bash', 'old', 9000)))
+    read = []
+
+    def watch(conn, statement, params):
+        if 'error_text' in statement:
+            conn.execute('SET LOCAL enable_seqscan = off')  # so small a table is otherwise read whole
+            read.extend(node['Actual Rows'] + node.get('Rows Removed by Filter', 0) + node.get('Rows Removed by Index Recheck', 0)
+                        for node in walk(explain(conn, statement, params)['Plan']) if node.get('Relation Name') == 'tool_uses')
+    watch_statements(monkeypatch, watch)
+    assert [g['message'] for g in get(range='99h')['failures']] == ['one']
+    assert read == [1]

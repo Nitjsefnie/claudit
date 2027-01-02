@@ -279,13 +279,13 @@ CREATE TABLE IF NOT EXISTS tool_uses (
 );
 
 CREATE INDEX IF NOT EXISTS tool_uses_ts_idx ON tool_uses (ts);
+CREATE INDEX IF NOT EXISTS tool_uses_failed_idx ON tool_uses (ts) WHERE is_error;
 CREATE INDEX IF NOT EXISTS tool_uses_tool_use_id_idx
   ON tool_uses (tool_use_id) WHERE tool_use_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tool_uses_patch_ids_idx ON tool_uses USING gin (patch_ids) WHERE patch_ids IS NOT NULL;
 CREATE INDEX IF NOT EXISTS tool_uses_error_kind_idx
   ON tool_uses (error_kind_id, ts) WHERE error_kind_id IS NOT NULL;
-CREATE INDEX IF NOT EXISTS tool_uses_agent_type_idx
-  ON tool_uses (agent_type_id, ts) WHERE agent_type_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS tool_uses_agent_type_idx ON tool_uses (agent_type_id, ts) WHERE agent_type_id IS NOT NULL;
 
 -- 9. Rollups: same semantic grains (SV-ROLLUP), TEXT dimensions stored
 -- as dim ids; each keeps the old NOT NULL where the text column had it,
