@@ -254,7 +254,7 @@ class TestNodeDrivenLaneParsers:
         assert [25, "Actually, hold on."] in _browser_lane_output()["rollout_model_switch.jsonl"]["prompts"]
 
     def test_a_codex_call_whose_command_exits_with_an_error_shows_as_failed(self):
-        assert _browser_lane_output()["rollout_failed_command.jsonl"]["failed"] == ["call_1", "call_4"]
+        assert _browser_lane_output()["rollout_failed_command.jsonl"]["failed"] == ["call_1", "call_4", "call_5", "call_8"]
 
     def test_dashboard_counts_every_request_of_a_typed_turn(self):  # live document: expected costs use the live rates
         got = _browser_lane_output()["rollout_model_switch.jsonl"]

@@ -101,8 +101,10 @@ def test_a_command_that_exits_with_an_error_fails_its_call_which_keeps_its_lines
     out = _parse("rollout_failed_command.jsonl")
     assert [(t["is_error"], t["error_kind"], t["error_text"], t["lines_added"]) for t in out["tool_uses"]] == [
         (True, "tool_error", "Exit code 1\n1 failed", 2), (False, None, None, 0),
-        (None, None, None, 0), (True, "tool_error", "Exit code 2\nno rule", 0)]
-    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5, 0]
+        (None, None, None, 0), (True, "tool_error", "Exit code 2\nno rule", 0),
+        (True, "tool_error", "Exit code 2\nstopped", 0), (False, None, None, 0),
+        (False, None, None, 0), (True, "tool_error", "Exit code 1\nstopped", 0)]
+    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5, 0, 0]
 
 
 def test_patch_churn_lands_on_the_call_that_applied_it():

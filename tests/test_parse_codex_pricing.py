@@ -117,17 +117,12 @@ def test_a_gpt_5_5_codex_record_prices_through_its_own_row():
     own ts, so the pin is twofold: the row's existence (kind exact) and
     the parser's agreement with it."""
     ts = _to_dt("2026-08-24T12:00:00.000Z")
-    blob = _codex_usage_lines(model="gpt-5.5", snapshots=[
-        ("2026-08-24T12:00:00.000Z", 1_000_000, 10_000, 100_000, 1_000),
-    ])
+    blob = _codex_usage_lines(model="gpt-5.5", snapshots=[("2026-08-24T12:00:00.000Z", 1_000_000, 10_000, 100_000, 1_000)])
     out = parse.parse_file("codex/gpt55_flat.jsonl", blob)
 
     rec = out["records"][0]
     assert rec["long_context"] is False
     resolved = pricing.resolve("gpt-5.5", ts, None)
     assert resolved.kind == "exact"
-    metered = pricing.compute_cost(
-        "gpt-5.5", fresh=100_000, output=1_000,
-        eph5=0, eph1h=0, unsplit_create=0, read=0, ts=ts,
-    )
+    metered = pricing.compute_cost("gpt-5.5", fresh=100_000, output=1_000, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=ts)
     assert float(rec["cost_usd"]) == pytest.approx(round(metered, 6), rel=1e-9)

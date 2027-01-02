@@ -36,6 +36,7 @@ window.laneToIso = window.laneToIso || laneToIso;
 window.laneMsToIso = window.laneMsToIso || laneMsToIso;
 window.laneUsageMeta = window.laneUsageMeta || laneUsageMeta;
 window.lanePairToolEvents = window.lanePairToolEvents || lanePairToolEvents;
+window.laneCodexCommand = window.laneCodexCommand || laneCodexCommand;
 
 function laneIsPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -104,8 +105,22 @@ function lanePairToolEvents(events) {
   }
 }
 
-// backend/parse_lanes.sniff_format, rung for rung
+// Backend _codex_command.
+function laneCodexCommand(st, item, started) {
+  if (!item.exit_code) return;
+  let ranIn = [...st.calls.values()].filter(call => (typeof started === 'number'
+    ? call.since <= started && (call.until === null || started <= call.until) : call.until === null));
+  if (ranIn.length > 1) {
+    const command = String((Array.isArray(item.command) && item.command.at(-1)) || '');
+    const quoted = JSON.stringify(command).slice(1, -1);
+    ranIn = ranIn.filter(({ program }) => program.includes(command) || program.includes(quoted));
+  }
+  if (ranIn.length !== 1) return;
+  ranIn[0].failed = true;
+  if (ranIn[0].result) ranIn[0].result.is_error = true;
+}
 
+// backend/parse_lanes.sniff_format, rung for rung
 const LANE_CODEX_RECORD_TYPES = {
   session_meta: true,
   turn_context: true,
