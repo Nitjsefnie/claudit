@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Query, Request
 
 from backend import db
 from backend.api_common import _iso
 from backend.api_dashboard import usage_source
+from backend.api_freshness import FRESHNESS_SQL
 from backend.cache import cache_response
 from backend.window import parse_window
 
@@ -47,14 +48,16 @@ def _spent(hours: bool, ends: list[datetime], project: str | None) -> tuple[dict
 
 @cache_response
 def period_before(rng: str = Query("30d", alias="range"), project: str | None = Query(None)) -> dict:
-    """Only the range where the stored requests do not reach back over the whole time before."""
+    """Only the range where none of it has been read, or the stored requests do not reach back over the whole time before."""
     window = parse_window(rng)
-    length = min(window.until, datetime.now(timezone.utc)) - window.since
     # A rollup's hour counts whole, and the one the range starts in is the range's.
     until = window.since if window.live else window.since.replace(minute=0, second=0, microsecond=0)
     with db.viz_conn() as c:
         earliest = c.execute("SELECT min(hour) FROM usage_rollup").fetchall()[0][0]
-    if earliest is None or until - earliest < length:
+        read = c.execute(FRESHNESS_SQL).fetchall()[0][0]
+    # What came after the last reading is in neither.
+    length = min(window.until, read or datetime.now(timezone.utc)) - window.since
+    if earliest is None or not timedelta() < length <= until - earliest:
         return {"range": rng, "before": None}
     sums, models, projects = _spent(not window.live, [until - length, until], project)
     return {
