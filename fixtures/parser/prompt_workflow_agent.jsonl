@@ -1,0 +1,3 @@
+{"type":"user","uuid":"u1","sessionId":"s1","timestamp":"2026-12-01T13:00:00.000Z","message":{"role":"user","content":"[Workflow harness — user request] review the branch"}}
+{"type":"user","uuid":"u2","sessionId":"s1","timestamp":"2026-12-01T13:00:00.000Z","message":{"role":"user","content":"[Workflow harness — computed task] review the parser"}}
+{"type":"assistant","uuid":"a1","sessionId":"s1","requestId":"r1","timestamp":"2026-12-01T13:00:02.000Z","message":{"id":"m1","role":"assistant","model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":10,"cache_read_input_tokens":9000,"output_tokens":5}}}

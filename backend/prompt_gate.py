@@ -22,6 +22,8 @@ _PROMPT_DATA_TAG_RE = re.compile(
     rf"<([A-Za-z][A-Za-z0-9._:-]*)(?:[{_PROMPT_WS_CLASS_BODY}][^<>]*)?>"
 )
 _PROMPT_HUMAN_TAGS = frozenset({"pasted_content"})
+# What a workflow shows its agent before the task, which follows as a record of its own.
+_WORKFLOW_REQUEST = "[Workflow harness \u2014 user request]"
 
 
 def lstrip_prompt_ws(text: str) -> str:
@@ -40,5 +42,5 @@ def _is_prompt_text(text: str) -> bool:
         return False
     m = _PROMPT_DATA_TAG_RE.match(stripped)
     if m is None:
-        return True
+        return not stripped.startswith(_WORKFLOW_REQUEST)
     return m.group(1) in _PROMPT_HUMAN_TAGS

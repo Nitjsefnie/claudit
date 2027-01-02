@@ -30,13 +30,14 @@ const PROMPT_DATA_TAG_RE = new RegExp(
   '^<([A-Za-z][A-Za-z0-9._:-]*)(?:[' + PROMPT_WS_CLASS + '][^<>]*)?>',
 );
 const PROMPT_HUMAN_TAGS = new Set(['pasted_content']);
+const WORKFLOW_REQUEST = '[Workflow harness \u2014 user request]'; // the task follows
 const INTERRUPT_MARKER = '[Request interrupted by user';
 
 function isPromptText(text) {
   const stripped = String(text ?? '').replace(PROMPT_WS_RE, '');
   if (!stripped) return false;
   const m = PROMPT_DATA_TAG_RE.exec(stripped);
-  if (!m) return true;
+  if (!m) return !stripped.startsWith(WORKFLOW_REQUEST);
   return PROMPT_HUMAN_TAGS.has(m[1]);
 }
 
@@ -252,8 +253,9 @@ window.parseTranscript = function parseTranscript(text, opts) {
 
     if (role === 'user') {
       // isMeta text is a prompt only as a typed command's expansion (parse.py).
-      const isMeta = obj.isMeta === true;
-      pushUserContent(content, obj.toolUseResult, i + 1, ts, afterCommand || !isMeta, obj.sessionId || '');
+      const summary = obj.isCompactSummary === true;
+      const isMeta = summary || obj.isMeta === true;
+      pushUserContent(content, obj.toolUseResult, i + 1, ts, !summary && (afterCommand || !isMeta), obj.sessionId || '');
       afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
       const { usage, others: calls } = window.parserUsage.ownUsage(m.usage, m.model);

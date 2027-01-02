@@ -198,8 +198,9 @@ class _LineWalk:
 
         content = msg.get("content")
         ts_str = obj.get("timestamp", "") or ""
-        is_meta = obj.get("isMeta") is True
-        self.counts_prompt = self.after_command or not is_meta
+        summary = obj.get("isCompactSummary") is True
+        is_meta = summary or obj.get("isMeta") is True
+        self.counts_prompt = not summary and (self.after_command or not is_meta)
         # Claude Code writes a typed command's record as string content.
         self.after_command = not is_meta and isinstance(content, str) and "<command-name>" in content
         if isinstance(content, str) and content.strip():
