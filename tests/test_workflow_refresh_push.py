@@ -221,7 +221,7 @@ def test_refresh_stages_fetched_data_and_stage_uploads_only_after_the_suite():
     assert 'cp src/pricing.json "$RUNNER_TEMP/push-data/pricing.json"' in run
     assert 'cp backend/constants.py "$RUNNER_TEMP/push-data/constants.py"' in run
     # The notice baseline travels with the data it describes .
-    assert ('cp src/pricing_notices.json "$RUNNER_TEMP/push-data/pricing_notices.json"' in run)
+    assert 'cp src/pricing_notices.json "$RUNNER_TEMP/push-data/pricing_notices.json"' in run
     assert ('cp "$RUNNER_TEMP/commit-msg.txt" '
             '"$RUNNER_TEMP/push-data/commit-msg.txt"' in run)
     assert 'git rev-parse HEAD > "$RUNNER_TEMP/push-data/base.txt"' in run

@@ -251,10 +251,10 @@ def test_xz_compressed_jsonl_ingests_transparently(fresh_db, mini_r2_env):
 
 
 def test_is_canonical_matches_read_time_distinct_on(fresh_db, mini_r2_env):
-    """The ingest-time flag must select exactly the rows the read-time
+    """The ingest-time flag selects exactly the rows the read-time
     `DISTINCT ON (uuid) ORDER BY uuid, <unattributed-last>, <subagent-last>, file_key`
     would have kept (the copy whose model is attributed beats
-    an unattributed one; NULL counts unattributed).
+    an unattributed or NULL one).
 
     This is the invariant that lets the read endpoints filter a boolean
     instead of re-sorting the whole table (SV-CANONICAL-FLAG). The mini

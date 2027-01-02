@@ -70,8 +70,7 @@ def build_export_argv(rng: str, project: str | None, out_path: str) -> list[str]
     project), which argparse would read as an option in the two-element
     space form. The child inherits CLAUDIT_DATABASE_URL_VIZ from the
     environment, so the DSN is NOT passed on the command line (keeps
-    credentials out of the process list). The times are the page's, which
-    begins a long range at the full hour."""
+    credentials out of the process list)."""
     argv = [_EXPORT_PYTHON, _EXPORT_SCRIPT, f"--output={out_path}", f"--tz={buckets.ZONE.key}"]
     if rng == "all":
         argv.append("--all")
