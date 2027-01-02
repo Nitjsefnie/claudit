@@ -38,14 +38,14 @@ window.usageCtxInput = usageCtxInput;
 //   3. Usage before the first boundary forms a leading turn.
 //   4. A turn's context size is its LAST assistant_usage record's
 //      input + cache_create + cache_read.
-//   5. Drop turns with zero or implausible context (API refusals / interrupts
+//   5. Skip a fork's copies; drop turns with zero or implausible context (API refusals / interrupts
 //      or cumulative counters above MAX_PLAUSIBLE_CTX).
 
 function computeTurnStats(tx) {
   const allLines = [];
   // One line-ordered list of user-text boundaries and usage records.
   for (const e of tx.events) {
-    if (e.type === 'user_message' && typeof e.detail === 'string' && e.detail.trim()) {
+    if (e.type === 'user_message' && !e.isReplay && typeof e.detail === 'string' && e.detail.trim()) {
       // Skip likely tool_result-passthrough wrappers — those come through
       // pushUserContent as type:tool_result, not user_message, so a
       // user_message here always represents a prompt.
@@ -53,7 +53,7 @@ function computeTurnStats(tx) {
     }
   }
   for (const m of tx.meta) {
-    if (m.type === 'assistant_usage') {
+    if (m.type === 'assistant_usage' && !m.isReplay) {
       allLines.push({
         kind: 'usage',
         line: m.line,

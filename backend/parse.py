@@ -5,12 +5,13 @@ A change of parser semantics needs PARSER_VERSION, one of rates PRICING_VERSION.
 """
 from __future__ import annotations
 
+from bisect import bisect
 from collections import Counter
 
 from backend.line_decoders import JSONDecodeError, claude_loads
 
 from backend import parse_collection, parse_lanes, parse_tool_rows
-from backend.codex_fork import RolloutReader
+from backend.codex_fork import RolloutReader, mark_replay
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.parse_tool_rows import (  # pylint: disable=unused-import
     _content_metrics, _tool_use_row, _tool_churn, _tool_access,
@@ -142,6 +143,12 @@ class _LineWalk:
             self.user_text_ts.append(ts_dt.isoformat() if ts_dt is not None else None)
         if mutate_anchor:
             self.reply_timing.anchor(ts_dt)
+
+    def leave_copies(self, records: list[dict], copied_to: int) -> list[dict]:
+        """The fork's own records. A copied prompt counts for the session it was typed in."""
+        copied = bisect(self.user_text_lines, copied_to)
+        del self.user_text_lines[:copied], self.user_text_ts[:copied]
+        return [rec for rec in records if rec["line_num"] > copied_to]
 
     def handle_rate_limit(self, obj: dict, line_num: int) -> bool:
         """Book an API error, and a rate-limit hit when it is an account cap.
@@ -352,6 +359,28 @@ def _provider(msg: dict) -> str | None:
     return "fast" if as_dict(msg.get("usage")).get("speed") == "fast" else None
 
 
+def is_copied(obj: dict) -> bool:
+    """Is the line one that /branch or --fork-session copied from the session it continues?
+
+    An answer names the session that made it from about version 2.1.335 on; before, /branch
+    marked its copies alone. All lines up to the last one so marked are copies."""
+    maker = obj.get("requestSessionId")
+    return bool(obj.get("forkedFrom")) or bool(maker) and maker != obj.get("sessionId")
+
+
+def _copied_to(blob: bytes) -> int:
+    """The last copied line's number, or 0. Apart from the line walk, whose cost every file pays."""
+    for line_num, raw in reversed(list(enumerate(iter_lines(blob), 1))):
+        if b'"requestSessionId"' in raw or b'"forkedFrom"' in raw:
+            try:
+                obj = claude_loads(raw)
+            except JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and is_copied(obj):
+                return line_num
+    return 0
+
+
 def resolve_agent_type(walk: _LineWalk) -> str:
     """The file's agent role, never None.
 
@@ -364,9 +393,20 @@ def resolve_agent_type(walk: _LineWalk) -> str:
     return canonical_agent_type(walk.agent_setting) if walk.agent_setting else DEFAULT_AGENT_TYPE
 
 
+def _mark_copies(parsed: dict, copied_to: int) -> dict:
+    """Flag the rows of a fork's copied lines, its first `copied_to`."""
+    mark_replay(parsed, copied_to + 1)
+    # Another model's call can stand on a later line than the request it belongs to.
+    copies = {rec["uuid"] for rec in parsed["records"] if rec["is_replay"]}
+    for rec in parsed["advisors"]:
+        rec["is_replay"] = (rec["uuid"] or "").rpartition(":")[0] in copies
+    return parsed
+
+
 def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL_COLLECTIONS_ON) -> dict:
     walk = _LineWalk(file_key, collection)
     files = InstructionFiles() if walk.collect.context_intake else None
+    copied_to = _copied_to(blob) if b'"requestSessionId"' in blob or b'"forkedFrom"' in blob else 0
     for line_num, raw in enumerate(iter_lines(blob), 1):
         if not raw:
             continue
@@ -401,11 +441,11 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         resolve_rereads(walk.tool_uses)
     add_searches(walk.search_calls, walk.search_counts)
     records = project_records(file_key, walk.records_in_order)
-    ctx_turns = _build_ctx_turns(records, walk.user_text_lines)
+    ctx_turns = _build_ctx_turns(walk.leave_copies(records, copied_to) if copied_to else records, walk.user_text_lines)
     others = project_records(file_key, other_events(
         walk.others, {rec["line_num"] for rec in records})) if walk.others else []
 
-    return {
+    parsed = {
         "records": records,
         "advisors": others,
         "ctx_turns": ctx_turns,
@@ -424,6 +464,7 @@ def _parse_claude(file_key: str, blob: bytes, collection: CollectionPolicy = ALL
         "agent_type_in_band": bool(walk.attribution_agents
                                    or walk.agent_setting),
     } | context_fields(blob, files)
+    return _mark_copies(parsed, copied_to) if copied_to else parsed
 
 
 def parse_file(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLLECTIONS_ON,

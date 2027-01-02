@@ -216,7 +216,7 @@ function parseLaneCodex(blob, opts) {
   // Backend codex_fork.mark_replay: record-dedup.js ranks these copies last.
   if (st.forkLine) {
     for (const e of meta) e.isReplay = e.line < st.forkLine;
-    for (const e of events) e.isReplay = e.line < st.forkLine;
+    for (const e of events) e.isReplay = e.line < st.forkLine && e !== st.ownPrompt;
   }
 
   // Before the dedup below: the backend splits cache writes per file.
@@ -289,6 +289,7 @@ function laneCodexDeclaredModel(st, lineNum, model) {
   if (st.undated && st.lineage.length) { // backend codex_fork.begin_own_history
     st.lineage = [];
     st.forkLine = lineNum;
+    st.ownPrompt = st.openTurn?.event; // the open turn is the fork's (backend own_turns)
     laneCodexSettleInheritedSearches(st);
   }
 }

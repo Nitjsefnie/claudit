@@ -97,7 +97,7 @@ def test_a_forks_own_search_books_apart_from_the_replayed_request():
     assert fee["output_tokens"] == 0 and fee["cost_usd"] == round(pricing.compute_cost(
         fee["model"], fresh=0, output=0, eph5=0, eph1h=0, unsplit_create=0, read=0, ts=fee["ts"],
         adjustments=pricing.CostAdjustments(web_search_requests=1)), 6)
-    assert [turn["line"] for turn in out["ctx_turns"]] == [5, 13]  # the fee is no reply and no context
+    assert [turn["line"] for turn in out["ctx_turns"]] == [13]  # the fee is no reply and no context
 
 
 _EXEC_F1 = b'"event_msg","payload":{"type":"web_search_end","call_id":"exec-f1"'
@@ -333,7 +333,7 @@ def test_a_first_snapshot_books_only_a_request_of_its_own_rollout(version, edits
     """Otherwise it repeats the total the thread had before the revert."""
     out = _parse_file_norefusal("codex/reverted.jsonl", reverted_rollout(version, edits))
     assert [(r["line_num"], r["ctx_input"], r["output_tokens"]) for r in out["records"]] == booked
-    assert [turn["line"] for turn in out["ctx_turns"]] == [line for line, *_ in booked]
+    assert [turn["line"] for turn in out["ctx_turns"]] == [r["line_num"] for r in out["records"] if not r["is_replay"]]
     assert out["records"][-1]["uuid"] == f"{THREAD}1:121620"
 
 

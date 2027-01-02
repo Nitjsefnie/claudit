@@ -19,8 +19,8 @@ from backend.line_decoders import JSONDecodeError, codex_loads
 
 from backend import pricing
 from backend.codex_fork import (
-    RolloutReader, begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread)
-from backend.parse_common import (_append_usage_record,
+    RolloutReader, begin_own_history, first_usage, head_scan, mark_replay, note_task, note_thread, own_turns)
+from backend.parse_common import (_append_usage_record, _close_turn,
                                   _end_turn, _finish_parse,
                                   _mark_assistant_event, _nonempty_str,
                                   _note_agent_role,
@@ -457,6 +457,9 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
         _codex_dispatch(st, str(obj.get("type") or ""), line_num, ts_dt, payload)
 
     _codex_book_cut(st)
+    if st.fork_line:
+        _close_turn(st, len(lines), None)
+        st.turns = own_turns(st.turns, st.fork_line)
     out = _finish_parse(st, len(lines))
     mark_replay(out, st.fork_line)
     return out

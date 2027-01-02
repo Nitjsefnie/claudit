@@ -63,10 +63,9 @@ class _CodexState(_ParseState):
     thread_seen: bool = False
     base: object = None  # where in another rollout, which it does not repeat, it goes on
     read_rollout: RolloutReader | None = None
-    records_usage: bool = False  # its Codex writes token_usage_records
-    # The last one no record was booked for: line, time, payload, (model, tier).
+    records_usage: bool = False  # has token_usage_records
     usage_record: tuple[int, datetime | None, dict, tuple[str | None, str | None]] | None = None
-    cut: list[dict] = field(default_factory=list)  # usages booked without a token_count since the last one
+    cut: list[dict] = field(default_factory=list)  # usages no token_count books
 
 
 @dataclass

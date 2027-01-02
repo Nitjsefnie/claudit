@@ -27,6 +27,7 @@ KIMI_TURN_FIXTURES = tuple(f"kimi_{stem}.jsonl" for stem in (
     ("ctx_reply_before_prompt.jsonl", [(1, 100, 100), (3, 200, 100)]),
     ("ctx_out_of_order_ts.jsonl", [(2, 100, 100), (4, 200, 100)]),
     ("ctx_prompt_inside_merged_request.jsonl", [(2, 200, 200), (5, 300, 100)]),
+    ("claude_fork.jsonl", [(6, 300, 300)]),
     ("prompt_is_meta_injected.jsonl", [(9, 2010, 2010)]),
     ("prompt_is_meta_scheduled_wake.jsonl", [(5, 1510, 1510)]),
     ("prompt_is_meta_typed_command.jsonl", [(3, 1010, 1010)]),
