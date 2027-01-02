@@ -29,8 +29,10 @@ class _ScriptCollector(HTMLParser):
 def _vendor_tags() -> list[dict[str, str | None]]:
     collector = _ScriptCollector()
     collector.feed((ROOT / "public" / "index.html").read_text(encoding="utf-8"))
-    return [attrs for attrs in collector.scripts
-            if (attrs.get("src") or "").startswith("/vendor/")]
+    # Babel's address and hash stand on the loader, which adds the tag when something is to compile.
+    loaded = [{"src": tag["data-babel"], "integrity": tag["data-integrity"], "crossorigin": "anonymous"}
+              for tag in collector.scripts if "data-babel" in tag]
+    return loaded + [attrs for attrs in collector.scripts if (attrs.get("src") or "").startswith("/vendor/")]
 
 
 @pytest.mark.parametrize("name", SCRIPTS)

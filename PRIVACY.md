@@ -11,7 +11,8 @@ databases or the service.
 ## Third-party requests
 
 The dashboard loads React, ReactDOM and Babel from this server's `/vendor/`
-paths. Its Google Fonts stylesheet and font files still load from
+paths. The browser keeps the page's compiled scripts, and no usage data, in its
+Cache Storage. Its Google Fonts stylesheet and font files still load from
 fonts.googleapis.com and fonts.gstatic.com. The sign-in page loads nothing
 off-site.
 

@@ -65,7 +65,7 @@ def test_vendor_scripts_serve_committed_bytes_with_session(guest_client, name):
     assert resp.headers["x-content-type-options"] == "nosniff"
     assert resp.content == path.read_bytes()
     page = guest_client.get("/").text
-    assert f'src="{url}?v={int(path.stat().st_mtime)}"' in page
+    assert f'{"data-babel" if name == "babel.min.js" else "src"}="{url}?v={int(path.stat().st_mtime)}"' in page
 
 
 @pytest.mark.parametrize("client_fixture, path, status", [
