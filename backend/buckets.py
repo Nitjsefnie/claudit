@@ -11,6 +11,11 @@ from backend.env_config import getenv
 ZONE = ZoneInfo(getenv("CLAUDIT_TIME_ZONE") or "Europe/Prague")
 
 
+def page_days(c: Any) -> None:
+    """Until the transaction ends, a day in its SQL is one of the page's."""
+    c.execute("SELECT set_config('TimeZone', %s, true)", (ZONE.key,))
+
+
 def start_sql(ts: str, width: int) -> str:
     # The hourly rollups are in UTC; before its origin date_bin errs.
     if width <= 3600:

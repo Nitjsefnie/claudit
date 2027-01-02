@@ -6,7 +6,7 @@ from datetime import date
 
 import psycopg
 
-from backend import db
+from backend import buckets, db
 from backend.ingest_scope import Scope, current_scope
 from backend.target_paths import relative_key
 
@@ -180,6 +180,7 @@ def rebuild_context_impact_rollup(scope: Scope | None = None) -> int:
     file_filter = loaded_filter = day_filter = delete_filter = ""
     with db.viz_conn() as conn:
         conn.execute("SET LOCAL work_mem = '64MB'")
+        buckets.page_days(conn)
         if scope is not None and not scope.full:
             params = _dirty(conn, scope)
             if not params["days"]:

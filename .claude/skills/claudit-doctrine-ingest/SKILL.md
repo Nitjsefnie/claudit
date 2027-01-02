@@ -464,8 +464,8 @@ SV-SUPPRESSED-MODELS never removes one.
 
 `context_impact_rollup` is the one day-keyed rollup, grain
 `(day, project_id, path_key)`, bounded by the distinct paths a project-day
-read or loaded (terms: SV-CONTEXT-INTAKE). `day` is the date in the DB
-session timezone. An incremental run replaces whole project-days: those of
+read or loaded (terms: SV-CONTEXT-INTAKE). `day` is the date on the
+page's clock (`buckets.page_days`). An incremental run replaces whole project-days: those of
 the dirty hours, and every day with a tool call in a file whose records'
 canonical flag flipped. A read is charged to its own day for the requests
 that follow it, so a flipped request changes the rows of earlier days, even
