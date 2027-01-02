@@ -1,15 +1,15 @@
 """What the time before the range came to, and the tiles and bars that say so."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
-from backend import db
+from backend import db, ingest
 from tests.test_context_panels_selection import _app, needs_node
 from tests.test_ingest import _fresh_db_fixture, _mini_r2_env_fixture  # noqa: F401  # pylint: disable=unused-import
-from tests.test_window import _client_fixture  # noqa: F401  # pylint: disable=unused-import
+from tests.test_window import _client_fixture, _put  # noqa: F401  # pylint: disable=unused-import
 
 
 @pytest.mark.parametrize("hours", [30, 120], ids=["from-the-records", "from-the-rollups"])
@@ -32,6 +32,22 @@ def test_the_time_before_ends_where_the_range_begins(client: TestClient, hours: 
     # Before the first stored request there is nothing to compare with.
     assert read("/api/period-before", start - timedelta(hours=2), start + length)["before"] is None
     assert client.get("/api/period-before", params={"range": "all"}).json() == {"range": "all", "before": None}
+
+
+def test_the_time_before_is_as_long_as_the_part_that_has_been_read(client, mini_r2_env):
+    now = datetime.now(timezone.utc)
+    read = now - timedelta(minutes=50)
+    _put(mini_r2_env, "steady/one", *({"type": "assistant", "uuid": f"u{n}", "timestamp": (read - timedelta(minutes=5 * n + 1)).isoformat(), "requestId": f"q{n}", "message": {
+        "id": f"n{n}", "role": "assistant", "model": "claude-haiku-4-5", "content": [], "usage": {"input_tokens": 1, "output_tokens": 1}}} for n in range(200)))
+    assert ingest.run_ingest("manual")["error"] is None
+    with db.viz_conn() as conn:
+        conn.execute("UPDATE ingest_runs SET started_at = %s", (read,))
+
+    def ask(path: str, minutes: int) -> dict:
+        return client.get(path, params={"range": f"{(now - timedelta(minutes=minutes)).isoformat()}..", "project": "steady"}).json()
+    requests = sum(row["requests"] for row in ask("/api/dashboard", 180)["hourly"])
+    assert abs(ask("/api/period-before", 180)["before"]["requests"] - requests) <= 1
+    assert ask("/api/period-before", 40)["before"] is None  # nothing of it has been read
 
 
 _TILES = """
