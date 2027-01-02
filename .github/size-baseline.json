@@ -4,15 +4,15 @@
   },
   "schema_version": 1,
   "baseline": {
-    "backend/api.py": 559,
+    "backend/api.py": 557,
     "backend/bash_churn.py": 699,
     "backend/ingest.py": 586,
     "backend/schema.sql": 753,
     "public/app.css": 682,
     "scripts/ci/panel_interactions.mjs": 860,
     "scripts/ci/panel_layout_rules.mjs": 2256,
-    "scripts/plots/ccusage_plot_render.py": 624,
-    "src/dashboard-charts-extra.jsx": 1081,
+    "scripts/plots/ccusage_plot_render.py": 623,
+    "src/dashboard-charts-extra.jsx": 1059,
     "src/dashboard-charts.jsx": 827
   }
 }
