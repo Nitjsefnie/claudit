@@ -262,7 +262,7 @@ async def root_index(request: Request) -> Response:
         identity = f"&amp;transform={source_transform_identity()}" if transformed else ""
         return m.group(0).replace(path, f"{path}?v={v}{identity}")
 
-    html = re.sub(r'(?:src|data-pricing)="(/(?:src|vendor)/[^"?]+)"', _bust_asset, html)
+    html = re.sub(r'(?:src|data-pricing|data-babel)="(/(?:src|vendor)/[^"?]+)"', _bust_asset, html)
     # On the final HTML: the loader hands each tag's nonce on.
     nonce = getattr(request.state, "csp_nonce", None)
     if nonce:
