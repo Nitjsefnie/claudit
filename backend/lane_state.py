@@ -26,7 +26,7 @@ class _ParseState:
     tool_result_is_error: dict[str, bool] = field(default_factory=dict)
     tool_result_error_info: dict[str, tuple[str, str | None]] = field(
         default_factory=dict)
-    exited_calls: set[str] = field(default_factory=set)  # only a command in them failed
+    exited_calls: set[str] = field(default_factory=set)  # failed by a command
     turns: list[dict] = field(default_factory=list)
     current_turn: dict | None = None
     current_turn_id: str | None = None
@@ -56,7 +56,7 @@ class _CodexState(_ParseState):
     undated: bool = False  # no line carries started_at
     repeated_to: int | None = None  # None until read
     web_run_calls: set[str] = field(default_factory=set)
-    open_calls: set[str] = field(default_factory=set)  # of the turn, without an output yet
+    open_calls: set[str] = field(default_factory=set)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None
     last_rl_kind: str | None = None
