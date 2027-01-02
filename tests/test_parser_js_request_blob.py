@@ -39,3 +39,15 @@ def test_the_browser_parser_ignores_api_request_blob_lines():
       console.log(JSON.stringify([s.toolCalls, s.userMsgs, s.toolResults, s.errorResults]));
     """)
     assert counts == [1, 1, 1, 1]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_parallel_calls_are_those_of_one_request_however_far_apart_they_were_written():
+    def call(n: int, second: int, **request) -> dict:
+        line = _line("assistant", "assistant", [{**_CALL, "id": f"t{n}"}], uuid=f"u{n}", timestamp=f"2026-12-10T10:00:{second:02}.000Z", **request)
+        return {**line, "message": {**line["message"], "id": f"m{n // 2}"}}
+    # Two of one request, two of one message without a request's id, and two requests in one second.
+    lines = [call(0, 0, requestId="r1"), call(1, 9, requestId="r1"), call(2, 10), call(3, 19), call(4, 20, requestId="r2"), call(6, 20, requestId="r3")]
+    marks, batches, calls = _node_json(f"""const {{ events, meta }} = window.parseTranscript({json.dumps(chr(10).join(map(json.dumps, lines)))}), stats = window.computeSessionStats(events, meta);
+      console.log(JSON.stringify([events.filter(e => e.batch_size > 1).map(e => `${{e.batch_index}}/${{e.batch_size}}`), stats.parallelBatches, stats.parallelCalls]));""")
+    assert (marks, batches, calls) == (["1/2", "2/2"] * 2, 2, 4)
