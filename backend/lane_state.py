@@ -46,10 +46,9 @@ class _ParseState:
 
 @dataclass
 class CodexCall:
-    """When it waited for its output, in epoch milliseconds; `until` is None while it does."""
     program: str
     since: float
-    until: float | None = None
+    until: float | None = None  # None while it waits
 
 
 @dataclass
@@ -65,7 +64,7 @@ class _CodexState(_ParseState):
     repeated_to: int | None = None  # None until read
     web_run_calls: set[str] = field(default_factory=set)
     calls: dict[str, CodexCall] = field(default_factory=dict)
-    open_calls: dict[str, CodexCall] = field(default_factory=dict)  # without an output yet
+    open_calls: dict[str, CodexCall] = field(default_factory=dict)
     model: str | None = None
     patch_target: tuple[int, str | None] | None = None
     last_rl_kind: str | None = None

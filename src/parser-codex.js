@@ -147,7 +147,7 @@ function parseLaneCodex(blob, opts) {
       } else if (ptype === 'item_completed') {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
         if (item.type === 'CommandExecution') {
-          laneCodexCommand(st, item, payload.started_at_ms);
+          window.laneCodexCommand(st, item, payload.started_at_ms);
         } else if (item.type === 'AgentMessage') {
           events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: laneCodexContentText(item.content) });
         } else if (item.type === 'UserMessage') {
@@ -192,8 +192,7 @@ function parseLaneCodex(blob, opts) {
         const call = st.calls.get(callId) || {};
         call.until ??= (Date.parse(tsIso) || 0);
         call.result = {
-          line: lineNum, type: 'tool_result', ts: tsIso,
-          tool_use_id: callId,
+          line: lineNum, type: 'tool_result', ts: tsIso, tool_use_id: callId,
           // No status field: a failure is in the output's first line or a command's item.
           is_error: !!call.failed || LANE_CODEX_FAILURE_HEADS.some(h => head.startsWith(h)),
           detail: text,
@@ -254,21 +253,6 @@ function parseLaneCodex(blob, opts) {
 }
 
 const laneCodexString = v => (typeof v === 'string' ? v : '');
-
-// Backend _codex_command.
-function laneCodexCommand(st, item, started) {
-  if (!item.exit_code) return;
-  let ranIn = [...st.calls.values()].filter(call => (typeof started === 'number'
-    ? call.since <= started && (call.until === null || started <= call.until) : call.until === null));
-  if (ranIn.length > 1) {
-    const command = String((Array.isArray(item.command) && item.command.at(-1)) || '');
-    const quoted = JSON.stringify(command).slice(1, -1);
-    ranIn = ranIn.filter(({ program }) => program.includes(command) || program.includes(quoted));
-  }
-  if (ranIn.length !== 1) return;
-  ranIn[0].failed = true;
-  if (ranIn[0].result) ranIn[0].result.is_error = true;
-}
 
 // Backend codex_fork.note_thread.
 function laneCodexNoteThread(st, payload) {

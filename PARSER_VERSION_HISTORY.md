@@ -577,6 +577,6 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   the text of its own reply, where it had that of the turn so far, and a Codex call in which a
   command exits with an error is a failed one. The check for a free model is cached, which
   changes no price. Reparses `claude`, `codex`, `kimi-code` and `legacy`.
-- **144** (#PRNUM) — a Codex command that exits with an error fails the call that was
+- **144** (#1945) — a Codex command that exits with an error fails the call that was
   waiting when the command started. One that ended between two calls, or while several were
   open, failed none, and one that ended during a later call failed that. Reparses `codex`.
