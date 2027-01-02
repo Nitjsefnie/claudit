@@ -34,6 +34,7 @@ def _old_rule_winners(rows: list[dict], key_fields: tuple[str, ...]) -> set:
             key=lambda r: (
                 r.get("is_replay") is True,
                 (r["model"] or "") in _UNATTRIBUTED,
+                not r["is_main"],
                 r["file_key"],
                 r["line_num"],
                 *[r[f] for f in key_fields if f == "idx"],
@@ -60,19 +61,19 @@ def test_fixture_corpus_winners_match_the_old_text_rule(monkeypatch,
             rec_rows = conn.execute(
                 f"SELECT f.file_key, r.line_num, "
                 f"{uuid_split.uuid_text_sql('r')} AS uuid, dm.value, "
-                "r.is_replay, r.is_canonical "
+                "r.is_replay, r.is_canonical, f.is_main "
                 "FROM records r "
                 "JOIN files f ON f.file_id = r.file_id "
                 "JOIN dim_model dm ON dm.id = r.model_id"
             ).fetchall()
             records = [
                 {"file_key": fk, "line_num": ln, "uuid": u, "model": m,
-                 "is_replay": rep, "is_canonical": canon}
-                for fk, ln, u, m, rep, canon in rec_rows
+                 "is_replay": rep, "is_canonical": canon, "is_main": main}
+                for fk, ln, u, m, rep, canon, main in rec_rows
             ]
             tu_rows = conn.execute(
                 "SELECT f.file_key, t.line_num, t.idx, t.tool_use_id, "
-                "dm.value, t.is_replay, t.is_canonical "
+                "dm.value, t.is_replay, t.is_canonical, f.is_main "
                 "FROM tool_uses t "
                 "JOIN files f ON f.file_id = t.file_id "
                 "LEFT JOIN dim_model dm ON dm.id = t.model_id"
@@ -80,24 +81,16 @@ def test_fixture_corpus_winners_match_the_old_text_rule(monkeypatch,
             tool_uses = [
                 {"file_key": fk, "line_num": ln, "idx": idx,
                  "tool_use_id": tid, "model": m, "is_replay": rep,
-                 "is_canonical": canon}
-                for fk, ln, idx, tid, m, rep, canon in tu_rows
+                 "is_canonical": canon, "is_main": main}
+                for fk, ln, idx, tid, m, rep, canon, main in tu_rows
             ]
 
-            expected_records = _old_rule_winners(records, ("file_key",
-                                                           "line_num"))
-            got_records = {
-                (fk, ln) for fk, ln, _u, _m, _rep, canon in rec_rows
-                if canon
-            }
+            expected_records = _old_rule_winners(records, ("file_key", "line_num"))
+            got_records = {(fk, ln) for fk, ln, _u, _m, _rep, canon, _main in rec_rows if canon}
             assert got_records == expected_records
 
-            expected_tools = _old_rule_winners(
-                tool_uses, ("file_key", "line_num", "idx"))
-            got_tools = {
-                (fk, ln, idx) for fk, ln, idx, _t, _m, _r, canon in tu_rows
-                if canon
-            }
+            expected_tools = _old_rule_winners(tool_uses, ("file_key", "line_num", "idx"))
+            got_tools = {(fk, ln, idx) for fk, ln, idx, _t, _m, _r, canon, _main in tu_rows if canon}
             assert got_tools == expected_tools
         # The corpus actually contains a cross-file duplicate, so the
         # comparison above compared real winners, not one per identity.
@@ -141,8 +134,7 @@ def test_winner_order_is_file_key_text_not_file_id(monkeypatch):
                     "parsed_at, parser_version) VALUES (%s, 'p', 's', TRUE, "
                     "'e', 1, %s, %s, '0')", (key, now, now),
                 )
-            ids = dict(conn.execute(
-                "SELECT file_key, file_id FROM files").fetchall())
+            ids = dict(conn.execute("SELECT file_key, file_id FROM files").fetchall())
             assert ids["bucket/p/zzz.jsonl"] < ids["bucket/p/aaa.jsonl"], (
                 "the trap needs insertion order opposite to text order")
             mid = dims_seed.dim_id(conn, "dim_model", "model-x")

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Literal
 
 from backend import api_ctx_growth, buckets, flags
-from backend.api_common import counted_files, Phases, unsplit_cache_sql
+from backend.api_common import counted_files, OWN_PROMPTS, OWN_TURNS, Phases, unsplit_cache_sql
 from backend.dashboard_estimates import query_estimates
 from backend.feature_payloads import hourly_enabled
 from backend.window import inside, Window
@@ -183,9 +183,9 @@ def _dashboard_queries(c, ph: Phases, bucket_s: int, src: dict) -> dict:
                      -- Prompts and turns count by OWN timestamp (issue #214); a missing or junk ts
                      -- cannot be proven out of range, so it counts.
                      (SELECT COUNT(*) FILTER (WHERE p IS NULL OR {inside("p")})
-                      FROM unnest(f.prompt_ts) AS p) AS prompts,
+                      FROM unnest({OWN_PROMPTS}) AS p) AS prompts,
                      (SELECT COUNT(*) FILTER (WHERE t IS NULL OR {inside("t")})
-                      FROM unnest(f.ctx_ts) AS t) AS turns
+                      FROM unnest({OWN_TURNS}) AS t) AS turns
               FROM files f
               LEFT JOIN LATERAL (
                 SELECT r.file_id FROM records r WHERE f.is_main AND r.file_id = f.file_id LIMIT 1

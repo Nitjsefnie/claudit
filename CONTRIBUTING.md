@@ -720,6 +720,8 @@ backend/          — FastAPI application
                     differ from the stored ones
   ingest_api_errors.py — a file's api_errors rows, and which copy of an
                     error counts (SV-CANONICAL-FLAG)
+  ingest_repeated.py — how much of a subagent's file repeats its
+                    session's history (SV-CANONICAL-FLAG)
   ingest_progress.py — /health: progress readout, the cache block
                     (outcome counters + pool gauges), last-ingest row
   ingest_timing.py — per-run timing state

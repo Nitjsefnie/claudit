@@ -154,8 +154,8 @@ through `backend/schema_files.py`, starting with `backend/schema.sql`:
   transcript_format, collection_flags TEXT[], agent_type, teammate_name,
   models TEXT[],
   ctx_ts TIMESTAMPTZ[], ctx_line INTEGER[], ctx_input INTEGER[],
-  ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], prompt_count,
-  turn_count, rate_limit_hits, start_cwd,
+  ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[], repeated_prompts,
+  repeated_turns, prompt_count, turn_count, rate_limit_hits, start_cwd,
   instruction_lines INTEGER[], instruction_until INTEGER[],
   instruction_paths TEXT[], instruction_chars INTEGER[])` — one row per
   ingested JSONL. The four context arrays have equal cardinality, with
@@ -217,7 +217,7 @@ table requires a new migration, not a quiet code change.
 
 `records.is_canonical` marks the row
 `DISTINCT ON (uuid) ORDER BY uuid, <replay-last>, <unattributed-last>,
-files.file_key` would select. A replayed copy loses to an original of the same
+<subagent-last>, files.file_key` would select. A replayed copy loses to an original of the same
 uuid whatever the key order: a forked Codex rollout re-journals its
 parent's requests in its replayed prefix, its `subagents/…` key sorts
 before the parent's `wire.jsonl`, and the prefix is attributed (by the
@@ -230,7 +230,8 @@ Codex rollout or a forked Claude session (SV-PARSER-SPEC), rank those copies las
 model is attributed beats an unattributed one — the lane fallback
 `unknown`, the Claude fallback `(unknown)`, the empty string and NULL
 all count unattributed, as does `<synthetic>` (Claude's
-harness-fabricated stub model: it names no model at all) — then
+harness-fabricated stub model: it names no model at all) — then a main
+file's copy beats a subagent's (`agent-…` sorts before some session ids), then
 `files.file_key`; `line_num` breaks ties within a file. NULL (every row of a file
 that is no fork and every row parsed before the replay flag existed) ranks
 as an original. NULL-`uuid` rows (legacy) are always canonical.
@@ -243,6 +244,16 @@ that a request never loses every row, then an original before a replay, a row
 with output before one without, the earliest `ts`, `files.file_key` and
 `line_num`. Copies in different sessions are found by uuid alone. The browser has
 no such rank: it parses one transcript at a time.
+
+A Claude subagent's file can open with its session's history: a compaction's,
+an aside's, a resumed agent's. `files.repeated_prompts` and `repeated_turns`
+count what it repeats, up to its last row whose uuid's canonical row is in
+another file of the project and session with another `files.copy`, and a prompt
+the main file has at the same time. `ingest_repeated.settle_repeated` sets them
+from the settled flags in the same pass, in an incremental run for the files of
+the sessions it ranks. A read that counts prompts or turns of files that are
+not main takes `api_common.OWN_PROMPTS`, `OWN_TURNS` and `OWN_INPUTS`, the
+arrays past that part.
 
 Reads must filter `WHERE is_canonical` and must not reintroduce
 `DISTINCT ON (uuid)`: that re-sorts the whole table per read.

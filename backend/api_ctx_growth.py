@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query
 from starlette.requests import Request
 
 from backend import db, flags, r2
-from backend.api_common import counted_files, CountedFiles, main_file_sql, Phases
+from backend.api_common import counted_files, CountedFiles, main_file_sql, OWN_INPUTS, OWN_TURNS, Phases
 from backend.cache import cache_response
 from backend.file_timelines import ctx_objects
 from backend.window import inside, parse_window, Window
@@ -27,10 +27,10 @@ def ctx_traces_rows(c: Any, window: Window, project: str | None = None) -> list:
     return c.execute(
         f"""
         WITH scoped_files AS (
-          SELECT f.file_id, f.file_key, f.session_id, f.is_main, f.ctx_input, f.models
+          SELECT f.file_id, f.file_key, f.session_id, f.is_main, {OWN_INPUTS} AS ctx_input, f.models
           FROM files f
           WHERE (({counted.where}) OR f.file_id = ANY(%s::int[]))
-            AND cardinality(f.ctx_input) > 0
+            AND cardinality({OWN_INPUTS}) > 0
         )
         -- A file whose stored list names one model needs one record of it, not
         -- a count of all: nearly every file. LIMIT 1 and the test inside each
@@ -166,7 +166,7 @@ def context_growth_agg(
               MAX(input_int) AS max
             FROM (
               SELECT input_int
-              FROM files f, unnest(f.ctx_input, f.ctx_ts) AS turn(input_int, ts)
+              FROM files f, unnest({OWN_INPUTS}, {OWN_TURNS}) AS turn(input_int, ts)
               WHERE (({counted.where}) OR f.file_id = ANY(%s::int[])) AND (ts IS NULL OR {inside('ts')})
             ) t
             """),

@@ -182,6 +182,7 @@ Postgres `claudit`
   • files        (file_id PK, file_key UNIQUE = <bucket>/<object-key>,
                   ctx_ts TIMESTAMPTZ[],
                   ctx_line/ctx_input/ctx_output INTEGER[], prompt_ts TIMESTAMPTZ[],
+                  repeated_prompts/repeated_turns,
                   rate_limit_hits JSONB)
   • records      (file_id, line_num PK, per-request tokens
                   + text_chars for visible-response size
