@@ -744,12 +744,12 @@
     1030
   ],
   "src/dashboard-charts-extra.jsx": [
-    7551,
-    35053
+    7408,
+    34763
   ],
   "src/dashboard-charts.jsx": [
-    6385,
-    27812
+    5541,
+    26437
   ],
   "src/dashboard-fetch.js": [
     896,
@@ -1119,10 +1119,6 @@
     3864,
     17703
   ],
-  "tests/test_ingest_pipeline.py": [
-    1140,
-    6813
-  ],
   "tests/test_ingest_rollback.py": [
     1747,
     5352
@@ -1404,8 +1400,8 @@
     11071
   ],
   "tests/test_security_headers.py": [
-    2338,
-    9130
+    2252,
+    9010
   ],
   "tests/test_sequence_allocation.py": [
     1786,
