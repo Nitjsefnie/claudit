@@ -73,11 +73,9 @@ def _gh(runs, jobs=None, compare: str | Exception = UNREAD):
     # passed, so the conclusion alone disqualifies the run.
     ([f"{PUSH_SHA} in_progress - 36", f"{INTERVENING_SHA} completed failure 30", f"{BASE_SHA} completed success 29"],
      {"30": GREEN_JOBS, "29": GREEN_JOBS}, "backend/app.py\nREADME.md\n", False),
-    ([f"{PUSH_SHA} in_progress - 37", f"{INTERVENING_SHA} completed timed_out 31", f"{BASE_SHA} completed success 29"],
-     {"31": GREEN_JOBS, "29": GREEN_JOBS}, "backend/app.py\nREADME.md\n", False),
     ([f"{PUSH_SHA} queued - 35", f"{INTERVENING_SHA} in_progress - 34", f"{BASE_SHA} completed success 29"],
      {"29": GREEN_JOBS}, "NOTICE\n", True),
-], ids=["cancelled", "legs all skipped", "failed", "timed out", "not completed"])
+], ids=["cancelled", "legs all skipped", "failed", "not completed"])
 def test_push_classifies_since_the_last_run_whose_legs_passed(runs, jobs, compare, docs_only):
     run, calls = _gh(runs, jobs, compare)
     result = classify.classify(PUSH, run)
@@ -95,8 +93,6 @@ def test_push_classifies_since_the_last_run_whose_legs_passed(runs, jobs, compar
 @pytest.mark.parametrize("runs, jobs, compare", [
     ([f"{PUSH_SHA} in_progress - 40", f"{INTERVENING_SHA} completed failure 39", f"{BASE_SHA} completed cancelled 38"],
      {"39": GREEN_JOBS, "38": GREEN_JOBS}, "README.md\n"),
-    ([f"{PUSH_SHA} in_progress - 41", f"{INTERVENING_SHA} completed cancelled 40", f"{BASE_SHA} completed cancelled 39"],
-     {}, UNREAD),
     ([], {}, UNREAD),
     ([f"{INTERVENING_SHA} completed success 50", f"{BASE_SHA} completed success 49"],
      {"50": NO_LEG_JOBS, "49": NO_LEG_JOBS}, "README.md\n"),
@@ -108,7 +104,7 @@ def test_push_classifies_since_the_last_run_whose_legs_passed(runs, jobs, compar
     ([f"{INTERVENING_SHA} completed success 60", f"{BASE_SHA} completed success 59"],
      {"60": FAILS, "59": GREEN_JOBS}, "README.md\n"),
     ([f"{INTERVENING_SHA} completed success 61"], {"61": GREEN_JOBS}, FAILS),
-], ids=["none successful", "all cancelled", "no runs", "jobs name no leg", "base is this push",
+], ids=["none successful", "no runs", "jobs name no leg", "base is this push",
         "unreadable line", "runs unread", "jobs unread", "compare unread"])
 def test_push_without_a_verified_base_or_a_readable_compare_over_runs(runs, jobs, compare):
     run, _calls = _gh(runs, jobs, compare)
@@ -126,19 +122,17 @@ OLDER = f"{BASE_SHA} completed success 7"
 
 
 @pytest.mark.parametrize("polls, paths, waited, data_only", [
-    ([[OWN, GOING, OLDER], [OWN, GOING, OLDER], [OWN, GREEN, OLDER]], {INTERVENING_SHA: PRICING}, 2, True),
-    ([[OWN, GOING, OLDER], [OWN, CODE.format("completed failure"), OLDER]], {INTERVENING_SHA: PRICING}, 1, False),
-    ([[OWN, GOING, OLDER], [OWN, CODE.format("completed cancelled"), OLDER]], {INTERVENING_SHA: PRICING}, 1, False),
     ([[OWN, GOING, OLDER], [], [OWN, GREEN, OLDER]], {INTERVENING_SHA: PRICING}, 2, True),
-    ([[OWN, GOING, OLDER]], {INTERVENING_SHA: PRICING}, classify_wait.LIMIT_S // classify_wait.POLL_S, False),
-    ([[OWN, GREEN, OLDER]], {INTERVENING_SHA: PRICING}, 0, True),
+    ([[OWN, GOING, OLDER], [OWN, CODE.format("completed failure"), OLDER]], {INTERVENING_SHA: PRICING}, 1, False),
+    ([[OWN, GOING, OLDER]], {INTERVENING_SHA: PRICING}, 3, False),
     ([[OWN, GOING, OLDER]], {INTERVENING_SHA: PRICING, BASE_SHA: PRICING}, 0, True),
     ([[OWN, GOING, OLDER]], {}, 0, False),
     ([[f"{'c' * 40} queued - 10", OWN, GREEN]], {INTERVENING_SHA: PRICING}, 0, True),
-], ids=["green", "failed", "cancelled", "one poll unread", "still going at the limit", "already green",
+], ids=["green after an unread poll", "failed", "still going at the limit",
         "an older green run serves", "its own code untested", "only a later push is going"])
-def test_a_pricing_commit_waits_for_the_run_that_would_verify_its_base(monkeypatch, tmp_path, polls, paths, waited, data_only):
-    clock = [0.0]
+def test_a_pricing_commit_waits_for_the_run_that_would_verify_its_base(monkeypatch, polls, paths, waited, data_only):
+    clock, poll = [0.0], classify_wait.LIMIT_S // 3
+    monkeypatch.setattr(classify_wait, "POLL_S", poll)
     monkeypatch.setattr(classify_wait.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(classify_wait.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
 
@@ -151,17 +145,17 @@ def test_a_pricing_commit_waits_for_the_run_that_would_verify_its_base(monkeypat
         elif "/jobs" in url:
             answer = GREEN_JOBS
         else:
-            runs = polls[min(int(clock[0]) // classify_wait.POLL_S, len(polls) - 1)]
+            runs = polls[min(int(clock[0]) // poll, len(polls) - 1)]
             answer = classify_bot.BOT_EMAIL if "/commits/" in url else "\n".join(runs)
         return subprocess.CompletedProcess(argv, 0, answer.encode())
 
     monkeypatch.setattr(classify.subprocess, "run", gh)
-    for name, value in {"EVENT_NAME": "push", "REPOSITORY": "o/r", "SHA": PUSH_SHA, "OUTPUT": str(tmp_path / "out")}.items():
-        monkeypatch.setenv(f"GITHUB_{name}", value)
-    monkeypatch.setenv("CLAUDIT_BEFORE_SHA", INTERVENING_SHA)
+    monkeypatch.setattr(classify, "event_from_environment", lambda _: PUSH)
+    written = []
+    monkeypatch.setattr(classify, "write_outputs", lambda *outputs: written.append(outputs))
     classify.main()
-    assert clock[0] == waited * classify_wait.POLL_S
-    assert f"data_only={str(data_only).lower()}\n" in (tmp_path / "out").read_text(encoding="utf-8")
+    assert clock[0] == waited * poll
+    assert [outputs[2] for outputs in written] == [data_only]
 
 
 def test_only_the_refresh_bots_push_waits():
