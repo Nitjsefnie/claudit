@@ -384,8 +384,8 @@
     7712
   ],
   "backend/pricing.py": [
-    5175,
-    15048
+    5170,
+    15043
   ],
   "backend/pricing_document.py": [
     981,
@@ -840,8 +840,8 @@
     18479
   ],
   "src/rates.js": [
-    3545,
-    8967
+    3540,
+    8962
   ],
   "src/record-dedup.js": [
     3988,
@@ -1236,8 +1236,8 @@
     4683
   ],
   "tests/test_parse_more.py": [
-    3365,
-    20857
+    3297,
+    21431
   ],
   "tests/test_parse_user_prompt.py": [
     605,
@@ -1248,8 +1248,8 @@
     10271
   ],
   "tests/test_parser_js_mirror.py": [
-    4875,
-    21538
+    4573,
+    20399
   ],
   "tests/test_parser_js_user_prompt.py": [
     421,
