@@ -105,3 +105,19 @@ def test_two_adjoining_stretches_add_up_to_the_whole(client, days):
         assert all(early) and all(late), (path, early, late)
         if path not in ("/api/projects", "/api/context-impact", "/api/project-course"):
             assert whole[0] in (len(turns), 3 * len(turns)), path
+
+
+def test_a_session_at_work_all_through_a_range_belongs_to_it(client, mini_r2_env):
+    def request(minute: int) -> dict:
+        return {"type": "assistant", "uuid": f"a{minute}", "timestamp": (START + timedelta(days=30, minutes=minute)).isoformat(), "requestId": f"r{minute}",
+                "message": {"id": f"m{minute}", "role": "assistant", "model": "claude-haiku-4-5", "content": [], "usage": {"input_tokens": 1000 + minute, "output_tokens": 10}}}
+    prompt = {**_turn("t", START + timedelta(days=30))[0], "message": {"role": "user", "content": "go"}}
+    for name in ("long/one", "other/two"):
+        _put(mini_r2_env, name, {**prompt, "uuid": name}, *({**row, "uuid": name + row["uuid"], "requestId": name + row["requestId"]} for row in map(request, range(1, 180, 10))))
+    assert ingest.run_ingest("manual")["error"] is None
+    hour = "..".join((START + timedelta(days=30, hours=h)).isoformat() for h in (1, 2))
+    answer = client.get("/api/dashboard", params={"range": hour, "project": "long"}).json()
+    session, = answer["sessions"]
+    assert (answer["main_w_usage"], answer["main_empty"], session["requests"], answer["total_prompts"], answer["total_turns"]) == (1, 0, 6, 0, 0)
+    assert session["ctx_at_end"] is not None
+    assert client.get("/api/dashboard", params={"range": hour}).json()["main_w_usage"] == 2
