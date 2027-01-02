@@ -132,7 +132,7 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
     """With a parent and its fork loaded together, one copy of each replayed
     tool call survives: the parent's original, as tool_uses.is_canonical keeps.
     The fork's own calls and the empty-id calls are never deduped, and
-    computeSessionStats counts each surviving call once."""
+    computeSessionStats counts each surviving call that is no copy once."""
     parent = _tool_rollout(
         {"session_id": "00000000-0000-4000-8000-000000000001", "id": "00000000-0000-4000-8000-000000000001"},
         [("ctx", "gpt-5.6-sol"), ("call", "c1", "alpha(1);"), ("out", "c1", "ok"),
@@ -189,6 +189,20 @@ def test_the_browser_dedups_a_forks_replayed_tool_calls():
             ["", "delta(4);", False],
         ]),
         "results": sorted([["c1", "replayed-ok"], ["c2", "own-ok"], ["", "ok"]]),
-        "statsToolCalls": 3,
+        "statsToolCalls": 2,
     }
     assert _node_output(script) == [together, together, lone_fork]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+def test_the_header_counts_a_forks_own_requests_only():
+    """Of the copied lines none counts, nor an advisor's call standing behind its request."""
+    lines = [json.loads(line) for line in (ROOT / "fixtures" / "parser" / "claude_fork.jsonl").read_text(encoding="utf-8").splitlines()]
+    lines[1]["message"]["usage"]["iterations"] = [{"input_tokens": 1, "output_tokens": 1}, {"type": "advisor_message", "model": "claude-fable-5-2", "input_tokens": 5, "output_tokens": 5}]
+    script = _FORK_NODE_HEAD + f"""require({str(ROOT / 'src' / 'parser-usage.js')!r});
+      const {{ events, meta }} = window.parseTranscript({json.dumps(chr(10).join(map(json.dumps, lines)))});
+      const s = window.computeSessionStats(events, meta), own = meta.filter(m => m.type === 'assistant_usage' && m.line > 4);
+      console.log(JSON.stringify([[s.userMsgs, s.turns, s.output, s.toolCalls], [1, own.length, own.reduce((n, m) => n + m.usage.output_tokens, 0), events.filter(e => e.type === 'tool_call' && e.line > 4).length], own.length]));
+    """
+    shown, expected, own = _node_output(script)
+    assert shown == expected and own == 1

@@ -311,7 +311,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   }
 
   window.parserUsage.addSearches(searchCalls, events);
-  for (const e of copiedTo ? [...events, ...meta] : []) e.isReplay = e.line <= copiedTo;
+  for (const e of copiedTo ? events : []) e.isReplay = e.line <= copiedTo;
 
   // The provider-neutral cache-write split, over this file's
   // assistant_usage entries in order — mirrors the backend's
@@ -334,6 +334,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   if (seenUuids) window.recordDedup.retract(events, meta, dedupStamps, seenUuids);
   meta.push(...window.parserUsage.otherEntries(others, new Set(
     meta.filter(m => m.type === 'assistant_usage').map(m => m.line))));
+  for (const e of copiedTo ? meta : []) e.isReplay = e.line <= copiedTo;
   // Parallel calls are those of one request, however long it took to write its lines.
   const batches = new Map();
   for (const e of events) {
@@ -376,7 +377,9 @@ window.computeSessionStats = function (events, meta) {
     cost: 0,
   };
 
+  // What a fork repeats counts for the session that made it.
   for (const e of events) {
+    if (e.isReplay) continue;
     const t = Date.parse(e.ts);
     if (!isNaN(t)) {
       if (stats.firstTs == null || t < stats.firstTs) stats.firstTs = t;
@@ -388,7 +391,7 @@ window.computeSessionStats = function (events, meta) {
     } else if (e.type === 'agent_spawn') {
       stats.toolCalls++;
       stats.toolCounts['Agent'] = (stats.toolCounts['Agent'] || 0) + 1;
-    } else if (e.type === 'user_message' && !e.isReplay) stats.userMsgs++;
+    } else if (e.type === 'user_message') stats.userMsgs++;
     else if (e.type === 'assistant_text') stats.asstMsgs++;
     else if (e.type === 'tool_result') {
       stats.toolResults++;
@@ -442,7 +445,7 @@ window.computeSessionStats = function (events, meta) {
   }
 
   for (const m of meta) {
-    if (m.type !== 'assistant_usage') continue;
+    if (m.type !== 'assistant_usage' || m.isReplay) continue;
     stats.turns++;
     stats.models.add(m.model);
     const u = m.usage;
