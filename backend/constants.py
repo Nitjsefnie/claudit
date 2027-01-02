@@ -52,7 +52,7 @@ VERSION = _read_version()
 PRICING_VERSION = "2349"
 
 # Bump when a rollup's SQL changes meaning: it forces one complete rebuild, no reparse.
-DERIVED_STATE_VERSION = "14"
+DERIVED_STATE_VERSION = "15"
 
 # Bump when ingest._fetch_marker reads a project.json differently: a lane_markers row of
 # another version is fetched again.

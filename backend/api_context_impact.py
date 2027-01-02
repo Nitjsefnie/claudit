@@ -6,7 +6,7 @@ from typing import Any, LiteralString
 
 from fastapi import APIRouter, Query
 
-from backend import db
+from backend import buckets, db
 from backend.cache import cache_response
 from backend.window import parse_window
 
@@ -92,6 +92,7 @@ def context_impact(
     where = " AND pj.project_id = %s" if project else ""
     tail = [project] if project else []
     with db.viz_conn() as c:
+        buckets.page_days(c)
         rows, (n_files, read, instruction) = _files(c, since, window.until, project)
         requests, input_tokens, since_day = c.execute(db.sql_text(_USAGE_SQL.format(
             project_join=" JOIN projects pj ON pj.proj_id = u.proj_id" if project else "",

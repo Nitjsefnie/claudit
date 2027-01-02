@@ -11,7 +11,7 @@ from test_ingest import (  # pylint: disable=unused-import
     _scalar,
 )
 from test_context_impact_rollup import _FIXTURE, _put, _req, _res
-from backend import api, db, ingest
+from backend import api, buckets, db, ingest
 
 
 @pytest.fixture(name="impact")
@@ -54,6 +54,7 @@ def test_payload_is_the_rollup_over_the_window(impact):
 
 def test_range_and_project_select_whole_days_of_one_project(impact):
     with db.viz_conn() as conn:
+        buckets.page_days(conn)
         start = _scalar(conn, "SELECT date_trunc('day', now() - interval '720 hours')")  # the endpoint's first day
         conn.execute("CREATE TEMP TABLE hours ON COMMIT DROP AS SELECT u.* FROM usage_rollup u "
                      "JOIN projects USING (proj_id) WHERE project_id = 'ci-q'")
@@ -91,3 +92,17 @@ def test_the_row_cap_leaves_the_totals_over_every_file(impact):
     assert [(-r['instruction_token_requests'] * 3.5, r['path']) for r in body['rows']] == totals
     assert body['n_files'] == 251
     assert body['instruction_token_requests'] == sum(7 * (i % 100 + 1) for i in range(250)) / 3.5
+
+
+@pytest.mark.parametrize("zone", ["America/Los_Angeles", "Pacific/Auckland"])
+def test_a_day_of_the_page_holds_its_own_files_in_any_database_zone(fresh_db, mini_r2_env, monkeypatch, zone):
+    monkeypatch.setenv("PGTZ", zone)
+    db.reset_viz_pool()
+    for day in (1, 2):  # noon in UTC
+        _put(mini_r2_env, f'ci-z/s{day}', _req(day, 10, **{f'r{day}': f'/w/day{day}'}), _res(**{f'r{day}': 7}), _req(day, 11))
+    assert ingest.run_ingest('manual')['error'] is None
+    app = FastAPI()
+    app.include_router(api.router)
+    span = '2026-01-02T00:00:00Z..2026-01-03T00:00:00Z'
+    body = TestClient(app).get('/api/context-impact', params={'range': span, 'project': 'ci-z'}).json()
+    assert ([row['path'] for row in body['rows']], body['since'], body['requests']) == (['day2'], '2026-01-02', 2)
