@@ -16,8 +16,11 @@ test_ci_gate_modules.py, beside the aggregate fold.
 """
 from __future__ import annotations
 
+import subprocess
+
 import pytest
 
+from scripts.ci import classify_bot, classify_wait
 from scripts.ci import classify_changes as classify
 
 # The SHAs the scenarios arrange newest-first in the runs list: BASE_SHA is
@@ -29,8 +32,7 @@ PUSH_SHA = "b" * 40
 PUSH = {"name": "push", "repository": "o/r", "before": INTERVENING_SHA, "sha": PUSH_SHA}
 
 GREEN_JOBS = "classify success\naggregate success\ntests success\n"
-DOCS_ONLY_JOBS = ("classify success\naggregate success\n"
-                  "tests skipped\nlint skipped\n")
+DOCS_ONLY_JOBS = "classify success\naggregate success\ntests skipped\nlint skipped\n"
 NO_LEG_JOBS = "classify success\naggregate success\n"
 FAILS = OSError("gh failed")
 UNREAD = AssertionError("no further read should happen")
@@ -41,7 +43,7 @@ def _url(argv):
     return next(arg for arg in argv if arg.startswith("repos/"))
 
 
-def _gh(runs, jobs=None, compare=UNREAD):
+def _gh(runs, jobs=None, compare: str | Exception = UNREAD):
     """A stubbed gh and the calls made to it: `runs` are the lines of the
     runs list, `jobs` maps a run id to its jobs."""
     calls = []
@@ -114,3 +116,55 @@ def test_push_without_a_verified_base_or_a_readable_compare_over_runs(runs, jobs
     result = classify.classify(PUSH, run)
     assert result[0] is False
     assert "full gate set" in result[-1]
+
+
+PRICING = "src/pricing.json\nbackend/constants.py\n"
+OWN = f"{PUSH_SHA} in_progress - 9"
+CODE = f"{INTERVENING_SHA} {{}} 8"
+GOING, GREEN = CODE.format("in_progress -"), CODE.format("completed success")
+OLDER = f"{BASE_SHA} completed success 7"
+
+
+@pytest.mark.parametrize("polls, paths, waited, data_only", [
+    ([[OWN, GOING, OLDER], [OWN, GOING, OLDER], [OWN, GREEN, OLDER]], {INTERVENING_SHA: PRICING}, 2, True),
+    ([[OWN, GOING, OLDER], [OWN, CODE.format("completed failure"), OLDER]], {INTERVENING_SHA: PRICING}, 1, False),
+    ([[OWN, GOING, OLDER], [OWN, CODE.format("completed cancelled"), OLDER]], {INTERVENING_SHA: PRICING}, 1, False),
+    ([[OWN, GOING, OLDER], [], [OWN, GREEN, OLDER]], {INTERVENING_SHA: PRICING}, 2, True),
+    ([[OWN, GOING, OLDER]], {INTERVENING_SHA: PRICING}, classify_wait.LIMIT_S // classify_wait.POLL_S, False),
+    ([[OWN, GREEN, OLDER]], {INTERVENING_SHA: PRICING}, 0, True),
+    ([[OWN, GOING, OLDER]], {INTERVENING_SHA: PRICING, BASE_SHA: PRICING}, 0, True),
+    ([[OWN, GOING, OLDER]], {}, 0, False),
+    ([[f"{'c' * 40} queued - 10", OWN, GREEN]], {INTERVENING_SHA: PRICING}, 0, True),
+], ids=["green", "failed", "cancelled", "one poll unread", "still going at the limit", "already green",
+        "an older green run serves", "its own code untested", "only a later push is going"])
+def test_a_pricing_commit_waits_for_the_run_that_would_verify_its_base(monkeypatch, tmp_path, polls, paths, waited, data_only):
+    clock = [0.0]
+    monkeypatch.setattr(classify_wait.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(classify_wait.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+
+    def gh(argv, **_):
+        url = _url(argv)
+        if "/compare/" in url:
+            answer = paths.get(url.split("/")[-1].split("...")[0], "backend/app.py\n" + PRICING)
+        elif "/contents/" in url:
+            answer = f"PRICING_VERSION = '{1 + url.endswith(PUSH_SHA)}'\n"
+        elif "/jobs" in url:
+            answer = GREEN_JOBS
+        else:
+            runs = polls[min(int(clock[0]) // classify_wait.POLL_S, len(polls) - 1)]
+            answer = classify_bot.BOT_EMAIL if "/commits/" in url else "\n".join(runs)
+        return subprocess.CompletedProcess(argv, 0, answer.encode())
+
+    monkeypatch.setattr(classify.subprocess, "run", gh)
+    for name, value in {"EVENT_NAME": "push", "REPOSITORY": "o/r", "SHA": PUSH_SHA, "OUTPUT": str(tmp_path / "out")}.items():
+        monkeypatch.setenv(f"GITHUB_{name}", value)
+    monkeypatch.setenv("CLAUDIT_BEFORE_SHA", INTERVENING_SHA)
+    classify.main()
+    assert clock[0] == waited * classify_wait.POLL_S
+    assert f"data_only={str(data_only).lower()}\n" in (tmp_path / "out").read_text(encoding="utf-8")
+
+
+def test_only_the_refresh_bots_push_waits():
+    run, calls = _gh(UNREAD, compare="someone@example.org")
+    classify.wait_for_base(PUSH, run)
+    assert [_url(call) for call in calls] == [f"repos/o/r/commits/{PUSH_SHA}"]

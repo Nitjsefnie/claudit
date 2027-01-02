@@ -60,6 +60,7 @@ sources = importlib.import_module('classify_sources' if __name__ == '__main__' e
 bot = importlib.import_module('classify_bot' if __name__ == '__main__' else 'scripts.ci.classify_bot')
 setup_docs = importlib.import_module('setup_docs' if __name__ == '__main__' else 'scripts.ci.setup_docs')
 thresholds = importlib.import_module('classify_thresholds' if __name__ == '__main__' else 'scripts.ci.classify_thresholds')
+wait = importlib.import_module('classify_wait' if __name__ == '__main__' else 'scripts.ci.classify_wait')
 
 # The paths-ignore deny-lists for the gate workflows, kept here as
 # classifier patterns. `.github/ci-thresholds.json` is
@@ -238,6 +239,19 @@ def _legs_ran(repository, run_id, run):
     return ran
 
 
+def _gate_runs(repository, run):
+    """One page of the ci-gate runs on master, newest first, or None when unreadable."""
+    lines = _read(run, [
+        'gh', 'api', '-H', 'Cache-Control: no-cache',
+        f'repos/{repository}/actions/workflows/{GATE_WORKFLOW_ID}/runs'
+        f'?branch=master&per_page={RUNS_PAGE_SIZE}', '--jq', _RUNS_JQ])
+    runs = [tuple(line.split()) for line in lines or []]
+    if not all(len(fields) == 4 and _hex40(fields[0]) and fields[3].isascii()
+               and fields[3].isdigit() for fields in runs):
+        return None
+    return runs or None
+
+
 def _verified_base(repository, run):
     """The newest master commit whose ci-gate run passed its legs.
 
@@ -252,19 +266,7 @@ def _verified_base(repository, run):
     The run in progress for THIS push is never completed, so it is
     skipped naturally.
     """
-    lines = _read(run, [
-        'gh', 'api', '-H', 'Cache-Control: no-cache',
-        f'repos/{repository}/actions/workflows/{GATE_WORKFLOW_ID}/runs'
-        f'?branch=master&per_page={RUNS_PAGE_SIZE}', '--jq', _RUNS_JQ])
-    if lines is None:
-        return None
-    for line in lines:
-        fields = line.split()
-        if len(fields) != 4 or not _hex40(fields[0]):
-            return None
-        head_sha, status, conclusion, run_id = fields
-        if not run_id.isascii() or not run_id.isdigit():
-            return None
+    for head_sha, status, conclusion, run_id in _gate_runs(repository, run) or []:
         if status != 'completed' or conclusion != 'success':
             continue
         legs = _legs_ran(repository, run_id, run)
@@ -288,8 +290,11 @@ def _push_paths(repository, event, run):
     if not (_hex40(before) and _hex40(sha)) or before == '0' * 40:
         return None
     base = _verified_base(repository, run)
-    if base is None:
-        return None
+    return None if base is None else _compared(repository, base, sha, run)
+
+
+def _compared(repository, base, sha, run):
+    """The paths changed from `base` to `sha`, or None when they cannot be read."""
     # A rename reports ONE row — filename is the new path, and the old
     # path arrives as previous_filename. Both paths count, so a rename into
     # or out of documentation runs the legs; reading only .filename would
@@ -389,6 +394,16 @@ def comment_only(paths, event, run):
     return True
 
 
+def wait_for_base(event, run):
+    """Let a pricing commit's base finish its run (see classify_wait)."""
+    repository, sha = event.get('repository'), event.get('sha')
+    if bot.is_bot_push(event, run):
+        wait.for_base(
+            sha, lambda: _gate_runs(repository, run),
+            lambda base: data_only(thresholds.bot_data_paths(
+                event, _compared(repository, base, sha, run) or [])))
+
+
 def classify(event, run):
     """Return (docs_only, data_only, comment_only, thresholds_only, setup_only, reason)."""
     paths = changed_paths(event, run)
@@ -433,6 +448,7 @@ def main():
         return sources.decode_output(command, subprocess.run(
             command, capture_output=True, check=True, timeout=60).stdout)
 
+    wait_for_base(event, run)
     documentation, data, comment, threshold, setup, reason = classify(event, run)
     write_outputs(os.environ.get('GITHUB_OUTPUT'), documentation, data,
                   comment, threshold, setup, reason)

@@ -151,8 +151,7 @@ def test_the_early_comment_boundary_is_line_two():
 def test_a_non_source_path_over_runs_without_a_content_read():
     calls = []
     contents = {("m.py", BASE): "x = 1\n", ("m.py", HEAD): "x = 1  # c\n"}
-    assert classify.comment_only(["m.py", "a.json"], EVENT,
-                                 _run(contents, calls=calls)) is False
+    assert classify.comment_only(["m.py", "a.json"], EVENT, _run(contents, calls=calls)) is False
     assert not any("/contents/" in arg for call in calls for arg in call)
 
 
@@ -191,23 +190,19 @@ def test_js_comment_only_and_real_change_via_canned_tokens():
     contents = {("m.js", BASE): "a\n", ("m.js", HEAD): "// c\na\n"}
     same = '[["Identifier", "a", false]]'
     assert classify.comment_only(["m.js"], EVENT, _js_run(contents, same, same)) is True
-    assert classify.comment_only(
-        ["m.js"], EVENT,
-        _js_run(contents, same, '[["Identifier", "b", false]]')) is False
+    assert classify.comment_only(["m.js"], EVENT, _js_run(contents, same, '[["Identifier", "b", false]]')) is False
 
 
 def test_classify_reports_the_comment_only_class():
     contents = {("m.py", BASE): BELOW_WINDOW_BASE, ("m.py", HEAD): BELOW_WINDOW_HEAD}
-    docs, data, comment, _thresholds, _setup, reason = classify.classify(
-        EVENT, _run(contents, paths=["m.py"]))
+    docs, data, comment, _thresholds, _setup, reason = classify.classify(EVENT, _run(contents, paths=["m.py"]))
     assert (docs, data, comment) == (False, False, True)
     assert reason.startswith("comment-only change")
 
 
 def test_write_outputs_emits_all_classifications(tmp_path):
     out = tmp_path / "o.txt"
-    classify.write_outputs(str(out), False, False, True, False, False,
-                           "comment-only change: 2 source files")
+    classify.write_outputs(str(out), False, False, True, False, False, "comment-only change: 2 source files")
     assert out.read_text(encoding="utf-8") == (
         "docs_only=false\n"
         "data_only=false\n"
@@ -348,8 +343,7 @@ def test_comment_only_keeps_the_parallel_canary_gates():
 def test_the_espree_dir_env_name_matches_the_workflow():
     # A wrong name silently disables the whole class with a green gate:
     # the classifier reads one env key and the workflow sets another.
-    step = next(s for s in _ci_gate()["jobs"]["classify"]["steps"]
-                if s.get("id") == "classify")
+    step = next(s for s in _ci_gate()["jobs"]["classify"]["steps"] if s.get("id") == "classify")
     assert classify.ESPREE_DIR_ENV == "CLAUDIT_ESPREE_DIR"
     assert classify.ESPREE_DIR_ENV in (step.get("env") or {})
 
@@ -377,8 +371,7 @@ def test_the_node_helper_strips_comments_and_marks_line_breaks(tmp_path):
     completed = run_node(
         ["node", str(helper), str(module_dir), str(source), "plain"],
         capture_output=True, text=True, check=True, timeout=60)
-    assert json.loads(completed.stdout) == [
-        ["Identifier", "x", False], ["Identifier", "y", True]]
+    assert json.loads(completed.stdout) == [["Identifier", "x", False], ["Identifier", "y", True]]
 
 
 def test_the_node_helper_distinguishes_an_asi_line_break(tmp_path):
