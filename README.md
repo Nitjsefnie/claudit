@@ -263,10 +263,8 @@ unreleased and have no fallback: use `CLAUDIT_GUEST_LOGIN`,
   export-PNG filename. Unset, they reproduce the claudit strings exactly;
   a codexmeter deploy sets `CLAUDIT_APP_NAME=codexmeter` and nothing else changes.
 - `CLAUDIT_APP_PRIVACY_NOTICE_URL` optionally renders a "Privacy notice" link on
-  the sign-in page; unset, the page is unchanged. An operator's notice
-  can disclose the third-party hosts the app contacts: the sign-in page
-  itself loads nothing off-site, while the dashboard behind it fetches
-  fonts.googleapis.com and fonts.gstatic.com.
+  the sign-in page; unset, the page is unchanged. No page loads
+  anything from another host.
 - `CLAUDIT_TIME_ZONE` names the one time zone of the page, an IANA name such as
   `America/New_York` (default `Europe/Prague`). Every time shown, the exported
   PNG included, is in it, and buckets of more than an hour begin on its clock,
@@ -401,9 +399,8 @@ upstream licence notices are in `public/vendor/LICENSES.txt`. The SRI hashes
 in `public/index.html` pin the served bytes. The browser keeps what it compiled
 in its Cache Storage and loads Babel only when a script changed; over plain http,
 where that storage is missing, it compiles at every opening. Script dependencies require no
-client-side internet access. Google Fonts (fonts.googleapis.com /
-fonts.gstatic.com) is cosmetic only; if unreachable, the UI falls back
-to the system font stacks already declared in `public/app.css`.
+client-side internet access, and neither do the two fonts, Inter and
+JetBrains Mono, which `public/vendor/fonts.css` names.
 
 ### First boot of this build over an existing database
 

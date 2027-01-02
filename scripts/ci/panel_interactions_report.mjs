@@ -1,5 +1,5 @@
 // The interaction guard's height snapshot and its final log.
-import { fontFamilies } from './cdn_route.mjs';
+import { fontFamilies } from './sweep_context.mjs';
 import { settleDashboard, trackLayoutRequests } from './layout_waits.mjs';
 
 // Runs in the page through page.evaluate, so it may reference nothing outside.

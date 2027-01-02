@@ -6,7 +6,6 @@ from pathlib import Path
 
 import pytest
 
-from tests.test_cdn_route_js import CDN_PAGE_SETUP
 from tests.node_run import run_node
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,9 +20,9 @@ CDP_PAGE = r"""
 """
 
 
-def _node(body: str, setup: str = ""):
+def _node(body: str):
     url = MODULE.as_uri()
-    script = f"{setup}\nconst mod = await import({json.dumps(url)});\n{body}\n"
+    script = f"const mod = await import({json.dumps(url)});\n{body}\n"
     proc = run_node(
         ["node", "--input-type=module"], input=script, capture_output=True,
         text=True, timeout=60, check=False, encoding="utf-8", errors="strict", cwd=ROOT,
@@ -369,7 +368,7 @@ def _wait_node(body: str):
           error => Object.assign(result, {status: 'rejected', error: error.message}));
         return result;
       };
-    """ + body, setup=CDN_PAGE_SETUP)
+    """ + body)
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

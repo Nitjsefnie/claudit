@@ -19,7 +19,7 @@
 // A role marked on an element that CONTAINS another marked element is
 // skipped as a pair: an element's box includes its descendants, so a
 // wrapper and its own child always "intersect".
-import { createSweepContext } from './cdn_route.mjs';
+import { createSweepContext } from './sweep_context.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';

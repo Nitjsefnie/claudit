@@ -48,6 +48,8 @@ public/*
 !public/vendor/
 public/vendor/*
 !public/vendor/*.js
+!public/vendor/fonts.css
+!public/vendor/*.woff2
 !public/vendor/*.txt
 
 # ---- src/ — browser modules served at /src/* -------------------------------

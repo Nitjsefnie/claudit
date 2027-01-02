@@ -239,7 +239,7 @@ leftover `CLAUDIT_DATABASE_URL_VIZ` in your shell overrides the file too.
 React, ReactDOM and Babel ship in `public/vendor/` and load from the
 server's `/vendor/` paths with SRI hashes over the stripped files.
 Their upstream licence notices ship beside them in `LICENSES.txt`.
-Google Fonts still loads off-site, with system-font fallbacks (README:
+The fonts ship there too, as the files Google Fonts serves (README:
 [Client-side internet requirement](README.md#client-side-internet-requirement)).
 
 ## Tests
