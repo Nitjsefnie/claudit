@@ -4,8 +4,8 @@
     2744
   ],
   ".github/actions/postgres-image/action.yml": [
-    667,
-    1666
+    660,
+    1849
   ],
   ".github/actions/postgres/action.yml": [
     265,
@@ -20,8 +20,8 @@
     1438
   ],
   ".github/dependabot.yml": [
-    3005,
-    4049
+    3002,
+    4206
   ],
   ".github/docker-smoke.compose.yaml": [
     303,
