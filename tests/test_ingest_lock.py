@@ -167,8 +167,7 @@ def test_db_run_lock_swallows_unlock_failure_after_a_successful_run(
 
     assert conn.unlock_calls == 1
     assert conn.closed
-    logged = [r for r in caplog.records
-              if r.name == "claudit.ingest" and r.levelno >= logging.WARNING]
+    logged = [r for r in caplog.records if r.name == "claudit.ingest" and r.levelno >= logging.WARNING]
     assert logged, "a swallowed unlock failure must be logged, not silent"
     assert "server closed the connection" in logged[0].getMessage()
 
@@ -238,11 +237,9 @@ def test_ingest_aborts_mid_run(fresh_db, mini_r2_env, monkeypatch):
 
     monkeypatch.setattr(ingest, "_fetch_parse_persist", abort_after_listing)
     rebuilt: list[int] = []
-    monkeypatch.setattr(ingest, "_rebuild_derived_state",
-                        lambda: rebuilt.append(1))
+    monkeypatch.setattr(ingest, "_rebuild_derived_state", lambda: rebuilt.append(1))
     broadcasts: list[tuple] = []
-    monkeypatch.setattr(ingest.events, "broadcast_threadsafe",
-                        lambda *args, **kwargs: broadcasts.append(args))
+    monkeypatch.setattr(ingest.events, "broadcast_threadsafe", lambda *args, **kwargs: broadcasts.append(args))
 
     try:
         result = ingest.run_ingest("manual")
@@ -252,9 +249,7 @@ def test_ingest_aborts_mid_run(fresh_db, mini_r2_env, monkeypatch):
     assert result.get("aborted") is True, result
     assert "aborted" in result["error"], result
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT finished_at, error, newer FROM ingest_runs "
-            "ORDER BY id DESC LIMIT 1").fetchone()
+        row = c.execute("SELECT finished_at, error, newer FROM ingest_runs ORDER BY id DESC LIMIT 1").fetchone()
     assert row is not None
     assert row[0] is not None, "an aborted run must still close its row"
     assert "aborted" in row[1], row[1]
@@ -286,11 +281,9 @@ def test_rebuild_phase_aborts(fresh_db, mini_r2_env, monkeypatch):
     later: list[int] = []
     monkeypatch.setattr(ingest, "rebuild_tool_rollup", lambda: later.append(1))
     broadcasts: list[tuple] = []
-    monkeypatch.setattr(ingest.events, "broadcast_threadsafe",
-                        lambda *args, **kwargs: broadcasts.append(args))
+    monkeypatch.setattr(ingest.events, "broadcast_threadsafe", lambda *args, **kwargs: broadcasts.append(args))
     invalidated: list[int] = []
-    monkeypatch.setattr(ingest.cache.response_cache, "invalidate",
-                        lambda: invalidated.append(1))
+    monkeypatch.setattr(ingest.cache.response_cache, "invalidate", lambda: invalidated.append(1))
     warmed: list[int] = []
     monkeypatch.setattr(ingest, "warm_common", lambda: warmed.append(1))
 
@@ -306,9 +299,7 @@ def test_rebuild_phase_aborts(fresh_db, mini_r2_env, monkeypatch):
     assert not invalidated, "an aborted run must not mark responses stale"
     assert not warmed, "an aborted run must not warm the cache"
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT finished_at, error, newer FROM ingest_runs WHERE id = %s",
-            (summary["id"],)).fetchone()
+        row = c.execute("SELECT finished_at, error, newer FROM ingest_runs WHERE id = %s", (summary["id"],)).fetchone()
     assert row is not None
     assert row[0] is not None, "the aborted rebuild must still close its row"
     assert "aborted" in row[1], row[1]
@@ -335,8 +326,7 @@ def test_wait_for_run(fresh_db, mini_r2_env):
 
     ingest.run_ingest_locked = slow
     try:
-        t = threading.Thread(
-            target=lambda: seen.update(first=ingest.run_ingest("startup")))
+        t = threading.Thread(target=lambda: seen.update(first=ingest.run_ingest("startup")))
         t.start()
         assert started.wait(timeout=30), "first run never entered"
         assert ingest.wait_for_run(0.2) is False, "a run in flight holds the lock"
@@ -412,11 +402,8 @@ def test_lost_lock_session_aborts_the_run(fresh_db, mini_r2_env, monkeypatch):
     assert summary["aborted"] is True, summary
     assert "lost ingest lock" in summary["error"], summary
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT finished_at, error FROM ingest_runs WHERE id = %s",
-            (summary["id"],)).fetchone()
-    assert row is not None and row[0] is not None, (
-        "a run that lost its lock must still close its row")
+        row = c.execute("SELECT finished_at, error FROM ingest_runs WHERE id = %s", (summary["id"],)).fetchone()
+    assert row is not None and row[0] is not None, ("a run that lost its lock must still close its row")
     assert "lost ingest lock" in row[1], row[1]
     _wait_db_lock_free()
 
@@ -467,8 +454,7 @@ def test_what_a_shutdown_ends_closes_the_run_as_aborted(fresh_db, mini_r2_env, m
 
     monkeypatch.setattr(ingest, "rebuild_rollup", cancelled_rollup)
     later: list[int] = []
-    monkeypatch.setattr(ingest, "rebuild_tool_rollup",
-                        lambda: later.append(1))
+    monkeypatch.setattr(ingest, "rebuild_tool_rollup", lambda: later.append(1))
     try:
         summary = ingest.run_ingest_locked("manual")
     finally:
@@ -478,11 +464,8 @@ def test_what_a_shutdown_ends_closes_the_run_as_aborted(fresh_db, mini_r2_env, m
     assert error_term in summary["error"], summary
     assert not later, "rebuilds after the cancelled statement must be skipped"
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT finished_at, error FROM ingest_runs WHERE id = %s",
-            (summary["id"],)).fetchone()
-    assert row is not None and row[0] is not None, (
-        "a cancelled run must still close its row")
+        row = c.execute("SELECT finished_at, error FROM ingest_runs WHERE id = %s", (summary["id"],)).fetchone()
+    assert row is not None and row[0] is not None, ("a cancelled run must still close its row")
     assert error_term in row[1], row[1]
 
 
@@ -494,9 +477,7 @@ def test_close_open_run_closes_the_row_teardown_could_not_free(fresh_db):
     try:
         assert ingest.close_open_run() is True
         with db.viz_conn() as c:
-            row = c.execute(
-                "SELECT finished_at, error FROM ingest_runs WHERE id = %s",
-                (run_id,)).fetchone()
+            row = c.execute("SELECT finished_at, error FROM ingest_runs WHERE id = %s", (run_id,)).fetchone()
         assert row is not None and row[0] is not None
         assert row[1] == "aborted: shutdown requested"
 
@@ -507,9 +488,7 @@ def test_close_open_run_closes_the_row_teardown_could_not_free(fresh_db):
             c.commit()
         assert ingest.close_open_run() is False
         with db.viz_conn() as c:
-            row = c.execute(
-                "SELECT error FROM ingest_runs WHERE id = %s",
-                (run_id,)).fetchone()
+            row = c.execute("SELECT error FROM ingest_runs WHERE id = %s", (run_id,)).fetchone()
         assert row is not None and row[0] == "closed by the run"
     finally:
         ingest._set_progress(run_id=None)  # pylint: disable=protected-access

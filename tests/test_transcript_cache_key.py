@@ -18,33 +18,17 @@ from fastapi.testclient import TestClient
 from backend import api, cache, db, ingest
 from tests import scratch_db
 
-_ALICE = (
-    b'{"type":"user","message":'
-    b'{"role":"user","content":"alice-only secret"}}\n'
-)
-_BOB = (
-    b'{"type":"user","message":'
-    b'{"role":"user","content":"bob-only secret--"}}\n'
-)
-_CAROL = (
-    b'{"type":"user","message":'
-    b'{"role":"user","content":"carol-only secret"}}\n'
-)
-_ALICE_V2 = (
-    b'{"type":"user","message":'
-    b'{"role":"user","content":"alice-only secret: replaced"}}\n'
-)
+_ALICE = b'{"type":"user","message":{"role":"user","content":"alice-only secret"}}\n'
+_BOB = b'{"type":"user","message":{"role":"user","content":"bob-only secret--"}}\n'
+_CAROL = b'{"type":"user","message":{"role":"user","content":"carol-only secret"}}\n'
+_ALICE_V2 = b'{"type":"user","message":{"role":"user","content":"alice-only secret: replaced"}}\n'
 
 _TWIN_MTIME_NS = 1_000_000_000
 _REPLACED_MTIME_NS = _TWIN_MTIME_NS + 1
 
 # The three twin sessions; sess:carol's directory name carries the `:`
 # the composite key uses as its separator.
-_TWINS = (
-    ("sess-alice", _ALICE),
-    ("sess-bob", _BOB),
-    ("sess:carol", _CAROL),
-)
+_TWINS = (("sess-alice", _ALICE), ("sess-bob", _BOB), ("sess:carol", _CAROL))
 
 
 @pytest.fixture(name="twin_app")
@@ -73,14 +57,10 @@ def _twin_app_fixture(monkeypatch):
     # etag is equal. If this ever stops holding, the tests below stop
     # exercising the bug and must be rebuilt.
     with db.viz_conn() as c:
-        rows = c.execute(
-            "SELECT session_id, r2_etag FROM files WHERE is_main"
-        ).fetchall()
+        rows = c.execute("SELECT session_id, r2_etag FROM files WHERE is_main").fetchall()
     etags = dict(rows)
     assert len(rows) == len(_TWINS), "missing main files row(s)"
-    assert len(set(etags.values())) == 1, (
-        "fixture lost the equal-size+equal-mtime etag collision"
-    )
+    assert len(set(etags.values())) == 1, ("fixture lost the equal-size+equal-mtime etag collision")
 
     app = FastAPI()
     app.include_router(api.router)
@@ -145,9 +125,7 @@ def test_separator_in_file_key_keeps_objects_apart(twin_app):
     assert r_carol.content == _CAROL
 
     with db.viz_conn() as c:
-        rows = c.execute(
-            "SELECT session_id, file_key, r2_etag FROM files WHERE is_main"
-        ).fetchall()
+        rows = c.execute("SELECT session_id, file_key, r2_etag FROM files WHERE is_main").fetchall()
     stored = {sid: cache.transcript_key(fk, etag) for sid, fk, etag in rows}
     assert stored["sess-alice"] != stored["sess:carol"]
     assert cache.transcript_cache.get(stored["sess-alice"]) == _ALICE

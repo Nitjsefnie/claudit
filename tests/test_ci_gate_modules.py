@@ -99,10 +99,7 @@ def test_pr_event_reads_the_pull_request_files_api():
         calls.append(argv)
         return "README.md\ndocs/guide.md\n"
 
-    paths = classify.changed_paths(
-        {"name": "pull_request", "repository": "o/r", "pull_request": "17"},
-        run,
-    )
+    paths = classify.changed_paths({"name": "pull_request", "repository": "o/r", "pull_request": "17"}, run)
     assert paths == ["README.md", "docs/guide.md"]
     argv = calls[0]
     assert "repos/o/r/pulls/17/files" in argv
@@ -144,11 +141,7 @@ def test_push_event_diffs_against_the_previous_master_sha():
             return "classify success\naggregate success\ntests success\n"
         return "src/app.jsx\n"
 
-    paths = classify.changed_paths(
-        {"name": "push", "repository": "o/r",
-         "before": "a" * 40, "sha": "b" * 40},
-        run,
-    )
+    paths = classify.changed_paths({"name": "push", "repository": "o/r", "before": "a" * 40, "sha": "b" * 40}, run)
     assert paths == ["src/app.jsx"]
     assert f"repos/o/r/compare/{'a' * 40}...{'b' * 40}" in calls[-1]
     runs_url = next(arg for arg in calls[0] if WORKFLOW_RUNS_URL in arg)
@@ -204,10 +197,7 @@ def test_unreadable_file_list_over_runs():
     def run(argv):
         raise OSError("gh failed")
 
-    assert classify.changed_paths(
-        {"name": "pull_request", "repository": "o/r", "pull_request": "17"},
-        run,
-    ) is None
+    assert classify.changed_paths({"name": "pull_request", "repository": "o/r", "pull_request": "17"}, run) is None
 
 
 # The exact jq strings the classifier must read the two file lists
@@ -243,8 +233,7 @@ def test_pr_rename_row_yields_both_paths_and_classifies_full():
     # to backend/auth.md as a docs-only change, skips every leg and
     # reports a green aggregate over broken code; the old path must be
     # projected alongside the new.
-    rows = [{"status": "renamed", "filename": "backend/auth.md",
-             "previous_filename": "backend/auth.py"}]
+    rows = [{"status": "renamed", "filename": "backend/auth.md", "previous_filename": "backend/auth.py"}]
     calls = []
 
     def run(argv):
@@ -264,8 +253,7 @@ def test_push_compare_rename_row_yields_both_paths():
     # on the push path: the compare read projects the old
     # path too, so a rename inside the verified-base range is not read
     # as its new docs-only name alone.
-    rows = [{"status": "renamed", "filename": "backend/auth.md",
-             "previous_filename": "backend/auth.py"}]
+    rows = [{"status": "renamed", "filename": "backend/auth.md", "previous_filename": "backend/auth.py"}]
     calls = []
 
     def run(argv):
@@ -277,11 +265,7 @@ def test_push_compare_rename_row_yields_both_paths():
             return "classify success\naggregate success\ntests success\n"
         return _apply_files_jq(argv[argv.index("--jq") + 1], {"files": rows})
 
-    paths = classify.changed_paths(
-        {"name": "push", "repository": "o/r",
-         "before": "a" * 40, "sha": "b" * 40},
-        run,
-    )
+    paths = classify.changed_paths({"name": "push", "repository": "o/r", "before": "a" * 40, "sha": "b" * 40}, run)
     assert paths == ["backend/auth.md", "backend/auth.py"]
     compare = next(call for call in calls if "/compare/" in _url(call))
     assert compare[compare.index("--jq") + 1] == COMPARE_FILES_JQ
@@ -290,8 +274,7 @@ def test_push_compare_rename_row_yields_both_paths():
 def test_reverse_rename_yields_both_paths():
     # A .md renamed INTO a code path carries the same exposure in
     # reverse: the old docs path and the new code path both count.
-    rows = [{"status": "renamed", "filename": "backend/auth.py",
-             "previous_filename": "docs/a.md"}]
+    rows = [{"status": "renamed", "filename": "backend/auth.py", "previous_filename": "docs/a.md"}]
 
     def run(argv):
         return _apply_files_jq(argv[argv.index("--jq") + 1], rows)
@@ -347,8 +330,7 @@ def test_classify_docs_only():
 
 
 def test_classify_unreadable_paths_run_everything():
-    docs_only, data_only, _comment, _thresholds, _setup, reason = classify.classify(
-        {"name": "push"}, lambda argv: "")
+    docs_only, data_only, _comment, _thresholds, _setup, reason = classify.classify({"name": "push"}, lambda argv: "")
     assert (docs_only, data_only) == (False, False)
     assert "full" in reason
 
@@ -371,15 +353,12 @@ def test_event_from_environment():
             "GITHUB_SHA": "b" * 40,
             **supplied,
         })
-        assert event == {"name": "push", "repository": "o/r",
-                         "before": before, "sha": "b" * 40,
-                         "pull_request": number}
+        assert event == {"name": "push", "repository": "o/r", "before": before, "sha": "b" * 40, "pull_request": number}
 
 
 def test_write_outputs(tmp_path):
     out = tmp_path / "output.txt"
-    classify.write_outputs(str(out), True, False, False, False, False,
-                           "documentation-only change: 2 paths")
+    classify.write_outputs(str(out), True, False, False, False, False, "documentation-only change: 2 paths")
     assert out.read_text(encoding="utf-8") == (
         "docs_only=true\n"
         "data_only=false\n" "comment_only=false\n"
@@ -418,10 +397,7 @@ def _needs(**overrides):
     flip the classifier output. The data-only fold pins carry
     their own helper in test_ci_gate_botdata.py.
     """
-    doc = {
-        "classify": {"result": "success", "outputs": {"docs_only": "false",
-                                                      "data_only": "false"}},
-    }
+    doc = {"classify": {"result": "success", "outputs": {"docs_only": "false", "data_only": "false"}}}
     for leg in LEGS[1:]:
         doc[leg] = {"result": "success"}
     doc["classify"]["outputs"]["docs_only"] = overrides.pop("docs_only", "false")
@@ -544,8 +520,7 @@ def test_aggregate_docs_only_output_missing_reads_as_not_docs_only():
 
 def test_aggregate_summary_is_markdown_naming_every_leg(tmp_path):
     doc = _needs(docs_only="true")
-    doc["classify"]["outputs"].update(
-        comment_only="false", thresholds_only="false", setup_only="false")
+    doc["classify"]["outputs"].update(comment_only="false", thresholds_only="false", setup_only="false")
     doc["classify"]["outputs"]["reason"] = "documentation-only change: 3 paths"
     for leg in LEGS[1:]:
         doc[leg] = {"result": "skipped"}
