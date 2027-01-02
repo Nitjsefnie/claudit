@@ -46,8 +46,7 @@ def test_codex_search_count_per_reply(name, expected):
 
 def test_codex_compaction_request_is_booked_from_its_token_usage_record():
     recs = _parse("rollout_compaction_usage.jsonl")["records"]
-    assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"]) for r in recs] == [
-        ("t-1:301000", 300_000, 1_000), ("t-1:resp-2", 310_000, 4_000)]
+    assert [(r["uuid"], r["fresh_tokens"], r["output_tokens"]) for r in recs] == [("t-1:301000", 300_000, 1_000), ("t-1:resp-2", 310_000, 4_000)]
     for rec in recs:
         metered = _billed_input(rec) > pricing.long_context_threshold("gpt-5.6-luna")
         assert rec["long_context"] is metered and rec["generation_s"] is None

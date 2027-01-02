@@ -45,7 +45,6 @@ def test_codex_turns_ignore_injected_user_xml():
     <user_instructions> open no turn and count no prompt (R1:
     no lane code change — this fixture pins that the lane path stays
     immune so drift fails loudly)."""
-    out = parse.parse_file("codex/codex_user_xml.jsonl",
-                           _read("codex_user_xml.jsonl"))
+    out = parse.parse_file("codex/codex_user_xml.jsonl", _read("codex_user_xml.jsonl"))
     assert out["prompt_count"] == 1
     assert len(out["records"]) == 1
