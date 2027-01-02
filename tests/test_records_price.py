@@ -565,6 +565,8 @@ def test_dashboard_response_is_byte_identical(cost_client):
     epoch = float(_EP_TS.timestamp())
     # Model totals add the two hourly floats, rather than the SQL total.
     hourly_cost = _EP_SMALL_COST + _EP_ROWS[1][5]
+    plain, metered = ([round(usd, 6) for kind, usd in buckets.items() if kind != "web_search"] for buckets in (
+        _endpoint_buckets((1042, 507, 2013, 109, 100, 200)), _endpoint_buckets((300000, 0, 0, 50, 0, 0), (1.5, 2.0))))
     expected = {
         "range": "4d", "project": None, "bucket_s": 1800,
         "hourly": [
@@ -575,14 +577,14 @@ def test_dashboard_response_is_byte_identical(cost_client):
              "provider": None, "input_tokens": 1042, "output_tokens": 109,
              "cache_5m_tokens": 100, "cache_1h_tokens": 200, "cache_unsplit_tokens": 207,
              "cache_read_tokens": 2013, "thinking_tokens": 20,
-             "cost_usd": _EP_SMALL_COST, "requests": 2, "session_count": 1,
+             "cost_usd": _EP_SMALL_COST, "cost_split": plain, "requests": 2, "session_count": 1,
              "lines_added": 0, "lines_deleted": 0},
             {"hour": bucket, "model": SEED_MODEL, "long_context": True,
              "provider": None, "long_context_input_mult": 1.5,
              "long_context_output_mult": 2.0, "input_tokens": 300000, "output_tokens": 50,
              "cache_5m_tokens": 0, "cache_1h_tokens": 0, "cache_unsplit_tokens": 0,
              "cache_read_tokens": 0, "thinking_tokens": 10,
-             "cost_usd": _EP_ROWS[1][5], "requests": 1, "session_count": 0,
+             "cost_usd": _EP_ROWS[1][5], "cost_split": metered, "requests": 1, "session_count": 0,
              "lines_added": 0, "lines_deleted": 0},
         ],
         "token_types": ["input_tokens", "output_tokens",
