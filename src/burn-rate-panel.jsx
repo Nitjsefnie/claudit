@@ -136,11 +136,13 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
     return out;
   }
 
+  // The lines leave out a session without a meaningful rate.
+  const rated = sessionData.filter(s => !s.brief);
   const series = {
-    output: { color: window.dashboardCol.outputTokens, label: 'Output', vals: ema(sessionData.map(s => s.out_per_h)) },
-    input:  { color: window.dashboardCol.inputTokens, label: 'Input',  vals: ema(sessionData.map(s => s.input_per_h)) },
-    cc:     { color: window.dashboardCol.cacheCreateTokens, label: 'Cache Create', vals: ema(sessionData.map(s => s.cc_per_h)) },
-    cr:     { color: window.dashboardCol.cacheReadTokens, label: 'Cache Read',   vals: ema(sessionData.map(s => s.cr_per_h)) },
+    output: { color: window.dashboardCol.outputTokens, label: 'Output', vals: ema(rated.map(s => s.out_per_h)) },
+    input:  { color: window.dashboardCol.inputTokens, label: 'Input',  vals: ema(rated.map(s => s.input_per_h)) },
+    cc:     { color: window.dashboardCol.cacheCreateTokens, label: 'Cache Create', vals: ema(rated.map(s => s.cc_per_h)) },
+    cr:     { color: window.dashboardCol.cacheReadTokens, label: 'Cache Read',   vals: ema(rated.map(s => s.cr_per_h)) },
   };
 
   // The legend is packed BEFORE the plot box is sized: padB below
@@ -169,13 +171,13 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
   const DENSE_STEPS = 32; // sub-points per segment
   function densify(vals) {
     const dense = [];
-    if (sessionData.length === 0) return dense;
-    if (sessionData.length === 1) {
-      dense.push({ ts: sessionData[0].mid, val: vals[0], srcIdx: 0, t: 0 });
+    if (rated.length === 0) return dense;
+    if (rated.length === 1) {
+      dense.push({ ts: rated[0].mid, val: vals[0], srcIdx: 0, t: 0 });
       return dense;
     }
-    for (let i = 0; i < sessionData.length - 1; i++) {
-      const a = sessionData[i], b = sessionData[i + 1];
+    for (let i = 0; i < rated.length - 1; i++) {
+      const a = rated[i], b = rated[i + 1];
       const va = vals[i], vb = vals[i + 1];
       for (let s = 0; s < DENSE_STEPS; s++) {
         const t = s / DENSE_STEPS;
@@ -187,8 +189,8 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
         });
       }
     }
-    const last = sessionData.length - 1;
-    dense.push({ ts: sessionData[last].mid, val: vals[last], srcIdx: last, t: 0 });
+    const last = rated.length - 1;
+    dense.push({ ts: rated[last].mid, val: vals[last], srcIdx: last, t: 0 });
     return dense;
   }
   const densified = {};
@@ -244,10 +246,8 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
         lines: [['when', fmtDate_B(nearLimit.ts, {full:true})]] });
       return;
     }
-    // Check proximity to EMA lines (output/input/cache create/cache read).
-    // Use the densified curves so hover works along the whole line, not
-    // only where session points exist.
-    if (sessionData.length > 0) {
+    // The densified curves let a hover hit an EMA line anywhere, not only at session points.
+    if (rated.length > 0) {
       let bestSeriesKey = null, bestSeriesD = 1e9, bestPoint = null;
       for (const k of Object.keys(series)) {
         const dense = densified[k];
@@ -266,7 +266,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
       if (bestSeriesKey && bestSeriesD < 14 && bestSeriesD < dotD - 4
           && !(best && dotD <= dotRBest + 2)) {
         const sk = series[bestSeriesKey];
-        const sAtCol = sessionData[bestPoint.srcIdx];
+        const sAtCol = rated[bestPoint.srcIdx];
         const raw = {
           output: sAtCol.out_per_h,
           input:  sAtCol.input_per_h,
@@ -282,7 +282,7 @@ function BurnRatePanel({ events, sessions, totalSessions, limitHits: rawLimitHit
             ['when',         fmtDate_B(bestPoint.ts, {full:true})],
             ['model',        sAtCol.primary],
             ['EMA tok/hr',   humanFmt_B(bestPoint.val)],
-            ['raw tok/hr',   sAtCol.brief ? NO_RATE_B : humanFmt_B(raw)],
+            ['raw tok/hr',   humanFmt_B(raw)],
           ],
         });
         return;

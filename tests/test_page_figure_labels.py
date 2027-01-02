@@ -65,6 +65,16 @@ def test_a_burn_dot_gives_the_true_length_and_start_and_no_rate_from_seconds(ext
 
 
 @needs_node
+def test_a_session_of_seconds_does_not_move_the_burn_rate_lines():
+    sessions = [{**_SESSION, "session_id": str(n), "start_ts": start, "end_ts": start + length, "output_tokens": tokens} for n, (start, length, tokens) in enumerate(((1767261600, 7200, 20000), (1767270000, 5, 20), (1767272400, 7200, 20000)))]
+    line, = _page(f"""const d = window.backendDashToShape({json.dumps({"bucket_s": 300, "hourly": [], "sessions": sessions})});
+      start(createElement(window.BurnRatePanel, {{ events: [], sessions: d.sessionsOverride, limitHits: [], windowBoundaries: [], range: d.range }})); await settle();
+      return all(TREE).filter(n => n.type === 'polyline' && n.props.stroke === window.dashboardCol.outputTokens).map(n => n.props.points);""")
+    heights = [float(point.split(",")[1]) for point in line.split()]
+    assert len(heights) > 2 and max(heights) - min(heights) < 0.01
+
+
+@needs_node
 def test_a_session_older_than_the_range_shows_its_own_start_and_length():
     rows = _page(f"""ANS.dash = {{ sessions: [{json.dumps({**_SESSION, "began_ts": 1767175236})}] }};
       start(createElement(window.SessionsList, {{ backendOn: true, project: 'p', range: '1d', onOpen() {{}} }})); await settle();
