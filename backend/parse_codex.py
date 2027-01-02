@@ -84,6 +84,17 @@ def _codex_counter_restarted(st: _CodexState, before: dict, total: dict, last: d
             and _codex_usage(as_dict(st.usage_record[2].get("usage"))) == total)
 
 
+def _codex_less_cut(st: _CodexState, delta: dict, last: dict) -> dict:
+    """The snapshot's own usage: a Codex that was not killed counts the cut requests too."""
+    own = _codex_usage(last if st.usage_record is None else as_dict(st.usage_record[2].get("usage")))
+    rest = delta
+    for usage in reversed(st.cut):
+        rest = {k: rest[k] - usage[k] for k in _CODEX_USAGE_KEYS}
+        if rest == own or (st.usage_record is None and not any(rest.values())):
+            return rest
+    return delta
+
+
 def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
                        payload: dict) -> None:
     """Book one billing record per real request."""
@@ -106,6 +117,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     delta = dict(zip(_CODEX_USAGE_KEYS,
                      map(sub, cumulative.values(), st.prev_usage.values())))
     st.prev_usage = cumulative
+    if st.cut:
+        delta = _codex_less_cut(st, delta, as_dict(info.get("last_token_usage")))
     # a duplicate or a snapshot that does not advance
     repeated = delta["input_tokens"] <= 0 and max(list(delta.values())[:-1]) <= 0
     searches = st.searches
@@ -115,6 +128,8 @@ def _codex_token_count(st: _CodexState, line_num: int, ts: datetime | None,
     if repeated:
         _codex_bill_searches(st, line_num, ts, uuid, delta)
     else:
+        st.usage_record = None
+        st.cut.clear()
         _codex_book(st, line_num, ts, uuid, delta, len(searches) if searches else None,
                     st.lane_generation.bind() if st.lane_generation is not None else None)
     if searches:
@@ -148,7 +163,9 @@ def _codex_bill_searches(st: _CodexState, line_num: int, ts: datetime | None,
             _codex_book(st, line_num, ts, uuid, usage, 1)
 
 
-def _codex_search(st: _CodexState, line_num: int, search_id: object) -> None:
+def _codex_search(st: _CodexState, line_num: int, search_id: object, action: object) -> None:
+    if as_dict(action).get("type") not in (None, "search"):
+        return  # opening a page and finding in one cost no search fee
     if not search_id and 0 < st.fork_line < line_num:
         search_id = f"{st.thread_id or ''}:{line_num}"
     st.searches.append((line_num, str(search_id or "")))
@@ -274,10 +291,12 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_rate_limit(st, line_num, ts, payload)
         _codex_token_count(st, line_num, ts, payload)
     elif ptype == "task_started":
+        _codex_book_cut(st)  # before the owner and the turn change
         if st.lineage and note_task(st, line_num, payload.get("started_at")):
             _codex_settle_inherited_searches(st)
         _turn_boundary(st, line_num, ts)
     elif ptype in ("task_complete", "turn_aborted"):
+        _codex_book_cut(st)
         _end_turn(st, line_num, ts)
     elif ptype == "agent_message":
         if st.lane_generation is not None:
@@ -317,26 +336,43 @@ def _codex_rare_event(st: _CodexState, ptype: str, line_num: int, payload: dict)
         # hosted web_search_call writes none, so any other id adds nothing.
         call_id = str(payload.get("call_id") or "")
         if call_id.startswith("exec-") or call_id in st.web_run_calls:
-            _codex_search(st, line_num, call_id)
+            _codex_search(st, line_num, call_id, payload.get("action"))
 
 
 def _codex_compaction(st: _CodexState, rtype: str, line_num: int,
                       ts: datetime | None, payload: dict) -> None:
     """No token_count reports a compaction: book its token_usage_record."""
     if rtype == "token_usage_record":
-        st.usage_record = (line_num, ts, payload)
+        _codex_book_cut(st)
+        st.usage_record = (line_num, ts, payload, (st.model, st.service_tier))
+    elif st.usage_record is not None and st.usage_record[0] == line_num - 1:
+        _codex_book_usage_record(st)
+
+
+def _codex_book_usage_record(st: _CodexState, searches: int | None = None) -> None:
+    """Book the pending token_usage_record by itself, at the model and tier of its line."""
+    if st.usage_record is None:
         return
-    if st.usage_record is None or st.usage_record[0] != line_num - 1:
-        return
-    rec_line, rec_ts, rec = st.usage_record
+    rec_line, rec_ts, rec, rates = st.usage_record
     st.usage_record = None
-    usage = as_dict(rec.get("usage"))
-    if usage:
-        response_id = rec.get("response_id")
-        _codex_book_aside(st, rec_line, rec_ts,
-                          _codex_record_uuid(st, response_id, rec_line) if response_id
-                          else f"{st.file_key}:{rec_line}",
-                          _codex_usage(usage))
+    usage = _codex_usage(as_dict(rec.get("usage")))
+    if not any(usage.values()):
+        return
+    response_id = rec.get("response_id")
+    current = st.model, st.service_tier
+    st.model, st.service_tier = rates
+    _codex_book_aside(st, rec_line, rec_ts,
+                      _codex_record_uuid(st, response_id, rec_line) if response_id
+                      else f"{st.file_key}:{rec_line}", usage, searches)
+    st.model, st.service_tier = current
+
+
+def _codex_book_cut(st: _CodexState) -> None:
+    """Book a request without a token_count: later totals leave it out if Codex was killed."""
+    if st.usage_record is not None:
+        st.cut.append(_codex_usage(as_dict(st.usage_record[2].get("usage"))))
+        _codex_book_usage_record(st, len(st.searches) or None)
+        st.searches.clear()
 
 
 def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
@@ -350,7 +386,7 @@ def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
     elif ptype == "web_search_call":
         if clock is not None:
             clock.response_line(ts)
-        _codex_search(st, line_num, payload.get("id"))
+        _codex_search(st, line_num, payload.get("id"), payload.get("action"))
         _mark_assistant_event(st, ts)
     elif ptype in ("reasoning", "local_shell_call"):
         if clock is not None:
@@ -420,6 +456,7 @@ def parse(file_key: str, blob: bytes, *, collection: CollectionPolicy = ALL_COLL
 
         _codex_dispatch(st, str(obj.get("type") or ""), line_num, ts_dt, payload)
 
+    _codex_book_cut(st)
     out = _finish_parse(st, len(lines))
     mark_replay(out, st.fork_line)
     return out
