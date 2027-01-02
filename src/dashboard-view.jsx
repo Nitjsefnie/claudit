@@ -5,7 +5,6 @@ let ratesLoaded = false;
 function TokenBreakdownPanel({ events, isGuess }) {
   const [activeModel, setActiveModel] = useState('');
   const [rates, setRates] = useState({ loaded: ratesLoaded, error: '' });
-  // The server has priced its own rows; a transcript's or the demo's are priced here.
   const unpriced = useMemo(() => events.some(e => !e.cost_split), [events]);
   useEffect(() => {
     if (!unpriced) return undefined;

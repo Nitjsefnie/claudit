@@ -1,9 +1,8 @@
 // The Token Breakdown decomposition (SV-COST-SPLIT): a pure fold over
 // dashboard events, priced per record exactly as pricing.compute_cost
 // stores it, so the panel's bars always sum to the stored totals they
-// decompose. Mirrors backend/api_common.py's fold, which prices the
-// server's rows (`cost_split`). `priced` is false until the rate tables
-// that any other event needs have arrived: every cost is 0 then.
+// decompose. Mirrors backend/api_common.py's fold. `priced` is false
+// until the tables that rows without `cost_split` need have arrived.
 window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = true) {
   const t = { input: 0, output: 0, cc: 0, cr: 0, eph5: 0, eph1h: 0 };
   for (const e of events) {
@@ -23,7 +22,7 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = t
       const unsplit = Math.max(0, (e.cache_create || 0) - (e.ephemeral_5m || 0) - (e.ephemeral_1h || 0));
       if (e.cost_split) {
         const [fresh, c5, c1h, read, out] = e.cost_split.map(usd => usd * 1_000_000);
-        const open = unsplit / (unsplit + (e.ephemeral_1h || 0) || 1); // both at the 1h rate
+        const open = unsplit / (unsplit + (e.ephemeral_1h || 0) || 1);
         c.input += fresh; c.eph5 += c5; c.eph1h += c1h * (1 - open); c.ccUnsplit += c1h * open; c.cr += read; c.output += out;
         continue;
       }
