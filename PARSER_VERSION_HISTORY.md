@@ -572,5 +572,5 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
   `token_usage_record`, where it was missing, and a web action other than `search`
   (`open_page`, `find_in_page`) no longer counts and costs as a search. The lines a forked
   Claude session copies are marked `is_replay`, and the prompts, turns and rate-limit hits a
-  fork of Claude or Codex copies count for the session they come from. The check for a free
-  model is cached, which changes no price. Reparses `claude`, `codex`, `kimi-code` and `legacy`.
+  fork of Claude or Codex copies count for the session they come from. A compaction's summary and
+  the user's request a workflow shows its agent are no prompts. The check for a free model is cached, which changes no price. Reparses `claude`, `codex`, `kimi-code` and `legacy`.

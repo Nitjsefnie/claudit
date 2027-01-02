@@ -27,6 +27,10 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   `DISTINCT ON (uuid) ORDER BY uuid, <replay-last>, <unattributed-last>,
   file_key` picks. No persisted Phase 2 rollup.
 - `<task-notification>` ref detection for sub-agent jsonls.
+- Text Claude Code writes as a user record is no prompt and splits no turn: a
+  record with `isMeta` that no typed command precedes, one with
+  `isCompactSummary`, a text that opens with an XML tag, and the
+  `[Workflow harness — user request]` an agent gets before its task.
 - Sidecar `data/subagents/agent-*.jsonl` resolution.
 - Context turns: backend and browser `computeTurnStats` use line order, take a
   turn's last usage and drop a turn whose context is zero or above
