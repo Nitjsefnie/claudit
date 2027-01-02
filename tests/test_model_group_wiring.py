@@ -162,6 +162,7 @@ def test_the_group_module_loads_before_the_panels_that_call_it():
     first Overview paint rather than failing any test."""
     html = INDEX.read_text(encoding="utf-8")
     assert html.index("/src/model-group.js") < html.index("/src/dashboard-charts.jsx")
+    assert html.index("/src/model-colors.js") < html.index("/src/dashboard-charts.jsx")
     assert html.index("/src/model-group.js") < html.index("/src/app.jsx")
 
 
