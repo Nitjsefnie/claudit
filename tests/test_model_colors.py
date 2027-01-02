@@ -15,13 +15,8 @@ CHARTS_JSX = Path(__file__).resolve().parent.parent / "src" / "dashboard-charts.
 def _node_probe(keys):
     script = f"""
       global.window = {{}};
-      const fs = require('fs');
-      const src = fs.readFileSync({str(CHARTS_JSX)!r}, 'utf8');
-      const start = src.indexOf('// --- Model colours');
-      const end = src.indexOf('// --- End model colours');
-      if (start < 0 || end <= start) throw new Error('model colour block extraction failed');
-      eval(src.slice(start, end) + '\\nwindow.__colors = MODEL_COLORS;');
-      const c = window.__colors;
+      require({str(CHARTS_JSX.parent / "model-colors.js")!r});
+      const c = window.modelColors;
       const out = {{ __symbol: c[Symbol.iterator] === undefined, __hardcoded: Object.keys(c) }};
       for (const k of {json.dumps(keys)}) out[k] = c[k];
       console.log(JSON.stringify(out));
@@ -73,15 +68,16 @@ def test_unknown_models_get_a_derived_colour_not_grey():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
-def test_derived_hue_stays_clear_of_the_hardcoded_hues():
-    """Else an unknown model passes for Opus or Sonnet at a glance."""
-    names = ["bonsai-2-27b", "gpt-5-6-sol", "kimi-k2", "mimo-v2-6-pro"]
-    out = _node_probe(names)
-    for k in names:
-        assert OKLCH.match(out[k]), (k, out[k])
-        hue = float(out[k].split()[-1].rstrip(")"))
-        for fixed in (350, 5, 25, 55, 90, 275, 245, 305, 175, 318, 330):
-            assert 8 <= abs(hue - fixed) <= 352, (k, out[k], fixed)
+def test_models_in_use_and_models_to_come_can_be_told_apart():
+    """The next release has no entry yet: its colour keeps clear of the listed ones and of every other derived one."""
+    current = ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2"]
+    derived = [f"claude-{name}-6-{n}" for name in ("opus", "sonnet", "haiku", "fable") for n in (1, 2)] + ["bonsai-2-27b", "gpt-5-6-sol", "kimi-k2"]
+    listed = _node_probe([])["__hardcoded"]
+    assert set(current) <= set(listed) and not set(derived) & set(listed)
+    seen = {name: _seen_without_green(colour) for name, colour in _node_probe(listed + derived).items() if not name.startswith("__")}
+    near = [(one, other) for one, other in itertools.combinations(seen, 2)
+            if (one in derived or other in derived or {one, other} <= set(current)) and math.dist(seen[one], seen[other]) < 10]
+    assert not near
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")

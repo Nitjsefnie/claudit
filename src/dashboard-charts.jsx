@@ -32,74 +32,6 @@ const COL = {
   linesDeleted:      'oklch(0.68 0.19 15)',   // red — deletions (positive series)
 };
 
-// --- Model colours
-// Hand-picked colours, keyed on the canonical name shortModelName produces
-// (vendor prefix included). Unknown models need distinct fallback colours
-// so a new lane or generation does not collapse into one grey series.
-const MODEL_COLOR_TABLE = {
-  'claude-fable-5-1':   'oklch(0.84 0.12 318)',
-  'claude-fable-5':     'oklch(0.78 0.17 330)',
-  'claude-opus-5':      'oklch(0.72 0.18 350)',
-  'claude-opus-4-8':    'oklch(0.70 0.17 5)',
-  'claude-opus-4-7':    'oklch(0.72 0.16 25)',
-  'claude-opus-4-6':    'oklch(0.78 0.14 55)',
-  'claude-opus-4-5':    'oklch(0.85 0.14 90)',
-  'claude-sonnet-5':    'oklch(0.75 0.15 275)',
-  'claude-sonnet-4-6':  'oklch(0.78 0.14 245)',
-  'claude-sonnet-4-5':  'oklch(0.72 0.16 305)',
-  'claude-haiku-4-5':   'oklch(0.90 0.10 175)',
-  '<synthetic>':        'oklch(0.65 0.02 260)',
-};
-
-// FNV-1a over the key: cheap, deterministic, and spreads adjacent ids
-// ("opus-4-7" / "opus-4-8") far apart, which a sum of char codes does not.
-function hashModelKey(key) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < key.length; i++) {
-    h ^= key.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h;
-}
-
-// Degrees of hue kept clear on either side of every hand-picked hue, so a
-// generated colour cannot impersonate Opus or Sonnet at a glance.
-const MODEL_HUE_GUARD = 10;
-const MODEL_FIXED_HUES = Object.values(MODEL_COLOR_TABLE)
-  .map(c => parseFloat(c.split(' ')[2]));
-
-function hueDistance(a, b) {
-  const d = Math.abs(a - b) % 360;
-  return d > 180 ? 360 - d : d;
-}
-
-// A colour derived from the key alone: same key, same colour, on every
-// panel and every reload. The hue starts at the hash and steps by a
-// coprime stride until it is outside every guard band; L and C match the
-// hand-picked entries so the derived swatches sit in the same palette.
-function derivedModelColor(key) {
-  let hue = hashModelKey(key) % 360;
-  for (let i = 0; i < 360; i++) {
-    if (MODEL_FIXED_HUES.every(f => hueDistance(hue, f) >= MODEL_HUE_GUARD)) break;
-    hue = (hue + 37) % 360;
-  }
-  return `oklch(0.76 0.14 ${hue})`;
-}
-
-// Shared palette: listed keys use hand-picked colours; other strings get
-// memoised derived colours (one hash/model/page). Non-string keys, e.g.
-// Symbol.iterator from spread/JSON, pass through to avoid colouring reflection.
-const derivedModelColors = {};
-const MODEL_COLORS = new Proxy(MODEL_COLOR_TABLE, {
-  get(table, key) {
-    if (typeof key !== 'string') return table[key];
-    if (Object.prototype.hasOwnProperty.call(table, key)) return table[key];
-    if (!derivedModelColors[key]) derivedModelColors[key] = derivedModelColor(key);
-    return derivedModelColors[key];
-  },
-});
-// --- End model colours
-
 function humanFmt(v, isCurrency) {
   return window.humanFormat.fmt(v, isCurrency);
 }
@@ -820,7 +752,6 @@ window.Tooltip = Tooltip;
 window.useChartA11y = useChartA11y;
 window.dashboardTheme = TH;
 window.dashboardCol = COL;
-window.modelColors = MODEL_COLORS;
 window.humanFmt = humanFmt;
 window.humanCurrency = humanCurrency;
 window.timeTicks = timeTicks;

@@ -10,7 +10,7 @@ import pytest
 from tests.node_run import run_node
 
 ROOT = Path(__file__).resolve().parents[1]
-LOADED = [str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "model-group.js", "dashboard-charts.jsx", "context-impact-panel.jsx")]
+LOADED = [str(ROOT / "src" / f) for f in ("dashboard-fetch.js", "human-format.js", "model-group.js", "model-colors.js", "dashboard-charts.jsx", "context-impact-panel.jsx")]
 
 _HARNESS = """
 let PAYLOAD = %s; const PROJECT = %s, Babel = require(%s), urls = [], effects = [], live = new Map(), observers = [];

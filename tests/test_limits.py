@@ -86,7 +86,7 @@ const NOW = Date.UTC(2026, 0, 9, 12), H = 36e5, iso = t => new Date(t).toISOStri
 const at = (account, used, hours, more) => ({ account, window_s: 604800, used_percent: used, resets_at: iso(NOW + hours * H), read_at: iso(NOW), course: [], ...more });
 const group = (...limits) => limitGroups(limits, NOW)[0], left = 168 * 0.38, near = v => v == null ? null : Math.round(v);
 """
-_FILES = [str(ROOT / "src" / name) for name in ("dashboard-fetch.js", "human-format.js", "model-group.js", "dashboard-shape.js", "ctx-axis.js", "dashboard-binning.js", "dashboard-charts.jsx", "dashboard-charts-extra.jsx", "chart-keys.jsx", "project-course-panel.jsx", "limits-panel.jsx")]
+_FILES = [str(ROOT / "src" / name) for name in ("dashboard-fetch.js", "human-format.js", "model-group.js", "model-colors.js", "dashboard-shape.js", "ctx-axis.js", "dashboard-binning.js", "dashboard-charts.jsx", "dashboard-charts-extra.jsx", "chart-keys.jsx", "project-course-panel.jsx", "limits-panel.jsx")]
 
 
 @needs_node

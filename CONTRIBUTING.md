@@ -838,6 +838,8 @@ src/              — served at /src/* (in-browser Babel)
                     JS, so node can execute it)
   dashboard-summary.jsx — the Overview's status block and its tiles, with
                     their change against /api/period-before
+  model-colors.js — a colour for every model: the listed ones, and one apart
+                    from all given so far for any other name
   dashboard-charts.jsx — core SVG panels
   chart-keys.jsx  — the slider that reads a chart's tooltips out by keyboard
   dashboard-charts-extra.jsx — context growth, cache TTL panels
