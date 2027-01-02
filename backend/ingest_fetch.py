@@ -25,7 +25,7 @@ from backend.ingest_timing import (
     _RUN_TIMING, _RunTiming, _emit_fetch_parse_parts,
 )
 from backend.ingest_workers import (
-    parse_pool, parse_process_count, persist_thread_count, worker_count,
+    parse_pool, parse_process_count, persist_thread_count, submit_parse, worker_count,
 )
 
 log = logging.getLogger("claudit.ingest")
@@ -331,7 +331,7 @@ def pipeline_pool(todo: list[tuple], parser_version: str,
                 stored_by_key = {o.key: stored for o, _p, stored in items}
                 persist_futures: dict = {}
                 parse_futures = {
-                    pool.submit(parse_wire, it, parse_call, timed): it
+                    submit_parse(pool, parse_wire, it, parse_call, timed): it
                     for it in items}
                 if pending is not None:
                     drain(*pending)
