@@ -5,6 +5,21 @@ with ours. This project is a cost-accounting tool, so a report that says
 "your figure is wrong and here is the arithmetic" is the most valuable
 thing you can send.
 
+## Claiming an issue
+
+Claim the issue before you start: a pull request passes the gate only when it
+names an issue assigned to its author. [Commit subjects](#commit-subjects) and
+[Pull requests](#pull-requests) hold the rules for the rest.
+
+You do not need write access to take an issue: comment exactly `/claim`
+on an open, unassigned issue and the claim workflow assigns you.
+`/unclaim` (or `/release`, the same command under two names) hands it
+back, removing only your own assignment. The whole comment must be
+exactly the command — `please /claim this` claims nothing — and a
+carried issue number (`/claim #7`) must name the issue it is commented
+on. Bot comments, pull requests and closed issues are ignored, and a
+refused command is answered on the issue, not silently dropped.
+
 ## LLM and agent contributions are welcome
 
 You may use an LLM or a coding agent to write your contribution. There is
@@ -16,11 +31,13 @@ Two conditions, and they are about honesty rather than provenance:
 1. **Disclose the model** with a trailer on each commit it authored:
 
    ```
-   Co-Authored-By: <Model Name> <noreply@example.com>
+   Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>
    ```
 
-   e.g. `Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>`. One
-   primary-author trailer per commit.
+   Name the exact model with its version, as its provider spells it, and the
+   provider's address. The name of a family, a product or an agent is not
+   enough. If your tool does not show the model, leave the trailer out and say
+   so in the pull request. One primary-author trailer per commit.
 
 2. **Do not submit claims you have not verified.** This matters more here
    than in most repos, because plausible-looking cost arithmetic is very
@@ -924,17 +941,6 @@ examples/         — claudit.service
   (line length in particular) are switched off on purpose — match the
   surrounding file for style, and treat anything the linters do flag
   as a real finding.
-
-## Claiming an issue
-
-You do not need write access to take an issue: comment exactly `/claim`
-on an open, unassigned issue and the claim workflow assigns you.
-`/unclaim` (or `/release`, the same command under two names) hands it
-back, removing only your own assignment. The whole comment must be
-exactly the command — `please /claim this` claims nothing — and a
-carried issue number (`/claim #7`) must name the issue it is commented
-on. Bot comments, pull requests and closed issues are ignored, and a
-refused command is answered on the issue, not silently dropped.
 
 ### Commit subjects
 
