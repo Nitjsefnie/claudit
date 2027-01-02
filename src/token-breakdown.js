@@ -1,8 +1,9 @@
 // The Token Breakdown decomposition (SV-COST-SPLIT): a pure fold over
 // dashboard events, priced per record exactly as pricing.compute_cost
 // stores it, so the panel's bars always sum to the stored totals they
-// decompose. Mirrors backend/api_common.py's fold. `priced` is false
-// until the rate tables have arrived: every cost is 0 then.
+// decompose. Mirrors backend/api_common.py's fold, which prices the
+// server's rows (`cost_split`). `priced` is false until the rate tables
+// that any other event needs have arrived: every cost is 0 then.
 window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = true) {
   const t = { input: 0, output: 0, cc: 0, cr: 0, eph5: 0, eph1h: 0 };
   for (const e of events) {
@@ -19,6 +20,13 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = t
   let tokenCost = 0;
   if (priced) {
     for (const e of events) {
+      const unsplit = Math.max(0, (e.cache_create || 0) - (e.ephemeral_5m || 0) - (e.ephemeral_1h || 0));
+      if (e.cost_split) {
+        const [fresh, c5, c1h, read, out] = e.cost_split.map(usd => usd * 1_000_000);
+        const open = unsplit / (unsplit + (e.ephemeral_1h || 0) || 1); // both at the 1h rate
+        c.input += fresh; c.eph5 += c5; c.eph1h += c1h * (1 - open); c.ccUnsplit += c1h * open; c.cr += read; c.output += out;
+        continue;
+      }
       // An event without its raw id is priced by the name it still carries (a Claude short name resolves to its family tier — an estimate); one without either lands on the default row.
       const res = window.resolveModelRate(e.model_id || e.model, e.ts, e.provider);
       const r = res.rates;
@@ -26,7 +34,6 @@ window.computeTokenBreakdown = function computeTokenBreakdown(events, priced = t
       const [lcIn, lc5m, lc1h, lcRead, lcOut] = !e.long_context ? [1.0, 1.0, 1.0, 1.0, 1.0] : e.lc_factors
         || window.longContextFactorsFor(e.model_id || e.model,
           e.ctx ?? (e.input_tokens || 0) + (e.cache_create || 0) + (e.cache_read || 0));
-      const unsplit = Math.max(0, (e.cache_create || 0) - (e.ephemeral_5m || 0) - (e.ephemeral_1h || 0));
       c.input     += (e.input_tokens   || 0) * r.fresh * lcIn;
       c.output    += (e.output_tokens  || 0) * r.out * lcOut;
       c.eph5      += (e.ephemeral_5m   || 0) * r.c5 * lc5m;

@@ -76,7 +76,7 @@ def _breakdown_of_dashboard(body: dict, pricing_dir: Path | None = None) -> dict
       const bd = window.computeTokenBreakdown(shaped.events);
       console.log(JSON.stringify({{
         costTotal: bd.costTotal,
-        models: shaped.events.map(e => e.model), unsplit: bd.rows.find(r => r.label === 'Cache Create (unsplit)')?.value,
+        bars: bd.rows.map(r => [r.label, r.cost]), models: shaped.events.map(e => e.model), unsplit: bd.rows.find(r => r.label === 'Cache Create (unsplit)')?.value,
       }}));
     """, pricing_dir)
 
@@ -310,6 +310,9 @@ def test_breakdown_total_equals_the_stored_cost_for_mixed_models(dashboard_body,
     assert live["key"] == expected_key
     assert live["rates"]["fresh"], ("fixture live only while the folded row's rates are nonzero")
     got = _breakdown_of_dashboard(dashboard_body, synthetic_pricing)
+    # The server's split of each row is the browser's own, which a row without one still gets.
+    bare = _breakdown_of_dashboard(dashboard_body | {"hourly": [{k: v for k, v in h.items() if k != "cost_split"} for h in hourly]}, synthetic_pricing)
+    assert all(len(h["cost_split"]) == 5 for h in hourly) and dict(got["bars"]) == pytest.approx(dict(bare["bars"]), abs=1e-5)
     # The stored per-record cost is rounded to 6 places; the breakdown
     # prices the summed tokens unrounded.
     assert got["costTotal"] == pytest.approx(stored, abs=1e-5)

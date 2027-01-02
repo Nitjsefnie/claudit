@@ -1,8 +1,8 @@
 """Dashboard row folds and shared-payload projection."""
 from __future__ import annotations
 
-from backend import flags
-from backend.api_common import _iso
+from backend import flags, pricing
+from backend.api_common import _accumulate_row_buckets, _iso, _stored_factors
 from backend.feature_payloads import HOURLY_CACHE_FACTORS, project_dashboard
 
 
@@ -22,12 +22,26 @@ _HOURLY_TOKEN_KEYS = (
 )
 
 
+def _cost_split(entry: dict, hour, factors) -> list[float]:
+    """The row's cost by kind of token as /api/cache folds it: fresh input, 5m and 1h cache
+    writes (those of no stated TTL at 1h), cache reads, output. A search fee is in none."""
+    eph5, eph1h = entry["cache_5m_tokens"], entry["cache_1h_tokens"]
+    tokens = {"fresh": entry["input_tokens"], "eph5": eph5, "eph1h": eph1h,
+              "cache_create": eph5 + eph1h + entry["cache_unsplit_tokens"],
+              "cache_read": entry["cache_read_tokens"], "output": entry["output_tokens"]}
+    split = dict.fromkeys(("fresh", "create_5m", "create_1h", "read", "output", "web_search"), 0.0)
+    _accumulate_row_buckets(
+        {"_buckets": split}, pricing.resolve(entry["model"], hour, entry["provider"]), tokens,
+        entry["long_context"], entry["cost_usd"], factors=_stored_factors(*factors) if entry["long_context"] else None)
+    return [round(cost, 6) for kind, cost in split.items() if kind != "web_search"]
+
+
 def _hourly_entry(row, seen_hours: set) -> dict:
     """One hourly panel entry. `session_count` is attributed to the first
     row of each hour only — the rows are per (hour, model, long_context,
     provider, meter factors), so summing the column would double-count. A
     long-context row is part of the same hour's data (its flag and
-    factors ride the entry for the browser breakdown to price by), and so is a provider
+    factors ride the entry), and so is a provider
     row: `provider` is None for a record that named no serving host."""
     hour, model, long_context, provider, in_mult, out_mult = row[:6]
     tokens = row[9:9 + len(_HOURLY_TOKEN_KEYS)]
@@ -42,6 +56,8 @@ def _hourly_entry(row, seen_hours: set) -> dict:
         entry.update((k, v) for k, v in zip(HOURLY_CACHE_FACTORS, row[6:9]) if v is not None)
     entry.update(dict(zip(_HOURLY_TOKEN_KEYS, (int(v or 0) for v in tokens))))
     entry["cost_usd"] = float(cost or 0)
+    if flags.CONFIG.features["token_breakdown"]:
+        entry["cost_split"] = _cost_split(entry, hour, row[4:9])
     entry["requests"] = int(reqs or 0)
     entry["session_count"] = int(sc or 0) if is_first_for_hour else 0
     return entry

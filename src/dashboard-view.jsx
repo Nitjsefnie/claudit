@@ -5,12 +5,16 @@ let ratesLoaded = false;
 function TokenBreakdownPanel({ events, isGuess }) {
   const [activeModel, setActiveModel] = useState('');
   const [rates, setRates] = useState({ loaded: ratesLoaded, error: '' });
+  // The server has priced its own rows; a transcript's or the demo's are priced here.
+  const unpriced = useMemo(() => events.some(e => !e.cost_split), [events]);
   useEffect(() => {
+    if (!unpriced) return undefined;
     let mounted = true;
     window.loadPricing().then(() => { ratesLoaded = true; return ''; }, err => err.message)
       .then(error => { if (mounted) setRates({ loaded: !error, error }); });
     return () => { mounted = false; };
-  }, []);
+  }, [unpriced]);
+  const priced = rates.loaded || !unpriced;
 
   const modelOpts = useMemo(() => {
     const byModel = {};
@@ -27,7 +31,7 @@ function TokenBreakdownPanel({ events, isGuess }) {
     () => (model ? events.filter(e => e.model === model) : events),
     [events, model]);
   const { rows, costRows, tokenTotal, costTotal } = useMemo(
-    () => window.computeTokenBreakdown(filtered, rates.loaded), [filtered, rates]);
+    () => window.computeTokenBreakdown(filtered, priced), [filtered, priced]);
   // A free lane (bonsai-2-27b at $0) gives each row cost 0, and
   // computeTokenBreakdown floors costTotal at 1 to keep the division
   // finite, so the bars would all read "$0 (0.0%)". Drop the cost
@@ -64,9 +68,9 @@ function TokenBreakdownPanel({ events, isGuess }) {
         title="Token Breakdown — by tokens"
         rows={[...rows].sort((a, b) => b.value - a.value)}
         fmt={r => `${window.humanFmt(r.value)} (${(r.value / tokenTotal * 100).toFixed(1)}%)`} />
-      {rates.error ? <div className="err">{rates.error}</div>
+      {unpriced && rates.error ? <div className="err">{rates.error}</div>
         // As high as the bars that take its place, so nothing below moves.
-        : !rates.loaded ? <div className="loading" role="status" style={{ height: 50 + 36 * costRows.length }}>loading prices…</div> : hasCost && (
+        : !priced ? <div className="loading" role="status" style={{ height: 50 + 36 * costRows.length }}>loading prices…</div> : hasCost && (
       <window.HBar embedded listPanel
         title="Token Breakdown — by cost"
         rows={[...costRows].map(r => ({ ...r, value: r.cost })).sort((a, b) => b.value - a.value)}

@@ -32,3 +32,12 @@ def test_the_tokens_are_drawn_before_the_prices_arrive_and_the_costs_after():
     assert waiting == [1, False, ["loading prices…"]]
     assert priced == [1, True, None]
     assert refused == [1, False, ["no prices"]]
+
+
+@needs_node
+def test_rows_the_server_priced_draw_their_costs_without_the_price_tables():
+    asked, drawn = _run({}, """let asked = 0; window.loadPricing = () => { asked++; return new Promise(() => {}); };
+      ANS.dash = { hourly: [{ ...hourly('m-1')[0], cost_split: [1, 0, 0, 0, 0] }] }; await boot();
+      return [asked, all(TREE).some(n => n.props['data-panel'] === 'Token Breakdown — by cost')];""",
+                        loaded=[*SRC, str(ROOT / "src/token-breakdown.js")], ready=_READY)
+    assert (asked, drawn) == (0, True)
