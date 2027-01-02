@@ -32,8 +32,8 @@
     5073
   ],
   ".github/workflows/ci-gate.yml": [
-    2202,
-    9952
+    2197,
+    9947
   ],
   ".github/workflows/codeql.yml": [
     2330,
@@ -984,8 +984,8 @@
     8534
   ],
   "tests/test_ci_gate_modules.py": [
-    3210,
-    18769
+    3069,
+    17993
   ],
   "tests/test_ci_gate_output_wiring.py": [
     7001,
