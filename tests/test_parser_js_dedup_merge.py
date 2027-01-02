@@ -10,19 +10,14 @@ import shutil
 
 import pytest
 
-from tests.test_parser_js_mirror import (
-    LANES_JS, LOADER_JS, PARSER_JS, RATES_JS, RECORD_DEDUP_JS,
-    _claude_line, _node_dedup_survivor,
-)
+from tests.test_parser_js_mirror import (LANES_JS, LOADER_JS, PARSER_JS, RATES_JS, RECORD_DEDUP_JS, _claude_line, _node_dedup_survivor)
 from tests.node_run import BOUNDED_PRICING, run_node
 
 
 def _claude_msgid_line(uuid, model, text, output_tokens, msg_id):
     """A requestId-less line; message.id is the merge key when set, and
     with no id either the merge key is the empty string."""
-    message = {"role": "assistant",
-               "content": [{"type": "text", "text": text}],
-               "usage": {"input_tokens": 100, "output_tokens": output_tokens}}
+    message = {"role": "assistant", "content": [{"type": "text", "text": text}], "usage": {"input_tokens": 100, "output_tokens": output_tokens}}
     if model is not None:
         message["model"] = model
     if msg_id is not None:
@@ -82,8 +77,7 @@ def test_dedup_replace_with_shared_request_id_winner_first_skips_the_merge():
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
 def test_dedup_shared_request_id_repoints_the_merged_entry_to_the_winner():
     """The re-pointed entry carries the winning line, uuid and model."""
-    text = (_claude_line("u-1", None, "loser copy", 200, request_id="req-1")
-            + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300, request_id="req-1"))
+    text = (_claude_line("u-1", None, "loser copy", 200, request_id="req-1") + _claude_line("u-1", "claude-sonnet-4-5", "winner copy", 300, request_id="req-1"))
     assert _node_usage_identity(text) == [{"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
 
 
@@ -92,8 +86,7 @@ def test_dedup_merge_key_msg_arm_spans_the_parsers_key():
     """A requestId-less transcript merges on message.id (parser.js's
     merge-key fallback); the retraction stamp carries the same key or the
     re-point silently disables -- the spanning control for the msg arm."""
-    text = (_claude_msgid_line("u-1", None, "loser copy", 200, "msg-1")
-            + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy", 300, "msg-1"))
+    text = (_claude_msgid_line("u-1", None, "loser copy", 200, "msg-1") + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy", 300, "msg-1"))
     assert _node_usage_identity(text) == [{"line": 2, "uuid": "u-1", "model": "claude-sonnet-4-5"}]
 
 
@@ -102,11 +95,8 @@ def test_dedup_empty_merge_key_never_re_points():
     """No requestId and no message.id: the merge key is empty, no merge
     can have folded a fragment in, so the masked line's entry must drop
     and the winner keeps its own entry -- one usage, not a double count."""
-    text = (_claude_msgid_line("u-1", None, "loser copy", 200, None)
-            + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy", 300, None))
-    assert _node_dedup_survivor(text) == {
-        "toolCalls": 0, "toolNames": [], "texts": ["winner copy"],
-        "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
+    text = (_claude_msgid_line("u-1", None, "loser copy", 200, None) + _claude_msgid_line("u-1", "claude-sonnet-4-5", "winner copy", 300, None))
+    assert _node_dedup_survivor(text) == {"toolCalls": 0, "toolNames": [], "texts": ["winner copy"], "usage": [{"model": "claude-sonnet-4-5", "output": 300}]}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
