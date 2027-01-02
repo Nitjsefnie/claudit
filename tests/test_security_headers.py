@@ -30,11 +30,7 @@ from backend.app import _CSP_TEMPLATE, _SecurityHeaders, app
 @pytest.fixture(name="guest_client")
 def _guest_client_fixture():
     client = TestClient(app)
-    resp = client.post(
-        "/login/guest",
-        headers={"Origin": "http://testserver"},
-        follow_redirects=False,
-    )
+    resp = client.post("/login/guest", headers={"Origin": "http://testserver"}, follow_redirects=False)
     assert resp.status_code == 303
     return client
 
@@ -90,21 +86,17 @@ def _drive(status, raw_headers, body_chunks):
         sent.append(message)
 
     async def downstream(scope, recv, snd):
-        await snd({"type": "http.response.start", "status": status,
-                   "headers": raw_headers})
+        await snd({"type": "http.response.start", "status": status, "headers": raw_headers})
         for chunk in body_chunks:
-            await snd({"type": "http.response.body", "body": chunk,
-                       "more_body": False})
+            await snd({"type": "http.response.body", "body": chunk, "more_body": False})
 
-    asyncio.run(_SecurityHeaders(downstream)(
-        {"type": "http", "method": "GET", "path": "/x"}, receive, send))
+    asyncio.run(_SecurityHeaders(downstream)({"type": "http", "method": "GET", "path": "/x"}, receive, send))
     return sent
 
 
 def _header_values(sent, name):
     start = sent[0]
-    return [value.decode("ascii") for key, value in start["headers"]
-            if key.decode("ascii") == name]
+    return [value.decode("ascii") for key, value in start["headers"] if key.decode("ascii") == name]
 
 
 def test_sse_class_gets_nosniff_only():
@@ -116,8 +108,7 @@ def test_sse_class_gets_nosniff_only():
     assert _header_values(sent, "content-security-policy") == []
     assert _header_values(sent, "x-frame-options") == []
     body = [m for m in sent if m["type"] == "http.response.body"]
-    assert body == [{"type": "http.response.body", "body": b": connected\n\n",
-                     "more_body": False}]
+    assert body == [{"type": "http.response.body", "body": b": connected\n\n", "more_body": False}]
 
 
 def test_html_error_page_gets_framing_headers():
@@ -126,8 +117,7 @@ def test_html_error_page_gets_framing_headers():
     sent = _drive(status=404,
                   raw_headers=[(b"content-type", b"text/html; charset=utf-8")],
                   body_chunks=[b"<html></html>"])
-    assert "frame-ancestors 'none'" in _header_values(
-        sent, "content-security-policy")[0]
+    assert "frame-ancestors 'none'" in _header_values(sent, "content-security-policy")[0]
     assert _header_values(sent, "x-frame-options") == ["DENY"]
     assert _header_values(sent, "x-content-type-options") == ["nosniff"]
 
@@ -139,8 +129,7 @@ def test_existing_headers_are_not_clobbered():
                                (b"x-frame-options", b"SAMEORIGIN")],
                   body_chunks=[b"<html></html>"])
     assert _header_values(sent, "x-frame-options") == ["SAMEORIGIN"]
-    assert "frame-ancestors 'none'" in _header_values(
-        sent, "content-security-policy")[0]
+    assert "frame-ancestors 'none'" in _header_values(sent, "content-security-policy")[0]
     assert _header_values(sent, "x-content-type-options") == ["nosniff"]
 
 
@@ -183,8 +172,7 @@ def test_login_csp_pins_every_directive(request, client_fixture, path):
     assert resp.status_code == 200
     policy = resp.headers["content-security-policy"]
     directives = _csp_directives(policy)
-    assert set(directives) == set(_EXPECTED_CSP_DIRECTIVES) | {
-        "script-src", "style-src"}
+    assert set(directives) == set(_EXPECTED_CSP_DIRECTIVES) | {"script-src", "style-src"}
     for name, expected in _EXPECTED_CSP_DIRECTIVES.items():
         assert directives[name] == expected, name
     nonce = directives["style-src"].split("'nonce-")[1][:-1]
@@ -201,9 +189,7 @@ def test_dashboard_script_tags_all_carry_the_header_nonce(guest_client):
     tag the page serves must be nonced with the header's token — a
     nonce-less tag would be blocked at load."""
     resp = guest_client.get("/")
-    nonce = _csp_directives(
-        resp.headers["content-security-policy"])["style-src"].split(
-        "'nonce-")[1][:-1]
+    nonce = _csp_directives(resp.headers["content-security-policy"])["style-src"].split("'nonce-")[1][:-1]
     body = resp.text
     assert body.count("<script") == body.count(f'<script nonce="{nonce}"')
     # The three vendor tags, injected bootstrap, /src modules and inline

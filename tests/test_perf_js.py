@@ -114,16 +114,10 @@ def _run(body: str, **cfg) -> dict:
 
     The body must emit exactly one JSON object on stdout.
     """
-    script = (_PREAMBLE
-              .replace("__CFG__", json.dumps(cfg))
-              .replace("__PERF__", json.dumps(str(PERF_JS)))
-              + body)
+    script = (_PREAMBLE .replace("__CFG__", json.dumps(cfg)) .replace("__PERF__", json.dumps(str(PERF_JS))) + body)
     # Over STDIN, not -e: the payload embeds JSON and Windows refuses a
     # CreateProcess command line over 32k (WinError 206).
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=60,
-        check=False, encoding="utf-8",
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False, encoding="utf-8")
     assert proc.returncode == 0, proc.stderr or proc.stdout
     lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
     assert len(lines) == 1, (
@@ -282,8 +276,7 @@ def test_an_unsupported_entry_type_does_not_take_the_supported_one_down():
       console.log(JSON.stringify({ beacons: beacons(), registered }));
     """, sendBeacon=True, observers=["layout-shift"])
     assert [r["metric"] for r in out["beacons"]] == ["signin"]
-    assert out["registered"] == ["layout-shift"], (
-        "an unsupported entry type took the supported one down with it")
+    assert out["registered"] == ["layout-shift"], ("an unsupported entry type took the supported one down with it")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -326,8 +319,7 @@ def test_a_long_task_carries_a_phase_and_no_region():
       __tick();
       console.log(JSON.stringify({ beacons: beacons() }));
     """, sendBeacon=True, observers=["longtask"])
-    assert out["beacons"] == [{"metric": "longtask", "part": "block",
-                               "value": 812.5, "phase": "pre_paint"}], out
+    assert out["beacons"] == [{"metric": "longtask", "part": "block", "value": 812.5, "phase": "pre_paint"}], out
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -346,8 +338,7 @@ def test_the_phase_moves_with_the_page_and_the_sse_tick():
       __tick();
       console.log(JSON.stringify({ seen, beacons: beacons() }));
     """, sendBeacon=True, observers=["longtask"])
-    assert out["seen"] == ["pre_paint", "post_usable", "sse_update",
-                           "post_usable"], out
+    assert out["seen"] == ["pre_paint", "post_usable", "sse_update", "post_usable"], out
     assert out["beacons"][0]["phase"] == "sse_update", out
 
 
@@ -510,14 +501,8 @@ def test_a_send_beacon_that_throws_falls_through_rather_than_losing_the_batch():
 # corresponds to. The login document's origin is 1000000 + 500 - 1000000
 # behind this one, so the elapsed journey is only knowable by bridging
 # the two time origins through epoch ms.
-_SIGNED_IN = {
-    "claudit.signin.start": "400",
-    "claudit.signin.origin": "999500",
-}
-_MALFORMED = {
-    "claudit.signin.start": "not-a-number",
-    "claudit.signin.origin": "999500",
-}
+_SIGNED_IN = {"claudit.signin.start": "400", "claudit.signin.origin": "999500"}
+_MALFORMED = {"claudit.signin.start": "not-a-number", "claudit.signin.origin": "999500"}
 _NAV = {"responseStart": 300, "startTime": 0}
 # A navigation timing that claims more fetch than the whole journey took.
 _LATE_NAV = {"responseStart": 1500, "startTime": 0}
@@ -595,8 +580,7 @@ def test_a_signin_whose_fetch_outlives_its_total_reports_the_total_only():
       console.log(JSON.stringify({ beacons: beacons() }));
     """, sendBeacon=True, observers=[], session=_SIGNED_IN, nav=_LATE_NAV)
     rows = {r["part"]: r["value"] for r in out["beacons"]}
-    assert rows == {"total": 1000}, (
-        f"a fetch part longer than its total was reported: {rows}")
+    assert rows == {"total": 1000}, (f"a fetch part longer than its total was reported: {rows}")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -649,11 +633,9 @@ def test_every_beacon_the_module_emits_is_inside_the_contract():
     regions = {"panel_grid", "inspector", "signin", "other"}
     phases = {"pre_paint", "post_usable", "sse_update"}
     for row in out["beacons"]:
-        assert (row["metric"], row["part"]) in allowed, (
-            f"{row['metric']} x {row['part']} is not in the closed table")
+        assert (row["metric"], row["part"]) in allowed, (f"{row['metric']} x {row['part']} is not in the closed table")
         if row["metric"] in ("dashboard_open", "inspector_open", "signin"):
-            assert "region" not in row and "phase" not in row, (
-                "a journey beacon carried a region or phase: a 400")
+            assert "region" not in row and "phase" not in row, ("a journey beacon carried a region or phase: a 400")
         elif row["metric"] == "layout_shift":
             assert set(row) == {"metric", "part", "value", "region", "phase"}, row
             assert row["region"] in regions, row

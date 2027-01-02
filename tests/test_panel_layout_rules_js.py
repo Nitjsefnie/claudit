@@ -26,10 +26,7 @@ def _node(body: str):
     browser only when executed directly, never when imported.
     """
     url = MODULE.as_uri()
-    script = (
-        f"const mod = await import({json.dumps(url)});\n"
-        f"{body}\n"
-    )
+    script = f"const mod = await import({json.dumps(url)});\n{body}\n"
     proc = run_node(
         ["node", "--input-type=module"], input=script, capture_output=True,
         text=True, timeout=60, check=False, encoding="utf-8", errors="strict",
@@ -41,10 +38,7 @@ def _node(body: str):
 # A stable box builder: x, y, w, h — the same four numbers the in-page
 # probe reports, so every case below reads as the geometry it describes.
 def _boxes(*specs):
-    return [
-        {"name": name, "x": x, "y": y, "w": w, "h": h}
-        for name, x, y, w, h in specs
-    ]
+    return [{"name": name, "x": x, "y": y, "w": w, "h": h} for name, x, y, w, h in specs]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -266,20 +260,15 @@ class TestLegendBelowViolations:
         }
 
     def _violations(self, groups):
-        out = _node(
-            "console.log(JSON.stringify(mod.legendBelowViolations("
-            + json.dumps(groups) + ")));"
-        )
+        out = _node("console.log(JSON.stringify(mod.legendBelowViolations(" + json.dumps(groups) + ")));")
         return out
 
     def test_legend_below_plot_passes(self):
-        groups = [self._group("P", [(0, 100, 800, 200)],
-                              [("show:", 0, 320, 700, 30)])]
+        groups = [self._group("P", [(0, 100, 800, 200)], [("show:", 0, 320, 700, 30)])]
         assert self._violations(groups) == []
 
     def test_legend_above_plot_fires(self):
-        groups = [self._group("P", [(0, 100, 800, 200)],
-                              [("show:", 0, 40, 700, 30)])]
+        groups = [self._group("P", [(0, 100, 800, 200)], [("show:", 0, 40, 700, 30)])]
         v = self._violations(groups)
         assert len(v) == 1
         assert v[0]["upper"] == 'P: legend "show:"'
@@ -289,13 +278,11 @@ class TestLegendBelowViolations:
     def test_legend_touching_within_noise_passes(self):
         # Plot bottom 300; a legend starting at 299 sits within the 1px
         # rounding noise and still reads as below.
-        groups = [self._group("P", [(0, 100, 800, 200)],
-                              [("show:", 0, 299, 700, 30)])]
+        groups = [self._group("P", [(0, 100, 800, 200)], [("show:", 0, 299, 700, 30)])]
         assert self._violations(groups) == []
 
     def test_legend_a_fraction_above_fires(self):
-        groups = [self._group("P", [(0, 100, 800, 200)],
-                              [("show:", 0, 298.9, 700, 30)])]
+        groups = [self._group("P", [(0, 100, 800, 200)], [("show:", 0, 298.9, 700, 30)])]
         v = self._violations(groups)
         assert len(v) == 1
         assert v[0]["gap"] == -1.1
@@ -312,8 +299,7 @@ class TestLegendBelowViolations:
         # The rule is the vertical convention only: a legend beside its
         # plot (x-disjoint, y-overlapping) is not "below" and is the
         # same outlier the convention forbids.
-        groups = [self._group("P", [(0, 100, 400, 200)],
-                              [("show:", 850, 150, 300, 30)])]
+        groups = [self._group("P", [(0, 100, 400, 200)], [("show:", 850, 150, 300, 30)])]
         v = self._violations(groups)
         assert len(v) == 1
 
@@ -321,8 +307,7 @@ class TestLegendBelowViolations:
         # Every (legend, plot) pair of the chart must read legend-below;
         # a legend sandwiched between two stacked plots violates against
         # the lower one only.
-        groups = [self._group("P", [(0, 100, 800, 100), (0, 300, 800, 100)],
-                              [("show:", 0, 210, 700, 30)])]
+        groups = [self._group("P", [(0, 100, 800, 100), (0, 300, 800, 100)], [("show:", 0, 210, 700, 30)])]
         v = self._violations(groups)
         assert len(v) == 1
         assert v[0]["gap"] == -190.0
@@ -338,8 +323,7 @@ class TestLegendBelowViolations:
         assert self._violations(groups) == []
 
     def test_legend_rule_is_registered(self):
-        out = _node("console.log(JSON.stringify(mod.RULES"
-                    ".map((r) => r.id)));")
+        out = _node("console.log(JSON.stringify(mod.RULES.map((r) => r.id)));")
         assert "legend-below-plot" in out
 
 
@@ -367,15 +351,10 @@ class TestGapConsistencyViolations:
     def _boxes(*specs):
         # name, x, y, w, h, mt, mb — margins optional, as the probe
         # reports them only when the layout gives them.
-        return [
-            {"name": n, "x": x, "y": y, "w": w, "h": h, "mt": mt, "mb": mb}
-            for n, x, y, w, h, mt, mb in specs
-        ]
+        return [{"name": n, "x": x, "y": y, "w": w, "h": h, "mt": mt, "mb": mb} for n, x, y, w, h, mt, mb in specs]
 
     def test_pairs_at_the_expected_gap_pass(self):
-        out = self._violations(
-            self._boxes(("A", 0, 0, 800, 300, 0, 0),
-                        ("B", 0, 314, 800, 200, 0, 0)), 14)
+        out = self._violations(self._boxes(("A", 0, 0, 800, 300, 0, 0), ("B", 0, 314, 800, 200, 0, 0)), 14)
         assert out == []
 
     def test_only_adjacent_pairs_are_measured(self):
@@ -391,9 +370,7 @@ class TestGapConsistencyViolations:
         assert {out[0]["upper"], out[0]["lower"]} == {"B", "C"}
 
     def test_a_drifted_pair_fires(self):
-        out = self._violations(
-            self._boxes(("A", 0, 0, 800, 300, 0, 0),
-                        ("B", 0, 304, 800, 200, 0, 0)), 14)
+        out = self._violations(self._boxes(("A", 0, 0, 800, 300, 0, 0), ("B", 0, 304, 800, 200, 0, 0)), 14)
         assert len(out) == 1
         assert out[0]["upper"] == "A"
         assert out[0]["lower"] == "B"
@@ -401,9 +378,7 @@ class TestGapConsistencyViolations:
         assert out[0]["expected"] == 14.0
 
     def test_a_wider_pair_fires_too(self):
-        out = self._violations(
-            self._boxes(("A", 0, 0, 800, 300, 0, 0),
-                        ("B", 0, 318, 800, 200, 0, 0)), 14)
+        out = self._violations(self._boxes(("A", 0, 0, 800, 300, 0, 0), ("B", 0, 318, 800, 200, 0, 0)), 14)
         assert len(out) == 1
         assert out[0]["gap"] == 18.0
 
@@ -411,9 +386,7 @@ class TestGapConsistencyViolations:
         # 13.2 is 0.8 under the expected 14: within the 1px rounding
         # slack both gap rules share (NOISE), it still reads as the
         # expected gap.
-        out = self._violations(
-            self._boxes(("A", 0, 0, 800, 300, 0, 0),
-                        ("B", 0, 313.2, 800, 200, 0, 0)), 14)
+        out = self._violations(self._boxes(("A", 0, 0, 800, 300, 0, 0), ("B", 0, 313.2, 800, 200, 0, 0)), 14)
         assert out == []
 
     def test_margins_extend_the_expected_distance(self):
@@ -435,13 +408,9 @@ class TestGapConsistencyViolations:
     def test_side_by_side_and_contained_boxes_never_pair(self):
         # Same exclusions as the vertical-gap classifier: grid columns
         # and contained cards are not stacked sections.
-        out = self._violations(
-            self._boxes(("A", 0, 0, 390, 300, 0, 0),
-                        ("B", 400, 0, 390, 300, 0, 0)), 14)
+        out = self._violations(self._boxes(("A", 0, 0, 390, 300, 0, 0), ("B", 400, 0, 390, 300, 0, 0)), 14)
         assert out == []
-        out = self._violations(
-            self._boxes(("wrap", 0, 0, 800, 300, 0, 0),
-                        ("card", 0, 299, 800, 2, 0, 0)), 14)
+        out = self._violations(self._boxes(("wrap", 0, 0, 800, 300, 0, 0), ("card", 0, 299, 800, 2, 0, 0)), 14)
         assert out == []
 
     def test_zero_boxes_are_skipped(self):
@@ -478,9 +447,7 @@ def test_wrapper_gap_seed_drives_the_style():
     """The seeded red case for the gap-consistency rule must shrink the
     wrapper's own flex gap on the live page (a DOM injection, not an app
     change)."""
-    assert "style.gap" in _module_text(), (
-        "seedWrapperGap does not set the wrapper's style.gap"
-    )
+    assert "style.gap" in _module_text(), ("seedWrapperGap does not set the wrapper's style.gap")
 
 
 def test_gap_consistency_probe_reads_flex_direction():
@@ -488,12 +455,8 @@ def test_gap_consistency_probe_reads_flex_direction():
     direction: .dashboard plus every flex-column section — not a listed
     class set."""
     text = _module_text()
-    assert "flexDirection" in text, (
-        "the gap-consistency probe does not read flexDirection"
-    )
-    assert "rowGap" in text, (
-        "the gap-consistency probe does not read the container's row gap"
-    )
+    assert "flexDirection" in text, ("the gap-consistency probe does not read flexDirection")
+    assert "rowGap" in text, ("the gap-consistency probe does not read the container's row gap")
 
 
 def test_multichart_legend_rules_share_the_probe():
@@ -506,8 +469,7 @@ def test_multichart_legend_rules_share_the_probe():
 
 
 def test_multichart_rule_id_and_tagged_rule_id_registered():
-    out = _node("console.log(JSON.stringify(mod.RULES"
-                ".map((r) => r.id)));")
+    out = _node("console.log(JSON.stringify(mod.RULES.map((r) => r.id)));")
     assert "section-gap-consistency" in out
     assert "legend-strips-tagged" in out
     assert "legend-below-plot-multichart" in out
@@ -518,8 +480,7 @@ def test_picker_rule_family_registered():
     """The picker shift rules are one rule per limb, each with its own
     seed, the pinched-page rules cover, and no two-limb rule is
     registered."""
-    out = _node("console.log(JSON.stringify(mod.RULES"
-                ".map((r) => r.id)));")
+    out = _node("console.log(JSON.stringify(mod.RULES.map((r) => r.id)));")
     for rid in (
         "project-picker-overflow",
         "project-picker-overflow-after-paging",
@@ -648,8 +609,7 @@ class TestPairSectionLegendsTop:
         assert v[0]["gap"] == -190.0
 
     def test_section_without_plots_checks_nothing(self):
-        groups = [self._group(
-            "sec", [], [("show:", 0, 320, 700, 30)], section=True)]
+        groups = [self._group("sec", [], [("show:", 0, 320, 700, 30)], section=True)]
         assert self._violations(groups) == []
 
 

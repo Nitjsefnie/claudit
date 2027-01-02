@@ -285,9 +285,7 @@ def test_filtered_cache_and_guest_copy_are_isolated(policy, app_with_rl_data):
 
 
 def test_features_bootstrap_only_for_nondefault_config(policy):
-    request = Request({"type": "http", "state": {
-        "is_guest": True, "is_operator": True, "csp_nonce": "sample-nonce",
-    }})
+    request = Request({"type": "http", "state": {"is_guest": True, "is_operator": True, "csp_nonce": "sample-nonce"}})
     policy(env={"CLAUDIT_LIMITS_FILE": "f"})
     on = bytes(asyncio.run(root_index(request)).body).decode()
     assert "window.FEATURES =" not in on
