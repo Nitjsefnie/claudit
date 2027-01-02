@@ -108,32 +108,24 @@
     1357
   ],
   "backend/api.py": [
-    3902,
-    15984
+    3895,
+    16022
   ],
   "backend/api_cache.py": [
     1876,
     8882
   ],
   "backend/api_common.py": [
-    3549,
-    12211
-  ],
-  "backend/api_ctx_growth.py": [
-    903,
-    5169
+    3520,
+    12943
   ],
   "backend/api_dashboard.py": [
-    2390,
-    8820
+    2275,
+    8478
   ],
   "backend/api_export.py": [
     3657,
     8983
-  ],
-  "backend/api_flag_gate.py": [
-    403,
-    2576
   ],
   "backend/api_latency_rollup.py": [
     644,
@@ -144,8 +136,8 @@
     7034
   ],
   "backend/api_tool_panels.py": [
-    1414,
-    5098
+    1403,
+    5901
   ],
   "backend/api_web_metrics.py": [
     6036,
@@ -724,8 +716,8 @@
     425
   ],
   "src/app.jsx": [
-    3544,
-    17132
+    3168,
+    17379
   ],
   "src/burn-rate-legend.js": [
     147,
@@ -740,8 +732,8 @@
     11833
   ],
   "src/context-growth-comparison.jsx": [
-    2940,
-    11031
+    2927,
+    11099
   ],
   "src/cost-by-agent-panel.jsx": [
     1122,
@@ -752,16 +744,16 @@
     569
   ],
   "src/ctx-axis.js": [
-    1648,
-    2476
+    1087,
+    1751
   ],
   "src/ctx-input.js": [
     571,
     1030
   ],
   "src/dashboard-charts-extra.jsx": [
-    8193,
-    36511
+    7551,
+    35053
   ],
   "src/dashboard-charts.jsx": [
     6385,
@@ -772,16 +764,12 @@
     2692
   ],
   "src/dashboard-shape.js": [
-    1578,
-    8031
-  ],
-  "src/dashboard-summary.jsx": [
-    505,
-    1053
+    1567,
+    8672
   ],
   "src/dashboard-view.jsx": [
-    2950,
-    15978
+    2488,
+    16227
   ],
   "src/deferred.js": [
     524,
@@ -872,8 +860,8 @@
     2727
   ],
   "src/tool-error-panel.jsx": [
-    2421,
-    13689
+    2332,
+    13718
   ],
   "src/vendor-tables.js": [
     987,
@@ -1020,8 +1008,8 @@
     18363
   ],
   "tests/test_cold_load_legs.py": [
-    1696,
-    4876
+    410,
+    2339
   ],
   "tests/test_cost_buckets.py": [
     3879,
@@ -1104,16 +1092,12 @@
     11657
   ],
   "tests/test_heatmap_layout_wiring.py": [
-    1077,
-    3000
-  ],
-  "tests/test_hide_rate_limits_flag.py": [
-    272,
-    1807
+    603,
+    2020
   ],
   "tests/test_hover_treatment.py": [
-    3551,
-    7850
+    1542,
+    5450
   ],
   "tests/test_ingest.py": [
     4920,
@@ -1187,17 +1171,13 @@
     2263,
     13694
   ],
-  "tests/test_model_colors.py": [
-    689,
-    3553
-  ],
   "tests/test_model_demask_api.py": [
     1105,
     3967
   ],
   "tests/test_model_group_wiring.py": [
-    4120,
-    10811
+    3729,
+    9846
   ],
   "tests/test_model_select_js.py": [
     2625,
@@ -1288,8 +1268,8 @@
     21684
   ],
   "tests/test_perf_panel_wiring.py": [
-    3901,
-    17738
+    2239,
+    10506
   ],
   "tests/test_picker_fit_js.py": [
     4362,
@@ -1508,16 +1488,16 @@
     1532
   ],
   "tests/test_tool_error_panel_legend.py": [
-    839,
-    2023
+    338,
+    1099
   ],
   "tests/test_transcript_cache_key.py": [
     1371,
     4548
   ],
   "tests/test_ttl_legend_wiring.py": [
-    1650,
-    4400
+    404,
+    1943
   ],
   "tests/test_turn_flag_bits.py": [
     863,
