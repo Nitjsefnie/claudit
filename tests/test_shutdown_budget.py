@@ -20,8 +20,7 @@ from test_ingest import (  # pylint: disable=unused-import
 import backend.app as app_mod
 from backend import api_export, constants, db, ingest
 
-_UNIT = (Path(__file__).resolve().parent.parent
-         / "examples" / "claudit.service")
+_UNIT = Path(__file__).resolve().parent.parent / "examples" / "claudit.service"
 
 # At least this much of the unit's stop budget must survive the graceful window
 # and the wait, for the fallback close (one single-row UPDATE) and the tail of
@@ -51,8 +50,7 @@ def _unit_stop_budget() -> tuple[int, int]:
     text = _unit_text()
     graceful = re.search(r"--timeout-graceful-shutdown (\d+)", text)
     stop = re.search(r"^TimeoutStopSec=(\d+)", text, re.M)
-    assert graceful is not None, (
-        f"{_UNIT.name} sets no --timeout-graceful-shutdown for uvicorn")
+    assert graceful is not None, (f"{_UNIT.name} sets no --timeout-graceful-shutdown for uvicorn")
     assert stop is not None, f"{_UNIT.name} sets no TimeoutStopSec"
     return int(graceful.group(1)), int(stop.group(1))
 
@@ -83,8 +81,7 @@ def _stub_lifespan(monkeypatch) -> None:
     monkeypatch.setattr(app_mod, "BackgroundScheduler", _Scheduler)
     monkeypatch.setattr(app_mod.events, "set_loop", lambda _loop: None)
     monkeypatch.setattr(app_mod.events, "signal_shutdown", lambda: None)
-    monkeypatch.setattr(app_mod.events, "clear_loop", lambda: None,
-                        raising=False)
+    monkeypatch.setattr(app_mod.events, "clear_loop", lambda: None, raising=False)
     # A throwaway abort request: the teardown must not leave the real module
     # event set for the next test.
     monkeypatch.setattr(app_mod.ingest, "_SHUTDOWN", threading.Event())
@@ -105,8 +102,7 @@ def test_late_scheduler_wake_still_runs_both_ingests(monkeypatch):
 
     async def triggers() -> set[str]:
         async with app_mod.lifespan(FastAPI()):
-            return {await asyncio.to_thread(ran.get, True, _HANG_GUARD_S)
-                    for _ in range(2)}
+            return {await asyncio.to_thread(ran.get, True, _HANG_GUARD_S) for _ in range(2)}
 
     def record(trigger: str) -> None:
         ran.put(trigger)
@@ -233,8 +229,7 @@ async def test_teardown_wait_leaves_room_for_the_fallback_close(monkeypatch):
         reaps.append(budget)
 
     monkeypatch.setattr(app_mod.api_export, "reap_live_renders", fake_reap)
-    monkeypatch.setattr(app_mod.ingest, "wait_for_run",
-                        lambda t: used.append(t) or True)
+    monkeypatch.setattr(app_mod.ingest, "wait_for_run", lambda t: used.append(t) or True)
     monkeypatch.setattr(app_mod.ingest, "close_open_run", lambda: None)
 
     await _teardown()
@@ -299,10 +294,8 @@ async def test_the_terms_the_teardown_uses_sum_to_the_stop_budget(monkeypatch):
         order.append("reap")
 
     monkeypatch.setattr(app_mod.api_export, "reap_live_renders", fake_reap)
-    monkeypatch.setattr(app_mod.ingest, "request_shutdown",
-                        lambda: order.append("abort"))
-    monkeypatch.setattr(app_mod.ingest, "wait_for_run",
-                        lambda t: waits.append(t) or order.append("wait") or True)
+    monkeypatch.setattr(app_mod.ingest, "request_shutdown", lambda: order.append("abort"))
+    monkeypatch.setattr(app_mod.ingest, "wait_for_run", lambda t: waits.append(t) or order.append("wait") or True)
 
     await _teardown()
 
@@ -340,9 +333,7 @@ async def test_the_reap_bounds_itself_as_a_whole_not_per_child():
     with _live_renders(children):
         # A reap that ignores the budget hangs on the first wedged child;
         # the outer bound turns that into a failure rather than a hung suite.
-        delays = await asyncio.wait_for(
-            _delays_of(api_export.reap_live_renders(_REAP_BUDGET_S)),
-            timeout=_HANG_GUARD_S)
+        delays = await asyncio.wait_for(_delays_of(api_export.reap_live_renders(_REAP_BUDGET_S)), timeout=_HANG_GUARD_S)
 
     assert delays, (
         "the reap asked the event loop for no bounded wait: an empty "
@@ -353,8 +344,7 @@ async def test_the_reap_bounds_itself_as_a_whole_not_per_child():
         f"the reap's bounded waits summed to {waited:.2f}s against a "
         f"{_REAP_BUDGET_S}s budget: the wait is bounded per CHILD, so N live "
         f"renders spend N times the stop budget's share (issue #414)")
-    assert all(child.killed for child in children), (
-        "every live child must be killed even when the budget is gone")
+    assert all(child.killed for child in children), ("every live child must be killed even when the budget is gone")
 
 
 @pytest.mark.asyncio
@@ -370,9 +360,7 @@ async def test_the_reap_actually_waits_for_a_child_it_has_budget_for():
     with _live_renders([child]):
         await api_export.reap_live_renders(_HANG_GUARD_S)
 
-    assert child.reaped, (
-        "the reap returned before the child was reaped: it skipped the wait "
-        "instead of bounding it")
+    assert child.reaped, ("the reap returned before the child was reaped: it skipped the wait instead of bounding it")
 
 
 # ---------------------------------------------------------------------------
@@ -389,9 +377,7 @@ def _open_run() -> int:
 
 def _row(run_id: int):
     with db.viz_conn() as c:
-        return c.execute(
-            "SELECT finished_at, error, reparsed FROM ingest_runs "
-            "WHERE id = %s", (run_id,)).fetchone()
+        return c.execute("SELECT finished_at, error, reparsed FROM ingest_runs WHERE id = %s", (run_id,)).fetchone()
 
 
 @pytest.mark.asyncio
@@ -404,8 +390,7 @@ async def test_a_run_finishing_inside_the_wait_keeps_its_own_close(
     run_id = _open_run()
     fallback: list = []
     real_close = ingest.close_open_run
-    monkeypatch.setattr(app_mod.ingest, "close_open_run",
-                        lambda: fallback.append(1) or real_close())
+    monkeypatch.setattr(app_mod.ingest, "close_open_run", lambda: fallback.append(1) or real_close())
 
     def finished_inside_the_wait(_timeout: float) -> bool:
         """Stand in for the run thread unwinding and closing inside the wait."""
@@ -445,13 +430,11 @@ async def test_a_live_render_at_shutdown_still_leaves_the_row_closed(
     children = [_wedged_render(4242), _wedged_render(4243)]
     waits: list[float] = []
     real_wait = ingest.wait_for_run
-    monkeypatch.setattr(app_mod.ingest, "wait_for_run",
-                        lambda t: waits.append(t) or real_wait(t))
+    monkeypatch.setattr(app_mod.ingest, "wait_for_run", lambda t: waits.append(t) or real_wait(t))
     try:
         with _live_renders(children):
             try:
-                delays = await asyncio.wait_for(
-                    _delays_of(_teardown()), timeout=_HANG_GUARD_S)
+                delays = await asyncio.wait_for(_delays_of(_teardown()), timeout=_HANG_GUARD_S)
             except asyncio.TimeoutError:
                 pytest.fail(
                     "the teardown never returned: the render reap is "
@@ -472,5 +455,4 @@ async def test_a_live_render_at_shutdown_still_leaves_the_row_closed(
         f"the teardown waited {delays!r} and {waits!r} for the run, and left "
         f"{left:.2f}s of its {constants.SHUTDOWN_TEARDOWN_S}s share of the stop "
         f"budget: it spent the window the row close needs (issue #414)")
-    assert all(child.killed for child in children), (
-        "the live render children must still be killed")
+    assert all(child.killed for child in children), ("the live render children must still be killed")

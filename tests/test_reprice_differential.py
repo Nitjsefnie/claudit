@@ -37,21 +37,9 @@ from test_ingest import (  # pylint: disable=unused-import
 
 from test_reprice import _FILE_KEY, _SEED_TS, _seed_parents
 
-from backend import (
-    constants,
-    db,
-    ingest,
-    ingest_reprice,
-    pricing,
-    rate_fingerprint,
-    timing,
-)
+from backend import (constants, db, ingest, ingest_reprice, pricing, rate_fingerprint, timing)
 from backend.ingest_reprice import _row_is_unchanged
-from backend.ingest_rate_state import (
-    record_updates,
-    RateRow,
-    stored_pricing_version_is_newer,
-)
+from backend.ingest_rate_state import (record_updates, RateRow, stored_pricing_version_is_newer)
 from tests import dims_seed
 
 UTC = timezone.utc
@@ -155,13 +143,11 @@ def _legacy_reprice_stale(should_stop: Callable[[], bool | None] | None = None  
                      ingest_reprice.REPRICE_BATCH),
                 )
                 if ph is not None:
-                    marks["select"] = (
-                        marks.get("select", 0.0) + time.perf_counter() - t0)
+                    marks["select"] = marks.get("select", 0.0) + time.perf_counter() - t0
                 t0 = time.perf_counter()
                 raw_rows = cur.fetchall()
                 if ph is not None:
-                    marks["fetch"] = (
-                        marks.get("fetch", 0.0) + time.perf_counter() - t0)
+                    marks["fetch"] = marks.get("fetch", 0.0) + time.perf_counter() - t0
                 if not raw_rows:
                     break
                 rows_seen += len(raw_rows)
@@ -179,14 +165,12 @@ def _legacy_reprice_stale(should_stop: Callable[[], bool | None] | None = None  
                     else:
                         moved.append((row.file_id, row.line_num, updates["cost_usd"], updates["long_context"]))
                 if ph is not None:
-                    marks["recompute"] = (marks.get("recompute", 0.0)
-                                          + time.perf_counter() - t0)
+                    marks["recompute"] = marks.get("recompute", 0.0) + time.perf_counter() - t0
                 t0 = time.perf_counter()
                 if restamp_keys:
                     c.execute(_LEGACY_SQL_RESTAMP, (version_id, [k for k, _ in restamp_keys], [n for _, n in restamp_keys]))
                 if ph is not None:
-                    marks["restamp"] = (marks.get("restamp", 0.0)
-                                        + time.perf_counter() - t0)
+                    marks["restamp"] = marks.get("restamp", 0.0) + time.perf_counter() - t0
                 t0 = time.perf_counter()
                 if moved:
                     c.execute(_LEGACY_SQL_REPRICE,
@@ -196,13 +180,11 @@ def _legacy_reprice_stale(should_stop: Callable[[], bool | None] | None = None  
                                [r[2] for r in moved],
                                [r[3] for r in moved]))
                 if ph is not None:
-                    marks["moved"] = (marks.get("moved", 0.0)
-                                      + time.perf_counter() - t0)
+                    marks["moved"] = marks.get("moved", 0.0) + time.perf_counter() - t0
                 t0 = time.perf_counter()
                 c.commit()
                 if ph is not None:
-                    marks["commit"] = (marks.get("commit", 0.0)
-                                       + time.perf_counter() - t0)
+                    marks["commit"] = marks.get("commit", 0.0) + time.perf_counter() - t0
             changed += len(moved)
             restamped += len(restamp_keys)
             batches += 1
@@ -214,13 +196,9 @@ def _legacy_reprice_stale(should_stop: Callable[[], bool | None] | None = None  
             for label, seconds in marks.items():
                 ph.mark(label, seconds)
             ph.done(batches=batches, rows=rows_seen, changed=changed, outcome=outcome, cpu=f"{time.process_time() - cpu0:.1f}s")
-    log.info(
-        "reprice: %d record(s) repriced (rate-derived data changed), "
-        "%d restamped only", changed, restamped)
+    log.info("reprice: %d record(s) repriced (rate-derived data changed), %d restamped only", changed, restamped)
     if skipped:
-        log.info(
-            "reprice: skipped %d record(s) priced by a NEWER "
-            "PRICING_VERSION (rollback guard)", skipped)
+        log.info("reprice: skipped %d record(s) priced by a NEWER PRICING_VERSION (rollback guard)", skipped)
     return changed
 
 
@@ -249,13 +227,9 @@ def _seed_shape_rows(c, rows: list[dict]) -> None:
         fresh = row.get("fresh", fresh)
         fid = dims_seed.file_id(c, _FILE_KEY)
         mid = dims_seed.dim_id(c, "dim_model", row["model"])
-        provid = (None if row.get("provider") is None
-                  else dims_seed.dim_id(c, "dim_provider", row["provider"]))
-        vid = (None if row.get("version") is None
-               else dims_seed.dim_id(c, "dim_pricing_version",
-                                     row["version"]))
-        fpid = (None if row.get("fp") is None
-                else dims_seed.dim_id(c, "dim_rate_fingerprint", row["fp"]))
+        provid = (None if row.get("provider") is None else dims_seed.dim_id(c, "dim_provider", row["provider"]))
+        vid = (None if row.get("version") is None else dims_seed.dim_id(c, "dim_pricing_version", row["version"]))
+        fpid = (None if row.get("fp") is None else dims_seed.dim_id(c, "dim_rate_fingerprint", row["fp"]))
         c.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, "
             "fresh_tokens, cache_creation_tokens, cache_read_tokens, "
@@ -353,9 +327,7 @@ def _install_shape_tables(monkeypatch, prov) -> None:
         (prov.model, prov.host): prov.after,
         ("acme/acme-9-0731", prov.host): prov.after,
     })
-    monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
-        (prov.model, prov.host): [(prov.cutover, prov.before)],
-    })
+    monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {(prov.model, prov.host): [(prov.cutover, prov.before)]})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {
         (prov.model, prov.host): {
             0: [(None, 300, 600, _SCHED_A_RATES)],
@@ -462,8 +434,7 @@ def _assert_fingerprints_stamped(snapshot: tuple[list[str], list[tuple]], newer:
     guards = {(row[0], row[1]) for row in rows if row[version_at] == newer}
     fingerprint_at = at["rate_fingerprint"]
     unstamped = [(row[0], row[1]) for row in rows if (row[0], row[1]) not in guards and row[fingerprint_at] is None]
-    assert not unstamped, (
-        f"every non-guard row must carry its fingerprint: {unstamped}")
+    assert not unstamped, (f"every non-guard row must carry its fingerprint: {unstamped}")
 
 
 def _assert_moved_pair_repriced(start, end) -> None:

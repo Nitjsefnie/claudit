@@ -32,14 +32,7 @@ from test_ingest import (  # pylint: disable=unused-import
 from test_reprice import _pair
 from tests import scratch_db
 
-from backend import (
-    constants,
-    db,
-    ingest,
-    parse,
-    pricing,
-    rate_fingerprint,
-)
+from backend import (constants, db, ingest, parse, pricing, rate_fingerprint)
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 _FIX_ROOT = _REPO_ROOT / "fixtures"
@@ -49,12 +42,9 @@ UTC = timezone.utc
 # Rates deliberately unlike any real price, so an assertion against them
 # can never be mistaken for a pricing fact (the same rule the conftest
 # synthetic-rate fixtures follow).
-_WINDOW_RATES = {"fresh": 1.0, "create_5m": 1.25, "create_1h": 2.0,
-                 "read": 0.1, "output": 5.0}
-_OPUS_RATES = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0,
-               "read": 0.2, "output": 10.0}
-_ASTRA_RATES = {"fresh": 3.0, "create_5m": 3.75, "create_1h": 6.0,
-                "read": 0.3, "output": 15.0}
+_WINDOW_RATES = {"fresh": 1.0, "create_5m": 1.25, "create_1h": 2.0, "read": 0.1, "output": 5.0}
+_OPUS_RATES = {"fresh": 2.0, "create_5m": 2.5, "create_1h": 4.0, "read": 0.2, "output": 10.0}
+_ASTRA_RATES = {"fresh": 3.0, "create_5m": 3.75, "create_1h": 6.0, "read": 0.3, "output": 15.0}
 
 
 def _lane_blob(session_id: str, *, plan_type: str | None) -> bytes:
@@ -141,8 +131,7 @@ def _proof_mirror(tmp_path) -> tuple[Path, dict[str, bytes]]:
 
 def _proof_blobs(bucket: Path, lane_blobs: dict[str, bytes]) -> dict:
     """{file_key: plain blob bytes} for every mirrored transcript."""
-    blobs = {f"claude/{p.relative_to(bucket).as_posix()}": p.read_bytes()
-             for p in sorted(bucket.rglob("*.jsonl"))}
+    blobs = {f"claude/{p.relative_to(bucket).as_posix()}": p.read_bytes() for p in sorted(bucket.rglob("*.jsonl"))}
     # The stored keys keep the .xz suffix; only the bytes r2 fetches
     # are decompressed.
     blobs.update(lane_blobs)
@@ -185,18 +174,14 @@ def _assert_reprice_parity(blobs: dict, before: dict, next_version: str,
     are restamped without rewriting their values."""
     expected = _reparse_costs(blobs)
     rows = _stored_rows()
-    assert len(rows) == len(expected), (
-        "every stored row must have a reparse counterpart")
+    assert len(rows) == len(expected), ("every stored row must have a reparse counterpart")
     moved = 0
     for row in rows:
         assert row[3] == next_version, "a repriced row carries the new version"
         assert (row[0], row[1]) in expected
-        assert float(row[2]) == pytest.approx(
-            expected[(row[0], row[1])], abs=1e-9)
+        assert float(row[2]) == pytest.approx(expected[(row[0], row[1])], abs=1e-9)
         moved += float(row[2]) != before[(row[0], row[1])]
-    assert moved > 0, (
-        "the mutated rates must actually move costs, or the parity "
-        "assertion proves nothing")
+    assert moved > 0, ("the mutated rates must actually move costs, or the parity assertion proves nothing")
     assert repriced == moved, (
         "the pass's changed count must be exactly the rows whose cost "
         "moved under the mutated tables")
@@ -220,15 +205,12 @@ def test_reprice_matches_full_reparse(fresh_db, tmp_path, monkeypatch):
     # bare meter model, so the claude fixture rows stay non-members
     # whatever the live fold does, and no per-model threshold stands
     # between the patch above and the codex re-derivation.
-    monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS",
-                        frozenset({"gpt-6-sol"}))
+    monkeypatch.setattr(pricing, "LONG_CONTEXT_MODELS", frozenset({"gpt-6-sol"}))
     monkeypatch.setattr(pricing, "LONG_CONTEXT_METERS", {})
     assert ingest.run_ingest(trigger="manual")["error"] is None
 
     with db.viz_conn() as c:
-        total, long_marked = _pair(
-            c, "SELECT COUNT(*), COUNT(*) FILTER (WHERE long_context) "
-               "FROM records_price")
+        total, long_marked = _pair(c, "SELECT COUNT(*), COUNT(*) FILTER (WHERE long_context) FROM records_price")
     assert total > 0
     assert 0 < long_marked < total, (
         "the codex records must store long_context and the claude ones "
@@ -240,10 +222,7 @@ def test_reprice_matches_full_reparse(fresh_db, tmp_path, monkeypatch):
     # a models-table key, while the two vendor keys' bare ids price
     # through their (key, vendor_host) rows, so the mutation lands on
     # those tables. The dated window ends after every fixture timestamp.
-    monkeypatch.setattr(pricing, "MODEL_RATES", {
-        **pricing.MODEL_RATES,
-        "claude-opus-4-7": _OPUS_RATES,
-    })
+    monkeypatch.setattr(pricing, "MODEL_RATES", {**pricing.MODEL_RATES, "claude-opus-4-7": _OPUS_RATES})
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {
         **pricing.PROVIDER_RATES,
         ("gpt-6-astra", pricing.VENDOR_HOSTS["gpt-6-astra"]): _ASTRA_RATES,
@@ -300,10 +279,8 @@ def test_reprice_matches_full_reparse(fresh_db, tmp_path, monkeypatch):
 # Rates deliberately unlike any real price (SV-TEST-DATA). E2 prices the
 # post-cutover side through the list row; CHEAP376 is the window the
 # reprice pass must consult only BEFORE the cutover.
-_E2_376 = {"fresh": 9.0, "create_5m": 11.25, "create_1h": 18.0,
-           "read": 0.9, "output": 45.0}
-_CHEAP376 = {"fresh": 0.5, "create_5m": 0.625, "create_1h": 1.0,
-             "read": 0.05, "output": 2.5}
+_E2_376 = {"fresh": 9.0, "create_5m": 11.25, "create_1h": 18.0, "read": 0.9, "output": 45.0}
+_CHEAP376 = {"fresh": 0.5, "create_5m": 0.625, "create_1h": 1.0, "read": 0.05, "output": 2.5}
 _OPUS376 = "claude-opus-4-7"
 _CUTOVER_376 = datetime(2026, 9, 10, 0, 0, tzinfo=UTC)
 
@@ -330,15 +307,12 @@ def test_reprice_matches_reparse_for_offset_less_timestamps(
     # The session zone is non-UTC BEFORE the ingest: the naive-ts bug is
     # a session-zone interpretation, invisible in a UTC test cluster.
     with scratch_db.admin_connection() as admin:
-        admin.execute(sql.SQL(
-            "ALTER DATABASE {} SET timezone = 'Europe/Berlin'").format(
-                sql.Identifier(fresh_db)))
+        admin.execute(sql.SQL("ALTER DATABASE {} SET timezone = 'Europe/Berlin'").format(sql.Identifier(fresh_db)))
     db.reset_viz_pool()
     assert ingest.run_ingest(trigger="manual")["error"] is None
 
     with db.viz_conn() as c:
-        stored_utc_wall = c.execute(
-            "SELECT ts AT TIME ZONE 'UTC' FROM records").fetchall()
+        stored_utc_wall = c.execute("SELECT ts AT TIME ZONE 'UTC' FROM records").fetchall()
     assert stored_utc_wall == [(datetime(2026, 9, 10, 0, 30),)], (
         f"the stored instant must be the UTC reading of the raw text: "
         f"{stored_utc_wall}")
@@ -354,14 +328,10 @@ def test_reprice_matches_reparse_for_offset_less_timestamps(
     monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
         **pricing.PROVIDER_DATED_RATES,
         opus376_row: [(_CUTOVER_376, _CHEAP376)]})
-    monkeypatch.setattr(pricing, "PROVIDER_RATES", {
-        **pricing.PROVIDER_RATES,
-        opus376_row: _E2_376})
+    monkeypatch.setattr(pricing, "PROVIDER_RATES", {**pricing.PROVIDER_RATES, opus376_row: _E2_376})
     rate_fingerprint.clear_fingerprint_cache()
 
-    expected = _reparse_costs({
-        "claude/issue376/sess376/sess376.jsonl":
-            sess.joinpath("sess376.jsonl").read_bytes()})
+    expected = _reparse_costs({"claude/issue376/sess376/sess376.jsonl": sess.joinpath("sess376.jsonl").read_bytes()})
     assert list(expected.values()) == [round(pricing.compute_cost(
         _OPUS376, fresh=10, output=1, eph5=0, eph1h=0, unsplit_create=0,
         read=0, ts=datetime(2026, 9, 10, 0, 30, tzinfo=UTC),
@@ -370,17 +340,13 @@ def test_reprice_matches_reparse_for_offset_less_timestamps(
     before = _stored_costs()
     next_version = str(int(constants.PRICING_VERSION) + 1)
     monkeypatch.setattr(constants, "PRICING_VERSION", next_version)
-    assert ingest.reprice_stale() == 1, (
-        "the moved pair must actually reprice, or the parity assertion "
-        "proves nothing")
+    assert ingest.reprice_stale() == 1, ("the moved pair must actually reprice, or the parity assertion proves nothing")
 
     stored = _stored_costs()
     assert stored == expected, (
         "the reprice must store what a reparse of the same bytes prices "
         "(issue #376)")
-    assert stored != before, (
-        "the window must move the cost, or the cutover sits between the "
-        "two interpretations")
+    assert stored != before, ("the window must move the cost, or the cutover sits between the two interpretations")
     with db.viz_conn() as c:
         assert c.execute(
             "SELECT COUNT(*) FROM records r JOIN records_price rp ON rp.file_id = r.file_id AND rp.line_num = r.line_num "

@@ -42,10 +42,7 @@ def _node(body: str) -> dict:
     """
     # Over STDIN, not -e: the payload embeds JSON, and Windows refuses a
     # CreateProcess command line over 32k (WinError 206).
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -59,10 +56,7 @@ def _pages_node(body: str):
       }}
       {body}
     """
-    proc = run_node(
-        ["node"], input=script, capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node"], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -167,8 +161,7 @@ def _stub_strip(inner=400, gap=6, widths=(100, 100, 100), all_w=40,
       }};
       console.log(JSON.stringify(window.pickerFit.computeFit(strip)));
     """
-    proc = run_node([node], input=script, capture_output=True, text=True,
-                    timeout=60, check=False)
+    proc = run_node([node], input=script, capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
@@ -200,8 +193,7 @@ def test_compute_fit_reserves_the_rendered_pager_core():
     """Once paging is real the strip must still hold the pager: its nav
     buttons and count (jump excluded — the jump is reserved separately)
     are measured off the rendered pager and consumed before any chip."""
-    r = _stub_strip(inner=400, gap=6, widths=(100,) * 6,
-                    all_w=40, pager_core=100)
+    r = _stub_strip(inner=400, gap=6, widths=(100,) * 6, all_w=40, pager_core=100)
     # room after All + gap = 321; reserve = 100 core + 2 inner pager gaps
     # = 112; 209 left → chip 100.5, then 100.5+6+100.5 = 207 fits too, the
     # third does not: 2 chips. Without the pager the same widths fit 3 —
@@ -217,8 +209,7 @@ def test_compute_fit_reserves_the_jump_from_the_measure_row():
     replica, whether or not the pager currently renders it — the reserve
     must not swing with what the current page shows, or the fit
     oscillates between jump-shown and jump-hidden states."""
-    r = _stub_strip(inner=400, gap=6, widths=(100,) * 6,
-                    all_w=40, pager_core=100, jump_w=90)
+    r = _stub_strip(inner=400, gap=6, widths=(100,) * 6, all_w=40, pager_core=100, jump_w=90)
     # reserve = 100 core + 90 jump + 3 gaps = 208; 113 left → 1 chip.
     assert r == 1
 
@@ -227,8 +218,7 @@ def test_compute_fit_reserves_the_jump_from_the_measure_row():
 def test_compute_fit_returns_zero_when_nothing_fits():
     """The legacy reader reports zero when no chip fits. Current packing's
     one-chip floor is covered separately; it does not consume this reader."""
-    r = _stub_strip(inner=400, gap=6, widths=(500,), all_w=40,
-                    pager_core=100)
+    r = _stub_strip(inner=400, gap=6, widths=(500,), all_w=40, pager_core=100)
     assert r == 0
 
 
@@ -239,10 +229,8 @@ def test_picker_floors_the_degenerate_page_at_one_pinched_chip():
     applies only to that forced chip."""
     body = _picker_body()
     packing = PAGES_JS.read_text(encoding="utf-8")
-    assert "Math.max(1, count)" in packing, (
-        "page packing does not advance at least one chip when none fit")
-    assert "ends[safePage] < 0" in body, (
-        "ProjectPicker does not apply the pinched style to a forced page")
+    assert "Math.max(1, count)" in packing, ("page packing does not advance at least one chip when none fit")
+    assert "ends[safePage] < 0" in body, ("ProjectPicker does not apply the pinched style to a forced page")
     assert "pinched ? {" in body, (
         "ProjectPicker does not gate the pinched chip's style on the "
         "pinched state — the forced chip renders at its natural width and "
@@ -285,8 +273,7 @@ def test_picker_measures_in_a_layout_effect():
         "paint before the fit pass runs")
     # The measure call sits inside that effect, not beside it.
     eff = body[body.index("useLayoutEffect"):]
-    assert "computePages" in eff, (
-        "ProjectPicker does not pack page boundaries in its layout effect")
+    assert "computePages" in eff, ("ProjectPicker does not pack page boundaries in its layout effect")
 
 
 def test_picker_refits_on_resize_and_fonts():
@@ -298,8 +285,7 @@ def test_picker_refits_on_resize_and_fonts():
     assert "ResizeObserver" in body, (
         "ProjectPicker does not observe the strip — a window resize keeps "
         "the stale page size and over- or under-fills")
-    assert "disconnect" in body, (
-        "ProjectPicker's ResizeObserver is never disconnected")
+    assert "disconnect" in body, ("ProjectPicker's ResizeObserver is never disconnected")
     assert "fonts.ready" in body, (
         "ProjectPicker does not re-fit when the webfonts land — every chip "
         "width was measured with the fallback face")
@@ -322,15 +308,13 @@ def test_picker_uses_the_pages_module_and_index_loads_it_first():
     """The measured boundaries live in plain JS, loaded before the Babel
     component that consumes them."""
     body = _picker_body()
-    assert "pickerPages.computePages" in body, (
-        "ProjectPicker does not drive src/picker-pages.js")
+    assert "pickerPages.computePages" in body, ("ProjectPicker does not drive src/picker-pages.js")
     html = INDEX.read_text(encoding="utf-8")
     fit_i = html.index('src="/src/picker-fit.js"')
     pages_i = html.index('src="/src/picker-pages.js"')
     comp_i = html.index('src="/src/picker.jsx"')
     app_i = html.index('src="/src/app.jsx"')
-    assert fit_i < pages_i < comp_i < app_i, (
-        "index.html loads picker page packing after the component that uses it")
+    assert fit_i < pages_i < comp_i < app_i, ("index.html loads picker page packing after the component that uses it")
 
 
 def test_picker_measures_a_hidden_full_row_not_the_real_chips():
@@ -351,8 +335,7 @@ def test_picker_paging_math_survives_the_fit():
     body = _picker_body()
     assert "safePage" in body, "ProjectPicker lost the clamped page"
     assert "pp-jump" in body, "ProjectPicker lost the off-page jump chip"
-    assert "pageForIndex" in body, (
-        "ProjectPicker still derives the jump from a fixed page size")
+    assert "pageForIndex" in body, ("ProjectPicker still derives the jump from a fixed page size")
 
 
 def test_picker_exposes_project_ids_for_full_walk_verification():

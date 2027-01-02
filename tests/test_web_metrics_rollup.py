@@ -61,10 +61,8 @@ def test_rollup_folds_exact_percentiles_and_the_sum(viz, pinned):
 def _short_horizon_fixture(monkeypatch):
     """Close buckets two hours back; keep 30 days of raw rows, so no prune
     takes a beacon a test seeded."""
-    monkeypatch.setattr(web_metrics, "rollup_horizon",
-                        lambda now: now - timedelta(hours=2))
-    monkeypatch.setattr(web_metrics, "retention_cutoff",
-                        lambda now: now - timedelta(days=30))
+    monkeypatch.setattr(web_metrics, "rollup_horizon", lambda now: now - timedelta(hours=2))
+    monkeypatch.setattr(web_metrics, "retention_cutoff", lambda now: now - timedelta(days=30))
 
 
 def _fold_at(moment):
@@ -84,8 +82,7 @@ def _rollup_rows(viz, width):
 
 def _delete_beacons(column, value):
     with db.viz_conn() as conn:
-        conn.execute(db.sql_text(
-            f"DELETE FROM web_metrics WHERE {column} = %s"), (value,))
+        conn.execute(db.sql_text(f"DELETE FROM web_metrics WHERE {column} = %s"), (value,))
         conn.commit()
 
 
@@ -149,8 +146,7 @@ def test_an_unchanged_covered_bucket_is_not_rewritten(viz, short_horizon):
     _delete_beacons("value", 0.1)
     _seed([0.1], ts=base)
     with db.viz_conn() as conn:
-        heap = conn.execute(
-            "SELECT value FROM web_metrics ORDER BY ctid").fetchall()
+        heap = conn.execute("SELECT value FROM web_metrics ORDER BY ctid").fetchall()
     assert heap == [(0.2,), (0.3,), (0.1,)], heap
     _fold_at(base + timedelta(hours=5))
     with db.viz_conn() as conn:
@@ -226,8 +222,7 @@ def test_rollup_keeps_the_grain_apart(viz, pinned):
         grains = conn.execute(
             "SELECT DISTINCT metric, part, region, phase "
             "FROM web_metrics_rollup WHERE bucket_s = 3600").fetchall()
-    assert sorted(grains) == [("dashboard_open", "total", "", ""),
-                              ("longtask", "block", "", "sse_update")]
+    assert sorted(grains) == [("dashboard_open", "total", "", ""), ("longtask", "block", "", "sse_update")]
 
 
 @pytest.mark.parametrize("boundary", [False, True],
@@ -296,8 +291,7 @@ def test_the_live_pass_clamps_a_window_past_the_table(viz, pinned, client):
     assert since == PINNED_NOW - timedelta(seconds=web_metrics.RAW_KEEP_S), (
         f"the live pass answered from {since}, not from the oldest row it "
         f"keeps")
-    assert body["series"][0]["n"] == len(_VALUES), (
-        "the clamp moved the window but the row it read is not there")
+    assert body["series"][0]["n"] == len(_VALUES), ("the clamp moved the window but the row it read is not there")
 
 
 def test_readout_rolls_the_blend_by_sample_count(viz, pinned, client):
@@ -311,13 +305,11 @@ def test_readout_rolls_the_blend_by_sample_count(viz, pinned, client):
     _seed([100.0] * 8, ts=base)
     _seed([900.0], ts=base + timedelta(hours=6))
     rebuild_web_metrics_rollup()
-    rolled = client.get(
-        "/api/web-metrics?range=7d", headers=_ORIGIN).json()["series"]
+    rolled = client.get("/api/web-metrics?range=7d", headers=_ORIGIN).json()["series"]
     assert len(rolled) == 1
     assert rolled[0]["n"] == 9
     assert rolled[0]["total"] == pytest.approx(1700.0)
-    assert rolled[0]["p50"] == pytest.approx((800.0 + 900.0) / 9), (
-        "the blend is n-weighted, not a mean of means")
+    assert rolled[0]["p50"] == pytest.approx((800.0 + 900.0) / 9), ("the blend is n-weighted, not a mean of means")
 
 
 @pytest.mark.parametrize("values,tail,delay,n,total,p50", [
@@ -344,8 +336,7 @@ def test_readout_is_empty_before_any_beacon(viz, client):
 
 
 def test_readout_rejects_a_bad_range(viz, client):
-    assert client.get("/api/web-metrics?range=9x",
-                      headers=_ORIGIN).status_code == 400
+    assert client.get("/api/web-metrics?range=9x", headers=_ORIGIN).status_code == 400
 
 
 def test_sink_rows_reach_the_readout_end_to_end(viz, pinned, client):
@@ -356,8 +347,7 @@ def test_sink_rows_reach_the_readout_end_to_end(viz, pinned, client):
     body = client.get("/api/web-metrics?range=24h", headers=_ORIGIN).json()
     assert body["exact"] is True
     row = body["series"][0]
-    assert (row["n"], row["p50"], row["p75"], row["total"]) == (
-        8, 4.5, 6.25, 36.0)
+    assert (row["n"], row["p50"], row["p75"], row["total"]) == (8, 4.5, 6.25, 36.0)
 
 
 @pytest.fixture(name="closing_horizon")
@@ -409,8 +399,7 @@ def test_the_fold_that_closes_a_bucket_stores_all_of_it(
     for later in (1, 2, 24, 400):
         _fold_at(now + timedelta(hours=later))
         after = _rollup_rows(viz, 86400)
-        assert after == first, (
-            f"a fold {later}h later changed a stored closed bucket: {after}")
+        assert after == first, (f"a fold {later}h later changed a stored closed bucket: {after}")
 
 
 # --- the stall ------------------------------------------------
@@ -458,8 +447,7 @@ def test_a_stalled_fold_stores_whole_buckets(viz, closing_horizon):
     # And whole stays whole: four more passes, the last a long way on.
     for later in (6, 12, 24, 400):
         _fold_at(stalled + timedelta(hours=later))
-        assert _rollup_rows(viz, 86400) == rows, (
-            f"a fold {later}h after the stall changed a stored day bucket")
+        assert _rollup_rows(viz, 86400) == rows, (f"a fold {later}h after the stall changed a stored day bucket")
 
 
 def test_a_bucket_starting_below_read_from_is_left_as_stored(
@@ -476,12 +464,10 @@ def test_a_bucket_starting_below_read_from_is_left_as_stored(
 
     _delete_beacons("value", 12.0)
     _fold_at(base + timedelta(hours=61))
-    assert _rollup_rows(viz, 86400) == day, (
-        "a bucket starting below read_from was rebuilt from its tail")
+    assert _rollup_rows(viz, 86400) == day, ("a bucket starting below read_from was rebuilt from its tail")
     # Witness: hour 12 lost its row; pruned hours 0-5 kept theirs.
     hourly = {b - timedelta(minutes=30) for b in _rollup_rows(viz, 3600)}
-    assert hourly == {base + timedelta(hours=h)
-                      for h in range(24) if h != 12}, sorted(hourly)
+    assert hourly == {base + timedelta(hours=h) for h in range(24) if h != 12}, sorted(hourly)
 
 
 def test_a_fold_with_an_earlier_clock_revises_no_pruned_bucket(
@@ -506,8 +492,7 @@ def test_a_bucket_the_fold_cannot_read_whole_is_not_stored(viz,
     for hour in range(24):
         _seed([float(hour)], ts=base + timedelta(hours=hour))
     with db.viz_conn() as conn:
-        conn.execute("DELETE FROM web_metrics WHERE ts < %s",
-                     (base + timedelta(hours=6),))
+        conn.execute("DELETE FROM web_metrics WHERE ts < %s", (base + timedelta(hours=6),))
         conn.commit()
 
     with caplog.at_level(logging.INFO, logger="claudit.ingest"):
@@ -533,8 +518,7 @@ def test_a_bucket_the_fold_cannot_read_whole_is_not_stored(viz,
     # is indistinguishable from one that never had a beacon; the issue this
     # closes objected to exactly that, "permanently and without a log line".
     reported = re.search(r"(\d+) buckets refused", caplog.text)
-    assert reported, (
-        f"the fold refused a bucket and said nothing: {caplog.text}")
+    assert reported, (f"the fold refused a bucket and said nothing: {caplog.text}")
     assert int(reported.group(1)) >= 1, caplog.text
 
 
@@ -561,8 +545,7 @@ def test_a_wider_range_never_serves_fewer_beacons(viz, pinned):
         body = web_metrics_readout(rng=rng)
         seen.append((rng, body["series"][0]["n"] if body["series"] else 0))
     counts = [n for _, n in seen]
-    assert counts == sorted(counts), (
-        f"a wider range served fewer beacons than a narrower one: {seen}")
+    assert counts == sorted(counts), (f"a wider range served fewer beacons than a narrower one: {seen}")
     assert counts[-1] == 240, (
         f"`all` served {counts[-1]} of 240 beacons with hourly folds in "
         f"place — the tail is not being unioned back in: {seen}")

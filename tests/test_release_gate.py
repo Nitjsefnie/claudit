@@ -92,8 +92,7 @@ EARLIER_RELEASE_RUN = "300"
 def test_a_push_run_check_named_release_anything_is_judged():
     # `startswith("release")` drops this row whatever it concluded, so a
     # gate that failed would still release.
-    checks = [_check("release-notes", PUSH_RUN, conclusion="failure"),
-              _check("aggregate", PUSH_RUN)]
+    checks = [_check("release-notes", PUSH_RUN, conclusion="failure"), _check("aggregate", PUSH_RUN)]
     runs = [_run(PUSH_RUN, "push")]
     assert _judged(checks, runs) == ["release-notes", "aggregate"]
 
@@ -101,8 +100,7 @@ def test_a_push_run_check_named_release_anything_is_judged():
 def test_a_check_named_exactly_release_from_another_run_is_judged():
     # Same name as the waiter's own job, different producing run: a real
     # gate, and dropping it on the name is the same defect one step later.
-    checks = [_check(SELF_JOB, PUSH_RUN, conclusion="failure"),
-              _check("aggregate", PUSH_RUN)]
+    checks = [_check(SELF_JOB, PUSH_RUN, conclusion="failure"), _check("aggregate", PUSH_RUN)]
     runs = [_run(PUSH_RUN, "push")]
     assert _judged(checks, runs) == [SELF_JOB, "aggregate"]
 
@@ -129,8 +127,7 @@ def test_the_own_job_is_skipped_even_its_run_id_cannot_be_read():
 def test_an_issue_comment_runs_check_is_skipped():
     # A failing claim check from an issue-comment run must not gate a release;
     # issue_comment, head_sha the master commit under release.
-    checks = [_check("claim", CLAIM_RUN, conclusion="failure"),
-              _check("aggregate", PUSH_RUN)]
+    checks = [_check("claim", CLAIM_RUN, conclusion="failure"), _check("aggregate", PUSH_RUN)]
     runs = [_run(PUSH_RUN, "push"), _run(CLAIM_RUN, "issue_comment", path=".github/workflows/claim.yml", name="claim")]
     judged, dropped = _dropped(checks, runs)
     assert judged == ["aggregate"]
@@ -167,8 +164,7 @@ def test_a_dispatch_of_a_workflow_that_never_gates_the_commit_is_skipped():
 def test_a_dispatch_of_a_workflow_that_also_gates_the_commit_is_judged():
     # A gate workflow dispatched by hand at the commit still vouches for
     # it, and dropping it would lose a gate rather than shed noise.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check("ci-gate-manual", DISPATCH_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check("ci-gate-manual", DISPATCH_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push"), _run(DISPATCH_RUN, "workflow_dispatch")]
     assert _judged(checks, runs) == ["aggregate", "ci-gate-manual"]
 
@@ -185,8 +181,7 @@ def test_a_run_stamped_with_another_commit_is_skipped():
 
 def test_a_check_whose_producing_run_is_unresolvable_is_judged():
     # No run id in the html_url, so nothing proves the row is noise.
-    checks = [_foreign_check("external-fancy"),
-              _check("aggregate", PUSH_RUN)]
+    checks = [_foreign_check("external-fancy"), _check("aggregate", PUSH_RUN)]
     runs = [_run(PUSH_RUN, "push")]
     assert _judged(checks, runs) == ["external-fancy", "aggregate"]
 
@@ -210,8 +205,7 @@ def test_an_earlier_release_push_runs_failed_row_is_skipped():
     # TIP, so its own run IS in the listing and resolves the path; and the
     # earlier release run is itself a PUSH run, which is what puts
     # release.yml into gate_paths in the first place.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push"),
             _run(OWN_RUN, "workflow_dispatch", path=RELEASE_PATH),
             _run(EARLIER_RELEASE_RUN, "push", path=RELEASE_PATH)]
@@ -222,8 +216,7 @@ def test_an_earlier_release_push_runs_failed_row_is_skipped():
 def test_an_earlier_dispatched_release_runs_row_is_skipped():
     # The same predecessor reached by the other trigger: a dispatch of
     # release.yml puts release.yml in gate_paths just as a push does.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push"),
             _run(OWN_RUN, "push", path=RELEASE_PATH),
             _run(EARLIER_RELEASE_RUN, "workflow_dispatch",
@@ -242,8 +235,7 @@ def test_a_re_cut_by_dispatch_of_a_non_tip_commit_proceeds():
     # absent from a listing filtered by X's head SHA — and with no path
     # the selector would judge the earlier release run's row and refuse;
     # it must drop that row instead.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push", head_sha=OTHER_SHA),
             _run(EARLIER_RELEASE_RUN, "push", head_sha=OTHER_SHA,
                  path=RELEASE_PATH)]
@@ -256,8 +248,7 @@ def test_that_re_cut_is_refused_without_the_self_path():
     # the self run (it is stamped with the tip), so with no path supplied
     # the earlier release row is judged and the re-cut refuses. Everything
     # else about this fixture already holds.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push", head_sha=OTHER_SHA),
             _run(EARLIER_RELEASE_RUN, "push", head_sha=OTHER_SHA,
                  path=RELEASE_PATH)]
@@ -269,8 +260,7 @@ def test_a_gate_job_named_release_is_still_judged_with_the_self_path():
     # The path exclusion is this workflow's FILE, so a gate workflow with
     # a job of the same name keeps its row — unlike the name rule, which
     # would have dropped it.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, PUSH_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, PUSH_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push"), _run(OWN_RUN, "workflow_dispatch", path=RELEASE_PATH)]
     judged, _ = _dropped(checks, runs, self_path=RELEASE_PATH)
     assert judged == ["aggregate", SELF_JOB]
@@ -280,8 +270,7 @@ def test_an_unlisted_self_run_excludes_nothing_by_path():
     # The listing fallback: with no --self-path and no self run row, the
     # path is unknown, and an unknown path must not exclude a
     # predecessor's red row. This is what keeps the fallback fail-closed.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, EARLIER_RELEASE_RUN, conclusion="failure")]
     runs = [_run(PUSH_RUN, "push"), _run(EARLIER_RELEASE_RUN, "push", path=RELEASE_PATH)]
     judged, _ = _dropped(checks, runs)
     assert judged == ["aggregate", SELF_JOB]
@@ -294,9 +283,7 @@ def test_the_waiters_own_in_progress_row_never_blocks_it():
     # cannot apply however well the path is known — only the exact name AND
     # run id together keep this row out. Judge it and its `in_progress`
     # status reads as pending, so the wait polls to the deadline.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, OWN_RUN, status="in_progress",
-                     conclusion=None)]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, OWN_RUN, status="in_progress", conclusion=None)]
     runs = [_run(PUSH_RUN, "push")]
     judged, _ = _dropped(checks, runs, self_path=RELEASE_PATH)
     assert judged == ["aggregate"]
@@ -305,9 +292,7 @@ def test_the_waiters_own_in_progress_row_never_blocks_it():
 def test_the_same_row_is_judged_without_the_self_run_id():
     # The isolating partner: same fixture, same known path, no run id. Only
     # the identity limb stood between this row and the judged set.
-    checks = [_check("aggregate", PUSH_RUN),
-              _check(SELF_JOB, OWN_RUN, status="in_progress",
-                     conclusion=None)]
+    checks = [_check("aggregate", PUSH_RUN), _check(SELF_JOB, OWN_RUN, status="in_progress", conclusion=None)]
     runs = [_run(PUSH_RUN, "push")]
     judged, _ = _dropped(checks, runs, self_run_id=None, self_path=RELEASE_PATH)
     assert judged == ["aggregate", SELF_JOB]
@@ -346,8 +331,7 @@ def test_parse_pages_merges_the_pages_gh_printed():
 
 
 def test_parse_pages_ignores_a_page_without_the_key():
-    raw = json.dumps({"message": "Not Found"}) + "\n" + json.dumps(
-        {"workflow_runs": [{"id": 1}]})
+    raw = json.dumps({"message": "Not Found"}) + "\n" + json.dumps({"workflow_runs": [{"id": 1}]})
     assert rg.parse_pages(raw, "workflow_runs") == [{"id": 1}]
 
 

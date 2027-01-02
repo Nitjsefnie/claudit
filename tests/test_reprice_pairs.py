@@ -20,29 +20,12 @@ from test_ingest import (  # pylint: disable=unused-import
     _mini_r2_env_fixture,
 )
 
-from test_reprice import (
-    _FILE_KEY,
-    _SEED_INPUTS,
-    _SEED_MODEL,
-    _SEED_TS,
-    _pair,
-    _seed,
-    _seed_parents,
-    _seeded_cost,
-)
+from test_reprice import (_FILE_KEY, _SEED_INPUTS, _SEED_MODEL, _SEED_TS, _pair, _seed, _seed_parents, _seeded_cost)
 from tests import dims_seed, plan_capture
 from tests.reprice_fixture_builders import SeedRecord
 from tests.test_rate_fingerprint import _prefixed_tables, _refresh
 
-from backend import (
-    constants,
-    db,
-    ingest,
-    ingest_reprice,
-    pricing,
-    rate_fingerprint,
-    timing,
-)
+from backend import (constants, db, ingest, ingest_reprice, pricing, rate_fingerprint, timing)
 
 UTC = timezone.utc
 
@@ -466,9 +449,7 @@ def test_long_context_rule_change_shipped_with_a_bump_reprices(fresh_db, monkeyp
     assert ingest_reprice.reprice_stale() == 3
     with db.viz_conn() as c:
         flags = c.execute("SELECT bool_and(long_context) FROM records_price").fetchone()
-    assert flags is not None and flags[0], (
-        "every row must come out under the changed rule (flag moved "
-        "FALSE -> TRUE)")
+    assert flags is not None and flags[0], ("every row must come out under the changed rule (flag moved FALSE -> TRUE)")
 
 
 # when Phase A's clean restamp covered every stale row the

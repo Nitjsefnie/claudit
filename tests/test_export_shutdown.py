@@ -78,8 +78,7 @@ while not os.path.exists(release) and time.monotonic() < deadline:
 
 def _unit_renderer_argv(marker: Path, release: Path,
                         out_path: Path) -> list[str]:
-    return [sys.executable, "-c", _UNIT_RENDERER_SOURCE,
-            str(marker), str(release), str(out_path)]
+    return [sys.executable, "-c", _UNIT_RENDERER_SOURCE, str(marker), str(release), str(out_path)]
 
 
 def _free_port() -> int:
@@ -114,21 +113,14 @@ def _provision_auth(auth_db: str, viz_db: str) -> None:
     session for a fixed user id, minted without a login: the user_session
     row carries the same credential fingerprint the auth row's config
     hashes to."""
-    config = {
-        "web_password_hash": "pbkdf2_sha256$600000$abcd$" + "0" * 64,
-        "web_password_salt": "abcd",
-    }
+    config = {"web_password_hash": "pbkdf2_sha256$600000$abcd$" + "0" * 64, "web_password_salt": "abcd"}
     cred_fp = session_mod.credential_fingerprint(config)
     with psycopg.connect(f"postgresql:///{auth_db}", autocommit=True) as conn:
         # The repo owns no auth schema; schema_check() requires exactly one
         # thing — users.config as JSONB — so that is exactly what is built
         # (the same shape smoke.py provisions).
-        conn.execute(
-            "CREATE TABLE users (user_id BIGINT PRIMARY KEY, "
-            "config JSONB NOT NULL DEFAULT '{}'::jsonb)")
-        conn.execute(
-            "INSERT INTO users (user_id, config) VALUES (%s, %s)",
-            (_TEST_USER_ID, json.dumps(config)))
+        conn.execute("CREATE TABLE users (user_id BIGINT PRIMARY KEY, config JSONB NOT NULL DEFAULT '{}'::jsonb)")
+        conn.execute("INSERT INTO users (user_id, config) VALUES (%s, %s)", (_TEST_USER_ID, json.dumps(config)))
     with psycopg.connect(f"postgresql:///{viz_db}", autocommit=True) as conn:
         conn.execute(
             "INSERT INTO user_session (user_id, secret, cred_fp) "
@@ -170,8 +162,7 @@ def _server_fixture(request, tmp_path, monkeypatch):  # pylint: disable=too-many
     monkeypatch.setenv("CLAUDIT_DATABASE_URL_VIZ", f"postgresql:///{viz_db}")
     monkeypatch.setenv("CLAUDIT_DATABASE_URL_AUTH", f"postgresql:///{auth_db}")
     _provision_auth(auth_db, viz_db)
-    monkeypatch.setenv("CLAUDIT_R2_ENDPOINT",
-                       f"file://{REPO_ROOT / 'fixtures' / 'r2_mini'}/")
+    monkeypatch.setenv("CLAUDIT_R2_ENDPOINT", f"file://{REPO_ROOT / 'fixtures' / 'r2_mini'}/")
     monkeypatch.setenv("CLAUDIT_R2_BUCKET", "claude")
     monkeypatch.setenv("R2_ACCOUNT_ID", "")
     monkeypatch.setenv("CLAUDIT_R2_ACCESS_KEY_ID", "")
@@ -190,8 +181,7 @@ def _server_fixture(request, tmp_path, monkeypatch):  # pylint: disable=too-many
     # is explicit because this fixture runs after TMPDIR was monkeypatched
     # for the server: the real /tmp is pinned here, not resolved through
     # tempfile's warmed gettempdir() cache.
-    coord = Path(tempfile.mkdtemp(prefix="claudit-export363-",
-                                  dir=tempfile.gettempdir()))
+    coord = Path(tempfile.mkdtemp(prefix="claudit-export363-", dir=tempfile.gettempdir()))
     marker = coord / "render_started"
     standin = coord / "export_standin"
     standin.write_text(f"#!{sys.executable}\n{_STANDIN_SOURCE}",
@@ -211,8 +201,7 @@ def _server_fixture(request, tmp_path, monkeypatch):  # pylint: disable=too-many
         stderr=subprocess.STDOUT,
         text=True,
     ) as proc:
-        state = SimpleNamespace(proc=proc, port=port, marker=marker,
-                                tmpdir=tmpdir, output="")
+        state = SimpleNamespace(proc=proc, port=port, marker=marker, tmpdir=tmpdir, output="")
         try:
             _wait_for_health(port, proc)
             yield state
@@ -298,18 +287,14 @@ def test_shutdown_during_export_reaps_child_and_unlinks_png(server):
     child_pid = int(pid_text)
     # The absence assertion below is only meaningful if the oracle was
     # live: the render's mkstemp file must be present before the signal.
-    assert list(state.tmpdir.iterdir()), (
-        "render's mkstemp output missing from TMPDIR before SIGTERM")
+    assert list(state.tmpdir.iterdir()), ("render's mkstemp output missing from TMPDIR before SIGTERM")
     state.proc.send_signal(signal.SIGTERM)
     state.proc.wait(timeout=_SERVER_EXIT_TIMEOUT_S)
     drain()
 
     if os.name == "posix":
-        child_dead = _poll(
-            _CHILD_DEATH_TIMEOUT_S, "render child death",
-            lambda: not _pid_alive(child_pid))
-        assert child_dead, (
-            f"render child {child_pid} outlived the server shutdown")
+        child_dead = _poll(_CHILD_DEATH_TIMEOUT_S, "render child death", lambda: not _pid_alive(child_pid))
+        assert child_dead, (f"render child {child_pid} outlived the server shutdown")
     assert not list(state.tmpdir.iterdir()), (
         "export PNG left in the temporary directory: "
         f"{[p.name for p in state.tmpdir.iterdir()]}")
@@ -357,8 +342,7 @@ def test_reap_live_renders_kills_child_and_unlinks_output(tmp_path):
             assert proc is not None
             assert out_path.exists()
             await api_export.reap_live_renders(_CHILD_DEATH_TIMEOUT_S)
-            assert proc.returncode is not None, (
-                "reap left the render child alive")
+            assert proc.returncode is not None, ("reap left the render child alive")
             assert not out_path.exists(), "reap left the render output"
             assert not api_export._live_renders, (  # pylint: disable=protected-access
                 "reap left the registry non-empty")
