@@ -52,7 +52,7 @@ _MODEL = "claude-sonnet-4-5"
 _RATE_DERIVED_KEYS = frozenset({
     "cost", "cost_usd", "cost_total", "cost_buckets", "cum_share",
     "share", "total_cost", "total_cost_usd", "estimated_rate",
-    "long_context_input_mult", "long_context_output_mult",
+    "long_context_input_mult", "long_context_output_mult", "cost_split",
 })
 _RATE_SENTINEL = "<<rate-derived>>"
 
@@ -93,8 +93,7 @@ def _canon(obj: Any, orders: dict[str, str] | None = None) -> Any:
             if k in _RATE_DERIVED_KEYS:
                 out[k] = _RATE_SENTINEL
             elif isinstance(v, list) and k in _UNORDERED_KEYS:
-                out[k] = sorted((_canon(x) for x in v),
-                                key=lambda x: json.dumps(x, sort_keys=True))
+                out[k] = sorted((_canon(x) for x in v), key=lambda x: json.dumps(x, sort_keys=True))
             elif isinstance(v, list) and orders and k in orders:
                 field = orders[k]
                 out[k] = sorted(
@@ -126,9 +125,7 @@ def _assert_order_contract(path: str, body: Any) -> None:
     for key, field in (_ORDER_CONTRACTS.get(path) or {}).items():
         values = [row[field] for row in (body.get(key) or [])]
         bad = [(a, b) for a, b in zip(values, values[1:]) if a < b]
-        assert not bad, (
-            f"{path}:{key} is not sorted {field} DESC as its query "
-            f"orders it: {bad[:3]}")
+        assert not bad, (f"{path}:{key} is not sorted {field} DESC as its query orders it: {bad[:3]}")
 
 
 def _user_paths(sid: str) -> list[str]:
@@ -204,10 +201,7 @@ def _parity_clients_fixture():
     ingest.run_ingest(trigger="manual")
 
     with psycopg.connect(f"postgresql:///{test_db}") as conn:
-        row = conn.execute(
-            "SELECT session_id FROM files WHERE is_main "
-            "ORDER BY session_id LIMIT 1"
-        ).fetchone()
+        row = conn.execute("SELECT session_id FROM files WHERE is_main ORDER BY session_id LIMIT 1").fetchone()
     assert row is not None, "mini mirror must have a main session"
 
     user_app = FastAPI()
@@ -237,8 +231,7 @@ def _collect(client: TestClient, paths: list[str]) -> dict:
         resp = client.get(path)
         raw = resp.json()
         _assert_order_contract(path, raw)
-        out[path] = {"status": resp.status_code,
-                     "body": _canon_body(path, raw)}
+        out[path] = {"status": resp.status_code, "body": _canon_body(path, raw)}
     return out
 
 
@@ -247,20 +240,11 @@ def test_api_responses_match_the_precapture(parity_clients):
     """Byte parity (modulo never-specified ordering) with the pre-
     capture, guest strips and public file_key included."""
     user, guest, sid = parity_clients
-    current = {
-        "user": _collect(user, _user_paths(sid)),
-        "guest": _collect(guest, _guest_paths(sid)),
-    }
+    current = {"user": _collect(user, _user_paths(sid)), "guest": _collect(guest, _guest_paths(sid))}
     if os.environ.get(CAPTURE_ENV):
-        GOLDEN.write_text(
-            json.dumps(current, indent=1, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
+        GOLDEN.write_text(json.dumps(current, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         pytest.skip(f"golden capture rewritten at {GOLDEN}")
-    assert GOLDEN.is_file(), (
-        f"missing {GOLDEN}; capture once with {CAPTURE_ENV}=1 on the "
-        "pre-migration code"
-    )
+    assert GOLDEN.is_file(), (f"missing {GOLDEN}; capture once with {CAPTURE_ENV}=1 on the pre-migration code")
     # The golden is canon'd too: its raw BASE-era rates collapse to the
     # same sentinel current rates do, keeping the file's captured bytes
     # (its provenance) untouched while the test stays rate-independent.
