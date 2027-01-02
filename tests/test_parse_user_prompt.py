@@ -49,13 +49,8 @@ def test_human_blocks_count_once_per_user_record(
 def test_prompt_image_inside_tool_result_never_counts():
     """An image arriving inside a tool_result block is result payload:
     it fills result_chars but is no prompt and anchors no latency."""
-    out = parse.parse_file(
-        "k/sess-imgtr/sess-imgtr.jsonl",
-        _read("prompt_image_in_tool_result.jsonl"),
-    )
+    out = parse.parse_file("k/sess-imgtr/sess-imgtr.jsonl", _read("prompt_image_in_tool_result.jsonl"))
     assert out["prompt_count"] == 0
     assert out["prompt_ts"] == []
     assert [r["reply_latency_s"] for r in out["records"]] == [None, None]
-    assert out["tool_uses"][0]["result_chars"] == (
-        len("cGljdHVyZQ==") + len("the screenshot")
-    )
+    assert out["tool_uses"][0]["result_chars"] == (len("cGljdHVyZQ==") + len("the screenshot"))

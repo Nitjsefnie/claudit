@@ -40,10 +40,7 @@ def _user_messages(name):
         toolResults: stats.toolResults,
       }}));
     """
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True, timeout=60,
-        check=False,
-    )
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return json.loads(proc.stdout)
 
