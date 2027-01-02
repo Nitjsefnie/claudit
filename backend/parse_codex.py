@@ -30,7 +30,7 @@ from backend.json_shape import as_dict, as_list
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.codex_tool_rows import (  # pylint: disable=unused-import
     _codex_model, _codex_output_text, _diff_churn, _change_churn,
-    _codex_command, _codex_dispatch_args, _codex_tool_call, _codex_tool_result, _codex_patch)
+    _codex_command, _codex_dispatch_args, _codex_tool_call, _codex_tool_result, _codex_patch, end_calls)
 
 if TYPE_CHECKING:
     from backend.lane_state import _CodexState
@@ -272,7 +272,7 @@ def _codex_item_completed(st: _CodexState, line_num: int,
         st.reply_chars += len(_codex_item_text(item))
         _mark_assistant_event(st, ts)
     elif itype == "CommandExecution":
-        _codex_command(st, item)
+        _codex_command(st, item, payload.get("started_at_ms"))
     elif itype == "Reasoning":
         _mark_assistant_event(st, ts)
 
@@ -294,7 +294,7 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_token_count(st, line_num, ts, payload)
     elif ptype == "task_started":
         _codex_book_cut(st)  # before the owner and the turn change
-        st.open_calls.clear()
+        end_calls(st, ts, *st.open_calls)
         if st.lineage and note_task(st, line_num, payload.get("started_at")):
             _codex_settle_inherited_searches(st)
         _turn_boundary(st, line_num, ts)
@@ -399,7 +399,7 @@ def _codex_response_item(st: _CodexState, ptype: str, line_num: int,
     elif ptype in ("custom_tool_call_output", "function_call_output"):
         if clock is not None:
             clock.anchor_line(ts)
-        _codex_tool_result(st, payload)
+        _codex_tool_result(st, ts, payload)
     elif ptype == "message" and clock is not None:
         role = payload.get("role")
         if role == "user":

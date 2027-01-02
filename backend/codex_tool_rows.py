@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING
 
 from backend.bash_churn import program_churn, program_targets
 from backend.parse_common import _append_tool_use, _nonempty_str, _settle_lane_tool_result
-from backend.json_shape import as_dict
+from backend.json_shape import as_dict, as_list
+from backend.lane_state import CodexCall
 from backend.tool_errors import ERROR_KIND_FAILED
 from backend.parse_collection import ALL_PARSE_COLLECTION, ParseCollection
 
@@ -111,11 +112,13 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
         if st.collect.context_intake:
             targets = program_targets(program)
     else:
+        program = str(payload.get("arguments") or "")
         apis = [str(payload.get("name") or "")]
         name = apis[0]
         if payload.get("call_id") and (payload.get("namespace"), name) == ("web", "run"):
             st.web_run_calls.add(str(payload["call_id"]))
-    st.open_calls.add(str(payload.get("call_id") or ""))
+    call_id = str(payload.get("call_id") or "")
+    st.calls[call_id] = st.open_calls[call_id] = CodexCall(program, _ms(ts))
     _append_tool_use(
         st, line_num, ts, name, str(payload.get("call_id") or ""), churn,
         model=_codex_model(st.model),
@@ -130,10 +133,20 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
         st.patch_target = (len(st.tool_uses) - 1, turn_id)
 
 
-def _codex_tool_result(st: _CodexState, payload: dict) -> None:
+def _ms(ts: datetime | None) -> float:
+    return ts.timestamp() * 1000 if ts else 0.0
+
+
+def end_calls(st: _CodexState, ts: datetime | None, *call_ids: str) -> None:
+    for call_id in call_ids:
+        if call := st.open_calls.pop(call_id, None):
+            call.until = _ms(ts)
+
+
+def _codex_tool_result(st: _CodexState, ts: datetime | None, payload: dict) -> None:
     """A script still in the background ("Script running with cell ID ...") has not failed."""
     call_id = payload.get("call_id")
-    st.open_calls.discard(str(call_id or ""))
+    end_calls(st, ts, str(call_id or ""))
     if not call_id:
         return
     text = _codex_output_text(payload)
@@ -145,16 +158,26 @@ def _codex_tool_result(st: _CodexState, payload: dict) -> None:
     _settle_lane_tool_result(st, call_id, is_err, text if is_err else "")
 
 
-def _codex_command(st: _CodexState, item: dict) -> None:
+def _codex_command(st: _CodexState, item: dict, started: object) -> None:
     """A command that exits with an error fails the call it ran in, whose output need not say so.
 
-    The item names no call: the one still without an output is it. A background command that
-    ends between two calls fails none.
+    The item names no call: it is the one that waited for its output when the command
+    `started`, even if it ends after that; of several, the one whose program holds its text.
     """
     code = item.get("exit_code")
-    if not code or len(st.open_calls) != 1:
+    if not code:
         return
-    call_id, = st.open_calls
+    at = started if isinstance(started, (int, float)) else None
+    ran_in = {call_id: call.program for call_id, call in (st.open_calls if at is None else st.calls).items()
+              if at is None or call.since <= at and (call.until is None or at <= call.until)}
+    if len(ran_in) > 1:
+        command = str((as_list(item.get("command")) or [""])[-1])
+        quoted = json.dumps(command, ensure_ascii=False)[1:-1]
+        ran_in = {call_id: program for call_id, program in ran_in.items()
+                  if command in program or quoted in program}
+    if len(ran_in) != 1:
+        return
+    call_id, = ran_in
     if not st.tool_result_is_error.get(call_id):
         st.exited_calls.add(call_id)
         _settle_lane_tool_result(st, call_id, True, f"Exit code {code}\n{item.get('stdout') or ''}")
