@@ -225,14 +225,14 @@ declarations it repeats, else the file's first), so a bare
 attribution-then-key rank would let the fork's copy win and count the
 parent's history as the fork's —
 `records.is_replay`/`tool_uses.is_replay`, set by
-`codex_fork.mark_replay` on the rows before the fork's own history begins
-(SV-PARSER-SPEC), rank those copies last. Then the copy whose
+`codex_fork.mark_replay` on the rows before the fork's own history begins, of a
+Codex rollout or a forked Claude session (SV-PARSER-SPEC), rank those copies last. Then the copy whose
 model is attributed beats an unattributed one — the lane fallback
 `unknown`, the Claude fallback `(unknown)`, the empty string and NULL
 all count unattributed, as does `<synthetic>` (Claude's
 harness-fabricated stub model: it names no model at all) — then
-`files.file_key`; `line_num` breaks ties within a file. NULL (every
-non-Codex row and every row parsed before the replay flag existed) ranks
+`files.file_key`; `line_num` breaks ties within a file. NULL (every row of a file
+that is no fork and every row parsed before the replay flag existed) ranks
 as an original. NULL-`uuid` rows (legacy) are always canonical.
 
 Reads must filter `WHERE is_canonical` and must not reintroduce

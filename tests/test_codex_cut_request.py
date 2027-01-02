@@ -1,4 +1,3 @@
-"""Codex requests that no token_count reports, and the web actions that are no search."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,7 +14,6 @@ def _records(blob: bytes) -> list[dict]:
 
 
 def test_a_request_cut_before_its_token_count_is_booked_once():
-    """At its own line, model and tier, whether the next total includes it or leaves it out."""
     assert [(r["uuid"], r["line_num"], r["model"], r["provider"], r["output_tokens"], r["web_search_requests"])
             for r in _records(FIXTURE.read_bytes())] == [
         ("t-9:91100", 5, "gpt-5.6-sol", None, 100, None), ("t-9:r2", 6, "gpt-5.6-sol", None, 200, 1),

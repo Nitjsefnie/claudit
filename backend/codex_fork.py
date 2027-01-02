@@ -217,9 +217,15 @@ def first_usage(st: _CodexState, line_num: int, total: dict, last: dict) -> dict
     return {key: total[key] - before[key] for key in total}
 
 
+def own_turns(turns: list[dict], fork_line: int) -> list[dict]:
+    """Without those that ended before the fork's own history: the thread that had them counts them."""
+    return [turn for turn in turns if turn["begin_line"] >= fork_line or turn["end_line"] > fork_line]
+
+
 def mark_replay(parsed: dict, fork_line: int) -> None:
-    """Without a fork (fork_line 0) rows keep no flag; to_claudit stores NULL, which ranks as an original."""
+    """Without a fork (fork_line 0) rows keep no flag, stored as NULL, which ranks as an original."""
     if not fork_line:
         return
     for row in parsed["records"] + parsed["tool_uses"]:
         row["is_replay"] = bool(row["line_num"] < fork_line)
+    parsed["rate_limit_hits"] = [hit for hit in parsed["rate_limit_hits"] if hit["line"] >= fork_line]

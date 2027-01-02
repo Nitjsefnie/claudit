@@ -46,6 +46,17 @@ function shouldPushUserText(text) {
   return isPromptText(s) && !stripped.startsWith(INTERRUPT_MARKER);
 }
 
+// How many lines /branch or --fork-session copied from another session (backend is_copied).
+function copiedLines(lines, text) {
+  if (!text.includes('"requestSessionId"') && !text.includes('"forkedFrom"')) return 0;
+  return lines.findLastIndex(line => {
+    let obj;
+    try { obj = JSON.parse(line); } catch { return false; }
+    return !!obj && typeof obj === 'object' && (!!obj.forkedFrom
+      || (!!obj.requestSessionId && obj.requestSessionId !== obj.sessionId));
+  }) + 1;
+}
+
 window.parseTranscript = function parseTranscript(text, opts) {
   // The lane files load before this one. A bare require of this file (tests) is
   // for Claude transcripts: it loads neither parser-kimi.js nor parser-codex.js.
@@ -70,6 +81,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   const seenUuids = (opts && opts.seenUuids) || null;
   const dedupStamps = new Map();
   let afterCommand = false;
+  const copiedTo = copiedLines(lines, text);
 
   function detectRefs(text) {
     if (!text || typeof text !== 'string') return [];
@@ -199,7 +211,8 @@ window.parseTranscript = function parseTranscript(text, opts) {
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) continue;
 
     if (seenUuids && typeof obj.uuid === 'string' && obj.uuid
-        && window.recordDedup.decide(seenUuids, obj, i + 1, dedupStamps) === 'skip') {
+        && window.recordDedup.decide(seenUuids, i < copiedTo ? { ...obj, isReplay: true } : obj,
+          i + 1, dedupStamps) === 'skip') {
       continue;
     }
 
@@ -294,6 +307,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   }
 
   window.parserUsage.addSearches(searchCalls, events);
+  for (const e of copiedTo ? [...events, ...meta] : []) e.isReplay = e.line <= copiedTo;
 
   // The provider-neutral cache-write split, over this file's
   // assistant_usage entries in order — mirrors the backend's
@@ -380,7 +394,7 @@ window.computeSessionStats = function (events, meta) {
     } else if (e.type === 'agent_spawn') {
       stats.toolCalls++;
       stats.toolCounts['Agent'] = (stats.toolCounts['Agent'] || 0) + 1;
-    } else if (e.type === 'user_message') stats.userMsgs++;
+    } else if (e.type === 'user_message' && !e.isReplay) stats.userMsgs++;
     else if (e.type === 'assistant_text') stats.asstMsgs++;
     else if (e.type === 'tool_result') {
       stats.toolResults++;

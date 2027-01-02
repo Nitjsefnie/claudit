@@ -36,6 +36,15 @@ This rule is the parse spec. `backend/parse.py` and the in-browser
   Codex prompt is one `task_started`: the browser emits one `user_message`
   there, whose text is what was typed in the turn, else the first message sent
   to it that is not injected context, else a placeholder, never blank.
+- Claude forks: a session started by `/branch` or `--fork-session` opens with a
+  copy of the one it continues, uuids and times included. A copied line has
+  `forkedFrom` or, an answer since about version 2.1.335, the `requestSessionId`
+  of the session that made it; no session's own line has either
+  (`parse.is_copied`). Every line up to the last one so marked is a copy.
+- Copies in a fork, Claude's or Codex's: the rows of its copied lines are marked
+  `is_replay`, and its prompts, context turns and rate-limit hits are its own
+  only. One whose original is not stored is counted nowhere, while its requests
+  then count for the fork.
 - Codex forks: a forked rollout opens with a `session_meta` per thread, its own
   first, then its parent's and so on, each with the `timestamp` the thread was
   created at, and repeats its ancestors' history, model declarations included.

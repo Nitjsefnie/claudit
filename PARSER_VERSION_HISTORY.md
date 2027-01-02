@@ -568,6 +568,9 @@ a rebase that re-bumps the version re-numbers the entry. A rate change in
 - **142** (#1898) — a Claude request that names no host and whose `usage.speed` is `fast`
   stores `fast` as its `provider` and is priced at the fast tier's factor on the model's
   rates, where it was priced at standard. Reparses `claude`.
-- **143** (#PRNUM) — a Codex request cut before its `token_count` is booked from its
+- **143** (#1916) — a Codex request cut before its `token_count` is booked from its
   `token_usage_record`, where it was missing, and a web action other than `search`
-  (`open_page`, `find_in_page`) no longer counts and costs as a search. Reparses `codex`.
+  (`open_page`, `find_in_page`) no longer counts and costs as a search. The lines a forked
+  Claude session copies are marked `is_replay`, and the prompts, turns and rate-limit hits a
+  fork of Claude or Codex copies count for the session they come from. Reparses `claude` and
+  `codex`.
