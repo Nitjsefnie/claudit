@@ -32,8 +32,8 @@
     5073
   ],
   ".github/workflows/ci-gate.yml": [
-    6113,
-    13554
+    2202,
+    9952
   ],
   ".github/workflows/codeql.yml": [
     2330,
@@ -604,12 +604,12 @@
     8134
   ],
   "scripts/ci/reparse_ast.py": [
-    6483,
-    13608
+    2403,
+    9528
   ],
   "scripts/ci/reparse_bench.py": [
-    7994,
-    16304
+    6530,
+    14840
   ],
   "scripts/ci/reparse_bindings.py": [
     2630,
@@ -716,8 +716,8 @@
     896
   ],
   "src/burn-rate-panel.jsx": [
-    3610,
-    15151
+    3583,
+    15507
   ],
   "src/cache-ttl-panel.jsx": [
     2194,
