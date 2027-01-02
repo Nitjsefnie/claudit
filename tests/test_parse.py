@@ -352,10 +352,7 @@ def test_mixed_dated_and_undated_records_sort_undated_first():
     """An undated usage row sorts before aware timestamps without a
     naive/aware comparison crash."""
     out = parse.parse_file("k/sess-mixed/sess-mixed.jsonl", _read("mixed_timestamps.jsonl"))
-    assert [(t["ts"], t["input"]) for t in out["ctx_turns"]] == [
-        ("", 10),
-        ("2026-05-07T10:00:02+00:00", 20),
-    ]
+    assert [(t["ts"], t["input"]) for t in out["ctx_turns"]] == [("", 10), ("2026-05-07T10:00:02+00:00", 20)]
 
 
 def test_naive_timestamp_is_stored_and_priced_as_utc():
@@ -372,10 +369,7 @@ def test_naive_timestamp_is_stored_and_priced_as_utc():
 def test_reply_latency_terminated_by_list_form_interrupt():
     """List-form interrupt content must terminate the reply-latency window,
     not be ignored, or the window runs on into a bogus latency outlier."""
-    out = parse.parse_file(
-        "k/sess-interrupt/sess-interrupt.jsonl",
-        _read("interrupt_list_content.jsonl"),
-    )
+    out = parse.parse_file("k/sess-interrupt/sess-interrupt.jsonl", _read("interrupt_list_content.jsonl"))
     assert len(out["records"]) == 1
     assert out["records"][0]["reply_latency_s"] is None
     assert out["prompt_count"] == 1  # interrupt must not count as a prompt
@@ -384,10 +378,7 @@ def test_reply_latency_terminated_by_list_form_interrupt():
 def test_reply_latency_anchored_by_list_form_user_text():
     """Genuine user text in list-form content anchors the latency window
     and counts toward prompt_count."""
-    out = parse.parse_file(
-        "k/sess-list/sess-list.jsonl",
-        _read("list_content_anchor.jsonl"),
-    )
+    out = parse.parse_file("k/sess-list/sess-list.jsonl", _read("list_content_anchor.jsonl"))
     assert len(out["records"]) == 1
     assert out["records"][0]["reply_latency_s"] == pytest.approx(10.0)
     assert out["prompt_count"] == 1
@@ -410,10 +401,7 @@ def test_reply_latency_terminated_by_synthetic_error_reply():
     though it carries no billable usage and so gets no `records` row.
     Otherwise the anchor survives until the session resumes, possibly hours
     later, producing a bogus reply-latency outlier."""
-    out = parse.parse_file(
-        "k/sess-synth/sess-synth.jsonl",
-        _read("synthetic_error_terminator.jsonl"),
-    )
+    out = parse.parse_file("k/sess-synth/sess-synth.jsonl", _read("synthetic_error_terminator.jsonl"))
     assert len(out["records"]) == 1
     assert out["records"][0]["reply_latency_s"] is None
 
@@ -421,10 +409,7 @@ def test_reply_latency_terminated_by_synthetic_error_reply():
 def test_reply_latency_terminated_by_rate_limit_reply():
     """A rate-limit assistant record terminates the window for the same
     reason: it is the assistant responding, just not with usage."""
-    out = parse.parse_file(
-        "k/sess-rlt/sess-rlt.jsonl",
-        _read("rate_limit_terminator.jsonl"),
-    )
+    out = parse.parse_file("k/sess-rlt/sess-rlt.jsonl", _read("rate_limit_terminator.jsonl"))
     assert len(out["records"]) == 1
     assert out["records"][0]["reply_latency_s"] is None
     assert len(out["rate_limit_hits"]) == 1
@@ -483,9 +468,7 @@ def test_a_flat_rate_prices_records_at_both_fixture_timestamps(monkeypatch):
     monkeypatch.setitem(pricing.MODEL_RATES, SPLIT_MODEL, dict(SPLIT_RATES, fresh=2.0))
     raw = _read("dated_rate_sonnet5.jsonl").replace(b"claude-sonnet-5", SPLIT_MODEL.encode())
     out = parse.parse_file("k/sess-d/sess-d.jsonl", raw)
-    assert [r["cost_usd"] for r in out["records"]] == [
-        pytest.approx(2.00), pytest.approx(2.00),
-    ]
+    assert [r["cost_usd"] for r in out["records"]] == [pytest.approx(2.00), pytest.approx(2.00)]
 
 
 def test_bash_brace_expansion_write_targets():
@@ -504,10 +487,7 @@ def test_bash_mkdir_checkout_yields_directory_write_targets():
     """mkdir, git worktree add and a bare git clone name what they put
     on disk, resolved against the command's cwd."""
     out = parse.parse_file("k/sess-mkc/sess-mkc.jsonl", _read("bash_mkdir_checkout.jsonl"))
-    assert [tu["write_targets"] for tu in out["tool_uses"]] == [
-        ["/tmp/wt", "/tmp/wt/issue200"],
-        ["/work/y"],
-    ]
+    assert [tu["write_targets"] for tu in out["tool_uses"]] == [["/tmp/wt", "/tmp/wt/issue200"], ["/work/y"]]
 
 
 @pytest.mark.parametrize("fixture,file_key", [
