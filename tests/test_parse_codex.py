@@ -88,7 +88,7 @@ def test_a_forks_own_search_books_apart_from_the_replayed_request():
     out = _parse("rollout_web_search_fork.jsonl")
     assert [(r["line_num"], r["uuid"], r["web_search_requests"], r["is_replay"], r["ctx_input"], r["text_chars"])
             for r in out["records"]] == [
-        (4, f"{THREAD}1:100500", None, True, 100_000, 5), (5, f"{THREAD}1:110920", 1, True, 9_800, 5),
+        (4, f"{THREAD}1:100500", None, True, 100_000, 5), (5, f"{THREAD}1:110920", 1, True, 9_800, 0),
         (9, f"{THREAD}5:110920:exec-f1", 1, False, 0, 0),
         (11, f"{THREAD}5:110920:exec-f2", 1, False, 0, 0),
         (13, f"{THREAD}5:215540", None, False, 104_000, 0)]

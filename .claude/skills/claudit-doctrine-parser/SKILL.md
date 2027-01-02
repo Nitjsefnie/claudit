@@ -577,7 +577,13 @@ what a dispatch asked for:
   carry no `write_targets` and no churn. Lane wires have no status
   field, so the lane classifier reads the failure text: errored and not
   a recognizable rejection →
-  `tool_error`; errored with no readable text → `failed`.
+  `tool_error`; errored with no readable text → `failed`. A Codex call
+  also fails when a command in it exits with an error, which its output
+  need not say: a `CommandExecution` item with an `exit_code` other than 0
+  marks the one call of the turn still without an output, as `tool_error`
+  with `Exit code N` and the command's output as its text, and the call
+  keeps its churn. A background command that ends between two calls fails
+  none. Known limit: Codex 0.146 writes no such item.
 - `error_text` — the first `parse.ERROR_TEXT_MAX` chars of the failed
   result. Grouping on it separates hook denials from real failures, so
   the parser needs no hook vocabulary.

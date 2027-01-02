@@ -30,7 +30,7 @@ from backend.json_shape import as_dict, as_list
 from backend.flags import ALL_COLLECTIONS_ON, CollectionPolicy
 from backend.codex_tool_rows import (  # pylint: disable=unused-import
     _codex_model, _codex_output_text, _diff_churn, _change_churn,
-    _codex_dispatch_args, _codex_tool_call, _codex_tool_result, _codex_patch)
+    _codex_command, _codex_dispatch_args, _codex_tool_call, _codex_tool_result, _codex_patch)
 
 if TYPE_CHECKING:
     from backend.lane_state import _CodexState
@@ -208,9 +208,9 @@ def _codex_book(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
 def _codex_book_aside(st: _CodexState, line_num: int, ts: datetime | None, uuid: str,
                       usage: dict, web_search_requests: int | None = None) -> None:
     """Book a record that is no reply: the turn keeps its anchor and text."""
-    anchor = st.pending_turn_begin_ts, st.first_assistant_event_ts
+    kept = st.pending_turn_begin_ts, st.first_assistant_event_ts, st.reply_chars
     _codex_book(st, line_num, ts, uuid, usage, web_search_requests)
-    st.pending_turn_begin_ts, st.first_assistant_event_ts = anchor
+    st.pending_turn_begin_ts, st.first_assistant_event_ts, st.reply_chars = kept
     st.records[-1] |= {"reply_latency_s": None, "text_chars": 0}
 
 
@@ -256,7 +256,7 @@ def _codex_item_completed(st: _CodexState, line_num: int,
     """Route item_completed by item.type.
 
     A file uses either the flat or the enveloped spelling, so reading both counts
-    nothing twice. CommandExecution repeats a response_item tool call. UserMessage,
+    nothing twice. CommandExecution adds only a failure to its tool call. UserMessage,
     SubAgentActivity, ContextCompaction, Extension, ImageView and
     CollabAgentToolCall count nothing in either spelling.
     """
@@ -269,8 +269,10 @@ def _codex_item_completed(st: _CodexState, line_num: int,
         _codex_patch(st, line_num, ts, item.get("status") == "completed",
                      item.get("changes"), payload.get("turn_id"), item.get("id"))
     elif itype == "AgentMessage":
-        st.text_chars_since_turn += len(_codex_item_text(item))
+        st.reply_chars += len(_codex_item_text(item))
         _mark_assistant_event(st, ts)
+    elif itype == "CommandExecution":
+        _codex_command(st, item)
     elif itype == "Reasoning":
         _mark_assistant_event(st, ts)
 
@@ -292,6 +294,7 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         _codex_token_count(st, line_num, ts, payload)
     elif ptype == "task_started":
         _codex_book_cut(st)  # before the owner and the turn change
+        st.open_calls.clear()
         if st.lineage and note_task(st, line_num, payload.get("started_at")):
             _codex_settle_inherited_searches(st)
         _turn_boundary(st, line_num, ts)
@@ -302,7 +305,7 @@ def _codex_event_msg(st: _CodexState, ptype: str, line_num: int,
         if st.lane_generation is not None:
             st.lane_generation.response_line(ts)
         # repeats response_item/message's assistant text, which is not counted
-        st.text_chars_since_turn += len(str(payload.get("message") or ""))
+        st.reply_chars += len(str(payload.get("message") or ""))
         _mark_assistant_event(st, ts)
     elif ptype == "agent_reasoning":
         if st.lane_generation is not None:
