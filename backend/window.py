@@ -61,11 +61,19 @@ def _width(start: datetime, end: datetime) -> int:
     return _bucket_seconds(end - start)
 
 
+def _whole_hours(window: Window) -> Window:
+    """What the rollups answer for, so that a figure read from elsewhere covers the same time."""
+    if window.live:
+        return window
+    first, last = (at.replace(minute=0, second=0, microsecond=0) for at in window[:2])
+    return window._replace(since=first, until=last + timedelta(hours=window.until > last) if window.until <= OPEN - timedelta(hours=1) else OPEN)
+
+
 def parse_window(rng: str, now: datetime | None = None) -> Window:
     now = now or datetime.now(timezone.utc)
     if ".." not in rng:
         start = now - _parse_range(rng)
-        return Window(start, OPEN, _width(start, now))
+        return _whole_hours(Window(start, OPEN, _width(start, now)))
     try:
         first, last = rng.split("..")
         start, end = _instant(first), _instant(last) if last else OPEN
@@ -73,4 +81,4 @@ def parse_window(rng: str, now: datetime | None = None) -> Window:
         raise HTTPException(400, f"bad range: {rng!r}") from None
     if start >= min(end, now):
         raise HTTPException(400, f"empty range: {rng!r}")
-    return Window(start, end, _width(start, min(end, now)))
+    return _whole_hours(Window(start, end, _width(start, min(end, now))))

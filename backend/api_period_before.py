@@ -50,8 +50,7 @@ def _spent(hours: bool, ends: list[datetime], project: str | None) -> tuple[dict
 def period_before(rng: str = Query("30d", alias="range"), project: str | None = Query(None)) -> dict:
     """Only the range where none of it has been read, or the stored requests do not reach back over the whole time before."""
     window = parse_window(rng)
-    # A rollup's hour counts whole, and the one the range starts in is the range's.
-    until = window.since if window.live else window.since.replace(minute=0, second=0, microsecond=0)
+    until = window.since
     with db.viz_conn() as c:
         earliest = c.execute("SELECT min(hour) FROM usage_rollup").fetchall()[0][0]
         read = c.execute(FRESHNESS_SQL).fetchall()[0][0]

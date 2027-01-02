@@ -19,18 +19,20 @@ def test_the_time_before_ends_where_the_range_begins(client: TestClient, hours: 
 
     with db.viz_conn() as conn:
         first = conn.execute("SELECT min(hour) FROM usage_rollup").fetchall()[0][0]
-    length, start = timedelta(hours=hours), first + timedelta(hours=hours, minutes=20)
+    length, start = timedelta(hours=hours), first + timedelta(hours=hours + 1, minutes=20)
+    # The rollups answer for whole hours, those of both ends included.
+    counted = length if hours < 100 else length + timedelta(hours=1)
     for params in ({}, {"project": read("/api/period-before", start, start + length)["projects"][0]["project"]}):
         answer = read("/api/period-before", start, start + length, **params)
         whole = start if hours < 100 else start.replace(minute=0)
-        earlier = read("/api/dashboard", whole - length, whole, **params)["hourly"]
+        earlier = read("/api/dashboard", whole - counted, whole, **params)["hourly"]
         before = answer["before"]
-        assert before["requests"] == sum(row["requests"] for row in earlier) > 0 and before["seconds"] == hours * 3600
+        assert before["requests"] == sum(row["requests"] for row in earlier) > 0 and before["seconds"] == counted.total_seconds()
         assert before["cost_usd"] == pytest.approx(sum(row["cost_usd"] for row in earlier)) == pytest.approx(sum(row["cost_usd"] for row in answer["models"]))
         assert (before["input_tokens"], before["cache_read_tokens"]) == (1100 * before["requests"], 1000 * before["requests"])
     assert sum(row["cost_usd"] for row in answer["projects"]) == pytest.approx(before["cost_usd"])
     # Before the first stored request there is nothing to compare with.
-    assert read("/api/period-before", start - timedelta(hours=2), start + length)["before"] is None
+    assert read("/api/period-before", start - timedelta(hours=3), start + length)["before"] is None
     assert client.get("/api/period-before", params={"range": "all"}).json() == {"range": "all", "before": None}
 
 

@@ -48,7 +48,9 @@ import pytest
 # auth middleware, as a guest
 # lat_client test_latency_read_canonical; creates its own
 # scratch DB in-body
+# recounted test_figures_recount; creates its own scratch DB in-body
 DB_FIXTURES = frozenset({
+    "recounted",
     "fresh_db",
     "drop_failing_pool",
     "redact_app",
