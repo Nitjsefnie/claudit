@@ -72,8 +72,7 @@ def test_setup_and_code_runs_full_gate(tmp_path):
 
 @pytest.mark.parametrize('ref', [BASE, HEAD])
 def test_blob_read_failure_runs_full_gate(tmp_path, ref):
-    outputs = _classify(tmp_path, {'README.md': (_doc(), _doc())},
-                        fail_url=f'contents/README.md?ref={ref}')
+    outputs = _classify(tmp_path, {'README.md': (_doc(), _doc())}, fail_url=f'contents/README.md?ref={ref}')
     _assert_flags(outputs)
     assert 'README.md' in outputs['reason']
     assert 'read' in outputs['reason']
@@ -171,6 +170,5 @@ def test_switch_name_or_link_outside_section_is_pinned(tmp_path, path, heading, 
 @pytest.mark.parametrize('path,heading', DOCS)
 def test_pinned_facts_allow_unrelated_prose_changes(tmp_path, path, heading):
     pins = ' '.join(('CLAUDIT_GUEST_LOGIN', *LINKS[path]))
-    outputs = _classify(tmp_path, {path: (_doc(heading, prose=f'{pins}\n{pins}'),
-                                          _doc(heading, prose=f'Reworded: {pins}'))})
+    outputs = _classify(tmp_path, {path: (_doc(heading, prose=f'{pins}\n{pins}'), _doc(heading, prose=f'Reworded: {pins}'))})
     _assert_flags(outputs, docs=True)

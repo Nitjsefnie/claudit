@@ -521,7 +521,8 @@ def test_every_job_limit_ends_the_job_soon_after_its_longest_step_limit():
     # limit ends the job. The rest of a healthy job takes at most 7 minutes;
     # a job with no step limit may last as long as one with a 15-minute step.
     # A reusable-call job cannot carry the key: its callee's jobs do.
-    waits_for_other_runs = {"release.yml:release": (45, 60)}  # minutes: its wait loop's deadline, its limit
+    # minutes: its wait loop's deadline, its limit
+    waits_for_other_runs = {"release.yml:release": (45, 60), "ci-gate.yml:classify": (40, 50)}
     jobs = {f"{path.name}:{job_id}": job for path in sorted(WORKFLOWS.glob("*.yml"))
             for job_id, job in _load(path)["jobs"].items() if "uses" not in job}
     assert set(waits_for_other_runs) <= set(jobs), set(waits_for_other_runs) - set(jobs)

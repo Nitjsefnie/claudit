@@ -44,9 +44,9 @@ concurrency:
 jobs:
   classify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 50  # classify_wait.py waits up to 40
     permissions:
-      # pull-requests: the pull request's file list; actions: on a push, the walk back to the newest commit whose legs ran
+      # pull-requests: the pull request's file list; actions: on a push, the walk back to the newest passed run
       contents: read
       pull-requests: read
       actions: read
@@ -80,7 +80,6 @@ jobs:
           CLAUDIT_PR_NUMBER: ${{ github.event.pull_request.number }}
           CLAUDIT_BEFORE_SHA: ${{ github.event.before }}
           CLAUDIT_ESPREE_DIR: ${{ runner.temp }}/espree/node_modules
-        # a failed read runs every leg
         run: python3 scripts/ci/classify_changes.py
 
   # The aggregate fails on a leg that failed, was cancelled, is missing, or was

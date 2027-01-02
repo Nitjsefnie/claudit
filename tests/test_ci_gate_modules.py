@@ -108,11 +108,7 @@ def test_pr_event_reads_the_pull_request_files_api():
 
 def test_pr_event_with_an_unusable_number_over_runs():
     for number in (None, "", "abc"):
-        paths = classify.changed_paths(
-            {"name": "pull_request", "repository": "o/r",
-             "pull_request": number},
-            lambda argv: "",
-        )
+        paths = classify.changed_paths({"name": "pull_request", "repository": "o/r", "pull_request": number}, lambda argv: "")
         assert paths is None
 
 
@@ -160,11 +156,7 @@ def test_push_event_with_a_new_branch_over_runs():
 
 
 def test_push_event_with_a_missing_before_over_runs():
-    assert classify.changed_paths(
-        {"name": "push", "repository": "o/r", "before": None,
-         "sha": "b" * 40},
-        lambda argv: "",
-    ) is None
+    assert classify.changed_paths({"name": "push", "repository": "o/r", "before": None, "sha": "b" * 40}, lambda argv: "") is None
 
 
 def test_truncated_file_list_over_runs():
@@ -309,10 +301,7 @@ def test_row_without_previous_filename_yields_one_path():
     def run(argv):
         return _apply_files_jq(argv[argv.index("--jq") + 1], rows)
 
-    assert classify.changed_paths(
-        {"name": "pull_request", "repository": "o/r", "pull_request": "17"},
-        run,
-    ) == ["backend/new.py"]
+    assert classify.changed_paths({"name": "pull_request", "repository": "o/r", "pull_request": "17"}, run) == ["backend/new.py"]
 
 
 # ---------------------------------------------------------------------------

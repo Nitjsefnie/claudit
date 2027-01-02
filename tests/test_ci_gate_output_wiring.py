@@ -48,8 +48,7 @@ REFERENCE = re.compile(r"needs\.classify\.outputs\.([A-Za-z_][A-Za-z0-9_-]*)")
 # reads a narrowing output makes the evaluation below refuse rather than
 # guess, so a rewritten condition is noticed here instead of being
 # silently mis-read as the shape it happens to resemble.
-CONJUNCT = (r"needs\.classify\.outputs\.([A-Za-z_][A-Za-z0-9_-]*)"
-            r" (!=|==) 'true'")
+CONJUNCT = r"needs\.classify\.outputs\.([A-Za-z_][A-Za-z0-9_-]*) (!=|==) 'true'"
 CONJUNCT_RE = re.compile(CONJUNCT)
 # One or more conjuncts joined by `&&`: the comment-only class adds a
 # third narrowing output to some legs' conditions.
@@ -114,8 +113,7 @@ def _ci_gate():
 
 def _legs(gate):
     """Every job but the classifier and the always-running fold."""
-    return {name: job for name, job in (gate.get("jobs") or {}).items()
-            if name not in ("classify", "aggregate")}
+    return {name: job for name, job in (gate.get("jobs") or {}).items() if name not in ("classify", "aggregate")}
 
 
 def _stub_gh(directory, paths, base_contents=None, head_contents=None):
@@ -173,9 +171,7 @@ def _run_classifier(tmp_path, paths=None, writes=True, base_contents=None, head_
     completed = subprocess.run([sys.executable, str(CLASSIFIER)], env=env,
                                capture_output=True, text=True,
                                check=writes, timeout=120)
-    return Classified(out.read_text(encoding="utf-8"),
-                      log.read_text(encoding="utf-8").split(),
-                      completed.returncode)
+    return Classified(out.read_text(encoding="utf-8"), log.read_text(encoding="utf-8").split(), completed.returncode)
 
 
 # The endpoints the stub models, and only these. A read outside them
@@ -318,8 +314,7 @@ def test_every_leg_needs_the_classifier():
         needs = job.get("needs")
         # `needs: classify` parses as the scalar, where `in` would be a
         # SUBSTRING test and a job named `pre-classify` would pass.
-        assert "classify" in ([needs] if isinstance(needs, str)
-                              else (needs or [])), name
+        assert "classify" in ([needs] if isinstance(needs, str) else (needs or [])), name
 
 
 # ---------------------------------------------------------------------------
@@ -376,9 +371,7 @@ def test_a_comment_only_push_skips_the_behaviour_legs_end_to_end(tmp_path):
     # class skips test-data and panel-layout (and the portable matrix
     # inside tests.yml via the input); codeql is NOT skipped (its
     # `// codeql[...]` suppressions are comment-keyed).
-    run = _run_classifier(tmp_path, paths=COMMENT_ONLY_PATHS,
-                          base_contents=COMMENT_ONLY_BASE,
-                          head_contents=COMMENT_ONLY_HEAD)
+    run = _run_classifier(tmp_path, paths=COMMENT_ONLY_PATHS, base_contents=COMMENT_ONLY_BASE, head_contents=COMMENT_ONLY_HEAD)
     _only_modelled_reads(run)
     _over_the_verified_base(run)
     outputs = _parse_step_outputs(run.written)

@@ -31,8 +31,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 cs = load_ci_script("commit_scopes")
 
 TYPES = {"build", "chore", "ci", "docs", "feat", "fix", "perf", "refactor", "revert", "style", "test"}
-GITHUB_MERGE = ("Merge a4cd43dcb7a424193d6b10ae3ef0653336157c62 into "
-                "b17b31ef7777796f12ababe1d0280c86a81d750e")
+GITHUB_MERGE = "Merge a4cd43dcb7a424193d6b10ae3ef0653336157c62 into b17b31ef7777796f12ababe1d0280c86a81d750e"
 WRITTEN_BY_GIT = [
     GITHUB_MERGE,
     "Merge branch 'master'",
@@ -120,8 +119,7 @@ def _automation_subjects() -> list[str]:
     for update in updates:
         message = update["commit-message"]
         assert message["include"] == "scope"
-        subjects += [f"{message['prefix']}({scope}): Bump x from 1.0 to 1.1"
-                     for scope in ("deps", "deps-dev")]
+        subjects += [f"{message['prefix']}({scope}): Bump x from 1.0 to 1.1" for scope in ("deps", "deps-dev")]
     return subjects
 
 
@@ -140,15 +138,7 @@ def test_workflow_name_ignores_indented_names():
     # A job's or a step's `name:` is indented and must not be collected:
     # collecting it would put a job display name under the ci-type rule
     # where the rule never put it.
-    text = (
-        "name: plain\n"
-        "jobs:\n"
-        "  suite:\n"
-        "    name: codeql\n"
-        "    steps:\n"
-        "      - name: actionlint\n"
-        "        run: true\n"
-    )
+    text = "name: plain\njobs:\n  suite:\n    name: codeql\n    steps:\n      - name: actionlint\n        run: true\n"
     assert cs.workflow_name("tests.yml", text) == "plain"
 
 
@@ -248,8 +238,7 @@ def _header(stdout: str) -> str:
 def test_a_scopeless_conforming_subject_is_examined_and_passes(tmp_path):
     done = _check(tmp_path, ["ci: x"])
     assert done.returncode == 0
-    assert _header(done.stdout) == ("Examined 1 commit subject in origin/master..HEAD; "
-                                    "0 written by git or GitHub, not examined.")
+    assert _header(done.stdout) == ("Examined 1 commit subject in origin/master..HEAD; 0 written by git or GitHub, not examined.")
     assert _listed(done.stdout) == []
 
 
@@ -321,8 +310,7 @@ def test_conflict_marker_step_keeps_the_guard_shape():
     body = _step_named("merge-conflict marker")["run"]
     lines = [line.strip() for line in body.splitlines()]
     assert "found=0" in lines
-    assert ("git grep -nI -E '^(<{7}( |$)|>{7}( |$)|={7}$)' -- ."
-            " || found=$?") in lines
+    assert "git grep -nI -E '^(<{7}( |$)|>{7}( |$)|={7}$)' -- . || found=$?" in lines
     assert 'if [ "$found" -gt 1 ]; then' in lines
     assert 'exit "$found"' in lines
     assert 'if [ "$found" -eq 0 ]; then' in lines

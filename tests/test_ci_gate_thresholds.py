@@ -166,8 +166,7 @@ def _calls(calls, tmp_path):
         if "fetch" in words:
             options = words[1:words.index("fetch")]
             assert options[0::2] == ["-c", "-c"], call
-            assert {option.split("=")[0].lower() for option in options[1::2]} == {
-                "http.lowspeedlimit", "http.lowspeedtime"}, call
+            assert {option.split("=")[0].lower() for option in options[1::2]} == {"http.lowspeedlimit", "http.lowspeedtime"}, call
             for name in ("http.lowSpeedLimit", "http.lowSpeedTime"):
                 read = subprocess.run(
                     [shutil.which("git") or "git", *options, "config", "--type=int", "--get", name],
@@ -180,8 +179,7 @@ def _calls(calls, tmp_path):
 
 
 def _threshold_base_action():
-    return yaml.load((ROOT / '.github/actions/thresholds-base/action.yml').read_text(
-        encoding='utf-8'), Loader=yaml.BaseLoader)
+    return yaml.load((ROOT / '.github/actions/thresholds-base/action.yml').read_text(encoding='utf-8'), Loader=yaml.BaseLoader)
 
 
 @pytest.mark.parametrize('workflow,job_name,test_step', [
@@ -226,8 +224,7 @@ def test_threshold_base_resolved_before_tests_and_shared(event, status, expected
                CLAUDIT_EVENT=event, CLAUDIT_REPO='o/r', CLAUDIT_BASE_REF='master', CLAUDIT_BEFORE='b' * 40,
                RESOLVED='a' * 40, RESOLVER_STATUS=str(status), CLAUDIT_PR_NUMBER='9',
                GITHUB_ENV=str(exported), CALLS=str(calls), RUNNER_TEMP=str(tmp_path))
-    result = subprocess.run(['bash', '-e', '-c', resolver['run']], cwd=ROOT,
-                            env=env, check=False, capture_output=True, text=True)
+    result = subprocess.run(['bash', '-e', '-c', resolver['run']], cwd=ROOT, env=env, check=False, capture_output=True, text=True)
     assert result.returncode == (1 if expected is None else 0), result.stderr
     guard_steps = [step for step in steps if step.get('name') in ('Threshold direction guard', 'Reparse floor guard')]
     if expected is None:
@@ -242,15 +239,12 @@ def test_threshold_base_resolved_before_tests_and_shared(event, status, expected
     if event == 'pull_request':
         assert _calls(calls, tmp_path) == [BASE_FETCH, 'git merge-base HEAD FETCH_HEAD']
     elif event == 'push':
-        assert calls.read_text().splitlines() == [
-            f'python3 scripts/ci/threshold_base.py {"b" * 40} .github/ci-thresholds.json']
+        assert calls.read_text().splitlines() == [f'python3 scripts/ci/threshold_base.py {"b" * 40} .github/ci-thresholds.json']
     env['CLAUDIT_THRESHOLDS_BASE_REV'] = expected
     for name, script in [('Pylint suppression baseline', 'suppression_baseline')]:
-        step = next(step for job in _workflow('tests.yml')['jobs'].values()
-                    for step in job['steps'] if step.get('name') == name)
+        step = next(step for job in _workflow('tests.yml')['jobs'].values() for step in job['steps'] if step.get('name') == name)
         subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
-        assert calls.read_text().splitlines()[-1] == (
-            f'python3 scripts/ci/{script}.py --base-rev {expected} --head-rev HEAD')
+        assert calls.read_text().splitlines()[-1] == (f'python3 scripts/ci/{script}.py --base-rev {expected} --head-rev HEAD')
     previous = calls.read_text().splitlines()
     for step in guard_steps:
         subprocess.run(['bash', '-e', '-c', step['run']], cwd=ROOT, env=env, check=True, capture_output=True, text=True)
@@ -278,8 +272,7 @@ def test_threshold_base_fetch_retries_transient_failures(failures, expected_call
                CLAUDIT_EVENT='pull_request', CLAUDIT_REPO='o/r', CLAUDIT_BASE_REF='master',
                RESOLVED='a' * 40, FETCH_FAILURES=str(failures),
                GITHUB_ENV=str(exported), CALLS=str(calls))
-    result = subprocess.run(['bash', '-e', '-c', resolver['run']], cwd=ROOT,
-                            env=env, check=False, capture_output=True, text=True)
+    result = subprocess.run(['bash', '-e', '-c', resolver['run']], cwd=ROOT, env=env, check=False, capture_output=True, text=True)
     assert _calls(calls, tmp_path) == expected_calls
     if failures < 3:
         assert result.returncode == 0, result.stderr
@@ -291,8 +284,7 @@ def test_threshold_base_fetch_retries_transient_failures(failures, expected_call
 
 @pytest.mark.skipif(os.name == 'nt', reason='the canary runs under POSIX Bash')
 def test_thresholds_job_selects_threshold_checks_without_coverage(tmp_path):
-    step = next(step for step in _workflow('tests.yml')['jobs']['pytest-thresholds']['steps']
-                if step.get('name') == 'Run tests')
+    step = next(step for step in _workflow('tests.yml')['jobs']['pytest-thresholds']['steps'] if step.get('name') == 'Run tests')
     fake_python = tmp_path / 'python'
     fake_python.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$ARGV_CAPTURE"\n')
     fake_python.chmod(0o755)
