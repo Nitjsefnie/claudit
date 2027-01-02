@@ -55,7 +55,7 @@ def test_export_returns_png_attachment(app_with_data, monkeypatch):
     assert resp.headers["content-type"] == "image/png"
     assert "attachment" in resp.headers["content-disposition"]
     assert resp.content.startswith(b"\x89PNG")
-    assert "--period=7d" in captured["argv"]
+    assert any(arg.startswith("--from=") for arg in captured["argv"])
 
 
 def test_export_bad_range_400(app_with_data, monkeypatch):
