@@ -76,6 +76,7 @@ window.parseTranscript = function parseTranscript(text, opts) {
   const meta = [];
   const lines = text.split('\n');
   const seenReq = new Map(); // merge key -> usage event (for streaming merge)
+  const requestOfLine = new Map();
   const searchCalls = new Map(); // WebSearch call id -> the usage event that made it
   const others = new Map(); // merge key or line -> parserUsage.noteOthers' entry
   // Cross-file dedup (src/record-dedup.js): seen map + per-line stamps.
@@ -258,16 +259,17 @@ window.parseTranscript = function parseTranscript(text, opts) {
       pushUserContent(content, obj.toolUseResult, i + 1, ts, !summary && (afterCommand || !isMeta), obj.sessionId || '');
       afterCommand = !isMeta && typeof content === 'string' && content.includes('<command-name>');
     } else if (role === 'assistant') {
+      const reqId = obj.requestId || '';
+      // No requestId (a Z.ai-served transcript): the lines of one API
+      // message still share message.id. Mirrors backend/parse.py _merge_key.
+      const mergeKey = reqId || (typeof m.id === 'string' && m.id ? `msg:${m.id}` : '');
+      requestOfLine.set(i + 1, mergeKey);
       const { usage, others: calls } = window.parserUsage.ownUsage(m.usage, m.model);
       // Skip synthetic stubs: all-zero usage without a requestId, after
       // `/exit` or an interrupted response. Mirrors backend/parse.py.
       if (usage && typeof usage === 'object' && !Array.isArray(usage)
           && Object.keys(usage).length > 0
           && (m.model || '') !== '<synthetic>') {
-        const reqId = obj.requestId || '';
-        // No requestId (a Z.ai-served transcript): the lines of one API
-        // message still share message.id. Mirrors backend/parse.py _merge_key.
-        const mergeKey = reqId || (typeof m.id === 'string' && m.id ? `msg:${m.id}` : '');
         const ev = {
           line: i + 1, type: 'assistant_usage', ts,
           model: m.model || null, // model-less: null, the backend refuses the file
@@ -332,23 +334,13 @@ window.parseTranscript = function parseTranscript(text, opts) {
   if (seenUuids) window.recordDedup.retract(events, meta, dedupStamps, seenUuids);
   meta.push(...window.parserUsage.otherEntries(others, new Set(
     meta.filter(m => m.type === 'assistant_usage').map(m => m.line))));
-  const toolEvs = events.filter(e => e.type === 'tool_call' || e.type === 'agent_spawn');
-  if (toolEvs.length) {
-    const batches = [[toolEvs[0]]];
-    for (let i = 1; i < toolEvs.length; i++) {
-      const prev = batches[batches.length - 1].slice(-1)[0];
-      const tp = Date.parse(prev.ts);
-      const tc = Date.parse(toolEvs[i].ts);
-      if (!isNaN(tp) && !isNaN(tc) && Math.abs(tc - tp) < 2000) {
-        batches[batches.length - 1].push(toolEvs[i]);
-      } else {
-        batches.push([toolEvs[i]]);
-      }
-    }
-    for (const b of batches) {
-      b.forEach((e, idx) => { e.batch_size = b.length; e.batch_index = idx + 1; });
-    }
+  // Parallel calls are those of one request, however long it took to write its lines.
+  const batches = new Map();
+  for (const e of events) {
+    const key = (e.type === 'tool_call' || e.type === 'agent_spawn') && requestOfLine.get(e.line);
+    if (key) batches.set(key, [...(batches.get(key) || []), e]);
   }
+  for (const b of batches.values()) b.forEach((e, idx) => { e.batch_size = b.length; e.batch_index = idx + 1; });
 
   const callMap = new Map();
   for (const e of events) {
@@ -414,13 +406,11 @@ window.computeSessionStats = function (events, meta) {
 
   // Python's round(x, 6), which priced the stored cost_usd: round the
   // double's EXACT value to 6 places, ties to EVEN. A digit-window over
-  // toFixed() output is not sound for this — near-ties a hair below .5
-  // (a value like ...4999999999999999957) can round UP into a clean
-  // "5000...0" tail at 20 digits and get misread as an exact tie — so
-  // this works on the bits instead: value = mant * 2^exp, and scaling
-  // by 10^6 keeps the divisor a pure power of two, which BigInt divides
-  // exactly. The decision is then the same one Python makes, because it
-  // is made on the same quantity.
+  // toFixed() output is not sound for this: a value a hair below .5
+  // (...4999999999999999957) can round UP to a clean "5000...0" at 20
+  // digits and pass for an exact tie. So this works on the bits: value =
+  // mant * 2^exp, and scaling by 10^6 keeps the divisor a pure power of
+  // two, which BigInt divides exactly.
   function round6HalfEven(x) {
     if (!Number.isFinite(x)) return x;
     const neg = x < 0;
