@@ -235,6 +235,15 @@ harness-fabricated stub model: it names no model at all) — then
 that is no fork and every row parsed before the replay flag existed) ranks
 as an original. NULL-`uuid` rows (legacy) are always canonical.
 
+Within a session one request counts once too: the file of a fork agent repeats
+the answer that launched it under a new uuid. Of the rows of one project and
+session with the same non-empty `request_id` and `seq` (which keeps an advisor
+call apart from its request), one is canonical: a winner of its uuid first, so
+that a request never loses every row, then an original before a replay, a row
+with output before one without, the earliest `ts`, `files.file_key` and
+`line_num`. Copies in different sessions are found by uuid alone. The browser has
+no such rank: it parses one transcript at a time.
+
 Reads must filter `WHERE is_canonical` and must not reintroduce
 `DISTINCT ON (uuid)`: that re-sorts the whole table per read.
 
@@ -244,7 +253,9 @@ tool-use ids and patch ids contributed by dirty files before or after
 mutation, so deleting a former winner still promotes the next row. It
 reaches the UUIDs through `records_uuid_idx` and `records_fallback_idx`:
 `uuid_split.uuid_probe_sql` returns a UUID with every counter of it, whole
-partitions that rank as in a full rebuild. Dirty files' NULL-identity rows
+partitions that rank as in a full rebuild. `request_id` has no index, so the
+run also ranks, in the sessions those UUIDs or its dirty files belong to, each
+request with several rows and each row that is not canonical. Dirty files' NULL-identity rows
 (a tool row also without patch ids) are set canonical. The UPDATE touches
 only rows whose flag flips, and each flip adds its project-hour to the
 rollup scope via the UTC-instant normalizer, so both folds of a repeated
