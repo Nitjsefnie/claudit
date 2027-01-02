@@ -224,8 +224,7 @@ def test_workflow_runs_the_harness():
     """The browser leg must run the harness, or the classifier above is
     dead code and ships green again."""
     job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["panel-layout"]
-    assert {"id": "rules", "script": "scripts/ci/panel_layout_rules.mjs",
-            "name": "rules"} in job["strategy"]["matrix"]["sweep"]
+    assert {"id": "rules", "script": "scripts/ci/panel_layout_rules.mjs", "name": "rules"} in job["strategy"]["matrix"]["sweep"]
 
 
 def test_rule_widths_join_before_picker_cases_with_per_width_red_proofs():
@@ -393,15 +392,11 @@ class TestGapConsistencyViolations:
         # Overview starts with dash-summary above dash-grid. Give the
         # summary a synthetic 18px bottom margin to exercise margin
         # accounting: the expected distance is 14 + 18 = 32.
-        out = self._violations(
-            self._boxes(("dash-summary", 0, 0, 800, 40, 0, 18),
-                        ("dash-grid", 0, 72, 800, 300, 0, 0)), 14)
+        out = self._violations(self._boxes(("dash-summary", 0, 0, 800, 40, 0, 18), ("dash-grid", 0, 72, 800, 300, 0, 0)), 14)
         assert out == []
         # And the same pair 10px SHORT of its expected 32 is the drift
         # the rule exists for.
-        out = self._violations(
-            self._boxes(("dash-summary", 0, 0, 800, 40, 0, 18),
-                        ("dash-grid", 0, 62, 800, 300, 0, 0)), 14)
+        out = self._violations(self._boxes(("dash-summary", 0, 0, 800, 40, 0, 18), ("dash-grid", 0, 62, 800, 300, 0, 0)), 14)
         assert len(out) == 1
         assert out[0]["expected"] == 32.0
 
@@ -438,9 +433,7 @@ def test_untagged_legend_detector_reads_checkbox_colour_keys():
     src/ shares ( made the checkbox the colour key): direct-child
     labels carrying checkboxes. A detector keyed on anything rarer
     misses the next panel's legend."""
-    assert 'input[type="checkbox"]' in _module_text(), (
-        "the untagged-legend detector does not read checkbox colour keys"
-    )
+    assert 'input[type="checkbox"]' in _module_text(), "the untagged-legend detector does not read checkbox colour keys"
 
 
 def test_wrapper_gap_seed_drives_the_style():
@@ -543,11 +536,7 @@ class TestTopPlotBox:
         assert out is None
 
     def test_single_is_itself(self):
-        out = _node(
-            "console.log(JSON.stringify(mod.topPlotBox("
-            + json.dumps([{"x": 0, "y": 100, "w": 800, "h": 100}])
-            + ")));"
-        )
+        out = _node("console.log(JSON.stringify(mod.topPlotBox(" + json.dumps([{"x": 0, "y": 100, "w": 800, "h": 100}]) + ")));")
         assert out["y"] == 100
 
 
@@ -600,10 +589,7 @@ class TestPairSectionLegendsTop:
         # A mark-owned group keeps ALL its plots: a legend sandwiched
         # between two plots of one chart still fires against the lower
         # one — the substitution touches section groups only.
-        groups = [self._group(
-            "P",
-            [(0, 100, 800, 100), (0, 300, 800, 100)],
-            [("show:", 0, 210, 700, 30)], section=False)]
+        groups = [self._group("P", [(0, 100, 800, 100), (0, 300, 800, 100)], [("show:", 0, 210, 700, 30)], section=False)]
         v = self._violations(groups)
         assert len(v) == 1
         assert v[0]["gap"] == -190.0

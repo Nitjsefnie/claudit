@@ -76,10 +76,7 @@ def _agent_line(role: str | None) -> str:
 
 
 def _node(script: str) -> str:
-    proc = run_node(
-        ["node", "-e", script], capture_output=True, text=True,
-        timeout=60, check=False,
-    )
+    proc = run_node(["node", "-e", script], capture_output=True, text=True, timeout=60, check=False)
     assert proc.returncode == 0, proc.stderr
     return proc.stdout
 
@@ -109,10 +106,7 @@ def _page_client_fixture():
     `/` is session-gated and a guest may load it (the branding fixture's
     shape)."""
     client = TestClient(app_mod.app)
-    client.cookies.set(
-        session_mod.SESSION_COOKIE_NAME,
-        session_mod.make_guest_session_token(),
-    )
+    client.cookies.set(session_mod.SESSION_COOKIE_NAME, session_mod.make_guest_session_token())
     return client
 
 
@@ -121,10 +115,7 @@ def test_browser_fold_matches_backend_over_the_case_set():
     """Every case the backend fold answers, the browser fold answers the
     same through the real parseTranscript path."""
     text = "".join(_agent_line(role) for role in CASES)
-    assert _folded_names(text) == [
-        agent_types.canonical_agent_type(role if role is not None else "?")
-        for role in CASES
-    ]
+    assert _folded_names(text) == [agent_types.canonical_agent_type(role if role is not None else "?") for role in CASES]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
@@ -134,9 +125,7 @@ def test_browser_fold_matches_backend_over_the_case_set():
                "subagent_type": "superpowers:code-reviewer", "prompt": "go"}),
 ], ids=["subagent-type-only", "role-before-instance-name"])
 def test_dispatch_shapes_fold_the_stored_role(tool, input_args):
-    tool_use = {
-        "type": "tool_use", "id": "tu-1", "name": tool, "input": input_args,
-    }
+    tool_use = {"type": "tool_use", "id": "tu-1", "name": tool, "input": input_args}
     line = json.dumps(
         {"type": "assistant", "timestamp": "2026-10-06T10:00:00Z",
          "uuid": "u-1", "requestId": "r-1", "sessionId": "sessS",
@@ -161,8 +150,7 @@ def test_without_the_served_table_the_lookup_degrades_to_the_namespace_split():
         window.canonicalAgentType('custom-role'),
       ]));
     """
-    assert json.loads(_node(script)) == ["code-reviewer", "explore",
-                                         "custom-role"]
+    assert json.loads(_node(script)) == ["code-reviewer", "explore", "custom-role"]
 
 
 def test_index_injects_the_served_fold_table(page_client):
