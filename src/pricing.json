@@ -1294,7 +1294,7 @@
       }
     }
   },
-  "provider_rates_fetched": "2027-01-02T18:54:30Z",
+  "provider_rates_fetched": "2027-01-02T20:01:00Z",
   "providers": {
     "claude-3-5-haiku-": {
       "Anthropic": [
@@ -14574,7 +14574,8 @@
         [133474,0.7,2.2,0.105,{"context_length":262144}],
         [6990,0.7,2.2,0.105,{"context_length":1048576}],
         [3521,0.7,2.2,0.105,{"context_length":262144}],
-        [3594,0.7,2.2,0.105,{"context_length":1048576}]
+        [3594,0.7,2.2,0.105,{"context_length":1048576}],
+        [130035,0.7,2.2,0.105,{"context_length":262144}]
       ],
       "Doubleword": [
         [1798461994,0.75,2.25,0.12],

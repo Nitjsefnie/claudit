@@ -215,7 +215,7 @@
     "kimi-k3-1-pro via Fireworks: rule-resolved (tier variant base): took the base endpoint 'fireworks' over tier variants 'fireworks/spot'",
     "kimi-k3-1-pro via InferenceNet: rule-resolved (service tier): took the standard endpoint 'inference-net/mxfp4' over service tiers 'inference-net/fast'",
     "kimi-k3-1-pro via Moonshot AI: rule-resolved (service tier): took the standard endpoint 'moonshotai/mxfp4' over service tiers 'moonshotai/highspeed'",
-    "kimi-k3-1-pro via Particle AI: rule-resolved (service tier): took the standard endpoint 'particle-ai/mxfp4' over service tiers 'particle-ai/mxfp4/fast', 'particle-ai/mxfp4/flex'",
+    "kimi-k3-1-pro via Particle AI: rule-resolved (service tier): took the standard endpoint 'particle-ai/mxfp4' over service tiers 'particle-ai/mxfp4/fast'",
     "kimi-k3-1-pro via PrimaLabs: rule-resolved (service tier): took the standard endpoint 'primalabs/mxfp4' over service tiers 'primalabs/fast'",
     "kimi-k3-1-pro via Relace: rule-resolved (service tier): took the standard endpoint 'relace/fp4' over service tiers 'relace/prime'",
     "kimi-k3-1-pro via Sail Research: rule-resolved (data region): the global data region leaves 'sail-research/fp4'; dropped 'sail-research/fp4/us'",
@@ -343,7 +343,6 @@
     "tag 'parasail/fast' names neither a known region nor a quantization: deepseek-v4-1-flash via Parasail, deepseek-v4-pro-0813 via Parasail, glm-5-3 via Parasail, glm-5-3-flash via Parasail, gpt-oss-120b via Parasail, kimi-k3 via Parasail, minimax-m3 via Parasail",
     "tag 'particle-ai/fp8/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Particle AI",
     "tag 'particle-ai/mxfp4/fast' names neither a known region nor a quantization: kimi-k3 via Particle AI, kimi-k3-1-pro via Particle AI",
-    "tag 'particle-ai/mxfp4/flex' names neither a known region nor a quantization: kimi-k3-1-pro via Particle AI",
     "tag 'particle-ai/nvfp4/fast' names neither a known region nor a quantization: glm-5-3-flash via Particle AI",
     "tag 'particle-ai/us/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1214 via Particle AI",
     "tag 'primalabs/fast' names neither a known region nor a quantization: kimi-k3-1-pro via PrimaLabs",
@@ -353,7 +352,8 @@
     "tag 'together/fast' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together",
     "tag 'together/spot' names neither a known region nor a quantization: deepseek-v4-1-flash-1017 via Together, deepseek-v4-1-flash-1214 via Together, kimi-k3-1-pro via Together",
     "tag 'upstage/zdr' names neither a known region nor a quantization: solar-mini-4-5 via Upstage, solar-mini4 via Upstage, solar-pro4 via Upstage",
-    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer"
+    "tag 'wafer/fast' names neither a known region nor a quantization: deepseek-v4-flash-0731 via Wafer, kimi-k3 via Wafer",
+    "the listing lags the listed-pricing log for gemma-4-31b-it via PrimeIntellect; the host was sampled"
   ],
   "sampled": {
     "claude-fable-5": {
@@ -538,6 +538,9 @@
     },
     "gemini-helium": {
       "Google": "log series count mismatch"
+    },
+    "gemma-4-31b-it": {
+      "PrimeIntellect": "listing lags log"
     },
     "glm-5-2": {
       "BaseTen": "2 endpoints at one current price"
@@ -733,8 +736,7 @@
       "InferenceNet": "2 endpoints at one current price"
     },
     "kimi-k3-1-pro": {
-      "InferenceNet": "2 endpoints at one current price",
-      "Particle AI": "log series count mismatch"
+      "InferenceNet": "2 endpoints at one current price"
     },
     "minimax-m3-1-flash": {
       "InferenceNet": "2 endpoints at one current price",
