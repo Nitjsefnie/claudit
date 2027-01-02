@@ -107,10 +107,7 @@ def test_suite_shards_exec_pytest_under_a_step_bound_between_cpu_counters(tmp_pa
 
 def test_refresh_job_outputs_feed_the_push_gate():
     outputs = _job("refresh")["outputs"]
-    assert outputs == {
-        "moved": "${{ steps.moved.outputs.moved }}",
-        "fetch_rc": "${{ steps.fetch.outputs.rc }}",
-    }
+    assert outputs == {"moved": "${{ steps.moved.outputs.moved }}", "fetch_rc": "${{ steps.fetch.outputs.rc }}"}
 
 
 def test_dispatch_accepts_an_optional_vendor_string():
@@ -224,8 +221,7 @@ def test_refresh_stages_fetched_data_and_stage_uploads_only_after_the_suite():
     assert 'cp src/pricing.json "$RUNNER_TEMP/push-data/pricing.json"' in run
     assert 'cp backend/constants.py "$RUNNER_TEMP/push-data/constants.py"' in run
     # The notice baseline travels with the data it describes .
-    assert ('cp src/pricing_notices.json '
-            '"$RUNNER_TEMP/push-data/pricing_notices.json"' in run)
+    assert ('cp src/pricing_notices.json "$RUNNER_TEMP/push-data/pricing_notices.json"' in run)
     assert ('cp "$RUNNER_TEMP/commit-msg.txt" '
             '"$RUNNER_TEMP/push-data/commit-msg.txt"' in run)
     assert 'git rev-parse HEAD > "$RUNNER_TEMP/push-data/base.txt"' in run
@@ -324,19 +320,11 @@ def test_the_push_never_forces():
         assert "--force" not in run, (job_id, step.get("name"))
         for line in run.splitlines():
             if "git push" in line:
-                assert not re.search(r"(?:^|\s)-f(?:\s|$)", line), (
-                    job_id, step.get("name"))
+                assert not re.search(r"(?:^|\s)-f(?:\s|$)", line), (job_id, step.get("name"))
 
 
 def _run(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None, check: bool = True) -> subprocess.CompletedProcess:
-    return subprocess.run(
-        cmd,
-        cwd=None if cwd is None else str(cwd),
-        env=env,
-        capture_output=True,
-        text=True,
-        check=check,
-    )
+    return subprocess.run(cmd, cwd=None if cwd is None else str(cwd), env=env, capture_output=True, text=True, check=check)
 
 
 def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -547,14 +535,10 @@ def _pid_gone(pid: int, deadline_s: float = 30.0) -> bool:
 @ubuntu_run_block
 def test_push_lands_the_staged_tree_when_master_stood_still(scratch: Path):
     _stage_push_data(scratch)
-    staged_pricing = (scratch / "runner-temp" / "push-data"
-                      / "pricing.json").read_text(encoding="utf-8")
-    staged_constants = (scratch / "runner-temp" / "push-data"
-                        / "constants.py").read_text(encoding="utf-8")
-    staged_notices = (scratch / "runner-temp" / "push-data"
-                      / "pricing_notices.json").read_text(encoding="utf-8")
-    commit_msg = (scratch / "runner-temp" / "push-data"
-                  / "commit-msg.txt").read_text(encoding="utf-8").strip()
+    staged_pricing = (scratch / "runner-temp" / "push-data" / "pricing.json").read_text(encoding="utf-8")
+    staged_constants = (scratch / "runner-temp" / "push-data" / "constants.py").read_text(encoding="utf-8")
+    staged_notices = (scratch / "runner-temp" / "push-data" / "pricing_notices.json").read_text(encoding="utf-8")
+    commit_msg = (scratch / "runner-temp" / "push-data" / "commit-msg.txt").read_text(encoding="utf-8").strip()
 
     proc = _run_push_step(scratch, {"CLAUDIT_MASTER_PUSH_DEPLOY_KEY": "test-key"})
 

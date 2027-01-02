@@ -34,9 +34,7 @@ from tests.test_provider_rate_refresh import (
     needs_node,
     _load,
 )
-from tests.test_provider_rate_refresh_pins import (
-    _baseten_twins, _novita_region_twin, _pin_novita,
-)
+from tests.test_provider_rate_refresh_pins import (_baseten_twins, _novita_region_twin, _pin_novita)
 from tests.node_run import run_node
 
 refresh = _load()
@@ -70,14 +68,8 @@ def test_sail_research_takes_its_global_endpoint(tmp_path, capsys):
 
 
 def test_baseten_selects_the_global_synthetic_endpoint_over_a_cheaper_region() -> None:
-    global_rates = {
-        "fresh": 0.25, "create_5m": 0.25, "create_1h": 0.25,
-        "read": 0.125, "output": 1.0,
-    }
-    regional_rates = {
-        "fresh": 0.125, "create_5m": 0.125, "create_1h": 0.125,
-        "read": 0.0625, "output": 0.5,
-    }
+    global_rates = {"fresh": 0.25, "create_5m": 0.25, "create_1h": 0.25, "read": 0.125, "output": 1.0}
+    regional_rates = {"fresh": 0.125, "create_5m": 0.125, "create_1h": 0.125, "read": 0.0625, "output": 0.5}
     payload = {"data": {"endpoints": [
         _endpoint("BaseTen", global_rates, tag="baseten/fp8"),
         _endpoint("BaseTen", regional_rates, tag="baseten/us"),
@@ -94,14 +86,8 @@ def test_baseten_selects_the_global_synthetic_endpoint_over_a_cheaper_region() -
 
 
 def test_modal_ignores_withdrawn_fp8_when_nvfp4_survives() -> None:
-    withdrawn_rates = {
-        "fresh": 0.45, "create_5m": 0.45, "create_1h": 0.45,
-        "read": 0.225, "output": 1.5,
-    }
-    surviving_rates = {
-        "fresh": 0.25, "create_5m": 0.25, "create_1h": 0.25,
-        "read": 0.125, "output": 0.75,
-    }
+    withdrawn_rates = {"fresh": 0.45, "create_5m": 0.45, "create_1h": 0.45, "read": 0.225, "output": 1.5}
+    surviving_rates = {"fresh": 0.25, "create_5m": 0.25, "create_1h": 0.25, "read": 0.125, "output": 0.75}
     payload = {"data": {"endpoints": [
         _endpoint("Modal", withdrawn_rates, tag="modal/fp8"),
         _endpoint("Modal", surviving_rates, tag="modal/nvfp4"),
@@ -138,8 +124,7 @@ def test_a_fast_pair_takes_the_base_endpoint_automatically() -> None:
     not a price twin, so the exact {p, p/fast} pair resolves by rule — the
     base endpoint prices the row — and the run's report records it as
     rule-resolved rather than silently."""
-    selected, refused, notices, _ = refresh.listed_rows(
-        GLM, _fast_payload(["fireworks", "fireworks/fast"]), None, {}, {}, NOW)
+    selected, refused, notices, _ = refresh.listed_rows(GLM, _fast_payload(["fireworks", "fireworks/fast"]), None, {}, {}, NOW)
     assert refused == {}
     assert selected["Fireworks"].tag == "fireworks"
     assert selected["Fireworks"].rates == BASE_RATES
