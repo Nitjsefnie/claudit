@@ -41,6 +41,8 @@ def _hourly_fields(config: Config) -> set[str]:
         fields.update(("cache_5m_tokens", "cache_1h_tokens"))
     if any(on[key] for key in ("usage_timeseries", "model_comparison", "summary")):
         fields.add("cost_usd")
+    if on["token_breakdown"]:
+        fields.add("cost_split")
     if on["summary"] or on["burn_rate"]:
         fields.add("requests")
     if on["summary"]:

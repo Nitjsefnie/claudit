@@ -136,6 +136,7 @@ function backendDashToShape(b) {
     lc_factors: h.long_context ? hourlyLcFactors(h) : null,
     provider: h.provider || null,
     cost_usd: h.cost_usd || 0,
+    cost_split: h.cost_split || null,
     lines_added: h.lines_added || 0,
     lines_deleted: h.lines_deleted || 0,
     requests: h.requests || 1,
