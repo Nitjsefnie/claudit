@@ -54,3 +54,21 @@ def test_the_calls_of_another_model_follow_their_request():
         {"input_tokens": 200, "output_tokens": 10}, {"type": "advisor_message", "model": "claude-fable-5-2", "input_tokens": 5, "output_tokens": 5}]
     records = parse.parse_file("p/s/s.jsonl", "".join(json.dumps(line) + "\n" for line in lines).encode())["records"]
     assert [(r["request_id"], r["is_replay"]) for r in records] == [("r1", True), ("r2", True), ("r3", False), ("r2", True)]
+
+
+def test_the_answer_that_launches_a_fork_agent_counts_once(fresh_db, mini_r2_env):
+    """The agent's file opens with that answer, its uuid and key new: it counts there once the original is gone."""
+    lines = FORKED.replace(f',"requestSessionId":"{MADE}"', "").replace(FORK, MADE).splitlines(True)
+    main = mini_r2_env / "fork-p" / MADE / f"{MADE}.jsonl"
+    agent = main.parent / "subagents" / "agent-a1.jsonl"
+    agent.parent.mkdir(parents=True)
+    agent.write_text(lines[3].replace("-0000000000b2", "-0000000000c2").replace("02:00:05", "02:00:06") + lines[5],
+                     encoding="utf-8", newline="\n")
+    for text, counted in (("".join(lines[:4]), [2, 1]), (None, [2]), ("".join(lines[:4]), [2, 1])):
+        _ = main.unlink() if text is None else main.write_text(text, encoding="utf-8", newline="\n")
+        assert ingest.run_ingest("manual")["error"] is None
+        with db.viz_conn() as conn:
+            assert [n for n, in conn.execute(
+                "SELECT count(*) FILTER (WHERE r.is_canonical) FROM records r JOIN files f USING (file_id) "
+                "WHERE f.session_id = %s GROUP BY f.file_key, f.is_main ORDER BY f.is_main DESC", (MADE,))] == counted
+        assert ingest.recompute_canonical() == 0
