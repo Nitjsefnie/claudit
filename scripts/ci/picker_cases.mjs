@@ -1,5 +1,5 @@
 // Independent API fixtures for picker states that the dashboard fixture lacks.
-import { createSweepContext, prefetchSweepAssets } from './cdn_route.mjs';
+import { createSweepContext } from './sweep_context.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { API, FIXTURES } from './panel_server.mjs';
@@ -88,7 +88,6 @@ export async function pickerListFindings(page, projects) {
 }
 
 export async function runPickerCases(browser, base, rules, checks) {
-  await prefetchSweepAssets();
   const template = JSON.parse(await readFile(join(FIXTURES, 'projects.json'), 'utf8'))
     .projects[4];
   const failures = [], passed = [];

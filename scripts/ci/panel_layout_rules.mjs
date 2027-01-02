@@ -26,7 +26,7 @@
 // Babel) against the frozen fixture set in fixtures/layout/. The browser
 // driver is a devDependency; nothing in the shipped app reads
 // package.json.
-import { createSweepContext } from './cdn_route.mjs';
+import { createSweepContext } from './sweep_context.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -2,6 +2,7 @@
 stylesheet and the projects arrive too fast for the browser guard to see one missing."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,19 +20,16 @@ def _css_rule(selector: str) -> str:
     return css[css.index(selector + " {"):].partition("}")[0]
 
 
-def test_both_faces_are_preloaded_at_parse_time():
-    for family in FAMILIES:
-        line = next(line for line in INDEX.read_text(encoding="utf-8").splitlines()
-                    if 'rel="preload"' in line and f"/{family.lower().replace(' ', '')}/" in line)
-        # A preload in another mode than the font's own fetch warms nothing.
-        assert 'as="font"' in line and "crossorigin" in line, family
-
-
-def test_the_css2_link_never_swaps_after_first_paint():
-    link = next(line for line in INDEX.read_text(encoding="utf-8").splitlines() if "fonts.googleapis.com/css2" in line)
-    assert "display=block" in link, "a late swap reflows every text"
-    for family in FAMILIES:
-        assert family.replace(" ", "+") in link, f"{family}'s preloaded file belongs to no family"
+def test_both_latin_faces_are_preloaded_from_where_the_stylesheet_names_them():
+    sheet = (INDEX.parent / "vendor" / "fonts.css").read_text(encoding="utf-8")
+    faces = re.findall(r"font-family: '([^']+)'.*font-display: (\w+); src: url\(([^)]+)\)", sheet)
+    assert len(faces) == sheet.count("@font-face") and {display for _, display, _ in faces} == {"block"}, "a late swap reflows every text"
+    assert all((INDEX.parent / "vendor" / name).read_bytes()[:4] == b"wOF2" for *_, name in faces)
+    preloads = [line for line in INDEX.read_text(encoding="utf-8").splitlines() if 'rel="preload"' in line]
+    # A preload in another mode than the font's own fetch warms nothing.
+    assert all('as="font"' in line and "crossorigin" in line for line in preloads)
+    named = [family for family, _, name in faces for line in preloads if f'href="/vendor/{name}"' in line]
+    assert named == list(FAMILIES) and len(preloads) == 2
 
 
 def test_perf_js_loads_the_faces_eagerly():

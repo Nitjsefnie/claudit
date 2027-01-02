@@ -296,7 +296,8 @@ def test_features_bootstrap_only_for_nondefault_config(policy):
     for html in (on, off):
         assert "window.IS_GUEST = true" in html and "window.IS_OPERATOR = true" in html
         assert "window.BRAND =" in html and 'nonce="sample-nonce"' in html
-        assert '/src/feature-flags.js?v=' in html
+        assert '/src/feature-flags.js?v=' in html and '/vendor/fonts.css?v=' in html
+        assert 'href="/vendor/inter-latin.woff2"' in html, "the preload warms another address than the stylesheet's"
 
 
 def test_per_session_context_omits_extras_but_keeps_trace(policy, app_with_rl_data):

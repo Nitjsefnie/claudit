@@ -69,7 +69,7 @@
 // claims). An explicit cap that BITES is the `unhovered-targets`
 // finding and fails the run; the knob is for local debugging only.
 // A truncation is printed, never silent.
-import { createSweepContext } from './cdn_route.mjs';
+import { createSweepContext } from './sweep_context.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';

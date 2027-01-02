@@ -1,8 +1,7 @@
 """Security headers on every response.
 
 The document CSP (_CSP_TEMPLATE: script-src over 'self'
-and the response nonce; style-src over the Google Fonts stylesheet host
-and the response nonce; the deny-by-default floor) plus framing
+and the response nonce; style-src likewise; the deny-by-default floor) plus framing
 protection (`X-Frame-Options: DENY`, frame-ancestors 'none' in the
 policy) ride on text/html; `X-Content-Type-Options: nosniff` rides on
 every response, because every content type the app serves is correct
@@ -137,14 +136,13 @@ def test_existing_headers_are_not_clobbered():
 # script-src needs neither 'unsafe-inline' nor 'unsafe-eval'. The sign-in
 # page's inline style block is the only inline style, admitted by the
 # response's nonce; React's CSSOM styling is not CSP-governed. fetch/XHR/SSE
-# are same-origin; the Google Fonts pair needs one style host and one font
-# host. default-src 'none', base-uri 'none' and form-action 'self' are the
+# and fonts are same-origin. default-src 'none', base-uri 'none' and form-action 'self' are the
 # deny-by-default floor; frame-ancestors 'none' stays from. The two
 # nonce-shaped directives (script-src, style-src) are pinned against the body
 # nonce by the page tests, not by this fixed-value table.
 _EXPECTED_CSP_DIRECTIVES = {
     "default-src": "'none'",
-    "font-src": "https://fonts.gstatic.com",
+    "font-src": "'self'",
     "connect-src": "'self'",
     "img-src": "'self'",
     "base-uri": "'none'",
@@ -177,7 +175,7 @@ def test_login_csp_pins_every_directive(request, client_fixture, path):
         assert directives[name] == expected, name
     nonce = directives["style-src"].split("'nonce-")[1][:-1]
     assert directives["style-src"] == (
-        f"'self' https://fonts.googleapis.com 'nonce-{nonce}'")
+        f"'self' 'nonce-{nonce}'")
     assert directives["script-src"] == f"'self' 'nonce-{nonce}'"
     assert "'unsafe-inline'" not in policy
     assert resp.headers["x-frame-options"] == "DENY"
@@ -223,7 +221,7 @@ def test_html_error_page_carries_the_full_policy():
     nonce = directives["style-src"].split("'nonce-")[1][:-1]
     assert directives["script-src"] == f"'self' 'nonce-{nonce}'"
     assert directives["style-src"] == (
-        f"'self' https://fonts.googleapis.com 'nonce-{nonce}'")
+        f"'self' 'nonce-{nonce}'")
     assert directives["frame-ancestors"] == "'none'"
 
 

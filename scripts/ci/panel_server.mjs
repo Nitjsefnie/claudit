@@ -49,6 +49,7 @@ const TYPES = {
   '.jsx': 'text/babel; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
 };
 
 const MINIFY_SOURCES = `

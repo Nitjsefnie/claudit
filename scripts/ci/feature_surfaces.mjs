@@ -1,5 +1,5 @@
 // Real browser ON/OFF controls; rich payloads stay identical under every policy.
-import { createSweepContext } from './cdn_route.mjs';
+import { createSweepContext } from './sweep_context.mjs';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';

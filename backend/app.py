@@ -148,13 +148,13 @@ class _SelectiveGZip(GZipMiddleware):
 # - script-src: the loader copies the nonce of each text/babel tag to its compiled inline
 #   script, so neither 'unsafe-inline' nor 'unsafe-eval' is needed. Hashes cannot replace
 #   it: the compiled text varies by file and Babel version.
-# - style-src: Google Fonts, and the sign-in page's <style> by nonce. React sets styles
-#   through CSSOM, which CSP does not govern.
+# - style-src: the sign-in page's <style> by nonce. React sets styles through CSSOM,
+#   which CSP does not govern.
 _CSP_TEMPLATE = (
     "default-src 'none'; "
     "script-src 'self' 'nonce-{nonce}'; "
-    "style-src 'self' https://fonts.googleapis.com 'nonce-{nonce}'; "
-    "font-src https://fonts.gstatic.com; "
+    "style-src 'self' 'nonce-{nonce}'; "
+    "font-src 'self'; "
     "connect-src 'self'; "
     "img-src 'self'; "
     "base-uri 'none'; "
@@ -247,7 +247,7 @@ async def root_index(request: Request) -> Response:
         'href="/app.css"',
         f'href="/app.css?v={int((_PUBLIC / "app.css").stat().st_mtime)}"',
     )
-    # Vendor scripts too, so that new bytes meet their new SRI pin.
+    # Vendor files too: new bytes get a new SRI pin. fonts.css names the fonts bare.
     asset_root = _PUBLIC.parent
 
     def _bust_asset(m: re.Match) -> str:
@@ -262,7 +262,7 @@ async def root_index(request: Request) -> Response:
         identity = f"&amp;transform={source_transform_identity()}" if transformed else ""
         return m.group(0).replace(path, f"{path}?v={v}{identity}")
 
-    html = re.sub(r'(?:src|data-pricing|data-babel)="(/(?:src|vendor)/[^"?]+)"', _bust_asset, html)
+    html = re.sub(r'(?:src|href|data-pricing|data-babel)="(/(?:src|vendor)/[^"?]+(?<!\.woff2))"', _bust_asset, html)
     # On the final HTML: the loader hands each tag's nonce on.
     nonce = getattr(request.state, "csp_nonce", None)
     if nonce:

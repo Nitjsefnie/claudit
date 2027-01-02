@@ -40,8 +40,8 @@ counts are readable off the command text (SV-BASH-CHURN).
 React, ReactDOM and Babel are pinned builds in `public/vendor/`, served from
 `/vendor/` via SRI-hashed tags in `public/index.html`, comments and
 source-map references stripped; upstream notices in
-`public/vendor/LICENSES.txt`. Google Fonts still loads off-site (README:
-Client-side internet requirement).
+`public/vendor/LICENSES.txt`. The two fonts ship there too, so no page loads
+anything off-site (README: Client-side internet requirement).
 
 ## Project structure
 
