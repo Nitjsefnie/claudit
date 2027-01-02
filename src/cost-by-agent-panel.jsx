@@ -45,7 +45,7 @@ function CostByAgentPanel({ models, project, range, nonce }) {
   const bars = React.useMemo(() => rows.map(a => ({
     label: a.agent_type,
     value: a.cost_usd || 0,
-    color: window.toolColor(a.agent_type),
+    color: window.agentColors[a.agent_type],
     requests: a.requests,
   })), [rows]);
 
@@ -56,7 +56,7 @@ function CostByAgentPanel({ models, project, range, nonce }) {
   const tokenBars = React.useMemo(() => rows.map(a => ({
     label: a.agent_type,
     value: a.total_tokens || 0,
-    color: window.toolColor(a.agent_type),
+    color: window.agentColors[a.agent_type],
     requests: a.requests,
   })).filter(b => b.value > 0), [rows]);
 

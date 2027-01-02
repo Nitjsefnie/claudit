@@ -12,11 +12,11 @@ from tests.node_run import run_node
 CHARTS_JSX = Path(__file__).resolve().parent.parent / "src" / "dashboard-charts.jsx"
 
 
-def _node_probe(keys):
+def _node_probe(keys, table="modelColors"):
     script = f"""
       global.window = {{}};
       require({str(CHARTS_JSX.parent / "model-colors.js")!r});
-      const c = window.modelColors;
+      const c = window.{table};
       const out = {{ __symbol: c[Symbol.iterator] === undefined, __hardcoded: Object.keys(c) }};
       for (const k of {json.dumps(keys)}) out[k] = c[k];
       console.log(JSON.stringify(out));
@@ -88,3 +88,13 @@ def test_the_table_takes_any_lookup_and_keeps_the_vendor_prefix():
     assert "claude-opus-5" in out["__hardcoded"]
     assert len([k for k in out["__hardcoded"] if k.startswith("claude-")]) >= 10, out["__hardcoded"]
     assert not [k for k in out["__hardcoded"] if k.split("-")[0] in ("opus", "sonnet", "haiku", "fable")]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not available")
+@pytest.mark.parametrize(("table", "names"), [
+    ("toolColors", ["Bash", "Agent", "Grep", "Read", "WebSearch", "Edit", "Monitor", "TaskStop", "Write", "exec_command", "mcp__a__b", "NotebookEdit"]),
+    ("agentColors", ["main session", "Explore", "general-purpose", "Plan", "implementer", "code-reviewer"])])
+def test_tools_and_agent_types_can_be_told_apart(table, names):
+    seen = {name: _seen_without_green(colour) for name, colour in _node_probe(names, table).items() if not name.startswith("__")}
+    assert len(seen) == len(names)
+    assert not [pair for pair in itertools.combinations(names, 2) if math.dist(seen[pair[0]], seen[pair[1]]) < 10]

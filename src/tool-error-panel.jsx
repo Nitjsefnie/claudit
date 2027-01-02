@@ -203,7 +203,7 @@ function ToolErrorRatePanel({ project, range, nonce }) {
 
   function colorFor(key) {
     if (key === OTHER) return _OTHER_COLOR;
-    return window.toolColor(key);
+    return window.toolColors[key];
   }
 
   function labelFor(key) {
