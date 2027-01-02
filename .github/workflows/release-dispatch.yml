@@ -52,7 +52,7 @@ jobs:
           tag_exists=false
           if tag_probe="$(scripts/ci/retry.sh timeout -k 5 60 gh api "repos/$CLAUDIT_REPO/git/ref/tags/v$CLAUDIT_VERSION" 2>&1)"; then
             tag_exists=true
-          elif echo "$tag_probe" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<< "$tag_probe"; then
             :
           else
             echo "could not verify the tag probe for v$CLAUDIT_VERSION — failing closed" >&2
@@ -61,7 +61,7 @@ jobs:
           release_exists=false
           if release_probe="$(scripts/ci/retry.sh timeout -k 5 60 gh api "repos/$CLAUDIT_REPO/releases/tags/v$CLAUDIT_VERSION" 2>&1)"; then
             release_exists=true
-          elif echo "$release_probe" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<< "$release_probe"; then
             :
           else
             echo "could not verify the release probe for v$CLAUDIT_VERSION — failing closed" >&2
@@ -257,7 +257,7 @@ jobs:
           fi
           if tag_probe="$("$RUNNER_TEMP/retry.sh" timeout -k 5 60 gh api "repos/$CLAUDIT_REPO/git/ref/tags/v$version" 2>&1)"; then
             :
-          elif echo "$tag_probe" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<< "$tag_probe"; then
             echo "refusing: the release for v$version did not happen" >&2
             exit 1
           else
@@ -266,7 +266,7 @@ jobs:
           fi
           if release_probe="$("$RUNNER_TEMP/retry.sh" timeout -k 5 60 gh api "repos/$CLAUDIT_REPO/releases/tags/v$version" 2>&1)"; then
             :
-          elif echo "$release_probe" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<< "$release_probe"; then
             echo "refusing: the release for v$version did not happen" >&2
             exit 1
           else

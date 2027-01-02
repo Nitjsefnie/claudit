@@ -96,10 +96,10 @@ jobs:
             | sort -u)"
           ratchet=false
           suite=false
-          if printf '%s\n' "$names" | grep -qx 'ratchet-push'; then
+          if grep -qx 'ratchet-push' <<< "$names"; then
             ratchet=true
           fi
-          if printf '%s\n' "$names" | grep -qx 'suite-measurement'; then
+          if grep -qx 'suite-measurement' <<< "$names"; then
             suite=true
           fi
           {

@@ -585,7 +585,7 @@ def test_the_selector_projection_carries_the_app_slug():
 
 @ubuntu_step_body
 def test_refusal_proceeds_when_both_probes_answer_404():
-    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB, _refusal_env(1, TAG_404, 1, RELEASE_404))
+    proc = _run_step(_step_run(REFUSAL_STEP), REFUSAL_STUB, _refusal_env(1, f"{TAG_404}\n" * 1000, 1, RELEASE_404))
     assert proc.returncode == 0, proc.stderr
     assert "v9.9.9 is free" in proc.stdout
 
