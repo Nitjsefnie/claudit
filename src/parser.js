@@ -377,7 +377,6 @@ window.computeSessionStats = function (events, meta) {
     cost: 0,
   };
 
-  // What a fork repeats counts for the session that made it.
   for (const e of events) {
     if (e.isReplay) continue;
     const t = Date.parse(e.ts);

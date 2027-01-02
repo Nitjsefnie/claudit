@@ -1,4 +1,4 @@
-"""How much of a subagent's transcript repeats its session's history (SV-CANONICAL-FLAG)."""
+"""A subagent's copy of its session's history (SV-CANONICAL-FLAG)."""
 from __future__ import annotations
 
 import psycopg
@@ -11,9 +11,8 @@ _UUID_PARTITION = uuid_split.uuid_partition_sql("r")
 
 def settle_repeated(conn: psycopg.Connection, files: list[int] | None) -> None:
     """Sets files.repeated_prompts and repeated_turns of `files`, None for all, from the settled
-    flags: the history ends at the last row whose uuid counts in another file of the session.
-    The same file in another bucket has the same `copy` and repeats nothing. An aside can also
-    repeat a prompt not yet answered, which the main file has at the same time.
+    flags: the history ends at the last row whose uuid counts in another file. An aside
+    can also repeat an unanswered prompt, which the main file has at the same time.
     """
     scope = "" if files is None else "AND f.file_id = ANY(%(files)s)"
     conn.execute(db.sql_text(f"""

@@ -33,7 +33,7 @@ def test_dashboard_returns_prompts_and_turns_totals(app_with_data):
     totals = mini_mirror.record_totals()
     body = app_with_data.get("/api/dashboard?range=3650d").json()
     assert body["total_prompts"] == totals["prompt_count"]
-    assert body["total_turns"] == totals["turn_count"] - 1  # agent-aaaa repeats its session's
+    assert body["total_turns"] == totals["turn_count"] - 1, "agent-aaaa repeats its session's"
 
     body_b = app_with_data.get("/api/dashboard?range=3650d&project=projB").json()
     assert body_b["total_prompts"] == 0
