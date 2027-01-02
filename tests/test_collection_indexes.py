@@ -16,10 +16,7 @@ import pytest
 from backend import db, flags, schema_indexes as compiler
 from tests import scratch_db
 
-ANALYSIS = {
-    "tool_uses_read_targets_idx": ("gin", None),
-    "tool_uses_reread_idx": ("btree", "is_reread"),
-}
+ANALYSIS = {"tool_uses_read_targets_idx": ("gin", None), "tool_uses_reread_idx": ("btree", "is_reread")}
 RETAINED = {
     "records_pkey", "records_ts_idx",
     "records_canonical_ts_idx", "records_latency_idx", "tool_uses_pkey",
@@ -81,8 +78,7 @@ def _assert_catalog(present: set[str], absent: set[str]) -> None:
     for name in present.intersection(ANALYSIS):
         method, predicate = ANALYSIS[name]
         assert catalog[name][1:3] == (method, predicate)
-        column = {"tool_uses_read_targets_idx": "read_targets",
-                  "tool_uses_reread_idx": "ts"}[name]
+        column = {"tool_uses_read_targets_idx": "read_targets", "tool_uses_reread_idx": "ts"}[name]
         table = "records" if name.startswith("records_") else "tool_uses"
         assert f"ON public.{table} USING {method} ({column})" in catalog[name][3]
 
@@ -96,12 +92,8 @@ def _seed_rows() -> None:
             "INSERT INTO files (file_key, project_id, session_id, is_main, "
             "r2_etag, r2_size_bytes, r2_last_modified, parsed_at, parser_version) "
             "VALUES ('f', 'p', 's', TRUE, 'e', 10, now(), now(), 'legacy-writer')")
-        conn.execute(
-            "INSERT INTO dim_model (value) VALUES ('synthetic') "
-            "ON CONFLICT (value) DO NOTHING")
-        conn.execute(
-            "INSERT INTO dim_tool_name (value) VALUES ('Read') "
-            "ON CONFLICT (value) DO NOTHING")
+        conn.execute("INSERT INTO dim_model (value) VALUES ('synthetic') ON CONFLICT (value) DO NOTHING")
+        conn.execute("INSERT INTO dim_tool_name (value) VALUES ('Read') ON CONFLICT (value) DO NOTHING")
         conn.execute(
             "INSERT INTO records (file_id, line_num, ts, model_id, turn_flags) "
             "SELECT file_id, 1, now(), "
@@ -148,10 +140,8 @@ def test_unused_indexes_dropped_on_startup(monkeypatch):
     with _owned_schema(monkeypatch, "unused_indexes") as statements:
         _seed_rows()
         with db.viz_conn() as conn:
-            conn.execute("CREATE INDEX IF NOT EXISTS records_request_idx "
-                         "ON records (request_id) WHERE request_id <> ''")
-            conn.execute("CREATE INDEX IF NOT EXISTS tool_uses_tool_idx "
-                         "ON tool_uses (tool_name_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS records_request_idx ON records (request_id) WHERE request_id <> ''")
+            conn.execute("CREATE INDEX IF NOT EXISTS tool_uses_tool_idx ON tool_uses (tool_name_id)")
         _assert_catalog(set(ANALYSIS) | OBSOLETE, set())
         statements.clear()
         db.apply_schema()
@@ -274,8 +264,7 @@ def test_index_policy_failure_rolls_back_ddl_and_stamp(monkeypatch):
 
 @pytest.mark.db
 def test_fixture_schema_uses_all_on_even_when_startup_collection_is_off(monkeypatch):
-    off = flags.resolve_config({
-        "CLAUDIT_COLLECT_TURN_CONTEXT": "0", "CLAUDIT_COLLECT_CONTEXT_INTAKE": "0"})
+    off = flags.resolve_config({"CLAUDIT_COLLECT_TURN_CONTEXT": "0", "CLAUDIT_COLLECT_CONTEXT_INTAKE": "0"})
     monkeypatch.setattr(flags, "CONFIG", off)
     with _owned_schema(monkeypatch, "fixture_all_on") as statements:
         # Fixture DDL runs before _owned_schema replaces startup CONFIG.

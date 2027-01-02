@@ -127,10 +127,7 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
             ).fetchall()
             assert any("file_key" in d[0] for d in uniq), uniq
 
-            proj = conn.execute(
-                "SELECT proj_id, project_id FROM projects "
-                "WHERE project_id = %s", (_OLD_PROJECT,),
-            ).fetchone()
+            proj = conn.execute("SELECT proj_id, project_id FROM projects WHERE project_id = %s", (_OLD_PROJECT,)).fetchone()
             assert proj is not None and isinstance(proj[0], int)
 
             # Facts rebuilt empty (refilled by the forced full reparse),
@@ -148,8 +145,7 @@ def test_migration_rebuilds_facts_and_migrates_identity_in_place(
             assert "PRIMARY KEY (file_id, line_num)" in _pk_def(conn, "records")
             tu_cols = _columns(conn, "tool_uses")
             assert "file_key" not in tu_cols and "tool_name" not in tu_cols
-            assert {"file_id", "tool_name_id", "model_id", "error_kind_id",
-                    "agent_type_id", "agent_model_id"} <= tu_cols
+            assert {"file_id", "tool_name_id", "model_id", "error_kind_id", "agent_type_id", "agent_model_id"} <= tu_cols
             assert "PRIMARY KEY (file_id, line_num, idx)" in _pk_def(conn, "tool_uses")
 
             # Rollups recreated with dim-id grains (same semantic columns).
@@ -256,10 +252,7 @@ def test_dim_id_columns_stay_nullable_for_switched_off_writers(
                 "SELECT file_id, 1 FROM files "
                 "WHERE files.file_key = 'k/p/s/m.jsonl'"
             )
-            row = conn.execute(
-                "SELECT provider_id, stop_reason_id, effort_id "
-                "FROM records WHERE line_num = 1"
-            ).fetchone()
+            row = conn.execute("SELECT provider_id, stop_reason_id, effort_id FROM records WHERE line_num = 1").fetchone()
             assert row == (None, None, None)
             side = conn.execute(
                 "SELECT pricing_version_id, rate_fingerprint_id, "
@@ -507,12 +500,8 @@ def test_a_database_stamped_at_the_earlier_widths_converges(monkeypatch):
         with psycopg.connect(f"postgresql:///{name}") as conn:
             _assert_canonical(conn)
             # Identity and dimension rows migrate in place...
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM files WHERE file_key = %s",
-                (file_key,)).fetchone() or (0,))[0] == 1
-            assert (conn.execute(
-                "SELECT COUNT(*) FROM projects WHERE project_id = %s",
-                (project,)).fetchone() or (0,))[0] == 1
+            assert (conn.execute("SELECT COUNT(*) FROM files WHERE file_key = %s", (file_key,)).fetchone() or (0,))[0] == 1
+            assert (conn.execute("SELECT COUNT(*) FROM projects WHERE project_id = %s", (project,)).fetchone() or (0,))[0] == 1
             assert (conn.execute("SELECT COUNT(*) FROM dim_model WHERE value = 'm'").fetchone() or (0,))[0] == 1
             # ..the derived facts rebuild empty (the PARSER_VERSION
             # bump's reparse refills them), never carrying the old row
