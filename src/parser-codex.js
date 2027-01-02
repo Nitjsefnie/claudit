@@ -95,6 +95,8 @@ function parseLaneCodex(blob, opts) {
     forkLine: 0, // a fork's first own line, Infinity until it comes
     undated: !text.includes('"started_at"'),
     webRunCalls: new Set(), // call_ids of booked web.run function calls
+    openCalls: new Set(), // the turn's calls without an output yet
+    failedCalls: new Set(), // calls in which a command exited with an error
     model: firstDeclaredModel,
     serviceTier: null, // null at the standard rate
     sessionId: null,
@@ -125,6 +127,7 @@ function parseLaneCodex(blob, opts) {
       } else if (ptype === 'task_started') {
         laneCodexBookCut(st, meta, fileKey);
         laneCodexNoteTask(st, lineNum, payload.started_at);
+        st.openCalls.clear();
         // Never blank: the turn views skip a blank prompt.
         const event = { line: lineNum, type: 'user_message', ts: tsIso, detail: '(no prompt text)' };
         events.push(event);
@@ -145,7 +148,10 @@ function parseLaneCodex(blob, opts) {
         laneCodexDeclaredModel(st, lineNum, settings.model);
       } else if (ptype === 'item_completed') {
         const item = laneIsPlainObject(payload.item) ? payload.item : {};
-        if (item.type === 'AgentMessage') {
+        // backend _codex_command
+        if (item.type === 'CommandExecution' && item.exit_code && st.openCalls.size === 1) {
+          for (const id of st.openCalls) st.failedCalls.add(id);
+        } else if (item.type === 'AgentMessage') {
           events.push({ line: lineNum, type: 'assistant_text', ts: tsIso, detail: laneCodexContentText(item.content) });
         } else if (item.type === 'UserMessage') {
           laneCodexPromptText(st.openTurn, laneCodexContentText(item.content), true);
@@ -179,6 +185,7 @@ function parseLaneCodex(blob, opts) {
           toolInput = laneIsPlainObject(payload.input) ? payload.input
             : (payload.input == null ? {} : { _raw: payload.input });
         }
+        st.openCalls.add(String(payload.call_id || ''));
         events.push({
           line: lineNum, type: 'tool_call', ts: tsIso,
           tool_name: name,
@@ -188,11 +195,13 @@ function parseLaneCodex(blob, opts) {
       } else if (ptype === 'custom_tool_call_output' || ptype === 'function_call_output') {
         const text = laneCodexOutputText(payload);
         const head = text ? text.split('\n', 1)[0] : '';
+        const callId = String(payload.call_id || '');
+        st.openCalls.delete(callId);
         events.push({
           line: lineNum, type: 'tool_result', ts: tsIso,
-          tool_use_id: String(payload.call_id || ''),
-          // No status field: failure is announced in the output's first line.
-          is_error: LANE_CODEX_FAILURE_HEADS.some(h => head.startsWith(h)),
+          tool_use_id: callId,
+          // No status field: a failure is in the output's first line or a command's item.
+          is_error: st.failedCalls.has(callId) || LANE_CODEX_FAILURE_HEADS.some(h => head.startsWith(h)),
           detail: text,
         });
       } else if (ptype === 'agent_message' || (ptype === 'message' && payload.role === 'user')) {

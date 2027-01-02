@@ -115,6 +115,7 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
         name = apis[0]
         if payload.get("call_id") and (payload.get("namespace"), name) == ("web", "run"):
             st.web_run_calls.add(str(payload["call_id"]))
+    st.open_calls.add(str(payload.get("call_id") or ""))
     _append_tool_use(
         st, line_num, ts, name, str(payload.get("call_id") or ""), churn,
         model=_codex_model(st.model),
@@ -132,14 +133,31 @@ def _codex_tool_call(st: _CodexState, line_num: int, ts: datetime | None,
 def _codex_tool_result(st: _CodexState, payload: dict) -> None:
     """A script still in the background ("Script running with cell ID ...") has not failed."""
     call_id = payload.get("call_id")
+    st.open_calls.discard(str(call_id or ""))
     if not call_id:
         return
     text = _codex_output_text(payload)
     head = text.split("\n", 1)[0] if text else ""
     is_err = head.startswith(_CODEX_FAILURE_HEADS)
     if not is_err and st.tool_result_is_error.get(call_id):
-        return  # a failed patch already marked this call; a clean output keeps it
+        return  # a failed patch or command already marked this call; a clean output keeps it
+    st.exited_calls.discard(str(call_id))
     _settle_lane_tool_result(st, call_id, is_err, text if is_err else "")
+
+
+def _codex_command(st: _CodexState, item: dict) -> None:
+    """A command that exits with an error fails the call it ran in, whose output need not say so.
+
+    The item names no call: the one still without an output is it. A background command that
+    ends between two calls fails none.
+    """
+    code = item.get("exit_code")
+    if not code or len(st.open_calls) != 1:
+        return
+    call_id, = st.open_calls
+    if not st.tool_result_is_error.get(call_id):
+        st.exited_calls.add(call_id)
+        _settle_lane_tool_result(st, call_id, True, f"Exit code {code}\n{item.get('stdout') or ''}")
 
 
 def _codex_patch(st: _CodexState, line_num: int, ts: datetime | None,

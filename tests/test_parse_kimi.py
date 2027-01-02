@@ -36,6 +36,11 @@ def _status_update_at(epoch: float) -> bytes:
     ).encode()
 
 
+def test_a_request_has_the_text_of_its_own_reply():
+    out = parse.parse_file("kimi/p/s/wire.jsonl", _read("kimi_code_replies.jsonl"))
+    assert [rec["text_chars"] for rec in out["records"]] == [16, 0, 5]
+
+
 def test_single_turn_emits_one_record_one_turn():
     out = parse.parse_file("sessions/projA/sess-A/wire.jsonl", _read("kimi_single_turn.jsonl"))
     (r,) = out["records"]

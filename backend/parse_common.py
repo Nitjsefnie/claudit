@@ -5,7 +5,7 @@ Format decisions stay in the lane modules, which parse.py imports: here they wou
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Container, Iterator
 from datetime import MAXYEAR, MINYEAR, datetime, timezone
 from io import BytesIO
 from itertools import pairwise, repeat
@@ -86,7 +86,7 @@ def _start_turn(st: _ParseState, line_num: int, ts: datetime | None) -> None:
         "end_ts": None,
         "status_lines": [],
     }
-    st.text_chars_since_turn = 0
+    st.reply_chars = 0
 
 
 def _turn_boundary(st: _ParseState, line_num: int, ts: datetime | None) -> None:
@@ -242,7 +242,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
         "long_context": long_context,
         "web_search_requests": web_search_requests,
         "cost_usd": round(cost, 6),
-        "text_chars": st.text_chars_since_turn,
+        "text_chars": st.reply_chars,
     } | {
         "reply_latency_s": _consume_reply_latency(st, ts),
         "generation_s": generation_s,
@@ -250,6 +250,7 @@ def _append_usage_record(st: _ParseState, line_num: int,
                                 if generation_s and isinstance(output, (int, float)) else None),
         "ctx_input": fresh + create + read,
     })
+    st.reply_chars = 0
     if st.current_turn is not None:
         st.current_turn["status_lines"].append(line_num)
 
@@ -270,8 +271,9 @@ def _settle_lane_tool_result(st: _ParseState, tc_id: object,
 def _resolve_tool_errors(tool_uses: list[dict],
                          tool_result_is_error: dict[str, bool],
                          error_info: dict[str, tuple[str, str | None]] | None
-                         = None) -> None:
-    """Settle each call's outcome. A failed call changed no lines, so its churn is zeroed.
+                         = None, exited: Container[str] = ()) -> None:
+    """Settle each call's outcome. A failed call changed no lines, so its churn is zeroed,
+    unless only a command in it failed (`exited`).
 
     A call that never ran loses its write targets too; a lane tool_error ran and keeps them.
     """
@@ -280,8 +282,8 @@ def _resolve_tool_errors(tool_uses: list[dict],
         if tc_id and tc_id in tool_result_is_error:
             tu["is_error"] = tool_result_is_error[tc_id]
             if tu["is_error"]:
-                tu["lines_added"] = 0
-                tu["lines_deleted"] = 0
+                if tc_id not in exited:
+                    tu["lines_added"] = tu["lines_deleted"] = 0
                 if error_info and tc_id in error_info:
                     tu["error_kind"], tu["error_text"] = error_info[tc_id]
                 if "write_targets" in tu and tu.get("error_kind") != ERROR_KIND_TOOL_ERROR:
@@ -295,7 +297,7 @@ def _finish_parse(st: _ParseState, end_line: int | None = None,
     elif st.current_turn is not None:
         st.turns.append(st.current_turn)
     _resolve_tool_errors(st.tool_uses, st.tool_result_is_error,
-                         st.tool_result_error_info)
+                         st.tool_result_error_info, st.exited_calls)
     ctx_turns = _ctx_turns_from_turns(st.turns, st.records)
     if prompt_ts is None:
         prompt_ts = [t["begin_ts"] for t in st.turns]

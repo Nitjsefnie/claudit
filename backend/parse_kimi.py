@@ -85,7 +85,7 @@ def _model_for(wire_model: str | None, ts: datetime | None) -> str:
 def _legacy_content_part(st: _ParseState, ts: datetime | None,
                          payload: dict) -> None:
     if payload.get("type", "") == "text":
-        st.text_chars_since_turn += len(str(payload.get("text", "")))
+        st.reply_chars += len(str(payload.get("text", "")))
     _mark_assistant_event(st, ts)
 
 
@@ -198,7 +198,7 @@ def _kc_append_message(st: _KimiCodeState, line_num: int,
         if clock is not None:
             clock.response_line(ts)
         content = as_list(msg.get("content") or [])
-        st.text_chars_since_turn += _count_content_text(
+        st.reply_chars += _count_content_text(
             content
         )
         for tc in dict_list(msg.get("toolCalls") or []):
@@ -288,7 +288,7 @@ def _kc_loop_event(st: _KimiCodeState, line_num: int, ts: datetime | None,
             clock.response_line(ts)
         part = ev.get("part")
         if isinstance(part, dict) and part.get("type") == "text":
-            st.text_chars_since_turn += len(str(part.get("text", "")))
+            st.reply_chars += len(str(part.get("text", "")))
         _mark_assistant_event(st, ts)
     elif et == "tool.call":
         if clock is not None:
