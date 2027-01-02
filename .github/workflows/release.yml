@@ -187,7 +187,7 @@ jobs:
             echo "version that has already been tagged. Bump it" >&2
             echo "further; the tag itself cannot be deleted." >&2
             exit 1
-          elif echo "$tag_probe" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<< "$tag_probe"; then
             : # tag absent — the only trustworthy "not published" answer
           else
             echo "could not verify the tag probe for $CLAUDIT_TAG — failing closed" >&2
@@ -199,7 +199,7 @@ jobs:
             echo "version that has already shipped. Bump it further, or" >&2
             echo "delete that release if it was cut in error." >&2
             exit 1
-          elif echo "$release_probe" | grep -q 'HTTP 404'; then
+          elif grep -q 'HTTP 404' <<< "$release_probe"; then
             : # release absent — same rule as the tag probe
           else
             echo "could not verify the release probe for $CLAUDIT_TAG — failing closed" >&2

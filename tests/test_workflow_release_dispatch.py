@@ -239,7 +239,7 @@ def test_key_jobs_and_checkout_boundary():
 
 @ubuntu_step_body
 @pytest.mark.parametrize("tag_rc,release_rc,reply,code,message", [
-    (1, 1, "HTTP 404", 0, "is free"),
+    (1, 1, "HTTP 404\n" * 9000, 0, "is free"),  # more than a pipe holds
     (0, 1, "HTTP 404", 1, "refusing: tag"),
     (1, 0, "HTTP 404", 1, "refusing: release"),
     (1, 1, "HTTP 403", 1, "failing closed"),
