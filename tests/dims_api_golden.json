@@ -634,7 +634,7 @@
     ],
     "total_prompts": 5,
     "total_sessions": 7,
-    "total_turns": 9
+    "total_turns": 8
    },
    "status": 200
   },
@@ -1082,7 +1082,7 @@
       "c_create_5m": 0,
       "c_read": 0,
       "cost": "<<rate-derived>>",
-      "file_key": "projB/sess-C/agent-aaaa.jsonl",
+      "file_key": "projB/sess-C/sess-C.jsonl",
       "fresh": 1000,
       "line": 1,
       "model": "claude-opus-4-7",
@@ -1280,11 +1280,11 @@
     },
     "per_turn": {
      "max": 2000000,
-     "mean": 235030,
-     "n": 9,
-     "p50": 1000,
-     "p90": 461082,
-     "p99": 1846108
+     "mean": 264283,
+     "n": 8,
+     "p50": 9689,
+     "p90": 653447,
+     "p99": 1865344
     },
     "project": null,
     "range": "all"
@@ -1463,35 +1463,6 @@
        0,
        1
       ]
-     },
-     {
-      "active": [
-       1,
-       1
-      ],
-      "count": 1,
-      "median": [
-       0,
-       1000
-      ],
-      "model": "unknown",
-      "p25": [
-       0,
-       1000
-      ],
-      "p75": [
-       0,
-       1000
-      ],
-      "p90": [
-       0,
-       1000
-      ],
-      "peak": 1000,
-      "turns": [
-       0,
-       1
-      ]
      }
     ],
     "traces": [
@@ -1550,13 +1521,6 @@
       "turns": [
        10
       ]
-     },
-     {
-      "model": "unknown",
-      "step": 1,
-      "turns": [
-       1000
-      ]
      }
     ]
    },
@@ -1579,18 +1543,10 @@
      {
       "agent_type": "main session",
       "cost_usd": "<<rate-derived>>",
-      "output_tokens": 970,
-      "requests": 6,
+      "output_tokens": 1470,
+      "requests": 7,
       "share": "<<rate-derived>>",
-      "total_tokens": 2095862
-     },
-     {
-      "agent_type": "implementer",
-      "cost_usd": "<<rate-derived>>",
-      "output_tokens": 500,
-      "requests": 1,
-      "share": "<<rate-derived>>",
-      "total_tokens": 1500
+      "total_tokens": 2097362
      },
      {
       "agent_type": "reviewer",
@@ -2055,7 +2011,7 @@
     ],
     "total_prompts": 5,
     "total_sessions": 7,
-    "total_turns": 9
+    "total_turns": 8
    },
    "status": 200
   },

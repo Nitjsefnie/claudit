@@ -22,15 +22,15 @@ def test_tool_uses_canonical_dedups_shared_tool_use_id(fresh_db, mini_r2_env):
     """A compaction sidecar replays the main file's tool_use blocks with
     the same ids. The mini mirror's shared-uuid line carries one such
     block in both sess-C.jsonl and agent-aaaa.jsonl; exactly one of the
-    two rows is canonical, chosen by the same (file_key, line_num) order
-    records use, and the rollups count it once."""
+    two rows is canonical, chosen by the order records use,
+    the main file's, and the rollups count it once."""
     ingest.run_ingest(trigger="manual")
     with db.viz_conn() as c:
         rows = c.execute("SELECT f.file_key, t.is_canonical FROM tool_uses t JOIN files f ON f.file_id = t.file_id "
                          "WHERE t.tool_use_id = 'toolu_shared' ORDER BY f.file_key").fetchall()
         rolled = _scalar(c, "SELECT COALESCE(SUM(n_total), 0) FROM tool_rollup tr "
                             "JOIN dim_tool_name dtn ON dtn.id = tr.tool_name_id WHERE dtn.value = 'Bash'")
-    assert [r[1] for r in rows] == [True, False], rows
+    assert [r[1] for r in rows] == [False, True], rows
     assert rows[0][0].endswith("agent-aaaa.jsonl")
     assert rolled == 1
     assert ingest.recompute_canonical() == 0

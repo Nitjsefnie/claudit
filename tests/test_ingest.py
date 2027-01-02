@@ -252,7 +252,7 @@ def test_xz_compressed_jsonl_ingests_transparently(fresh_db, mini_r2_env):
 
 def test_is_canonical_matches_read_time_distinct_on(fresh_db, mini_r2_env):
     """The ingest-time flag must select exactly the rows the read-time
-    `DISTINCT ON (uuid) ORDER BY uuid, <unattributed-last>, file_key`
+    `DISTINCT ON (uuid) ORDER BY uuid, <unattributed-last>, <subagent-last>, file_key`
     would have kept (the copy whose model is attributed beats
     an unattributed one; NULL counts unattributed).
 
@@ -278,7 +278,7 @@ def test_is_canonical_matches_read_time_distinct_on(fresh_db, mini_r2_env):
                 WHERE {uuid_split.uuid_present_sql("r")}
                 ORDER BY {uuid_text}, (COALESCE(dm.value, '')
                           IN ('', 'unknown', '(unknown)', '<synthetic>')),
-                         f.file_key, r.line_num)
+                         NOT f.is_main, f.file_key, r.line_num)
               UNION ALL
               (SELECT f.file_key, r.line_num FROM records r
                  JOIN files f ON f.file_id = r.file_id
