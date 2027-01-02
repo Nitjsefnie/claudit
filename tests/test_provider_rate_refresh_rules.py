@@ -7,13 +7,7 @@ from __future__ import annotations
 import pytest
 
 from tests.refresh_fixture_builders import RATES_A, RATES_B, _endpoint
-from tests.test_provider_rate_refresh import (
-    NOW,
-    _openrouter_template,
-    Run,
-    STAMP,
-    refresh,
-)
+from tests.test_provider_rate_refresh import (NOW, _openrouter_template, Run, STAMP, refresh)
 
 HOST = "Fixture"
 MODEL = "synthetic/model"
@@ -35,8 +29,7 @@ def _rules(notices, rule):
 
 
 def test_a_bare_namespace_wins_over_service_tiers():
-    selected, refused, notices, _ = _select(
-        [("fixture", RATES_A), ("fixture/fast", RATES_B), ("fixture/flex", RATES_C)])
+    selected, refused, notices, _ = _select([("fixture", RATES_A), ("fixture/fast", RATES_B), ("fixture/flex", RATES_C)])
     assert refused == {}
     assert selected[HOST].tag == "fixture"
     assert selected[HOST].rates == RATES_A
@@ -61,8 +54,7 @@ def test_a_bare_namespace_beside_a_quantization_is_refused():
 
 
 def test_two_quantizations_beside_a_bare_namespace_are_refused():
-    selected, refused, _, _ = _select(
-        [("fixture", RATES_A), ("fixture/fp4", RATES_B), ("fixture/fp8", RATES_C)])
+    selected, refused, _, _ = _select([("fixture", RATES_A), ("fixture/fp4", RATES_B), ("fixture/fp8", RATES_C)])
     assert selected == {}
     assert set(refused) == {HOST}
 
@@ -94,9 +86,7 @@ def test_a_unique_quantization_admits_a_tier_at_its_own_price():
     """One listing, two tags: a throughput tier at the quantization's exact
     price rides in that group, so the quantization endpoint is still the
     one the rule takes."""
-    selected, refused, notices, _ = _select(
-        [("fixture/fp4", RATES_A), ("fixture/fast", RATES_A),
-         ("fixture/flex", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/fp4", RATES_A), ("fixture/fast", RATES_A), ("fixture/flex", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/fp4"
     assert selected[HOST].rates == RATES_A
@@ -161,9 +151,7 @@ def test_a_bare_namespace_beats_an_unrecognised_region_spelling():
 
 
 def test_a_global_endpoint_and_its_equal_price_alias_are_interchangeable():
-    selected, refused, notices, _ = _select(
-        [("fixture/global", RATES_A), ("fixture", RATES_A),
-         ("fixture/europe", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/global", RATES_A), ("fixture", RATES_A), ("fixture/europe", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/global"
     assert "interchangeable" in " ".join(notices)
@@ -209,9 +197,7 @@ def test_same_quantization_takes_the_cheapest_by_read_then_input_then_output(
 def test_same_quantization_resolves_beside_a_throughput_tier():
     """The live Alibaba shape: one quantization listed twice at two prices,
     beside a dearer throughput tier."""
-    selected, refused, notices, _ = _select(
-        [("fixture/fp8", RATES_A), ("fixture/fp8", RATES_B),
-         ("fixture/fast", RATES_C)])
+    selected, refused, notices, _ = _select([("fixture/fp8", RATES_A), ("fixture/fp8", RATES_B), ("fixture/fast", RATES_C)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/fp8"
     assert selected[HOST].rates == RATES_A
@@ -223,9 +209,7 @@ def test_same_quantization_admits_a_same_price_service_variant():
     host's `zdr` service variant listed at the cheaper one. The variant
     rides in that price group, so the cheapest quantization endpoint is
     still the row's, and the equal-price tags are interchangeable."""
-    selected, refused, notices, _ = _select(
-        [("fixture/zdr", RATES_A), ("fixture/nvfp4", RATES_A),
-         ("fixture/nvfp4", RATES_B)])
+    selected, refused, notices, _ = _select([("fixture/zdr", RATES_A), ("fixture/nvfp4", RATES_A), ("fixture/nvfp4", RATES_B)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/nvfp4"
     assert selected[HOST].rates == RATES_A
@@ -236,8 +220,7 @@ def test_same_quantization_admits_a_same_price_service_variant():
 def test_same_quantization_reports_a_possible_twin_switch():
     current = {**RATES_A, "read": 0.15, "fresh": 2.0, "output": 10.0}
     dearer = {**RATES_A, "read": 0.3, "fresh": 3.0, "output": 15.0}
-    selected, refused, notices, _ = _select(
-        [("fixture/fp8", current), ("fixture/fp8", dearer)], stored=RATES_A)
+    selected, refused, notices, _ = _select([("fixture/fp8", current), ("fixture/fp8", dearer)], stored=RATES_A)
     assert refused == {}
     assert selected[HOST].rates == current
     assert "possible twin switch" in " ".join(notices)
@@ -361,8 +344,7 @@ def test_tier_base_ignores_the_limits_its_tiers_list(field, value):
     base = {**_endpoint(HOST, RATES_B, tag="fixture/fp8"), field: 1000}
     tiers = [{**_endpoint(HOST, rates, tag=f"fixture/fp8/{tier}"), field: value}
              for tier, rates in (("flex", RATES_A), ("priority", RATES_C))]
-    selected, refused, notices, _ = refresh.listed_rows(
-        MODEL, {"data": {"endpoints": [*tiers, base]}}, None, {}, {}, NOW)
+    selected, refused, notices, _ = refresh.listed_rows(MODEL, {"data": {"endpoints": [*tiers, base]}}, None, {}, {}, NOW)
     assert refused == {} and selected[HOST].tag == "fixture/fp8"
     assert _rules(notices, "tier variant base")
 
@@ -394,9 +376,7 @@ def test_tier_identity_mismatch_declines_or_uses_stored_continuity(
 
 
 def test_tier_base_allows_equal_price_aliases_in_its_group():
-    selected, refused, notices, _ = _select([
-        ("other/fp8", RATES_B), ("fixture/fp8", RATES_B),
-        ("fixture/fp8/new-tier", RATES_A)])
+    selected, refused, notices, _ = _select([("other/fp8", RATES_B), ("fixture/fp8", RATES_B), ("fixture/fp8/new-tier", RATES_A)])
     assert refused == {}
     assert selected[HOST].tag == "fixture/fp8"
     assert "interchangeable" in _rules(notices, "tier variant base")[0]
@@ -405,8 +385,7 @@ def test_tier_base_allows_equal_price_aliases_in_its_group():
 @pytest.mark.parametrize("other", [
     "fixture/fp8ish/fp8", "other/fp8/flex", "fixture/turbo/fp8", "fixture/fp8/fp4"])
 def test_tier_base_requires_every_other_endpoint_to_extend_its_exact_tag(other):
-    selected, refused, _, _ = _select([
-        ("fixture/fp8", RATES_B), ("fixture/fp8/flex", RATES_A), (other, RATES_A)])
+    selected, refused, _, _ = _select([("fixture/fp8", RATES_B), ("fixture/fp8/flex", RATES_A), (other, RATES_A)])
     assert selected == {} and set(refused) == {HOST}
 
 
@@ -442,8 +421,7 @@ def test_continuity_follows_sibling_at_stored_price_when_tracked_endpoint_repric
     selected, refused, _, _ = _select([("fixture/tracked", RATES_A)], stored=RATES_A)
     assert refused == {} and selected[HOST].tag == "fixture/tracked"
 
-    selected, refused, notices, _ = _select([
-        ("fixture/tracked", RATES_B), ("second/new-sibling", RATES_A)], stored=RATES_A)
+    selected, refused, notices, _ = _select([("fixture/tracked", RATES_B), ("second/new-sibling", RATES_A)], stored=RATES_A)
     assert refused == {}
     assert selected[HOST].tag == "second/new-sibling"
     assert selected[HOST].rates == RATES_A
@@ -506,8 +484,7 @@ def test_unrelated_multi_price_host_without_stored_match_still_refuses(stored):
 
 
 def test_structural_rule_precedes_stored_price_continuity():
-    selected, refused, notices, _ = _select([
-        ("fixture/fp8", RATES_B), ("fixture/fp8/flex", RATES_A)], stored=RATES_A)
+    selected, refused, notices, _ = _select([("fixture/fp8", RATES_B), ("fixture/fp8/flex", RATES_A)], stored=RATES_A)
     assert refused == {}
     assert selected[HOST].tag == "fixture/fp8"
     assert _rules(notices, "tier variant base")

@@ -69,22 +69,17 @@ def _install_search_rate_tables(monkeypatch, token_rates: dict) -> None:
     before = {**token_rates, "web_search": _OLD_SEARCH_RATE}
     after = {**token_rates, "web_search": _NEW_SEARCH_RATE}
     monkeypatch.setattr(pricing, "PROVIDER_RATES", {("gpt-5-6-sol", _SEARCH_HOST): after})
-    monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {
-        ("gpt-5-6-sol", _SEARCH_HOST): [(_SEARCH_CUTOVER, before)]})
+    monkeypatch.setattr(pricing, "PROVIDER_DATED_RATES", {("gpt-5-6-sol", _SEARCH_HOST): [(_SEARCH_CUTOVER, before)]})
     monkeypatch.setattr(pricing, "PROVIDER_SCHEDULES", {})
     monkeypatch.setattr(pricing, "RATE_EPOCHS", [_SEARCH_CUTOVER])
 
 
 def _seed_search_records(records: tuple[_SearchRecord, ...]) -> None:
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT f.file_key FROM records r "
-            "JOIN files f ON f.file_id = r.file_id LIMIT 1").fetchone()
+        row = c.execute("SELECT f.file_key FROM records r JOIN files f ON f.file_id = r.file_id LIMIT 1").fetchone()
         assert row is not None
         file_key = row[0]
-        c.execute(
-            "DELETE FROM records r USING files f "
-            "WHERE r.file_id = f.file_id AND f.file_key = %s", (file_key,))
+        c.execute("DELETE FROM records r USING files f WHERE r.file_id = f.file_id AND f.file_key = %s", (file_key,))
         for line_num, record in enumerate(records, start=1):
             fid = dims_seed.file_id(c, file_key)
             mid = dims_seed.dim_id(c, "dim_model", _SEARCH_MODEL)
@@ -145,17 +140,13 @@ def _codex_app_fixture(fresh_db, tmp_path, monkeypatch):
 
 def test_ingest_persists_the_long_context_flag(codex_app):
     with db.viz_conn() as c:
-        row = c.execute(
-            "SELECT long_context, long_context_input_mult, "
-            "long_context_output_mult FROM records_price").fetchone()
+        row = c.execute("SELECT long_context, long_context_input_mult, long_context_output_mult FROM records_price").fetchone()
         rollup_row = c.execute("SELECT long_context FROM usage_rollup").fetchone()
     assert row is not None and rollup_row is not None
     assert row[0] is True
     factors = pricing.long_context_factors("gpt-5.6-sol", 300_000)
     assert (row[1], row[2]) == (factors.fresh, factors.output)
-    assert rollup_row[0] is True, (
-        "the rollup grain must carry the flag or the hourly breakdown "
-        "cannot price it")
+    assert rollup_row[0] is True, ("the rollup grain must carry the flag or the hourly breakdown cannot price it")
 
 
 def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
@@ -177,15 +168,9 @@ def test_cache_cost_buckets_sum_to_the_stored_cost(codex_app):
     assert m["cost_total"] == pytest.approx(sum(buckets.values()), abs=3e-4)
     # Read expected rates at the record's own timestamp, as the fold does.
     rates = pricing.rate_for("gpt-5.6-sol", _BLOB_TS)
-    assert buckets["fresh"] == pytest.approx(
-        10_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4,
-    )
-    assert buckets["read"] == pytest.approx(
-        290_000 * rates["read"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4,
-    )
-    assert buckets["output"] == pytest.approx(
-        2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000, abs=1e-4,
-    )
+    assert buckets["fresh"] == pytest.approx(10_000 * rates["fresh"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4)
+    assert buckets["read"] == pytest.approx(290_000 * rates["read"] * pricing.LONG_CONTEXT_INPUT_MULT / 1_000_000, abs=1e-4)
+    assert buckets["output"] == pytest.approx(2_000 * rates["output"] * pricing.LONG_CONTEXT_OUTPUT_MULT / 1_000_000, abs=1e-4)
 
 
 def test_cache_fold_uses_stored_total_for_zero_token_search_rows(codex_app, monkeypatch):
@@ -292,8 +277,7 @@ def test_mixed_stored_factor_pairs_decompose_stored_total(codex_app, monkeypatch
         "create_5m_mult": 8.0, "create_1h_mult": 9.0, "read_mult": 7.0}]})
     rate_fingerprint.clear_fingerprint_cache()
     current_fingerprint = rate_fingerprint.pair_fingerprint(model, None)
-    assert current_fingerprint != old_fingerprint, (
-        "a meter-factor change must prevent the fingerprint clean-restamp")
+    assert current_fingerprint != old_fingerprint, ("a meter-factor change must prevent the fingerprint clean-restamp")
     future_version = str(int(constants.PRICING_VERSION) + 100)
     monkeypatch.setattr(constants, "PRICING_VERSION", future_version)
     monkeypatch.setattr(ingest_reprice, "REPRICE_BATCH", 1)
@@ -340,8 +324,7 @@ def test_dashboard_hourly_rows_carry_the_flag(codex_app):
     """The hourly grain carries long_context and the stored pair, here a
     legacy row's none, so the browser breakdown can price each row."""
     with db.viz_conn() as c:
-        c.execute("UPDATE records_price SET long_context_input_mult = NULL, "
-                  "long_context_output_mult = NULL")
+        c.execute("UPDATE records_price SET long_context_input_mult = NULL, long_context_output_mult = NULL")
         c.commit()
     ingest.rebuild_rollup()
     body = codex_app.get("/api/dashboard?range=3650d&fresh=1").json()

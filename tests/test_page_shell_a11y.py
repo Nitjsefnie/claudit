@@ -43,8 +43,7 @@ def _src_files() -> list[Path]:
     heading or landmark in a node-executed .js file cannot hide from
     them either.
     """
-    return sorted(p for p in (ROOT / "src").rglob("*")
-                  if p.suffix in (".js", ".jsx"))
+    return sorted(p for p in (ROOT / "src").rglob("*") if p.suffix in (".js", ".jsx"))
 
 
 # -- One h1 per page ---------------------------------------
@@ -53,10 +52,8 @@ def test_every_page_renders_exactly_one_h1():
     """Each page state renders exactly one level-one heading, named for
     its page."""
     app_src = _strip_line_comments(APP.read_text(encoding="utf-8"))
-    dashboard = _panel_src("Dashboard", _strip_line_comments(
-        (ROOT / "src" / "dashboard-view.jsx").read_text(encoding="utf-8")))
-    assert dashboard.count("<h1") == 1, (
-        "Dashboard must render exactly one h1 (its page title)")
+    dashboard = _panel_src("Dashboard", _strip_line_comments((ROOT / "src" / "dashboard-view.jsx").read_text(encoding="utf-8")))
+    assert dashboard.count("<h1") == 1, ("Dashboard must render exactly one h1 (its page title)")
     assert '<h1 className="sr-only">Overview</h1>' in dashboard
     session_view = _panel_src("SessionView", app_src)
     assert session_view.count("<h1") == 2, (
@@ -64,29 +61,23 @@ def test_every_page_renders_exactly_one_h1():
         "and empty), so the page keeps its heading in both states")
     assert session_view.count("<h1>Inspector</h1>") == 2
     app_fn = _panel_src("App", app_src)
-    assert app_fn.count("<h1") == 1, (
-        "the App's session fetch-error branch must carry the page h1")
+    assert app_fn.count("<h1") == 1, ("the App's session fetch-error branch must carry the page h1")
     assert "<h1>Inspector</h1>" in app_fn
-    sessions_list = _panel_src(
-        "SessionsList",
-        _strip_line_comments(SESSIONS.read_text(encoding="utf-8")))
+    sessions_list = _panel_src("SessionsList", _strip_line_comments(SESSIONS.read_text(encoding="utf-8")))
     assert sessions_list.count("<h1") == 1
     assert "<h1>Sessions</h1>" in sessions_list
-    cache_view = _panel_src(
-        "CacheView", _strip_line_comments(CACHE.read_text(encoding="utf-8")))
+    cache_view = _panel_src("CacheView", _strip_line_comments(CACHE.read_text(encoding="utf-8")))
     assert cache_view.count("<h1") == 1
     assert "<h1>Cache</h1>" in cache_view
     # Tree census: no other h1 site may appear anywhere in src/.
     for path in _src_files():
-        n = len(re.findall(r"<h1\b", _strip_line_comments(
-            path.read_text(encoding="utf-8"))))
+        n = len(re.findall(r"<h1\b", _strip_line_comments(path.read_text(encoding="utf-8"))))
         assert n == _H1_SITES.get(path.name, 0), (
             f"{path.name} carries {n} h1 sites (expected "
             f"{_H1_SITES.get(path.name, 0)}) -- an unexpected h1 breaks "
             f"the one-per-page contract")
     # The page-head style tracks h1, not the demoted h2.
-    assert re.search(r"^\.page-head h1 \{", CSS.read_text(encoding="utf-8"),
-                     re.M), ".page-head h1 rule missing from app.css"
+    assert re.search(r"^\.page-head h1 \{", CSS.read_text(encoding="utf-8"), re.M), ".page-head h1 rule missing from app.css"
 
 
 def test_sign_in_page_carries_exactly_one_h1():
@@ -104,33 +95,26 @@ def test_main_landmark_is_unique_and_shell_level():
     hits = []
     for path in _src_files():
         src = _strip_line_comments(path.read_text(encoding="utf-8"))
-        hits.extend(
-            (path.name, src.count("\n", 0, m.start()) + 1)
-            for m in re.finditer(r"<main\b", src))
+        hits.extend((path.name, src.count("\n", 0, m.start()) + 1) for m in re.finditer(r"<main\b", src))
     assert len(hits) == 1, (
         f"the src tree carries {len(hits)} <main> landmarks: {hits} -- "
         f"main is the ONE page landmark and belongs to the shell")
     name, _line = hits[0]
     assert name == "app.jsx"
-    app_fn = _panel_src("App", _strip_line_comments(
-        APP.read_text(encoding="utf-8")))
-    assert '<main id="main" ref={mainRef}>' in app_fn, (
-        'the shell landmark moved; relocate this guard with it')
+    app_fn = _panel_src("App", _strip_line_comments(APP.read_text(encoding="utf-8")))
+    assert '<main id="main" ref={mainRef}>' in app_fn, ('the shell landmark moved; relocate this guard with it')
     assert app_fn.index('<main id="main" ref={mainRef}>') < app_fn.index(
         "route === 'dashboard'"), (
         "the main landmark does not wrap the route branches")
-    assert app_fn.rindex("</main>") > app_fn.index("route === 'session'"), (
-        "the main landmark does not wrap the route branches")
-    assert app_fn.rindex("</main>") < app_fn.index('aria-live="polite"'), (
-        "the live region must sit outside the main landmark")
+    assert app_fn.rindex("</main>") > app_fn.index("route === 'session'"), ("the main landmark does not wrap the route branches")
+    assert app_fn.rindex("</main>") < app_fn.index('aria-live="polite"'), ("the live region must sit outside the main landmark")
 
 
 def test_inspector_detail_pane_is_a_named_section():
     """The Inspector's detail pane demotes to a named <section>: the
     page-level main is the shell's, and an unlabeled nested landmark
     misreads the page outline."""
-    sv = _panel_src("SessionView", _strip_line_comments(
-        APP.read_text(encoding="utf-8")))
+    sv = _panel_src("SessionView", _strip_line_comments(APP.read_text(encoding="utf-8")))
     assert '<main className="session-detail">' not in sv
     assert 'className="session-detail" aria-label="Event detail">' in sv
 
@@ -141,8 +125,7 @@ def test_favicon_route_serves_the_committed_icon_publicly():
     """/favicon.ico answers 200 without a session (favicons load on the
     sign-in page too), with the bytes of the committed icon."""
     icon = (ROOT / "public" / "favicon.ico").read_bytes()
-    assert icon[:4] == b"\x00\x00\x01\x00", (
-        "public/favicon.ico lost its ICO magic")
+    assert icon[:4] == b"\x00\x00\x01\x00", ("public/favicon.ico lost its ICO magic")
     resp = TestClient(app).get("/favicon.ico", follow_redirects=False)
     assert resp.status_code == 200, (
         "GET /favicon.ico must be public (session._AUTH_PUBLIC_PATHS) -- "

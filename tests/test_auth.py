@@ -42,11 +42,7 @@ def test_versioned_hash_carries_its_own_count():
     not at a module constant."""
     salt_hex = "a1b2c3d4e5f60718293a4b5c6d7e8f90"
     hash_hex = auth.pbkdf2("pw", salt_hex, 1000)
-    config = {
-        auth.WEB_PASSWORD_HASH_KEY:
-            f"pbkdf2_sha256$1000${salt_hex}${hash_hex}",
-        auth.WEB_PASSWORD_SALT_KEY: salt_hex,
-    }
+    config = {auth.WEB_PASSWORD_HASH_KEY: f"pbkdf2_sha256$1000${salt_hex}${hash_hex}", auth.WEB_PASSWORD_SALT_KEY: salt_hex}
     assert auth.verify_web_password(config, "pw")
     assert not auth.verify_web_password(config, "nope")
 
@@ -115,20 +111,14 @@ def test_stored_verification_iterations_for_each_shape():
         ),
         auth.WEB_PASSWORD_SALT_KEY: salt_hex,
     }
-    assert (
-        auth.stored_verification_iterations(legacy)
-        == auth.PBKDF2_ITERATIONS
-    )
+    assert (auth.stored_verification_iterations(legacy) == auth.PBKDF2_ITERATIONS)
     corrupt_legacy_salt = {auth.WEB_PASSWORD_HASH_KEY: "ab" * 32, auth.WEB_PASSWORD_SALT_KEY: "not-hex"}
     corrupt_legacy_hash = {auth.WEB_PASSWORD_HASH_KEY: "not-hex", auth.WEB_PASSWORD_SALT_KEY: salt_hex}
     assert auth.stored_verification_iterations(corrupt_legacy_salt) == 0
     assert auth.stored_verification_iterations(corrupt_legacy_hash) == 0
     modern: dict = {}
     auth.set_web_password(modern, "pw")
-    assert (
-        auth.stored_verification_iterations(modern)
-        == auth.PBKDF2_WRITE_ITERATIONS
-    )
+    assert (auth.stored_verification_iterations(modern) == auth.PBKDF2_WRITE_ITERATIONS)
     carried = {
         auth.WEB_PASSWORD_HASH_KEY:
             f"pbkdf2_sha256$1000${salt_hex}"
@@ -137,14 +127,8 @@ def test_stored_verification_iterations_for_each_shape():
     }
     assert auth.stored_verification_iterations(carried) == 1000
     assert auth.stored_verification_iterations({}) == 0
-    assert auth.stored_verification_iterations(
-        {auth.WEB_PASSWORD_SALT_KEY: salt_hex}
-    ) == 0
-    malformed = {
-        auth.WEB_PASSWORD_HASH_KEY:
-            f"pbkdf2_sha256$abc${salt_hex}${'ab' * 32}",
-        auth.WEB_PASSWORD_SALT_KEY: salt_hex,
-    }
+    assert auth.stored_verification_iterations({auth.WEB_PASSWORD_SALT_KEY: salt_hex}) == 0
+    malformed = {auth.WEB_PASSWORD_HASH_KEY: f"pbkdf2_sha256$abc${salt_hex}${'ab' * 32}", auth.WEB_PASSWORD_SALT_KEY: salt_hex}
     assert auth.stored_verification_iterations(malformed) == 0
 
 

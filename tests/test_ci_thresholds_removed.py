@@ -6,16 +6,11 @@ import subprocess
 
 from scripts.ci import thresholds, thresholds_removed
 
-from tests.test_ci_thresholds_guard import (
-    _document, _git, _guard_result, _judged_guard, _raised_document,
-)
+from tests.test_ci_thresholds_guard import (_document, _git, _guard_result, _judged_guard, _raised_document)
 
 
-BASELINE_VALUES = {
-    "pylint_suppression_baseline": 2,
-}
-REMOVED_ENTRIES = ["coverage.python", "coverage.javascript", "coverage.c", "suite_cost",
-                   "reparse", *BASELINE_VALUES]
+BASELINE_VALUES = {"pylint_suppression_baseline": 2}
+REMOVED_ENTRIES = ["coverage.python", "coverage.javascript", "coverage.c", "suite_cost", "reparse", *BASELINE_VALUES]
 
 
 def _removal(entry):
@@ -42,12 +37,9 @@ def test_removal_requires_reason(tmp_path, monkeypatch, capsys):
             if kind:
                 message += f"\n\nThresholds-Removed: {entry}={kind}"
             result = _judged_guard(tmp_path, monkeypatch, base, head, [message])
-            entries = ([f"{entry}.{path}" for path in base[entry]]
-                       if entry in BASELINE_VALUES else [entry])
-            errors = [line for line in capsys.readouterr().err.splitlines()
-                      if line.startswith("forbidden move:")]
-            expected = ([] if kind else [
-                f"forbidden move: removed without a reason: {name}" for name in entries])
+            entries = ([f"{entry}.{path}" for path in base[entry]] if entry in BASELINE_VALUES else [entry])
+            errors = [line for line in capsys.readouterr().err.splitlines() if line.startswith("forbidden move:")]
+            expected = ([] if kind else [f"forbidden move: removed without a reason: {name}" for name in entries])
             assert (result, errors) == (0 if kind else 1, expected)
 
 
@@ -69,11 +61,9 @@ def test_tracked_path_removal_trailer(tmp_path, monkeypatch, capsys):
             head[family] = {"backend/second.py": base[family]["backend/second.py"]}
             entry = f"{family}.backend/kept.py"
             trailer = value.format(entry=entry, family=family)
-            result = _judged_guard(tmp_path, monkeypatch, base, head, [
-                f"fix: remove entry\n\nThresholds-Removed:\t{trailer}"])
+            result = _judged_guard(tmp_path, monkeypatch, base, head, [f"fix: remove entry\n\nThresholds-Removed:\t{trailer}"])
             err = capsys.readouterr().err
-            assert (result, f"removed without a reason: {entry}" in err) == (
-                0 if allowed else 1, not allowed)
+            assert (result, f"removed without a reason: {entry}" in err) == (0 if allowed else 1, not allowed)
             if not allowed:
                 assert all(part in err for part in (
                     "Thresholds-Removed:", "<entry>=<kind>", "bug", "definition",
@@ -97,8 +87,7 @@ def test_unproved_removal_range_fails(tmp_path, monkeypatch, capsys):
         ["--base-rev", "HEAD", "--head-rev", "HEAD"],
     ]:
         base, head = _removal("suite_cost")
-        assert _judged_guard(tmp_path, monkeypatch, base, head, [
-            "fix: remove\n\nThresholds-Removed: suite_cost=bug"], revs) == 1
+        assert _judged_guard(tmp_path, monkeypatch, base, head, ["fix: remove\n\nThresholds-Removed: suite_cost=bug"], revs) == 1
         assert "removed without a reason: suite_cost" in capsys.readouterr().err
 
 
@@ -140,21 +129,17 @@ def test_exemptions_intersect_committed_removals_declarations_and_candidates(tmp
     _git(root, 'add', '--', '.github/ci-thresholds.json')
     _git(root, 'commit', '-qm', 'record base')
     base_rev = _git(root, 'rev-parse', 'HEAD')
-    head = {'schema_version': 1, **{
-        family: {'backend/second.py': value} for family, value in BASELINE_VALUES.items()}}
+    head = {'schema_version': 1, **{family: {'backend/second.py': value} for family, value in BASELINE_VALUES.items()}}
     thresholds.write(path, head)
     _git(root, 'add', '--', '.github/ci-thresholds.json')
-    tokens = ', '.join(f'{family}=definition, {family}.backend/new.py=bug'
-                       for family in BASELINE_VALUES)
+    tokens = ', '.join(f'{family}=definition, {family}.backend/new.py=bug' for family in BASELINE_VALUES)
     _git(root, 'commit', '-qm', f'remove entries\n\nThresholds-Removed: {tokens}')
     for family in BASELINE_VALUES:
         assert thresholds_removed.exempt_paths(
             base_rev, 'HEAD', root, family, head[family],
             ['backend/kept.py', 'backend/second.py', 'backend/new.py']) == {'backend/kept.py'}
-        assert thresholds_removed.exempt_paths(
-            base_rev, 'HEAD', root, family, head[family], ['backend/new.py']) == set()
-        assert thresholds_removed.exempt_paths(
-            base_rev, 'HEAD', root, family, {}, ['backend/kept.py']) == {'backend/kept.py'}
+        assert thresholds_removed.exempt_paths(base_rev, 'HEAD', root, family, head[family], ['backend/new.py']) == set()
+        assert thresholds_removed.exempt_paths(base_rev, 'HEAD', root, family, {}, ['backend/kept.py']) == {'backend/kept.py'}
     for base_ref, head_ref in [(None, 'HEAD'), (' ', 'HEAD'), ('missing', 'HEAD'),
                                (base_rev, 'missing'), ('HEAD', 'HEAD')]:
         assert thresholds_removed.exempt_paths(
@@ -177,8 +162,7 @@ def test_unreadable_base_or_range_grants_no_exemptions(tmp_path, monkeypatch):
                     raise answer
                 return subprocess.CompletedProcess(argv, int(answer is None), answer)
             assert argv[3:] == ['log', '--format=%B', 'base..HEAD']
-            return subprocess.CompletedProcess(
-                argv, 0, b'Thresholds-Removed: pylint_suppression_baseline=definition')
+            return subprocess.CompletedProcess(argv, 0, b'Thresholds-Removed: pylint_suppression_baseline=definition')
         monkeypatch.setattr(thresholds_removed.subprocess, 'run', read_git)
         assert thresholds_removed.exempt_paths(
             'base', 'HEAD', tmp_path, 'pylint_suppression_baseline', {}, ['backend/kept.py']) == set()

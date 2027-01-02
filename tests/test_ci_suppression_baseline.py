@@ -147,16 +147,8 @@ def test_scope_is_production_python(tmp_path):
 
 def test_violation_classes():
     suppression = _suppression_baseline()
-    counts = {
-        "backend/grown.py": 3,
-        "backend/over.py": 2,
-        "backend/clean.py": 0,
-    }
-    baseline = {
-        "backend/grown.py": 2,
-        "scripts/ci/gone.py": 1,
-        "backend/graduated.py": 4,
-    }
+    counts = {"backend/grown.py": 3, "backend/over.py": 2, "backend/clean.py": 0}
+    baseline = {"backend/grown.py": 2, "scripts/ci/gone.py": 1, "backend/graduated.py": 4}
     counts["backend/graduated.py"] = 0
     found = suppression.violations(counts, baseline)
     assert found["grown"] == {"backend/grown.py": (3, 2)}
@@ -232,8 +224,7 @@ def test_main_check_clean(tmp_path, capsys, monkeypatch):
     target = _written(tmp_path)
     monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/small.py": 0})
     assert suppression.main(["--thresholds", str(target)]) == 0
-    assert "no complexity suppressions outside the baseline" in (
-        capsys.readouterr().out)
+    assert "no complexity suppressions outside the baseline" in (capsys.readouterr().out)
 
 
 def test_main_check_fails_on_growth(tmp_path, capsys, monkeypatch):
@@ -248,10 +239,7 @@ def test_main_check_fails_on_growth(tmp_path, capsys, monkeypatch):
 
 def test_main_check_reports_missing_and_graduated_without_failing(tmp_path, capsys, monkeypatch):
     suppression = _suppression_baseline()
-    target = _written(tmp_path, baseline={
-        "backend/missing.py": 1,
-        "backend/graduated.py": 3,
-    })
+    target = _written(tmp_path, baseline={"backend/missing.py": 1, "backend/graduated.py": 3})
     monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/graduated.py": 0})
     assert suppression.main(["--thresholds", str(target)]) == 0
     captured = capsys.readouterr()
@@ -262,9 +250,7 @@ def test_main_check_reports_missing_and_graduated_without_failing(tmp_path, caps
 
 def test_script_help_invokes_cli():
     script = REPO_ROOT / "scripts" / "ci" / "suppression_baseline.py"
-    result = subprocess.run(
-        [sys.executable, str(script), "--help"], cwd=REPO_ROOT,
-        capture_output=True, check=False, text=True)
+    result = subprocess.run([sys.executable, str(script), "--help"], cwd=REPO_ROOT, capture_output=True, check=False, text=True)
     assert result.returncode == 0
     assert "usage:" in result.stdout
 
@@ -272,14 +258,8 @@ def test_script_help_invokes_cli():
 def test_main_tighten_rewrites(tmp_path, capsys, monkeypatch):
     thresholds = _thresholds()
     suppression = _suppression_baseline()
-    target = _written(tmp_path, baseline={
-        "backend/shrunk.py": 4,
-        "backend/graduated.py": 4,
-    })
-    monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {
-        "backend/shrunk.py": 2,
-        "backend/graduated.py": 0,
-    })
+    target = _written(tmp_path, baseline={"backend/shrunk.py": 4, "backend/graduated.py": 4})
+    monkeypatch.setattr(suppression, "tracked_suppression_counts", lambda: {"backend/shrunk.py": 2, "backend/graduated.py": 0})
     assert suppression.main(["--tighten", "--thresholds", str(target)]) == 0
     doc = thresholds.load(target)
     assert doc["pylint_suppression_baseline"] == {"backend/shrunk.py": 2}
@@ -313,9 +293,7 @@ def test_committed_document_matches_tree(tmp_path, absent_family):
     baseline = doc.get("pylint_suppression_baseline", {})
     if absent_family:
         assert baseline == {}
-        assert suppression.violations(
-            {"backend/unrecorded.py": 1}, baseline)["over"] == {
-                "backend/unrecorded.py": (1, 1)}
+        assert suppression.violations({"backend/unrecorded.py": 1}, baseline)["over"] == {"backend/unrecorded.py": (1, 1)}
         return
     counts = suppression.tracked_suppression_counts()
     for rel, recorded in baseline.items():

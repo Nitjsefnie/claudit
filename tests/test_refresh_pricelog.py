@@ -104,10 +104,7 @@ def test_a_series_becomes_change_entries_with_rounding_and_discount_notes(discou
         _point("2026-09-01T00:00:01.100Z", 0.6000000000000001),
         _point("2026-09-01T00:00:03Z", 0.6000000000000001),
     ]
-    item["cacheRead"] = [
-        _point("2026-09-01T00:00:00.500Z", None),
-        _point("2026-09-01T00:00:01Z", 0.01),
-    ]
+    item["cacheRead"] = [_point("2026-09-01T00:00:00.500Z", None), _point("2026-09-01T00:00:01Z", 0.01)]
     item["cacheWrite"] = [
         _point("2026-09-01T00:00:00.500Z", None),
         _point("2026-09-01T00:00:01Z", 0),
@@ -124,8 +121,7 @@ def test_a_series_becomes_change_entries_with_rounding_and_discount_notes(discou
     entries = _entries(item)
 
     assert len(entries) == 3
-    assert [entry["from"] for entry in entries] == [
-        "2026-09-01T00:00:00Z", "2026-09-01T00:00:01Z", "2026-09-01T00:00:03Z"]
+    assert [entry["from"] for entry in entries] == ["2026-09-01T00:00:00Z", "2026-09-01T00:00:01Z", "2026-09-01T00:00:03Z"]
     assert {key: entries[0].get(key, entries[0]["fresh"])
             for key in ("fresh", "create_5m", "create_1h", "read", "output")} \
         == _rates(0.1, 0.6, 0.1)
@@ -152,10 +148,7 @@ def test_unlisted_cache_read_tracks_each_change_points_input_rate(cache_read):
 
 def test_null_cache_read_resets_to_input_but_listed_zero_stays_free():
     item = _series()
-    item["cacheRead"].extend([
-        _point("2026-09-02T00:00:00Z", None),
-        _point("2026-09-04T00:00:00Z", 0),
-    ])
+    item["cacheRead"].extend([_point("2026-09-02T00:00:00Z", None), _point("2026-09-04T00:00:00Z", 0)])
     item["input"].append(_point("2026-09-03T00:00:00Z", 0.4))
 
     assert [entry["read"] for entry in _entries(item)] == [0.01, 0.3, 0.4, 0]
@@ -247,11 +240,7 @@ def test_a_raising_models_fetch_leaves_the_catalog_unreadable():
     def _raising():
         raise RuntimeError("boom")
 
-    logs, catalog = pricelog.read_logs(
-        {"synthetic/model": {"id": "synthetic/model"}},
-        _raising,
-        lambda slug: {},
-    )
+    logs, catalog = pricelog.read_logs({"synthetic/model": {"id": "synthetic/model"}}, _raising, lambda slug: {})
 
     assert catalog is None, "a failed catalog fetch must refuse, not delist"
     assert logs["synthetic/model"].series is None
@@ -332,9 +321,7 @@ def test_the_sampled_reason_names_band_or_schedule():
     kind based on override presence, so its explanation must preserve the distinction."""
     rates = _rates(0.3, 0.8)
     banded = _endpoint("Wafer", "wafer/fp8", rates)
-    banded["pricing"]["overrides"] = [
-        {"min_prompt_tokens": 200000, "prompt": _per_token(0.6),
-         "completion": _per_token(1.2)}]
+    banded["pricing"]["overrides"] = [{"min_prompt_tokens": 200000, "prompt": _per_token(0.6), "completion": _per_token(1.2)}]
     scheduled = _endpoint("Wafer", "wafer/fp8", rates, scheduled=True)
     mixed = _endpoint("Wafer", "wafer/fp8", rates)
     mixed["pricing"]["overrides"] = [
@@ -351,10 +338,8 @@ def test_the_sampled_reason_names_band_or_schedule():
     assert _joined([scheduled], [_series(rates=rates)])["Wafer"].reason == ("endpoint has a pricing schedule")
     # Order-independent: a utc window is the stronger blocker whichever
     # position it sits in.
-    assert _joined([mixed], [_series(rates=rates)])["Wafer"].reason == (
-        "endpoint has a pricing schedule")
-    assert _joined([mixed_band_first], [_series(rates=rates)])["Wafer"].reason == (
-        "endpoint has a pricing schedule")
+    assert _joined([mixed], [_series(rates=rates)])["Wafer"].reason == ("endpoint has a pricing schedule")
+    assert _joined([mixed_band_first], [_series(rates=rates)])["Wafer"].reason == ("endpoint has a pricing schedule")
 
 
 @pytest.mark.parametrize("pin", [
@@ -507,9 +492,7 @@ def test_a_client_error_is_never_retried(monkeypatch):
     """A 4xx is the server's answer to the request as sent — a retry asks
     the identical question and gets the identical answer."""
     sleeps: list[float] = []
-    _open, opened = _fake_open(
-        [urllib.error.HTTPError(pricelog.MODELS_URL, 404, "not found",
-                                email.message.Message(), None)])
+    _open, opened = _fake_open([urllib.error.HTTPError(pricelog.MODELS_URL, 404, "not found", email.message.Message(), None)])
     monkeypatch.setattr(pricelog, "_open", _open)
     monkeypatch.setattr(pricelog, "_sleep", sleeps.append)
 
