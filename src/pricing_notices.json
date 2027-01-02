@@ -854,7 +854,6 @@
       "Venice"
     ],
     "deepseek-v4-1-flash-1214": [
-      "Inworld",
       "Io Net",
       "Krea",
       "Ornn",
@@ -913,7 +912,6 @@
       "Crusoe",
       "DigitalOcean",
       "GMICloud",
-      "Inworld",
       "Nebius",
       "NextBit",
       "Novita",
@@ -930,7 +928,6 @@
       "DekaLLM",
       "Fireworks",
       "GMICloud",
-      "Inworld",
       "Ionstream",
       "Nebius",
       "NextBit",
@@ -960,7 +957,6 @@
     ],
     "gemma-4-31b-it": [
       "InferenceNet",
-      "Inworld",
       "Makora",
       "Novita",
       "OpenInference",
@@ -1054,7 +1050,6 @@
       "Darkbloom",
       "Decart",
       "GMICloud",
-      "Inworld",
       "Nebius",
       "NextBit",
       "Novita",
@@ -1071,7 +1066,6 @@
     "glm-5-4": [
       "Baidu",
       "Doubleword",
-      "Inworld",
       "Nebius",
       "Nex AGI",
       "Ornn"
@@ -1185,7 +1179,6 @@
     ],
     "mimo-v2-6-pro": [
       "GMICloud",
-      "Inworld",
       "Novita",
       "StreamLake"
     ],
@@ -1231,9 +1224,6 @@
       "StreamLake",
       "Tenstorrent",
       "Wafer"
-    ],
-    "muse-glimmer-1-5": [
-      "Inworld"
     ],
     "muse-glimmer-30b": [
       "ModelRun"
