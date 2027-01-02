@@ -25,9 +25,7 @@ INDEX_HTML = ROOT / "public" / "index.html"
 BOOT_LOADER = ROOT / "src" / "babel-loader.js"
 CODEX_PROBE_FIXTURE = ROOT / "fixtures" / "parser" / "codex_min.jsonl"
 KIMI_CODE_PROBE_FIXTURE = ROOT / "fixtures" / "parser" / "kimi_code_min.jsonl"
-KIMI_LEGACY_PROBE_FIXTURE = (
-    ROOT / "fixtures" / "parser" / "kimi_legacy_min.jsonl"
-)
+KIMI_LEGACY_PROBE_FIXTURE = ROOT / "fixtures" / "parser" / "kimi_legacy_min.jsonl"
 
 # The seams later scripts and the panels consume; all must survive the
 # full classic-script load.
@@ -502,10 +500,8 @@ def test_babel_loader_runs_in_order_in_separate_tasks(scenario: str) -> None:
     out = _boot_probe(scenario)
     assert out["disabled"] and out["ready"]
     assert out["beforeReady"] == {"disabled": True, "requests": 0}
-    assert out["started"] == [
-        "https://dashboard.test/a.jsx?v=1", "https://dashboard.test/b.jsx?v=2"]
-    assert out["events"][2:] == [
-        "nonce:nonce-a", "a", "nonce:nonce-b", "b", "nonce:nonce-inline", "inline-strict"]
+    assert out["started"] == ["https://dashboard.test/a.jsx?v=1", "https://dashboard.test/b.jsx?v=2"]
+    assert out["events"][2:] == ["nonce:nonce-a", "a", "nonce:nonce-b", "b", "nonce:nonce-inline", "inline-strict"]
     assert out["errors"] == []
     assert out["fetchOptions"] == [{"mode": "same-origin"}] * 2
     assert len({call["tick"] for call in out["calls"]}) == 3
@@ -529,8 +525,7 @@ def test_babel_loader_reports_failed_fetch_and_continues() -> None:
 def test_babel_loader_uses_empty_source_for_network_failure(scenario: str) -> None:
     out = _boot_probe(scenario)
     assert out["disabled"] and out["ready"]
-    assert out["events"][2:] == [
-        "nonce:nonce-a", "nonce:nonce-b", "b", "nonce:nonce-inline", "inline-strict"]
+    assert out["events"][2:] == ["nonce:nonce-a", "nonce:nonce-b", "b", "nonce:nonce-inline", "inline-strict"]
     assert out["calls"][0]["source"] == ""
     assert out["errors"] == []
 

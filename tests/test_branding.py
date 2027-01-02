@@ -45,10 +45,7 @@ def _page_client_fixture():
     guest cookie: `/` is session-gated (302 → /login without one), and a
     guest may load it, with IS_GUEST=true injected."""
     client = TestClient(app_mod.app)
-    client.cookies.set(
-        session_mod.SESSION_COOKIE_NAME,
-        session_mod.make_guest_session_token(),
-    )
+    client.cookies.set(session_mod.SESSION_COOKIE_NAME, session_mod.make_guest_session_token())
     return client
 
 
@@ -107,8 +104,7 @@ def test_brand_rides_the_existing_injection_script(page_client):
     # The guest cookie the fixture set: IS_GUEST comes out true and
     # IS_OPERATOR false (a guest is never an operator); window.BRAND
     # rides the SAME <script> line, which carries the CSP nonce too.
-    match = re.search(r"'nonce-([^']+)'",
-                      resp.headers["content-security-policy"])
+    match = re.search(r"'nonce-([^']+)'", resp.headers["content-security-policy"])
     assert match
     nonce = match.group(1)
     assert (
@@ -126,10 +122,8 @@ def test_operator_flag_reads_true_for_an_operator(page_client, monkeypatch):
     the resolved flag on that line, spelled like IS_GUEST. The flag's own
     resolution and the 403 an ordinary user gets from the readout are
     exercised for real in tests/test_web_metrics.py."""
-    monkeypatch.setattr(session_mod, "resolve_session_user_id",
-                        lambda token: 4242)
-    monkeypatch.setattr(session_mod, "is_operator",
-                        lambda user_id: user_id == 4242)
+    monkeypatch.setattr(session_mod, "resolve_session_user_id", lambda token: 4242)
+    monkeypatch.setattr(session_mod, "is_operator", lambda user_id: user_id == 4242)
     served = page_client.get("/").text
     assert "window.IS_GUEST = false; window.IS_OPERATOR = true; " in served
 
@@ -185,14 +179,12 @@ def _raw_js_script_bodies(html: str) -> list[str]:
     """The content of every script element meant to be plain JavaScript —
     skipping `type="text/babel"`, which is JSX the browser compiles in
     place and node rightly rejects."""
-    return [body for tag, body in _script_elements(html)
-            if "text/babel" not in tag]
+    return [body for tag, body in _script_elements(html) if "text/babel" not in tag]
 
 
 def _node_parses(js: str) -> tuple[bool, str]:
     """(does node accept this as JavaScript, the error it printed)."""
-    res = run_node(["node", "--check", "-"], input=js,
-                   capture_output=True, text=True, check=False)
+    res = run_node(["node", "--check", "-"], input=js, capture_output=True, text=True, check=False)
     if res.returncode == 0:
         return True, ""
     lines = [ln for ln in res.stderr.strip().splitlines() if ln.strip()]
@@ -293,8 +285,7 @@ def test_nonce_rewrite_tags_every_element_a_browser_sees(html):
     — an untagged one is blocked by the very CSP the nonce satisfies."""
     out = _nonce_script_elements(html, "NONCE")
     tags = _script_elements(out)
-    assert len(tags) == len(_script_elements(html)), (
-        f"element count changed: {out!r}")
+    assert len(tags) == len(_script_elements(html)), (f"element count changed: {out!r}")
     for tag, _body in tags:
         assert 'nonce="NONCE"' in tag, f"untagged element: {out!r}"
 
@@ -433,8 +424,7 @@ def test_every_accepted_site_relative_url_resolves_same_origin(caplog):
                "/\t/evil.example", "/\n/evil.example", "/\r/evil.example",
                "https://\\evil.example", "https:///\\evil.example",
                "//evil.example", "javascript:alert(1)"]
-    candidates = sorted(set(class_values) | set(_SITE_RELATIVE_URLS)
-                        | set(offsite))
+    candidates = sorted(set(class_values) | set(_SITE_RELATIVE_URLS) | set(offsite))
     script = (
         "const out = [];"
         # A JSON array literal is a valid JS array literal.
@@ -447,14 +437,12 @@ def test_every_accepted_site_relative_url_resolves_same_origin(caplog):
     # The script goes in over STDIN, not argv: 1296 JSON-encoded values
     # is a ~100 KB command line, and Windows caps one at 32,767 characters
     # (WinError 206, both windows legs of the matrix).
-    res = run_node(["node", "-"], input=script, capture_output=True,
-                   text=True, check=True)
+    res = run_node(["node", "-"], input=script, capture_output=True, text=True, check=True)
     resolved = dict(json.loads(res.stdout))
 
     for value in _SITE_RELATIVE_URLS:
         assert branding.url_attr(value) is not None, value
-        assert resolved[value].startswith(origin + "/"), (
-            f"{value!r} resolves off-origin: {resolved[value]}")
+        assert resolved[value].startswith(origin + "/"), (f"{value!r} resolves off-origin: {resolved[value]}")
 
     # The class: whatever this repo ACCEPTS must not leave the origin.
     leaked = [
@@ -478,10 +466,7 @@ def test_url_attr_refusal_is_visible_to_the_operator(caplog):
     would hide the operator's misconfiguration."""
     with caplog.at_level(logging.WARNING, logger="claudit.branding"):
         assert branding.url_attr("javascript:alert(1)") is None
-    assert any(
-        "javascript:alert(1)" in record.getMessage()
-        for record in caplog.records
-    )
+    assert any("javascript:alert(1)" in record.getMessage() for record in caplog.records)
 
 
 @pytest.mark.parametrize("name, rng, project, expected", [
@@ -516,8 +501,7 @@ def test_script_json_escapes_every_script_unsafe_sequence():
     is a JS string escape, deliberately not JSON-valid (`\\!` is no JSON
     escape): the payload is consumed as a JS object literal
     (src/app.jsx's `window.BRAND`), never JSON.parse'd."""
-    assert branding.script_json("a b c") == (
-        '"a\\u2028b\\u2029c"')
+    assert branding.script_json("a b c") == ('"a\\u2028b\\u2029c"')
     assert "<!--" not in branding.script_json("x<!--y")
     assert branding.script_json("x<!--y") == '"x<\\!--y"'
 
