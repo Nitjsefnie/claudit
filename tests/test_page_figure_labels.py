@@ -47,6 +47,16 @@ def test_a_ttl_bin_names_its_requests_and_both_its_ends(tmp_path):
 
 
 @needs_node
+@pytest.mark.parametrize("five", [0, 5, 10])
+def test_the_two_labels_of_the_ttl_strip_never_share_a_line(five):
+    row = {"hour": "2026-01-01T00:02:30Z", "model": "m", "cache_5m_tokens": five, "cache_1h_tokens": 10 - five, "requests": 1}
+    median, p95 = _page(f"""const d = window.backendDashToShape({json.dumps({"bucket_s": 300, "hourly": [row]})});
+        start(createElement(window.CacheTTLPanel, {{ events: d.events, range: d.range, binMs: 300000 }})); await settle();
+        return all(TREE).filter(n => n.type === 'text' && /of bins/.test(text(n))).map(n => n.props.y);""")
+    assert abs(median - p95) > 10
+
+
+@needs_node
 @pytest.mark.parametrize(("cum", "half"), [
     ([0.16, 0.6, 1], {"share": 0.84, "side": "above", "edge": 50}), ([0.7, 0.9, 1], {"share": 0.7, "side": "below", "edge": 50}), ([0, 0], None)])
 def test_the_spend_beside_the_middle_edge_is_its_real_share(cum, half):

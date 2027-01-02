@@ -157,6 +157,9 @@ function CacheTTLPanel({ events, range, binMs }) {
   const p95 = validShares.length ? validShares[Math.floor(validShares.length * 0.95)] : null;
 
   function shareY(p) { return shareBot - (p / 100) * sharePctH; }
+  const close = shareY(median) - shareY(p95) < 12;
+  const medianY = shareY(median) + (close && median > 25 ? 10 : -3);
+  const p95Y = close && median <= 25 ? medianY - 11 : shareY(p95) - 3;
 
   // Hit-tests in the svg's frame, places the tip in the container's: a 1px
   // border lies between them.
@@ -331,7 +334,7 @@ function CacheTTLPanel({ events, range, binMs }) {
           <g>
             <line x1={padL} x2={w - padR} y1={shareY(median)} y2={shareY(median)}
               stroke={TH_X.textDim} strokeWidth="0.8" strokeOpacity="0.6" strokeDasharray="3,3" />
-            <text x={padL + 4} y={shareY(median) - 3} fontSize="9"
+            <text x={padL + 4} y={medianY} fontSize="9"
               fill={TH_X.textDim} fontFamily="monospace">
               median of bins {median.toFixed(0)}%
             </text>
@@ -341,7 +344,7 @@ function CacheTTLPanel({ events, range, binMs }) {
           <g>
             <line x1={padL} x2={w - padR} y1={shareY(p95)} y2={shareY(p95)}
               stroke={TH_X.textDim} strokeWidth="0.8" strokeOpacity="0.6" strokeDasharray="3,3" />
-            <text x={w - padR - 4} y={shareY(p95) - 3} fontSize="9"
+            <text x={w - padR - 4} y={p95Y} fontSize="9"
               fill={TH_X.textDim} textAnchor="end" fontFamily="monospace">
               p95 of bins {p95.toFixed(0)}%
             </text>
