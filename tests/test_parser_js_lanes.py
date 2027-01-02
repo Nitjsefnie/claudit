@@ -98,7 +98,7 @@ def _browser_lane_output() -> dict:  # live document: its costs are compared wit
               cache_write: m.cache_write,
               // One record through the real cost path — no formula
               // duplicated in this test.
-              cost: window.computeSessionStats([], [m]).cost,
+              cost: window.computeSessionStats([], [{{ ...m, isReplay: false }}]).cost,
             }})),
           totals: (() => {{
             const s = window.computeSessionStats(events, meta);
@@ -230,7 +230,7 @@ class TestNodeDrivenLaneParsers:
     @pytest.mark.parametrize("name", [p.name for p in LANE_FIXTURES])
     def test_browser_session_totals_match_backend_sum(self, name):
         parsed = _backend_parse(name)
-        backend = parsed["records"]
+        backend = [r for r in parsed["records"] if not r.get("is_replay")]  # a fork's copies count for their maker
         browser = _browser_totals(name)
         for js, py in (("fresh", "fresh_tokens"), ("create", "cache_creation_tokens"),
                        ("read", "cache_read_tokens"), ("output", "output_tokens"), ("write", "cache_write_tokens")):
