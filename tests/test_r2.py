@@ -54,8 +54,7 @@ class _ListingS3:
                         ContinuationToken: str | None = None, MaxKeys: int = 1000) -> dict:
         keys = self.keys[Bucket]
         with self.lock:
-            self.calls.append((threading.current_thread(), Bucket, Prefix, StartAfter,
-                               ContinuationToken))
+            self.calls.append((threading.current_thread(), Bucket, Prefix, StartAfter, ContinuationToken))
             if ContinuationToken is not None:
                 start, origin, number = self.tokens[ContinuationToken]
             else:
@@ -98,8 +97,7 @@ class _ListingS3:
                 objects += [r2.R2Object(f"{bucket}/{o['Key']}", o["ETag"].strip('"'),
                                         o["Size"], o["LastModified"])
                             for o in page.get("Contents", [])]
-        assert [o.key for o in objects] == [
-            f"{b}/{k}" for b in self.names for k in self.keys[b]]
+        assert [o.key for o in objects] == [f"{b}/{k}" for b in self.names for k in self.keys[b]]
         self.calls.clear()
         return objects, pages
 
@@ -201,11 +199,8 @@ def _mini_r2_fixture(monkeypatch):
     (root / "proj-a" / "sess-1" / "sess-1.jsonl").write_text("hello\n", newline="\n")
     (root / "proj-b" / "sess-2").mkdir(parents=True)
     (root / "proj-b" / "sess-2" / "sess-2.jsonl").write_text("world\n", newline="\n")
-    (root / "proj-b" / "sess-2" / "data" / "tool-results").mkdir(
-        parents=True
-    )
-    (root / "proj-b" / "sess-2" / "data" / "tool-results" / "x.txt"
-     ).write_text("payload", newline="\n")
+    (root / "proj-b" / "sess-2" / "data" / "tool-results").mkdir(parents=True)
+    (root / "proj-b" / "sess-2" / "data" / "tool-results" / "x.txt").write_text("payload", newline="\n")
     # as_uri, not an f"file://{path}" spelling: on Windows the f-string
     # form reads the drive letter as the URL host and loses it from the
     # path, pointing the mirror at a relative directory.
@@ -284,17 +279,13 @@ def test_get_object_inflates_xz(mini_r2, monkeypatch):
     # accumulator when the timing flag is on, read-and-reset.
     plain = b'{"type":"user"}\n{"type":"assistant"}\n'
     key = "claude/proj-a/sess-1/sess-1.jsonl.xz"
-    (mini_r2 / "proj-a" / "sess-1" / "sess-1.jsonl.xz").write_bytes(
-        lzma.compress(plain)
-    )
+    (mini_r2 / "proj-a" / "sess-1" / "sess-1.jsonl.xz").write_bytes(lzma.compress(plain))
     assert r2.get_object(key) == plain
 
     monkeypatch.setattr(timing, "TIMING_ON", True)
     bulk = b'{"type":"user"}\n' * 2000
     timed_key = "claude/proj-a/sess-1/timed.jsonl.xz"
-    (mini_r2 / "proj-a" / "sess-1" / "timed.jsonl.xz").write_bytes(
-        lzma.compress(bulk)
-    )
+    (mini_r2 / "proj-a" / "sess-1" / "timed.jsonl.xz").write_bytes(lzma.compress(bulk))
     r2.get_object(timed_key)
     assert r2.pop_decompress_seconds() > 0.0
     assert r2.pop_decompress_seconds() == 0.0  # read-and-reset
@@ -307,9 +298,7 @@ def test_get_object_inflates_xz(mini_r2, monkeypatch):
 
 def test_get_stream_inflates_xz(mini_r2):
     plain = b"alpha\nbeta\ngamma\n"
-    (mini_r2 / "proj-a" / "sess-1" / "s.jsonl.xz").write_bytes(
-        lzma.compress(plain)
-    )
+    (mini_r2 / "proj-a" / "sess-1" / "s.jsonl.xz").write_bytes(lzma.compress(plain))
     with r2.get_stream("claude/proj-a/sess-1/s.jsonl.xz") as fh:
         assert fh.read() == plain
 
@@ -588,8 +577,7 @@ class TestBotoClientFork:
                 child.start()
             child.join(timeout=60)
             if not recv.poll():
-                pytest.fail(
-                    f"probe child sent nothing (exitcode={child.exitcode})")
+                pytest.fail(f"probe child sent nothing (exitcode={child.exitcode})")
             report = recv.recv()
         finally:
             # A timed-out child must not outlive the test: kill and reap
