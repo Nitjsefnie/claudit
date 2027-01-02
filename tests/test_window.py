@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from backend import api, db, ingest
+from backend import api, buckets, db, ingest
 from backend.window import OPEN, parse_window
 from tests.test_api_errors_ingest import _put
 from tests.test_ingest import (  # noqa: F401  # pylint: disable=unused-import
@@ -94,7 +94,8 @@ def _client_fixture(fresh_db, mini_r2_env):
 @pytest.mark.parametrize("days", [(2, 3, 5), (1, 6, 11)], ids=["from-the-records", "from-the-rollups"])
 def test_two_adjoining_stretches_add_up_to_the_whole(client, days):
     """Under 100 hours each record is tested, above it the hourly rollups' rows; one turn in 5.3 hours."""
-    with db.viz_conn() as conn:  # Context Impact counts the whole days of the session's zone
+    with db.viz_conn() as conn:  # Context Impact counts the page's whole days
+        buckets.page_days(conn)
         ends = conn.execute("SELECT unnest(%s::text[])::timestamptz", ([f"2026-05-{day:02}" for day in days],)).fetchall()
     first, middle, last = (at.isoformat() for (at,) in ends)
     turns = [i for i in range(54) if ends[0][0] <= START + timedelta(hours=5.3 * i) < ends[2][0]]

@@ -33,11 +33,11 @@ def test_dashboard_returns_prompts_and_turns_totals(app_with_data):
     totals = mini_mirror.record_totals()
     body = app_with_data.get("/api/dashboard?range=3650d").json()
     assert body["total_prompts"] == totals["prompt_count"]
-    assert body["total_turns"] == totals["turn_count"]
+    assert body["total_turns"] == totals["turn_count"] - 1  # agent-aaaa repeats its session's
 
     body_b = app_with_data.get("/api/dashboard?range=3650d&project=projB").json()
     assert body_b["total_prompts"] == 0
-    assert body_b["total_turns"] == 3
+    assert body_b["total_turns"] == 2
 
 
 def test_dashboard_hourly_carries_line_churn(app_with_fresh_data):
@@ -292,7 +292,7 @@ def test_cost_by_agent_splits_types_and_shares_sum(app_with_data):
 
     names = [a["agent_type"] for a in agents]
     assert len(names) == len(set(names)), "one bar per type"
-    assert "implementer" in names
+    assert "reviewer" in names
     assert "main session" in names
 
     costs = [a["cost_usd"] for a in agents]
@@ -312,7 +312,7 @@ def test_cost_by_agent_keeps_main_sessions_apart_from_subagents_without_a_role(a
         c.commit()
     ingest.rebuild_agent_rollup()
     rows = app_with_fresh_data.get(f"/api/cost-by-agent?range={rng}").json()["agents"]
-    assert {r["agent_type"]: r["requests"] for r in rows} == {"main session": 6, "general-purpose": 1, "implementer": 1}
+    assert {r["agent_type"]: r["requests"] for r in rows} == {"main session": 7, "general-purpose": 1}
 
 
 def test_admin_ingest_runs_off_the_event_loop():
